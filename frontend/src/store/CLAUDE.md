@@ -54,6 +54,10 @@ Redux Toolkit store for global client state management. Minimal use of Redux - o
   `clearTabIdentity`) BEFORE you dispatch the change, and ask nothing again yourself:
   `useRefetchOnCharacterSwitch` does it for every React Query answer. State a component
   copied out of an answer, or fetched outside React Query, is yours to reset.
+- **`switchTabCharacter.ts`** (#5844): a control that takes the tab to a character in
+  the world dispatches `switchTabCharacter(entry, connect)`, never `setActiveSession` or
+  `startSession` by hand. A control that only selects (the Hall card) does not: it
+  would bring the character into the world.
 
 ## Key Features
 

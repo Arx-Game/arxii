@@ -1,6 +1,7 @@
 import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -310,6 +311,12 @@ export function RoomPanel({
     },
   });
 
+  // Takes the tab up again: the saved choice goes before the socket (#5844).
+  const reconnect = async (name: string) => {
+    const entry = myRosterEntry((each) => each.name === name);
+    await (entry ? dispatch(switchTabCharacter(entry, connect)) : connect(name));
+  };
+
   if (!room || !character) {
     return (
       <RoomLocationRecovery
@@ -318,7 +325,7 @@ export function RoomPanel({
         status={roomStateResyncStatus}
         error={roomStateResyncError}
         requestRoomState={requestRoomState}
-        connect={connect}
+        connect={reconnect}
         send={send}
       />
     );

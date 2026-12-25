@@ -87,6 +87,7 @@ import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
 import { reconcileStoredDrafts } from '@/game/useDraftStore';
 import { fetchPoseSubmission } from '@/scenes/queries';
 import { connectionDiagnostics } from '@/diagnostics/connectionDiagnostics';
+import { saveBeforeSocket } from '@/store/switchTabCharacter';
 
 const sockets: Record<string, WebSocket> = {};
 // Names with a connect() in flight (pre-socket-creation await window) — the
@@ -253,6 +254,8 @@ function clearEntryRecovery(character: string): void {
 /** Cancel pending work and reset the retry budget after an explicit action. */
 function clearReconnect(character: string): void {
   cancelReconnectTimer(character);
+  // A connect still waiting before its socket opens is dropped with it.
+  if (connecting.delete(character)) nextGeneration(character);
   reconnectAttempts[character] = 0;
 }
 
@@ -354,6 +357,7 @@ interface IncomingMessageContext {
   kwargs: Record<string, unknown> | undefined;
   dispatch: AppDispatch;
   navigate: NavigateFunction;
+  connect: (character: MyRosterEntry['name']) => unknown;
   onPuppetConfirmed?: () => void;
   onRoomStateAccepted?: () => void;
   onEntryFailure?: () => void;
@@ -504,24 +508,26 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         );
 
     case WS_MESSAGE_TYPE.TRADE_STATE:
-      return ({ character, kwargs, dispatch, navigate }) =>
+      return ({ character, kwargs, dispatch, navigate, connect }) =>
         handleTradeStatePayload(
           character,
           kwargs as unknown as TradeStatePayload,
           dispatch,
-          navigate
+          navigate,
+          connect
         );
 
     case WS_MESSAGE_TYPE.HAZARD_PROMPT:
       return ({ kwargs }) => emitHazardPrompt(kwargs as unknown as HazardPromptPayload);
 
     case WS_MESSAGE_TYPE.INTERACTION:
-      return ({ character, kwargs, dispatch, navigate }) =>
+      return ({ character, kwargs, dispatch, navigate, connect }) =>
         handleInteractionPayload(
           character,
           kwargs as unknown as InteractionWsPayload,
           dispatch,
-          navigate
+          navigate,
+          connect
         );
 
     case WS_MESSAGE_TYPE.COMMANDS:
@@ -702,6 +708,7 @@ function dispatchKnownMessage(
   handler: IncomingMessageHandler,
   dispatch: AppDispatch,
   navigate: NavigateFunction,
+  connect: IncomingMessageContext['connect'],
   generation: number,
   onPuppetConfirmed?: () => void,
   onRoomStateAccepted?: () => void,
@@ -713,6 +720,7 @@ function dispatchKnownMessage(
     kwargs,
     dispatch,
     navigate,
+    connect,
     onPuppetConfirmed,
     onRoomStateAccepted,
     onEntryFailure,
@@ -740,29 +748,31 @@ function dispatchKnownMessage(
 }
 
 /**
- * Whether a frame of a socket that is still entering is about another of the account's
- * characters: a room, or a refusal to take the character up. Login puts a new socket on the
- * remembered character first, which may be the one in another window. Its room must not appear
- * in this one, where its snapshot number would also hide this character's own (the server
- * numbers snapshots per character), and its refusal must not end this one's asking (#5759).
+ * Whether a frame is about another of the account's characters: a room, or a refusal to take
+ * the character up. Login puts a new socket on the remembered character first, which may be the
+ * one in another window. Its room must not appear in this one, where its snapshot number would
+ * also hide this character's own (the server numbers snapshots per character), and its refusal
+ * must not end this one's asking (#5759).
  *
- * Only until this character's own room has come: a character renamed while playing goes on
- * reading rooms that carry the new name.
+ * Until this character's own room has come, any other name is another character. After that,
+ * only the name of another character the account has, and only while the account still lists
+ * this one by name: a character renamed while playing goes on reading rooms that carry the new
+ * name. The later case happens after a restart of the server, which can leave a socket listed
+ * under the character it first logged in as (#5844).
  */
 function isAnotherCharactersEntry(
   character: MyRosterEntry['name'],
   msgType: SocketMessageType,
-  kwargs: Record<string, unknown> | undefined
+  kwargs: Record<string, unknown> | undefined,
+  myNames: MyRosterEntry['name'][]
 ): boolean {
-  if (connectionReadiness[character]?.roomStateAccepted) return false;
   const isEntryFrame =
     msgType === WS_MESSAGE_TYPE.ROOM_STATE ||
     (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
-  return (
-    isEntryFrame &&
-    typeof kwargs?.character_name === 'string' &&
-    kwargs.character_name !== character
-  );
+  const named = kwargs?.character_name;
+  if (!isEntryFrame || typeof named !== 'string' || named === character) return false;
+  if (!connectionReadiness[character]?.roomStateAccepted) return true;
+  return myNames.includes(character) && myNames.includes(named);
 }
 
 function dispatchIncomingMessage(
@@ -770,6 +780,8 @@ function dispatchIncomingMessage(
   parsed: IncomingMessage,
   dispatch: AppDispatch,
   navigate: NavigateFunction,
+  connect: IncomingMessageContext['connect'],
+  myNames: MyRosterEntry['name'][],
   generation: number,
   onPuppetConfirmed?: () => void,
   onRoomStateAccepted?: () => void,
@@ -777,7 +789,7 @@ function dispatchIncomingMessage(
 ): void {
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
-  if (isAnotherCharactersEntry(character, msgType, kwargs)) return;
+  if (isAnotherCharactersEntry(character, msgType, kwargs, myNames)) return;
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
@@ -792,6 +804,7 @@ function dispatchIncomingMessage(
       handler,
       dispatch,
       navigate,
+      connect,
       generation,
       onPuppetConfirmed,
       onRoomStateAccepted,
@@ -816,7 +829,7 @@ export function useGameSocket() {
     // Explicit disconnect: cancel any pending reconnects first so a closing
     // socket doesn't immediately resurrect itself. The close code is not a
     // reliable intent signal, so mark each socket before closing it.
-    Object.keys(reconnectTimers).forEach(clearReconnect);
+    [...connecting, ...Object.keys(reconnectTimers)].forEach(clearReconnect);
     Object.entries(sockets).forEach(([character, socket]) => {
       const generation = connectionGenerations[character] ?? 0;
       connectionDiagnostics.localClose(character, generation, 'disconnect_all');
@@ -889,6 +902,15 @@ export function useGameSocket() {
           return;
         }
       }
+
+      // Login puts a new socket on the account's saved character (ADR-0294), and another
+      // tab may have changed it since. A connect the player asked for has saved already.
+      const entryId = currentAccount.available_characters.find(
+        (each) => each.name === character
+      )?.roster_entry_id;
+      if (automaticReconnect && entryId !== undefined) await saveBeforeSocket(entryId);
+      // Left the world while this attempt was waiting.
+      if (generation !== connectionGenerations[character]) return;
 
       // Clean websocket URL - middleware will inject session auth from cookies
       const url = getWebSocketUrl(window.location);
@@ -1018,7 +1040,11 @@ export function useGameSocket() {
           // one the server did not know of yet, and would carry the player straight
           // back in (#5679).
           if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
-            const others = new Set([...Object.keys(reconnectTimers), ...Object.keys(sockets)]);
+            const others = new Set([
+              ...Object.keys(reconnectTimers),
+              ...Object.keys(sockets),
+              ...connecting,
+            ]);
             others.forEach((other) => {
               clearReconnect(other);
               const open = sockets[other];
@@ -1029,8 +1055,10 @@ export function useGameSocket() {
               dispatch(endSession(other));
             });
           }
-          // Only reset game state if this was the last active connection.
-          const remainingConnections = Object.keys(sockets).length;
+          // Only reset game state if this was the last active connection. One still on
+          // its way back (waiting to retry, or saving before its socket) keeps its session.
+          const remainingConnections =
+            Object.keys(sockets).length + Object.keys(reconnectTimers).length + connecting.size;
           if (remainingConnections === 0) {
             dispatch(resetGame());
           }
@@ -1120,6 +1148,8 @@ export function useGameSocket() {
           parsed,
           dispatch,
           navigate,
+          connect,
+          account?.available_characters.map((entry) => entry.name) ?? [],
           generation,
           () => markConnectionReady(character, generation, socket, 'puppetConfirmed', dispatch),
           () => {

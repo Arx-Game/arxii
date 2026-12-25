@@ -65,6 +65,15 @@ second `QueryClient`, component state or a module cache filled by `apiFetch`, a 
 copies an answer once), changes `browsingEntryId` before it writes the tab identity, or
 reads again with no character header while the account still names the old saved one.
 
+The character a tab plays is such a pair too: the tab's own identity and the
+account's saved character, which login puts every new socket on (ADR-0294). Two
+notices changed the store's active character and neither copy, so the page went on
+asking as the character before; a reload opened its socket while the account still
+named another tab's character, which arrived in its room and left again (#5844). A
+diff is a finding when it changes a tab's character outside `switchTabCharacter`
+(`frontend/src/store/switchTabCharacter.ts`), or adds a way for a game socket to
+open without the saved character being the socket's own.
+
 ## The writer side on the client: a request nobody reads again
 
 A cached query is a second copy of a server value. A request that changes the

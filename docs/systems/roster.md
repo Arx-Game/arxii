@@ -801,10 +801,28 @@ the tab's own.
   of the account's; later refetches leave it alone, so one tab's switch never moves
   another's. `active`/`sessions` stay the live-session fields (ADR-0247's Gatefold
   redirect and every in-game component read those). Writers: the Hall picker
-  (`CharactersBand`) writes the tab identity and the column; the in-game switches
-  (`GameTopBar` avatars, `GameWindow` puppet tabs) write the tab identity always and
-  the column only when the switch opens a socket, just before the connect (login
-  puppets the column, ADR-0294).
+  (`CharactersBand`) and the end of an NPC loan (`useLoanEndFallback`) write the tab
+  identity and the column without connecting; every switch of a tab that brings the
+  character into the world goes through `switchTabCharacter`.
+- **One function switches a tab (#5844).** `switchTabCharacter`
+  (`frontend/src/store/switchTabCharacter.ts`) is called by the header avatars, the
+  puppet tabs and the trade, whisper and consent notices. It writes the tab identity,
+  sets it in the store, brings up or starts the session and, when the character has no
+  open connection, saves the column and waits for that before it connects (login puppets
+  the column, ADR-0294). A failed save still connects. A notice reads the roster and the
+  sessions when it is pressed: an ended session is started again, and a character the
+  player no longer has is left alone. The whisper and trade notices know a character by
+  its session's name, so for a name the roster no longer lists (a rename while played)
+  they only bring up the session already open under it.
+- **A socket that opens by itself saves first (#5844).** The automatic reconnect (the
+  wake resume included) always saves the socket's character before it opens. The game
+  page's arrival (a reload) saves unless an account read in the last 10 s already names
+  it. Both give up on a save after 3 s and connect. Two tabs that reconnect together can
+  still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
+  character's room off the page. After a restart of the server a socket can stay listed
+  under the character it first logged in as, so the guard also drops that character's
+  rooms once the socket's own has arrived. Its text lines still arrive. The game
+  page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
 - **A switch asks the server again (#5831).** Most query keys do not name the
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
   `AuthProvider`) marks every kept answer but `['account']` old when this tab's
