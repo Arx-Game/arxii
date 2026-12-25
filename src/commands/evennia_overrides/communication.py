@@ -289,23 +289,28 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
     def _sender_account(self) -> Any:
         return self.caller if isinstance(self.caller, AccountDB) else self.caller.account
 
-    def _reads_as_away(self, character: Any, *, dropped: bool) -> bool:
+    def _reads_as_away(self, character: Any, sender_char: Any, *, dropped: bool) -> bool:
         """Whether the sender is told that ``character`` is not online.
 
         So they are when no session plays them. A ``dropped`` page, one that a block or a mute
         keeps from them, is one they never learn of, so its answer says no more than ``who``
-        does: they read as away while they wear another face or are concealed.
+        does: they read as away while they are concealed, or wear a face that the sender has
+        not traced to them.
         """
         from world.roster.services.presence import session_count  # noqa: PLC0415
+        from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
         from world.scenes.presence import who_listing  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         if not session_count(character):
             return True
         if not dropped:
             return False
-        own_face = _page_persona(character)
+        worn = active_persona_for_sheet(character.sheet_data)
         shown = {entry.persona_id for entry in who_listing(self._sender_account())}
-        return own_face is None or own_face.pk not in shown
+        return worn.pk not in shown or not identity_revealed_to_viewer(
+            worn, viewer_sheet=sender_char.sheet_data
+        )
 
     def func(self) -> None:
         """Execute the page command."""
@@ -353,7 +358,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             receiver_account=account, sender_char=sender_char
         )
 
-        if self._reads_as_away(character, dropped=blocked or muted):
+        if self._reads_as_away(character, sender_char, dropped=blocked or muted):
             # Nothing is delivered, so nothing may read as sent. The same words as for a hidden
             # player. The attempt still reaches staff as below.
             self.caller.msg(_not_online(charname))

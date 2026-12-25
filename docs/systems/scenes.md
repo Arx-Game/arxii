@@ -218,8 +218,8 @@ gender reads "a person wearing ...", whatever the character's own gender is. A m
 character (`roster.services.presence.session_count`). Otherwise nothing is delivered and the
 sender reads "Character 'x' is not online.", the same line a hidden player gives. A block or a
 mute is still unnoticed by the sender. The person never learns of a page that one of them drops,
-so its answer says no more than `who` does: while they wear another face or are concealed, the
-sender reads that they are not online.
+so its answer says no more than `who` does: while they are concealed, or wear a face that the
+sender has not traced to them, the sender reads that they are not online.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 

@@ -30,6 +30,7 @@ from world.gm.factories import GMProfileFactory
 from world.roster.factories import RosterEntryFactory
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.factories import PersonaDiscoveryFactory
 from world.scenes.models import BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.tasks import block_finalize_task
 from world.traits.factories import CheckSystemSetupFactory
@@ -301,6 +302,15 @@ class KeepingSomeoneOut(JourneyCase):
         for sender in (self.hobb, self.bram):
             self.assertNotIn("Ysmay", strip_ansi(self.telnet(sender, "who")))
             self.assertEqual(self.telnet(sender, "page Ysmay=Now?").strip(), away)
+        # Hobb has traced the Stag to her, so `who` tells him that she is here.
+        PersonaDiscoveryFactory(
+            persona=self.ysmay.sheet_data.active_persona,
+            linked_to=self.ysmay.sheet_data.primary_persona,
+            discovered_by=self.hobb.sheet_data,
+        )
+        told = self.telnet(self.hobb, "page Ysmay=I know it is you.")
+        self.assertEqual(told.strip(), "You page Ysmay: I know it is you.")
+        self.assertEqual(self.telnet(self.bram, "page Ysmay=Now?").strip(), away)
 
         self.telnet(self.ysmay, "persona Ysmay")
         shrouded = ConditionTemplateFactory(
