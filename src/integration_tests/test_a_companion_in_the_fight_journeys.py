@@ -643,7 +643,7 @@ class OrderingACompanion(KennelCase):
         self.assertEqual(
             (order.order_kind, order.target_unit_id), (CompanionOrderKind.ATTACK_TARGET, foe.pk)
         )
-        # A number from some other battle puts no name in the reply.
+        # An ally of some other battle is not named.
         stranger = BattleParticipantFactory()
         told = self.web(
             ysmay,

@@ -335,7 +335,7 @@ def _order_reply(actor: Any, companion: Any, order: Any) -> str:
     if order.order_kind == CompanionOrderKind.ATTACK_TARGET and target is not None:
         return f"You order {companion.name} to attack {target.name}."
     ally = order.defending_participant or order.target_ally
-    # A battle order takes any participant's number, so name only one of this battle.
+    # Name only an ally of the order's own battle.
     if order.target_ally is not None and order.target_ally.battle_id != order.battle_id:
         ally = None
     if order.order_kind == CompanionOrderKind.DEFEND_ALLY and ally is not None:
