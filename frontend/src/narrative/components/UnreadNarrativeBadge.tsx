@@ -22,7 +22,7 @@ export function UnreadNarrativeBadge() {
   const to = targetCharacterId ? `/characters/${targetCharacterId}?section=growth` : '/roster';
 
   return (
-    <Link to={to} aria-label={`${count} unread narrative ${count === 1 ? 'message' : 'messages'}`}>
+    <Link to={to} aria-label={`${count} unread story ${count === 1 ? 'message' : 'messages'}`}>
       <Badge variant="destructive" className="bg-red-600 hover:bg-red-700">
         {count}
       </Badge>

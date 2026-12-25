@@ -30,6 +30,7 @@ import type { EventInvitation } from '@/events/types';
 import { usePendingMembershipOffersQuery, useRespondToMembershipOffer } from '@/societies/queries';
 import type { OrganizationMembershipOffer } from '@/societies/types';
 import type { MyRosterEntry } from '@/roster/types';
+import { StoryMessageChip } from './StoryMessageChip';
 
 const invitationsKey = ['events', 'invitations', 'mine'] as const;
 
@@ -184,7 +185,10 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
             Mail
           </Link>
           {unreadMail > 0 ? (
-            <CountChip count={unreadMail} label="unread messages" />
+            <CountChip
+              count={unreadMail}
+              label={unreadMail === 1 ? 'unread message' : 'unread messages'}
+            />
           ) : (
             // Empty-vs-all-read are different facts and read differently;
             // nothing renders until the list has answered which it is.
@@ -216,14 +220,7 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
                       >
                         Story messages
                       </Link>
-                      <CountChip
-                        count={entry.unread_narrative_count}
-                        label={
-                          entry.unread_narrative_count === 1
-                            ? 'unread story message'
-                            : 'unread story messages'
-                        }
-                      />
+                      <StoryMessageChip entry={entry} />
                     </li>
                   )}
                   {invites.map((inv) => (

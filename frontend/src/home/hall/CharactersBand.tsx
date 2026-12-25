@@ -34,7 +34,7 @@
  */
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { CountChip, PersonaTiles, Plate, PlateHead } from '@/components/folio';
+import { PersonaTiles, Plate, PlateHead } from '@/components/folio';
 import { cn } from '@/lib/utils';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import type { MyRosterEntry } from '@/roster/types';
@@ -51,6 +51,7 @@ import { writeTabIdentity, clearTabIdentity } from '@/store/browsingIdentity';
 import { CharacterActionsMenu } from './CharacterActionsMenu';
 import { GMSlot } from './GMSlot';
 import { NewCharacterTile } from './NewCharacterTile';
+import { StoryMessageChip } from './StoryMessageChip';
 
 function getInitials(name: string): string {
   return name
@@ -77,11 +78,7 @@ function CharacterCard({ entry, isDocked, onSelect }: CharacterCardProps) {
     <Plate
       className={cn('relative overflow-hidden p-3', isDocked && 'border-t-2 border-t-primary')}
     >
-      <CountChip
-        count={entry.unread_narrative_count}
-        label="tidings waiting"
-        className="absolute right-2 top-2"
-      />
+      <StoryMessageChip entry={entry} className="absolute right-2 top-2" />
       <CharacterActionsMenu entry={entry} />
       <button
         type="button"

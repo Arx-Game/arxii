@@ -9,7 +9,7 @@
  *   mint a `StaffCharacter` here).
  * - An entry exists (`character_type` "GM" or "STAFF" — treated
  *   identically, both are "the GM slot"): the same card chrome as
- *   `CharacterCard` (avatar, name, tidings count, persona tiles, selectable
+ *   `CharacterCard` (avatar, name, story message count, persona tiles, selectable
  *   to dock via the band's `handleSelect`), plus a small "(GM)" chip, an
  *   edit affordance opening `EditGMProfileDialog`, a link to the character's
  *   sheet (portrait/description are edited there "like any character," per
@@ -30,13 +30,14 @@ import { Pencil } from 'lucide-react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { CountChip, PersonaTiles, Plate } from '@/components/folio';
+import { PersonaTiles, Plate } from '@/components/folio';
 import { cn } from '@/lib/utils';
 import { useAccount } from '@/store/hooks';
 import type { MyRosterEntry } from '@/roster/types';
 import { CreateGMCharacterDialog } from './CreateGMCharacterDialog';
 import { EditGMProfileDialog } from './EditGMProfileDialog';
 import { useGMProfileMineQuery } from './queries';
+import { StoryMessageChip } from './StoryMessageChip';
 
 function getInitials(name: string): string {
   return name
@@ -90,11 +91,7 @@ export function GMSlot({ gmEntry, isDocked, onSelect }: GMSlotProps) {
       <Plate
         className={cn('relative overflow-hidden p-3', isDocked && 'border-t-2 border-t-primary')}
       >
-        <CountChip
-          count={gmEntry.unread_narrative_count}
-          label="tidings waiting"
-          className="absolute right-2 top-2"
-        />
+        <StoryMessageChip entry={gmEntry} className="absolute right-2 top-2" />
         {canEdit && (
           <Button
             type="button"

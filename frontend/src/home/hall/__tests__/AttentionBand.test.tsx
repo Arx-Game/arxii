@@ -149,6 +149,14 @@ describe('AttentionBand', () => {
     expect(screen.getByTitle('3 unread messages')).toBeInTheDocument();
   });
 
+  it('writes one unread message in the singular', () => {
+    setDefaultMocks();
+    mockUnreadMail.mockReturnValue(1);
+    renderWithProviders(<AttentionBand characters={[]} />);
+
+    expect(screen.getByTitle('1 unread message')).toBeInTheDocument();
+  });
+
   it('an empty mailbox reads "Empty, alas." and no character groups render', async () => {
     setDefaultMocks();
     renderWithProviders(<AttentionBand characters={[aria, bianca]} />);
