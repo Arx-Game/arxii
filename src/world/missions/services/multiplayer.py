@@ -33,15 +33,19 @@ combined routing decision via the Phase-3 routing/terminal helpers
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 import random
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from world.missions.constants import (
+    GROUP_VOTE_TIMEOUT_SECONDS,
     SUCCESS_TIER_LEVEL,
     ConflictMode,
+    GroupAnswer,
     JointCombine,
     MissionStatus,
 )
@@ -53,6 +57,7 @@ from world.missions.services.resolution import (
     move_to_node,
     present_options_for_character,
     resolve_option,
+    tell_party_the_ending,
     tier_is_success,
 )
 from world.missions.services.rewards import emit_candidate_rewards
@@ -63,6 +68,8 @@ from world.narrative.services import emit_ambient_room_stir, send_narrative_mess
 from world.worship.types import InvocationRequest
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.missions.models import (
         MissionDeedRecord,
@@ -101,6 +108,8 @@ class GroupAnswers:
     picked: frozenset[int]
     voted: frozenset[int]
     helped: frozenset[int]
+    #: Help was given a whole answering window ago and nobody has picked since.
+    pick_overdue: bool = False
 
     @property
     def all_picked(self) -> bool:
@@ -120,9 +129,34 @@ class GroupAnswers:
             return self.all_picked
         return self.members <= self.voted | self.helped
 
+    def answer_of(self, participant_id: int) -> GroupAnswer:
+        """What this player has done at this visit of the beat."""
+        if participant_id in self.helped:
+            return GroupAnswer.HELPED
+        if participant_id in self.voted:
+            return GroupAnswer.VOTED
+        if participant_id in self.picked:
+            return GroupAnswer.PICKED
+        return GroupAnswer.NONE
+
     def asks(self, participant_id: int) -> bool:
-        """Whether this player is asked to pick or vote: a helper's help is their vote."""
-        return self.phase == PHASE_PICK or participant_id not in self.helped
+        """Whether this player is asked to pick or vote: not once they have helped (#5786).
+
+        A pick there must be, because the window that ends a beat opens with the first one. So
+        while nobody has picked, a helper is asked again once everybody has helped, or once
+        the others have had a whole window to pick (``pick_overdue``).
+        """
+        return participant_id not in self.helped or (
+            not self.picked and (self.pick_overdue or self.members <= self.helped)
+        )
+
+    def takes_help_from(self, participant_id: int) -> bool:
+        """Whether this player can still help somebody: once each, up to the beat's own limit."""
+        return (
+            len(self.members) > 1
+            and participant_id not in self.helped
+            and len(self.helped) < self.node.max_support
+        )
 
 
 def group_answers(instance: MissionInstance, node: MissionNode) -> GroupAnswers:
@@ -130,14 +164,17 @@ def group_answers(instance: MissionInstance, node: MissionNode) -> GroupAnswers:
     ballots = instance.group_ballots.filter(node=node).values_list(
         "participant_id", "voted_option_id"
     )
+    help_given = dict(
+        current_support_declarations(instance, node).values_list("participant_id", "created_at")
+    )
+    window_start = timezone.now() - timedelta(seconds=GROUP_VOTE_TIMEOUT_SECONDS)
     return GroupAnswers(
         node=node,
         members=frozenset(instance.participants.values_list("pk", flat=True)),
         picked=frozenset(participant_id for participant_id, _ in ballots),
         voted=frozenset(participant_id for participant_id, voted in ballots if voted is not None),
-        helped=frozenset(
-            current_support_declarations(instance, node).values_list("participant_id", flat=True)
-        ),
+        helped=frozenset(help_given),
+        pick_overdue=not ballots and any(given <= window_start for given in help_given.values()),
     )
 
 
@@ -185,6 +222,7 @@ def resolve_group_node(
     node: MissionNode,
     *,
     stories: dict[int, str] | None = None,
+    reader: ObjectDB | None = None,
 ) -> list[MissionDeedRecord]:
     """Resolve a group ``node`` from its collected ``MissionGroupBallot`` rows (#1036).
 
@@ -196,7 +234,9 @@ def resolve_group_node(
     result routes once.
 
     ``stories``, when given, is filled with the text each participant was told, by character
-    id, for a caller that answers one of them.
+    id, for a caller that answers one of them. ``reader`` is the character that caller
+    answers with the closing text, if this ends the run: ``tell_party_the_ending`` sends it to
+    the others.
 
     Ballots are deleted after resolution. Returns the resulting deeds; an empty
     list when no ballots exist (nothing to resolve) OR when the run is over, no
@@ -244,6 +284,7 @@ def resolve_group_node(
     if stories is not None:
         stories.update(told)
     _tell_party_the_rolls(instance, picks)
+    tell_party_the_ending(instance, reader=reader)
     return deeds
 
 

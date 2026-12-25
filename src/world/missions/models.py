@@ -1852,6 +1852,16 @@ class MissionInstance(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.template.name} ({self.status})"
 
+    @property
+    def closing_text(self) -> str:
+        """The text staff closed the mission with, once the run has ended; "" until then (#5686).
+
+        A run that waits for its report has ended. One that was abandoned has no ending.
+        """
+        if self.status in (MissionStatus.RESOLVED, MissionStatus.COMPLETE):
+            return self.template.epilogue
+        return ""
+
 
 class MissionParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A character taking part in a :class:`MissionInstance`.

@@ -12,7 +12,8 @@ Failure isolation lives in ``notify_external_act`` itself (log-and-continue); th
 module may assume it runs post-commit of the host act.
 
 Leak rule (approved spec): resolution feedback goes ONLY to the acting participant —
-mirrors ``play.py::resolve_beat_option``'s actor-only STORY message. No room emit.
+mirrors ``play.py::resolve_beat_option``'s actor-only STORY message. No room emit. When the
+act ends the mission, its closing text goes to everybody on it (``tell_party_the_ending``).
 """
 
 from __future__ import annotations
@@ -37,7 +38,11 @@ from world.missions.models import (
 )
 from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.play import _story_text_for
-from world.missions.services.resolution import lock_run, resolve_option
+from world.missions.services.resolution import (
+    lock_run,
+    resolve_option,
+    tell_party_the_ending,
+)
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
@@ -124,6 +129,7 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
             deed = resolve_option(instance, node, option, participant)
         deeds.append(deed)
         _send_actor_story(character_sheet, instance, option, deed)
+        tell_party_the_ending(instance)
     return deeds
 
 

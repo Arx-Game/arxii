@@ -2,11 +2,16 @@
  * OptionButtonLabel (#5373) — what an option button holds, shared by the single-player and
  * the group beat cards: the option's label with its "because ..." lines, then the check's
  * name and the mission's risk. The check's difficulty word and results are the check card
- * under the button.
+ * under the button. A way to help a group (#5786) is labelled the same way.
  */
 import type { BeatOption } from '../types';
 
-export function OptionButtonLabel({ option }: { option: BeatOption }) {
+type LabelledOption = Pick<
+  BeatOption,
+  'label' | 'reasons' | 'feeds' | 'check_type_name' | 'base_risk'
+>;
+
+export function OptionButtonLabel({ option }: { option: LabelledOption }) {
   return (
     <>
       <span>

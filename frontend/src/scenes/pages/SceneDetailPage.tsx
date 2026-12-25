@@ -499,7 +499,7 @@ export function SceneDetailPage() {
               )}
               {/* #3565 - the mission scenario a scene's beats run on; self-hides
               for non-participants, so it's mounted for every viewer. */}
-              {scene && <ScenarioCard scene={scene} />}
+              {scene && <ScenarioCard key={scene.id} scene={scene} />}
 
               {/* Main interaction area with threading */}
               <SceneInteractionPanel

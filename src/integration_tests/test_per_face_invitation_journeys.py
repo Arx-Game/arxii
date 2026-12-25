@@ -170,8 +170,8 @@ class AJobInvitationKeepsTheFaceInvited(_TheLantern):
 
     def card(self) -> list[str]:
         """The names on Bob's group card."""
-        ballots = self.get(self.bob, f"{self.page}group-beat/").json()["group_beat"]["ballots"]
-        return sorted(ballot["character_name"] for ballot in ballots)
+        members = self.get(self.bob, f"{self.page}group-beat/").json()["group_beat"]["members"]
+        return sorted(member["character_name"] for member in members)
 
     def test_invited_by_her_own_name_she_joins_under_it(self) -> None:
         """Regression for #5403."""

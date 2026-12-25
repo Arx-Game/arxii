@@ -21,6 +21,7 @@ from world.missions.services.resolution import (
     _route_graded_outcome,
     mission_level,
     spawn_mission_instance_room,
+    tell_party_the_ending,
 )
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
@@ -227,7 +228,7 @@ def complete_encounter_for_option(encounter: CombatEncounter) -> MissionDeedReco
 
 
 def _grade_pending_deed(deed: MissionDeedRecord, tier: CheckOutcome) -> MissionDeedRecord:
-    """Unpause the run, route ``deed`` through ``tier`` and narrate it."""
+    """Unpause the run, route ``deed`` through ``tier``, narrate it and any ending."""
     instance = deed.instance
     instance.is_paused = False
     instance.save(update_fields=["is_paused"])
@@ -244,6 +245,7 @@ def _grade_pending_deed(deed: MissionDeedRecord, tier: CheckOutcome) -> MissionD
         deed=deed,
     )
     _narrate_encounter_resolution(instance, deed, character)
+    tell_party_the_ending(instance)
     return deed
 
 

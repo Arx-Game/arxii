@@ -48,7 +48,8 @@ export type MissionReportResult = components['schemas']['MissionReportResult'];
 // #1036/#2049 group beat + invite surface.
 export type GroupBeatResult = components['schemas']['GroupBeatResult'];
 export type GroupBeatView = components['schemas']['GroupBeatView'];
-export type GroupBallotState = components['schemas']['GroupBallotState'];
+export type GroupMemberState = components['schemas']['GroupMemberState'];
+export type SupportMove = components['schemas']['SupportMove'];
 export type MissionInviteResult = components['schemas']['MissionInviteResult'];
 export type PendingMissionInvite = components['schemas']['PendingMissionInvite'];
 

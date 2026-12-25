@@ -27,6 +27,7 @@ from unittest.mock import patch
 
 from django.db import connection
 from django.test import TransactionTestCase, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -53,6 +54,12 @@ from world.gm.factories import GMTableFactory
 from world.items.factories import ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.justice.factories import CrimeKindFactory
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+    ThreadFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -94,11 +101,15 @@ from world.missions.models import (
     MissionRenownAward,
     MissionTemplate,
 )
+from world.missions.services.cron import resolve_expired_group_votes
+from world.missions.services.encounter_option import complete_encounter_for_option
 from world.missions.services.external_acts import notify_external_act
 from world.missions.services.resolution import enter_node
 from world.missions.services.run import gm_assign_mission, share_mission, staff_assign_mission
+from world.narrative.models import NarrativeMessageDelivery
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.scenario_services import build_scene_scenario_payload
 from world.seeds.checks import seed_check_resolution_tables
 from world.societies.constants import (
     MAGNITUDE_FAME_AWARDS,
@@ -136,6 +147,7 @@ SEARCHED = "<A drowned man's purse, heavy enough to share.>"
 DOOR_BREAKS = "<The door gives. Behind it the wheel has stopped.>"
 DOOR_HOLDS = "<The door holds, and somebody inside laughs.>"
 FILLER = "The party's effort resolves."
+ENDING = "<The weir will be mended. The clerk wants to hear of it.>"
 
 TURN_MONEY = 30
 END_MONEY = 50
@@ -1142,6 +1154,544 @@ class ReadingANoticeBoard(_TheBrokenWeir):
         self.assertEqual(self.listed(board, "ysmay"), 1)
 
 
+class ReadingHowItEnded(_TheBrokenWeir):
+    """Staff wrote ``ENDING`` as the mission's closing text (#5686).
+
+    The one whose request ends the mission reads it in the answer. Everybody else on the
+    mission is sent it after the text of the last step.
+    """
+
+    def start(self, *others: str, beat: Beat | None = None) -> MissionInstance:
+        self.write_the_ending()
+        return super().start(*others, beat=beat)
+
+    def write_the_ending(self) -> None:
+        template = MissionTemplate.objects.get(pk=self.pks["template"])
+        template.epilogue = ENDING
+        template.save()
+
+    def assert_sent_the_ending_last(self, name: str, step: str) -> None:
+        """``name`` was sent ``step`` and then, once, the closing text."""
+        sent = self.sent_to(name)
+        self.assertEqual(sent.count(ENDING), 1, sent)
+        self.assertLess(sent.index(step), sent.index(ENDING))
+
+    def sent_to(self, name: str) -> list[str]:
+        """The story messages ``name`` was sent, oldest first."""
+        return list(
+            NarrativeMessageDelivery.objects.filter(recipient_character_sheet_id=self.pks[name])
+            .order_by("pk")
+            .values_list("message__body", flat=True)
+        )
+
+    def everybody_picks_wading(self, run: MissionInstance, *names: str) -> None:
+        for name in names:
+            self.pick(name, run, "wade")
+
+    @tag("regression")
+    def test_a_vote_that_ends_the_mission_tells_everybody_on_telnet(self) -> None:
+        """Regression for #5686. Only the last voter read how the mission ended."""
+        self.make_wading_the_ending()
+        run = self.start("hobb", "wren")
+        for player in self.party:
+            self.connect_telnet(player)
+        for act in ("pick", "vote"):
+            for player in reversed(self.party):
+                told = self.telnet(player, f"mission {act} {run.pk} option=1")
+        self.assertIn("This mission is complete.", told)
+        for player in self.party:
+            said = self.said(player)
+            self.assertEqual(said.count(ENDING), 1, f"{player.key} read:\n{said}")
+            self.assertLess(said.index(WADED), said.index(ENDING))
+
+    @tag("regression")
+    def test_a_vote_that_ends_the_mission_tells_everybody_on_the_web(self) -> None:
+        """Regression for #5686. The voter's card has the text, so no message repeats it."""
+        self.make_wading_the_ending()
+        run = self.start("hobb", "wren")
+        self.connect_telnet(self.who("hobb"))
+        hobb = self.mailbox(self.who("hobb"))
+        self.everybody_picks_wading(run, "ysmay", "hobb", "wren")
+        self.vote("hobb", run, "wade")
+        self.vote("wren", run, "wade")
+        resolved = self.vote("ysmay", run, "wade")["resolved"]
+        self.assertEqual((resolved["story_text"], resolved["epilogue"]), (WADED, ENDING))
+        self.assertNotIn(ENDING, self.sent_to("ysmay"))
+        for name in ("hobb", "wren"):
+            self.assert_sent_the_ending_last(name, WADED)
+        # The page reads the journal again, and a wheel still turning holds the text back.
+        (frame,) = [call for call in hobb.calls if ENDING in str(call)]
+        self.assertIn("'missions_changed': True", str(frame))
+
+    @tag("regression")
+    def test_a_beat_that_everybody_plays_tells_everybody(self) -> None:
+        """Regression for #5686. The player who picked first never read how it ended."""
+        run = self.start("hobb")
+        self.go_to(run, "mill")
+        with self.rolled():
+            self.pick("ysmay", run, "door")
+            resolved = self.pick("hobb", run, "door")["resolved"]
+        self.assertEqual(resolved["epilogue"], ENDING)
+        self.assertNotIn(ENDING, self.sent_to("hobb"))
+        self.assert_sent_the_ending_last("ysmay", DOOR_BREAKS)
+
+    def let_the_window_end(self, run: MissionInstance) -> None:
+        for ballot in run.group_ballots.all():
+            ballot.created_at = timezone.now() - timedelta(minutes=5)
+            ballot.save()
+
+    @tag("regression")
+    def test_a_window_that_runs_out_tells_everybody(self) -> None:
+        """Regression for #5686. Nobody asked, so nobody read how it ended."""
+        self.make_wading_the_ending()
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        self.let_the_window_end(run)
+        self.assertEqual(resolve_expired_group_votes(), 1)
+        for name in ("ysmay", "hobb"):
+            self.assert_sent_the_ending_last(name, WADED)
+
+    @tag("regression")
+    def test_a_choice_typed_after_the_window_reads_how_it_ended(self) -> None:
+        """Regression for #5686. The line resolved the beat and then answered with a refusal."""
+        for line in ("pick", "vote", "support"):
+            with self.subTest(line):
+                self.make_wading_the_ending()
+                run = self.start("hobb")
+                self.pick("ysmay", run, "wade")
+                self.let_the_window_end(run)
+                told = self.telnet(self.who("hobb"), f"mission {line} {run.pk} option=1")
+                self.assertIn(WADED, told)
+                self.assertEqual(told.count(ENDING), 1, told)
+                self.assertNotIn(ENDING, self.sent_to("hobb"))
+
+    @tag("regression")
+    def test_a_scene_page_that_ends_the_window_leaves_the_message(self) -> None:
+        """Regression for #5686. The scene page reads the run, and shows no ending of its own."""
+        self.make_wading_the_ending()
+        beat = BeatFactory()
+        run = self.start("hobb", beat=beat)
+        scene = SceneFactory(location_id=self.pks["room"], running_beat=beat)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.who("hobb")))
+        self.pick("ysmay", run, "wade")
+        self.let_the_window_end(run)
+        payload = build_scene_scenario_payload(scene, self.account_of(self.who("hobb")))
+        self.assertTrue(payload["viewer_is_participant"])
+        for name in ("ysmay", "hobb"):
+            self.assert_sent_the_ending_last(name, WADED)
+
+    def make_wading_an_outside_act(self, act: ExternalAct) -> None:
+        self.make_wading_the_ending()
+        MissionOption.objects.filter(pk=self.pks["ferry"]).delete()
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.EXTERNAL_ACT
+        wade.required_act = act
+        wade.save()
+
+    @tag("regression")
+    def test_an_act_outside_the_mission_tells_everybody(self) -> None:
+        """Regression for #5686. Ysmay read the last step and no ending, and Hobb nothing."""
+        self.make_wading_an_outside_act(ExternalAct.TECHNIQUE_CAST)
+        run = self.start("hobb")
+        notify_external_act(self.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
+        self.assertEqual(run.status, MissionStatus.RESOLVED)
+        self.assert_sent_the_ending_last("ysmay", WADED)
+        # What Ysmay did elsewhere stays hers to tell: Hobb learns only that it ended.
+        self.assertNotIn(WADED, self.sent_to("hobb"))
+        self.assertEqual(self.sent_to("hobb").count(ENDING), 1)
+
+    @tag("regression")
+    def test_steps_that_were_already_done_send_the_ending_once(self) -> None:
+        """Regression for #5686. Ysmay wove a thread before she took the job."""
+        self.make_wading_an_outside_act(ExternalAct.THREAD_WOVEN)
+        ThreadFactory(owner=self.who("ysmay").sheet_data)
+        # Such a step is written on the first node of a mission. Staff wrote this one first and
+        # put the weir before it later.
+        first = MissionNode.objects.get(pk=self.pks["weir"])
+        first.is_entry = False
+        first.save()
+        second = MissionNodeFactory(template=first.template, key="weir-again", is_entry=True)
+        again = MissionOptionFactory(
+            node=second,
+            option_kind=OptionKind.EXTERNAL_ACT,
+            required_act=ExternalAct.THREAD_WOVEN,
+        )
+        MissionOptionRouteFactory(option=again, outcome_text=FERRIED)
+        second.is_entry = False
+        second.save()
+        first.is_entry = True
+        first.save()
+        route = MissionOptionRoute.objects.get(pk=self.pks["wade_route"])
+        route.target_node = second
+        route.save()
+        run = self.start()
+        self.assertEqual(run.status, MissionStatus.RESOLVED)
+        self.assertEqual(self.sent_to("ysmay"), [WADED, FERRIED, ENDING])
+
+    def dig_to_a_step_already_done(self, *others: str) -> tuple[MissionInstance, MissionOption]:
+        """One roll at the bank leads to a step that Ysmay did meanwhile, and that ends it."""
+        self.make_wading_an_outside_act(ExternalAct.THREAD_WOVEN)
+        bank = MissionNode.objects.get(pk=self.pks["bank"])
+        bank.track_successes, bank.track_failures = 1, 1
+        bank.track_success_target_id = bank.track_failure_target_id = self.pks["weir"]
+        bank.save()
+        bank.options.all().delete()
+        dig = MissionOptionFactory(
+            node=bank,
+            option_kind=OptionKind.CHECK,
+            authored_check_type=CheckTypeFactory(name="<Dig>"),
+            authored_ic_framing="[Dig at the bank]",
+        )
+        for tier in CheckOutcome.objects.all():
+            MissionOptionRouteFactory(option=dig, outcome_tier=tier, outcome_text="<Mud flies.>")
+        run = self.start(*others)
+        self.go_to(run, "bank")
+        ThreadFactory(owner=self.who("ysmay").sheet_data)
+        return run, dig
+
+    def test_one_players_long_task_that_leads_to_a_step_already_done_ends_once(self) -> None:
+        """The answer has the text, so the step that was already done does not send it."""
+        run, dig = self.dig_to_a_step_already_done()
+        with self.rolled():
+            resolved = self.did("ysmay", run, "resolve", option_id=dig.pk)
+        self.assertEqual(resolved["epilogue"], ENDING)
+        self.assertIn(WADED, self.sent_to("ysmay"))
+        self.assertNotIn(ENDING, self.sent_to("ysmay"))
+
+    @tag("regression")
+    def test_a_groups_long_task_that_leads_to_a_step_already_done_ends_once(self) -> None:
+        """Regression for #5686. The last roll of the task ends the mission two steps on."""
+        run, dig = self.dig_to_a_step_already_done("hobb")
+        with self.rolled():
+            for act in ("group-pick", "group-vote"):
+                for name in ("hobb", "ysmay"):
+                    answer = self.did(name, run, act, option_id=dig.pk)
+        self.assertEqual(answer["resolved"]["epilogue"], ENDING)
+        self.assertNotIn(ENDING, self.sent_to("ysmay"))
+        self.assert_sent_the_ending_last("hobb", "<Mud flies.>")
+
+    @tag("regression")
+    def test_a_fight_that_ends_the_mission_tells_everybody(self) -> None:
+        """Regression for #5686. The fight's own text came and the closing text did not."""
+        route = self.make_wading_the_ending()
+        won = CheckOutcome.objects.filter(success_level=1).order_by("pk").first()
+        route.outcome_tier = won
+        route.save()
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        EncounterOutcomeMapping.objects.update_or_create(
+            outcome=EncounterOutcome.VICTORY,
+            risk_level=RiskLevel.MODERATE,
+            defaults={"check_outcome": won},
+        )
+        seed_scaling_defaults()
+        SceneFactory(location_id=self.pks["room"])
+        run = self.start("hobb")
+        self.everybody_picks_wading(run, "ysmay", "hobb")
+        self.vote("ysmay", run, "wade")
+        self.assertEqual(self.vote("hobb", run, "wade")["resolved"]["epilogue"], "")
+        fight = CombatEncounter.objects.get(scenario_deed__instance=run)
+        fight.outcome = EncounterOutcome.VICTORY
+        fight.save()
+        complete_encounter_for_option(fight)
+        self.assertEqual(run.status, MissionStatus.RESOLVED)
+        for name in ("ysmay", "hobb"):
+            self.assert_sent_the_ending_last(name, WADED)
+
+    def in_the_web_journal(self, name: str) -> tuple[str, str]:
+        rows = self.api(self.account_of(self.who(name))).get("/api/missions/journal/")
+        (entry,) = rows.json()["results"]
+        return entry["status"], entry["epilogue"]
+
+    @tag("regression")
+    def test_the_journal_shows_the_ending_before_and_after_the_report(self) -> None:
+        """Regression for #5686. It was blank until somebody made the report."""
+        self.make_wading_the_ending()
+        run = self.start("hobb")
+        hobb = self.who("hobb")
+        self.assertEqual(self.in_the_web_journal("hobb"), ("active", ""))
+        self.assertNotIn(ENDING, self.telnet(hobb, "mission"))
+        for act in (self.pick, self.vote):
+            for name in ("hobb", "ysmay"):
+                act(name, run, "wade")
+        self.assertEqual(self.in_the_web_journal("hobb"), ("resolved", ENDING))
+        self.assertIn(ENDING, self.telnet(hobb, "mission"))
+        self.assertIn(ENDING, self.telnet(hobb, f"mission beat {run.pk}"))
+        self.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.in_the_web_journal("hobb"), ("complete", ENDING))
+        self.assertIn(ENDING, self.telnet(hobb, "mission"))
+        self.assertIn(ENDING, self.telnet(hobb, f"mission beat {run.pk}"))
+
+    def test_a_mission_without_a_closing_text_sends_no_empty_message(self) -> None:
+        self.make_wading_the_ending()
+        run = super().start("hobb")
+        for act in (self.pick, self.vote):
+            for name in ("hobb", "ysmay"):
+                act(name, run, "wade")
+        self.assertEqual(self.sent_to("hobb").count(WADED), 1)
+        self.assertNotIn("", self.sent_to("hobb"))
+
+    def test_a_mission_that_was_abandoned_shows_no_ending(self) -> None:
+        run = self.start("hobb")
+        self.did("ysmay", run, "abandon")
+        self.assertEqual(self.in_the_web_journal("hobb"), ("abandoned", ""))
+        self.assertNotIn(ENDING, self.telnet(self.who("hobb"), "mission"))
+
+
+class HelpingFromTheWeb(_TheBrokenWeir):
+    """The card a web player reads lists the ways to help and who has answered (#5786)."""
+
+    def gem(self, node: str) -> MissionNodeSupportOption:
+        return MissionNodeSupportOption.objects.get(node_id=self.pks[node])
+
+    def members(self, name: str, run: MissionInstance) -> dict[str, str]:
+        """Everybody on ``name``'s card, and what the card says each has done."""
+        return {
+            row["character_name"]: row["answer"] for row in self.card(name, run).get("members", [])
+        }
+
+    @tag("regression")
+    def test_a_player_helps_from_the_card_and_both_read_the_outcome(self) -> None:
+        """Regression for #5786. The card listed no way to help."""
+        run = self.start("hobb")
+        card = self.card("hobb", run)
+        (way,) = card.get("support_moves", [{}])
+        self.assertEqual(way.get("label"), "[Hold the rope]")
+        self.assertEqual(way["check_card"]["check_name"], "<Steady Hands>")
+        self.assertTrue(way["check_card"]["difficulty_word"])
+        with self.rolled():
+            helped = self.did(
+                "hobb",
+                run,
+                "support",
+                source_kind=way["source_kind"],
+                source_id=way["source_id"],
+            )["group_beat"]
+            (given,) = helped["declared_supports"]
+            self.assertEqual((given["character_name"], given["label"]), ("Hobb", "[Hold the rope]"))
+            self.assertEqual(helped["support_moves"], [])
+            self.pick("ysmay", run, "wade")
+            resolved = self.vote("ysmay", run, "wade")["resolved"]
+        self.assertEqual(resolved["story_text"], WADED)
+        self.assertIn(WADED, self.story_of("hobb"))
+
+    @tag("regression")
+    def test_a_player_alone_is_offered_no_way_to_help(self) -> None:
+        """Regression for #5786. Ysmay could help herself, and the help eased her own pick."""
+        run = self.start()
+        self.assertEqual(self.card("ysmay", run)["support_moves"], [])
+        refused = self.post(
+            "ysmay", run, "support", source_kind="gem", source_id=self.gem("weir").pk
+        )
+        self.assertEqual(
+            (refused.status_code, refused.json()), (400, ["Nobody is here with you to help."])
+        )
+
+    @tag("regression")
+    def test_help_takes_the_place_of_the_helpers_pick(self) -> None:
+        """Regression for #5786. Hobb helped, and his earlier pick was rolled as well."""
+        run = self.start("hobb")
+        self.go_to(run, "mill")
+        self.pick("hobb", run, "door")
+        with self.rolled(), self.captureOnCommitCallbacks(execute=True):
+            self.help_with("hobb", run, "[Brace the door]")
+            self.pick("ysmay", run, "door")
+        self.assertRegex(self.story_of("ysmay"), r"\[<Force> · [^\]]+\] Ysmay: Success\.")
+        self.assertNotRegex(self.story_of("ysmay"), r"\[<Force> · [^\]]+\] Hobb:")
+
+    @tag("regression")
+    def test_a_helper_who_is_not_asked_cannot_pick_as_well(self) -> None:
+        """Regression for #5786. A pick after the help was taken, and rolled beside it."""
+        run = self.start("hobb")
+        self.go_to(run, "mill")
+        with self.rolled():
+            self.help_with("hobb", run, "[Brace the door]")
+        refused = self.post("hobb", run, "group-pick", option_id=self.pks["door"])
+        self.assertEqual(
+            (refused.status_code, refused.json()),
+            (400, ["You helped here, and your help is your pick."]),
+        )
+
+    @tag("regression")
+    def test_a_rumored_way_sends_its_rumor_and_nothing_else(self) -> None:
+        """Regression for #5786. Hobb cannot do it, and the card says only that it exists."""
+        rumored = self.gem("weir")
+        rumored.rumor_text = "<Somebody who knew the old ford could help here.>"
+        rumored.minimum_value = 50
+        rumored.save()
+        run = self.start("hobb")
+        self.assertEqual(
+            self.card("hobb", run).get("support_moves"),
+            [{"rumor_text": "<Somebody who knew the old ford could help here.>"}],
+        )
+
+    @tag("regression")
+    def test_the_card_names_everybody_and_what_each_has_done(self) -> None:
+        """Regression for #5786. Whoever had not picked, or had helped, was missing."""
+        run = self.start("hobb", "wren")
+        self.assertEqual(
+            self.members("wren", run), {"Ysmay": "none", "Hobb": "none", "Wren": "none"}
+        )
+        with self.rolled():
+            self.help_with("wren", run, "[Hold the rope]")
+        self.pick("hobb", run, "wade")
+        self.assertEqual(
+            self.members("ysmay", run), {"Ysmay": "none", "Hobb": "picked", "Wren": "helped"}
+        )
+        self.pick("ysmay", run, "wade")
+        self.vote("ysmay", run, "wade")
+        self.assertEqual(
+            self.members("hobb", run), {"Ysmay": "voted", "Hobb": "picked", "Wren": "helped"}
+        )
+
+    @tag("regression")
+    def test_a_player_who_helped_is_not_asked_to_pick_or_vote(self) -> None:
+        """Regression for #5786. The card went on offering the options."""
+        run = self.start("hobb")
+        self.assertIs(self.card("hobb", run).get("asks_reader"), True)
+        with self.rolled():
+            told = self.help_with("hobb", run, "[Hold the rope]")
+        self.assertNotIn("Use 'mission pick", told)
+        self.assertIs(self.card("hobb", run)["asks_reader"], False)
+        self.assertIs(self.card("ysmay", run)["asks_reader"], True)
+        self.pick("ysmay", run, "wade")
+        self.assertIs(self.card("hobb", run)["asks_reader"], False)
+        self.assertNotIn(
+            "Use 'mission vote", self.telnet(self.who("hobb"), f"mission beat {run.pk}")
+        )
+
+    @tag("regression")
+    def test_when_everybody_helped_the_card_asks_for_a_pick(self) -> None:
+        """Regression for #5786. Without a pick the mission would stand still."""
+        run = self.start("hobb")
+        with self.rolled():
+            self.help_with("ysmay", run, "[Hold the rope]")
+            self.help_with("hobb", run, "[Hold the rope]")
+            for name in ("ysmay", "hobb"):
+                self.assertIs(self.card(name, run).get("asks_reader"), True)
+            resolved = self.pick("hobb", run, "ferry")["resolved"]
+        self.assertEqual(resolved["story_text"], FERRIED)
+
+    @tag("regression")
+    def test_a_beat_with_all_the_help_it_takes_offers_no_more(self) -> None:
+        """Regression for #5786. A way to help that is refused is not listed."""
+        weir = MissionNode.objects.get(pk=self.pks["weir"])
+        weir.max_support = 1
+        weir.save()
+        run = self.start("hobb")
+        self.assertEqual(len(self.card("ysmay", run).get("support_moves", [])), 1)
+        with self.rolled():
+            self.help_with("hobb", run, "[Hold the rope]")
+        self.assertEqual(self.card("ysmay", run)["support_moves"], [])
+        self.assertNotIn("You can help", self.telnet(self.who("ysmay"), f"mission beat {run.pk}"))
+
+    @tag("regression")
+    def test_a_way_to_help_shows_what_a_failure_can_do(self) -> None:
+        """Regression for #5786. A failed roll soaks the helper, and the roll's card says so."""
+        rope = self.gem("weir")
+        rope.complication_consequence_id = self.pks["soaked"]
+        rope.save()
+        run = self.start("hobb")
+        (way,) = self.card("hobb", run).get("support_moves", [{}])
+        outcomes = {
+            row["success_level"] >= 1: [outcome["label"] for outcome in row["outcomes"]]
+            for row in way.get("check_card", {"results": []})["results"]
+        }
+        self.assertEqual(outcomes, {True: [], False: ["<Soaked>"]})
+
+    @tag("regression")
+    def test_two_ways_to_help_cost_one_question_for_the_levels(self) -> None:
+        """Regression for #5786. The card asked the database again for each way to help."""
+        rope = self.gem("weir")
+        rope.complication_consequence_id = self.pks["soaked"]
+        rope.save()
+        MissionNodeSupportOptionFactory(
+            node_id=self.pks["weir"],
+            capability=rope.capability,
+            support_check_type=rope.support_check_type,
+            flavor_template="[Brace the post]",
+            complication_consequence=rope.complication_consequence,
+        )
+        run = self.start("hobb")
+        with CaptureQueriesContext(connection) as asked:
+            ways = self.card("hobb", run)["support_moves"]
+        self.assertEqual({way["label"] for way in ways}, {"[Hold the rope]", "[Brace the post]"})
+        for way in ways:
+            failed = [row for row in way["check_card"]["results"] if row["success_level"] < 1]
+            self.assertTrue(failed)
+            self.assertTrue(all(row["outcomes"] for row in failed), way["label"])
+        levels = [
+            query for query in asked if '"arxii_checkoutcome"."success_level" <' in query["sql"]
+        ]
+        self.assertEqual(len(levels), 1)
+
+    @tag("regression")
+    def test_help_that_ends_the_beat_tells_the_helper_how_it_went(self) -> None:
+        """Regression for #5786. The answer told only what the group came to."""
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        self.pick("hobb", run, "wade")
+        self.vote("ysmay", run, "wade")
+        with self.rolled(-1):
+            self.assertIn("The group decides.", self.help_with("hobb", run, "[Hold the rope]"))
+        self.assertRegex(self.story_of("hobb"), r"\[<Steady Hands> · [^\]]+\] You: Failure\.")
+
+    @tag("regression")
+    def test_a_helper_is_asked_for_a_pick_that_nobody_makes(self) -> None:
+        """Regression for #5786. The window opens with the first pick, and Ysmay is away."""
+        run = self.start("hobb")
+        with self.rolled():
+            self.help_with("hobb", run, "[Hold the rope]")
+        self.assertIs(self.card("hobb", run).get("asks_reader"), False)
+        for help_given in run.support_declarations.all():
+            help_given.created_at = timezone.now() - timedelta(minutes=5)
+            help_given.save()
+        self.assertIs(self.card("hobb", run)["asks_reader"], True)
+        self.assertIsNotNone(self.pick("hobb", run, "ferry")["group_beat"]["expires_at"])
+        self.assertIs(self.card("hobb", run)["asks_reader"], False)
+
+    @tag("regression")
+    def test_no_help_is_taken_during_a_fight(self) -> None:
+        """Regression for #5786. The fight settles the beat, so the roll was for nothing."""
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        seed_scaling_defaults()
+        SceneFactory(location_id=self.pks["room"])
+        run = self.start("hobb")
+        for act in (self.pick, self.vote):
+            for name in ("ysmay", "hobb"):
+                act(name, run, "wade")
+        refused = self.post(
+            "hobb", run, "support", source_kind="gem", source_id=self.gem("weir").pk
+        )
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json(), ["A fight is in progress; the scenario continues when it ends."]
+        )
+        self.assertEqual(self.card("hobb", run)["support_moves"], [])
+
+    @tag("regression")
+    def test_a_way_to_help_names_the_technique_it_casts(self) -> None:
+        """Regression for #5786. Helping can cast a technique, and nothing said so."""
+        rope = self.gem("weir")
+        rope.capability = CapabilityTypeFactory(name="<river sense>", innate_level_tenths=0)
+        rope.save()
+        technique = TechniqueFactory(name="<Still Water>")
+        TechniqueCapabilityGrantFactory(
+            technique=technique, capability=rope.capability, base_value=5
+        )
+        CharacterTechniqueFactory(character=self.who("hobb").sheet_data, technique=technique)
+        run = self.start("hobb")
+        (way,) = self.card("hobb", run).get("support_moves", [{}])
+        self.assertEqual(way.get("casts"), "<Still Water>")
+        told = self.telnet(self.who("hobb"), f"mission beat {run.pk}")
+        self.assertIn("1) [Hold the rope] (rolls <Steady Hands>, casts <Still Water>)", told)
+
+
 class AnsweringAtTheSameMoment(TransactionTestCase):
     """Two answers arrive together, each on its own database connection.
 
@@ -1193,7 +1743,13 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
 
     @tag("postgres", "regression")
     def test_two_open_cards_end_a_beat_once(self) -> None:
-        """Regression for #5780. Two cards asked again after the window, and it paid twice."""
+        """Regression for #5780. Two cards asked again after the window, and it paid twice.
+
+        Each player reads the closing text once, in the answer or as a message (#5786).
+        """
+        template = MissionTemplate.objects.get(pk=self.weir.pks["template"])
+        template.epilogue = ENDING
+        template.save()
         run = self.weir.start("hobb")
         for name in ("ysmay", "hobb"):
             self.weir.pick(name, run, "wade")
@@ -1201,11 +1757,21 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         MissionGroupBallot.objects.filter(instance=run).update_with_reason(
             reason="the window ran out", created_at=timezone.now() - timedelta(hours=1)
         )
-        self.together(
+
+        def ask_again(name: str) -> str:
+            card = self.weir.api(self.weir.account_of(self.weir.who(name))).get(
+                f"/api/missions/journal/{run.pk}/group-beat/"
+            )
+            return card.json()["resolved"]["epilogue"]
+
+        shown = self.together(
             "world.missions.services.multiplayer._tally_group_winner",
-            lambda: self.weir.card("ysmay", run),
-            lambda: self.weir.card("hobb", run),
+            lambda: ask_again("ysmay"),
+            lambda: ask_again("hobb"),
         )
+        for name, answer in zip(("ysmay", "hobb"), shown, strict=True):
+            read = f"{answer}\n{self.weir.story_of(name)}"
+            self.assertEqual(read.count(ENDING), 1, read)
         self.weir.did("ysmay", run, "report", style="accurate")
         self.assertEqual(self.weir.purses(), [END_MONEY, END_MONEY, 0])
         self.assertEqual(self.weir.story_of("hobb").count(WADED), 1)
