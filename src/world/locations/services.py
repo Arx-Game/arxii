@@ -1492,6 +1492,8 @@ def transfer_ownership(  # noqa: PLR0913
         # Acquire a room with no home yet → it becomes your home until you change it (#1514).
         # Area-level ownership and org owners are skipped (no single character / not a room).
         maybe_default_residence(to_persona, room_profile)
+        if existing is not None:
+            end_lapsed_home_claims(organization=existing.holder_organization)
         return ownership
 
 
@@ -1706,6 +1708,11 @@ def end_room_tenancy(*, persona: Persona, tenancy: LocationTenancy) -> LocationT
     return end_tenancy(tenancy)
 
 
+#: Begins the notes of a tenancy ``set_primary_home`` makes from standing held through
+#: others. Such a home claim lasts no longer than that standing.
+HOME_CLAIM_NOTE = "Home claimed through standing held elsewhere."
+
+
 def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") -> LocationTenancy:
     """Designate a room the persona may live in as their home (#670, #2036).
 
@@ -1721,7 +1728,9 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
     ``has_standing``), a personal tenancy is minted first. This is the only way "one
     residence per character" stays meaningful when access to the room comes from a shared
     family/org/Academy grant (multiple tenants of the same shared row can each declare
-    their own home).
+    their own home). Unless the persona holds the deed themself, the minted row is marked
+    with ``HOME_CLAIM_NOTE`` and ``end_lapsed_home_claims`` ends it when the standing it
+    was made from ends.
     ``notes`` is forwarded to the minted tenancy (e.g. authoring "may be charged rent").
     """
     try:
@@ -1748,12 +1757,17 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
         if not has_standing(persona, room, at_least=LocationRole.TENANT):
             msg = "You'd need standing here first — this room isn't yours to live in."
             raise RoomEditError(msg)
+        deed = ownership_for(persona, room)
+        owns_it_themself = deed is not None and deed.holder_persona_id == persona.pk
         tenancy = grant_tenancy(
             kind=LocationRole.TENANT,
             room_profile=profile,
             tenant_persona=persona,
-            notes=notes,
+            # The holder of their own deed claims nothing through anybody else.
+            notes=notes if owns_it_themself else f"{HOME_CLAIM_NOTE} {notes}".strip(),
         )
+        # A lease with a last day gives the claim the same last day.
+        end_lapsed_home_claims(persona=persona)
     with transaction.atomic():
         # Saved row by row: a raw UPDATE leaves a tenancy already in memory marked as
         # the home, and the building page reads that mark off the cached list (#5557).
@@ -1803,6 +1817,7 @@ def end_tenancy(
     tenancy.ends_at = ended_at if ended_at is not None else timezone.now()
     tenancy.save()
     _maybe_clear_residence_on_tenancy_end(tenancy)
+    end_lapsed_home_claims(persona=tenancy.tenant_persona, organization=tenancy.tenant_organization)
     if tenancy.tenant_persona is not None:
         from world.buildings.polish_services import (  # noqa: PLC0415
             recompute_persona_prestige_from_dwellings,
@@ -1810,6 +1825,48 @@ def end_tenancy(
 
         recompute_persona_prestige_from_dwellings(tenancy.tenant_persona)
     return tenancy
+
+
+def end_lapsed_home_claims(
+    *, persona: Persona | None = None, organization: Organization | None = None
+) -> None:
+    """End each home claim whose standing has ended, for ``persona`` or an organization's people.
+
+    Call it after anything that can take standing away: a tenancy ending, a member
+    leaving or being put out, a deed passing on. The standing behind a claim is a deed,
+    or a TENANT-or-above row that is not itself a claim. A claim with none ends now, and
+    one whose standing has a last day ends on that day.
+    """
+    if persona is not None:
+        whose = models.Q(tenant_persona=persona)
+    elif organization is not None:
+        whose = models.Q(tenant_persona__organization_memberships__organization=organization)
+    else:
+        return
+    now = timezone.now()
+    claims = (
+        LocationTenancy.objects.filter(
+            whose, notes__startswith=HOME_CLAIM_NOTE, room_profile__isnull=False
+        )
+        .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
+        .distinct()
+    )
+    lives_there_as = _kinds_at_or_above(LocationRole.TENANT)
+    for claim in list(claims):
+        room = claim.room_profile.objectdb
+        if is_owner(claim.tenant_persona, room):
+            continue
+        last_days = [
+            row.ends_at
+            for row in tenancies_for(claim.tenant_persona, room)
+            if row.kind in lives_there_as and not row.notes.startswith(HOME_CLAIM_NOTE)
+        ]
+        if None in last_days:
+            continue
+        until = max(last_days, default=now)
+        # Only ever brought forward: the holder's own earlier notice stands.
+        if claim.ends_at is None or until < claim.ends_at:
+            end_tenancy(claim, ended_at=until)
 
 
 def _maybe_clear_residence_on_tenancy_end(tenancy: LocationTenancy) -> None:

@@ -908,11 +908,13 @@ emits a notice: "Your vow dims — the covenant is not with you." COURT vows
 re-validate by their own arm (master's business stays lit); BATTLE re-checks
 dormancy only.
 
-Wired into two departure seams:
-- **`move_object`** (`flows/service_functions/movement.py`): captures the origin
-  room before the move, then revalidates the mover at the destination AND each
-  remaining origin-room occupant with an engaged covenant role (hot-path
-  short-circuit: skips occupants with no engaged role — no DB query).
+Wired into two seams:
+- **`settle_vows(character, source_location)`** (`services.py`): every change of room
+  takes it, by walking through an exit, recall, a portal, a voyage or waking elsewhere,
+  because `Character.settle_into_room` calls it. It runs `evaluate_scene_engagement` and
+  `revalidate_engagements` for the mover where they are now, then revalidates each
+  occupant of the room they left who has an engaged covenant role (an occupant with no
+  engaged role costs no query).
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.

@@ -14,7 +14,7 @@ from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.covenants.constants import (
     BattleBinding,
@@ -308,6 +308,35 @@ class LeadingTheLanternOath(JourneyCase):
             self.telnet(leaver, "home")
             self.assertEqual(leaver.location, road)
         self.assertFalse(self.vow("Wren").engaged)
+
+    @tag("regression")
+    def test_walking_out_dims_a_vow_and_walking_back_lights_it(self) -> None:
+        """Regression for walking through an exit, which neither dimmed nor lit a vow."""
+        hall = self.who("Ysmay").location
+        road = ObjectDB.objects.get(pk=self.road_pk)
+        for name, room, destination in (("road", hall, road), ("hall", road, hall)):
+            ObjectDBFactory(
+                db_key=name,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=room,
+                destination=destination,
+            )
+        others = [self.who(name) for name in ("Corvin", "Wren", "Dunmore")]
+        for who in others:
+            who.move_to(road, quiet=True, move_hooks=False)
+        hobb, ysmay = self.who("Hobb"), self.who("Ysmay")
+        self.telnet(hobb, "road")
+        self.telnet(hobb, "hall")
+        self.assertTrue(self.vow("Hobb").engaged, "walking in lights the vow")
+        self.telnet(ysmay, "road")
+        self.telnet(ysmay, "hall")
+        self.assertTrue(self.vow("Ysmay").engaged)
+
+        self.watch(ysmay)
+        self.telnet(hobb, "road")
+        self.assertEqual(hobb.location, road)
+        self.assertFalse(self.vow("Ysmay").engaged, "her covenant walked out")
+        self.assertTold(ysmay, "Your vow dims")
 
     @tag("regression")
     def test_a_guest_who_holds_the_same_role_twice_still_speaks(self) -> None:

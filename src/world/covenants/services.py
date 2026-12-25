@@ -1598,6 +1598,29 @@ def revalidate_engagements(
         _emit_vow_dim_notice(membership)
 
 
+def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
+    """Light and dim vows after ``character`` has changed rooms (#2051).
+
+    Hers may light or dim where she stands now, and those she left behind may dim.
+    """
+    sheet = character.character_sheet
+    room = character.location
+    if sheet is not None and room is not None:
+        evaluate_scene_engagement(character_sheet=sheet, room=room)
+        revalidate_engagements(character_sheet=sheet, room=room)
+
+    if source_location is None or source_location == room:
+        return
+    for remaining in source_location.contents:
+        remaining_sheet = remaining.character_sheet
+        if remaining_sheet is None:
+            continue
+        # The cached handler: an occupant with no engaged vow costs no query.
+        roles = remaining_sheet.character.covenant_roles
+        if any(m.engaged for m in roles.active_memberships):
+            revalidate_engagements(character_sheet=remaining_sheet, room=source_location)
+
+
 def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
     """Emit a notice to a character that their vow has dimmed (#2051).
 

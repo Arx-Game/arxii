@@ -1038,7 +1038,7 @@ class Character(ObjectParent, DefaultCharacter):
         # pressure (event-driven; never offline, never in private rooms).
         self._maybe_justice_room_arrival()
 
-        self.settle_into_room()
+        self.settle_into_room(source_location)
 
         # #5018: what she conjured of her gift's substance lasts while she stays.
         self._clear_conjured_substance(keep_room=self.location)
@@ -1157,14 +1157,16 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
 
-    def settle_into_room(self) -> None:
+    def settle_into_room(self, source_location=None) -> None:
         """Bring what depends on the room she stands in up to date, after any change of room.
 
         The one step every arrival shares (#5774): ``at_post_move`` calls it for each
         ``move_to``, and ``place_directly_in`` for a room written directly. It lays the
-        room's resonance conditions and gives up a seat in another room. A failure to give up
-        the seat is reported and never undoes the move.
+        room's resonance conditions, gives up a seat in another room, and lights or dims the
+        covenant vows of those in both rooms. A failure to give up the seat or to settle the
+        vows is reported and never undoes the move.
         """
+        from world.covenants.services import settle_vows
         from world.player_submissions.services import run_safely
         from world.scenes.place_services import leave_places_elsewhere
 
@@ -1172,6 +1174,7 @@ class Character(ObjectParent, DefaultCharacter):
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
             refresh_resonance_alignment(character_sheet=self.sheet_data)
         run_safely("leave_places_on_move", lambda: leave_places_elsewhere(self), actor=self)
+        run_safely("vows_on_move", lambda: settle_vows(self, source_location), actor=self)
 
     def place_directly_in(self, destination) -> None:
         """Put her in ``destination`` with no walk: waking elsewhere, or going deeper into a
@@ -1182,7 +1185,7 @@ class Character(ObjectParent, DefaultCharacter):
         source_location = self.location
         self.location = destination
         self.save(update_fields=["db_location"])
-        self.settle_into_room()
+        self.settle_into_room(source_location)
         if source_location is not None:
             self._refresh_room_for_others(source_location)
         self._refresh_room_for_others()

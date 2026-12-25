@@ -13,6 +13,8 @@ The rules, in the words that state them:
 - "A character shouldn't keep trickling resonance from a room they no longer have any standing
   in", and the home they recall to survives an eviction (``end_tenancy``). A lease her house
   house holds is standing of her own, though it names nobody's home.
+- A home she claimed through somebody else's standing lasts no longer than that standing
+  (``end_lapsed_home_claims``), and the residence goes with it unless something else holds it.
 - The residence is the character's, so a room that either of her faces may live in stays hers.
 - "A trustee may hold real authority over a keep they have never slept in" (#3902), so the
   trusteeship gives no home. A trustee can still choose the room.
@@ -88,6 +90,9 @@ class Life:
     grants: list[tuple[str, bool, int]] = field(default_factory=list)
     #: The running grants of her second face, in the same form.
     face_grants: list[tuple[str, bool, int]] = field(default_factory=list)
+    #: The grants in ``grants`` that are claims: made by choosing a home she could only
+    #: live in through somebody else.
+    claims: set[int] = field(default_factory=set)
     owned: set[str] = field(default_factory=set)
     guild_rooms: set[str] = field(default_factory=set)
     whole_ward: bool = False
@@ -103,6 +108,27 @@ class Life:
         return self.may_live_in(room) or any(
             may_live for held, may_live, _pk in self.face_grants if held == room
         )
+
+    def stands_without_a_claim(self, room: str) -> bool:
+        """Whether something besides a claim of hers lets her live in the room."""
+        return (
+            any(
+                may_live and pk not in self.claims
+                for held, may_live, pk in self.grants
+                if held == room
+            )
+            or room in self.owned | self.guild_rooms
+            or self.whole_ward
+        )
+
+    def drop_lapsed_claims(self) -> None:
+        """A claim ends with the standing it was made from, and takes the residence along."""
+        for row in list(self.grants):
+            room, _may_live, pk = row
+            if pk in self.claims and not self.stands_without_a_claim(room):
+                self.grants.remove(row)
+                if self.residence == room and not self.lives_in(room):
+                    self.residence = None
 
     def takes(self, room: str) -> None:
         """A room of her own is home unless she has one, and her residence the same way."""
@@ -202,6 +228,8 @@ class WhereAPersonLives(HoldersCase):
         life.home = life.residence = life.chosen = room
         if not life.rents(room):
             life.grants.append((room, True, marked.pk))
+            if room not in life.owned:
+                life.claims.add(marked.pk)
 
     def leave(self, life: Life, room: str) -> None:
         self.end_first(life, life.grants, room)
@@ -260,6 +288,8 @@ class WhereAPersonLives(HoldersCase):
             ("guild_moves_out", CHAMBER),
         ]
     )
+    @example(acts=[("guild_rents", CHAMBER), ("choose", CHAMBER), ("guild_moves_out", CHAMBER)])
+    @example(acts=[("buy", CHAMBER), ("choose", CHAMBER), ("sell", CHAMBER)])
     def test_a_first_room_or_a_chosen_one_is_home_and_a_key_never_is(
         self, acts: list[tuple[str, str]]
     ) -> None:
@@ -271,6 +301,7 @@ class WhereAPersonLives(HoldersCase):
         life = Life()
         for act, room in acts:
             getattr(self, act)(life, room)
+            life.drop_lapsed_claims()
             sheet = self.persona(YSMAY).character_sheet
             self.assertEqual(
                 (sheet.character.db_home_id, sheet.current_residence_id),
