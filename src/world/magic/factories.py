@@ -5419,7 +5419,7 @@ def kindle_resonance(sheet, resonance, tier) -> None:
         tier.min_severity = tier.rank
         tier.save(update_fields=["min_severity"])
     CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
-    sheet.__dict__.pop("cached_resonances", None)
+    del sheet.cached_resonances
     if resonance.feeling is None:
         resonance.feeling = PropertyFactory()
         resonance.save(update_fields=["feeling"])
