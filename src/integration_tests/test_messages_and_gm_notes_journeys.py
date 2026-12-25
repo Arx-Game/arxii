@@ -167,6 +167,28 @@ class ACovenantsStoryAndItsReaders(JourneyCase):
         self.assert_no_account(answered, self.hobb_pk)
         self.assertIs(answered.get("sent_by_person"), True)
 
+    @tag("regression")
+    def test_a_player_who_offers_a_story_does_not_sign_the_notice_as_a_gm(self) -> None:
+        """Regression for #5833. The GM who is offered a story read "GM" on the notice."""
+        ysmay = self.who(self.ysmay_pk).sheet_data
+        own = StoryFactory(
+            title="Salt",
+            owner=StoryOwner.CHARACTER,
+            character_sheet=ysmay,
+            primary_table=None,
+        )
+        own.owners.add(self.account(self.ysmay_pk))
+        lead = GMTable.objects.get(pk=self.table_pk).gm
+        offered = self.page(self.ysmay_pk).post(
+            f"/api/stories/{own.pk}/offer-to-gm/", {"gm_profile_id": lead.pk}, format="json"
+        )
+        self.assertEqual(offered.status_code, 201, offered.content)
+
+        (row,) = self.messages(self.hobb_pk)
+
+        self.assertIn("A player has offered you their story 'Salt'", row["message"]["body"])
+        self.assertIs(row["message"]["sent_by_person"], False)
+
     def send_from_the_game(self, sheet: object) -> None:
         send_narrative_message(recipients=[sheet], body="<The tide turns.>", category="system")
 
