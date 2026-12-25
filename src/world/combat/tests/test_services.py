@@ -393,7 +393,7 @@ class LeaveEncounterTest(TestCase):
 
     def test_leave_blocked_when_not_between_rounds(self) -> None:
         participant = make_fight().participant
-        with pytest.raises(ValueError, match="Between Rounds"):
+        with pytest.raises(ValueError, match="taking declarations"):
             leave_encounter(participant)
 
     def test_leave_last_participant_triggers_abandoned(self) -> None:
@@ -421,7 +421,7 @@ class LeaveEncounterTest(TestCase):
 
     def test_leave_blocked_when_party_combat(self) -> None:
         participant = make_fight(status=RoundStatus.BETWEEN_ROUNDS).participant
-        with pytest.raises(ValueError, match="Open Encounter"):
+        with pytest.raises(ValueError, match="not one you can leave"):
             leave_encounter(participant)
 
 
