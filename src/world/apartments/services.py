@@ -12,7 +12,8 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db import transaction
-from django.db.models import Subquery
+from django.db.models import Q, Subquery
+from django.utils import timezone
 
 from world.apartments.constants import (
     DEFAULT_DESCRIPTIONS,
@@ -25,6 +26,7 @@ from world.apartments.constants import (
     Wing,
 )
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
+from world.areas.services import _room_display_name, containing_areas
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -35,6 +37,7 @@ if TYPE_CHECKING:
     from world.character_creation.models import Beginnings
     from world.character_sheets.models import CharacterSheet
     from world.missions.models import MissionInstance
+    from world.scenes.models import Persona
 
 
 class HallPlace(NamedTuple):
@@ -522,3 +525,63 @@ def restore_template_text(room: ApartmentRoom) -> None:
     display.save(update_fields=["longname", "permanent_description", "updated_date"])
     room.has_own_text = False
     room.save(update_fields=["has_own_text"])
+
+
+# An area with every area above it, loaded with the row that names it: the ladder is
+# shorter than this, so one query reads a whole path.
+_AREA_CHAIN = "__".join(["parent"] * 9)
+
+
+class Home(NamedTuple):
+    """One home of a character: its name, where it is, and whether it is a house or a room."""
+
+    name: str
+    where: str
+    is_house: bool
+
+
+def _path(area: Area | None) -> str:
+    """``area`` and every area above it, outermost first."""
+    return " - ".join(each.name for each in reversed(containing_areas(area)))
+
+
+def homes_of(persona: Persona) -> list[Home]:
+    """The house buildings ``persona`` owns and the bedrooms they hold, in two queries.
+
+    ``persona`` is a character's primary face: what a disguise or another face holds is
+    never read here. Ownership is the deed (``LocationOwnership``). A bedroom is a room
+    held as a tenant or above that is an apartment room or the primary home.
+    """
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.models import LocationOwnership, LocationTenancy  # noqa: PLC0415
+
+    owned = (
+        LocationOwnership.objects.filter(
+            holder_persona=persona, ended_at__isnull=True, area__building_profile__isnull=False
+        )
+        .select_related(f"area__{_AREA_CHAIN}")
+        .order_by("area__name", "pk")
+    )
+    held = (
+        LocationTenancy.objects.filter(
+            Q(room_profile__apartment_room__isnull=False) | Q(is_primary_home=True),
+            tenant_persona=persona,
+            kind__in=(LocationRole.TENANT, LocationRole.TRUSTEE),
+            room_profile__isnull=False,
+        )
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()))
+        .select_related(
+            "room_profile__objectdb__display_data", f"room_profile__area__{_AREA_CHAIN}"
+        )
+        .order_by("pk")
+    )
+    houses = [Home(row.area.name, _path(row.area.parent), True) for row in owned]
+    rooms = [
+        Home(
+            _room_display_name(row.room_profile.objectdb),
+            _path(row.room_profile.area),
+            False,
+        )
+        for row in held
+    ]
+    return houses + rooms

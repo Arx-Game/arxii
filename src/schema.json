@@ -7364,6 +7364,33 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/character-sheets/{id}/homes/:
+    get:
+      operationId: character_sheets_homes_list
+      description: |-
+        The character's homes (#5819): house buildings owned and bedrooms held.
+
+        For anyone who may open the sheet, and only what the primary persona holds, so
+        no disguise or other face is tied to the character.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-sheets
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterHome'
+          description: ''
   /api/character-sheets/{id}/maturation/:
     get:
       operationId: character_sheets_maturation_retrieve
@@ -56178,6 +56205,20 @@ components:
       required:
       - character
       - gift
+    CharacterHome:
+      type: object
+      description: One of a character's homes.
+      properties:
+        name:
+          type: string
+        where:
+          type: string
+        is_house:
+          type: boolean
+      required:
+      - is_house
+      - name
+      - where
     CharacterModifier:
       type: object
       properties:

@@ -29,10 +29,11 @@ from world.apartments import services as apartment_services
 from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE, ApartmentPiece, Wing
 from world.apartments.doors import visitor_rooms
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
-from world.apartments.services import discarding_rooms_on_failure, grant_apartment
+from world.apartments.services import discarding_rooms_on_failure, grant_apartment, homes_of
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
+from world.buildings.factories import BuildingFactory
 from world.character_creation.factories import BeginningsFactory
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.factories import CharacterSheetFactory
@@ -40,6 +41,7 @@ from world.character_sheets.models import CharacterSheet, Gender
 from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
 from world.locations.models import LocationTenancy
+from world.locations.services import transfer_ownership
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
@@ -47,6 +49,9 @@ from world.missions.factories import (
 )
 from world.missions.services.run import staff_assign_mission
 from world.roster.services.activity import mark_character_active
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.models import Persona
 from world.scenes.services import active_persona_for_sheet
 from world.seeds.modifier_values import seed_location_stat_bounds
 
@@ -711,3 +716,57 @@ class VisitorsEntryTests(ApartmentScenario):
         self.web(self.who(self.hobb_pk), "allow_door_forcing", exit_id=controls["exit_id"])
         self.assertTrue(self.room_of(self.hobb_pk).allows_forcing)
         self.assertIsNone(self._panel(self.wren_pk, self.bedroom(self.hobb_pk))["resident_room"])
+
+
+class HomesTests(ApartmentScenario):
+    def _homes(self, reader_pk: int, sheet_pk: int) -> list[dict]:
+        client = self.api(self.account_of(self.who(reader_pk)))
+        return client.get(f"/api/character-sheets/{sheet_pk}/homes/").json()
+
+    def test_anyone_reads_the_homes_a_character_holds_as_themselves(self) -> None:
+        room = self.room_of(self.ysmay_pk)
+        ward = ApartmentSite.objects.get(pk=self.site_pk).circle.area
+        house = AreaFactory(level=AreaLevel.BUILDING, name="Lantern House", parent=ward)
+        BuildingFactory(area=house)
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        transfer_ownership(area=house, to_persona=sheet.primary_persona)
+        # Held under another face, so no page of hers says so.
+        other = PersonaFactory(character_sheet=sheet, persona_type=PersonaType.ESTABLISHED)
+        hidden = AreaFactory(level=AreaLevel.BUILDING, name="Hidden House", parent=ward)
+        BuildingFactory(area=hidden)
+        transfer_ownership(area=hidden, to_persona=other)
+        # A guest key to a friend's room is no home of the guest's.
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+
+        homes = self._homes(self.wren_pk, self.ysmay_pk)
+
+        self.assertEqual([row["name"] for row in homes], ["Lantern House", BEDROOM])
+        self.assertEqual(homes[0]["where"], ward.name)
+        self.assertIn(room.hall.area.name, homes[1]["where"])
+        self.assertEqual(self._homes(self.ysmay_pk, self.wren_pk), [])
+        told = self.telnet(self.who(self.wren_pk), "sheet/homes Ysmay")
+        self.assertIn("Ysmay's Homes", told)
+        self.assertIn("Lantern House", told)
+        self.assertNotIn("Hidden House", told)
+
+    def test_the_cost_does_not_grow_with_the_homes(self) -> None:
+        persona = CharacterSheet.objects.get(pk=self.ysmay_pk).primary_persona
+        flush_cache()
+        persona = Persona.objects.get(pk=persona.pk)
+        with CaptureQueriesContext(connection) as one:
+            homes_of(persona)
+        site = ApartmentSite.objects.get(pk=self.site_pk)
+        for number in range(4):
+            house = AreaFactory(
+                level=AreaLevel.BUILDING, name=f"House {number}", parent=site.circle.area
+            )
+            BuildingFactory(area=house)
+            transfer_ownership(area=house, to_persona=persona)
+        flush_cache()
+        persona = Persona.objects.get(pk=persona.pk)
+        with CaptureQueriesContext(connection) as many:
+            self.assertEqual(len(homes_of(persona)), 5)
+        self.assertEqual(len(one.captured_queries), len(many.captured_queries))
+        self.assertLessEqual(len(many.captured_queries), 2)

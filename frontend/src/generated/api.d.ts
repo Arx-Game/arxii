@@ -4868,6 +4868,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-sheets/{id}/homes/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The character's homes (#5819): house buildings owned and bedrooms held.
+     *
+     *     For anyone who may open the sheet, and only what the primary persona holds, so
+     *     no disguise or other face is tied to the character.
+     */
+    get: operations['character_sheets_homes_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/character-sheets/{id}/maturation/': {
     parameters: {
       query?: never;
@@ -33470,6 +33492,12 @@ export interface components {
       character: number;
       /** @description The gift known. */
       gift: number;
+    };
+    /** @description One of a character's homes. */
+    CharacterHome: {
+      name: string;
+      where: string;
+      is_house: boolean;
     };
     CharacterModifier: {
       readonly id: number;
@@ -66429,6 +66457,27 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  character_sheets_homes_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CharacterHome'][];
+        };
       };
     };
   };

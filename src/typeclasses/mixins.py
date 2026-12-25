@@ -315,7 +315,13 @@ class ObjectParent:
         from world.scenes.name_search import narrow_to_worn_names
 
         found = narrow_to_worn_names(self, searchdata, results, candidates=candidates, exact=exact)
-        return perceived_by(self, found) if candidates is not None else found
+        if candidates is not None:
+            return perceived_by(self, found)
+        # A search of the whole game names people and things, never a resident's door,
+        # which bears their name (#5819).
+        from world.apartments.doors import without_apartment_doors
+
+        return without_apartment_doors(found)
 
 
 def perceived_by(searcher: "DefaultObject | ObjectDB", found: list) -> list:

@@ -122,6 +122,15 @@ def door_is_withheld(exit_obj: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - any 
     return ApartmentRoom.objects.filter(door_id=exit_obj.pk).exclude(_resident_is_active()).exists()
 
 
+def without_apartment_doors(found: list) -> list:
+    """``found`` less any apartment door. Asks the database only when an exit is among them."""
+    exits = [each.pk for each in found if each.db_destination_id is not None]
+    if not exits:
+        return found
+    doors = set(ApartmentRoom.objects.filter(door_id__in=exits).values_list("door_id", flat=True))
+    return [each for each in found if each.pk not in doors]
+
+
 def unstrikable_door_ids(object_ids: Iterable[int]) -> set[int]:
     """Which of these are doors no blow may land on, in one query.
 
