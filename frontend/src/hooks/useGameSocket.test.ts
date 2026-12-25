@@ -300,6 +300,39 @@ describe('useGameSocket wake resume (#3933)', () => {
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
   });
 
+  it('replaces the socket when a line it sent is never answered', async () => {
+    // Regression for a composer left on "Sending..." when the server restarted under a send.
+    const { result } = renderHook(() => useGameSocket());
+    const character = 'Unanswered';
+    await act(async () => {
+      await result.current.connect(character);
+    });
+    const socket = MockWebSocket.instances[0];
+    act(() => {
+      socket.dispatch('open');
+      socket.readyState = WebSocket.OPEN;
+      result.current.executeAction(character, 'say', { client_request_id: 'answered' });
+      socket.dispatch('message', {
+        data: JSON.stringify([
+          'action_result',
+          [],
+          { success: true, message: null, data: null, client_request_id: 'answered' },
+        ]),
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(socket.closed).toBe(false);
+
+    act(() => result.current.executeAction(character, 'say', { client_request_id: 'lost' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(socket.closed).toBe(true);
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
   it('still replaces the socket, and reports it, when close() throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = renderHook(() => useGameSocket());

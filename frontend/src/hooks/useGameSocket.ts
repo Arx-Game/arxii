@@ -110,6 +110,18 @@ const onlineRetries: Record<string, () => void> = {};
 const entryRecoveryTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const ENTRY_RECOVERY_WAIT_MS = 5000;
 const MAX_RECONNECT_ATTEMPTS = 6;
+// The server answers every action that carries a request id. While it restarts the Portal
+// keeps this socket open and drops what comes in, so a line sent then is never answered and
+// its composer would wait forever. After this long the socket is replaced, and the ordinary
+// reconnect asks the server what became of the line.
+const ANSWER_WAIT_MS = 15_000;
+const unansweredActions = new Map<string, ReturnType<typeof setTimeout>>();
+
+function settleAnswerWait(requestId: unknown): void {
+  if (typeof requestId !== 'string') return;
+  clearTimeout(unansweredActions.get(requestId));
+  unansweredActions.delete(requestId);
+}
 // CloseEvent.code does not identify who closed a socket. Keep that intent on
 // the socket itself so a deliberate close cannot be mistaken for a peer loss.
 const localCloseIntent = new WeakSet<WebSocket>();
@@ -234,6 +246,7 @@ export function __resetGameSocketModuleStateForTests(): void {
   );
   pendingResync.forEach((pending) => clearTimeout(pending.timer));
   pendingResync.clear();
+  [...unansweredActions.keys()].forEach(settleAnswerWait);
 }
 
 /** Swallow reconnect failures so a transient socket error doesn't reject the timer. */
@@ -1179,6 +1192,7 @@ export function useGameSocket() {
         }
 
         if (parsed[0] === WS_MESSAGE_TYPE.ACTION_RESULT) {
+          settleAnswerWait(parsed[2]?.client_request_id);
           const actorId = account?.available_characters.find(
             (entry) => entry.name === character
           )?.id;
@@ -1303,9 +1317,20 @@ export function useGameSocket() {
       if (socket && socket.readyState === WebSocket.OPEN) {
         const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
         socket.send(JSON.stringify(message));
+        const requestId = kwargs.client_request_id;
+        if (typeof requestId !== 'string') return;
+        settleAnswerWait(requestId);
+        unansweredActions.set(
+          requestId,
+          setTimeout(() => {
+            unansweredActions.delete(requestId);
+            // A socket that closed meanwhile has asked already, or will when it is back.
+            if (sockets[character] === socket) resume(character);
+          }, ANSWER_WAIT_MS)
+        );
       }
     },
-    []
+    [resume]
   );
 
   /** Request a viewer-bound room snapshot without closing this socket. */
