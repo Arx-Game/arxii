@@ -66,12 +66,14 @@ from world.roster.factories import KinspersonFactory
 from world.scenes.block_services import create_block
 from world.scenes.factories import SceneParticipationFactory
 from world.scenes.models import BlockContactFlag, Interaction, PrecaptureConsentRequest
+from world.scenes.mute_services import set_mute
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
 from world.skills.models import TrainingAllocation
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import OrgPact, PactKind
 from world.societies.houses.pact_services import propose_betrothal
+from world.societies.models import OrgAppeal
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.worship.factories import WorshipDeclarationFactory, WorshippedBeingFactory
@@ -432,6 +434,56 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def appeal_to_two_leaders(self, close: Callable[[], object]) -> None:
+        """Corvin and Hobb both lead the guild. ``close`` sets Corvin's block or mute."""
+        guild = OrganizationFactory(name="The Lantern Guild")
+        for leader in (self.corvin, self.hobb):
+            OrganizationMembershipFactory(organization=guild, persona=face(leader), rank=1)
+        appeals = "/api/societies/appeals/"
+
+        def listed(who: Any) -> tuple[bool, bool]:
+            rows = self.web_of(who).get(appeals).json()["results"]
+            typed = self.telnet(who, "appeal list The Lantern Guild")
+            return any(row["title"] == "Aid needed" for row in rows), "Aid needed" in typed
+
+        close()
+        told = self.telnet(
+            self.ysmay, "appeal The Lantern Guild title=Aid needed body=Bandits on the road."
+        )
+        # It is made to the organization, so it stands and she is told what anybody is told.
+        self.assertIn("You lodge an appeal with The Lantern Guild: Aid needed", told)
+        appeal = OrgAppeal.objects.get(organization=guild)
+        self.assertEqual(listed(self.corvin), (False, False))
+        self.assertEqual(listed(self.hobb), (True, True))
+        self.assertEqual(listed(self.ysmay), (True, True))
+        told = self.telnet(
+            self.hobb, f"appeal resolve {appeal.pk} verdict=grant answer=Guards are on the way."
+        )
+        self.assertIn("You grant the appeal 'Aid needed'.", told)
+        appeal.refresh_from_db()
+        self.assertEqual(appeal.resolution_text, "Guards are on the way.")
+
+    def test_an_appeal_across_a_block_waits_for_the_other_leaders(self) -> None:
+        """Regression for #5846. The leader who set the block was shown the appeal."""
+        self.appeal_to_two_leaders(
+            lambda: create_block(
+                blocker_account=self.account_of(self.corvin),
+                blocker_persona=face(self.corvin),
+                blocked_persona=face(self.ysmay),
+                reason="journey",
+                account_level=True,
+            )
+        )
+
+    def test_an_appeal_across_a_mute_waits_for_the_other_leaders(self) -> None:
+        """Regression for #5846. The leader who set the mute was shown the appeal."""
+        self.appeal_to_two_leaders(
+            lambda: set_mute(
+                owner=self.account_of(self.corvin).player_data,
+                muted_persona=face(self.ysmay),
+            )
+        )
 
     def test_a_refused_mentor_change_leaves_the_training_as_it_was(self) -> None:
         """Regression for #5846."""

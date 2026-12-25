@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 
 from world.societies.appeal_services import (
+    appeals_hidden_from_members,
     lodge_appeal,
     resolve_appeal,
     signon_appeal,
@@ -329,12 +330,20 @@ class ListAppealsAction(Action):
 
         appeals_here = OrgAppeal.objects.filter(organization=organization)
         if not is_staff:
-            is_member = (
-                actor_persona is not None
-                and active_membership_for_persona(organization, actor_persona) is not None
+            membership = (
+                None
+                if actor_persona is None
+                else active_membership_for_persona(organization, actor_persona)
             )
-            if not is_member:
+            if membership is None:
                 appeals_here = appeals_here.filter(petitioner_persona=actor_persona)
+            else:
+                # A member is not shown an open appeal from across a block or mute (#5846).
+                waiting = appeals_here.filter(state=OrgAppealState.OPEN)
+                hidden = appeals_hidden_from_members(
+                    waiting.select_related("petitioner_persona"), [membership]
+                )
+                appeals_here = appeals_here.exclude(pk__in=hidden)
 
         appeals = list(
             appeals_here.select_related("petitioner_persona").order_by("-created_at")[:20]

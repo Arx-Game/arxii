@@ -14,6 +14,8 @@ from rest_framework.response import Response
 
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
+from world.societies.appeal_services import appeals_hidden_from_members
+from world.societies.constants import OrgAppealState
 from world.societies.filters import (
     DeedFilter,
     LegendEventFilter,
@@ -512,7 +514,20 @@ class OrgAppealViewSet(
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
-        return (owned | org_visible).distinct()
+        visible = (owned | org_visible).distinct()
+        if self.action != "list":
+            return visible
+        # An open appeal from across a block or mute is not listed for that member (#5846).
+        memberships = (
+            OrganizationMembership.objects.active()
+            .filter(played_by(user, "persona__character_sheet"))
+            .select_related("persona")
+        )
+        waiting = OrgAppeal.objects.filter(
+            organization_id__in={row.organization_id for row in memberships},
+            state=OrgAppealState.OPEN,
+        ).select_related("petitioner_persona")
+        return visible.exclude(pk__in=appeals_hidden_from_members(waiting, memberships))
 
     def _refetch(self, appeal: OrgAppeal) -> OrgAppeal:
         """Re-fetch *appeal* dropping any stale ``signons`` prefetch cache.

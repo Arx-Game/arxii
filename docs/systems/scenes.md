@@ -1834,7 +1834,7 @@ needs explicit consent first; the starter gets truncate/cutoff controls. All of 
 branch (right after `enroll_present_table_gms` — see above) so telnet and web converge on the
 one call site (post-#3074).
 
-**Capture** — `capture_prescene_interactions(scene, room)`:
+**Capture** — `capture_prescene_interactions(scene, room, starter)`:
 
 - Candidates: `Interaction.objects.filter(scene__isnull=True, timestamp__gte=scene.date_started
   - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`, written in the scene's own room
@@ -1850,6 +1850,10 @@ one call site (post-#3074).
 - A present author's candidates attach immediately (`interaction.scene = scene`). Everyone else
   gets one `PrecaptureConsentRequest` row per (scene, account) — never per interaction; nothing
   attaches until they accept.
+- **Across a block or an IC mute** (#5846): every character whose lines the request would take is
+  judged against the starter. When one of them is closed, the player is not asked and none of
+  their lines are taken. The request row does not store the starter, so accepting could not tell
+  that character's lines from the others.
 - A candidate with no `writer_account` (pre-#1219 rows, or an account-less NPC-only persona) is
   skipped outright — left unattached, never guessed into either bucket.
 

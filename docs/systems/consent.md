@@ -399,6 +399,7 @@ shown, before anything is paid, rolled or written.
 | Proposed resonance on a pose | `create_pose_endorsement`; list `pending_picks_payload` |
 | Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges` |
 | Organization pact proposal | `propose_org_pact` (anybody leading the other org); list `ListPactsAction` |
+| Organization appeal | Never refused, because it is made to the organization. Lists `ListAppealsAction` and `/api/societies/appeals/` (`appeals_hidden_from_members`; see [societies.md](societies.md)) |
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
