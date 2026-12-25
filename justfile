@@ -134,6 +134,12 @@ _ensure-testdb rebuild="":
     #!/usr/bin/env bash
     set -euo pipefail
     eval "$(just _testdb-url)"
+    # Django keeps a parallel run's per-worker copies under --keepdb, and a copy that ran a
+    # TransactionTestCase is empty. Drop them so the next parallel run copies them afresh.
+    for clone in $(psql "$MAINT_URL" -tAc \
+        "SELECT datname FROM pg_database WHERE datname ~ '^${TESTDB}_[0-9]+$'"); do
+        psql "$MAINT_URL" -v ON_ERROR_STOP=1 -qc "DROP DATABASE \"${clone}\";"
+    done
     EXISTS=$(psql "$MAINT_URL" -tAc "SELECT 1 FROM pg_database WHERE datname='${TESTDB}'")
     SCHEMA_OK=""
     if [ "$EXISTS" = "1" ]; then

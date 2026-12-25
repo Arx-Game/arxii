@@ -43,8 +43,11 @@ class SoulfrayConsentCastServicesTests(TestCase):
         self.character.db_location = self.room
         self.character.save()
 
+        # Intensity 11 meets her control (1, plus the unengaged social-safety bonus of 10), so
+        # the seeded multiplier at gap 0 is 1 and the cast costs its full 20 anima.
         self.technique = TechniqueFactory(
             anima_cost=20,
+            intensity=11,
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(),

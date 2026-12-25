@@ -7,7 +7,7 @@ The rules, from ``docs/systems/checks.md`` ("Resolution Pipeline"), ADR-4775 and
   and a skill the caller adds to one roll counts the same way;
 - a specialization adds its own rating on top of its skill, whether the check lists it or the
   roller picks it for this roll, once, and one nobody trained adds nothing;
-- a level adds half of its baseline to every roll;
+- a level adds half of its baseline and the whole of its tier jump to every roll;
 - a situation can put another stat in place of the roll's one stat, at that stat's weight; a blend
   is so many tenths of strength and the rest agility; a roll with two stats keeps them both;
 - the best matching Aspect of the roller's Path counts in full, plus the average of the others;
@@ -17,7 +17,8 @@ The rules, from ``docs/systems/checks.md`` ("Resolution Pipeline"), ADR-4775 and
 - a roll made with real effort develops each trait it used once.
 
 Ratings convert to points one for one here, and the ladder is the standard one: 18 points at level
-1 and 8 more each level. The seeded rows live once in ``setUpTestData``; each example builds its own
+1 and 8 more each level, plus 24 for each tier reached at levels 6, 11, 16, 21 and 26. The rows
+live once in ``setUpTestData``; each example builds its own
 character and check, since a character's traits are cached on the character.
 """
 
@@ -117,6 +118,11 @@ def _half_up(value: Decimal) -> int:
 EFFORT_EARNS = {EffortLevel.MEDIUM: 10, EffortLevel.HIGH: 20, EffortLevel.EXTREME: 30}
 
 
+def _tier_points(level: int) -> int:
+    """The seeded tier jumps a level has reached: 24 at each of 6, 11, 16, 21 and 26."""
+    return 24 * sum(level >= start for start in (6, 11, 16, 21, 26))
+
+
 class _CheckWorld(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -185,8 +191,9 @@ class Roll:
 
     @property
     def level_term(self) -> int:
-        """Half of 18 + 8 a level, which is a whole number at every level."""
-        return (18 + 8 * ((self.faced_as or self.level or 1) - 1)) // 2
+        """Half of 18 + 8 a level, which is a whole number at every level, and the tier jumps."""
+        level = self.faced_as or self.level or 1
+        return (18 + 8 * (level - 1)) // 2 + _tier_points(level)
 
     @property
     def total(self) -> int:
@@ -669,7 +676,8 @@ class APathsBestAspectCountsAndTheRestAreAveraged(_CheckWorld):
 
         self.assertEqual(result.aspect_bonus, self._bonus(aspects))
         self.assertEqual(
-            result.total_points, (18 + WIDTH * (level - 1)) // 2 + self._bonus(aspects)
+            result.total_points,
+            (18 + WIDTH * (level - 1)) // 2 + _tier_points(level) + self._bonus(aspects),
         )
 
     def test_nobody_without_a_path_or_a_level_has_a_matching_aspect(self) -> None:
@@ -700,14 +708,15 @@ class APathsBestAspectCountsAndTheRestAreAveraged(_CheckWorld):
 
     @settings(max_examples=30)
     @given(aspects=matches, level=st.integers(min_value=1, max_value=29))
-    # Level 11 is 98 points, and two weights of an Aspect are two levels' width more.
+    # Level 11 is 98 points and two tier jumps, 146; two weights of an Aspect are two levels'
+    # width more.
     @example(aspects=[(2, FULL)], level=11)
     @example(aspects=[(1, FULL)], level=5)
     def test_the_one_she_faces_is_protected_by_his_own_path(
         self, aspects: list[tuple[int, Decimal]], level: int
     ) -> None:
         walker, check_type = self._walker(aspects, level)
-        strength = 18 + WIDTH * (level - 1)
+        strength = 18 + WIDTH * (level - 1) + _tier_points(level)
 
         self.assertEqual(level_opposition(check_type, level=level), strength)
         self.assertEqual(

@@ -1522,8 +1522,10 @@ class TestManifestOptionProbes(TestCase):
         from web.admin.tuning.required_content import _probe_manifest_tiers_have_templates
         from world.combat.constants import OpponentTier
         from world.combat.factories import OpponentTierTemplateFactory
+        from world.combat.models import OpponentTierTemplate
         from world.magic.factories import TechniqueManifestOptionFactory
 
+        OpponentTierTemplate.objects.filter(tier=OpponentTier.BOSS).delete()
         self.assertTrue(_probe_manifest_tiers_have_templates().present)
         option = TechniqueManifestOptionFactory(tier=OpponentTier.BOSS)
         result = _probe_manifest_tiers_have_templates()
@@ -2707,6 +2709,9 @@ class TestPoolLaneBaselinesProbe(TestCase):
         seed_level_seam_tables()
 
     def test_a_database_with_no_rows_reports_every_lane(self) -> None:
+        from world.checks.modifier_models import ModifierLevelBaseline
+
+        ModifierLevelBaseline.objects.all().delete()
         result = rc._probe_pool_lane_baselines()
         self.assertFalse(result.present)
         self.assertEqual(len(result.missing), 18)
@@ -2743,6 +2748,9 @@ class TestScaleConfigProbes(TestCase):
         return next(d for d in rc._declarations() if d.key == key)
 
     def test_each_is_a_tuning_dependency_reporting_a_missing_row(self) -> None:
+        from world.checks.modifier_models import LevelTier
+
+        LevelTier.objects.all().delete()
         for key, label in (
             ("development-cost-config", "DevelopmentCostConfig"),
             ("check-scale-config", "CheckScaleConfig"),
@@ -2825,7 +2833,8 @@ class ThreadPerkProbeTests(TestCase):
         ModifierLevelBaseline.objects.create(
             lane=ModifierLane.THREAD_PERK_POINTS, level=1, baseline=0
         )
-        ModifierLevelBaseline.objects.create(lane=ModifierLane.ANIMA_POOL, level=1, baseline=50)
+        # The seeded anima pool rows give points, and another lane's points do not count.
+        self.assertTrue(ModifierLevelBaseline.objects.filter(lane=ModifierLane.ANIMA_POOL).exists())
         self.assertFalse(_probe_for("thread-perk-points").resolve(None).present)
 
     def test_the_points_lane_with_a_row_giving_points_is_present(self) -> None:

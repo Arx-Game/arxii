@@ -689,7 +689,7 @@ class ATechniqueThatNeedsOtherSurroundings(_FireField):
         self.technique.restrictions.add(self.needs_wet)
         self.technique.__dict__.pop("cached_restrictions", None)
         # The penalty is a share of a typical roll at her character level, so she holds one:
-        # level 10 is baseline 18 + 8 x 9 = 90, and this database seeds no level tiers.
+        # level 10 is baseline 18 + 8 x 9 = 90, and the level 6 tier adds 24: 114.
         CharacterClassLevelFactory(character=self.sheet, level=10, is_primary=True)
         self.sheet.invalidate_class_level_cache()
 
@@ -711,7 +711,7 @@ class ATechniqueThatNeedsOtherSurroundings(_FireField):
         lines = [line["text"] for line in self.card()["surroundings"]]
 
         self.assertIn("Needs wet air: very heavy penalty here", lines)
-        self.assertEqual(self.labels()["Surroundings: Needs wet air (here: dry)"], -90)
+        self.assertEqual(self.labels()["Surroundings: Needs wet air (here: dry)"], -114)
 
     def test_on_a_gift_whose_own_substance_it_names_it_does_nothing(self) -> None:
         self.substance.stat_key = StatKey.WET

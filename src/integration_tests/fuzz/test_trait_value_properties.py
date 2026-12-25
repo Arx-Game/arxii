@@ -24,6 +24,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.table_cache import forget_all_table_reads
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
 from world.distinctions.services import grant_distinction
@@ -241,10 +242,13 @@ class TheRankANumberReaches(HypothesisTestCase):
             model.flush_instance_cache(force=True)
         forget_all_table_reads()
         starts = [0]
-        ensure_check_rank(0, 0, "Rung 0")
+        ensure_check_rank(0, "Rung 0")
         for rung, gap in enumerate(gaps, start=1):
             starts.append(starts[-1] + gap)
-            ensure_check_rank(rung, starts[-1], f"Rung {rung}")
+            ModifierLevelBaseline.objects.create(
+                lane=ModifierLane.CHECK, level=rung, baseline=starts[-1]
+            )
+            ensure_check_rank(rung, f"Rung {rung}")
 
         # Every rung and its mirror below zero, lowest first.
         ladder = sorted(

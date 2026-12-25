@@ -94,11 +94,19 @@ carried_things = st.builds(
 NOTHING = Carried(0, 0, False, 0, Decimal(1), 0, True, 0, 0)
 
 
+def _count_every_pile_in_full() -> None:
+    """Set the seeded tapers to a ratio of 1, so the rules here read as plain sums."""
+    for taper in ModifierTaper.objects.all():
+        taper.ratio = Decimal(1)
+        taper.save()
+
+
 class EverythingSheCarriesCountsOnce(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
         CheckSystemSetupFactory.create()
+        _count_every_pile_in_full()
 
     @staticmethod
     def _bring(carried: Carried) -> tuple[CharacterSheet, CheckType, dict[str, Any]]:
@@ -239,6 +247,7 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
             )
             ConditionInstanceFactory(target=sheet.character, condition=blessing)
 
+        ModifierTaper.objects.all().delete()
         self.assertEqual(collect_check_modifiers(sheet, check_type).total, 30)
 
         seven_eighths = Decimal("0.8750")
@@ -307,6 +316,7 @@ class AOnceOnlyConditionIsSpentByTheRollItHelped(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
         CheckSystemSetupFactory.create()
+        _count_every_pile_in_full()
 
     @settings(max_examples=30)
     @given(

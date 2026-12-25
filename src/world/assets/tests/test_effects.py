@@ -53,9 +53,10 @@ class PromotionCapabilityModifierEffectTests(EvenniaTestCase):
 
         # Rank 1 starts at 18 points, and the target difficulty is pinned there. The character's
         # level is worth 9 (half of level 1's 18): rank 0 -> rank_difference -1 -> the
-        # guaranteed-failure chart. The authored row adds 12: +5 on a capability with no innate
-        # level is half of level 1's 8 points, 4, times weight 3.0. That makes 21 -> rank 1 ->
-        # rank_difference 0 -> the guaranteed-success chart.
+        # guaranteed-failure chart. The authored row adds 10: +5 on a capability with no innate
+        # level is 5 of the 18 points up to level 1, the same share of level 1's 8-point width,
+        # 2 points, times weight 5.0. That makes 19 -> rank 1 -> rank_difference 0 -> the
+        # guaranteed-success chart.
         ensure_check_rank(0, "AssetPromoCapabilityNone")
         ensure_check_rank(1, "AssetPromoCapabilityReady")
         failure_outcome = CheckOutcomeFactory(name="Capability Promo Failure", success_level=-1)
@@ -96,7 +97,7 @@ class PromotionCapabilityModifierEffectTests(EvenniaTestCase):
         CheckTypeCapabilityModifierFactory(
             check_type=self.gated_check_type,
             capability=self.capability,
-            weight=Decimal("3.0"),
+            weight=Decimal("5.0"),
         )
 
         # Same character, same capability value, but NO CheckTypeCapabilityModifier

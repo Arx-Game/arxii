@@ -48,6 +48,7 @@ class ReadsOnAnUnseededLadderTests(ApiClientMixin, TestCase):
             )
         CombatOpponentFactory(encounter=cls.encounter, name="Brute")
         cls.sheet_id = cls.encounter.participants.first().character_sheet_id
+        ModifierLevelBaseline.objects.all().delete()
 
     def setUp(self) -> None:
         self.assertFalse(ModifierLevelBaseline.objects.exists())

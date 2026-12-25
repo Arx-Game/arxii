@@ -98,7 +98,8 @@ RATTLED_PENALTY = -10
 # scene authors no CHECK level baselines, so the level term is 0 (a level term is a share of
 # its level's baseline, #5093). No aspects, capabilities or perks.
 PRESENCE = 12
-TAUNT_RATING = PRESENCE
+# Her presence stat and her level term: half of the seeded level 1 baseline of 18.
+TAUNT_RATING = PRESENCE + 9
 GENERIC_BEAT_KEYS = {"id", "narration"}
 OWNER_BEAT_KEYS = {"trigger_kind", "amount", "participant", "cause"}
 ROLL_BEAT_KEYS = {"outcome", "potency", "control_change", "condition", "roll"}
@@ -192,7 +193,7 @@ class _SurgeField(JourneyCase):
         return rattled
 
     def give_mira_a_taunt_check(self) -> None:
-        """Mira's Taunt check: her presence stat alone, so her rating is ``TAUNT_RATING``.
+        """Mira's Taunt check: her presence stat and level term, so her rating is ``TAUNT_RATING``.
 
         Staff designate it as the taunter's check on the social maneuver config (#4739).
         """
