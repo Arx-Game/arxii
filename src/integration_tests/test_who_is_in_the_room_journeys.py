@@ -498,6 +498,35 @@ class TheTable(_TheTaproom):
         self.telnet(self.hobb, "places join The Long Table")
         self.assertIn("join the game", self.telnet(self.hobb, "wager join"))
 
+    @tag("regression")
+    def test_a_game_is_not_opened_or_joined_from_the_older_of_two_seats(self) -> None:
+        """Regression for a game that took any seat in the room: with two old seats it opened
+        and joined at the table Ysmay had left for another, where her talk no longer went."""
+        game = self.set_out_dice()
+        corner = PlaceFactory(room=self.taproom.room_profile, name="The Corner")
+        self.seat_under_the_old_face()
+        PlacePresence.objects.create(place_id=corner.pk, persona=face_of(self.ysmay))
+        ysmay = self.ysmay
+        client = self.api(self.account_of(ysmay))
+        headers = {"X-Character-ID": str(ysmay.pk)}
+
+        opened = client.post(
+            "/api/tavern-games/sessions/open/",
+            {"place": self.table_pk, "game": game.pk, "ante": 10},
+            format="json",
+            headers=headers,
+        )
+        self.assertEqual(opened.status_code, 400, opened.content)
+        self.assertEqual(GameSession.objects.count(), 0)
+
+        self.telnet(self.hobb, "places join The Long Table")
+        self.telnet(self.hobb, "wager open Bones=10")
+        older = GameSession.objects.get()
+        joined = client.post(f"/api/tavern-games/sessions/{older.pk}/join/", headers=headers)
+
+        self.assertEqual(joined.status_code, 400, joined.content)
+        self.assertEqual(older.seats.count(), 1)
+
     def test_a_game_reads_the_seat_in_the_room_she_stands_in(self) -> None:
         """A seat left behind in another room opens no game there, and one here does."""
         game = self.set_out_dice()
