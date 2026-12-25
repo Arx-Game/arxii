@@ -66,7 +66,7 @@ class CollectionOfferTests(TestCase):
         self.assertIn("banked", result.message)
         self.assertFalse(result.payload["catastrophe"])
         self.assertEqual(result.payload["auto_sold"], 0)
-        self.assertNotIn("Surplus stores", result.message)
+        self.assertNotIn("Extra stores", result.message)
 
     def test_catastrophe_toasts_the_loss(self) -> None:
         outcome = CheckOutcomeFactory(name="offer_collect_cata", success_level=-2)

@@ -13,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
+from evennia_extensions.constants import ExitKind
 from evennia_extensions.models import ExitProfile
 from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import JourneyCase
@@ -325,6 +326,23 @@ class TheDoorWithAWayRound(OneDoorCase):
         scan_active_projects()
 
 
+class TheWindow(OneDoorCase):
+    def test_a_window_asks_about_the_room_it_is_in(self) -> None:
+        window = ExitProfile.get_or_create_for_exit(self.way_out)
+        window.exit_kind = ExitKind.WINDOW
+        window.save(update_fields=["exit_kind"])
+        for who in (self.stranger, self.guest):
+            self.stand(who, self.let)
+            self.assertIn("standing in that room", self.telnet(who, "window open east"), who.key)
+        self.assertFalse(ExitProfile.objects.get(pk=window.pk).is_open)
+        self.stand(self.tenant, self.let)
+        self.assertIn("You open east.", self.telnet(self.tenant, "window open east"))
+        self.assertTrue(ExitProfile.objects.get(pk=window.pk).is_open)
+        # The other side is the owner's hall, where the tenant holds nothing.
+        self.stand(self.tenant, self.hall)
+        self.assertIn("standing in that room", self.telnet(self.tenant, "window open west"))
+
+
 class TheTrusteeAndTheOwner(OneDoorCase):
     @tag("regression")
     def test_a_trustee_shapes_the_house(self) -> None:
@@ -333,6 +351,19 @@ class TheTrusteeAndTheOwner(OneDoorCase):
         self.assertIn("Nook dug.", self.telnet(self.trustee, "room/dig north=Nook"))
         self.assertIn("Exit renamed.", self.telnet(self.trustee, "room/renameexit north=arch"))
         self.assertIn("would cut off", self.telnet(self.trustee, "room/removeexit arch"))
+
+    @tag("regression")
+    def test_a_trustee_joins_two_rooms_and_drops_one(self) -> None:
+        """Regression for #5829. A trustee adds a way between two rooms and removes a room."""
+        self.stand(self.trustee, self.hall)
+        joined = self.telnet(self.trustee, "room/addexit Small Room there=hatch back=ladder")
+        self.assertIn("Linked to Small Room.", joined)
+        self.assertEqual(self.walk(self.tenant, self.let, "ladder"), self.hall)
+        self.stand(self.trustee, self.let)
+        self.assertIn("Room removed.", self.telnet(self.trustee, "room/drop/confirm"))
+        self.assertFalse(
+            LocationTenancy.objects.filter(tenant_persona=self.persona(self.tenant)).exists()
+        )
 
     def test_what_is_the_owners_alone_stays_so(self) -> None:
         self.stand(self.trustee, self.hall)

@@ -87,7 +87,7 @@ class CollectionRouteTests(CollectionRouteTestBase):
         self.assertGreater(self._treasury_balance(), 0)
         self.assertEqual(OrgIncomeStream.objects.get(organization=self.org).uncollected_pool, 0)
         self.assertIn("The levy run brought in", fulfillment.report)
-        self.assertNotIn("Surplus stores", fulfillment.report)
+        self.assertNotIn("Extra stores", fulfillment.report)
 
     def test_route_without_level_lands_nothing(self):
         self._stream(1000)
