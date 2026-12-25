@@ -203,8 +203,8 @@ class PosingInAScene(ScenePermissionJourneyCase):
         self.assert_kept_out(self.pose(self.wren_pk, self.supper_pk), self.supper_pk)
         assert self.lines_read_by(self.wren_pk) == []
 
-        # Those who were there pose in it no longer either.
-        assert self.pose(self.hobb_pk, self.supper_pk).data["detail"] == NOT_THIS_SCENE
+        # Those who were there pose in it no longer either, and they are told why (#5034).
+        assert self.pose(self.hobb_pk, self.supper_pk).data["detail"] == "That scene has ended."
 
     def test_the_running_scene_of_the_room_takes_a_pose(self) -> None:
         """The scene running where Wren stands takes her pose; one running elsewhere does not."""

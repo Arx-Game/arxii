@@ -1400,7 +1400,7 @@ class ANewSceneIsAnnounced(_TheYard):
 
     def announced(self, page) -> list[tuple[str, str, bool]]:
         return [
-            (frame["action"], frame["scene"]["name"], frame["scene"]["is_owner"])
+            (frame["action"], frame["scene"]["name"], frame["scene"]["viewer_can_gm"])
             for frame in scene_frames(page)
         ]
 

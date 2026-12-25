@@ -19,6 +19,7 @@ from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome
+from world.combat.models import CombatEncounter
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import apply_condition, has_condition
 from world.magic.factories import (
@@ -166,6 +167,7 @@ class WhoASpellReaches(JourneyCase):
         self.assertEqual(cast.status_code, 400, cast.content)
         self.assertEqual(cast.json()["detail"], [HARMS_A_WHOLE_ROOM])
         self.assertIn(HARMS_A_WHOLE_ROOM, self.telnet(self.ysmay, f"cast {technique.name}"))
+        self.assertFalse(CombatEncounter.objects.exists())
         self.assertFalse(has_condition(self.hobb, curse))
         self.assertEqual(self.anima_left(), self.ANIMA)
 
@@ -219,7 +221,7 @@ class WhoASpellReaches(JourneyCase):
         gone = self.cast_at_one(technique, bram)
 
         self.assertEqual(gone.status_code, 400, gone.content)
-        self.assertEqual(gone.json()["detail"], [CANNOT_SEE_THEM_MESSAGE])
+        self.assertEqual(gone.json()["detail"], CANNOT_SEE_THEM_MESSAGE)
 
     @tag("regression")
     def test_a_typed_spell_that_pulls_a_thread_at_an_enemy_is_answered(self) -> None:

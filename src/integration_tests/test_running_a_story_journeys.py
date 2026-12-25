@@ -30,7 +30,7 @@ from world.covenants.factories import (
     CovenantRankFactory,
 )
 from world.covenants.services import leave_covenant
-from world.events.factories import EventFactory
+from world.events.factories import EventFactory, EventHostFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -1219,9 +1219,13 @@ class AGMTakesOnAStory(JourneyCase):
     def test_the_gm_of_the_table_answers_an_invite_to_another_gms_event(self) -> None:
         """Regression for #5764. Only an owner was shown the invite and could answer it."""
         story, _first = self.running_covenant_story()
+        fair = EventHostFactory(
+            event=EventFactory(name="The Harvest Fair"),
+            persona=self.hobb.sheet_data.primary_persona,
+        ).event
         invite = create_crossover_invite(
             from_gm=GMProfileFactory(account=self.account_of(self.hobb)),
-            event=EventFactory(name="The Harvest Fair"),
+            event=fair,
             to_story=story,
         )
         listed = self.gm.get("/api/crossover-invites/").json()

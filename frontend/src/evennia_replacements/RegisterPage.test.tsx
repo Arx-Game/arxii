@@ -35,6 +35,7 @@ describe('RegisterPage', () => {
     expect(await screen.findByText('Passwords must match')).toBeInTheDocument();
     await userEvent.type(confirmation, '-changed');
     await waitFor(() => expect(screen.queryByText('Passwords must match')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled());
     expect(confirmation).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
