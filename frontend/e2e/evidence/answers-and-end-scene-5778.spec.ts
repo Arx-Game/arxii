@@ -311,6 +311,62 @@ function postedPoses(page: Page): Record<string, unknown>[] {
   return posted;
 }
 
+// These two are first because the evidence check opens the first twenty pictures of a page.
+test('table talk for another table is refused', async ({ page }, testInfo) => {
+  const WINDOW_SEAT = 5;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const posted = postedPoses(page);
+  const [connection] = await reachReadySession(page);
+  pushRoom(connection, { seat: WINDOW_SEAT });
+  pushLine(connection, {
+    id: 906,
+    timestamp: SENT_AT,
+    content: 'deals Tehom a card.',
+    line: 'Nyx deals Tehom a card.',
+    place_id: WINDOW_SEAT,
+    place_name: 'The Window Seat',
+    receiver_persona_ids: [CHARACTER.active_persona_id],
+    target_persona_ids: [CHARACTER.active_persona_id],
+  });
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  await expect(page.getByText('TT \u2192 The Window Seat', { exact: true })).toBeVisible();
+  pushRoom(connection, { seat: HEARTH });
+  await composer(page).locator('textarea').fill('folds.');
+  await composer(page).getByRole('button', { name: 'Send' }).click();
+  await expectToast(page, 'You are not at that place.');
+  await expect(composer(page).locator('textarea')).toHaveValue('folds.');
+  expect(executeActionFrames(connection, 'pose')).toEqual([]);
+  expect(JSON.stringify(connection.sent)).not.toContain('folds.');
+  expect(posted).toEqual([]);
+  await shot(page, testInfo, 'table-talk-for-another-table.png');
+});
+
+test('picking another conversation drops the answer that was begun', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const posted = postedPoses(page);
+  const [connection] = await reachReadySession(page);
+  pushWhisper(connection);
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  await expect(page.getByTestId('reply-context')).toBeVisible();
+  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+
+  await wholeScene(page).click();
+  await expect(page.getByTestId('reply-context')).toHaveCount(0);
+  await expect(
+    page.getByText('Pose \u2192 Evening in the courtyard', { exact: true })
+  ).toBeVisible();
+  await shot(page, testInfo, 'another-conversation-drops-the-answer.png');
+
+  await composer(page).locator('textarea').fill('opens the shutters.');
+  await composer(page).locator('textarea').press('Enter');
+  await expect.poll(() => posted).toHaveLength(1);
+  expect(posted[0]).toMatchObject({ content: 'opens the shutters.', scene_id: 1 });
+  expect(posted[0]).not.toHaveProperty('reply_to');
+  expect(executeActionFrames(connection, 'whisper')).toEqual([]);
+});
+
 test('an answer to a whisper is whispered back, and the banner goes with it', async ({
   page,
 }, testInfo) => {
@@ -733,61 +789,6 @@ test('a sentence that opens with "say" or "pose" stays in the whisper or at the 
 });
 
 /** Tehom heard the line at the window seat and has moved to the Hearth since. */
-test('table talk for another table is refused', async ({ page }, testInfo) => {
-  const WINDOW_SEAT = 5;
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await mockRestRoutes(page);
-  const posted = postedPoses(page);
-  const [connection] = await reachReadySession(page);
-  pushRoom(connection, { seat: WINDOW_SEAT });
-  pushLine(connection, {
-    id: 906,
-    timestamp: SENT_AT,
-    content: 'deals Tehom a card.',
-    line: 'Nyx deals Tehom a card.',
-    place_id: WINDOW_SEAT,
-    place_name: 'The Window Seat',
-    receiver_persona_ids: [CHARACTER.active_persona_id],
-    target_persona_ids: [CHARACTER.active_persona_id],
-  });
-  await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(page.getByText('TT \u2192 The Window Seat', { exact: true })).toBeVisible();
-  pushRoom(connection, { seat: HEARTH });
-  await composer(page).locator('textarea').fill('folds.');
-  await composer(page).getByRole('button', { name: 'Send' }).click();
-  await expectToast(page, 'You are not at that place.');
-  await expect(composer(page).locator('textarea')).toHaveValue('folds.');
-  expect(executeActionFrames(connection, 'pose')).toEqual([]);
-  expect(JSON.stringify(connection.sent)).not.toContain('folds.');
-  expect(posted).toEqual([]);
-  await shot(page, testInfo, 'table-talk-for-another-table.png');
-});
-
-test('picking another conversation drops the answer that was begun', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await mockRestRoutes(page);
-  const posted = postedPoses(page);
-  const [connection] = await reachReadySession(page);
-  pushWhisper(connection);
-  await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(page.getByTestId('reply-context')).toBeVisible();
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
-
-  await wholeScene(page).click();
-  await expect(page.getByTestId('reply-context')).toHaveCount(0);
-  await expect(
-    page.getByText('Pose \u2192 Evening in the courtyard', { exact: true })
-  ).toBeVisible();
-  await shot(page, testInfo, 'another-conversation-drops-the-answer.png');
-
-  await composer(page).locator('textarea').fill('opens the shutters.');
-  await composer(page).locator('textarea').press('Enter');
-  await expect.poll(() => posted).toHaveLength(1);
-  expect(posted[0]).toMatchObject({ content: 'opens the shutters.', scene_id: 1 });
-  expect(posted[0]).not.toHaveProperty('reply_to');
-  expect(executeActionFrames(connection, 'whisper')).toEqual([]);
-});
-
 for (const viewer of [
   { who: 'a GM who owns nothing', file: 'scene-page-gm', staff: false, ends: true, level: false },
   { who: 'staff', file: 'scene-page-staff', staff: true, ends: true, level: true },
