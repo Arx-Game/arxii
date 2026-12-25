@@ -584,7 +584,6 @@ class BattleStatePingTest(TestCase):
             with self.captureOnCommitCallbacks() as callbacks:
                 begin_battle_round(battle=self.battle)
             mock_msg.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
 
             for callback in callbacks:
                 callback()
@@ -623,7 +622,6 @@ class BattleStatePingTest(TestCase):
             with self.captureOnCommitCallbacks() as callbacks:
                 resolve_battle_round(battle_round=battle_round)
             mock_msg.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
 
             for callback in callbacks:
                 callback()
@@ -644,7 +642,6 @@ class BattleStatePingTest(TestCase):
             with self.captureOnCommitCallbacks() as callbacks:
                 conclude_battle(battle=self.battle, outcome=BattleOutcome.ATTACKER_DECISIVE)
             mock_msg.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
 
             for callback in callbacks:
                 callback()

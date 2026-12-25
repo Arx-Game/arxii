@@ -12475,6 +12475,9 @@ Extensions to Evennia models for additional data storage.
   `SESSION_HANDLER.portal_shutdown()`; the root watchdog starts the unit again on a
   fresh request (ADR-0318). Telnet face `@reboot` (`commands/account/reboot.py`), web
   face the staff console's "Restart game" control. `@shutdown` stays a real shutdown.
+- **`KeepsPrefetchedLists`** (`core.prefetched_lists`, ADR-5771): every `ArxSharedMemoryModel` drops the
+  lists a plain `prefetch_related` keeps, and the parent's side of a one-to-one, when a row in
+  them is written or deleted. A list that is simply a parent's rows needs nothing declared.
 - **`PrunedCachedProperty`** (`evennia_extensions.cached_property`) — the sanctioned
   `to_attr` target for `Prefetch(to_attr=...)` onto an identity-mapped
   (`SharedMemoryModel`) model; see `evennia_extensions/CACHED_PROPERTY_STANDARD.md`

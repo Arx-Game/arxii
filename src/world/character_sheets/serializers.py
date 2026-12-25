@@ -1851,7 +1851,7 @@ _STANDING_SELECT_RELATED: tuple[str, ...] = ()
 _STANDING_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     Prefetch(
         "covenant_role_assignments",
-        queryset=CharacterCovenantRole.objects.filter(left_at__isnull=True).select_related(
+        queryset=CharacterCovenantRole.objects.select_related(
             "covenant", "covenant_role", "rank", "sworn_as"
         ),
     ),
@@ -1939,7 +1939,7 @@ def _build_covenants(
     body is doing now, so only they read it (#5403).
     """
     presented_id = presented.pk if presented is not None else None
-    rows = sheet.covenant_role_assignments.all()
+    rows = [row for row in sheet.covenant_role_assignments.all() if row.left_at is None]
     # Rows sworn under another of the character's faces reach a viewer who may read
     # the link between the faces: the owner and staff always; on an alt, anyone the
     # alt is revealed to (they have discovered the primary behind it). On the primary
@@ -2155,13 +2155,11 @@ _MENTORS_SELECT_RELATED: tuple[str, ...] = ()
 _MENTORS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     Prefetch(
         "mentor_bonds_as_mentor",
-        queryset=MentorBond.objects.active().select_related(
-            "covenant", "sidekick_sheet__character"
-        ),
+        queryset=MentorBond.objects.select_related("covenant", "sidekick_sheet__character"),
     ),
     Prefetch(
         "mentor_bonds_as_sidekick",
-        queryset=MentorBond.objects.active().select_related("covenant", "mentor_sheet__character"),
+        queryset=MentorBond.objects.select_related("covenant", "mentor_sheet__character"),
     ),
 )
 
@@ -2188,6 +2186,7 @@ def _build_mentors(sheet: CharacterSheet, *, privileged: bool) -> list[MentorBon
             covenant=bond.covenant.name,
         )
         for bond in sheet.mentor_bonds_as_sidekick.all()
+        if bond.dissolved_at is None
     ]
     entries.extend(
         MentorBondEntry(
@@ -2197,6 +2196,7 @@ def _build_mentors(sheet: CharacterSheet, *, privileged: bool) -> list[MentorBon
             covenant=bond.covenant.name,
         )
         for bond in sheet.mentor_bonds_as_mentor.all()
+        if bond.dissolved_at is None
     )
     return entries
 
@@ -2222,11 +2222,8 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
             "target_companion",
         )
         .prefetch_related(
-            # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-            # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
-            # bare string does. Contained because this queryset's own rows are the only ones
-            # read here; never read .labels.all() off a side this queryset did not load.
-            Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
+            # All labels of a side stay on it, and a write to a label drops them (ADR-5771).
+            Prefetch(  # noqa: PREFETCH_STRING - every label of a side, not a narrowed list
                 "labels",
                 queryset=RelationshipLabel.objects.select_related(
                     "type", "type__counterpart", "replaced__type", "declared_by_tenure"

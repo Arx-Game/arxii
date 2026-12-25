@@ -53,7 +53,9 @@ the sharing happen on purpose, shows it.
    persona, two rows naming one position.) If yes, the grouped lists are wrong. Say
    which parent loses its rows. A FK forward lookup (`select_related`) is safe.
 
-3. **Stale `to_attr` reads.** For each read of a prefetched name on a shared instance,
+3. **Stale `to_attr` reads.** A plain prefetch (no `to_attr`) is dropped by the base model on
+   every write to its rows (`src/core/prefetched_lists.py`, ADR-5771), so ask of it only whether
+   its queryset is narrowed, which every later reader would get too. For each read of a prefetched name on a shared instance,
    find the writes that should change it (new rows, deleted rows, a bulk `update`). Does
    every such write pop the cache on the shared instance (`__dict__.pop`, the model's
    invalidation helper, `invalidate_position_graph_caches`) before the read? A read in

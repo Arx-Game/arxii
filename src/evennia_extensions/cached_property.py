@@ -87,18 +87,15 @@ class _PrefetchStarts(local):
 _PREFETCH_STARTS = _PrefetchStarts()
 
 
-class _PendingPop:
-    """One pop made inside a transaction that has not ended yet.
+class CommitHook:
+    """A transaction's commit hook that can also be asked whether the write was undone (#5642).
 
-    It is the transaction's commit hook, which pops the list again. When the transaction, or
-    the savepoint the write was in, rolls back instead, Django drops the hook without running
-    it. ``undone`` sees that the hook is gone, so a list read between the write and the
-    rollback is read again and never keeps what the rollback took back (#5642).
+    When the transaction, or the savepoint the write was in, rolls back, Django drops the hook
+    without running it. ``undone`` sees that the hook is gone. A subclass says in ``run`` what
+    happens on commit. Make one only inside a transaction.
     """
 
-    def __init__(self, key: tuple[Any, Any, str], pop_again: Callable[[], None]) -> None:
-        self._key = key
-        self._pop_again = pop_again
+    def __init__(self) -> None:
         self._ran = False
         self._connection = transaction.get_connection()
         transaction.on_commit(self)
@@ -108,15 +105,48 @@ class _PendingPop:
 
     def __call__(self) -> None:
         self._ran = True
-        _drop_pending(self._key, lambda pop: pop is self)
-        self._pop_again()
+        self.run()
+
+    def run(self) -> None:
+        raise NotImplementedError
 
     def undone(self) -> bool:
-        """Whether the write this pop was for has been rolled back."""
-        if self._ran:
-            return False
-        hooks = self._connection.run_on_commit
-        return self._place >= len(hooks) or hooks[self._place][1] is not self
+        """Whether the write this hook was made for has been rolled back."""
+        return not self._ran and self._waiting_in() is None
+
+    def covers_now(self) -> bool:
+        """Whether a write made now is committed, or undone, together with this hook."""
+        savepoints = self._waiting_in()
+        return (
+            not self._ran
+            and savepoints is not None
+            and savepoints.issuperset(self._connection.savepoint_ids)
+        )
+
+    def _waiting_in(self) -> set[Any] | None:
+        """The savepoints this hook was added in, or None when it no longer waits."""
+        try:
+            savepoints, hook, _robust = self._connection.run_on_commit[self._place]
+        except IndexError:  # cut off by a rollback, or taken by a commit on another thread
+            return None
+        return savepoints if hook is self else None
+
+
+class _PendingPop(CommitHook):
+    """One pop made inside a transaction that has not ended yet, which pops again on commit.
+
+    A list read between the write and a rollback is read again and never keeps what the
+    rollback took back.
+    """
+
+    def __init__(self, key: tuple[Any, Any, str], pop_again: Callable[[], None]) -> None:
+        self._key = key
+        self._pop_again = pop_again
+        super().__init__()
+
+    def run(self) -> None:
+        _drop_pending(self._key, lambda pop: pop is self)
+        self._pop_again()
 
 
 def _drop_pending(key: tuple[Any, Any, str], ended: Callable[[_PendingPop], bool]) -> None:

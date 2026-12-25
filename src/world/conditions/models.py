@@ -25,6 +25,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.prefetched_lists import KeepsPrefetchedLists
 from evennia_extensions.cached_property import (
     PopsParentRowsMixin,
     PrunedCachedProperty,
@@ -1251,7 +1252,7 @@ class OwnerCachedEffectManager(NaturalKeyManager):
     _queryset_class = OwnerCachedQuerySet
 
 
-class ConditionOrStageEffect(models.Model):
+class ConditionOrStageEffect(KeepsPrefetchedLists, models.Model):
     """
     Abstract base class for effects that can apply to a condition or a stage.
 

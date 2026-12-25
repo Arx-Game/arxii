@@ -201,13 +201,9 @@ def labels_by_relationship_id(
 ) -> dict[int, list[RelationshipLabel]]:
     """Every side's labels in ONE query, keyed by relationship id (#3957 final review).
 
-    The per-request alternative to ``prefetch_related("labels")`` for callers that only
-    need to render labels. A prefetch — bare string or ``Prefetch`` without ``to_attr``
-    alike — writes ``_prefetched_objects_cache["labels"]`` onto the
-    ``CharacterRelationship`` instance, which is idmapper-shared and outlives the request:
-    every later reader of ``side.labels.all()`` in the process is then served whatever this
-    request cached, with no query to make the staleness visible. A plain batched query has
-    no such cache and cannot leak.
+    For callers that only render labels. ``open_only`` narrows the rows, and a narrowed list
+    must not be prefetched: it would stay on the shared ``CharacterRelationship`` for every
+    later reader (ADR-5771). A caller that wants all labels of a side may prefetch them.
 
     Rows come back in ``RelationshipLabel.Meta.ordering``'s ``since`` order, so a caller
     after the earliest open label takes the first hit with ``open_only=True``.
@@ -242,10 +238,8 @@ def build_tie_page(
     "type__counterpart", "replaced__type", "declared_by_tenure"))``, ordered by ``since``) and
     ``select_related("target", "target_companion")`` — ``allocation`` too, when
     ``include_allocation`` is left at its default (an OWNER/STAFF-visible ``ap_this_week``).
-    The labels prefetch is REQUIRED, not an optimisation (#3957 final review): a side is
-    idmapper-shared, so a caller that passes un-prefetched sides does not fall back to a
-    per-side query — ``side.labels.all()`` serves whatever an earlier request left in that
-    instance's ``_prefetched_objects_cache``, silently and with no query to notice it by.
+    Without the labels prefetch every side costs one more query. The kept list is never old:
+    a write to a label drops it (ADR-5771).
     Pass ``include_allocation=False`` when the caller's output
     shape has no per-side AP field (the sheet's Ties cast) to skip the lookup entirely rather
     than fetch-and-discard it.
@@ -309,11 +303,8 @@ def _reverse_sides_by_pair(
     if not pair_q:
         return {}
     reverse_sides = CharacterRelationship.objects.filter(pair_q).prefetch_related(
-        # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-        # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
-        # bare string does. Contained because every reader re-prefetches on the queryset
-        # it reads from; never read .labels.all() off a side this queryset did not load.
-        Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
+        # All labels of a side stay on it, and a write to a label drops them (ADR-5771).
+        Prefetch(  # noqa: PREFETCH_STRING - every label of a side, not a narrowed list
             "labels",
             queryset=RelationshipLabel.objects.select_related(
                 "type", "type__counterpart", "declared_by_tenure"
