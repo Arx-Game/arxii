@@ -138,7 +138,6 @@ class TwoConditionsMeet(JourneyCase):
             [STEADIED],
         )
 
-
     def test_a_result_that_goes_on_to_merge_again_is_not_said_to_have_failed(self) -> None:
         """Regression for #5854."""
         rallied = ConditionTemplateFactory(name="Rallied")
