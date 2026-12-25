@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { refreshActionOutcome } from './actionOutcome';
@@ -60,6 +60,8 @@ export function useAttachedAction(
   const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
   const queryClient = useQueryClient();
   const guard = useRef(new AttachedActionSubmissionGuard());
+  // An action one character attached never goes out with the next one's line.
+  useEffect(() => setActionAttachment(null), [characterId]);
 
   const { mutate } = useMutation({
     mutationFn: (send: AttachedActionSend) => sendAttachedAction(sceneId ?? '', send, personaId),

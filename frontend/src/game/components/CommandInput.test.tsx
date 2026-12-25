@@ -1,7 +1,7 @@
 import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
@@ -3774,4 +3774,108 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     write('page Bob=on my way');
     expect(sendMock).toHaveBeenCalledWith('Alice', 'page Bob=on my way');
   });
+});
+
+// Regression for a page that was spoken to the room: the page row of the rail was left out when
+// the whisper and the table were closed to a typed verb and to a companion (#5778).
+describe('CommandInput keeps a page row private', () => {
+  const pageRow: ComposerMode = {
+    command: 'page',
+    targets: ['Bob'],
+    label: 'Page Bob',
+    locked: true,
+  };
+
+  beforeEach(() => {
+    [sendMock, executeActionMock, companionEmoteMock, toastErrorMock].forEach((mock) =>
+      mock.mockClear()
+    );
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+  });
+
+  function write(text: string): HTMLTextAreaElement {
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    return box;
+  }
+
+  it.each(['say nothing to her yet', 'pose for the painter with me', 'ooc is fine by me'])(
+    'a page that opens with a verb goes to its reader: %s',
+    (text) => {
+      render(<CommandInput character="Alice" composerMode={pageRow} />);
+      write(text);
+      expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', `page Bob=${text}`);
+      expect(executeActionMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('a page typed to somebody else in a page row still goes to them', () => {
+    render(<CommandInput character="Alice" composerMode={pageRow} />);
+    write('page Nyx=on my way');
+    expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Nyx=on my way');
+  });
+
+  it('a chosen companion never poses a page to the room', async () => {
+    mockUseMyCompanions.mockReturnValue({
+      data: [
+        {
+          id: 42,
+          name: 'Fenwick',
+          archetype: { id: 1, name: 'Fox' } as CompanionSummary['archetype'],
+          bonded_at: '2026-01-01T00:00:00Z',
+          released_at: null,
+          objectdb_id: null,
+          is_present: true,
+        },
+      ],
+    });
+    render(<CommandInput character="Alice" composerMode={pageRow} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('companion-selector-trigger'));
+    await user.click(screen.getByText('Fenwick'));
+    const box = write('she knows about the letter');
+    expect(companionEmoteMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe('she knows about the letter');
+  });
+});
+
+// Regression for a conversation nobody could answer: only the first person of a targeted thread
+// was found under a mask (#5759), so a masked second one read as gone and held every line.
+describe('CommandInput finds every masked person of a conversation', () => {
+  afterEach(() => {
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
+  });
+
+  it.each(['a man wearing a Stag Mask', 'Stag Mask (Rook)'])(
+    'poses to two people when the second is shown as %s',
+    (shown) => {
+      sessionStorage.clear();
+      executeActionMock.mockClear();
+      mockRoomCharacters = [
+        { name: 'Bob', thumbnail_url: null, persona_id: 501 },
+        { name: shown, thumbnail_url: null, persona_id: 502 },
+      ];
+      render(
+        <CommandInput
+          character="Alice"
+          composerMode={{
+            command: 'pose',
+            targets: ['Bob', 'Stag Mask'],
+            targetPersonaId: 501,
+            label: 'Pose to Bob, Stag Mask',
+            locked: true,
+          }}
+        />
+      );
+      expect(screen.queryByTestId('tag-refusal')).not.toBeInTheDocument();
+      const box = screen.getByRole('textbox');
+      fireEvent.change(box, { target: { value: 'bows to them both.' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expectScenelessPose('bows to them both.', { target_names: ['Bob', 'Stag Mask'] });
+    }
+  );
 });

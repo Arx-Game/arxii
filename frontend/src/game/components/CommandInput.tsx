@@ -216,12 +216,12 @@ function typedTargetsOf(line: SendableLine): string[] {
 }
 
 /** The modes the whole room does not hear. */
-const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt']);
+const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt', 'page']);
 
 /**
  * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
- * In a whisper or table talk the verb must say who it is for (`page Bob=...`): "say nothing to
- * her" is a sentence there, and as a command it would be spoken to the room (#5778).
+ * In a whisper, table talk or a page the verb must say who it is for (`page Bob=...`): "say
+ * nothing to her" is a sentence there, and as a command it would be spoken to the room (#5778).
  */
 function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
   if (line.kind === 'command') return true;
@@ -246,8 +246,7 @@ function buildFullCommand(line: SendableLine, composerMode?: ComposerMode): stri
   if (!composerMode) return line.socketText;
 
   const firstWord = line.socketText.split(' ')[0].toLowerCase();
-  const hasExplicitCommand = KNOWN_COMMANDS.has(firstWord);
-  if (hasExplicitCommand) return line.socketText;
+  if (isExplicitCommand(firstWord, line, composerMode.command)) return line.socketText;
 
   if (composerMode.command === 'whisper' && composerMode.targets.length > 0) {
     return `whisper ${composerMode.targets[0]}=${line.spoken}`;
@@ -1090,7 +1089,7 @@ export function CommandInput({
       return;
     }
     // A companion's pose is a pose to the room, so it never answers a private line (#5778).
-    if (asCompanion && resolvedSpeechMode && PRIVATE_MODES.has(resolvedSpeechMode.command)) {
+    if (asCompanion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
       toast.error(COMPANION_NOT_PRIVATE);
       return;
     }

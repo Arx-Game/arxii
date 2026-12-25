@@ -93,7 +93,7 @@ const MASK_KNOWN = /^(.+) \((.+)\)$/;
  * written inside it, which the server matches too (`compose_sdesc` and
  * `resolve_display_for_viewer` in `src/world/scenes/persona_display.py`).
  */
-function fullNamesOf(people: readonly string[]): string[] {
+export function fullNamesOf(people: readonly string[]): string[] {
   return people.flatMap((person) => {
     const name = person.trim();
     const inside = MASK_SHOWN.exec(name) ?? MASK_KNOWN.exec(name);
