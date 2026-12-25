@@ -36,8 +36,10 @@ links point at the hub.
   Errors: a name that resolves to nothing, a map square already taken, a way out already in use, an
   area no smaller than its parent, an area staff did not build. Rooms go through
   `grid_services.create_room` as AUTHORED drafts, open-air when marked outdoors. The "Open the new
-  rooms to players now" box publishes them. The preview makes four queries however long the table
-  is. One admin `LogEntry` per area. This is how a city's outline reaches production; its text never
+  rooms to players now" box publishes them, and owned buildings that waited for a street open on
+  the new ones (`open_waiting_ways_in`). Creates wait for each other, so a double press makes one
+  grid. A slug or key used twice in one table is an error. The preview makes four queries however long the table
+  is. One admin `LogEntry` per area counts its rooms and exits. This is how a city's outline reaches production; its text never
   enters this repository.
 
 **Export Data** (the header's other button) saves game configuration as a portable JSON

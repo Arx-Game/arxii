@@ -4,15 +4,21 @@ from __future__ import annotations
 
 import re
 
+from django.contrib.admin.models import LogEntry
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.models import RoomProfile
+from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import AdminJourneyCase
 from web.admin.import_hub.grid import parse_table
 from world.areas.constants import AreaLevel, GridOrigin
+from world.areas.factories import AreaFactory
 from world.areas.grid_services import create_room
 from world.areas.models import Area
+from world.buildings.factories import BuildingKindFactory, PropertyGrantProfileFactory
+from world.buildings.property_grant_services import grant_property_house
+from world.buildings.seeds import ensure_building_size_tiers
 
 GRID = """
 # a ward with one neighborhood of two streets, joined to the square that stands
@@ -121,6 +127,8 @@ class StaffPasteAGrid(AdminJourneyCase):
             "exit | old-town-1/yard | up | old-town-1/attic": "unknown room",
             "exit | old-town-1/yard | up | old-town-1/yard": "cannot lead to itself",
             "door | old-town-1/yard": "a row starts with area, room or exit",
+            "room | old-town-1/yard | Other Yard | 5 | 5": "line 6 already makes this room",
+            "area | old-town-1 | Other | Neighborhood | old-town": "line 4 already makes this area",
         }
         for line, reason in bad_rows.items():
             with self.subTest(line=line):
@@ -129,6 +137,48 @@ class StaffPasteAGrid(AdminJourneyCase):
                 self.assertIn(reason, page)
                 self.paste(GRID + line)
                 self.assertNothingMade()
+
+    def test_a_description_is_kept_as_typed(self) -> None:
+        words = "It reads |rCLOSED|n, || so."
+        self.paste(f"{GRID}room | old-town-1/sign | Sign | 5 | 5 | | | | {words}")
+        sign = RoomProfile.objects.get(fixture_key="old-town-1/sign")
+        self.assertEqual(sign.objectdb.display_data.permanent_description, words)
+
+    def test_create_pressed_twice_makes_one_grid(self) -> None:
+        """The second press carries the first one's preview, which no longer holds."""
+        digest = re.search(r'name="digest" value="([0-9a-f]+)"', self.check(GRID)).group(1)
+        press = {"text": GRID, "action": "create", "digest": digest}
+        self.client.post(self.url, press)
+        before = ObjectDB.objects.count()
+        page = self.client.post(self.url, press)
+        self.assertIn("changed since the preview", page.content.decode())
+        self.assertEqual(ObjectDB.objects.count(), before)
+
+    def test_exits_alone_are_logged_under_the_area_they_leave(self) -> None:
+        create_room(area=self.city, name="The Well", fixture_key="harbor-city/well")
+        self.paste("exit | harbor-city/square | west | harbor-city/well")
+        entry = LogEntry.objects.get(object_id=str(self.city.pk))
+        self.assertIn("0 rooms and 1 pairs of exits", entry.change_message)
+
+    def test_an_owned_house_opens_on_a_street_the_table_opens(self) -> None:
+        ward = AreaFactory(
+            name="Bare Ward",
+            slug="bare-ward",
+            level=AreaLevel.WARD,
+            parent=self.city,
+            origin=GridOrigin.AUTHORED,
+        )
+        ensure_room_size_tiers()
+        ensure_building_size_tiers()
+        cottage = PropertyGrantProfileFactory(
+            building_kind=BuildingKindFactory(name="Cottage"), ward_area=ward
+        )
+        ysmay = self.make_player("Ysmay", room=self.square)
+        hall = grant_property_house(ysmay.sheet_data.primary_persona, cottage).entry_room
+        self.paste("room | bare-ward/lane | Bare Lane | 0 | 0 | | | yes |", publish="on")
+        lane = RoomProfile.objects.get(fixture_key="bare-ward/lane").objectdb
+        ways = ObjectDB.objects.filter(db_location=lane, db_destination=hall.objectdb)
+        self.assertEqual(ways.count(), 1)
 
     def test_a_longer_table_reads_the_database_no_more_often(self) -> None:
         longer = GRID + "".join(

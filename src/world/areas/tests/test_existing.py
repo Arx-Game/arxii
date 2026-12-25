@@ -317,3 +317,12 @@ class StoryOriginExcludedFromCanonicalListingsTests(APITestCase):
         ids = {row["id"] for row in response.data["results"]}
         self.assertIn(self.authored_room.pk, ids)
         self.assertNotIn(self.story_room.pk, ids)
+
+    @tag("regression")
+    def test_an_unpublished_room_is_absent_from_the_room_list(self) -> None:
+        """Regression for #5866. Anyone could list the names of rooms staff had not opened."""
+        profile = RoomProfile.objects.get(pk=self.authored_room.pk)
+        profile.published_at = None
+        profile.save(update_fields=["published_at"])
+        response = self.client.get(reverse("areas:room-list"))
+        self.assertNotIn(self.authored_room.pk, {row["id"] for row in response.data["results"]})

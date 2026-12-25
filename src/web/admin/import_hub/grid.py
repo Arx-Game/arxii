@@ -16,18 +16,19 @@ the box that opens them.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Container
 from dataclasses import dataclass, field
 
 from django.contrib import messages
 from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.text import slugify
 
 from core.identifier_dashes import contains_dash
 from evennia_extensions.constants import RoomEnclosure
@@ -43,8 +44,14 @@ from web.admin.paste_common import (
 )
 from web.admin.tuning.views import superuser_required
 from world.areas.constants import DIRECTIONS, UNFINISHED_ROOM_DESC, AreaLevel, GridOrigin
-from world.areas.grid_services import create_exit_pair, create_room, exits_from_rooms
+from world.areas.grid_services import (
+    create_exit_pair,
+    create_room,
+    exits_from_rooms,
+    is_slug_segment,
+)
 from world.areas.models import Area
+from world.buildings.handover_services import open_waiting_ways_in
 
 KIND_AREA = "area"
 KIND_ROOM = "room"
@@ -131,10 +138,6 @@ def _check_name(row: GridRow) -> None:
         row.fail("names use a hyphen, not a dash")
 
 
-def _is_slug(value: str) -> bool:
-    return bool(value) and slugify(value) == value
-
-
 def _names_in(lines: list[list[str]]) -> tuple[set[str], set[str]]:
     """The area slugs and the room keys a table's lines name."""
     slugs: set[str] = set()
@@ -159,6 +162,8 @@ class _Known:
     #: Level and whether rooms may go in, by area slug.
     areas: dict[str, tuple[int, bool]] = field(default_factory=dict)
     rooms: set[str] = field(default_factory=set)
+    #: The line that adds each area slug and room key this table makes.
+    added: dict[str, int] = field(default_factory=dict)
     sizes: dict[str, int] = field(default_factory=dict)
     #: Taken map squares: ``(parent slug, x, y)`` and ``(area slug, floor, x, y)``.
     area_cells: set[tuple[str, int, int]] = field(default_factory=set)
@@ -194,12 +199,22 @@ class _Known:
         return known
 
 
+def _already_there(row: GridRow, known: _Known, existing: Container[str]) -> bool:
+    """Skip a row the database already has; fail one an earlier line of the table makes."""
+    if row.key in known.added:
+        row.fail(f"line {known.added[row.key]} already makes this {row.kind}")
+    elif row.key in existing:
+        row.skip(f"this {row.kind} exists")
+    else:
+        return False
+    return True
+
+
 def _area_row(row: GridRow, cells: list[str], known: _Known) -> None:
     row.key, row.name, raw_level, row.parent_slug, raw_x, raw_y = cells[1:7]
-    if row.key in known.areas:
-        row.skip("this area exists")
+    if _already_there(row, known, known.areas):
         return
-    if not _is_slug(row.key) or len(row.key) > MAX_AREA_SLUG:
+    if not is_slug_segment(row.key) or len(row.key) > MAX_AREA_SLUG:
         row.fail("a slug is lower-case words joined by hyphens")
     _check_name(row)
     row.level = _LEVELS.get(raw_level.lower())
@@ -219,6 +234,7 @@ def _area_row(row: GridRow, cells: list[str], known: _Known) -> None:
         known.area_cells.add(square)
     if row.status == STATUS_CREATE and row.level is not None:
         known.areas[row.key] = (row.level, True)
+        known.added[row.key] = row.line_no
 
 
 def _take_room_square(row: GridRow, known: _Known) -> None:
@@ -232,12 +248,12 @@ def _take_room_square(row: GridRow, known: _Known) -> None:
 
 def _room_row(row: GridRow, cells: list[str], known: _Known) -> None:
     row.key, row.name, raw_x, raw_y, raw_floor, raw_size, raw_outdoors = cells[1:8]
-    row.description = " | ".join(cell for cell in cells[8:] if cell)
-    if row.key in known.rooms:
-        row.skip("this room exists")
+    row.description = cells[8]
+    if _already_there(row, known, known.rooms):
         return
     row.parent_slug, _, room_slug = row.key.partition("/")
-    if not _is_slug(row.parent_slug) or not _is_slug(room_slug) or len(row.key) > MAX_ROOM_KEY:
+    well_formed = is_slug_segment(row.parent_slug) and is_slug_segment(room_slug)
+    if not well_formed or len(row.key) > MAX_ROOM_KEY:
         row.fail("a room key is area-slug/room-slug")
     _check_name(row)
     area = known.areas.get(row.parent_slug)
@@ -258,6 +274,7 @@ def _room_row(row: GridRow, cells: list[str], known: _Known) -> None:
     _take_room_square(row, known)
     if row.status == STATUS_CREATE:
         known.rooms.add(row.key)
+        known.added[row.key] = row.line_no
 
 
 def _exit_row(row: GridRow, cells: list[str], known: _Known) -> None:
@@ -293,14 +310,19 @@ _READERS: dict[str, Callable[[GridRow, list[str], _Known], None]] = {
 
 
 def _split(text: str) -> list[tuple[int, list[str]]]:
-    """Each non-blank, non-comment line as its cells, padded to its kind's width."""
+    """Each non-blank, non-comment line as its cells, padded to its kind's width.
+
+    A line is cut only as often as its kind has columns, so a pipe in the last one stays: a
+    description keeps its colour codes (``|r``) as typed.
+    """
     out: list[tuple[int, list[str]]] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        cells = [cell.strip() for cell in line.split("|")]
-        cells[0] = cells[0].lower()
-        width = 1 + len(COLUMNS.get(cells[0], ("",)))
+        kind = line.partition("|")[0].strip().lower()
+        width = 1 + len(COLUMNS.get(kind, ("",)))
+        cells = [cell.strip() for cell in line.split("|", width - 1)]
+        cells[0] = kind
         out.append((line_no, cells + [""] * (width - len(cells))))
     return out
 
@@ -381,12 +403,14 @@ def _create_rooms(
     return made
 
 
-def _create_exits(rows: list[GridRow], made: dict[str, RoomProfile]) -> None:
+def _create_exits(rows: list[GridRow], made: dict[str, RoomProfile]) -> Counter[Area]:
+    """Make the pairs; how many were made from each area."""
     named = {key for row in rows for key in (row.key, row.destination)}
     existing = RoomProfile.objects.filter(fixture_key__in=named - set(made)).select_related(
-        "objectdb"
+        "objectdb", "area"
     )
     rooms = made | {profile.fixture_key: profile for profile in existing}
+    per_area: Counter[Area] = Counter()
     for row in rows:
         direction = DIRECTIONS[row.direction]
         create_exit_pair(
@@ -397,30 +421,54 @@ def _create_exits(rows: list[GridRow], made: dict[str, RoomProfile]) -> None:
             room_a=rooms[row.key].objectdb,
             room_b=rooms[row.destination].objectdb,
         )
+        area = rooms[row.key].area
+        if area is not None:
+            per_area[area] += 1
+    return per_area
 
 
 def _create_rows(rows: list[GridRow], user_id: int, *, publish: bool) -> dict[str, int]:
-    """Make every ``create`` row in one transaction; one log line per area that got rooms."""
+    """Make every ``create`` row, with one log line for each area it touches.
+
+    Runs inside the caller's transaction, which already holds the paste lock.
+    """
     wanted = {
         kind: [r for r in rows if r.kind == kind and r.status == STATUS_CREATE] for kind in COLUMNS
     }
     slugs = {r.parent_slug for kind in (KIND_AREA, KIND_ROOM) for r in wanted[kind]}
-    with transaction.atomic():
-        areas = {area.slug: area for area in Area.objects.filter(slug__in=slugs)}
-        _create_areas(wanted[KIND_AREA], areas)
-        made = _create_rooms(wanted[KIND_ROOM], areas, publish=publish)
-        _create_exits(wanted[KIND_EXIT], made)
-        per_area: dict[str, int] = {row.key: 0 for row in wanted[KIND_AREA]}
-        for row in wanted[KIND_ROOM]:
-            per_area[row.parent_slug] = per_area.get(row.parent_slug, 0) + 1
-        for slug, count in per_area.items():
-            LogEntry.objects.log_actions(
-                user_id,
-                [areas[slug]],
-                ADDITION,
-                change_message=f"Added {count} rooms from a grid table (#5866)",
-            )
+    areas = {area.slug: area for area in Area.objects.filter(slug__in=slugs)}
+    _create_areas(wanted[KIND_AREA], areas)
+    made = _create_rooms(wanted[KIND_ROOM], areas, publish=publish)
+    exits = _create_exits(wanted[KIND_EXIT], made)
+    rooms = Counter(areas[row.parent_slug] for row in wanted[KIND_ROOM])
+    if publish:
+        # A new street opens the owned buildings that waited for one, as publishing it in the
+        # Atlas does. After the exits, so a building takes a name the table did not.
+        for area in rooms:
+            open_waiting_ways_in(area)
+    new_areas = [areas[row.key] for row in wanted[KIND_AREA]]
+    for area in dict.fromkeys([*new_areas, *rooms, *exits]):
+        LogEntry.objects.log_actions(
+            user_id,
+            [area],
+            ADDITION,
+            change_message=(
+                f"Added {rooms[area]} rooms and {exits[area]} pairs of exits "
+                "from a grid table (#5866)"
+            ),
+        )
     return {kind: len(wanted[kind]) for kind in COLUMNS}
+
+
+def _lock_pastes() -> None:
+    """Make a second create wait for the first one, then read what it wrote.
+
+    Exits have no unique constraint, so two presses at once would each find them missing and
+    make them twice. Every grid paste locks the one row that is always there: Area's own
+    content type.
+    """
+    kind = ContentType.objects.get_for_model(Area)
+    ContentType.objects.select_for_update(no_key=True).get(pk=kind.pk)
 
 
 def _render(request: HttpRequest, **context: object) -> HttpResponse:
@@ -444,14 +492,17 @@ def grid_paste(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return _render(request)
     publish = bool(request.POST.get("publish"))
-    checked = check_post(request, parse_table, table_digest)
-    if checked.action != ACTION_CREATE:
-        return _render(request, publish=publish, **checked.context)
-    refused = refusal(request, checked)
-    if refused is not None:
-        messages.add_message(request, *refused)
-        return _render(request, publish=publish, **checked.context)
-    created = _create_rows(checked.rows, request.user.pk, publish=publish)
+    with transaction.atomic():
+        if request.POST.get("action") == ACTION_CREATE:
+            _lock_pastes()
+        checked = check_post(request, parse_table, table_digest)
+        if checked.action != ACTION_CREATE:
+            return _render(request, publish=publish, **checked.context)
+        refused = refusal(request, checked)
+        if refused is not None:
+            messages.add_message(request, *refused)
+            return _render(request, publish=publish, **checked.context)
+        created = _create_rows(checked.rows, request.user.pk, publish=publish)
     state = "open to players" if publish else "drafts"
     messages.success(
         request,
