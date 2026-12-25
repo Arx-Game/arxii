@@ -35,6 +35,7 @@ class WebsocketMessageType(str, Enum):
     INTERACTION_CHANGED = "interaction_changed"
     CHANNEL_MESSAGE = "channel_message"
     CHANNEL_MESSAGE_REMOVED = "channel_message_removed"
+    SESSION_ENDED = "session_ended"
 
 
 @dataclass
@@ -271,3 +272,12 @@ class HazardPromptPayload:
     player_text: str
     endure_action: str
     retreat_action: str
+
+
+@dataclass
+class SessionEndedPayload:
+    """Payload for ``session_ended`` messages (#5679): staff ended this session with ``boot``
+    or ``ban``. The close frame follows at once, so the client shows the line on the page it
+    leaves for."""
+
+    message: str
