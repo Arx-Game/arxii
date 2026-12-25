@@ -16,6 +16,7 @@ from evennia_extensions.services.exits import profile_of
 from world.apartments.models import ApartmentHall, ApartmentRoom
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.scenes.models import Persona
@@ -120,6 +121,15 @@ def _resident_is_active() -> Q:
 def door_is_withheld(exit_obj: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - any exit
     """Whether ``exit_obj`` is a door strangers are not shown: its resident is away."""
     return ApartmentRoom.objects.filter(door_id=exit_obj.pk).exclude(_resident_is_active()).exists()
+
+
+def without_apartments(rooms: QuerySet) -> QuerySet:
+    """``rooms`` (room profiles) less every generated hall and bedroom.
+
+    For the ordinary room lists and searches, which they would fill. Two joins on the
+    room's own key, so nothing is read for each one left out.
+    """
+    return rooms.filter(apartment_room__isnull=True, apartment_hall__isnull=True)
 
 
 def without_apartment_doors(found: list) -> list:

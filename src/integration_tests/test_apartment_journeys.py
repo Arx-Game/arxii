@@ -33,7 +33,7 @@ from world.apartments.constants import (
     ApartmentPiece,
     Wing,
 )
-from world.apartments.doors import visitor_rooms
+from world.apartments.doors import visitor_rooms, without_apartments
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
 from world.apartments.services import discarding_rooms_on_failure, grant_apartment, homes_of
 from world.areas.constants import AreaLevel
@@ -736,14 +736,14 @@ class KnockTests(ApartmentScenario):
         inside = self.heard(ysmay, lambda: told_full.append(self.telnet(wren, "knock Ysmay")))
 
         self.assertEqual(told_empty, told_full)
-        self.assertIn("You knock at the door (Ysmay).", told_full[0])
-        self.assertIn("Wren knocks at the door (Ysmay).", by_wren)
-        self.assertIn("Someone knocks at the door (out).", inside)
+        self.assertIn("You knock at Ysmay's door.", told_full[0])
+        self.assertIn("Wren knocks at Ysmay's door.", by_wren)
+        self.assertIn("Someone knocks at the door.", inside)
         self.assertNotIn("Wren", inside)
 
         # From inside, the hall hears, by the door's own name.
         from_inside = self.heard(wren, lambda: self.telnet(ysmay, "knock out"))
-        self.assertIn("Someone knocks at the door (Ysmay).", from_inside)
+        self.assertIn("Someone knocks at Ysmay's door.", from_inside)
         self.assertNotIn("Ysmay knocks", from_inside)
 
     def test_the_web_knocks_from_the_exit_menu_and_by_the_exit(self) -> None:
@@ -754,7 +754,7 @@ class KnockTests(ApartmentScenario):
         by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
         for kwargs in (by_exit, by_menu):
             result, inside = self.knock_on_the_web(wren, ysmay, kwargs)
-            self.assertIn("Someone knocks at the door (out).", inside)
+            self.assertIn("Someone knocks at the door.", inside)
             self.assertNotIn("Wren", inside)
             self.assertTrue(result.detail.success)
             self.assertFalse(result.detail.data)
@@ -778,6 +778,31 @@ class KnockTests(ApartmentScenario):
             lambda: self.web(wren, "knock", menu_target={"kind": "exits", "target_id": door.pk}),
         )
         self.assertNotIn("knocks", inside)
+
+
+class RoomSearchTests(ApartmentScenario):
+    def test_ordinary_room_searches_leave_out_halls_and_bedrooms(self) -> None:
+        self.sign_in_staff()
+        circle = ApartmentSite.objects.get(pk=self.site_pk).circle
+        picker = {
+            "app_label": "arxii",
+            "model_name": "apartmentsite",
+            "field_name": "circle",
+        }
+        for url, params, name in (
+            ("/api/world-builder/areas/room-search/", {}, "search"),
+            (reverse("admin:autocomplete"), picker, "term"),
+        ):
+            with self.subTest(url=url):
+                found = self.client.get(url, {**params, name: "Circle"})
+                self.assertContains(found, "The Circle")
+                self.assertEqual(found.status_code, 200)
+                for word in ("Bedroom", "Hallway"):
+                    found = self.client.get(url, {**params, name: word})
+                    self.assertNotContains(found, word)
+        self.assertEqual(
+            set(without_apartments(RoomProfile.objects.filter(area__isnull=False))), {circle}
+        )
 
 
 class VisitorsEntryTests(ApartmentScenario):

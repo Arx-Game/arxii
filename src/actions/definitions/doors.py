@@ -44,7 +44,13 @@ from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from flows.service_functions.perception_registry import resolve_broadcast_exclusions
 from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE
-from world.apartments.doors import door_is_withheld, forcing_refused, hidden_door_ids
+from world.apartments.doors import (
+    apartment_behind,
+    apartment_left_by,
+    door_is_withheld,
+    forcing_refused,
+    hidden_door_ids,
+)
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,10 @@ def _door_words(exit_obj: ObjectDB | None) -> str:
     """How a knock names a door: by its exit, or not at all when its resident is away."""
     if exit_obj is None or door_is_withheld(exit_obj):
         return _UNNAMED_DOOR
+    if apartment_left_by(exit_obj) is not None:
+        return "the door"
+    if apartment_behind(exit_obj) is not None:
+        return f"{exit_obj.key}'s door"
     return f"the door ({exit_obj.key})"
 
 
