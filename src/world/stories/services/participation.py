@@ -68,8 +68,9 @@ def characters_seated_for(story: Story, table: GMTable) -> list[CharacterSheet]:
 
     A character may have two faces seated. A table may also seat people for other stories, so
     a covenant's story counts only its members and those who take part in it. A war covenant is
-    dissolved when its story ends, and the members it had then still count
-    (``permissions.stories_of_characters`` is the same rule for reading).
+    dissolved when its story ends, and the members it had then still count. Reading has its own
+    query (``permissions.stories_of_characters``), which counts those former members only on
+    the war covenant's own campaign story.
     """
     seats = table.memberships.filter(left_at__isnull=True)
     if story.covenant_id is not None:

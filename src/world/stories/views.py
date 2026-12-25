@@ -602,20 +602,12 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         "seeking GM" state; notifies the affected player via a narrative
         SYSTEM message. Returns 200 with the updated Story.
         """
-        from world.gm.models import GMProfile  # noqa: PLC0415
         from world.gm.services import surrender_character_story  # noqa: PLC0415
         from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return Response(
-                {"detail": "You must have a GM profile to surrender a story."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
         if user_leads_story(request.user, story):
-            surrender_character_story(gm_profile, story)
+            surrender_character_story(story.primary_table.gm, story)
         else:
             # Staff take the story from another GM, who gave nothing up.
             detach_story_from_table(story=story)

@@ -23,6 +23,7 @@ from world.stories.constants import StoryOwner
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.gm.models import GMProfile, GMTable
+    from world.stories.models import Story
 
 # A GROUP-owned award never scales past this many players, regardless of table size.
 MAX_GROUP_PLAYERS_SERVED = 8
@@ -34,15 +35,16 @@ def players_served_for_owner(
     gm_profile: GMProfile,
     character_sheet: CharacterSheet | None = None,
     gm_table: GMTable | None = None,
+    story: Story | None = None,
 ) -> int:
     """Return the players-served count for the award formula.
 
     CHARACTER: 1, unless the credited GM's own account owns the character
         (self-dealing — a GM running their own solo arc gets no reward) or no
         character_sheet was resolvable, in which case 0.
-    GROUP: the count of currently-active ``GMTableMembership`` rows on
-        ``gm_table``, excluding the GM's own persona if seated, capped at
-        ``MAX_GROUP_PLAYERS_SERVED``. 0 when no gm_table was resolvable.
+    GROUP: the count of ``characters_seated_for`` the ``story`` at ``gm_table``,
+        excluding the GM's own characters, capped at ``MAX_GROUP_PLAYERS_SERVED``.
+        0 when no gm_table or story was resolvable.
     GLOBAL (or any other value): 0 — no players-served formula fits a
         world-owned story yet (deferred, per the spec's Scope/follow-ups).
     """
@@ -58,16 +60,15 @@ def players_served_for_owner(
             return 0
         return 1
     if owner == StoryOwner.GROUP:
-        if gm_table is None:
+        if gm_table is None or story is None:
             return 0
-        from world.gm.models import GMTableMembership  # noqa: PLC0415
         from world.gm.services import played_sheet_ids  # noqa: PLC0415
+        from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
 
-        gm_own_sheets = played_sheet_ids(gm_profile.account)
-        count = (
-            GMTableMembership.objects.filter(table=gm_table, left_at__isnull=True)
-            .exclude(persona__character_sheet_id__in=gm_own_sheets)
-            .count()
+        own = played_sheet_ids(gm_profile.account).values_list("character_sheet_id", flat=True)
+        gm_own_sheets = set(own)
+        count = sum(
+            sheet.pk not in gm_own_sheets for sheet in characters_seated_for(story, gm_table)
         )
         return min(count, MAX_GROUP_PLAYERS_SERVED)
     return 0
@@ -79,6 +80,7 @@ def credit_gm_story_reward(  # noqa: PLR0913
     owner: str,
     character_sheet: CharacterSheet | None,
     gm_table: GMTable | None,
+    story: Story,
     per_player_xp: int,
     event_cap: int,
     label: str,
@@ -97,6 +99,7 @@ def credit_gm_story_reward(  # noqa: PLR0913
         gm_profile=resolved_by,
         character_sheet=character_sheet,
         gm_table=gm_table,
+        story=story,
     )
     if players_served <= 0:
         return

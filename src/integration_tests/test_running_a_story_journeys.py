@@ -40,6 +40,7 @@ from world.gm.factories import (
     StoryAreaFactory,
     seed_default_gm_level_caps,
 )
+from world.gm.models import GMRewardConfig
 from world.gm.services import join_table
 from world.instances.models import InstancedRoom
 from world.missions.constants import MissionStatus
@@ -50,7 +51,8 @@ from world.progression.types import ProgressionReason
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.societies.constants import ImpactTier, RenownRisk
-from world.societies.models import LegendEntry
+from world.societies.factories import SocietyFactory
+from world.societies.models import LegendEntry, SocietyReputation
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatKind,
@@ -60,6 +62,7 @@ from world.stories.constants import (
     CanonReviewStatus,
     ProgressStatus,
     SessionRequestStatus,
+    StakeResolutionColumn,
     StakeSubjectKind,
     StoryMaturity,
     StoryOwner,
@@ -74,6 +77,7 @@ from world.stories.factories import (
     EpisodeSceneFactory,
     GroupStoryProgressFactory,
     StakeFactory,
+    StakeResolutionFactory,
     StakeRewardLineFactory,
     StoryFactory,
     StoryParticipationFactory,
@@ -93,7 +97,7 @@ from world.stories.models import (
     Story,
     Transition,
 )
-from world.stories.services.beats import evaluate_auto_beats
+from world.stories.services.beats import evaluate_auto_beats, expire_overdue_beats
 from world.stories.services.canon_review import request_changes
 from world.stories.services.completion import complete_story, resolve_foreclosed_progress
 from world.stories.services.crossover import create_crossover_invite
@@ -1475,6 +1479,59 @@ class AGMTakesOnAStory(JourneyCase):
         marrow.db_account.save(update_fields=["is_staff"])
         GMProfileFactory(account=marrow.db_account)
         self.assertIn("Surrendered oversight of", self.telnet(marrow, line))
+        self.assertIsNone(Story.objects.get(pk=story.pk).primary_table_id)
+
+    @tag("regression")
+    def test_a_missed_deadline_costs_the_covenant_only(self) -> None:
+        """Regression for a covenant's beat whose missed deadline also cost people with a seat
+        at the table for another story."""
+        story, first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        beat.deadline = timezone.now() - timedelta(hours=1)
+        beat.save(update_fields=["deadline"])
+        stake = StakeFactory(
+            beat=beat, subject_kind=StakeSubjectKind.FACTION, subject_society=SocietyFactory()
+        )
+        StakeResolutionFactory(
+            stake=stake, column=StakeResolutionColumn.LOSS, subject_standing_delta=-5
+        )
+        expire_overdue_beats()
+        self.assertEqual(
+            sorted(SocietyReputation.objects.values_list("persona__character_sheet_id", flat=True)),
+            sorted([self.ysmay.pk, self.wick.pk]),
+        )
+
+    @tag("regression")
+    def test_the_gm_is_rewarded_for_the_players_of_the_story_only(self) -> None:
+        """Regression for a GM's story reward that counted every seat at the table, so a
+        covenant's story paid for outsiders and twice for a character with two faces."""
+        story, first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        marked = self.gm.post(f"/api/beats/{beat.pk}/mark/", {"outcome": "success"}, format="json")
+        self.assertEqual(marked.status_code, 201, marked.content)
+        reward = XPTransaction.objects.get(
+            account=self.account_of(self.ravenna), reason=ProgressionReason.GM_STORY_REWARD
+        )
+        self.assertEqual(reward.amount, GMRewardConfig.load().beat_xp_per_player * 2)
+
+    @tag("regression")
+    def test_staff_who_run_no_games_surrender_a_story(self) -> None:
+        """Regression for staff without a GM profile, who were refused the surrender of a
+        story, on the web and typed."""
+        story = self.covenant_story()
+        answer = self.api(self.staff).post(f"/api/stories/{story.pk}/surrender/")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertIsNone(Story.objects.get(pk=story.pk).primary_table_id)
+
+        story.primary_table = self.table
+        story.save(update_fields=["primary_table"])
+        marrow = self.make_player("Marrow", room=self.lantern)
+        marrow.db_account.is_staff = True
+        marrow.db_account.save(update_fields=["is_staff"])
+        told = self.telnet(marrow, f"story surrender {story.pk}")
+        self.assertIn("Surrendered oversight of", told)
         self.assertIsNone(Story.objects.get(pk=story.pk).primary_table_id)
 
     # --- what whoever runs the story may not do either ---------------------------------------

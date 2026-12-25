@@ -84,6 +84,7 @@ def _credit_story_completion_reward(story: Story) -> None:
         owner=story.owner,
         character_sheet=story.character_sheet,
         gm_table=story.primary_table,
+        story=story,
         per_player_xp=config.story_completion_xp_per_player,
         event_cap=config.story_completion_xp_cap,
         label=f"story '{story.title}' completed",

@@ -404,8 +404,8 @@ deadline field to re-check). Expiry fires
 the beat's `expired_consequences` pool with every effect type except `LEGEND_AWARD`
 skipped (expiry earns no legend, ADR-0066), grades any open stakes LOSS, and closes the
 open `StakeContractActivation` - see [stakes.md](stakes.md). For a GROUP-owned story the
-credited participants are the GM table's current members (`GMTableMembership` rows with
-`left_at__isnull=True`), not whoever satisfied the predicate. See ADR-0256.
+credited participants are those of `characters_seated_for` the story at the run's table (each
+once, a covenant's story without outsiders), not whoever satisfied the predicate. See ADR-0256.
 
 **Per-predicate config fields (exactly one set should be non-null per predicate type):**
 
@@ -978,8 +978,8 @@ membership, the reward service itself — never the reverse).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of active `GMTableMembership` rows on `gm_table`, excluding the GM's own seated persona, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
-| `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
+| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None, story=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of `characters_seated_for` the `story` at `gm_table` (each once, a covenant's story without outsiders), excluding the GM's own characters, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
+| `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, story, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
 
 ### feedback.py (#2123)
 
@@ -1199,7 +1199,8 @@ viewset the rows of the stories the caller may see, through its `story_path`:
   table)`: each seated character once, and on a covenant's story only its members and those who
   take part in it (the members sworn when the story ended still count once a war covenant is
   dissolved). It decides who gets the story's news and its OOC notice, whose level or standing
-  completes a beat, who reads the story log and who may give points to a beat.
+  completes a beat, who reads the story log, who may give points to a beat, who a missed
+  deadline counts and how many players the GM's story reward counts.
 - Stakes, resolutions, reward lines, contract activations, protected subjects, progression
   requirements and required outcomes are for the people running the story
   (`permissions.stories_run_by`: its owners and its Lead GM).
@@ -1455,7 +1456,7 @@ so the story enters "seeking GM" state — mirroring the player-side
 
 - **Web:** `POST /api/stories/{id}/surrender/` (Lead GM or staff). Staff who do not lead the
   story, here and typed, take it off the table through `detach_story_from_table`, with no notice
-  in the GM's name.
+  in the GM's name. They need no GM profile.
 - **Web, the Remove button on a table:** `POST /api/stories/{id}/detach-from-table/` takes the same
   path when the caller is the Lead GM, so the player is told (#5837).
 - **Telnet:** `story surrender <story-id>`.

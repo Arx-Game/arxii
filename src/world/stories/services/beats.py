@@ -713,6 +713,7 @@ def _credit_completion_gm_reward(
         owner=owner,
         character_sheet=reward_character_sheet,
         gm_table=reward_gm_table,
+        story=progress.story,
         per_player_xp=config.beat_xp_per_player,
         event_cap=config.beat_xp_cap,
         label=f"beat #{beat.pk} resolved",
@@ -1782,11 +1783,11 @@ def _group_owner_participants(
 
 
 def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona]:
-    """Who an expiry credits: the character, or the table's present members.
+    """Who an expiry counts: the character, or those at the table the story is about.
 
-    GROUP owner has no completing character to derive from, so the table's
-    members whose membership is still open stand in (#3558 Decision 7). A character with
-    two faces seated is listed once, under the face seated first (#5849).
+    GROUP owner has no completing character to derive from, so those of
+    ``characters_seated_for`` the story at the run's table stand in (#3558 Decision 7). A
+    character with two faces seated is listed once, under the face seated first (#5849).
     GLOBAL owner credits nobody. CHARACTER owner returns [] deliberately:
     _character_owner_participants already prepends the face
     progress.character_sheet wears, so returning it here too would double it in the
@@ -1797,9 +1798,12 @@ def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona
         return []
     if owner == StoryOwner.GROUP:
         from world.gm.models import GMTableMembership  # noqa: PLC0415
+        from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
 
         memberships = GMTableMembership.objects.filter(
-            table=progress.gm_table, left_at__isnull=True
+            table=progress.gm_table,
+            left_at__isnull=True,
+            persona__character_sheet__in=characters_seated_for(progress.story, progress.gm_table),
         ).select_related("persona")
         faces: dict[int, Persona] = {}
         for membership in memberships.order_by("pk"):
