@@ -61,6 +61,7 @@ from world.roster.services.activity import mark_character_active
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Persona
+from world.scenes.real_person import objects_for_page
 from world.scenes.services import active_persona_for_sheet
 from world.seeds.modifier_values import seed_location_stat_bounds
 from world.stories.constants import BeatOutcome
@@ -127,6 +128,22 @@ class TheDoorTests(ApartmentScenario):
         self.assertEqual(self.room_of(self.hobb_pk).slot, 2)
         self.assertEqual(self.room_of(self.ysmay_pk).hall, self.room_of(self.hobb_pk).hall)
         self.assertEqual(self.who(self.ysmay_pk).home, self.bedroom(self.ysmay_pk))
+
+    @tag("regression")
+    def test_a_residents_name_means_the_resident_before_their_door(self) -> None:
+        """Regression for #5819. A door bears its resident's name, and a lookup found both."""
+        wren = self.stand_in(self.wren_pk, self.hall())
+        self.stand_in(self.ysmay_pk, self.hall())
+        self.assertEqual(wren.search("Ysmay", quiet=True), [self.who(self.ysmay_pk)])
+        self.assertNotIn("More than one", self.telnet(wren, "look Ysmay"))
+
+        # Out of the hall, the name near Wren means the door, and anywhere it means her.
+        self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        door = self.room_of(self.ysmay_pk).door.objectdb
+        self.assertEqual(wren.search("Ysmay", quiet=True), [door])
+        ysmay = self.who(self.ysmay_pk)
+        self.assertEqual(wren.search("Ysmay", global_search=True, quiet=True), [ysmay])
+        self.assertEqual(objects_for_page("Ysmay"), [ysmay])
 
     def test_a_stranger_is_refused_and_a_guest_key_opens_the_door_from_the_hall(self) -> None:
         wren = self.stand_in(self.wren_pk, self.hall())
