@@ -1885,6 +1885,7 @@ def _strength_spec_draft(account: AccountDB) -> int:
 
     from world.character_creation.constants import Stage  # noqa: PLC0415
     from world.character_creation.factories import (  # noqa: PLC0415
+        BeginningTraditionFactory,
         make_unknown_upbringing,
     )
     from world.character_creation.models import (  # noqa: PLC0415
@@ -1999,6 +2000,8 @@ def _strength_spec_draft(account: AccountDB) -> int:
         )
     path = PathFactory(name="Strength Path", stage=PathStage.PROSPECT, minimum_level=1)
     tradition = TraditionFactory(name="Strength Tradition")
+    # The Gift stage takes only a tradition the beginning offers (#5773).
+    BeginningTraditionFactory(beginning=beginnings, tradition=tradition)
     gift = GiftFactory(name="Strength Gift")
     path_grant = PathGiftGrantFactory(path=path, gift=gift)
     technique = TechniqueFactory(

@@ -464,6 +464,52 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
+  // #5773: the whole of draft_data went back with every pick, so one old answer from
+  // another stage that no longer fits made the server refuse the pick.
+  it('sends only what the player changed', async () => {
+    const user = userEvent.setup();
+    const held = createMockDraft({
+      ...draft,
+      draft_data: {
+        first_name: 'Wren',
+        background: 'An old answer',
+        form_traits: { hair_color: black.id, ear_type: pointed.id },
+        form_trait_descriptors: { ear_type: 'notched' },
+      },
+      striking_features: [onTrait(1, 'hair_color', 'allure')],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={held} />);
+    await user.selectOptions(screen.getByLabelText(/^Ears/), String(feline.id));
+    expect(mutate).toHaveBeenLastCalledWith({
+      draftId: held.id,
+      data: { draft_data: { form_traits: { hair_color: black.id, ear_type: feline.id } } },
+    });
+    await user.type(screen.getByRole('textbox', { name: 'Describe hair color' }), 'like ink');
+    await user.tab();
+    expect(mutate).toHaveBeenLastCalledWith({
+      draftId: held.id,
+      data: {
+        draft_data: { form_trait_descriptors: { ear_type: 'notched', hair_color: 'like ink' } },
+      },
+    });
+  });
+
+  it('leaves an age that no longer fits as it is until the player types another (#5773)', async () => {
+    const user = userEvent.setup();
+    const old = createMockDraft({ ...draft, age: 40, age_min: 18, age_max: 20 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={old} />);
+    mutate.mockClear();
+    const age = screen.getByLabelText('Age');
+    await user.click(age);
+    await user.tab();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(age).toHaveValue(40);
+    await user.clear(age);
+    await user.type(age, '19');
+    await user.tab();
+    expect(mutate).toHaveBeenCalledWith({ draftId: old.id, data: { age: 19 } });
+  });
+
   it('writes a marking’s description through the marking', async () => {
     const user = userEvent.setup();
     vi.mocked(listDraftMarkings).mockResolvedValue([
