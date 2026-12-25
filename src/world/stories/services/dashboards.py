@@ -20,7 +20,13 @@ from world.stories.constants import (
     StoryOwner,
 )
 from world.stories.exceptions import ProgressionRequirementNotMetError
-from world.stories.models import Episode, GlobalStoryProgress, GroupStoryProgress, StoryProgress
+from world.stories.models import (
+    Episode,
+    GlobalStoryProgress,
+    GroupStoryProgress,
+    Story,
+    StoryProgress,
+)
 from world.stories.types import (
     AnyStoryProgress,
     MyActiveStoriesResult,
@@ -219,6 +225,16 @@ def _serialize_progress_entry(progress: AnyStoryProgress, owner: str) -> MyActiv
     }
 
 
+def progress_entry_for_story(story: Story) -> MyActiveStoryEntry | None:
+    """The dashboard entry of a story's active run, or None when it has none (#5764)."""
+    from world.stories.services.progress import get_active_progress_for_story  # noqa: PLC0415
+
+    progress = get_active_progress_for_story(story)
+    if progress is None or not progress.is_active:
+        return None
+    return _serialize_progress_entry(progress, story.owner)
+
+
 def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
     """Return active CHARACTER-owned progress entries owned by these characters."""
     qs = StoryProgress.objects.filter(
@@ -233,11 +249,17 @@ def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]
 
 
 def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
-    """Return active GROUP-owned progress entries for tables these characters belong to."""
+    """Return active GROUP-owned progress entries for tables these characters belong to.
+
+    A covenant's story at such a table is there for its members (``stories_of_characters``).
+    """
+    from world.stories.permissions import stories_of_characters  # noqa: PLC0415
+
     qs = (
         GroupStoryProgress.objects.filter(
             gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
+            story__in=stories_of_characters(sheet_ids),
             is_active=True,
         )
         .select_related(

@@ -49,7 +49,7 @@ def _api_user(player_data=None, *, is_staff=False):
     """A minimal request.user stand-in matching world.consent's test convention.
 
     ``id`` mirrors the account id when a ``player_data`` is given (needed by
-    ``world.stories.permissions.user_owns_beat_story``'s
+    ``world.stories.permissions.user_owns_or_leads_story``'s
     ``story.owners.filter(id=user.id)`` walk); ``None`` otherwise, which
     simply never matches any story owner.
     """
@@ -390,7 +390,7 @@ class TreasuredSignoffAPITests(TestCase):
 
     def test_grant_clears_requires_signoff(self):
         player_data, sheet, beat, treasured, stake = self._treasured_stake_fixture()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
 
         before = self.check_stake_boundaries([stake], [sheet])
         assert sheet.pk in before.requires_signoff
@@ -409,7 +409,7 @@ class TreasuredSignoffAPITests(TestCase):
 
     def test_withdraw_restores_requires_signoff(self):
         player_data, sheet, beat, treasured, stake = self._treasured_stake_fixture()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
         grant_response = self.client.post(
             "/api/treasured-signoffs/",
             {"beat": beat.pk, "treasured_subject": treasured.pk},
@@ -427,7 +427,7 @@ class TreasuredSignoffAPITests(TestCase):
     def test_cannot_signoff_for_someone_elses_treasured_subject(self):
         _player_data, _sheet, beat, treasured, _stake = self._treasured_stake_fixture()
         other_player = PlayerDataFactory()
-        self.client.force_authenticate(user=_api_user(other_player))
+        self.client.force_authenticate(user=other_player.account)
 
         response = self.client.post(
             "/api/treasured-signoffs/",
@@ -468,7 +468,7 @@ class BeatStakeAvailabilityViewTests(TestCase):
     def test_availability_requires_staff_or_story_owner(self):
         beat = BeatFactory()
         player_data = PlayerDataFactory()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
 
         response = self.client.get(f"/api/beats/{beat.pk}/stake-availability/")
 

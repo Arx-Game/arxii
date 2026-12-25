@@ -879,7 +879,7 @@ all enforce, in `validate()`
 isn't enough on POST):
 
 - the two-sided lock check (both old and new beat/stake on a re-point);
-- the ownership gate (`user_owns_beat_story`, staff bypass) — again both sides on
+- the gate on who runs the story (`user_owns_or_leads_story`, staff bypass) — again both sides on
   a re-point;
 - the completed-beat refusal (PR3; `StakeResolutionSerializer` and
   `StakeRewardLineSerializer`): no writes once `beat.outcome != UNSATISFIED`;
@@ -1068,7 +1068,7 @@ issues:
   `ResolveStakeInputSerializer` are removed (#3561)
 - `permissions.py` — `IsStaffOrReadOnly`, `IsStakeBeatStoryOwnerOrStaff`,
   `IsStakeResolutionBeatStoryOwnerOrStaff`,
-  `IsStakeRewardLineBeatStoryOwnerOrStaff`, `user_owns_beat_story`.
+  `IsStakeRewardLineBeatStoryOwnerOrStaff`, `user_owns_or_leads_story`.
   `CanResolveStake` is removed (#3561)
 - `migrations/0211_retire_stake_outcome_gm_pick.py` (#3561) - restructure:
   rewrites every `StakeOutcome.method="gm_pick"` row to `"machine"`, then

@@ -38,6 +38,7 @@ from django.db.models import Count
 from world.missions.constants import MissionStatus, NodeLocationMode
 from world.missions.models import MissionDeedRecord, MissionOption, MissionParticipant
 from world.missions.types import JournalDeed, JournalEntry, JournalInvite, JournalSummons
+from world.stories.constants import BeatVisibility
 
 # #2047 — statuses in which a run is narratable (tale can be written).
 _TERMINAL_STATUSES = frozenset(
@@ -284,9 +285,9 @@ def _source_beat_story_title(instance: MissionInstance) -> str | None:
 
 
 def _source_beat_hint(instance: MissionInstance) -> str | None:
-    """The player_hint for the instance's source_beat, or None (#2048)."""
+    """The player_hint for the instance's source_beat, or None (#2048), as for a Secret beat."""
     beat = instance.source_beat
-    if beat is None:
+    if beat is None or beat.visibility == BeatVisibility.SECRET:
         return None
     return beat.player_hint or None
 

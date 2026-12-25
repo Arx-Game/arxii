@@ -5,9 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
+from django.db.models import Q, QuerySet
 
 from actions.base import Action
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
@@ -343,12 +346,15 @@ class MarkDecisiveCheckAction(Action):
         if not beat_id:
             return ActionResult(success=False, message="Usage: scene decisive <beat-id>")
 
+        no_such_beat = ActionResult(success=False, message=NO_SUCH_BEAT)
         try:
             beat = Beat.objects.get(pk=int(beat_id))
         except (Beat.DoesNotExist, ValueError, TypeError):
-            return ActionResult(success=False, message=f"No beat found with id {beat_id}.")
+            return no_such_beat
 
         account = resolve_account(actor)
+        if not _beats_known_in(scene, account).filter(pk=beat.pk).exists():
+            return no_such_beat
         try:
             create_decisive_check_marker(scene=scene, beat=beat, created_by=account)
         except DecisiveCheckError as exc:
@@ -466,10 +472,24 @@ class TruncatePrecaptureAction(Action):
 # -- the telnet verbs of ``scene`` (#5350) ------------------------------------------------------
 
 
-def _all_beats(
-    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
+def _beats_known_in(scene: Scene | None, account: AccountDB | None) -> QuerySet[Beat]:
+    """The beats ``account`` may name in ``scene``: those they see (``beats_seen_by``), and for
+    a GM of the scene those of the episodes the scene is linked to."""
+    from world.stories.permissions import beats_seen_by  # noqa: PLC0415
+
+    seen = beats_seen_by(account or AnonymousUser(), Beat.objects.all())
+    if scene is None or not scene.is_gm(account):
+        return seen
+    linked = Beat.objects.filter(episode__episode_scenes__scene=scene)
+    return Beat.objects.filter(Q(pk__in=seen.values("pk")) | Q(pk__in=linked.values("pk")))
+
+
+def _known_beats(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
 ) -> Any:
-    return Beat.objects.all()
+    room = actor.location
+    scene = None if room is None else _active_scene_for_room(room)
+    return _beats_known_in(scene, actor.active_account)
 
 
 @dataclass
@@ -514,7 +534,7 @@ class MarkDecisiveBeatAction(MarkDecisiveCheckAction):
 
     key: str = "mark_decisive_beat"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _all_beats))}
+    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _known_beats))}
 
     def execute(
         self,
@@ -564,12 +584,15 @@ class DecisiveStatusAction(Action):
         scene = None if room is None else _active_scene_for_room(room)
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
+        none_pending = ActionResult(
+            success=True, message="No pending decisive-check marker on this scene."
+        )
         marker = get_pending_marker(scene)
         if marker is None:
-            return ActionResult(
-                success=True, message="No pending decisive-check marker on this scene."
-            )
+            return none_pending
         beat = marker.beat
+        if not _beats_known_in(scene, actor.active_account).filter(pk=beat.pk).exists():
+            return none_pending
         return ActionResult(
             success=True,
             message=(

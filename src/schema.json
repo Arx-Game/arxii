@@ -765,7 +765,7 @@ paths:
         Read-only ViewSet for AggregateBeatContribution.
 
         Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-        Read access: the contributing character's account, story Lead GM (owner), or staff.
+        Read access: the contributing character's account, the people running the story, or staff.
       parameters:
       - in: query
         name: beat
@@ -829,7 +829,7 @@ paths:
         Read-only ViewSet for AggregateBeatContribution.
 
         Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-        Read access: the contributing character's account, story Lead GM (owner), or staff.
+        Read access: the contributing character's account, the people running the story, or staff.
       parameters:
       - in: path
         name: id
@@ -2127,7 +2127,7 @@ paths:
           POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
           POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
 
-        Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+        Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
       parameters:
       - in: query
         name: assistant_gm
@@ -2197,7 +2197,7 @@ paths:
           POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
           POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
 
-        Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+        Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
       parameters:
       - in: path
         name: id
@@ -2688,7 +2688,7 @@ paths:
         the given party — reuses ``stake_availability``. Never a reason, never
         which stake or player (ADR-0033): the response is exactly
         ``{available, blocked, needs_signoff}``. Access mirrors ``BeatViewSet``
-        (staff or the beat's story owner) since this is a GM planning tool.
+        (staff or the people running the beat's story) since this is a GM planning tool.
       parameters:
       - in: path
         name: beat_id
@@ -2982,7 +2982,7 @@ paths:
 
         Pillar 9 is visibility *at opt-in*, not global enumeration (beats can
         be SECRET; an open wager list leaks GM plans): readable by staff, the
-        beat's story owner, or a participant of a scene linked to the beat's
+        people running the beat's story, or a participant of a scene linked to the beat's
         episode. The payload leaks only player_summary/severity plus
         declared/effective risk and readiness; branch contents
         (StakeResolution rows) are never included.
@@ -11128,7 +11128,7 @@ paths:
         Named NPCs a GM may stand as an opponent (#4373), by name.
 
         The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-        ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+        ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
         on one of the story's beats, for its scene GMs) scopes it to the personas that story
         already uses (``story_npc_personas``). Staff see every persona when they name no story.
         A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -11180,7 +11180,7 @@ paths:
         Named NPCs a GM may stand as an opponent (#4373), by name.
 
         The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-        ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+        ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
         on one of the story's beats, for its scene GMs) scopes it to the personas that story
         already uses (``story_npc_personas``). Staff see every persona when they name no story.
         A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -13461,7 +13461,7 @@ paths:
 
         Queryset scoping:
           - Staff: all invites.
-          - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+          - GM: invites they sent (from_gm.account == user) or received, for a story they run.
       parameters:
       - in: query
         name: event
@@ -13553,7 +13553,7 @@ paths:
 
         Queryset scoping:
           - Staff: all invites.
-          - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+          - GM: invites they sent (from_gm.account == user) or received, for a story they run.
       parameters:
       - in: path
         name: id
@@ -15162,6 +15162,32 @@ paths:
     get:
       operationId: episodes_scenes_retrieve
       description: Get all scenes for an episode
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this episode.
+        required: true
+      tags:
+      - episodes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDetail'
+          description: ''
+  /api/episodes/{id}/start/:
+    post:
+      operationId: episodes_start_create
+      description: |-
+        POST /api/episodes/{id}/start/ — place the story on this episode, its first (#5764).
+
+        Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
+        already on an episode is moved on by ``resolve``. No request body.
       parameters:
       - in: path
         name: id
@@ -19857,8 +19883,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       parameters:
       - in: query
         name: gm_table
@@ -19906,8 +19932,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       tags:
       - group-story-progress
       requestBody:
@@ -19931,8 +19957,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       parameters:
       - in: path
         name: id
@@ -19956,8 +19982,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       parameters:
       - in: path
         name: id
@@ -19987,8 +20013,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       parameters:
       - in: path
         name: id
@@ -20017,8 +20043,8 @@ paths:
       description: |-
         ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-        Read access: active members of the GMTable.
-        Write access: Lead GM (GMTable.gm) and staff.
+        Read access: active members of the GMTable, and the story's Lead GM.
+        Write access: the story's Lead GM and staff.
       parameters:
       - in: path
         name: id
@@ -39743,7 +39769,8 @@ paths:
           POST /api/session-requests/{id}/resolve/      — resolve_session_request
 
         Wave 7 auto-creates requests; manual creation is admin-only.
-        Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+        Read access: the players whose story it is (``stories_of_characters``), the people running
+        it now, the assigned GM, staff.
       parameters:
       - in: query
         name: assigned_gm
@@ -39817,7 +39844,8 @@ paths:
           POST /api/session-requests/{id}/resolve/      — resolve_session_request
 
         Wave 7 auto-creates requests; manual creation is admin-only.
-        Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+        Read access: the players whose story it is (``stories_of_characters``), the people running
+        it now, the assigned GM, staff.
       parameters:
       - in: path
         name: id
@@ -51019,6 +51047,7 @@ components:
         outcome:
           allOf:
           - $ref: '#/components/schemas/Outcome425Enum'
+          readOnly: true
           description: |-
             The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
 
@@ -51223,6 +51252,7 @@ components:
       - episode_title
       - id
       - internal_description
+      - outcome
       - scenario
       - story_id
       - story_title
@@ -51589,16 +51619,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/PredicateTypeEnum'
           default: outcome_tier
-        outcome:
-          allOf:
-          - $ref: '#/components/schemas/Outcome425Enum'
-          description: |-
-            The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-
-            * `unsatisfied` - Unsatisfied
-            * `success` - Success
-            * `failure` - Failure
-            * `expired` - Expired
         visibility:
           $ref: '#/components/schemas/BeatVisibilityEnum'
         internal_description:
@@ -63093,7 +63113,9 @@ components:
           type: string
           description: Summary of this episode's plot beats
         maturity:
-          $ref: '#/components/schemas/MaturityEnum'
+          allOf:
+          - $ref: '#/components/schemas/MaturityEnum'
+          readOnly: true
         resting_conclusion:
           type: string
           description: Player-facing text shown when progress RESTS at this episode
@@ -63131,6 +63153,7 @@ components:
       - chapter
       - created_at
       - id
+      - maturity
       - order
       - routing_ambiguous
       - routing_problems
@@ -63155,8 +63178,6 @@ components:
         summary:
           type: string
           description: Summary of this episode's plot beats
-        maturity:
-          $ref: '#/components/schemas/MaturityEnum'
         resting_conclusion:
           type: string
           description: Player-facing text shown when progress RESTS at this episode
@@ -67418,6 +67439,7 @@ components:
           type: integer
         current_episode:
           type: integer
+          readOnly: true
           nullable: true
           description: Null while the story is at the frontier or before start.
         started_at:
@@ -67431,6 +67453,7 @@ components:
         is_active:
           type: boolean
       required:
+      - current_episode
       - id
       - last_advanced_at
       - started_at
@@ -67442,10 +67465,6 @@ components:
       properties:
         story:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier or before start.
         is_active:
           type: boolean
       required:
@@ -67779,6 +67798,7 @@ components:
           type: integer
         current_episode:
           type: integer
+          readOnly: true
           nullable: true
           description: Null while the story is at the frontier (unauthored) or before
             start.
@@ -67793,6 +67813,7 @@ components:
         is_active:
           type: boolean
       required:
+      - current_episode
       - gm_table
       - id
       - last_advanced_at
@@ -67806,11 +67827,6 @@ components:
           type: integer
         gm_table:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier (unauthored) or before
-            start.
         is_active:
           type: boolean
       required:
@@ -86149,16 +86165,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/PredicateTypeEnum'
           default: outcome_tier
-        outcome:
-          allOf:
-          - $ref: '#/components/schemas/Outcome425Enum'
-          description: |-
-            The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-
-            * `unsatisfied` - Unsatisfied
-            * `success` - Success
-            * `failure` - Failure
-            * `expired` - Expired
         visibility:
           $ref: '#/components/schemas/BeatVisibilityEnum'
         internal_description:
@@ -86791,8 +86797,6 @@ components:
         summary:
           type: string
           description: Summary of this episode's plot beats
-        maturity:
-          $ref: '#/components/schemas/MaturityEnum'
         resting_conclusion:
           type: string
           description: Player-facing text shown when progress RESTS at this episode
@@ -87005,10 +87009,6 @@ components:
       properties:
         story:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier or before start.
         is_active:
           type: boolean
     PatchedGroupStoryProgressRequest:
@@ -87019,11 +87019,6 @@ components:
           type: integer
         gm_table:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier (unauthored) or before
-            start.
         is_active:
           type: boolean
     PatchedManageTrainingUpdateRequest:
@@ -88911,10 +88906,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -89295,8 +89286,6 @@ components:
         stake:
           type: integer
           nullable: true
-          description: When set, this requirement routes on the stake's StakeOutcome
-            column instead of the beat's outcome.
         required_stake_column:
           description: |-
             Required StakeOutcome column; only with stake set.
@@ -102336,6 +102325,16 @@ components:
         chapters_count:
           type: integer
           readOnly: true
+        progress:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: |-
+            Where the story stands, for its Lead GM and staff; null for everybody else (#5764).
+
+            The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
+            ``current_episode_id`` is null until the story is started.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -102365,6 +102364,7 @@ components:
       - id
       - owners
       - primary_table
+      - progress
       - tenure_id
       - title
       - updated_at
@@ -102813,10 +102813,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -102873,10 +102869,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -106713,8 +106705,6 @@ components:
         stake:
           type: integer
           nullable: true
-          description: When set, this requirement routes on the stake's StakeOutcome
-            column instead of the beat's outcome.
         required_stake_column:
           description: |-
             Required StakeOutcome column; only with stake set.
@@ -106764,8 +106754,6 @@ components:
         stake:
           type: integer
           nullable: true
-          description: When set, this requirement routes on the stake's StakeOutcome
-            column instead of the beat's outcome.
         required_stake_column:
           description: |-
             Required StakeOutcome column; only with stake set.

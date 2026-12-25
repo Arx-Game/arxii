@@ -493,7 +493,7 @@ export interface paths {
      * @description Read-only ViewSet for AggregateBeatContribution.
      *
      *     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-     *     Read access: the contributing character's account, story Lead GM (owner), or staff.
+     *     Read access: the contributing character's account, the people running the story, or staff.
      */
     get: operations['aggregate_beat_contributions_list'];
     put?: never;
@@ -515,7 +515,7 @@ export interface paths {
      * @description Read-only ViewSet for AggregateBeatContribution.
      *
      *     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-     *     Read access: the contributing character's account, story Lead GM (owner), or staff.
+     *     Read access: the contributing character's account, the people running the story, or staff.
      */
     get: operations['aggregate_beat_contributions_retrieve'];
     put?: never;
@@ -1431,7 +1431,7 @@ export interface paths {
      *       POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
      *       POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
      *
-     *     Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+     *     Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
      */
     get: operations['assistant_gm_claims_list'];
     put?: never;
@@ -1460,7 +1460,7 @@ export interface paths {
      *       POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
      *       POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
      *
-     *     Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+     *     Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
      */
     get: operations['assistant_gm_claims_retrieve'];
     put?: never;
@@ -1838,7 +1838,7 @@ export interface paths {
      *     the given party — reuses ``stake_availability``. Never a reason, never
      *     which stake or player (ADR-0033): the response is exactly
      *     ``{available, blocked, needs_signoff}``. Access mirrors ``BeatViewSet``
-     *     (staff or the beat's story owner) since this is a GM planning tool.
+     *     (staff or the people running the beat's story) since this is a GM planning tool.
      */
     get: operations['beats_stake_availability_retrieve'];
     put?: never;
@@ -2021,7 +2021,7 @@ export interface paths {
      *
      *     Pillar 9 is visibility *at opt-in*, not global enumeration (beats can
      *     be SECRET; an open wager list leaks GM plans): readable by staff, the
-     *     beat's story owner, or a participant of a scene linked to the beat's
+     *     people running the beat's story, or a participant of a scene linked to the beat's
      *     episode. The payload leaks only player_summary/severity plus
      *     declared/effective risk and readiness; branch contents
      *     (StakeResolution rows) are never included.
@@ -7587,7 +7587,7 @@ export interface paths {
      * @description Named NPCs a GM may stand as an opponent (#4373), by name.
      *
      *     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-     *     ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+     *     ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
      *     on one of the story's beats, for its scene GMs) scopes it to the personas that story
      *     already uses (``story_npc_personas``). Staff see every persona when they name no story.
      *     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -7613,7 +7613,7 @@ export interface paths {
      * @description Named NPCs a GM may stand as an opponent (#4373), by name.
      *
      *     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-     *     ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+     *     ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
      *     on one of the story's beats, for its scene GMs) scopes it to the personas that story
      *     already uses (``story_npc_personas``). Staff see every persona when they name no story.
      *     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -9171,7 +9171,7 @@ export interface paths {
      *
      *     Queryset scoping:
      *       - Staff: all invites.
-     *       - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+     *       - GM: invites they sent (from_gm.account == user) or received, for a story they run.
      */
     get: operations['crossover_invites_list'];
     put?: never;
@@ -9209,7 +9209,7 @@ export interface paths {
      *
      *     Queryset scoping:
      *       - Staff: all invites.
-     *       - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+     *       - GM: invites they sent (from_gm.account == user) or received, for a story they run.
      */
     get: operations['crossover_invites_retrieve'];
     put?: never;
@@ -10160,6 +10160,28 @@ export interface paths {
     get: operations['episodes_scenes_retrieve'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/episodes/{id}/start/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description POST /api/episodes/{id}/start/ — place the story on this episode, its first (#5764).
+     *
+     *     Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
+     *     already on an episode is moved on by ``resolve``. No request body.
+     */
+    post: operations['episodes_start_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -12708,16 +12730,16 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_list'];
     put?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     post: operations['group_story_progress_create'];
     delete?: never;
@@ -12736,23 +12758,23 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_retrieve'];
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     put: operations['group_story_progress_update'];
     post?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     delete: operations['group_story_progress_destroy'];
     options?: never;
@@ -12760,8 +12782,8 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     patch: operations['group_story_progress_partial_update'];
     trace?: never;
@@ -24819,7 +24841,8 @@ export interface paths {
      *       POST /api/session-requests/{id}/resolve/      — resolve_session_request
      *
      *     Wave 7 auto-creates requests; manual creation is admin-only.
-     *     Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+     *     Read access: the players whose story it is (``stories_of_characters``), the people running
+     *     it now, the assigned GM, staff.
      */
     get: operations['session_requests_list'];
     put?: never;
@@ -24847,7 +24870,8 @@ export interface paths {
      *       POST /api/session-requests/{id}/resolve/      — resolve_session_request
      *
      *     Wave 7 auto-creates requests; manual creation is admin-only.
-     *     Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+     *     Read access: the players whose story it is (``stories_of_characters``), the people running
+     *     it now, the assigned GM, staff.
      */
     get: operations['session_requests_retrieve'];
     put?: never;
@@ -31099,7 +31123,7 @@ export interface components {
        *     * `failure` - Failure
        *     * `expired` - Expired
        */
-      outcome?: components['schemas']['Outcome425Enum'];
+      readonly outcome: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -31378,15 +31402,6 @@ export interface components {
       episode: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -36536,7 +36551,7 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
+      readonly maturity: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -36561,7 +36576,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -38604,7 +38618,7 @@ export interface components {
       readonly id: number;
       story: number;
       /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
+      readonly current_episode: number | null;
       /** Format: date-time */
       readonly started_at: string;
       /** Format: date-time */
@@ -38614,8 +38628,6 @@ export interface components {
     /** @description Serializer for GlobalStoryProgress — singleton metaplot progress pointer. */
     GlobalStoryProgressRequest: {
       story: number;
-      /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /**
@@ -38754,7 +38766,7 @@ export interface components {
       story: number;
       gm_table: number;
       /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
+      readonly current_episode: number | null;
       /** Format: date-time */
       readonly started_at: string;
       /** Format: date-time */
@@ -38765,8 +38777,6 @@ export interface components {
     GroupStoryProgressRequest: {
       story: number;
       gm_table: number;
-      /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Read serializer for GroupStoryRequest — the covenant-GM recruitment queue (#2119). */
@@ -48613,15 +48623,6 @@ export interface components {
       episode?: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description?: string;
@@ -48953,7 +48954,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -49088,16 +49088,12 @@ export interface components {
     /** @description Serializer for GlobalStoryProgress — singleton metaplot progress pointer. */
     PatchedGlobalStoryProgressRequest: {
       story?: number;
-      /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Serializer for GroupStoryProgress — per-GMTable progress pointer. */
     PatchedGroupStoryProgressRequest: {
       story?: number;
       gm_table?: number;
-      /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Validate input for updating a training allocation. */
@@ -50225,7 +50221,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -50452,7 +50447,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -56589,6 +56583,15 @@ export interface components {
       readonly tenure_id: number | null;
       readonly primary_table: number;
       readonly chapters_count: number;
+      /**
+       * @description Where the story stands, for its Lead GM and staff; null for everybody else (#5764).
+       *
+       *     The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
+       *     ``current_episode_id`` is null until the story is started.
+       */
+      readonly progress: {
+        [key: string]: unknown;
+      } | null;
       /** Format: date-time */
       readonly created_at: string;
       /** Format: date-time */
@@ -56812,7 +56815,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -56842,7 +56844,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -58679,7 +58680,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -58716,7 +58716,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -72875,6 +72874,28 @@ export interface operations {
     };
   };
   episodes_scenes_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this episode. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EpisodeDetail'];
+        };
+      };
+    };
+  };
+  episodes_start_create: {
     parameters: {
       query?: never;
       header?: never;
