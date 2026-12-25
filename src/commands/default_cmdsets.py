@@ -80,6 +80,7 @@ from commands.door import (
     CmdLock,
     CmdPick,
     CmdUnlock,
+    CmdVisit,
 )
 from commands.doorman import CmdDoorman  # #2989
 from commands.dramatic_moments import CmdMoment
@@ -341,6 +342,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdAllowForcing,
             CmdForbidForcing,
             CmdKnock,
+            CmdVisit,
             CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,

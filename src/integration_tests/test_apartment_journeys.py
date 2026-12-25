@@ -27,6 +27,7 @@ from evennia_extensions.models import RoomProfile, RoomSizeTier
 from integration_tests.harness import JourneyCase, untouched_post
 from world.apartments import services as apartment_services
 from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE, ApartmentPiece, Wing
+from world.apartments.doors import visitor_rooms
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
 from world.apartments.services import discarding_rooms_on_failure, grant_apartment
 from world.areas.constants import AreaLevel
@@ -46,6 +47,7 @@ from world.missions.factories import (
 )
 from world.missions.services.run import staff_assign_mission
 from world.roster.services.activity import mark_character_active
+from world.scenes.services import active_persona_for_sheet
 from world.seeds.modifier_values import seed_location_stat_bounds
 
 BEDROOM = "[PLACEHOLDER] Bedroom"
@@ -629,3 +631,62 @@ class KnockTests(ApartmentScenario):
             lambda: self.web(wren, "knock", menu_target={"kind": "exits", "target_id": door.pk}),
         )
         self.assertNotIn("knocks", inside)
+
+
+class VisitorsEntryTests(ApartmentScenario):
+    def circle(self) -> ObjectDB:
+        return ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+
+    def test_a_key_holder_is_taken_straight_to_the_room(self) -> None:
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        wren = self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+
+        wren = self.stand_in(self.wren_pk, self.circle())
+        told = self.telnet(wren, "visit")
+        self.assertIn("Ysmay", told)
+        self.assertNotIn("Hobb", told)
+        self.telnet(wren, "visit ysmay")
+        self.assertEqual(self.who(self.wren_pk).location, self.bedroom(self.ysmay_pk))
+
+        # Their own room is listed too, and the web takes them there.
+        hobb = self.stand_in(self.hobb_pk, self.circle())
+        self.assertIn("Hobb", self.telnet(hobb, "visit"))
+        self.web(hobb, "visit", room_id=self.room_of(self.hobb_pk).pk)
+        self.assertEqual(self.who(self.hobb_pk).location, self.bedroom(self.hobb_pk))
+
+    def test_without_a_key_the_refusal_does_not_say_who_lives_there(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.circle())
+        lived_in = self.telnet(wren, "visit Ysmay")
+        nobody = self.telnet(wren, "visit Ygraine")
+        self.assertEqual(lived_in.replace("Ysmay", "Ygraine"), nobody)
+        self.assertEqual(self.who(self.wren_pk).location, self.circle())
+        self.web(wren, "visit", room_id=self.room_of(self.ysmay_pk).pk)
+        self.assertEqual(self.who(self.wren_pk).location, self.circle())
+
+    def test_an_absent_residents_room_is_listed_for_a_key_holder(self) -> None:
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.activity_state = ActivityState.INACTIVE
+        sheet.save()
+
+        wren = self.stand_in(self.wren_pk, self.circle())
+        self.assertIn("Ysmay", self.telnet(wren, "visit"))
+        self.telnet(wren, "visit Ysmay")
+        self.assertEqual(self.who(self.wren_pk).location, self.bedroom(self.ysmay_pk))
+
+    def test_the_list_is_one_query_however_many_live_there(self) -> None:
+        hobb = self.stand_in(self.hobb_pk, self.circle())
+        persona = active_persona_for_sheet(hobb.character_sheet)
+        circle_id = hobb.location.pk
+        with self.assertNumQueries(1):
+            names = [each.door.objectdb.db_key for each in visitor_rooms(circle_id, persona)]
+        self.assertEqual(names, ["Hobb"])
+        site = ApartmentSite.objects.get(pk=self.site_pk)
+        for number in range(8):
+            character = self.make_player(f"Extra{number}", room=hobb.location)
+            grant_apartment(character.character_sheet, site)
+        with self.assertNumQueries(1):
+            visitor_rooms(circle_id, persona)

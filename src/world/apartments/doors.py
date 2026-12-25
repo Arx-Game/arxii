@@ -18,6 +18,8 @@ from world.apartments.models import ApartmentHall, ApartmentRoom
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.scenes.models import Persona
+
 
 def apartment_behind(exit_obj: ObjectDB) -> ApartmentRoom | None:
     """The apartment whose hall-side door ``exit_obj`` is, else None."""
@@ -58,6 +60,27 @@ def forcing_refused(exit_obj: ObjectDB) -> bool:
     """Whether ``exit_obj`` is a door its resident has not let anyone pick or break."""
     room = apartment_behind(exit_obj)
     return room is not None and not room.allows_forcing
+
+
+def visitor_rooms(circle_id: int, persona: Persona) -> list[ApartmentRoom]:
+    """The bedrooms of a Circle's buildings ``persona`` holds a key or tenancy to.
+
+    What the Visitor's Entry lists, their own room among them, in one query. Each room's
+    door is loaded with it: the door bears the resident's name. A room that is not a
+    Circle has none.
+    """
+    from world.locations.models import LocationTenancy  # noqa: PLC0415
+
+    held = (
+        LocationTenancy.objects.filter(tenant_persona=persona, room_profile__isnull=False)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()))
+        .values("room_profile_id")
+    )
+    return list(
+        ApartmentRoom.objects.filter(site__circle_id=circle_id, room_profile_id__in=held)
+        .select_related("door__objectdb")
+        .order_by("door__objectdb__db_key", "pk")
+    )
 
 
 def _resident_is_active() -> Q:

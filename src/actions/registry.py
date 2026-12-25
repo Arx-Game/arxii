@@ -75,7 +75,9 @@ from actions.definitions.anima_ritual import (
 from actions.definitions.apartments import (
     AllowDoorForcingAction,
     ForbidDoorForcingAction,
+    ListVisitorEntriesAction,
     RestoreRoomTemplateAction,
+    VisitAction,
 )
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
@@ -1716,6 +1718,8 @@ _ALL_ACTIONS: list[Action] = [
     AllowDoorForcingAction(),
     ForbidDoorForcingAction(),
     RestoreRoomTemplateAction(),
+    ListVisitorEntriesAction(),
+    VisitAction(),
     OpenWindowAction(),
     CloseWindowAction(),
     # #2116 — gift/technique/thread-weaving acquisition surface.
