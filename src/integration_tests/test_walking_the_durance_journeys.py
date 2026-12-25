@@ -409,7 +409,7 @@ class LedByAnotherPlayer(DuranceCase):
         self.assertTrue(RitualSession.objects.filter(pk=session).exists())
         self.assert_still_level_two()
 
-        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertIn("is complete.", self.telnet(self.maren, f"ritual fire {session}"))
 
         for risen in (self.wren, ysmay):
             self.assertIn("level 3, seeking 4", self.telnet(risen, "durance"))
@@ -431,7 +431,7 @@ class LedByAnotherPlayer(DuranceCase):
         self.assertIn("Declared intent: Path of the Ford.", self.telnet(self.wren, "durance"))
         session = self.draft("Wren")
         self.telnet(self.wren, f"ritual join {session} testament={ORATION}")
-        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertIn("is complete.", self.telnet(self.maren, f"ritual fire {session}"))
 
         self.assertIn("level 3, seeking 4", self.telnet(self.wren, "durance"))
         self.assertEqual(current_path_for_character(self.wren).pk, self.ford_pk)
@@ -476,7 +476,7 @@ class LedByAnotherPlayer(DuranceCase):
             self._refused(session, NOT_BOUGHT)
             self.assert_still_level_two()
         self.buy(self.wren)
-        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertIn("is complete.", self.telnet(self.maren, f"ritual fire {session}"))
         self.assertEqual(self.level_of(self.wren), 3)
 
     def test_the_officiant_and_the_step_itself_can_refuse_the_rite(self) -> None:
@@ -523,7 +523,7 @@ class LedByAnotherPlayer(DuranceCase):
         self.buy(self.wren)
         session = self.draft("Wren")
         self.telnet(self.wren, f"ritual join {session} testament={ORATION}")
-        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertIn("is complete.", self.telnet(self.maren, f"ritual fire {session}"))
 
         self.assertIn("level 3, seeking 4", self.telnet(self.wren, "durance"))
         vitals = CharacterVitals.objects.get(character_sheet_id=self.wren_pk)
@@ -592,7 +592,7 @@ class EnteringTheDurance(JourneyCase):
             session = RitualSession.objects.get()
             self.telnet(newcomer, f"ritual join {session.pk} testament=I am here to begin.")
             told = self.telnet(maren, f"ritual fire {session.pk}")
-            self.assertIn("has been fired", told)
+            self.assertIn("is complete.", told)
 
         cohort = DuranceCohort.objects.get()
         self.assertEqual(cohort.organization_id, academy.pk)

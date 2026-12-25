@@ -132,7 +132,7 @@ class ThePartnerAcceptsAndTheBondForms(_TwoWillingSouls):
         )
         self.assertNoBond()
 
-        self.assertIn("has been fired", self.telnet(self.ysmay, f"ritual fire {pk}"))
+        self.assertIn("is complete.", self.telnet(self.ysmay, f"ritual fire {pk}"))
         self.assertBonded()
 
     def test_bear_join_fire(self) -> None:
@@ -302,7 +302,7 @@ class ATetherWithAnNpcNeedsThePlayerBehindIt(_TwoWillingSouls):
         self.assertIn(
             "You have joined", self.telnet(self.vael, f"ritual join {self.pk} role=sineater")
         )
-        self.assertIn("has been fired", self.telnet(self.ysmay, f"ritual fire {self.pk}"))
+        self.assertIn("is complete.", self.telnet(self.ysmay, f"ritual fire {self.pk}"))
 
         roles = dict(
             CharacterRelationship.objects.filter(is_soul_tether=True).values_list(

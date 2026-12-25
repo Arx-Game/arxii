@@ -350,19 +350,14 @@ def perform_rite_and_finish(
 
     The rite runs with its own checks and costs, and a rite that refuses is answered as it
     would be alone. A finisher that refuses undoes the rite, so nothing is left pending and
-    nothing is spent. A rite performed earlier and still waiting is finished without being
-    performed again, and ``ritual`` None is left to the finisher to refuse.
+    nothing is spent. With ``ritual`` None there is no rite to perform, and the finisher
+    answers alone.
     """
     from django.db import transaction  # noqa: PLC0415
 
-    from world.magic.models import PendingRitualEffect  # noqa: PLC0415
-
-    sheet = actor.sheet_data
-    if (
-        ritual is None
-        or PendingRitualEffect.objects.filter(character=sheet, ritual=ritual).exists()
-    ):
+    if ritual is None:
         return finisher()
+    sheet = actor.sheet_data
     channelled = sheet.anima_or_none if ritual.anima_requirement > 0 else None
     try:
         with _spend_restored_on_raise(components, channelled), transaction.atomic():

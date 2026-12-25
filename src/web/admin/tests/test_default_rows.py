@@ -265,7 +265,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 598
+ROWS_MADE = 600
 COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
