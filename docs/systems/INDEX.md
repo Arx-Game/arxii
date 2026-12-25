@@ -853,6 +853,17 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
     toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
     focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
+  - **Passive slots and the fight's state (#5848):** a passive slot takes a technique of its own
+    `action_category`. The fight panel lists only those (`ActionDeclarationCard`), and
+    `_validate_passive_slot` refuses any other with `PASSIVE_WRONG_CATEGORY`; a passive the round's row
+    already holds is left alone. Telnet `cast/secondary` takes the slot from the technique. A declaration
+    or round step made at the wrong moment answers with `fight_moment_sentence(status)`
+    (`declaration_validation.py`): in the combat services, at the actions' declaring gates
+    (`not_in_round_message`), and on a cast sent from the page (`_require_declaring_round`). Setting
+    off an object keeps "The declaration window for this round is closed." An unfit character reads
+    `CANNOT_ACT_SENTENCE`. A refused leave reads `leave_refusal(sheet)`: the fight's kind or moment
+    while the seat is active, otherwise that they have left, or that a GM removed them, for a fight
+    in this room.
   - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
     `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
     `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads

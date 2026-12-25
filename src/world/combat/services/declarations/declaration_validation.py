@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
 from world.combat.constants import ActionCategory, SustainedKind
-from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant, SustainedAction
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatParticipant,
+    CombatRoundAction,
+    SustainedAction,
+)
+from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -42,6 +49,22 @@ class RoundStepRefusedError(ValueError):
     def __init__(self, user_message: str) -> None:
         super().__init__(user_message)
         self.user_message = user_message
+
+
+# What a declaration or a round step says to someone unfit to act: the web's own line.
+CANNOT_ACT_SENTENCE = ActionDispatchError(ActionDispatchError.CANNOT_ACT).user_message
+
+_FIGHT_MOMENT_SENTENCES: dict[str, str] = {
+    RoundStatus.DECLARING: "The fight is taking declarations right now.",
+    RoundStatus.RESOLVING: "The round is being resolved right now.",
+    RoundStatus.BETWEEN_ROUNDS: "The fight is between rounds.",
+    RoundStatus.COMPLETED: "The fight is over.",
+}
+
+
+def fight_moment_sentence(status: str) -> str:
+    """What a fight in ``status`` is doing, for a refusal made at the wrong moment (#5848)."""
+    return _FIGHT_MOMENT_SENTENCES[status]
 
 
 def _validate_no_pending_sustained(
@@ -102,19 +125,43 @@ def _validate_no_pending_sustained(
 def _validate_passive_slot(
     focused_category: str | None,
     *,
+    held: CombatRoundAction | None,
     physical_passive: Technique | None,
     social_passive: Technique | None,
     mental_passive: Technique | None,
 ) -> None:
-    """Raise if the passive slot matching ``focused_category`` is occupied."""
-    if focused_category is None:
-        return
+    """Raise unless each passive slot's technique belongs there.
+
+    A passive slot takes a technique of its own ``action_category`` (#5848). ``held`` is
+    this round's declaration so far: a passive it already holds is left alone. The slot
+    matching ``focused_category`` must also be empty.
+    """
     passive_map = {
         ActionCategory.PHYSICAL: physical_passive,
         ActionCategory.SOCIAL: social_passive,
         ActionCategory.MENTAL: mental_passive,
     }
-    if passive_map.get(focused_category) is not None:
+    held_ids = {}
+    if held is not None:
+        held_ids = {
+            ActionCategory.PHYSICAL: held.physical_passive_id,
+            ActionCategory.SOCIAL: held.social_passive_id,
+            ActionCategory.MENTAL: held.mental_passive_id,
+        }
+    for slot, technique in passive_map.items():
+        if technique is None or technique.pk == held_ids.get(slot):
+            continue
+        if technique.action_category != slot:
+            sentence = (
+                f"{technique.name} is a {technique.action_category} technique, "
+                f"so it cannot be your {slot} passive."
+            )
+            raise DeclarationRefusedError(
+                sentence,
+                code=ActionDispatchError.PASSIVE_WRONG_CATEGORY,
+                user_message=sentence,
+            )
+    if focused_category is not None and passive_map.get(focused_category) is not None:
         msg = (
             f"Cannot declare action: {focused_category} passive must be "
             f"None when focused_category is {focused_category}."

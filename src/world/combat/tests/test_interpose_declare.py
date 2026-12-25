@@ -38,7 +38,7 @@ class DeclareInterposeServiceTest(FightSetup, TestCase):
         """Cannot interpose outside DECLARING status."""
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_interpose(self.participant, self.ally)
 
     def test_interpose_rejects_inactive_participant(self) -> None:

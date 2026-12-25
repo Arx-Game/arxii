@@ -805,8 +805,8 @@ class RallyAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
-            NOT_IN_ACTIVE_ROUND_MESSAGE,
             _active_combat_participant,
+            not_in_round_message,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
@@ -814,7 +814,7 @@ class RallyAction(Action):
             actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
         )
         if fighting is not None and fighting.encounter.status != RoundStatus.DECLARING:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         if fighting is not None and kwargs.get("ally_participant_id") is not None:
             return _declare_rally_in_fight(fighting, kwargs)
 

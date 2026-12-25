@@ -476,10 +476,7 @@ class RallyingSomeoneInAFight(_PlaceFightCase):
         result = self.ordinary_rally(sefa, self.pulled)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(
-            result.detail.message,
-            "Cannot rally: encounter status is 'Between Rounds', expected 'Declaring'.",
-        )
+        self.assertEqual(result.detail.message, "The fight is between rounds.")
         self.assertFalse(self.seat(self.helper).exists())
 
     def test_a_helper_a_gm_removed_reads_that_refusal(self) -> None:

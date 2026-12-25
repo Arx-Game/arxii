@@ -771,9 +771,15 @@ export function ActionDeclarationCard({
   const { data, isLoading } = useAvailableActionsQuery(characterId);
 
   // A weapon technique is cast into a Strike from its "Enchant with" row, never picked
-  // on its own (#5026).
+  // on its own (#5026). A passive slot lists only its own category (#5848).
+  const passiveCategory = actionContext.slot.startsWith('passive-')
+    ? actionContext.slot.slice('passive-'.length)
+    : null;
   const techniques = (data?.results ?? []).filter(
-    (a) => a.ref.technique_id !== null && !a.enchants_strike
+    (a) =>
+      a.ref.technique_id !== null &&
+      !a.enchants_strike &&
+      (passiveCategory === null || a.action_category === passiveCategory)
   );
   // What the chosen cast would run at, from the server (#4799).
   const chosenCast = techniques.find((a) => a.ref.technique_id === actionContext.techniqueId);
