@@ -32,7 +32,8 @@ def at_server_start():
     how it was shut down.
     """
     from evennia_extensions.account_setup import heal_bare_accounts
-    from world.game_clock.scripts import ensure_game_tick_script
+    from world.combat.services.encounter.pause import wait_for_the_players_of_old_pauses
+    from world.game_clock.scripts import ensure_game_tick_script, ticked_five_minutes_apart
     from world.game_clock.tasks import register_all_tasks
     from world.narrative.ambient_triggers import resync_stale_species_triggers
 
@@ -41,6 +42,9 @@ def at_server_start():
     # here means a deploy fixes every such row at once, with no shell access.
     heal_bare_accounts()
     register_all_tasks()
+    # Before the tick is brought up to date: its old interval is what tells the first start.
+    if ticked_five_minutes_apart():
+        wait_for_the_players_of_old_pauses()
     ensure_game_tick_script()
     # A room's species trigger stores its compiled filter. Rows stored before #5403 read a
     # masked character's real species, so a deploy rewrites them here.

@@ -33,6 +33,7 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
+from evennia.utils.create import create_script
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
 from actions.factories import (
@@ -43,6 +44,7 @@ from actions.factories import (
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import ComesAndGoes, JourneyCase, Mailbox
+from server.conf.at_server_startstop import at_server_start
 from world.areas.positioning.factories import (
     PositionEdgeFactory,
     PositionFactory,
@@ -128,6 +130,7 @@ from world.covenants.factories import CovenantRoleFactory
 from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
 from world.fatigue.services import get_or_create_fatigue_pool
+from world.game_clock.scripts import SCRIPT_KEY, GameTickScript
 from world.game_clock.tasks import batch_condition_expiration_cleanup
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
@@ -1734,6 +1737,58 @@ class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
 
         self.assertTold(self.wynn, "The fight goes on.")
         self.assertNotIn("paused", self.telnet(self.wynn, "combat"))
+
+
+@tag("regression")
+class AFightThatTheReleaseBeforePaused(ComesAndGoes, _AFightWithAGm):
+    """The first start of the server after a deploy, with the rows the old server left.
+
+    That server paused every open fight whose player was connected when it stopped, and kept
+    no reason for a pause. The stored tick of five minutes shows that it ran last.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.begin()
+        self.on_ready_pace()
+        fight = self.fight_now()
+        fight.is_paused = True
+        fight.save(update_fields=["is_paused"])
+        self.tick = create_script(
+            GameTickScript, key=SCRIPT_KEY, persistent=True, interval=300, autostart=False
+        )
+        self.addCleanup(self.tick.stop)
+
+    def the_server_starts(self) -> None:
+        with patch("world.game_clock.tasks.register_all_tasks"):
+            at_server_start()
+
+    def test_it_goes_on_when_the_players_are_back(self) -> None:
+        """Regression for fights that stayed paused after a deploy. The pause read as a GM's
+        own, so the players came back, were ready, and no round could resolve."""
+        self.the_server_starts()
+
+        self.arrive(self.wynn)
+        self.assertTrue(self.fight_now().is_paused)
+        self.arrive(self.tobias)
+        self.assertFalse(self.fight_now().is_paused)
+
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_a_later_start_leaves_a_gms_own_pause_alone(self) -> None:
+        """Regression for the same repair: it reads old rows once, and a GM's pause stays."""
+        self.the_server_starts()
+        self.arrive(self.wynn)
+        self.arrive(self.tobias)
+        self.telnet(self.orla, "encounter pause")
+
+        self.the_server_starts()
+        self.leave(self.tobias)
+        self.arrive(self.tobias)
+
+        self.assertTrue(self.fight_now().is_paused)
 
 
 @tag("regression")
