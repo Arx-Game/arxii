@@ -82,7 +82,7 @@ from world.combat.models import (
     ThreatPool,
 )
 from world.combat.services import complete_encounter, resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.companions.constants import CompanionAbilityKind, CompanionOrderKind
 from world.companions.content import ensure_companion_content
 from world.companions.defeat_content import (
@@ -929,7 +929,6 @@ class TwoCompanionsInOneFight(KennelCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()
         case = cls()
         case.another_companion("Ash")
         fight = make_fight(
