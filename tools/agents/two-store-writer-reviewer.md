@@ -56,6 +56,15 @@ source (`room_name`, `session_count`), it calls that hook or selector. Grep for
 the field's name, read the hook that owns it, and ask what updates the copy the
 screen reads when the thing it describes changes.
 
+A kept answer is a second copy too, and the tab's character is a writer of every one
+of them: `apiFetch` sends it on each request, so an answer kept under a key without it
+belongs to whoever played the tab before. Lists were repaired one key at a time until
+#5831 had one hook (`frontend/src/store/useRefetchOnCharacterSwitch.ts`) ask again on a
+switch. A diff is a finding when it keeps an answer where that hook cannot reach it (a
+second `QueryClient`, component state or a module cache filled by `apiFetch`, a form that
+copies an answer once), changes `browsingEntryId` before it writes the tab identity, or
+reads again with no character header while the account still names the old saved one.
+
 ## The writer side on the client: a request nobody reads again
 
 A cached query is a second copy of a server value. A request that changes the

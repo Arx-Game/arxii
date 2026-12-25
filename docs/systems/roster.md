@@ -804,6 +804,14 @@ the tab's own.
   (`GameTopBar` avatars, `GameWindow` puppet tabs) write the tab identity always and
   the column only when the switch opens a socket, just before the connect (login
   puppets the column, ADR-0294).
+- **A switch asks the server again (#5831).** Most query keys do not name the
+  character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
+  `AuthProvider`) marks every kept answer but `['account']` old when this tab's
+  character changes, cancels the requests still out, and refetches what is on the
+  screen. The first character of a fresh tab is no switch. After "Clear Active
+  Character", a list that already shows something is refetched once the account
+  says that none is saved, because a request with no header is answered for the
+  saved one.
 - **`gameSlice`** (`frontend/src/store/gameSlice.ts`) mirrors
   `PlayerData.selected_entry_id`/`selected_entry` as `active`/`activeEntryId`
   beside `browsingEntryId`. **Known wart:** the slice keys sessions by character
