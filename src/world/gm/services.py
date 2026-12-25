@@ -1099,8 +1099,8 @@ def table_update_review_pool_q(account: AccountDB) -> Q:
     their tables, not only those submitted through the GM's own table:
     shopping among known GMs is fine; strangers never see the sheet. A request
     for the GM's own character is another GM's to judge (#5034). The
-    viewset ORs this with the player's own requests; the attention count
-    (#4188) uses it alone, so the two can never drift.
+    viewset ORs this with the player's own requests; its ``role=gm`` list and
+    the attention count (#4188) use it alone, so the two can never drift.
     """
     return Q(
         membership__persona__gm_table_memberships__left_at__isnull=True,

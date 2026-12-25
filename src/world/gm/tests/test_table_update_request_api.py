@@ -197,6 +197,10 @@ class TableUpdateRequestActionTests(TestCase):
         # It is not work waiting on them either.
         assert own not in table_update_requests_for(self.gm_account)
         assert self.request_obj in table_update_requests_for(self.gm_account)
+        listing = self.client.get(BASE, {"role": "gm"})
+        assert [row["id"] for row in listing.data["results"]] == [self.request_obj.pk]
+        mine = self.client.get(BASE, {"role": "mine"})
+        assert [row["id"] for row in mine.data["results"]] == [own.pk]
 
     @tag("regression")
     def test_another_gm_signs_off_a_gms_own_character(self):
