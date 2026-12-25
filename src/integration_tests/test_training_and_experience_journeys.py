@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.db import IntegrityError
 from django.test import tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
@@ -40,7 +41,12 @@ from world.magic.factories import (
     ThreadFactory,
     ThreadXPLockedLevelFactory,
 )
-from world.magic.models import CharacterGiftUnlock, CharacterTechnique, TechniqueProgress
+from world.magic.models import (
+    CharacterGiftUnlock,
+    CharacterTechnique,
+    GiftUnlock,
+    TechniqueProgress,
+)
 from world.progression.models import (
     CharacterXPTransaction,
     ClassLevelUnlock,
@@ -262,6 +268,19 @@ class ExperienceFromCreationCanBeSpent(_Scenario):
         self.assertEqual(self.ledger()["locked"], LOCKED)
         self.assertTrue(CharacterGiftUnlock.objects.filter(character=other.sheet_data).exists())
 
+    def test_a_purchase_that_fails_takes_no_locked_experience(self) -> None:
+        """Regression for #5828."""
+        unlock = GiftUnlock.objects.get(pk=self.gift_unlock_pk)
+        unlock.xp_cost = 5
+        unlock.save()
+        self.typed(f"learn gift {self.gift_unlock_pk}")
+
+        # Buying the same gift again fails on the database after the payment step.
+        with self.assertRaises(IntegrityError):
+            self.typed(f"learn gift {self.gift_unlock_pk}")
+
+        self.assertIn("(15 locked from creation)", self.typed("progression"))
+
     def test_a_thread_boundary_is_paid_the_same_way(self) -> None:
         """Regression for #5828."""
         thread = self.ysmay().sheet_data.threads.get(pk=self.thread_pk)
@@ -332,7 +351,7 @@ class TrainingSharesTheWeek(_Scenario):
         page = self.api_as(self.ysmay()).get(self.url)
 
         self.assertEqual(page.json()["remaining_weekly_budget"], 60)
-        self.assertIn("(60 left)", self.typed("train skill"))
+        self.assertIn("40/100 AP used (60 left)", self.typed("train skill"))
         planned = self._plan(skill_id=self.skill_pk, ap_amount=60)
         self.assertEqual(planned.status_code, 201, planned.content)
         self.assertEqual(planned.json()["remaining_weekly_budget"], 0)

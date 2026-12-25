@@ -21,11 +21,15 @@ on the account's pool for the rest (#5828).
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
+from core.identity_map import copy_column_onto_held_rows
 from world.progression.exceptions import InsufficientXPError, NoAccountForCharacterError
 from world.progression.models import (
     CharacterXP,
@@ -64,14 +68,6 @@ def _attribution_row(sheet: CharacterSheet) -> CharacterXP:
         defaults={"total_earned": 0, "total_spent": 0},
     )
     return row
-
-
-def locked_xp_available(sheet: CharacterSheet) -> int:
-    """The unspent experience locked to ``sheet`` from character creation."""
-    return sum(
-        row.current_available
-        for row in CharacterXP.objects.filter(character=sheet, transferable=False)
-    )
 
 
 def record_character_earn(
@@ -165,25 +161,36 @@ def spend_xp_for_character(
         raise NoAccountForCharacterError
 
     with transaction.atomic():
-        locked_rows = list(
-            CharacterXP.objects.select_for_update().filter(character=sheet, transferable=False)
-        )
-        locked = sum(row.current_available for row in locked_rows)
+        # Read from the table, not from the held rows, and write the same way: a purchase
+        # that fails after this step rolls the table back, and a row changed in memory
+        # would keep the debit and save it later (ADR-0008, #5828).
+        locked_rows = [
+            (pk, earned - spent)
+            for pk, earned, spent in CharacterXP.objects.select_for_update()
+            .filter(character=sheet, transferable=False)
+            .values_list("pk", "total_earned", "total_spent")
+        ]
+        locked = sum(available for _pk, available in locked_rows)
         xp_tracker = get_or_create_xp_tracker(account)
         from_account = max(0, amount - locked)
-        # Refuse before anything changes: a rollback does not put a cached row back (ADR-0008).
+        # Refuse before anything changes.
         if not xp_tracker.can_spend(from_account):
             raise InsufficientXPError(
                 required=amount, available=locked + xp_tracker.current_available
             )
 
         remaining = amount - from_account
-        for row in locked_rows:
-            part = min(remaining, row.current_available)
+        for pk, available in locked_rows:
+            part = min(remaining, available)
             if part > 0:
-                row.spend_xp(part)
+                CharacterXP.objects.filter(pk=pk).update_with_reason(
+                    reason="#5828: the held row is brought up to date on commit",
+                    total_spent=F("total_spent") + part,
+                    updated_date=timezone.now(),
+                )
                 remaining -= part
         if amount > from_account:
+            transaction.on_commit(partial(copy_column_onto_held_rows, CharacterXP, "total_spent"))
             CharacterXPTransaction.objects.create(
                 character=sheet,
                 amount=-(amount - from_account),

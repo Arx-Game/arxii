@@ -84,8 +84,8 @@ def weekly_rollover_task() -> None:
     7. Turns ties' weekly AP allocations into depth (#3957)
     8. Applies weekly AP regeneration
 
-    Individual weekly tasks are kept registered as fallbacks but this
-    orchestrator is the primary entry point.
+    Some weekly tasks are also registered on their own and are safe to repeat. The AP
+    regeneration is not: it is paid here only (#5828).
     """
     from world.game_clock.week_services import advance_game_week
 

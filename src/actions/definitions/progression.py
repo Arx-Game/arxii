@@ -826,10 +826,10 @@ class ListTrainingAction(Action):
             )
         )
         gated_skill_ids = {prospect.skill.pk for prospect in skills_at_boundary(actor)}
-        total_ap = sum(allocation.ap_amount for allocation in allocations)
         weekly_budget = ActionPointConfig.get_weekly_regen()
         remaining = remaining_weekly_training_ap(actor.pk)
-        lines = [f"Weekly training budget: {total_ap}/{weekly_budget} AP used ({remaining} left)"]
+        used = weekly_budget - remaining
+        lines = [f"Weekly training budget: {used}/{weekly_budget} AP used ({remaining} left)"]
         if not allocations:
             lines.append("No training allocations set.")
         else:
@@ -1079,7 +1079,7 @@ def _render_xp_balance(character: Any) -> list[str]:
         ExperiencePointsData,
         XPTransaction,
     )
-    from world.progression.services.xp_ledger import locked_xp_available  # noqa: PLC0415
+    from world.progression.selectors import character_xp_ledger  # noqa: PLC0415
     from world.roster.selectors import get_account_for_character  # noqa: PLC0415
 
     account = get_account_for_character(character)
@@ -1087,7 +1087,7 @@ def _render_xp_balance(character: Any) -> list[str]:
         return ["XP available: 0 (no active character on the roster)", ""]
 
     points = ExperiencePointsData.objects.filter(account=account).first()
-    locked = locked_xp_available(character.sheet_data)
+    locked = character_xp_ledger(character.sheet_data).locked
     available = locked + (points.current_available if points else 0)
     suffix = f" ({locked} locked from creation)" if locked else ""
     lines = [f"XP available: {available}{suffix}"]

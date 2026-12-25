@@ -60,7 +60,7 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
         <div className="space-y-1 text-sm" data-testid="accept-offer-cost-summary">
           {xpCost !== null && (
             <p>
-              <span className="font-semibold">{xpCost} XP</span> from your account.
+              <span className="font-semibold">{xpCost} XP</span>
             </p>
           )}
           {offer.gold_cost > 0 && (

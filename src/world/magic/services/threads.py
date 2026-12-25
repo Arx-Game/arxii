@@ -637,7 +637,7 @@ def cross_thread_xp_lock(
 
     try:
         spend_xp_for_character(
-            character_sheet, locked.xp_cost, f"Thread boundary: level {boundary_level}"
+            character_sheet, locked.xp_cost, f"Unlocked thread level {boundary_level}"
         )
     except NoAccountForCharacterError as exc:
         msg = "Need " + str(locked.xp_cost) + " XP, but no player holds this character."
