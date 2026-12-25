@@ -49,6 +49,7 @@ from world.combat.factories import CreatureTemplateFactory, seed_scaling_default
 from world.combat.models import CombatEncounter, EncounterOutcomeMapping
 from world.conditions.factories import CapabilityTypeFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
+from world.covenants.factories import CharacterCovenantRoleFactory
 from world.currency.services import get_or_create_purse
 from world.gm.factories import GMTableFactory
 from world.items.factories import ItemTemplateFactory
@@ -977,28 +978,47 @@ class PlayingForStakes(ComesAndGoes, _TheBrokenWeir):
         notify_external_act(self.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
         self.assertEqual(self.purses(), [STAKE_MONEY, 0, 0])
 
-    @tag("regression")
-    def test_an_act_done_while_a_friend_is_away_is_played_for_the_stake_too(self) -> None:
-        """Regression for #5868. The step taken on the friend's return locked no stake in."""
+    def assertTakenWhenBothAreHere(  # noqa: N802
+        self, act: ExternalAct, do: Callable[[ObjectDB], object], *, name: str
+    ) -> None:
+        """``name`` does ``act`` while the other one is away: the step waits for both."""
         self.make_wading_the_ending()
         MissionOption.objects.filter(pk=self.pks["ferry"]).delete()
         wade = MissionOption.objects.get(pk=self.pks["wade"])
         wade.option_kind = OptionKind.EXTERNAL_ACT
-        wade.required_act = ExternalAct.THREAD_WOVEN
+        wade.required_act = act
         wade.save()
         beat = self.staked_beat()
         self.start("hobb", beat=beat)
-        ysmay = self.who("ysmay")
-        self.arrive(ysmay)
+        actor, friend = self.who(name), self.who("hobb" if name == "ysmay" else "ysmay")
+        self.arrive(actor)
 
-        ThreadFactory(owner=ysmay.sheet_data)
-        notify_external_act(ysmay.sheet_data, ExternalAct.THREAD_WOVEN)
+        do(actor)
+        notify_external_act(actor.sheet_data, act)
 
         self.assertEqual(self.held(beat), set(), "nothing is taken while the run is paused")
 
-        self.arrive(self.who("hobb"))
+        self.arrive(friend)
 
         self.assertEqual(self.purses(), [STAKE_MONEY, STAKE_MONEY, 0])
+
+    @tag("regression")
+    def test_a_thread_woven_while_a_friend_is_away_is_played_for_the_stake_too(self) -> None:
+        """Regression for #5868. The step taken on the friend's return locked no stake in."""
+        self.assertTakenWhenBothAreHere(
+            ExternalAct.THREAD_WOVEN,
+            lambda actor: ThreadFactory(owner=actor.sheet_data),
+            name="ysmay",
+        )
+
+    @tag("regression")
+    def test_an_oath_a_member_without_the_contract_swore_meanwhile_counts(self) -> None:
+        """Regression for #5868. Only the oath of the one who holds the contract counted."""
+        self.assertTakenWhenBothAreHere(
+            ExternalAct.COVENANT_SWORN,
+            lambda actor: CharacterCovenantRoleFactory(character_sheet=actor.sheet_data),
+            name="hobb",
+        )
 
 
 class AFightThatOpensItsOwnRoom(_TheBrokenWeir):

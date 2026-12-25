@@ -276,3 +276,12 @@ class CraftingAPieceWithAMinimumQuality(JourneyCase):
         )
 
         self.assertEqual(self.quote()["max_quality_tier"]["name"], "Fine")
+
+        self.template.minimum_quality_tier = None
+        self.template.save(update_fields=["minimum_quality_tier"])
+        far_past_her_skill = CheckOutcome.objects.get(name="Enchanting Success")
+        far_past_her_skill.success_level = 9
+        far_past_her_skill.save()
+        self.craft("Enchanting Success")
+
+        self.assertEqual(self.made(), "Fine", "the best she makes is what the quote named")
