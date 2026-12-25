@@ -5,6 +5,10 @@ from __future__ import annotations
 #: Group name to one plain sentence. A group that changes nothing in play until staff link its
 #: rows to something has no entry.
 GROUP_NOTES: dict[str, str] = {
+    "Thread rites": (
+        "Characters can weave and imbue threads. Both rites read PLACEHOLDER until they are "
+        "written."
+    ),
     "Kindling": "More situations in play set a character's resonances alight.",
     "Moment kindling": (
         "Clear moments, such as a clue found or a goal completed, kindle a Primal resonance by "

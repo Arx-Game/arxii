@@ -220,6 +220,7 @@ def resolve_ritual_request(action_request: SceneActionRequest) -> None:
             check_type=action_request.snapshot_check_type,
             target_difficulty=difficulty,
             scene=action_request.scene,
+            specialization=action_request.snapshot_specialization,
             extra_traits=activity_skill_terms(MagicActivity.ANIMA_RITUAL),
         )
         # A request that raced this one and won the once-per-scene rule inside the lock pays

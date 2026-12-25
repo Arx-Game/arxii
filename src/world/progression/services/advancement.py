@@ -7,8 +7,10 @@ the minimal level-write + cache invalidation on a character's primary class leve
 from __future__ import annotations
 
 import contextlib
+from functools import partial
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from evennia.objects.models import ObjectDB
 
 from world.progression.exceptions import (
@@ -281,11 +283,15 @@ def _post_testament(
     Returns ``(scene, interaction)`` — both None when no active scene exists.
     """
     from world.magic.audere_majora import _post_declaration
+    from world.scenes.interaction_services import push_interaction
 
     oration = (testament or "").strip()
     citation = _cite_deeds(inductee_sheet)
     text = (oration + citation).strip()
-    return _post_declaration(inductee_sheet.character, text, as_self=True)
+    scene, interaction = _post_declaration(inductee_sheet.character, text, as_self=True)
+    if interaction is not None:
+        transaction.on_commit(partial(push_interaction, interaction))
+    return scene, interaction
 
 
 def _eligible_child_paths_at_stage(current: Path, target_stage: int) -> dict[int, Path]:

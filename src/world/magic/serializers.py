@@ -1513,22 +1513,35 @@ class ThreadSerializer(serializers.ModelSerializer):
 
         The action wraps the ``weave_thread`` service (still the source of truth)
         so the web POST path runs through the same ``action.run()`` machinery as
-        telnet. Eligibility failures surface as a 400 with the action's message.
+        telnet. The web sends one request, so it performs the Rite of Weaving too.
+        Eligibility failures surface as a 400 with the action's message.
         """
+        from actions.definitions.ritual import (  # noqa: PLC0415
+            carried_components,
+            perform_rite_and_finish,
+        )
         from actions.definitions.threads import WeaveThreadAction  # noqa: PLC0415
+        from world.magic.constants import WEAVING_RITUAL_NAME  # noqa: PLC0415
+        from world.magic.models import Ritual  # noqa: PLC0415
 
         character_sheet = _acting_sheet_of(self)
         target = validated_data.pop("_target")
         validated_data.pop("target_id", None)
         validated_data.pop("target_persona_id", None)
 
-        result = WeaveThreadAction().run(
-            actor=character_sheet.character,
-            target_kind=validated_data["target_kind"],
-            target=target,
-            resonance=validated_data["resonance"],
-            name=validated_data.get("name", ""),
-            description=validated_data.get("description", ""),
+        actor = character_sheet.character
+        result = perform_rite_and_finish(
+            actor,
+            Ritual.objects.filter(name__iexact=WEAVING_RITUAL_NAME).first(),
+            lambda: WeaveThreadAction().run(
+                actor=actor,
+                target_kind=validated_data["target_kind"],
+                target=target,
+                resonance=validated_data["resonance"],
+                name=validated_data.get("name", ""),
+                description=validated_data.get("description", ""),
+            ),
+            components=carried_components(actor),
         )
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})
