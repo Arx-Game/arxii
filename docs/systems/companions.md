@@ -249,7 +249,8 @@ released one and a summon that is nobody's companion have no order to give or ta
   `threat_pool`, and `companion fight` sets none, so a companion sent in that way does not
   attack at all, ordered or not.
 - **Defend** (`world/combat/services/damage/companion_defend.py`): the companion that was told
-  takes the blow. If it falls, the ally takes what is over the health it had left. With several
+  takes the blow. If it falls, the ally takes the blow as aimed at the ally, less the health
+  the companion had left. With several
   told to defend one ally, the first one still standing takes it.
 
 The reply names the target as the fight shows it, and a character by the face worn

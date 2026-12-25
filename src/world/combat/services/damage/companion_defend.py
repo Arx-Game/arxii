@@ -24,8 +24,8 @@ def _try_companion_defend(
     If found, redirect the damage to the companion's CombatOpponent via
     ``apply_damage_to_opponent`` (which handles toughness, and defeat). The blow
     goes to the companion as it was before the ally's toughness took its share, so the
-    companion's own toughness mitigates it once (#5424). If the companion is defeated, what
-    is over the health it had left passes through to the original target.
+    companion's own toughness mitigates it once (#5424). If the companion is defeated, the
+    original target takes the blow as aimed at them, less the health the companion had left.
 
     **Guard:** no-op when the encounter is not ``RESOLVING`` so that
     non-combat callers of :func:`apply_damage_to_participant` are unaffected.

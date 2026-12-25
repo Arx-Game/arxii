@@ -643,6 +643,16 @@ class OrderingACompanion(KennelCase):
         self.assertEqual(
             (order.order_kind, order.target_unit_id), (CompanionOrderKind.ATTACK_TARGET, foe.pk)
         )
+        # A number from some other battle puts no name in the reply.
+        stranger = BattleParticipantFactory()
+        told = self.web(
+            ysmay,
+            "order_companion",
+            companion_id=self.grey_pk,
+            order_kind=CompanionOrderKind.DEFEND_ALLY,
+            ally_id=stranger.pk,
+        ).detail
+        self.assertEqual(told.message, "You give Old Grey an order.")
 
 
 class WhatADefeatCosts(KennelCase):
@@ -956,6 +966,7 @@ class TwoCompanionsInOneFight(KennelCase):
         return Companion.objects.get(name=name)
 
     def send(self, *names: str) -> None:
+        """``companion fight`` for each, then the attack list the game does not yet give one."""
         for name in names:
             self.assertIn("joins the fight", self.telnet(self.ysmay(), f"companion fight {name}"))
             row = self.row(name)
