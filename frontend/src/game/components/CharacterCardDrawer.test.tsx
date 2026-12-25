@@ -71,9 +71,6 @@ function liveTenure(): RosterEntryData['tenures'][number] {
     end_date: null,
     applied_date: '2026-01-01',
     approved_date: '2026-01-01',
-    approved_by: null,
-    tenure_notes: '',
-    photo_folder: '',
   };
 }
 
