@@ -559,20 +559,21 @@ class ADuelBetweenPlayersGoesOn(_ADuel):
     @tag("regression")
     def test_rounds_run_through_while_both_are_busy_with_a_longer_technique(self) -> None:
         """Regression for #5753. Nobody has a choice to make until the techniques are done."""
-        fight = self.accept_a_duel()
-        for character in (self.wynn, self.tobias):
-            SustainedActionFactory(
-                encounter=fight,
-                participant=self.seat(character),
-                sustained_kind=SustainedKind.TECHNIQUE,
-                technique=TechniqueFactory(windup_rounds=2),
-                declared_round=1,
-                resolves_round=3,
-                absorption_budget=50,
-            )
-        self.guard(self.wynn)
-        self.guard(self.tobias)
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        technique = make_hostile_castable_technique()
+        technique.windup_rounds = 2
+        technique.save(update_fields=["windup_rounds"])
+        self.accept_a_duel()
+        for caster, target in ((self.wynn, "Tobias"), (self.tobias, "Wynn")):
+            CharacterTechniqueFactory(character=caster.sheet_data, technique=technique)
+            CharacterAnimaFactory(character=caster.sheet_data, current=20, maximum=20)
+            self.assertDeclaring(1)
+            with self.commits():
+                told = self.telnet(caster, f"cast {technique.name} at {target}")
+                told += self.telnet(caster, "combat ready")
+            self.assertIn("You are ready.", told)
 
+        self.assertFalse(SustainedAction.objects.exists())
         self.assertDeclaring(4)
 
     @tag("regression")
