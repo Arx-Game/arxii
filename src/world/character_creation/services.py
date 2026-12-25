@@ -23,6 +23,7 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
+from world.apartments.services import discarding_rooms_on_failure, grant_for_beginnings
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -327,17 +328,13 @@ def finalize_character(
     # Create stat trait values, skills, goals, distinctions, path history, post-CG bonuses
     _apply_character_mechanics(character, draft)
 
-    # The residence comfort modifier (#1514) was never computed at creation: the home is
-    # assigned directly above, so the tenancy grant's residence default sees a chosen
-    # residence and skips set_residence. Computed once here, after the distinctions, so a
-    # comfort lever picked at creation (#4394) is read along with the room itself.
     # A bedroom in the Beginning's apartment building (#5819), where it has one. The
     # character still arrives in the starting room; the bedroom becomes home, and nobody
     # is made a tenant of the starting room.
-    from world.apartments.services import grant_for_beginnings  # noqa: PLC0415
-
     apartment = grant_for_beginnings(sheet, draft.selected_beginnings)
 
+    # The residence comfort modifier (#1514). Computed once here, after the distinctions,
+    # so a comfort lever picked at creation (#4394) is read along with the room itself.
     if starting_room is not None or apartment is not None:
         from world.locations.comfort_effect import recompute_comfort_regen_modifier  # noqa: PLC0415
 
@@ -3334,6 +3331,7 @@ def claim_application(
     )
 
 
+@discarding_rooms_on_failure()  # a failed approval keeps no bedroom in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""
@@ -3375,54 +3373,50 @@ def approve_application(
     # off the draft finalize deletes.
     audited_fields = ["status", "reviewer", "reviewed_at", "player_account", "character_name"]
     before = {name: getattr(application, name) for name in audited_fields}
-    from world.apartments.services import discarding_rooms_on_failure  # noqa: PLC0415
-
     all_writes_done = False
     try:
-        # Takes the bedroom back out of memory if a later write fails (#5819).
-        with discarding_rooms_on_failure():
-            application.status = ApplicationStatus.APPROVED
-            application.reviewer = reviewer
-            application.reviewed_at = timezone.now()
+        application.status = ApplicationStatus.APPROVED
+        application.reviewer = reviewer
+        application.reviewed_at = timezone.now()
 
-            # Preserve audit data before finalize_character deletes the draft
-            draft = application.draft
-            application.player_account = draft.account
-            application.character_name = draft.draft_data.get("first_name", "")
-            application.save(update_fields=audited_fields)
-            DraftApplicationComment.objects.create(
-                application=application,
-                author=None,
-                text=f"Application approved by {reviewer.username}.",
-                comment_type=CommentType.STATUS_CHANGE,
-            )
+        # Preserve audit data before finalize_character deletes the draft
+        draft = application.draft
+        application.player_account = draft.account
+        application.character_name = draft.draft_data.get("first_name", "")
+        application.save(update_fields=audited_fields)
+        DraftApplicationComment.objects.create(
+            application=application,
+            author=None,
+            text=f"Application approved by {reviewer.username}.",
+            comment_type=CommentType.STATUS_CHANGE,
+        )
 
-            player_account = draft.account
-            character = finalize_character(draft, add_to_roster=False)
+        player_account = draft.account
+        character = finalize_character(draft, add_to_roster=False)
 
-            # Move character from Pending → Active roster
-            active_roster = Roster.objects.get(roster_type=RosterType.ACTIVE)
-            roster_entry = character.sheet_data.roster_entry
-            roster_entry.move_to_roster(active_roster)
+        # Move character from Pending → Active roster
+        active_roster = Roster.objects.get(roster_type=RosterType.ACTIVE)
+        roster_entry = character.sheet_data.roster_entry
+        roster_entry.move_to_roster(active_roster)
 
-            # Create RosterTenure linking player to character
-            player_data, _ = PlayerData.objects.get_or_create(account=player_account)
-            reviewer_data, _ = PlayerData.objects.get_or_create(account=reviewer)
+        # Create RosterTenure linking player to character
+        player_data, _ = PlayerData.objects.get_or_create(account=player_account)
+        reviewer_data, _ = PlayerData.objects.get_or_create(account=reviewer)
 
-            player_number = roster_entry.tenures.count() + 1
-            RosterTenure.objects.create(
-                player_data=player_data,
-                roster_entry=roster_entry,
-                player_number=player_number,
-                start_date=timezone.now(),
-                approved_date=timezone.now(),
-                approved_by=reviewer_data,
-            )
-            # An approval is presence (#5069): a dormant house this character belongs to wakes.
-            from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
+        player_number = roster_entry.tenures.count() + 1
+        RosterTenure.objects.create(
+            player_data=player_data,
+            roster_entry=roster_entry,
+            player_number=player_number,
+            start_date=timezone.now(),
+            approved_date=timezone.now(),
+            approved_by=reviewer_data,
+        )
+        # An approval is presence (#5069): a dormant house this character belongs to wakes.
+        from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
 
-            wake_houses_for(player_account)
-            all_writes_done = True
+        wake_houses_for(player_account)
+        all_writes_done = True
     finally:
         if not all_writes_done:
             for name, value in before.items():

@@ -27,7 +27,7 @@ from world.areas.services import get_room_profile
 from world.character_creation.factories import BeginningsFactory
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet, Gender
-from world.character_sheets.types import ActivityState
+from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
 from world.locations.models import LocationTenancy
 from world.missions.factories import (
@@ -204,6 +204,19 @@ class AbsentResidentTests(ApartmentScenario):
         flush_cache()
         mark_character_active(CharacterSheet.objects.get(pk=self.ysmay_pk))
         self.assertIn("Ysmay", self._payload_exits(self.who(self.wren_pk)))
+
+    def test_a_captured_residents_door_still_shows(self) -> None:
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.lifecycle_state = LifecycleState.CAPTURED
+        sheet.save()
+        wren = self.stand_in(self.wren_pk, self.hall())
+
+        self.assertIn("Ysmay", self.telnet(wren, "look"))
+        self.assertIn("Ysmay", self._payload_exits(wren))
+
+        sheet.lifecycle_state = LifecycleState.DEAD
+        sheet.save()
+        self.assertNotIn("Ysmay", self._payload_exits(wren))
 
 
 class TemplateTests(ApartmentScenario):

@@ -61,12 +61,15 @@ def forcing_refused(exit_obj: ObjectDB) -> bool:
 
 
 def _resident_is_active() -> Q:
-    """``CharacterSheet.is_dormant`` turned around, as a filter on an apartment."""
+    """The residents whose doors show: their player is about, and they are not gone.
+
+    Away is only no sign-in for 30 days or a declared hiatus (``activity_state``). A
+    captured or comatose character whose player is about keeps their door.
+    """
     from world.character_sheets.types import ActivityState, LifecycleState  # noqa: PLC0415
 
-    return Q(
-        resident__activity_state=ActivityState.ACTIVE,
-        resident__lifecycle_state=LifecycleState.ALIVE,
+    return Q(resident__activity_state=ActivityState.ACTIVE) & ~Q(
+        resident__lifecycle_state__in=(LifecycleState.RETIRED, LifecycleState.DEAD)
     )
 
 
