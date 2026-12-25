@@ -252,7 +252,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   }, [awaitingEncounter, place.encounter_scene_id, navigate]);
 
   const showSection = Boolean(
-    place.encounter_scene_id == null && myParticipant?.is_champion && characterId !== null
+    !place.has_encounter && myParticipant?.is_champion && characterId !== null
   );
 
   if (!showSection) return null;

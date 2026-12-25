@@ -1135,9 +1135,12 @@ class ListPlaceEncountersAction(Action):
         participant = battle_shapes.participant_of(actor)
         if participant is None:
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
+        # A duel has a scene of its own, which the web battle map asks about too (#5700). A
+        # front's open fight takes place in the battle's scene, and its fighters may join it.
+        # The battle's GM sees every front. Everybody else learns only that it is taken.
         places = (
             BattlePlace.objects.filter(battle=participant.battle, combat_encounter__isnull=False)
-            .select_related("combat_encounter")
+            .select_related("combat_encounter__scene")
             .order_by("name")
         )
         if not places:
@@ -1147,6 +1150,13 @@ class ListPlaceEncountersAction(Action):
         lines = ["Open encounters:"]
         for place in places:
             enc = place.combat_encounter
+            if not (
+                enc.scene_id == participant.battle.scene_id
+                or enc.scene.is_viewable_by(actor.active_account)
+                or participant.battle.scene.is_gm(actor.active_account)
+            ):
+                lines.append(f"  {place.name}: taken")
+                continue
             lines.append(
                 f"  {place.name}: {enc.get_status_display()}"
                 f" ({enc.participants.count()} participants)"

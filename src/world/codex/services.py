@@ -6,10 +6,12 @@ cross-references in codex entry content fields.
 
 from __future__ import annotations
 
+from collections import defaultdict
 import re
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge, CodexEntry, CodexEntryFiling
@@ -17,14 +19,25 @@ from world.codex.models import CharacterCodexKnowledge, CodexEntry, CodexEntryFi
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from django.db.models import QuerySet
+
     from world.character_sheets.models import CharacterSheet
     from world.codex.models import CodexSubject
     from world.magic.models import Technique
     from world.roster.models import RosterEntry, RosterTenure
 
 #: Regex matching ``[[Entry Name]]`` wikilink syntax in content fields.
-#: Captures everything between the brackets (excluding closing brackets).
-WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
+#: Captures everything between the brackets; a name holds no bracket of its own, the same
+#: rule the web client uses to draw the links (``ContentSections.tsx``).
+WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
+
+#: A ``[[link`` with no closing brackets at the end of a text, left where a length limit cut
+#: it. ``WIKILINK_RE`` does not see it. It stays within one line, so a stray ``[[`` never
+#: takes the paragraphs after it along.
+CUT_LINK_RE = re.compile(r"\[\[[^\[\]\r\n]*\]?[\r\n]*\Z")
+
+#: What a reader is sent in place of the name of an entry they cannot open.
+HIDDEN_ENTRY_NAME = "???"
 
 
 def grant_codex_entry(
@@ -257,10 +270,29 @@ def unfile_entry(entry: CodexEntry, subject: CodexSubject) -> None:
     CodexEntryFiling.objects.filter(entry=entry, subject=subject).delete()
 
 
+def readable_entries(
+    roster_entries: Sequence[RosterEntry], *, is_staff: bool = False
+) -> QuerySet[CodexEntry]:
+    """The entries whose whole text this reader may read.
+
+    Staff read every entry. Everyone else reads the public entries and the ones a character
+    in ``roster_entries`` KNOWs. An entry a character is still learning shows only its name
+    and summary, so it is not here.
+    """
+    if is_staff:
+        return CodexEntry.objects.all()
+    known = CharacterCodexKnowledge.objects.filter(
+        roster_entry__in=roster_entries, status=CodexKnowledgeStatus.KNOWN
+    )
+    return CodexEntry.objects.filter(Q(is_public=True) | Q(pk__in=known.values("entry_id")))
+
+
 def resolve_codex_links(
     content: str | None,
     subject: CodexSubject,
     roster_entries: Sequence[RosterEntry],
+    *,
+    is_staff: bool = False,
 ) -> list[dict]:
     """Parse ``[[Entry Name]]`` wikilinks from content and resolve to link refs.
 
@@ -272,12 +304,13 @@ def resolve_codex_links(
             account's characters, or one when the codex is scoped to a
             single character); empty for anonymous users. Controls access
             checking -- an entry any of them KNOWs is accessible.
+        is_staff: Whether the reader is staff, who may open every entry (#3775).
 
     Returns:
         A list of dicts, one per wikilink found, in order of appearance::
 
             {
-                "match_text": "[[Shrouded Veil]]",   # raw [[...]] text
+                "match_text": "[[Shrouded Veil]]",   # the link as the reader is sent it
                 "entry_id": 42,                       # null if not found/inaccessible
                 "display_text": "Shrouded Veil",     # entry name, "???", or raw text
                 "accessible": True,                  # whether reader can view the entry
@@ -285,103 +318,97 @@ def resolve_codex_links(
 
     Resolution order for each link text:
         1. Same-subject match (entry in *subject* with matching name).
-        2. Global match (any entry with matching name, first by display_order).
+        2. Global match (any entry with matching name).
         3. No match (typo or not-yet-created entry).
+
+    Entries can share a name. Within the step that matched, the link goes to the first one,
+    by display_order, that the reader can open. A hidden entry of the same subject still
+    wins over an open one elsewhere, because it is the entry the author meant.
 
     Three display_text cases:
         - **Accessible** (entry found, reader can view): real entry name.
         - **Inaccessible** (entry found, reader cannot view): ``"???"`` — the
-          entry name is never exposed.
+          entry name is never exposed, so ``match_text`` is ``"[[???]]"`` too, and
+          the content itself is sent through ``readable_texts`` to match (#5700).
         - **No match** (no entry with that name): raw link text, so authors can
           spot typos.
 
     Name matching is case-sensitive (matches ``CharField`` ``__exact`` lookup).
     ``[[shrouded veil]]`` will NOT match an entry named ``"Shrouded Veil"``.
 
-    Access check: ``is_public=True`` OR ``CharacterCodexKnowledge`` with
-    ``status=KNOWN`` for any of the roster_entries. With none, only
+    Access check: ``readable_entries``. With no roster_entries, only
     ``is_public`` entries are accessible.
     """
-    if not content:
-        return []
+    return _resolve_links([(content, subject)], roster_entries, is_staff=is_staff)[0]
 
-    link_texts: list[str] = [match.group(1) for match in WIKILINK_RE.finditer(content)]
 
-    if not link_texts:
-        return []
+def _mask_hidden_links(content: str, links: Sequence[dict]) -> str:
+    """``content`` as its reader is sent it: ``[[???]]`` where they cannot open the entry.
 
-    # Batch-fetch all candidate entries matching any link text.
-    # Same-subject entries are preferred, so fetch them separately.
-    same_subject_entries = {
-        e.name: e for e in CodexEntry.objects.filter(subject=subject, name__in=link_texts)
-    }
-    same_subject_ids = set(same_subject_entries.values())
-    global_entries = {
-        e.name: e
-        for e in CodexEntry.objects.filter(name__in=link_texts).exclude(
-            pk__in=[e.pk for e in same_subject_ids]
+    ``links`` is what ``resolve_codex_links`` gave that reader for this same content. An
+    unfinished link at the end leads nowhere, so nobody is sent it (``CUT_LINK_RE``).
+    """
+    in_order = iter(links)
+    masked = WIKILINK_RE.sub(lambda _match: next(in_order)["match_text"], content)
+    return CUT_LINK_RE.sub("", masked)
+
+
+def readable_texts(
+    texts: Sequence[tuple[str | None, CodexSubject]],
+    roster_entries: Sequence[RosterEntry],
+    *,
+    is_staff: bool = False,
+) -> list[str | None]:
+    """Each codex text, with its entry's subject, as this reader may read it.
+
+    For a caller that shows or searches the text and needs no links. It takes every text
+    at once because the links are looked up in two queries, however many texts there are.
+    """
+    resolved = _resolve_links(texts, roster_entries, is_staff=is_staff)
+    return [
+        _mask_hidden_links(content, links) if content else content
+        for (content, _subject), links in zip(texts, resolved, strict=True)
+    ]
+
+
+def _resolve_links(
+    texts: Sequence[tuple[str | None, CodexSubject]],
+    roster_entries: Sequence[RosterEntry],
+    *,
+    is_staff: bool,
+) -> list[list[dict]]:
+    """The link refs of each text, in order; ``resolve_codex_links`` says what one holds."""
+    names_by_text = [WIKILINK_RE.findall(content or "") for content, _subject in texts]
+    names = {name for found in names_by_text for name in found}
+    entries_by_name: dict[str, list[CodexEntry]] = defaultdict(list)
+    open_ids: set[int] = set()
+    if names:
+        for entry in CodexEntry.objects.filter(name__in=names):
+            entries_by_name[entry.name].append(entry)
+        open_ids = set(
+            readable_entries(roster_entries, is_staff=is_staff)
+            .filter(name__in=names)
+            .values_list("pk", flat=True)
         )
+    return [
+        [_link_ref(name, subject, entries_by_name.get(name, []), open_ids) for name in found]
+        for (_content, subject), found in zip(texts, names_by_text, strict=True)
+    ]
+
+
+def _link_ref(
+    name: str, subject: CodexSubject, entries: list[CodexEntry], open_ids: set[int]
+) -> dict:
+    """One wikilink to ``name`` in an entry of ``subject``; ``entries`` all carry that name."""
+    matches = [entry for entry in entries if entry.subject_id == subject.pk] or entries
+    entry = next((entry for entry in matches if entry.pk in open_ids), None)
+    shown = HIDDEN_ENTRY_NAME if matches and entry is None else name
+    return {
+        "match_text": f"[[{shown}]]",
+        "entry_id": None if entry is None else entry.pk,
+        "display_text": shown,
+        "accessible": entry is not None,
     }
-
-    # Build the set of accessible entry IDs for this reader.
-    all_candidate_ids = [e.pk for e in {**same_subject_entries, **global_entries}.values()]
-    accessible_ids: set[int] = set()
-    if all_candidate_ids:
-        public_ids = set(
-            CodexEntry.objects.filter(pk__in=all_candidate_ids, is_public=True).values_list(
-                "pk", flat=True
-            )
-        )
-        accessible_ids = public_ids
-        if roster_entries:
-            known_ids = set(
-                CodexEntry.objects.filter(
-                    pk__in=all_candidate_ids,
-                    character_knowledge__roster_entry__in=roster_entries,
-                    character_knowledge__status=CodexKnowledgeStatus.KNOWN,
-                ).values_list("pk", flat=True)
-            )
-            accessible_ids |= known_ids
-
-    results: list[dict] = []
-    for match in WIKILINK_RE.finditer(content):
-        raw_text = match.group(1)
-        match_text = match.group(0)
-
-        entry = same_subject_entries.get(raw_text) or global_entries.get(raw_text)
-
-        if entry is None:
-            # No match — typo or not-yet-created entry. Show raw text so
-            # authors can spot the problem.
-            results.append(
-                {
-                    "match_text": match_text,
-                    "entry_id": None,
-                    "display_text": raw_text,
-                    "accessible": False,
-                }
-            )
-        elif entry.pk in accessible_ids:
-            results.append(
-                {
-                    "match_text": match_text,
-                    "entry_id": entry.pk,
-                    "display_text": entry.name,
-                    "accessible": True,
-                }
-            )
-        else:
-            # Entry exists but reader can't access it. Never expose the name.
-            results.append(
-                {
-                    "match_text": match_text,
-                    "entry_id": None,
-                    "display_text": "???",
-                    "accessible": False,
-                }
-            )
-
-    return results
 
 
 def active_member_roster_entries(organization) -> list:

@@ -1344,7 +1344,9 @@ every other mutation in this system, so the "no bypass of Actions" invariant sti
   (`BattleParticipantSerializer` — persona id/name/thumbnail only, never
   account/username, matching the leak rule #1932 fixed). `encounter_scene_id`
   surfaces the bridged `CombatEncounter`'s scene (#1236) for the panel's "View
-  encounter" link. `vehicle`/`fortifications` are read through
+  encounter" link; it and `encounter_roster` are `null` when the reader may not see
+  that fight (see Visibility), and `has_encounter` tells every reader that the front is
+  taken, which hides the champion-duel form. `vehicle`/`fortifications` are read through
   `Battle.state_cache`/the view's `to_attr` prefetches — zero extra queries per
   place, never a bare related-manager query. `BattleParticipantSerializer` also
   carries three #3389 web-declaration-surface fields: `is_mine` (true only for the
@@ -1365,7 +1367,11 @@ exactly — staff see every battle unfiltered; everyone else is scoped to
 `scene__in=Scene.objects.viewable_by(user)`. A battle whose scene the caller
 can't view 404s on both list (simply absent) and detail (`test_non_participant_detail_is_404_not_403`)
 — no separate 403 branch, so a private battle's existence is never leaked to a
-non-viewer.
+non-viewer. A front's bridged encounter has a scene of its own, and
+`BattlePlaceSerializer` asks `Scene.is_viewable_by` about that scene before it
+names the encounter or its roster; telnet's `battle encounters` asks the same
+before it lists the front (#5700). The GM of the battle's own scene sees the fight at
+every front on both.
 
 ### WebSocket: `BATTLE_STATE` ping (`world.battles.services.notify_battle_state_changed`)
 
