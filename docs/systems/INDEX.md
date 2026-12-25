@@ -2573,6 +2573,8 @@ Circle.
   `apply_template`; `doors.hidden_door_ids`, `doors.forcing_refused`
 - **Integrates with:** character_creation (approval), missions (terminal seam), locations
   (tenancy, home), areas (room and exit creation), combat (strikes at a door)
+- **Also:** `knock`, the Visitor's Entry (`visit`), `homes_of` (`sheet/homes`) and the mission
+  node location "Character's Home" (see the details page).
 - **Source:** `src/world/apartments/`
 - **Details:** [apartments.md](apartments.md)
 

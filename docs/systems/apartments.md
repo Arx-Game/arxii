@@ -76,6 +76,53 @@ grid export) see no text for an untouched apartment room.
   except by the resident, anyone holding a tenancy or key to the room, and story runners.
   One query for a hall.
 
+## Knocking
+
+`knock <exit>` and the exit menu's Knock (`KnockAction`, key `knock`) work at any exit in the
+room. The room behind hears "Someone knocks at the door (...)", named for the exit on its own
+side and sent from no one, so nothing says who knocked. The knocker and the people beside them
+see the same line whether or not anyone is inside. A stranger cannot knock at an absent
+resident's door (it is not one of their exits), and a door whose resident is away is called
+only "a door" in the lines others read. No rate limit applies; room messages have no shared one.
+
+## Visitor's Entry
+
+In a Circle, `visit` lists the bedrooms there that the character's current face holds a key or
+tenancy to, their own included, and `visit <name>` goes (`ListVisitorEntriesAction`,
+`VisitAction`; the room panel shows the same list). `visit` runs `TraverseExitAction` on the
+bedroom's door, so locks, movement blocks, arrival lines and followers are those of an
+ordinary walk. It does not pass the building's own exit or the halls, so nothing placed on
+those stops it. A name with no key is refused as a name that does not exist. The list is one
+query (`doors.visitor_rooms`).
+
+## Homes
+
+"<Name>'s Homes": the buildings the primary persona owns by deed (`LocationOwnership`, not
+`Building.owner_persona`, which is renown credit) and the bedrooms it holds as a tenant that
+are apartment rooms or its primary home, each with its area path (`services.homes_of`, two
+queries). `GET /api/character-sheets/<id>/homes/` serves it to anyone who may open the sheet,
+`sheet/homes [character]` prints it, and the web sheet's first section shows it. What another
+face holds is never read; the name of an unseen mask lists nothing.
+
+## A resident's controls
+
+The room panel reads `resident_room` from `GET /api/buildings/manager/for-room/<room>/` and
+offers allow or forbid forcing the door, and Restore the room when they have written their own
+text.
+
+## Missions
+
+A mission node's `location_mode` may be **Character's Home**: its options are live in the
+acting character's current residence, and in the node's listed rooms for a character with none.
+
+## Searches
+
+A character's search of the whole game by name (`sheet/homes Ysmay` and the other commands
+that find a person anywhere) never finds an apartment door, which bears its resident's name
+(`doors.without_apartment_doors`). The Atlas shows a
+building's rooms one floor at a time through its floors rail. Atlas room search, admin room
+pickers and the public room list still list apartment halls and bedrooms.
+
 ## Query cost
 
 Granting takes the same number of queries at 2 and at 180 residents, and so does a repeat

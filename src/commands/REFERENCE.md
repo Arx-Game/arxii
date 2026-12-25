@@ -202,6 +202,9 @@ read it when working on a specific command. The traps that apply to every comman
   13: a guest kept out and let through, the Lockpicking check rolled for real, the room
   lines and the deeds); the hand-built `tests/test_door.py`, which mocked every action's
   `run`, is gone.
+  `CmdKnock` (`knock <exit>`), `CmdVisit` (`visit`, `visit <name>`) and
+  `CmdAllowForcing`/`CmdForbidForcing` (`door allow`/`door forbid`) are the apartment acts
+  (#5819, `docs/systems/apartments.md`); `sheet/homes` is in `commands/account/sheet_sections.py`.
 - **`offer_registry.py`**: `OfferHandler` protocol, `_REGISTRY`, `register_offer_handler`,
   `get_all_pending`, `find_handler` — pure-Python in-process registry; no DB model.
 - **`offer_response.py`** is gone (#5406): `decline` and its alias `deny` are `CmdDecline` in `consent.py`,
