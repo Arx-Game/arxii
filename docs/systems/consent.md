@@ -385,9 +385,11 @@ from world.consent.constants import ConsentOutcome
 
 The Privacy page shows an asking category's row as **Ask me / Always allow / Never** (the
 `ask` / `everyone` / `allowlist` modes under plain names, `frontend/src/consent/consentModes.ts`
-`ASKING_MODE_ORDER`) and always shows both person lists; the rule serializer rejects `ask` on
-a category that does not ask. What happens on ASK is the consumer's business: for makeovers it
-is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See ADR-4187.
+`ASKING_MODE_ORDER`) and always shows both person lists. `check_mode_offered`
+(`world/consent/services.py`) refuses `ask` on a category that does not ask: for a new rule, an
+edited rule and `consent category <group>=ask` (#5709). What happens on ASK is the consumer's
+business: for makeovers it is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See
+ADR-4187.
 
 ---
 

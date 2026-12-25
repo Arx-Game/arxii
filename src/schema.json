@@ -13521,7 +13521,8 @@ paths:
         ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
         Read: ReadOnlyModelViewSet (list + retrieve).
-        Create: POST /api/crossover-invites/ — any GM may invite another story.
+        Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+          its scene, or staff) invites a story into it.
         State transitions: custom @action endpoints:
           POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
           POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -13612,7 +13613,8 @@ paths:
         ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
         Read: ReadOnlyModelViewSet (list + retrieve).
-        Create: POST /api/crossover-invites/ — any GM may invite another story.
+        Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+          its scene, or staff) invites a story into it.
         State transitions: custom @action endpoints:
           POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
           POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -52105,7 +52107,7 @@ components:
           type: array
           items:
             type: integer
-          description: Get codex entry IDs granted by this beginnings choice.
+          description: Ids of the granted codex entries the reader may open.
           readOnly: true
         heritage:
           allOf:
@@ -88900,6 +88902,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -88954,6 +88965,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -89528,7 +89554,7 @@ components:
           items:
             type: integer
           description: |-
-            Get codex entry IDs granted by this path.
+            Ids of the granted codex entries the reader may open.
 
             Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
           readOnly: true
@@ -96322,8 +96348,9 @@ components:
       description: |-
         Serialize roster tenure information.
 
-        No nested media (#4151): this is served to anyone by the roster list, and art is
-        shown only to accounts. A character's pictures come from its Gallery endpoint.
+        This is served to anyone by the roster list. So it has no nested media (#4151): art is
+        shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+        has nothing that staff keep about a tenure (#5792); staff read that in the admin.
       properties:
         id:
           type: integer
@@ -96353,28 +96380,13 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        approved_by:
-          type: integer
-          readOnly: true
-          nullable: true
-        tenure_notes:
-          type: string
-          readOnly: true
-          description: Notes about this specific tenure
-        photo_folder:
-          type: string
-          readOnly: true
-          description: Cloudinary folder for this tenure's photos
       required:
       - applied_date
-      - approved_by
       - approved_date
       - end_date
       - id
-      - photo_folder
       - player_number
       - start_date
-      - tenure_notes
     RosterTenureLookup:
       type: object
       description: Lightweight serializer for searching tenures.
@@ -103990,6 +104002,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -104044,6 +104065,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -104080,6 +104116,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -104134,6 +104179,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -105970,12 +106030,12 @@ components:
           items:
             type: integer
           description: |-
-            Get codex entry IDs granted by this tradition.
+            Ids of the granted codex entries the reader may open.
 
             Read from the ``cached_codex_grants`` attr populated by the
-            ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-            every caller (no per-request filter), so attaching to the shared
-            Tradition instance is safe.
+            ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+            grant for every caller, so attaching it to the shared Tradition instance
+            is safe; what this reader may open is cut here, per response.
           readOnly: true
         state:
           type: string

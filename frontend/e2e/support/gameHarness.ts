@@ -167,7 +167,7 @@ export async function mockRestRoutes(
  */
 export async function reachReadySession(
   page: Page,
-  { scene = true }: { scene?: boolean } = {}
+  { scene = true, people = [NYX] }: { scene?: boolean; people?: Array<typeof NYX> } = {}
 ): Promise<Connection[]> {
   const connections: Connection[] = [];
   // #3760 demo-fidelity review Finding 3 — the real backend's
@@ -222,7 +222,7 @@ export async function reachReadySession(
     [],
     {
       room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
-      characters: [NYX],
+      characters: people,
       objects: [],
       exits: [],
       scene: scene
@@ -268,6 +268,8 @@ export function pushForeignPose(
     /** A companion pose (#3294): the companion Nyx posed as, named in the line. */
     attributedCompanionId: number;
     attributedCompanionName: string;
+    /** The personas the pose is addressed to (#5703); the viewer's own is 7. */
+    targetPersonaIds: number[];
   }> = {}
 ): void {
   connection.route.send(
@@ -287,7 +289,7 @@ export function pushForeignPose(
         place_id: null,
         place_name: null,
         receiver_persona_ids: [],
-        target_persona_ids: [],
+        target_persona_ids: overrides.targetPersonaIds ?? [],
       },
     ])
   );

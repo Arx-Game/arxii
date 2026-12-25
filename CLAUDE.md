@@ -191,8 +191,8 @@ never reconstruct approval history or require receipts.
   `<!-- discovery:lane=lightweight;state=complete -->` marker outside the spec
   markers. A slice of an approved spec: one `Slice N of #M` line before the spec
   markers, valid only while #M is open and carries `spec:approved` (the member
-  gate is on the parent; ADR-4447-A). Slices exist only for parallel builds; an
-  approved spec otherwise ships as one PR (ADR-5072). The validator and issue-to-merged-pr skill
+  gate is on the parent; ADR-4447-A). A slice exists for a parallel build, or as
+  the last resort for a change over the size limit (ADR-5804). The validator and issue-to-merged-pr skill
   must accept no other marker-based bypass, and a slice never writes a lightweight
   marker to pass.
 
@@ -349,13 +349,25 @@ exceptions. File only for something substantial enough to need its own PR
 human call), with the reason stated in the issue body. Overrides any skill step
 that says to file a follow-up — see `issue-to-merged-pr`'s SKILL.md for detail.
 
-**An approved spec ships as one PR that closes its issue** (ADR-5072). The
-spec's numbered scope items are the build order inside that PR, not child
-issues. Slices (`Slice N of #M`, each its own PR) are used only when they can be
-built in parallel: independent files, and no slice needing another's output.
-Sequential slices buy nothing and slow us down (owner rulings 2026-11-08 and
-2026-11-11). A gate inside the work, such as a demo the maintainer approves
-before one part is built, is a pause inside the same PR, not a reason to split.
+**Keep a change small: less scope first, then a simpler build, and several PRs
+last** (owner ruling 2026-12-24, ADR-5804: a huge PR is "often a symptom of the
+problem rather than a solution: over-scoping and overengineering"). The limit is
+50 files or 10,000 changed lines, tests and docs included. When a spec, a plan or
+a branch heads past it, take these in order:
+
+1. **Less scope.** Take out what the issue does not need to keep its promise, and
+   name it in one line under "Left out".
+2. **A simpler build.** Extend what exists. Drop the helper or option with one
+   use. When the same edit goes into dozens of files, first make the one place
+   that holds it (as `make_fight` did for the fight tests).
+3. **Several PRs, only when both have failed.** Each is a slice that stands alone,
+   built on the branch of the one before, so nothing waits for a merge. One
+   approval of the spec covers them all, and each body says what steps 1 and 2
+   took out.
+
+Below the limit an approved spec ships as one PR that closes its issue. Its
+numbered scope items are the build order, and a gate inside the work, such as a
+demo the maintainer approves, is a pause in that PR.
 
 **A stop costs the owner hours and the session its cache.** Stop only when the
 answer could change what the approved spec promises a player, remove something a

@@ -15,6 +15,7 @@ from django.conf import settings
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
 from evennia.utils import logger, mod_import
 
+from server.portal.client_address import proxied_client_address
 from server.portal.diagnostics import (
     new_opaque_id,
     portal_diagnostics,
@@ -191,6 +192,17 @@ class SecureWebSocketClient(WebSocketClient):
                 self._handle_diagnostic_registration(frame)
                 return None
         return super().data_in(**kwargs)
+
+    def init_session(self, protocol_key, address, sessionhandler):
+        """Record the player's own address when the proxy opened this socket (#5679).
+
+        Evennia's ``onOpen`` reads ``X-Forwarded-For``, which in production names the
+        public edge. Only a socket the proxy opened is believed about its address.
+        """
+        peer = self.transport.client
+        if peer and peer[0] in settings.UPSTREAM_IPS:
+            address = proxied_client_address(self.http_headers.get("x-real-ip")) or address
+        super().init_session(protocol_key, address, sessionhandler)
 
     def onOpen(self):  # noqa: N802
         """Log websocket-open before the normal Evennia session setup."""

@@ -15,7 +15,12 @@ import {
 } from '@/store/gameSlice';
 import { setAccount } from '@/store/authSlice';
 import { parseGameMessage } from './parseGameMessage';
-import { WS_MESSAGE_TYPE, EVENNIA_CONTROL_TYPES, SERVER_QUIT_CLOSE_REASONS } from './types';
+import {
+  WS_MESSAGE_TYPE,
+  EVENNIA_CONTROL_TYPES,
+  ONE_SESSION_CLOSE_REASONS,
+  SERVER_QUIT_CLOSE_REASONS,
+} from './types';
 import { classifyText } from '@/game/feedKinds';
 import { emitActionResult } from './actionResultBus';
 import { emitHazardPrompt } from './hazardPromptBus';
@@ -526,6 +531,20 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         if (typeof kwargs?.body === 'string') toast(kwargs.body);
       };
 
+    // Why staff ended this session (#5679). The close that follows leaves the game
+    // screen, so the line waits in a toast until it is closed. An account with several
+    // characters in the world hears it once for each socket, hence the one id.
+    case WS_MESSAGE_TYPE.SESSION_ENDED:
+      return ({ kwargs }) => {
+        if (typeof kwargs?.message === 'string') {
+          toast.error(kwargs.message, {
+            id: 'session-ended',
+            duration: Infinity,
+            closeButton: true,
+          });
+        }
+      };
+
     // The REST view owns the estate settlement surface; nothing to do here (#3933).
     case WS_MESSAGE_TYPE.ESTATE_SETTLEMENT_OPENED:
       return () => undefined;
@@ -913,10 +932,11 @@ export function useGameSocket() {
         if (sockets[character] !== socket) return;
         clearEntryRecovery(character);
         const wasLocalClose = localCloseIntent.has(socket);
-        // A typed `quit` is the player leaving too, but the server is the one
-        // that closes the socket for it, so nothing marked it locally. The
-        // close reason is how the server says so; without reading it the
-        // backoff below reconnected a second later and the quit did nothing.
+        // A typed `quit` is the player leaving too, and staff can end a session
+        // with `boot` or `ban` (#5679), but the server is the one that closes the
+        // socket for those, so nothing marked it locally. The close reason is how
+        // the server says so; without reading it the backoff below reconnected a
+        // second later and undid the quit or the boot.
         const wasServerQuit = !wasLocalClose && SERVER_QUIT_CLOSE_REASONS.has(event.reason);
         dispatch(setSessionConnectionStatus({ character, status: false }));
         finishGenerationResyncs(character, generation, dispatch);
@@ -928,6 +948,22 @@ export function useGameSocket() {
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
+          // Some reasons are about the account, not this one socket. Another character
+          // whose socket had dropped is waiting to reconnect, or has just opened a new
+          // one the server did not know of yet, and would carry the player straight
+          // back in (#5679).
+          if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
+            const others = new Set([...Object.keys(reconnectTimers), ...Object.keys(sockets)]);
+            others.forEach((other) => {
+              clearReconnect(other);
+              const open = sockets[other];
+              if (open) {
+                localCloseIntent.add(open);
+                open.close();
+              }
+              dispatch(endSession(other));
+            });
+          }
           // Only reset game state if this was the last active connection.
           const remainingConnections = Object.keys(sockets).length;
           if (remainingConnections === 0) {

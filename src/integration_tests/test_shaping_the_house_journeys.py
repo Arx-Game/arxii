@@ -11,6 +11,7 @@ have no verb or button yet, so their dispatch seam is sent here directly
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
@@ -49,7 +50,9 @@ from world.locations.models import LocationOwnership, LocationTenancy, LocationV
 from world.magic.factories import (
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
+    KindledStrengthTierFactory,
     ResonanceFactory,
+    SubstanceFactory,
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
@@ -63,9 +66,11 @@ from world.mechanics.models import ObjectProperty
 from world.projects.constants import ProjectKind
 from world.projects.models import Project
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
+from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 
 ROOM_USAGE_FIRST_LINE = "room dig <direction>="
+NOT_THE_GM = "Only the scene's GM or staff can do that."
 
 
 def room_in_building(case: JourneyCase, name: str, area, *, size: RoomSizeTier, grid=(0, 0, 0)):
@@ -138,9 +143,7 @@ class StagingAProp(JourneyCase):
     def test_the_gm_conjures_a_torch_and_tags_the_room(self) -> None:
         self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage"))
         self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage frobnicate"))
-        self.assertIn(
-            "You are not able to do that.", self.telnet(self.hobb, "stage prop Improv Torch")
-        )
+        self.assertIn(NOT_THE_GM, self.telnet(self.hobb, "stage prop Improv Torch"))
         self.assertFalse(ItemInstance.objects.filter(template=self.torch).exists())
 
         self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage prop"))
@@ -172,7 +175,7 @@ class StagingAProp(JourneyCase):
         self.assertIn(
             "'Nothing' not found.", self.telnet(self.ysmay, "stage property sturdy = Nothing")
         )
-        self.assertIn("You are not able to do that.", self.telnet(self.hobb, "stage property dark"))
+        self.assertIn(NOT_THE_GM, self.telnet(self.hobb, "stage property dark"))
 
         # The web sends the same two actions with ids.
         result = self.web(self.ysmay, "stage_property", property="dark", target_id=torch.pk)
@@ -193,6 +196,36 @@ class StagingAProp(JourneyCase):
             "Created Improv Torch in this room.", self.telnet(marrow, "stage prop Improv Torch")
         )
         self.assertEqual(ItemInstance.objects.filter(template=self.torch).count(), 3)
+
+    @tag("regression")
+    def test_a_player_at_the_start_of_a_scene_may_not_stage_in_it(self) -> None:
+        """Regression for #5034. Everyone present when a scene starts is its co-owner, and a
+        co-owner could stage any item, tag anything, mark a substance and kindle a resonance."""
+        green = self.make_room("The Green")
+        orla = self.make_player("Orla", room=green)
+        bram = self.make_player("Bram", room=green)
+        resonance = CharacterResonanceFactory(character_sheet=orla.sheet_data).resonance
+        KindledStrengthTierFactory()
+        substance = SubstanceFactory()
+        started = self.web(orla, "start_scene")
+        self.assertTrue(started.detail.success, started.detail.message)
+        scene = Scene.objects.get(location_id=green.pk, is_active=True)
+        self.assertTrue(scene.is_owner(self.account_of(bram)))
+
+        for key, kwargs in (
+            ("stage_prop", {"item_template": "Improv Torch"}),
+            ("stage_property", {"property": "dark"}),
+            ("stage_substance", {"substance": substance.pk}),
+            ("stage_substance_absent", {"substance": substance.pk}),
+            ("stage_kindle", {"resonance": str(resonance.pk), "target_id": orla.pk}),
+            ("gm_list_substances", {}),
+            ("gm_list_kindling", {}),
+        ):
+            with self.subTest(key=key):
+                refused = self.web(bram, key, **kwargs)
+                self.assertFalse(refused.detail.success, refused.detail.message)
+                self.assertEqual(refused.detail.message, NOT_THE_GM)
+        self.assertFalse(ItemInstance.objects.filter(template=self.torch).exists())
 
     def test_a_staged_torch_offers_ignite_to_the_one_who_can(self) -> None:
         seed_check_resolution_tables()

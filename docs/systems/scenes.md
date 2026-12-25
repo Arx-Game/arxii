@@ -357,6 +357,16 @@ if the room is publicly listed, it raises `EventError.PRIVATE_IN_PUBLIC_ROOM` be
 the `Scene` is created. The `Scene.save()` guard remains the final backstop for any
 path that bypasses both chokepoints.
 
+**Who may hold an event in a room (#5034):** anyone may hold one in a publicly listed
+room. In any other room the primary host needs TENANT standing or better, or the acting
+account is staff or the GM who owns the story area or scene room (`may_hold_event_in`).
+`create_event` and `start_event` both ask, because standing can end in between. When a GM
+schedules a session, the host's own tenancy counts only if the GM plays the host. The host
+may start that session in a room that is the story GM's.
+`start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while another scene is
+active in a room that is not publicly listed, or while any scene that is not public is
+active in the room: the event's scene would take over the room's lines.
+
 **Out of scope:**
 
 - No retroactive re-derivation: if a room's `is_public` flag flips *after* a scene
@@ -2091,9 +2101,15 @@ typed line is a pose and never a raw command; a line starting with `/` is the
 command after the slash. `+`, and `@` with a command the character has, mark a
 command too (#4346); `@` with someone in the room addresses them (in a scene the
 composer sends the names as the pose endpoint's `target_names` and keeps them in
-the text), a person present winning over a command of the same name; in pose or
-emit, `@` with neither is held in the composer with a note, never posted
-(`frontend/src/game/composerLine.ts`). Staff have a Commands mode whose lines go as typed and
+the text; a say and table talk carry `target_names` on their action). The target is the
+longest name of someone here that the line spells out in full, else one word, on the web
+and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). Only people the writer
+perceives, by names the writer may know, are matched (`name_search.people_here` and
+`names_here`), so an unseen person's name answers as a name nobody has. A mask answers to its
+own name and to the words the room list shows for it. A person present
+wins over a command of the same name; in pose or emit, `@` with neither is held in the composer with a note, never posted
+(`frontend/src/game/composerLine.ts`). A say or table talk is never held for a name, though
+the server can refuse one addressed to somebody it cannot reach, and the text stays. Staff have a Commands mode whose lines go as typed and
 whose answers land in the staff console (`StaffConsole.tsx`), tagged `console` by
 `server/conf/serversession.py` while `server/conf/inputfuncs.py:text` runs the
 line, never in the player-facing column. Nothing about the selection is

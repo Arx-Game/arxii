@@ -52,15 +52,13 @@ class AssociationReason:
     detail: str
 
 
-def _ic(moment: datetime) -> datetime:
-    """``moment`` on the in-game calendar; real time when no game clock runs."""
-    from world.game_clock.services import get_ic_date_for_real_time  # noqa: PLC0415
+def _time_since(moment: datetime) -> timedelta:
+    """In-game time since ``moment``; real time when there is no game clock."""
+    from world.game_clock.services import get_ic_elapsed  # noqa: PLC0415
 
-    return get_ic_date_for_real_time(moment) or moment
-
-
-def _ic_now() -> datetime:
-    return _ic(timezone.now())
+    now = timezone.now()
+    elapsed = get_ic_elapsed(moment, now)
+    return now - moment if elapsed is None else elapsed
 
 
 def _visible_orgs(org_ids: set[int]) -> dict[int, Organization]:
@@ -74,7 +72,6 @@ def _membership_reason(
 ) -> AssociationReason | None:
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    now = _ic_now()
     for row in OrganizationMembership.objects.filter(
         persona=persona, organization_id__in=list(orgs)
     ).order_by("left_at"):
@@ -83,7 +80,7 @@ def _membership_reason(
             return AssociationReason(AssociationKind.EXILE, org, f"exiled from {org.name}")
         if row.left_at is None:
             return AssociationReason(AssociationKind.MEMBER, org, f"a member of {org.name}")
-        if now - _ic(row.left_at) <= timedelta(days=_DAYS_PER_YEAR * years):
+        if _time_since(row.left_at) <= timedelta(days=_DAYS_PER_YEAR * years):
             return AssociationReason(
                 AssociationKind.FORMER_MEMBER, org, f"formerly a member of {org.name}"
             )
@@ -110,7 +107,6 @@ def _work_reason(
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInstance  # noqa: PLC0415
 
-    cutoff = _ic_now() - timedelta(days=days)
     counts: dict[int, int] = {}
     for org_id, completed_at in MissionInstance.objects.filter(
         accepted_as_persona=persona,
@@ -118,7 +114,7 @@ def _work_reason(
         completed_at__isnull=False,
         source_offer__role__faction_affiliation_id__in=list(orgs),
     ).values_list("source_offer__role__faction_affiliation_id", "completed_at"):
-        if _ic(completed_at) >= cutoff:
+        if _time_since(completed_at) <= timedelta(days=days):
             counts[org_id] = counts.get(org_id, 0) + 1
     for org_id, count in counts.items():
         if count >= missions:

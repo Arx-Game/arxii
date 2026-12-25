@@ -876,7 +876,8 @@ crossing and it changes no hop cost or held-ground rule.
   the place's area ("That square is outside <place>."). A blueprint feature whose area shrank
   later is tolerated and drawn at the area corner.
 - `Position.features_cached` is a `PrunedCachedProperty` (the `to_attr` of the prefetch the
-  position nodes use, ADR-0263), dropped by `invalidate_position_graph_caches`.
+  position nodes use, ADR-0263), dropped by `invalidate_position_graph_caches` and by a
+  feature's own save and delete.
 
 **Services.**
 - `instantiate_blueprint` copies each `BlueprintFeature` to a `PositionFeature` in one bulk

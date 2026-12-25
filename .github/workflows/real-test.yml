@@ -340,6 +340,19 @@ jobs:
           open('/tmp/striking-seed.json', 'w').write(json.dumps(dataclasses.asdict(striking_seed)))
           print(dataclasses.asdict(striking_seed))
           "
+      - name: Seed the own-character spec's accounts, characters and rows
+        # #5690: the own-character spec signs in as two players and a staff account of its
+        # own, because its last test ends the tenure of one character. Its ids go to the
+        # JSON file the spec reads (OWN_CHARACTER_SEED in
+        # frontend/e2e/own-character-refusals.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from integration_tests.live_seeds import seed_own_character_spec
+          own_seed = seed_own_character_spec()
+          open('/tmp/own-character-seed.json', 'w').write(json.dumps(dataclasses.asdict(own_seed)))
+          print({k: v for k, v in dataclasses.asdict(own_seed).items() if k != 'staff_password'})
+          "
       - name: Run the live-server Playwright specs
         working-directory: frontend
         # The specs that talk to :4001 are listed in e2e/live-specs.txt (#5156); the rest

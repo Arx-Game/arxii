@@ -1066,7 +1066,6 @@ class PersonaViewSet(
                     "effort": data["effort_level"],
                     "specialization_id": specialization_id,
                     "pose": data["pose_text"],
-                    "requester_account_id": request.user.pk,
                 },
             )
         except ActionDispatchError as exc:

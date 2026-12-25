@@ -220,7 +220,7 @@ def withdraw_from_treasury(
         raise ValidationError(msg)
     return transfer(
         amount=amount,
-        reason=reason or f"treasury withdrawal by {persona}",
+        reason=reason or f"treasury withdrawal by {persona.name}",
         from_treasury=treasury,
         to_purse=get_or_create_purse(persona.character_sheet),
     )

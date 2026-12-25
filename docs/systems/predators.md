@@ -55,7 +55,8 @@ capped at `AFFLICTION_SPREAD_MAX` per root (`DomainCrisis.spread_count`).
 
 `TaskTargetKind.PREDATOR` + `OrgTask.target_band`; route payouts
 `scout_predator` (stage/strength/lair/prey report) and `sabotage_predator`
-(`world/tasking/spy_payouts.py`).
+(`world/tasking/spy_payouts.py`). The task board issues one with `target_band`, the band's id
+(#5709).
 
 ## Tidings
 

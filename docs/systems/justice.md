@@ -249,8 +249,10 @@ history in that area — a count of prior TRIED, non-acquitted cases
 past re-exile, both terminal kinds) climbs organically across repeat offenses
 rather than resetting to 0 on every fresh capture.
 
-**The trial waits on the captive** (`initiate_trial`) — argument checks by the accused
-plus helpers (`submit_exculpatory`; a threshold releases outright; a manufactured
+**The trial waits on the captive** (`initiate_trial`) — an argument check by the accused.
+The service also rolls one for each of its `helpers`, but nothing fills that list: the trial
+request takes no helper, because nothing asks a character whether they will speak (#5690).
+Others help beforehand, with evidence (`submit_exculpatory`; a threshold releases outright; a manufactured
 submission later exposed backfires on the SUBMITTER, never the accused). A FULL
 verdict's sentence (`_apply_sentence`) scales with prosecution weight through
 `_default_kind_and_amount`'s bands (FINE → HUMILIATION → EXILE/BRIG_TERM → terminal),

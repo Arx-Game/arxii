@@ -13,6 +13,7 @@ from world.consent.models import (
     SocialConsentWhitelist,
 )
 from world.consent.services import (
+    ModeNotOfferedError,
     add_social_consent_blacklist,
     add_social_consent_whitelist,
     get_social_consent_summary,
@@ -67,9 +68,16 @@ class ConsentServicesTests(TestCase):
         summary = get_social_consent_summary(self.owner)
         assert len(summary["blacklist"]) == 1
 
-    def test_all_four_modes_accepted(self):
+    def test_every_mode_is_accepted_where_it_is_offered(self):
         preference = SocialConsentPreferenceFactory(tenure=self.owner)
-        for mode in ConsentMode.values:
+        makeover = SocialConsentCategoryFactory(key="makeover", asks_before_acting=True)
+        assert (
+            set_social_consent_category_rule(preference, makeover, ConsentMode.ASK).mode
+            == ConsentMode.ASK
+        )
+        with self.assertRaises(ModeNotOfferedError):
+            set_social_consent_category_rule(preference, self.category, ConsentMode.ASK)
+        for mode in set(ConsentMode.values) - {ConsentMode.ASK}:
             rule = set_social_consent_category_rule(preference, self.category, mode)
             assert rule.mode == mode
 

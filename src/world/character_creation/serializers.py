@@ -39,6 +39,7 @@ from world.character_creation.constants import (
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
     RETIRED_BACKGROUND_KEYS,
+    SERVER_OWNED_DRAFT_KEYS,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     TIE_KIND,
     TIE_ORGANIZATION_ID,
@@ -99,6 +100,7 @@ from world.character_creation.types import StageValidationErrors
 from world.character_creation.validators import resonance_weights_error, stat_value_error
 from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Pronouns
 from world.classes.models import Path, PathStage
+from world.codex.serializers import VisibleEntryIdField, visible_grant_entry_ids
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
 from world.forms.constants import (
@@ -300,8 +302,8 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return obj.art.cloudinary_url if obj.art_id else None
 
     def get_codex_entry_ids(self, obj: Beginnings) -> list[int]:
-        """Get codex entry IDs granted by this beginnings choice."""
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        """Ids of the granted codex entries the reader may open."""
+        return visible_grant_entry_ids(self, obj)
 
     def get_not_yet_implemented(self, obj: Beginnings) -> bool:
         """Whether this Beginnings has no active route yet, so Lineage cannot be finished."""
@@ -359,7 +361,7 @@ class SpeciesSerializer(serializers.ModelSerializer):
 
     parent_name = serializers.CharField(source="parent.name", read_only=True, allow_null=True)
     stat_bonuses = serializers.SerializerMethodField()
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
 
     class Meta:
         model = Species
@@ -481,11 +483,11 @@ class PathSerializer(serializers.ModelSerializer):
         return [pa.aspect.name for pa in obj.cached_path_aspects]
 
     def get_codex_entry_ids(self, obj: Path) -> list[int]:
-        """Get codex entry IDs granted by this path.
+        """Ids of the granted codex entries the reader may open.
 
         Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
         """
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        return visible_grant_entry_ids(self, obj)
 
 
 class SchoolingLineSerializer(serializers.Serializer):
@@ -628,16 +630,16 @@ class TraditionSerializer(serializers.ModelSerializer):
         return obj.pk in self.context.get("unfinished_tradition_ids", frozenset())
 
     def get_codex_entry_ids(self, obj) -> list[int]:
-        """Get codex entry IDs granted by this tradition.
+        """Ids of the granted codex entries the reader may open.
 
         Read from the ``cached_codex_grants`` attr populated by the
-        ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-        every caller (no per-request filter), so attaching to the shared
-        Tradition instance is safe.
+        ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+        grant for every caller, so attaching it to the shared Tradition instance
+        is safe; what this reader may open is cut here, per response.
         """
         # cached_codex_grants is a cached_property (never None) — the shared
         # Prefetch/query interface, #2386.
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        return visible_grant_entry_ids(self, obj)
 
     def _beginning_tradition(self, obj) -> BeginningTradition | None:
         """The BeginningTradition row for this tradition on the request's Beginning.
@@ -731,7 +733,7 @@ class CGGiftOptionSerializer(serializers.ModelSerializer):
     ``world.magic.services.cg_catalog.get_gift_options``).
     """
 
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
     favored = serializers.SerializerMethodField()
 
     class Meta:
@@ -814,7 +816,7 @@ class CGTechniqueOptionSerializer(serializers.ModelSerializer):
     """
 
     category = serializers.CharField(source="effect_type.category", read_only=True)
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
     is_tradition_technique = serializers.SerializerMethodField()
     is_species_technique = serializers.SerializerMethodField()
     # #2898: CG was the thinnest surface of the four — no cost, no reach, no
@@ -2402,7 +2404,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_selected_base_species(self, obj: CharacterDraft) -> dict | None:
         """The base species the draft carries (#5612), or None."""
         base = obj.layered_base_species
-        return SpeciesSerializer(base).data if base is not None else None
+        return SpeciesSerializer(base, context=self.context).data if base is not None else None
 
     def validate_selected_base_species_id(self, value):
         """Life Before Undeath must be one the beginning allows (#5612)."""
@@ -2644,10 +2646,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(error)
 
     def validate_draft_data(self, value):
-        """Validate draft_data fields, including stat allocations and goals."""
+        """Validate draft_data fields, including stat allocations and goals.
+
+        The keys only the server writes are dropped first (#5034); ``update`` merges what
+        is left, so the draft keeps its own.
+        """
         if not isinstance(value, dict):
             msg = "draft_data must be a dictionary"
             raise serializers.ValidationError(msg)
+        value = {key: held for key, held in value.items() if key not in SERVER_OWNED_DRAFT_KEYS}
 
         stats = value.get("stats")
         if stats is not None:

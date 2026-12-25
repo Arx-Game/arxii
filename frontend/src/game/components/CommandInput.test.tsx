@@ -463,6 +463,35 @@ describe('CommandInput', () => {
         await poseLands();
       });
 
+      // Regression for #5703. The pose carried "Ser", and the say and the table talk nobody.
+      it.each([
+        ['pose', 'pose', {}],
+        ['say', 'say', {}],
+        ['tt', 'pose', { place: 7 }],
+      ])('addresses someone by a full name in %s mode', (command, action, extra) => {
+        mockRoomCharacters = [{ name: 'Ser Aldric', thumbnail_url: null, dbref: '#503' }];
+        const mode: ComposerMode = { command, targets: [], label: command };
+        render(<CommandInput character="Alice" composerMode={mode} currentPlaceId={7} />);
+        sendLine('@Ser Aldric nods.');
+        expect(executeActionMock).toHaveBeenCalledWith('Alice', action, {
+          text: '@Ser Aldric nods.',
+          target_names: ['Ser Aldric'],
+          client_request_id: expect.any(String),
+          ...extra,
+        });
+      });
+
+      it('never holds a say for naming someone elsewhere, and names nobody', () => {
+        const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+        render(<CommandInput character="Alice" composerMode={say} />);
+        sendLine('@Gone said you were late');
+        expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
+        expect(executeActionMock).toHaveBeenCalledWith('Alice', 'say', {
+          text: '@Gone said you were late',
+          client_request_id: expect.any(String),
+        });
+      });
+
       it('sends a picked and a typed spelling of one person as one target', async () => {
         const toBob: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose' };
         render(<CommandInput character="Alice" composerMode={toBob} sceneId="5" personaId={9} />);

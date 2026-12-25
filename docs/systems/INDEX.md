@@ -3335,8 +3335,8 @@ on NPC transactions at wanted, any public interaction at hunted, room arrival at
 max (hooks: `dispatch_offer_effect`, the interaction seam, `Character.at_post_move`;
 never offline, never private rooms). Evasion check → escape / seen (+heat) /
 captured (`resolve_guard_encounter`); capture brigs via captivity and opens a
-`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — argument
-checks by accused + helpers, nobody prosecutes); helpers can only help
+`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — the accused's
+argument check, nobody prosecutes); others can only help
 (`submit_exculpatory` — threshold releases outright; manufactured evidence
 exposed backfires on the SUBMITTER). Sentences scale with prosecution weight
 (fine/brig/humiliation/exile), a society's `SentenceLadderRung` can override the
@@ -6945,10 +6945,15 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
-- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
-  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
-  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
-  structure repair projects). A PLANNING project can be neither funded nor finished.
+- **`open_project` opens every project (#5350, #5685):** a system that starts a project calls
+  `open_project(kind=, owner_persona=, lasts=, threshold_target=, description=)` and then creates the kind's details row. Never call `Project.objects.create`
+  for one: `Project.status` defaults to PLANNING, while `add_contribution` and
+  `scan_active_projects` handle ACTIVE only, so such a project can be neither funded nor
+  finished. `open_project` sets the status, `started_at` and `time_limit` (now plus `lasts`)
+  and accepts none of them. The kind decides the completion mode: a new kind that is graded at
+  its time limit goes into `TIERED_PERIOD_KINDS` (`world/projects/constants.py`). `threshold_target` must be given; `None` is for a TIERED_PERIOD
+  project with no target, and is refused for a SINGLE_THRESHOLD one. The one exception is `staff_install_feature`
+  (`world/room_features/services.py`), which records a staff install as a COMPLETED project.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,
@@ -12247,7 +12252,7 @@ Self-contained game actions that own prerequisites, execution, and events.
 - **Key Classes:** `Action` (base dataclass), `Prerequisite`, `ActionResult`, `ActionAvailability`
 - **Registry:** `get_action(key)`, `get_actions_for_target_type(target_type)`, `ACTIONS_BY_KEY`
 - **Target Types:** `SELF`, `SINGLE`, `AREA`, `FILTERED_GROUP`
-- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
+- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the GM of the room's active scene or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
 - **WORLD_INTERACTION backend (#2503):** a fifth `ActionBackend` (alongside CHALLENGE, COMBAT,
   REGISTRY, SCENE_ADAPTIVE) for bare-object affordances synthesized by `get_available_actions`'s
   second source (see the Mechanics section). `ActionRef` carries `application_id` +
@@ -12381,6 +12386,8 @@ Extensions to Evennia models for additional data storage.
   and ADR-0298. `PoppedCachedProperty` is the same for a value that is not a list of rows (an object's
   `conditions` handler). Both are read again after the write that dropped them is rolled back (#5642).
   `fill_cold_lists(owners, name, load)` fills one kept list on many owners in one query.
+  `del parent.name` (or `pop_cached_rows(Model, pk, name)`) drops one, and a read in progress
+  on another thread then does not put the old rows back (#5370).
 - **Integrates with:** accounts, characters, Evennia core, codex (`CodexEntry.art`),
   character_creation (`StartingArea.crest_art`, `Beginnings.art`)
 - **Source:** `src/evennia_extensions/`
@@ -12802,6 +12809,9 @@ access, no deploy required.
   `mfa-secrets-key` required-content probe. See ADR-0266 (telnet block is a
   second opt-in) and ADR-0267 (dedicated encryption key), and registration.md's
   "Account settings" section for endpoints and runbooks.
+- **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
+  check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
+  `ServerSessionHandler.end_session` ends a session so that the web client stays out.
 - **Details:** [registration.md](registration.md)
 
 ---

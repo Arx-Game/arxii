@@ -38,6 +38,18 @@ def get_ic_now(*, real_now: datetime | None = None) -> datetime | None:
     return clock.get_ic_now(real_now=real_now)
 
 
+def get_ic_elapsed(start: datetime, end: datetime) -> timedelta | None:
+    """In-game time that passed between two real moments, or None if no clock exists.
+
+    The one way to measure from a stored real time: it stays right when staff pause,
+    resume or speed up the clock (``GameClock.get_ic_elapsed``, #5674).
+    """
+    clock = GameClock.get_active()
+    if clock is None:
+        return None
+    return clock.get_ic_elapsed(start, end)
+
+
 def _calendar_fields(ic_dt: datetime) -> datetime:
     """Read IC calendar fields in UTC, the zone the clock itself reads (#4185).
 
@@ -195,7 +207,10 @@ def get_moon_illumination(*, real_now: datetime | None = None) -> float | None:
 
 
 def get_ic_date_for_real_time(real_dt: datetime) -> datetime | None:
-    """Convert a real datetime to IC datetime, or None if no clock exists."""
+    """Convert a present or future real datetime to IC datetime, or None if no clock exists.
+
+    Never for a stored past moment: see ``GameClock.get_ic_now`` and use ``get_ic_elapsed``.
+    """
     clock = GameClock.get_active()
     if clock is None:
         return None
