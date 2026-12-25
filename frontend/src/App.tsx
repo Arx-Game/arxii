@@ -481,7 +481,16 @@ function App() {
           <Route path="/characters/create" element={<CharacterCreationPage />} />
           <Route path="/characters/:id" element={<CharacterSheetPage />} />
           <Route path="/characters/:id/ties/:tieId" element={<TiePage />} />
-          <Route path="/missions/journal" element={<JournalPage />} />
+          <Route
+            path="/missions/journal"
+            element={
+              <ProtectedRoute>
+                <RequireCharacter>
+                  <JournalPage />
+                </RequireCharacter>
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/journals"
             element={

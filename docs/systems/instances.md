@@ -53,7 +53,7 @@ complete_instanced_room(room)
 # 1. Sets status=COMPLETED with timestamp (atomic)
 # 2. Moves puppeted characters to return_location (or owner's home)
 # 3. Deletes the entrance exit, if one was minted
-# 4. Deletes room if no meaningful data (no scenes recorded)
+# 4. Deletes room if no meaningful data (no scene and no fight recorded)
 ```
 
 ### Entrances and area inheritance (#696 gap 7)
@@ -87,8 +87,8 @@ instance.clean()  # Raises ValidationError if return_location is not a Room
 ```python
 from world.instances.services import _has_meaningful_data
 
-# Room is kept if it has associated Scene records, deleted otherwise
-_has_meaningful_data(room)  # True if Scene.objects.filter(location=room).exists()
+# Room is kept if a Scene or a CombatEncounter names it, deleted otherwise
+_has_meaningful_data(room)
 ```
 
 ---
@@ -97,13 +97,14 @@ _has_meaningful_data(room)  # True if Scene.objects.filter(location=room).exists
 
 1. **Spawn**: `spawn_instanced_room()` creates an Evennia room, sets its display description, resolves its Area (explicit, else the anchor's), mints the package-gated entrance when anchored, and creates the `InstancedRoom` tracking record
 2. **Active**: Room is in use; the run's people enter through the entrance, everyone else neither sees nor passes it
-3. **Complete**: `complete_instanced_room()` marks it done, relocates occupants to `return_location` (falling back to owner's home), deletes the entrance exit, and deletes the room if no scenes were recorded
+3. **Complete**: `complete_instanced_room()` marks it done, relocates occupants to `return_location` (falling back to owner's home), deletes the entrance exit, and deletes the room if no scene and no fight was recorded
 
 ---
 
 ## Integration Points
 
-- **Scenes**: Rooms with recorded scenes are preserved after completion
+- **Scenes and combat**: Rooms with a recorded scene or fight are preserved after completion
+- **Missions**: `resolution.teardown_spawned_room` completes a run's room, and sends a member whom nobody is playing home from a room that is kept
 - **Character Sheets**: `owner` FK tracks which character owns the instance
 - **Evennia**: Rooms are created via `evennia.utils.create.create_object` with the `Room` typeclass
 - **Display Data**: `ObjectDisplayData` is used for room description (from `evennia_extensions`)

@@ -55,8 +55,8 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
 
     Filters the giver's ``templates`` pool through
     :func:`template_visible_to` — the SAME gate trigger dispatch and the
-    NPC-offer path use. No cooldown check, no grant, no announce: this is
-    pure preview. Capped at :data:`MAX_BOARD_POSTINGS`.
+    NPC-offer path use. No grant, no announce: this is pure preview.
+    Capped at :data:`MAX_BOARD_POSTINGS`.
 
     A GM's StoryScenario template is excluded outright regardless of its
     visibility flag (#3565) - it is reached only through its beat, never a
@@ -64,8 +64,11 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
     attaches it to a giver.
 
     Returns an empty list when the character has no eligible templates
-    (RESTRICTED + failing predicate, or all inactive).
+    (RESTRICTED + failing predicate, or all inactive), and while they wait out this board's
+    cooldown (#5780).
     """
+    if waits_for_board(giver, character) is not None:
+        return []
     try:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
@@ -86,6 +89,19 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
         )
         for t in eligible
     ]
+
+
+def waits_for_board(giver: MissionGiver, character: ObjectDB) -> datetime | None:
+    """When ``character``, who took a mission from ``giver``, may take the next; None if now."""
+    from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
+
+    return (
+        MissionGiverCooldown.objects.filter(
+            giver=giver, character_id=character.pk, available_at__gt=timezone.now()
+        )
+        .values_list("available_at", flat=True)
+        .first()
+    )
 
 
 class BoardTakeError(Exception):
@@ -147,7 +163,8 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     4. ``template_visible_to`` still passes for this character.
 
     On success, grants via ``staff_assign_mission`` (the same primitive
-    trigger dispatch uses) and writes a ``MissionGiverCooldown``.
+    trigger dispatch uses) and writes a ``MissionGiverCooldown`` of the
+    template's own ``cooldown``; zero leaves the board open (#5780).
 
     Args:
         giver: The BOARD-kind giver to take from.
@@ -170,11 +187,9 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     room_id = character.db_location_id
     if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
         raise BoardTakeError(BoardTakeError.ELSEWHERE)
-    wait = MissionGiverCooldown.objects.filter(
-        giver=giver, character_id=character.pk, available_at__gt=timezone.now()
-    ).first()
-    if wait is not None:
-        raise BoardTakeError.waiting(wait.available_at)
+    open_again_at = waits_for_board(giver, character)
+    if open_again_at is not None:
+        raise BoardTakeError.waiting(open_again_at)
     template = giver.templates.filter(
         pk=template_id, is_active=True, story_scenario__isnull=True
     ).first()
@@ -200,4 +215,5 @@ __all__ = (
     "BoardTakeError",
     "postings_for_giver",
     "take_from_board",
+    "waits_for_board",
 )

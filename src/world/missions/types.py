@@ -309,13 +309,15 @@ class GroupBallotState:
 
 @dataclass(frozen=True)
 class GroupBeatView:
-    """The group-decision beat — surfaced options + the party's ballots (#1036).
+    """The group-decision beat as one player sees it, with the party's ballots (#1036).
 
-    ``options`` is the UNION group option list (every participant's live
-    options, owner-tagged). ``phase`` is ``"pick"`` until every participant
-    has picked, then ``"vote"``. ``expires_at`` is the ISO deadline (None
-    until the first pick opens the window). ``is_paused`` (#3565) is true
-    while a scenario ENCOUNTER option's fight is in progress.
+    ``phase`` is ``"pick"`` until every participant has picked or helped, then ``"vote"``
+    (``multiplayer.GroupAnswers``). ``options`` are the reader's own live options while the
+    group picks, and the picked options, once each, while it votes (#5780).
+    ``expires_at`` is the ISO deadline (None until the first pick opens the window).
+    ``is_paused`` (#3565) is true while a scenario ENCOUNTER option's fight is in progress.
+    ``asks_reader`` is false for a reader whose help stands for their vote
+    (``multiplayer.GroupAnswers.asks``).
     """
 
     instance_id: int
@@ -325,6 +327,7 @@ class GroupBeatView:
     phase: str
     options: tuple[BeatOption, ...]
     ballots: tuple[GroupBallotState, ...]
+    asks_reader: bool
     expires_at: str | None
     is_paused: bool
     support_moves: tuple[SupportMove, ...] = ()

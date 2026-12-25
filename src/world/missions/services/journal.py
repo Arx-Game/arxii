@@ -179,7 +179,7 @@ def _participant_counts(instance_ids: list[int]) -> dict[int, int]:
     """Bulk count participants per instance (one query for the whole journal, #2049).
 
     Drives the frontend's solo-vs-group card routing — mirrors the telnet
-    ``_is_group_beat`` check (participants.count() > 1).
+    ``is_group_beat`` check (participants.count() > 1).
     """
     if not instance_ids:
         return {}

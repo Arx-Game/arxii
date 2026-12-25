@@ -38691,6 +38691,7 @@ export interface components {
       phase: string;
       options: components['schemas']['BeatOption'][];
       ballots: components['schemas']['GroupBallotState'][];
+      asks_reader: boolean;
       expires_at: string | null;
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;

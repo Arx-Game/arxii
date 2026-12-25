@@ -34,6 +34,7 @@ const TRACK_BEAT: GroupBeatResult = {
       },
     ],
     ballots: [],
+    asks_reader: true,
     expires_at: null,
     is_paused: false,
     track: { successes: 1, needed: 3, failures: 0, allowed: 2 },

@@ -5493,7 +5493,8 @@ retirement" entry below.
   by `ConsentPrompt`; activation wired at `create_pvp_duel`/`create_lethal_duel`/
   `seed_or_feed_encounter_from_cast` (via `combat.beat_wiring.
   activate_stakes_for_scene` + `staked_unsatisfied_beats_for_scene`), at
-  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`),
+  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`), at the first
+  act of anyone on a mission run (`activate_stakes_for_party`, before the result, #5780),
   and via the `declare_stakes` GM action (freeform scenes);
   `missions.MissionRiskAcknowledgement` + `MISSION_RISK_ACK_TIER` gate with the
   two-phase `acknowledge_risk` opt-in inside `npc_resolve`
@@ -6505,7 +6506,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `MissionInstance` (the live run — `current_node`, participant set, status),
   `MissionParticipant`, `MissionDeedRecord` (+ child `MissionDeedRewardLine` rows, no dict
   payloads), `MissionTrackProgress` (#3568 - per-run `successes`/`failures` counter for a
-  track node, one row per (instance, node); `enter_node` resets it to 0/0 on every entry,
+  track node, one row per (instance, node); `move_to_node` resets it to 0/0 on every entry,
   matching `MissionNodeSnapshot`'s per-visit semantics; play state, resettable),
   `MissionRiskAcknowledgement`, `MissionRunTale` (#2047 player-authored epilogue),
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
@@ -6565,6 +6566,25 @@ state is node position + snapshots + already-applied consequences, never a scrat
   journal query also re-reads each time it mounts.
   A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
   after the mission leaves the active list, until the player presses Continue.
+- **A mission several players share (#5780):** `services/multiplayer.py` owns who has answered
+  a beat: `group_answers(instance, node)` returns a `GroupAnswers` (picked, voted, helped at
+  this visit; `phase`, `is_done`, `asks`), and help stands for the helper's pick and vote:
+  a helper is not asked to vote (`asks_reader` in the payload), and a vote is refused.
+  `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
+  line and the story. `resolution.lock_run` makes the second of two answers at the same moment
+  wait and then find the beat resolved, or the run paused by the fight that the first one
+  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
+  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
+  `resolve_group_node(..., stories=)` tells every participant the text of what happened and
+  hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
+  for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
+  everybody, track counter reset); `enter_node` adds the external-act fast-forward.
+  `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
+  its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
+  consequence with or without dice. `report_mission` pays every deed of the run once, under a
+  row lock; a random turn that comes up again on a later visit is the same reward to whoever was
+  due it before, and a new one to a friend who joined since. A track that
+  ends the run gives no route's rewards.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A
@@ -6579,7 +6599,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
+  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
+  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
   `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
   pauses the run (`MissionInstance.is_paused`), and stamps the pending
   `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never
@@ -6611,7 +6632,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `track_successes` routes to `track_success_target` with `track_success_beat_outcome` (default
   SUCCESS); reaching `track_failures` routes to `track_failure_target` with
   `track_failure_beat_outcome` (default FAILURE); `_end_track` enters the target node when set,
-  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `enter_node`
+  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `move_to_node`
   resets a re-entered track's counter to 0/0. `MissionNode.clean()`'s `_validate_track` forbids
   a track node on `ConflictMode.JOINT` (each attempt would count once per participant, not
   once for the node) and forbids ENCOUNTER/EXTERNAL_ACT options on a track
@@ -6628,7 +6649,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   fix also closed two pre-existing gaps: `MissionOptionRoute.save()` never called `clean()` at
   all, and the node/option serializers hadn't mirrored their models' pre-#3568 kind-pairing
   invariants either).
-- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node` (resets
+- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node`, `move_to_node` (resets
   `MissionTrackProgress` on track re-entry, #3568), `tier_is_success` (#3568 - whether a graded
   `CheckOutcome.success_level >= 1`), `_route_graded_outcome` - shared tier-routing tail for a
   rolled CHECK, a completed ENCOUNTER (#3565), and a track-node CHECK/CONTEST hand-off to

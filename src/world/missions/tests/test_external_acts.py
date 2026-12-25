@@ -31,7 +31,6 @@ from world.missions.factories import (
 from world.missions.models import MissionDeedRecord
 from world.missions.services import build_option_list, enter_node, resolve_option
 from world.missions.services.external_acts import satisfy_external_act
-from world.missions.services.multiplayer import build_group_option_list
 
 
 class ResolveExternalActOptionTests(TestCase):
@@ -126,12 +125,6 @@ class ExternalActNeverPickableTests(TestCase):
 
     def test_solo_presentation_excludes_external_act(self) -> None:
         presented = build_option_list(self.instance, self.entry, self.actor)
-        option_ids = [p.option.pk for p in presented]
-        self.assertIn(self.branch_option.pk, option_ids)
-        self.assertNotIn(self.external_act_option.pk, option_ids)
-
-    def test_group_presentation_excludes_external_act(self) -> None:
-        presented = build_group_option_list(self.instance, self.entry)
         option_ids = [p.option.pk for p in presented]
         self.assertIn(self.branch_option.pk, option_ids)
         self.assertNotIn(self.external_act_option.pk, option_ids)

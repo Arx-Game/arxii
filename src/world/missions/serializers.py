@@ -1193,6 +1193,7 @@ class GroupBeatViewSerializer(serializers.Serializer):
     phase = serializers.CharField()
     options = BeatOptionSerializer(many=True)
     ballots = GroupBallotStateSerializer(many=True)
+    asks_reader = serializers.BooleanField()
     expires_at = serializers.CharField(allow_null=True)
     is_paused = serializers.BooleanField()
     track = TrackViewSerializer(allow_null=True)

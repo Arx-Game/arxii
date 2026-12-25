@@ -630,6 +630,9 @@ export function useResolveBeat() {
       qc.invalidateQueries({ queryKey: ['worship', 'invocation-options'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'beat'] }).catch(() => {});
     },
+    // A refused choice means the card is out of date. Somebody may have joined since it was
+    // read, which makes the beat a group's (#5780): the journal then shows the group's card.
+    onError: () => refreshMissionRuns(qc),
   });
 }
 
@@ -672,6 +675,8 @@ export function useTakeBoardPosting(boardObjectId: number) {
     mutationFn: (templateId: number) => takeBoardPosting(boardObjectId, templateId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.boardPostings(boardObjectId) }).catch(() => {});
+      // The opportunities tab lists the same board, which now makes the taker wait (#5780).
+      qc.invalidateQueries({ queryKey: missionKeys.opportunities() }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
     },
   });

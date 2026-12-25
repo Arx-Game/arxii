@@ -1,8 +1,6 @@
 """Tests for the Phase-4 multi-person orchestrator.
 
 Covers:
-  * Task 4.1 ``build_group_option_list`` — owner-tagged union across all
-    participants; AUTHORED visibility scoped per participant.
   * Task 4.2 ``_tally_group_winner`` — GROUP_VOTE winner (plurality of
     votes, random tie) + actor = picker (#1036).
   * Task 4.3 ``resolve_group_node`` — ballot-driven; actor attribution
@@ -19,12 +17,11 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult
-from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.mechanics.factories import (
     ChallengeApproachFactory,
     ChallengeTemplateFactory,
@@ -36,7 +33,6 @@ from world.missions.constants import (
     DeedRewardSink,
     JointCombine,
     MissionStatus,
-    NodeLocationMode,
     OptionKind,
     OptionSource,
 )
@@ -55,8 +51,6 @@ from world.missions.models import (
     MissionOptionRouteReward,
 )
 from world.missions.services import (
-    build_group_option_list,
-    build_option_list,
     contract_holder,
     resolve_group_node,
 )
@@ -87,6 +81,8 @@ def _seed_and_resolve(instance, node, picks, votes=None):
     Mirrors the play surface's ballot collection for the engine tests (#1036):
     GROUP_VOTE tallies the votes (fallback to picks), JOINT runs every pick.
     """
+    instance.current_node = node
+    instance.save(update_fields=["current_node"])
     votes = votes or {}
     for participant, option in picks.items():
         MissionGroupBallot.objects.create(
@@ -97,92 +93,6 @@ def _seed_and_resolve(instance, node, picks, votes=None):
             voted_option=votes.get(participant),
         )
     return resolve_group_node(instance, node)
-
-
-class BuildGroupOptionListTests(TestCase):
-    """Union across participants; owner-tagged; AUTHORED scoped per viewer."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.char_a = CharacterFactory()
-        cls.char_b = CharacterFactory()
-        CharacterSheetFactory(character=cls.char_a)
-        CharacterSheetFactory(character=cls.char_b)
-
-        cls.template = MissionTemplateFactory(name="grp-opt-tmpl")
-        cls.instance = MissionInstanceFactory(template=cls.template)
-        cls.node = MissionNodeFactory(template=cls.template, key="entry", is_entry=True)
-        cls.p_a = MissionParticipantFactory(
-            instance=cls.instance, character=cls.char_a.sheet_data, is_contract_holder=True
-        )
-        cls.p_b = MissionParticipantFactory(instance=cls.instance, character=cls.char_b.sheet_data)
-
-        # A owns dist_a, B owns dist_b (disjoint).
-        cls.dist_a = DistinctionFactory(slug="grp-dist-a")
-        cls.dist_b = DistinctionFactory(slug="grp-dist-b")
-        CharacterDistinctionFactory(character=cls.char_a.sheet_data, distinction=cls.dist_a)
-        CharacterDistinctionFactory(character=cls.char_b.sheet_data, distinction=cls.dist_b)
-
-        # AUTHORED option visible only to A (requires dist_a).
-        cls.a_only = MissionOptionFactory(
-            node=cls.node,
-            order=0,
-            option_kind=OptionKind.BRANCH,
-            source_kind=OptionSource.AUTHORED,
-            visibility_rule={
-                "leaf": "has_distinction",
-                "params": {"slug": "grp-dist-a"},
-            },
-            authored_ic_framing="A-only path.",
-        )
-        # AUTHORED option visible only to B (requires dist_b).
-        cls.b_only = MissionOptionFactory(
-            node=cls.node,
-            order=1,
-            option_kind=OptionKind.BRANCH,
-            source_kind=OptionSource.AUTHORED,
-            visibility_rule={
-                "leaf": "has_distinction",
-                "params": {"slug": "grp-dist-b"},
-            },
-            authored_ic_framing="B-only path.",
-        )
-        # Ungated AUTHORED option visible to both.
-        cls.open_option = MissionOptionFactory(
-            node=cls.node,
-            order=2,
-            option_kind=OptionKind.BRANCH,
-            source_kind=OptionSource.AUTHORED,
-            authored_ic_framing="Open path.",
-        )
-
-    def test_union_has_both_disjoint_owned_sets_owner_tagged(self) -> None:
-        options = build_group_option_list(self.instance, self.node)
-        a_framings = {o.ic_framing for o in options if o.owner == self.char_a}
-        b_framings = {o.ic_framing for o in options if o.owner == self.char_b}
-        self.assertEqual(a_framings, {"A-only path.", "Open path."})
-        self.assertEqual(b_framings, {"B-only path.", "Open path."})
-
-    def test_gated_option_appears_once_owned_by_passing_participant(self) -> None:
-        options = build_group_option_list(self.instance, self.node)
-        a_only_entries = [o for o in options if o.option == self.a_only]
-        self.assertEqual(len(a_only_entries), 1)
-        self.assertEqual(a_only_entries[0].owner, self.char_a)
-
-    def test_stable_order_by_participant_then_per_viewer_order(self) -> None:
-        options = build_group_option_list(self.instance, self.node)
-        owners_in_order = [o.owner for o in options]
-        # All of participant A's entries (lower pk) precede participant B's.
-        first_b = owners_in_order.index(self.char_b)
-        self.assertTrue(all(o == self.char_a for o in owners_in_order[:first_b]))
-
-    def test_single_participant_build_option_list_unchanged(self) -> None:
-        # Phase-3 behavior preserved through the shared-helper refactor.
-        single = build_option_list(self.instance, self.node, self.p_a)
-        self.assertEqual(
-            {o.ic_framing for o in single},
-            {"A-only path.", "Open path."},
-        )
 
 
 class TallyGroupWinnerTests(TestCase):
@@ -497,7 +407,7 @@ class GroupResolveJointTests(TestCase):
         # JOINT with a CHALLENGE-sourced holder option: each participant's
         # pick fans out via challenge_options_for_character (an is_default
         # approach reaches both characters without capability setup), and
-        # _approach_for_pick recovers the per-participant approach for the
+        # _presented_pick gives each participant's own approach to the
         # per-attempt resolve_option call. The combined-success decision
         # routes via the CHALLENGE option's outcome-tier route, exactly
         # like an AUTHORED option.
@@ -576,7 +486,7 @@ class GroupResolveJointTests(TestCase):
                 ),
             ),
             patch(
-                "world.missions.services.multiplayer._finish_terminal",
+                "world.missions.services.resolution._finish_terminal",
                 wraps=__import__(
                     "world.missions.services.resolution",
                     fromlist=["_finish_terminal"],
@@ -800,87 +710,15 @@ class GroupResolveJointTerminalRewardTests(TestCase):
             self.assertEqual(line.amount, 50)
 
 
-class GroupOptionListLocationTests(TestCase):
-    """#887: build_group_option_list applies the location conjunct per participant."""
-
-    @staticmethod
-    def _room(name):
-        room = ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.rooms.Room")
-        profile = RoomProfileFactory(objectdb=room)
-        return room, profile
-
-    @staticmethod
-    def _pc_in(room):
-        character = CharacterFactory()
-        CharacterSheetFactory(character=character)
-        if room is not None:
-            character.db_location = room
-            character.save(update_fields=["db_location"])
-        return character
-
-    def _group_with_option(self, location_mode, *, node_room_profile=None):
-        template = MissionTemplateFactory(name=f"grp-loc-{location_mode}")
-        node = MissionNodeFactory(
-            template=template, key="entry", is_entry=True, location_mode=location_mode
-        )
-        if node_room_profile is not None:
-            node.locations.add(node_room_profile)
-        option = MissionOptionFactory(
-            node=node,
-            order=0,
-            option_kind=OptionKind.BRANCH,
-            source_kind=OptionSource.AUTHORED,
-            authored_ic_framing="A located deed",
-        )
-        instance = MissionInstanceFactory(template=template)
-        return template, node, option, instance
-
-    def test_rooms_node_surfaces_option_only_to_participants_in_that_room(self):
-        room_a, profile_a = self._room("Throne Room")
-        room_b, _ = self._room("Cellar")
-        char_a = self._pc_in(room_a)
-        char_b = self._pc_in(room_b)
-        _t, node, option, instance = self._group_with_option(
-            NodeLocationMode.ROOMS, node_room_profile=profile_a
-        )
-        MissionParticipantFactory(
-            instance=instance,
-            character=char_a.sheet_data,
-            is_contract_holder=True,
-        )
-        MissionParticipantFactory(instance=instance, character=char_b.sheet_data)
-
-        presented = build_group_option_list(instance, node)
-        owners = {entry.owner for entry in presented if entry.option == option}
-        # Only the participant standing in room_a (the node's live room) sees it.
-        self.assertEqual(owners, {char_a})
-
-    def test_anywhere_node_surfaces_option_to_all_regardless_of_room(self):
-        room_a, _ = self._room("Hall")
-        char_a = self._pc_in(room_a)
-        char_b = self._pc_in(None)  # placeless
-        _t, node, option, instance = self._group_with_option(NodeLocationMode.ANYWHERE)
-        MissionParticipantFactory(
-            instance=instance,
-            character=char_a.sheet_data,
-            is_contract_holder=True,
-        )
-        MissionParticipantFactory(instance=instance, character=char_b.sheet_data)
-
-        presented = build_group_option_list(instance, node)
-        owners = {entry.owner for entry in presented if entry.option == option}
-        self.assertEqual(owners, {char_a, char_b})
-
-
 class ResolveGroupNodePauseGateTests(TestCase):
-    """The pause gate (#1899) is the first line of ``resolve_group_node`` —
+    """The pause gate (#1899) is in ``resolve_group_node`` —
     both the lazy on-access path and the cron backstop sweep call into this
     single function, so gating here covers both callers.
     """
 
     def test_paused_instance_returns_empty_list(self) -> None:
-        instance = MissionInstanceFactory(is_paused=True)
         node = MissionNodeFactory()
+        instance = MissionInstanceFactory(is_paused=True, current_node=node)
 
         result = resolve_group_node(instance, node)
 
@@ -889,8 +727,8 @@ class ResolveGroupNodePauseGateTests(TestCase):
     def test_unpaused_instance_with_no_ballots_returns_empty_list(self) -> None:
         """Baseline: confirms the pause check doesn't break the pre-existing
         no-ballots-means-nothing-to-resolve behavior."""
-        instance = MissionInstanceFactory(is_paused=False)
         node = MissionNodeFactory()
+        instance = MissionInstanceFactory(is_paused=False, current_node=node)
 
         result = resolve_group_node(instance, node)
 
