@@ -177,7 +177,7 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.stats.order_by("name"))
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_parent_paths(self) -> list["Path"]:
         """
         Get parent paths for this path.
@@ -241,7 +241,7 @@ class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
     def __str__(self):
         return f"{self.name} (min level {self.minimum_level})"
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_core_traits(self) -> list:
         """
         Get core traits for this class.

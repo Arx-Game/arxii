@@ -104,7 +104,7 @@ class DecorationTemplateSerializer(serializers.ModelSerializer):
     """An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog."""
 
     increments = PolishIncrementSerializer(source="prefetched_increments", many=True)
-    tier_prerequisites = serializers.StringRelatedField(source="prefetched_tier_prereqs", many=True)
+    tier_prerequisites = serializers.StringRelatedField(many=True)
 
     class Meta:
         model = ProjectTemplate

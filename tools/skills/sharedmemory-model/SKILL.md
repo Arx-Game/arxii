@@ -66,7 +66,9 @@ of a row in it (`core/prefetched_lists.py`, ADR-5771). Do not narrow the queryse
 list stays on the shared parent, so every later reader gets the narrowed one. After a
 write in the same request, `.all()` asks the database each time until something
 prefetches the list again, so do not write and read it in one loop. Raw SQL and an
-`update_with_reason` that moves a foreign key do not reach these lists.
+`update_with_reason` that moves a foreign key do not reach these lists. A many-to-many works
+the same way (ADR-5789): two owners that share a row both show it, and `add`, `remove`, `set`
+and `clear` from either side drop the lists on both ends.
 
 For a list the code filters or works out itself, use a Django `Prefetch` with `to_attr`
 targeting `evennia_extensions.cached_property.PrunedCachedProperty`. The queryset should

@@ -65,6 +65,9 @@ class ArxiiConfig(AppConfig):
 
     def ready(self) -> None:
         """Run every ``world.*`` sub-package's ``ready()`` hook, in order."""
+        from core.prefetched_lists import keep_owners_apart  # noqa: PLC0415
+
+        keep_owners_apart()
         import world.agriculture.apps as agriculture_apps  # noqa: PLC0415
         import world.areas.apps as areas_apps  # noqa: PLC0415
         import world.assets.apps as assets_apps  # noqa: PLC0415

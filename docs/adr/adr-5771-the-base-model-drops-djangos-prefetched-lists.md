@@ -10,7 +10,7 @@ Not covered:
 - `parent.children.add(child)`. Django moves the row with a raw update.
 - A child that is a plain `models.Model` and does not name `KeepsPrefetchedLists`.
 - A list narrowed by a column of another table, when that other table changes.
-- An automatic many-to-many table (#5789).
+- An automatic many-to-many table with no `keep_owners_apart`; ADR-5789 covers our own models.
 - A list that `to_attr` puts in a bare attribute. A list that code works out itself still belongs in a `PrunedCachedProperty`.
 - A rollback by hand to a `transaction.savepoint()` is noticed only when the transaction ends.
 - A room, a character object or an account is Evennia's own model. Its lists follow too, with two exceptions: a read that overlaps the first write to one of its rows, and a rolled-back write that was made before the object was in memory.

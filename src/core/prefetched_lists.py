@@ -5,6 +5,11 @@ Django expects ``square`` to die with the request. The identity map keeps it for
 the process, so the list stayed as it was first read until the server restarted. The parent's
 side of a one-to-one, kept in ``square._state.fields_cache``, went stale in the same way.
 
+For a many-to-many Django also notes on each row which owner it read the row for. Two owners
+that share a tag share one Python object, so the second note replaced the first, and only one of
+them showed the tag (#5789). ``keep_owners_apart``, called once at start-up, takes the note
+while the row is read, and makes an edit of a join table reach the lists on both ends.
+
 Every ``ArxSharedMemoryModel`` is a ``KeepsPrefetchedLists``: its save and its delete drop what
 the row's parents keep of it, so a list follows its rows with no line in any view. Below, "a
 kept relation" is such a list or such a side of a one-to-one. How it stays right:
@@ -22,9 +27,9 @@ Not reached: raw SQL; an ``update_with_reason`` or a ``parent.rows.add(row)`` th
 foreign key; rows of a plain ``models.Model`` that does not name ``KeepsPrefetchedLists``; a
 rollback by hand to a ``transaction.savepoint()``, until the transaction ends; a writer's own row
 in a list that another thread read during the write, also until it ends; a ``select_related`` of
-a one-to-one that overlaps a write to it; an automatic
-many-to-many table (#5789); and a list that ``to_attr`` or a ``cached_property`` keeps
-(``PrunedCachedProperty`` is for those).
+a one-to-one that overlaps a write to it; the delete of a room, a character or an account, for
+the automatic many-to-many tables that name it; and a list that ``to_attr`` or a
+``cached_property`` keeps (``PrunedCachedProperty`` is for those).
 """
 
 from __future__ import annotations
@@ -40,12 +45,14 @@ from weakref import WeakValueDictionary
 
 from django.apps import apps
 from django.db import models, transaction
+from django.db.models.fields.related_descriptors import ManyToManyDescriptor
 from django.db.models.query import prefetch_related_objects
 from evennia.utils.idmapper.models import SharedMemoryModel
 
-from evennia_extensions.cached_property import CommitHook
+from evennia_extensions.cached_property import CommitHook, pop_cached_rows
 
 _LISTS = "_prefetched_objects_cache"
+_OUR_APP = "arxii"
 
 #: Every read of a relation and every drop of one takes the next number, on any thread.
 _TICKS = count(1)
@@ -315,6 +322,7 @@ class _Lister(NamedTuple):
     parent: Any
     lists: tuple[str, ...]
     single: str | None  # the parent's side of a one-to-one, kept in ``_state.fields_cache``
+    joins: bool  # the key of an automatic join table
 
     def row(self, pk: Any) -> _Row:
         # A key can be assigned as text ("5"), and the parent is known by the number.
@@ -351,7 +359,8 @@ def _listers(model: type) -> tuple[_Lister, ...]:
             lists.add(rel.cache_name)
         single = rel.cache_name if field.one_to_one and not rel.hidden else None
         if lists or single:
-            found.append(_Lister(field, rel.model._meta.concrete_model, tuple(lists), single))  # noqa: SLF001
+            parent = rel.model._meta.concrete_model  # noqa: SLF001
+            found.append(_Lister(field, parent, tuple(lists), single, bool(meta.auto_created)))
     return tuple(found)
 
 
@@ -406,6 +415,7 @@ class _Stale:
     def __init__(self) -> None:
         self.kept: dict[_Kept, None] = {}  # a set that keeps its order
         self.right: list[tuple[Any, str, Any]] = []
+        self.linked: dict[_Row, None] = {}  # the rows whose many-to-many links changed
 
     def add(self, lister: _Lister, pk: Any, child: Any, *, moved: bool) -> None:
         """The parent ``pk`` is affected, and its side of a one-to-one is now ``child``."""
@@ -414,6 +424,8 @@ class _Stale:
         parent = lister.row(pk)
         for name in lister.lists:
             self.kept[parent, name] = None
+        if lister.joins:
+            self.linked[parent] = None
         if lister.single is None:
             return
         shared = lister.parent.get_cached_instance(parent[1])
@@ -426,6 +438,8 @@ class _Stale:
 
     def drop(self) -> None:
         """Drop them now and, inside a transaction, once more when it ends."""
+        for row in self.linked:
+            _forget_kept_lists(row)
         if not self.kept:
             return
         with _LOCK:
@@ -435,6 +449,16 @@ class _Stale:
                 _drop_now(kept)
             for shared, name, child in self.right:
                 shared._state.fields_cache[name] = child  # noqa: SLF001 - this is the new one
+
+
+def _forget_kept_lists(row: _Row) -> None:
+    """Drop every ``PrunedCachedProperty`` of a row at one end of a many-to-many: none of them
+    says which relation it was read from."""
+    from core.row_caches import row_list_names  # noqa: PLC0415 - it imports this module
+
+    model, pk = row
+    for name in row_list_names(model):
+        pop_cached_rows(model, pk, name)
 
 
 def _drop_now(kept: _Kept) -> None:
@@ -523,3 +547,72 @@ def _notice_rollback(kept: _Kept) -> None:
         for write in list(_WRITES.get(kept, ())):
             if write.undone():
                 write.run()
+
+
+class _OwnerNote:
+    """Where Django notes, on a row it reads for a many-to-many, which owner it is for.
+
+    It stands on the model in the place of that note, and keeps it for this thread only. Two
+    threads that read one shared row at the same moment then never see each other's.
+    """
+
+    def __init__(self) -> None:
+        self._this_thread = local()
+
+    def __get__(self, row: Any, model: type | None = None) -> Any:
+        return self if row is None else self._this_thread.owner
+
+    def __set__(self, row: Any, owner: Any) -> None:
+        self._this_thread.owner = owner
+
+
+def _owners_apart(manager_class: Any) -> type:
+    """A many-to-many manager that takes each row's owner as the row is read."""
+
+    class SharedRowManager(manager_class):
+        def get_prefetch_querysets(self, instances: Any, querysets: Any = None) -> tuple:
+            queryset, owner_of, *rest = super().get_prefetch_querysets(instances, querysets)
+            owners: list[Any] = []
+
+            class Remembering(queryset._iterable_class):  # noqa: SLF001
+                def __iter__(self) -> Any:
+                    for row in super().__iter__():
+                        owners.append(owner_of(row))
+                        yield row
+
+            queryset._iterable_class = Remembering  # noqa: SLF001
+            # Django asks for the owners once all rows are read, once each and in their order.
+            in_order = iter(owners)
+            return queryset, lambda _row: next(in_order), *rest
+
+    return SharedRowManager
+
+
+def keep_owners_apart() -> None:
+    """Give every many-to-many of our models a manager that keeps the owners apart.
+
+    An automatic join table gets our queryset too, so a link that is added or removed, from
+    either end, tells the lists on both (``core.row_caches``, ``core.deletion``).
+    """
+    from core.managers import ArxSharedMemoryQuerySet  # noqa: PLC0415 - it imports this module
+
+    for model in apps.get_models():
+        if model._meta.app_label != _OUR_APP:  # noqa: SLF001
+            continue
+        for field in model._meta.local_many_to_many:  # noqa: SLF001
+            rel = field.remote_field
+            through = rel.through
+            if through._meta.auto_created:  # noqa: SLF001
+                through._keys_saved = None  # noqa: SLF001
+                for manager in (*through._meta.local_managers, *through._meta.managers):  # noqa: SLF001
+                    manager._queryset_class = ArxSharedMemoryQuerySet  # noqa: SLF001
+            for owner, name, far, key in (
+                (field.model, field.name, rel.model, field.m2m_field_name()),
+                (rel.model, rel.accessor_name, field.model, field.m2m_reverse_field_name()),
+            ):
+                note = f"_prefetch_related_val_{through._meta.get_field(key).attname}"  # noqa: SLF001
+                if note not in vars(far):
+                    setattr(far, note, _OwnerNote())
+                descriptor = vars(owner).get(name)
+                if isinstance(descriptor, ManyToManyDescriptor):
+                    descriptor.related_manager_cls = _owners_apart(descriptor.related_manager_cls)
