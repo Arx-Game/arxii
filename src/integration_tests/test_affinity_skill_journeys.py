@@ -31,6 +31,8 @@ from world.character_creation.sheet_writers import set_skill_values
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.locations.constants import LocationRole
+from world.locations.services import grant_tenancy
 from world.magic.constants import GainSource
 from world.magic.factories import (
     CharacterAuraFactory,
@@ -54,7 +56,6 @@ from world.magic.models import (
 from world.magic.services.gain import (
     get_resonance_gain_config,
     residence_trickle_tick,
-    set_residence,
     settle_weekly_pot,
     tag_room_resonance,
     waiting_trickles,
@@ -376,7 +377,11 @@ class TheVillainsDaysArePiledUpAndHarvestedByHerRitual(_Skills, _RitualWithAPart
         cfg.save()
         home = _profile_of(self.make_room("Mara's House"))
         tag_room_resonance(home, self.resonance)
-        set_residence(self.mara.sheet_data, home)
+        grant_tenancy(
+            kind=LocationRole.TENANT,
+            room_profile=home,
+            tenant_persona=self.mara.sheet_data.primary_persona,
+        )
 
     def test_ticks_pay_nothing_and_the_ritual_harvests_the_pile_grown_by_the_villainy_check(
         self,

@@ -278,7 +278,8 @@ def _render_standing_section(command: SheetRequest) -> list[str]:
     viewer = _viewer_sheet(command)
     persona = active_persona_for_sheet(viewer)
     memberships = list(
-        OrganizationMembership.objects.filter(persona=persona)
+        OrganizationMembership.objects.active()
+        .filter(persona=persona)
         .select_related("organization", "organization__org_type", "rank")
         .order_by("rank__tier", "organization__name")
     )

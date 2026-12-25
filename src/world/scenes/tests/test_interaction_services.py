@@ -3,9 +3,11 @@ from unittest.mock import Mock, patch
 
 from django.test import TestCase, tag
 from django.utils import timezone
+from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import (
     InteractionMode,
     InteractionVisibility,
@@ -36,6 +38,7 @@ from world.scenes.interaction_services import (
 )
 from world.scenes.models import (
     Interaction,
+    Persona,
     SceneParticipation,
     SceneSummaryRevision,
 )
@@ -341,12 +344,21 @@ class TestCanViewInteraction(TestCase):
         assert can_view_interaction(interaction, self.writer_persona) is True
 
 
+def _player_of(persona: Persona) -> AccountDB:
+    """An account that plays ``persona``'s character, since before any line in these tests."""
+    entry = RosterEntryFactory(character_sheet=persona.character_sheet)
+    return RosterTenureFactory(roster_entry=entry, start_date=None).player_data.account
+
+
 class TestMarkVeryPrivate(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.writer_persona = PersonaFactory()
+        cls.writer = _player_of(cls.writer_persona)
         cls.receiver_persona = PersonaFactory()
+        cls.receiver = _player_of(cls.receiver_persona)
         cls.outsider_persona = PersonaFactory()
+        cls.outsider = _player_of(cls.outsider_persona)
 
     def _make_interaction(self) -> Interaction:
         interaction = InteractionFactory(
@@ -360,19 +372,19 @@ class TestMarkVeryPrivate(TestCase):
 
     def test_receiver_can_mark(self) -> None:
         interaction = self._make_interaction()
-        mark_very_private(interaction, self.receiver_persona)
+        mark_very_private(interaction, self.receiver)
         interaction.refresh_from_db()
         assert interaction.visibility == InteractionVisibility.VERY_PRIVATE
 
     def test_writer_can_mark(self) -> None:
         interaction = self._make_interaction()
-        mark_very_private(interaction, self.writer_persona)
+        mark_very_private(interaction, self.writer)
         interaction.refresh_from_db()
         assert interaction.visibility == InteractionVisibility.VERY_PRIVATE
 
     def test_outsider_cannot_mark(self) -> None:
         interaction = self._make_interaction()
-        mark_very_private(interaction, self.outsider_persona)
+        mark_very_private(interaction, self.outsider)
         interaction.refresh_from_db()
         assert interaction.visibility == InteractionVisibility.DEFAULT
 
@@ -380,7 +392,7 @@ class TestMarkVeryPrivate(TestCase):
         interaction = self._make_interaction()
         interaction.visibility = InteractionVisibility.VERY_PRIVATE
         interaction.save(update_fields=["visibility"])
-        mark_very_private(interaction, self.receiver_persona)
+        mark_very_private(interaction, self.receiver)
         interaction.refresh_from_db()
         assert interaction.visibility == InteractionVisibility.VERY_PRIVATE
 
@@ -389,14 +401,16 @@ class TestDeleteInteraction(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.writer_persona = PersonaFactory()
+        cls.writer = _player_of(cls.writer_persona)
         cls.other_persona = PersonaFactory()
+        cls.other = _player_of(cls.other_persona)
 
     def test_writer_can_delete_within_window(self) -> None:
         interaction = InteractionFactory(
             persona=self.writer_persona,
         )
         pk = interaction.pk
-        result = delete_interaction(interaction, self.writer_persona)
+        result = delete_interaction(interaction, self.writer)
         assert result is True
         assert not Interaction.objects.filter(pk=pk).exists()
 
@@ -404,7 +418,7 @@ class TestDeleteInteraction(TestCase):
         interaction = InteractionFactory(
             persona=self.writer_persona,
         )
-        result = delete_interaction(interaction, self.other_persona)
+        result = delete_interaction(interaction, self.other)
         assert result is False
         assert Interaction.objects.filter(pk=interaction.pk).exists()
 
@@ -419,7 +433,7 @@ class TestDeleteInteraction(TestCase):
         )
         Interaction.flush_cached_instance(interaction, force=True)
         interaction = Interaction.objects.get(pk=interaction.pk)
-        result = delete_interaction(interaction, self.writer_persona)
+        result = delete_interaction(interaction, self.writer)
         assert result is False
         assert Interaction.objects.filter(pk=interaction.pk).exists()
 
@@ -432,7 +446,7 @@ class TestDeleteInteraction(TestCase):
             persona=self.other_persona,
         )
         pk = interaction.pk
-        delete_interaction(interaction, self.writer_persona)
+        delete_interaction(interaction, self.writer)
         assert not Interaction.objects.filter(pk=pk).exists()
         assert not InteractionReceiver.objects.filter(interaction_id=pk).exists()
 

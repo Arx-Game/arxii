@@ -40,6 +40,8 @@ import { createActionRequest } from '@/scenes/actionQueries';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
+import { actingPersonaId } from '@/roster/persona';
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { useCompanionArchetypes } from '@/companions/queries';
 import { useCharacterGifts } from '@/magic/queries';
 import { cn } from '@/lib/utils';
@@ -148,6 +150,7 @@ function WonOverRowItem({
 }) {
   const queryClient = useQueryClient();
   const dispatch = useDispatchPlayerAction(characterId ?? 0);
+  const initiatorPersonaId = actingPersonaId(useBrowsingIdentity().entry);
 
   const [bindOpen, setBindOpen] = useState(false);
   const [archetypeId, setArchetypeId] = useState('');
@@ -197,6 +200,7 @@ function WonOverRowItem({
     mutationFn: () =>
       createActionRequest(sceneId ?? '', {
         action_key: 'settle',
+        initiator_persona: initiatorPersonaId,
         target_persona_id: row.persona_id ?? undefined,
       }),
     onSuccess: invalidateAfterAction,

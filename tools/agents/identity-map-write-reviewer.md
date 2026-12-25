@@ -1,6 +1,6 @@
 ---
 name: identity-map-write-reviewer
-description: Checks that a diff's database writes reach the idmapper cache, not just the table. Use when a diff deletes rows other rows link to, writes through raw SQL, `_raw_delete`, `update_with_reason`/`bulk_update_with_reason`, or a model that is not on `ArxSharedMemoryModel`, or creates a row whose parent caches a list of its children, and when reviewing one. Catches a write that is correct in the database and stale in every long-lived process until a restart.
+description: Checks that a diff's database writes reach the idmapper cache, not just the table. Use when a diff deletes rows other rows link to, writes through raw SQL, `_raw_delete`, `update_with_reason`/`bulk_update_with_reason`, or a model that is not on `ArxSharedMemoryModel`, or creates a row whose parent caches a list of its children, and when reviewing one. Also use when a service changes a cached row and can then refuse. Catches a write that is correct in the database and stale in every long-lived process until a restart.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -88,6 +88,16 @@ is the paths around it.
    `obj.<fk>_id is not None` and then dereferences `obj.<fk>.<attr>`. On a correct cache
    the two agree, so do not ask for a guard. Flag it only when one of the writes above
    can make them disagree, and name that write.
+
+8. **A cached row changed before the refusal.** A service assigns to a row
+   (`rank.can_manage_ranks = False`) and only then checks a rule and raises. The rollback
+   restores the table. Nothing restores the object, so every later read in the process sees
+   the change that was refused. For each `raise` in a service the diff touches, look above
+   it, in that function and the functions it calls, for an assignment to a model instance
+   or a `save()`. The check has to come first, on the values asked for. The incident
+   (#5794): the only leader of a covenant was refused when they gave up "can manage ranks",
+   and could then change no rank until the server restarted. A test shows it by asking for
+   something else after the refusal, without flushing the identity map.
 
 ## How to report
 

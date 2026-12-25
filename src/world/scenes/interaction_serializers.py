@@ -1287,8 +1287,7 @@ class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
 
     Any other line gets the same words as one that does not exist, so the answer never says which
     it is. A player may have heard that line live, so the words are true for both.
-    The gate is ``visible_to``, not ``readable_by``: a player who has been blocked still marks
-    the blocker's line, because a refusal would tell them of the block (#2996).
+    ``InteractionQuerySet.markable_by`` is the gate, shared with telnet's pose numbers.
     """
 
     default_error_messages = {"does_not_exist": "You can't react to that line or favorite it."}
@@ -1297,9 +1296,8 @@ class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
         line = super().to_internal_value(data)
         request = self.context["request"]
         rows = Interaction.objects.filter(pk=line.pk)
-        may_read = rows.visible_to(  # noqa: VISIBLE_TO - a write; a refusal reveals the block
+        may_read = rows.markable_by(
             request.user,
-            persona_ids=get_account_personas(request),
             # The line's own time, so one older than the feed's 90 days is still found.
             since=line.timestamp.isoformat(),
             in_scenes=Scene.objects.filter(pk=line.scene_id) if line.scene_id else None,

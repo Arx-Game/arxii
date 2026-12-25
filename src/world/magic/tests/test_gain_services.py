@@ -714,11 +714,12 @@ class ProtagonismLockResonanceGainTests(TestCase):
 
     def test_locked_sheet_skipped_in_residence_trickle(self) -> None:
         from evennia_extensions.factories import RoomProfileFactory
+        from world.locations.constants import LocationRole
+        from world.locations.services import grant_tenancy
         from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
         from world.magic.models import ResonanceGrant
         from world.magic.services.gain import (
             residence_trickle_tick,
-            set_residence,
             tag_room_resonance,
         )
 
@@ -727,7 +728,9 @@ class ProtagonismLockResonanceGainTests(TestCase):
         CharacterResonanceFactory(character_sheet=locked_sheet, resonance=resonance)
         rp = RoomProfileFactory()
         tag_room_resonance(rp, resonance)
-        set_residence(locked_sheet, rp)
+        grant_tenancy(
+            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=locked_sheet.primary_persona
+        )
 
         residence_trickle_tick()
 

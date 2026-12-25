@@ -10,7 +10,7 @@ from world.consent.models import (
     SocialConsentWhitelist,
 )
 from world.consent.services import ModeNotOfferedError, check_mode_offered
-from world.roster.models import RosterTenure
+from world.roster.serializers.tenures import ListedTenureField
 from world.scenes.models import Persona
 
 
@@ -110,9 +110,7 @@ class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
     """Serializer for consent whitelist entries."""
 
     allowed_tenure_name = serializers.SerializerMethodField()
-    allowed_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False, allow_null=True
-    )
+    allowed_tenure = ListedTenureField(required=False, allow_null=True)
     allowed_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )
@@ -168,9 +166,7 @@ class SocialConsentBlacklistSerializer(serializers.ModelSerializer):
     """Serializer for consent antagonism-blacklist entries (#1698)."""
 
     blocked_tenure_name = serializers.SerializerMethodField()
-    blocked_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False, allow_null=True
-    )
+    blocked_tenure = ListedTenureField(required=False, allow_null=True)
     blocked_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )

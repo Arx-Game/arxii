@@ -42,6 +42,10 @@ queue.
    beats offered to that draft's beginning alone, a childhood one with a card that costs
    CG points and a card the world pays for, and a youth one with one card (#5160, so the
    life has two stages); its identifiers go to `/tmp/life-points-seed.json`.
+   The wanted board spec (#5728) uses its own `e2e_wanted_board_account` and
+   `seed_wanted_board_spec`: that account's character in a room with a notice board, and
+   another character held for trial there with no evidence submitted; its identifiers go to
+   `/tmp/wanted-board-seed.json`.
    The striking features spec (#5283) uses its own `e2e_striking_account` and
    `seed_striking_features_spec`: that account's creation draft on the Appearance stage
    with no feature chosen, the three modifier targets for the qualities and nothing else
@@ -52,6 +56,9 @@ queue.
    `e2e_own_staff`, which `seed_own_character_spec` makes itself: Ysmay, Isolde, Orla and
    Perrin for one player and Hobb for the other, a running scene, an NPC summons, a deed,
    an open case and two wills; its identifiers go to `/tmp/own-character-seed.json`.
+   The trade spec (#5758) uses its own `e2e_trade_account` and `e2e_trade_partner` and
+   `seed_trade_spec`: three characters in one yard, one of them masked, each with one thing
+   and 500 coppers; its names and ids go to `/tmp/trade-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -85,6 +92,12 @@ queue.
    spends the server's limit of 10 lookups a minute and signs up while it answers 429. It
    needs no seed, and it runs after `e2e/user-journey.spec.ts`, whose test of a taken name
    needs a lookup to be answered.
+   `e2e/wanted-board-evidence.spec.ts` (#5728) submits real evidence twice on the wanted
+   board: the first is accepted, and the second shows the refusal once and no accepted line.
+   `e2e/trade-window.spec.ts` (#5758) plays both sides of a trade in two browsers: a swap
+   followed on both pages; on a phone, a masked player's trade that is called off; a player
+   whose connection is lost during a trade and comes back to it; and the menu on a name, on the
+   game page and on the scene page.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

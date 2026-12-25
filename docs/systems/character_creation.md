@@ -95,11 +95,11 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 |---|-------|-------------------|
 | 1 | Origin | `selected_area` is set |
 | 2 | Heritage | Beginnings, species, gender selected; family/tarot complete; CG points >= 0; species allowed by beginnings |
-| 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
+| 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; or a house the draft defines, while staff have not refused it, #5773; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
 | 5 | Path | Path selected (`get_path_errors`). Each Path card names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`, #5394). The stat has no minimum, so nothing about it can fail the stage |
-| 6 | Gift | Tradition, gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
+| 6 | Gift | Tradition (one the beginning offers, #5773), gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
-| 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
+| 8 | Appearance | Age (from `career_minimum_age` to `draft_max_age`, below; an age a later choice put out of range is reported with the range and never changed, #5773), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
 | 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and struggles, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
@@ -183,7 +183,8 @@ draft.magic_training_pool               # MagicTrainingPool (property, #4659): b
 ```python
 from world.character_creation.models import DraftApplication
 
-application.is_locked     # True when submitted or in_review
+application.is_locked     # True when submitted or in_review; permissions.DraftNotUnderReview
+                          # then refuses every draft edit but a turn of the page (#5034)
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
 ```
@@ -229,7 +230,7 @@ its own savepoint and puts the identity-mapped `sheet.family` back on a refusal;
 membership); `set_organization_reputation(sheet, organization, value)` sets an opinion
 within the clamp through `bump_organization_reputation`. Refusals are `SheetWriteError`.
 Finalize's `_grant_cg_residence_tenancy`, `_grant_property_house_if_eligible`,
-`_bind_house_claim` and `_bind_vacancy` delegate and keep their best-effort logging; the
+`_found_defined_house` stops the finalize when the house is refused (#5773), and `_bind_vacancy` keeps its best-effort logging; the
 draft-bound kin claim (pools, adoption, invented parents) and the questionnaire reputation
 seed stay in finalize.
 
@@ -254,6 +255,8 @@ from world.character_creation.services import (
     finalize_magic_data,          # Link the draft's chosen catalog Gift/Techniques to the character
     age_bounds,                   # AgeBounds(minimum, maximum, heritage_first_year) for a
                                   #   (species, beginnings, ic_now); the one place the CG age rule lives
+    drop_unfitting_family_answers, # Drops the family picks the draft's path and template do not ask for
+                                  #   (#5773); returns the fields to save. See the Lineage step
     first_journal_offered,        # Whether a draft is offered the First Journal (an Arx start, #3621)
 )
 from world.character_creation.enemies import (
@@ -821,6 +824,16 @@ stage clamps to the payload and, when the year is present, adds the sentence "Th
 Misbegotten were born in 980 AS." after the range; nothing else is said at the cap. Existing
 characters keep their recorded age; only the CG ceiling moves.
 
+**A changed answer leaves nothing behind that no longer fits (#5773).** After every draft
+save the serializer's `update` runs `drop_unfitting_family_answers`, and when the starting
+realm, the beginning or the species changed it runs `magic_training.drop_unoffered_tradition`:
+a Tradition the beginning does not offer goes, with its combat style, its skills' points and
+the card it carried. Nothing in the code ties a Tradition to a species, so a change of
+species alone drops none. The validators check the same things, so a draft saved before the
+rule existed is reported on its own stage and cannot be submitted or approved: "This
+tradition is not available for the selected beginning." on Magic, "Age must be between 18 and
+20 years" on Appearance.
+
 **A submitted draft is read-only (#5773).** `CharacterDraft.is_under_review` is true while
 its application is submitted or in review. Every endpoint that writes the draft, its rows or
 its distinctions then answers 403 (`permissions.DraftNotUnderReview`), `finalize-gm`
@@ -1169,7 +1182,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   `build_waiting_sheet` builds them (#5746)
 - `POST /api/character-creation/applications/{id}/claim/` - Claim for review
 - `POST /api/character-creation/applications/{id}/approve/` - Approve; 400 with the reason in
-  `detail`, which the staff page prints, while a stage is unfinished (#5773)
+  `detail`, which the staff page prints, while a stage is unfinished or the house the draft
+  defines is still pending (#5773)
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions
 - `POST /api/character-creation/applications/{id}/deny/` - Deny
 - `POST /api/character-creation/applications/{id}/comments/` - Staff comment
@@ -1224,6 +1238,17 @@ free-form lore question; path-scoped prompts and pick-lists on every path stay. 
 [family-authoring-recipes.md](family-authoring-recipes.md), ADR-0268 (family standing
 uses existing organisation mechanisms), ADR-0269 (Upbringings price standing as
 family influence x position), and ADR-0273 (family entry is a Vacancy).
+
+**The family's answers follow its path (#5773).** `drop_unfitting_family_answers` is the one
+rule: `set_family_path`, `clear_family_selection` and every draft save run it. It reads what
+the draft holds now, so a draft that held old answers is put right by its next save, the turn
+to Lineage included. A new Family Template drops the picks, the patron god, the served house
+and the crew's corner that the new one does not ask for; a path other than the player's own
+family drops all of these and the second parent's species; a path that draws no tarot card
+drops the card. The answer to a question two templates share stays. What the player typed is
+never dropped: the family's name (`new_family_name`) and the parents' names, genders and fates
+wait on the draft through a change of path, template or beginning. The surname and
+`_bind_invented_parents` read them only on the path that asks for them.
 
 **Page order (#4124, #4395):** the family block (path picker when the route allows more
 than one path, then the path body: the house and the parents come first), the

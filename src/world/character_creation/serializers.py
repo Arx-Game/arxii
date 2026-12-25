@@ -53,6 +53,7 @@ from world.character_creation.constants import (
 )
 from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS_KEY
 from world.character_creation.magic_training import (
+    drop_unoffered_tradition,
     path_skill,
     reconcile_magic_training,
     skill_start,
@@ -84,6 +85,7 @@ from world.character_creation.offers import (
     age_scaled_points_spent,
     career_minimum_age,
     career_points_unspent,
+    draft_max_age,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -92,6 +94,7 @@ from world.character_creation.services import (
     age_bounds,
     assign_route,
     clear_family_selection,
+    drop_unfitting_family_answers,
     get_accessible_starting_areas,
     select_origin_template,
     set_family_path,
@@ -2236,25 +2239,13 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return get_drift_config().creation_points
 
     def get_age_min(self, obj: CharacterDraft) -> int:
-        # The general floor, raised by the career points the draft has spent (#5202).
-        general = age_bounds(
-            obj.selected_species,
-            obj.selected_beginnings,
-            get_ic_now(),
-            obj.layered_base_species,
-        ).minimum
-        return max(general, career_minimum_age(obj))
+        return career_minimum_age(obj)
 
     def get_career_points_unspent(self, obj: CharacterDraft) -> int:
         return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
-        return age_bounds(
-            obj.selected_species,
-            obj.selected_beginnings,
-            get_ic_now(),
-            obj.layered_base_species,
-        ).maximum
+        return draft_max_age(obj)
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_ic_month_names(self, _obj: CharacterDraft) -> list[str]:
@@ -2371,7 +2362,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """
         return {str(slot_id): anchor for slot_id, anchor in obj.derived_anchors().items()}
 
-    def validate_selected_area(self, value):
+    def validate_selected_area_id(self, value):
         """Ensure user can access the selected area."""
         if value is None:
             return value
@@ -2385,7 +2376,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_beginnings(self, value):
+    def validate_selected_beginnings_id(self, value):
         """Ensure beginnings is valid for selected area."""
         if value is None:
             return value
@@ -2404,7 +2395,16 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             msg = "This beginnings option is not available for the selected starting area."
             raise serializers.ValidationError(msg)
 
-        if not value.is_active:
+        # A draft with no area has none to compare, so the beginning's own area is asked
+        # the area's rule too (#5034).
+        request = self.context.get("request")
+        area_is_open = (
+            request is None
+            or get_accessible_starting_areas(request.user)
+            .filter(pk=value.starting_area_id)
+            .exists()
+        )
+        if not value.is_active or not area_is_open:
             msg = "You do not have access to this beginnings option."
             raise serializers.ValidationError(msg)
 
@@ -2426,7 +2426,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_species(self, value):
+    def validate_selected_species_id(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
             return value
@@ -2557,6 +2557,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         the same pk is a no-op. ``family_path`` similarly goes through
         ``set_family_path`` (which raises when the Upbringing does not allow
         that path) unless it is being cleared to the empty string.
+
+        After the save, answers that hung on another template, path or beginning go
+        (``drop_unfitting_family_answers``, ``drop_unoffered_tradition``, #5773).
         """
         # The beginning carries its family route (#4395): a changed beginning takes the
         # new one's route (or none) and drops what hung on the old; an explicit
@@ -2599,15 +2602,36 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "selected_combat_style",
             "selected_path",
         } & validated_data.keys()
+        moved_ground = {
+            "selected_area",
+            "selected_beginnings",
+            "selected_species",
+        } & validated_data.keys()
         left_stage = instance.current_stage
         instance = super().update(instance, validated_data)
         self._record_stage_move(instance, left_stage)
+        self._drop_answers_that_no_longer_fit(instance, moved_ground=bool(moved_ground))
         if restyled:
             # A style the Tradition does not teach is cleared, and another style's
             # skill drops out of the training allocation (#4921). A new Path has its own
             # skill starting at 10, so the points spent on it are trimmed to fit (#5394).
             reconcile_magic_training(instance)
         return instance
+
+    @staticmethod
+    def _drop_answers_that_no_longer_fit(instance: CharacterDraft, *, moved_ground: bool) -> None:
+        """Drop what the draft's family, beginning or species no longer asks for (#5773).
+
+        The family's rule runs on every save, so a draft that holds such answers from
+        before is put right by the next one, the turn to Lineage included. A submitted
+        draft takes one save, a turn of the page, and that changes nothing else.
+        """
+        if instance.is_under_review:
+            return
+        if changed := drop_unfitting_family_answers(instance):
+            instance.save(update_fields=changed)
+        if moved_ground:
+            drop_unoffered_tradition(instance)
 
     @staticmethod
     def _record_stage_move(instance: CharacterDraft, left_stage: int) -> None:
@@ -3478,7 +3502,7 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             ),
             "area": draft.selected_area.name if draft.selected_area else None,
             "beginnings": draft.selected_beginnings.name if draft.selected_beginnings else None,
-            "family": draft.family.name if draft.family else None,
+            "family": draft.family.name if draft.family else draft.defined_family_name() or None,
             "gender": draft.selected_gender.display_name if draft.selected_gender else None,
             "age": draft.age,
             "stage_completion": draft.get_stage_completion(),

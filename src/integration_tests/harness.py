@@ -386,6 +386,36 @@ class JourneyCase(TestCase):
         return client
 
 
+class ComesAndGoes(JourneyCase):
+    """How a player arrives at and leaves the game, through the hooks the Server runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.windows: dict[int, list[MagicMock]] = {}
+
+    def arrive(self, character: ObjectDB) -> MagicMock:
+        """One more connection enters the world as ``character``: a browser tab or a client."""
+        session = self.connect_session(character.db_account)
+        windows = self.windows.setdefault(character.pk, [])
+        if not windows:
+            patcher = patch.object(character.sessions, "all", side_effect=lambda: list(windows))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        character.at_pre_puppet(character.db_account, session=session)
+        windows.append(session)
+        with self.captureOnCommitCallbacks(execute=True):
+            character.at_post_puppet()
+        return session
+
+    def leave(self, character: ObjectDB) -> None:
+        """The oldest of ``character``'s connections drops, while it is still the account's:
+        the Server takes it off the account afterwards."""
+        session = self.windows[character.pk].pop(0)
+        with self.captureOnCommitCallbacks(execute=True):
+            character.at_post_unpuppet(session=session)
+        self._account_sessions[character.db_account.pk].remove(session)
+
+
 class AdminJourneyCase(JourneyCase):
     """A journey with staff signed in to the admin."""
 

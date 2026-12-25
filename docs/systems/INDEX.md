@@ -2416,9 +2416,13 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
   by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
-  `current_residence` when the ended tenancy was the declared residence.
+  `current_residence` when nothing else gives any persona of the character TENANT-or-above
+  standing in that room. The daily trickle asks for that standing too, because a sold deed or an
+  ended organization lease clears nothing.
   `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
-  now defaults both Evennia `home` and `current_residence`. Room aura tagging —
+  now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
+  be marked as the primary home, and a trusteeship does neither until the trustee chooses the
+  room (#5677). Room aura tagging —
   `tag_room_resonance()`/`untag_room_resonance()` (`world.magic.services.gain`) — writes/removes
   the `LocationValueModifier(key_type=RESONANCE, source=ROOM_RESONANCE_TAG_SOURCE)` row a room's
   resident resonances trickle from; reached via Actions `tag_room_resonance`/`untag_room_resonance`
@@ -4031,7 +4035,9 @@ is deferred to its own follow-up (not two-party-confirm shaped).
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
   item relocation mirrors `give()`; coin via `currency.services.transfer`)
 - **Surfaces:** 7 REGISTRY actions; `/api/items/trade-sessions/` (read-only,
-  IC-scoped); web `TradePanel` (two-column staging card)
+  IC-scoped); the `trade_state` frame to both sides after each change (#5758); web:
+  Trade in the menu on a name, `TradeWindow` on the game page with one `TradePanel`
+  (two-column staging card) per open trade
 - **Source:** `src/world/items/trade/`
 - **Details:** [trade.md](trade.md)
 
@@ -4432,8 +4438,10 @@ GM at a given level may author (#2000, ADR-0097).
   `get_display_name` append an unconditional `(GM)` tag
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
-  players tables where an active persona holds membership; `archive`/`transfer_ownership`
-  staff-only actions), `GMTableMembershipViewSet`, `GMRosterInviteViewSet`,
+  players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
+  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
+  staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
   queue), `GMInviteClaimView`, `DemandRansomView`, `GMSummonOfferViewSet`
   (`/api/gm/summon-offers/`, read-only, #3071, see "GM summon" below),
@@ -6564,6 +6572,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
   first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
+  Fights and battles have a rule of their own (`players_away`, #5770): there the player has to be
+  on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
   `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
@@ -7655,6 +7665,9 @@ registering a service strategy + per-kind details model.
     `StartDefenseInstallationAction` (kwargs `reaction_condition`/`reaction_condition_id`
     + `reaction_damage_amount`), carried by `DefenseProgressionDetails`, and applied
     by `_install_or_level_ward` on project completion.
+  - **Who reads them:** `exit-bars/`, `room-wards/` and `room-alarms/` list the defenses
+    of rooms the acting persona may build in (`can_modify_room_features`, the standing
+    installing asks for); staff read all (#5692).
   - `RoomAlarmDetails` — OneToOne to `RoomProfile`, independent of `RoomWardDetails`
     (a room may hold both). No resonance upkeep — only the ward is magical. On an
     unauthorized entry, echoes to the room (identity-transparent, ADR-0083) and
@@ -7933,7 +7946,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     Mirrors `CurrencyTransfer`.
 - **Services** (`world.agriculture.services`):
   - `field_production_tick()` — daily cron; accrues `base_production × level ×
-    multiplier` into each active Field's `uncollected_pool`.
+    multiplier` into each active Field's `uncollected_pool`. Its `food_accrued` is what
+    grew in that run, not what waits in the fields (#5710).
   - `collect_field_food(character, field_instance)` — active collection dispatch;
     emits `FOOD_PRE_COLLECT` (cancellable, #2218), zeroes pool, rolls a Food
     Collection check at effective difficulty (base + pool bonus + reactive
@@ -7954,7 +7968,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `provision_army(covenant)` (#2375) — called at battle covenant mobilization
     (`rise_battle_covenant_via_session`). Counts engaged members, computes
     `needed = engaged_count × army_food_per_member`, deducts from the covenant's
-    org's domains' `FoodStockpile` reserves (proportionally), and stores the
+    org's domains' `FoodStockpile` reserves (proportionally, exactly the needed amount
+    when the reserves cover it, #5710), and stores the
     resulting `provisioning_ratio` (0.0–1.0) on `Covenant`. `add_unit()` reads this
     ratio and reduces the `MilitaryUnit`'s starting morale/strength by
     `(1 - ratio) × max_penalty`, capped at config knobs, never below 1. Cleared at
@@ -7972,10 +7987,9 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `food_collection_difficulty` — flow-callable wrapper that computes the
     pool-size difficulty bonus for a collection attempt (#2218).
 - **Action:** `CollectFoodAction` (key `"collect_food"`, category
-  `"agriculture"`) — the single commit seam for telnet + web. Resolves its Field
-  from a pre-resolved `field_instance`, a `field_instance_id` (web/REST — the REST
-  path does no ObjectDB resolution, so the action resolves it), or the active FIELD
-  feature in `actor.location` (telnet). Handles cancelled results (returns
+  `"agriculture"`) — the single commit seam for telnet + web. The Field is the active
+  FIELD feature of the room the collector stands in (#5692); a `field_instance_id` (web)
+  that is not that room's finds nothing. Handles cancelled results (returns
   failure with `cancelled: True`). **Surfaces (#2237):** telnet `harvest`
   (`commands/agriculture.py` `CmdHarvest`) + web `POST /api/agriculture/collect/`
   (`CollectFoodView`, body `{field_instance_id}`). Without a surface the loop
@@ -9196,6 +9210,11 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     (#2992) — MINOR standing bypasses the level-band gate.
   - `assign_covenant_role(sheet, role) -> CharacterCovenantRole`
   - `end_covenant_role(role_assignment) -> None`
+  - `change_role(*, membership, new_role) -> CharacterCovenantRole` — a new row with the same
+    rank, standing (#5794) and sworn face.
+  - `engage_refusal(membership) -> str | None` (`world.covenants.handlers`, #5794) — why a
+    member who presses Engage is refused; the page's row, its request and the command
+    answer with it.
   - `swear_core(*, membership) -> None` / `step_back_to_minor(*, membership) -> None`
     (#2992) — MINOR↔CORE standing transitions; `swear_core` re-runs the level-band
     gate, `step_back_to_minor` un-engages a primary-lane engagement first.
@@ -9208,9 +9227,10 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - `role_base_bonus_for_target(role, target, char_level) -> int` (in
     `world.mechanics.services`)
   - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-    `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
+    `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
     `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
-    `LastManagerRankError` if an op would leave zero active managers.
+    `LastManagerRankError` if an op would leave zero active managers. Each refuses before
+    it changes a row, and `delete_rank` moves ended memberships too (#5794).
     `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write without the
     actor check (cross-covenant and lock-out rules kept), for staff edit mode.
   - **Induction draft gate (#1231):**
@@ -9359,6 +9379,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   `CrossCovenantRankError`, `IncompleteRankReorderError`,
   `CannotTransferToDepartedMemberError` (rank management, #1027),
   `NotAuthorizedToInviteError` (induction draft gate, #1231),
+  `SupremeCommanderEngagedError`, `ChampionEngagedError` (the seat is taken, #5794),
   `MentorBondError` (bond creation/cap), `VowGateError` (membership level gate),
   `CourtGulfViolationError` (servant tier not below leader's, #1589),
   `CourtPactExistsError` (duplicate active pact for pair, #1589),
@@ -11173,7 +11194,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   web `POST /api/combat/duel-challenges/propose_lethal_duel/`
   (`DuelChallengeViewSet.propose_lethal_duel`, gated by `IsEncounterGMOrStaff` — widened
   #3068 from `{"create"}` to also cover this action, same staff-or-scene-GM-or-owner scene
-  gate `CombatEncounterViewSet.create` uses) via the `GMEncounterControls` "Start Lethal
+  gate `CombatEncounterViewSet.create` uses, and held to the GM's danger limit like any
+  encounter risk, `gm.services.danger_problem`, #5729) via the `GMEncounterControls` "Start Lethal
   Duel" dialog (`frontend/src/combat/sections/GMEncounterControls.tsx`); telnet `encounter
   duel <character> <name> <tier> <pool>` (`ProposeLethalDuelAction`,
   `actions/definitions/duels.py`, `src/commands/encounter.py`). The player's accept/decline
@@ -11726,7 +11748,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   via `create_solo_deed` — `_mint_ceremony_deed` takes optional `archetypes`/`scene` kwargs,
   #2361; officiant cut; funeral → `execute_will` NO-OP seam for #1985; WEDDING
   refuses to marry until every `WeddingConsentOffer` is ACCEPTED, then marries the
-  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232);
+  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232).
+  The marriage or the crowning is recorded before the roll and the honors, so a refused rite
+  pays nothing and stays open (#5710);
   CORONATION (open precondition: exactly one honoree holding
   `title`) mints the permanent `Coronation` record; conversion → `convert_public_worship` per
   confirmed honoree, tags the deed with the existing "Treacherous Scandal"
@@ -12838,6 +12862,9 @@ access, no deploy required.
 - **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
   check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
   `ServerSessionHandler.end_session` ends a session so that the web client stays out.
+- **Checks on what a client sends (#5699):** `evennia_extensions/nicks.py` (nick limits and
+  matching), `server/conf/screen_size.py` (screen size range), and the saved sign-in check in
+  `server/portal/secure_websocket.py`.
 - **Details:** [registration.md](registration.md)
 
 ---

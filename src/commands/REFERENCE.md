@@ -366,7 +366,7 @@ read it when working on a specific command. The traps that apply to every comman
     - organization induction: `organization=<name>` (the non-Covenant organization to induct into)
   - `ritual join <id> [<extra k=v ...>]` — accept your invitation; adapter-specific join
     kwargs:
-    - soul-tether: `role=sinner|sineater`
+    - soul-tether: `role=sinner|sineater`, and `resonance=<name>` for the Sinner's own half
     - covenant induction: `role=<covenant role name>` (inductee picks their role)
     - banner-call: no extra tokens (members simply accept)
     - Durance: `testament=<oration>` (inductee's oration) + `path=<name>` (optional
@@ -591,8 +591,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`battle.py`**: `CmdBattle` (`battle`, #1592/#1710/#1712/#1713/#1715/#2010/#2007) — the
   large-scale-battle namespace. One `ArxCommand` routes a leading subverb (`battle declare
   strike/support/rescue/rout/rally/repel/hold/breach/fortify/set_environment/move/reposition
-  ... with <technique>` / `battle duel <front> vs <boss name>` / `round` / `resolve` /
-  `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
+  ... with <technique>` / `battle duel <front> vs <boss name> pool=<threat pool>` / `round` /
+  `resolve` / `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
   all via `Action().run()` directly. GM staging subverbs (#2010 — turn a catalog pick into a live
   Battle): `battle create <name> [risk=<level>] [map=<blueprint>]` → `CreateBattleAction`;
   `battle stage <blueprint> [replace]` → `StageBattleMapAction`; `battle spawn <template>
@@ -1056,7 +1056,16 @@ read it when working on a specific command. The traps that apply to every comman
   purse are typed through the handler in `integration_tests/test_keeping_a_house_journeys.py`
   (`OpeningAPortal`, #3657 tranche 13; the hand-built `tests/test_portals_command.py` is
   gone): a tenant installs, only the owner dissolves.
-- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. Thin read over
+- **`evennia_overrides/client_settings.py`**: `CmdNick` and `CmdOption` (#5699), Evennia's
+  commands with a check on what is typed. `evennia_extensions/nicks.py` holds a nick's limits
+  (80 characters and 10 wildcards in the text it matches, 1,000 characters and 10 `$`-markers in
+  its replacement, 100 nicks) and matches it in bounded time; a nick saved past a limit is not
+  used. `server/conf/screen_size.py` keeps a width in 20 to 500 and a height in 5 to 500 for
+  `option`, for what a client reports and for the sizes an account saved. `nick` sits
+  in the `AccountCmdSet` alone and serves a character too.
+- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. An account command since #5699, so a
+  player with no character in play reads it too; Evennia's `who`, which lists accounts, and its
+  alias `doing` are removed. Thin read over
   `world.scenes.presence.who_listing`: online characters by **active** persona with a **coarse**
   idle marker (active / idle / away — never exact, so identical idle times can't out an account's
   alts). The web game-view "Who" tab + the `/api/areas/presence/` endpoint share the same service.

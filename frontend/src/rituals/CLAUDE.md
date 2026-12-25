@@ -14,8 +14,9 @@ TypeScript types for the rituals feature.
 - `PaginatedRitualList` — re-export from generated schema; `count/next/previous/results`
 - `RitualFieldType` — union of known field type strings for `RitualField.type`
 - `RitualField` — a single field descriptor in an `input_schema` blob
-- `RitualInputSchema` — `{ fields: RitualField[] }` — typed overlay for the
-  generated `Ritual.input_schema: unknown`
+- `RitualInputSchema` — `{ fields, participant_fields? }` — typed overlay for the
+  generated `Ritual.input_schema: unknown`. Draw what the server sends, and add no rule
+  about a particular ritual here (`docs/architecture/ritual-ui-pattern.md`, section 6a)
 - `RitualWithSchema` — `Ritual` with `input_schema` typed as `RitualInputSchema | null`
   instead of `unknown`; use this when rendering the perform form
 - `PerformRitualRequest` — body for `POST /api/magic/rituals/perform/`
@@ -82,17 +83,14 @@ participant-fields form:
   reflects only the fields the current viewer should fill in.
 - **`emits_reference` conversion** — on accept, any field with `emits_reference` is NOT
   sent in `participant_kwargs`; instead it becomes an entry in the `references` array
-  (`{ kind: emits_reference, ref_<kind>_id: value }`). Currently wired kinds:
-  `COVENANT_ROLE → ref_covenant_role_id`, `COVENANT → ref_covenant_id`.
+  (`{ kind: emits_reference, ref_<kind>_id: value }`).
 - **`depends_on` path resolution** — `CovenantRolePickerField` declares a
   `depends_on` key that the dialog resolves and injects into `formValues` so the
   picker can read it via `formValues[field.depends_on]`. Two strategies:
   1. **Session-reference path (induction):**
      `depends_on: "session.target_covenant.covenant_type"`. The dialog reads the
-     `COVENANT`-kind entry from `session.session_references` (falling back to
-     `session_kwargs.target_covenant` for older sessions), fetches
-     `GET /api/covenants/covenants/{id}/` to get `covenant_type`, and injects it
-     under the full path key.
+     `covenant_type` the server sends with the `COVENANT`-kind entry of
+     `session.session_references` and injects it under the full path key.
   2. **Bare session-kwargs key (formation):** `depends_on: "covenant_type"`. The
      dialog injects all string/number values from `session.session_kwargs` under
      their bare keys — so the picker finds `covenant_type` directly, no fetch.

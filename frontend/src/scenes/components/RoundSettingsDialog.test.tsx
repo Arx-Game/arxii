@@ -104,7 +104,8 @@ describe('RoundSettingsDialog', () => {
   });
 
   it('lets a GM reconfigure a danger round (mode select and Save enabled)', async () => {
-    // After #1466 a danger round is an ordinary STRICT round: fully reconfigurable.
+    // After #1466 a danger round is an ordinary STRICT round, and the server decides who may
+    // change it while somebody is in danger (#5034).
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const dangerRound: SceneRoundState = {
       ...activeRound,
@@ -125,6 +126,8 @@ describe('RoundSettingsDialog', () => {
     expect(screen.getByRole('button', { name: /save/i })).toBeEnabled();
 
     // The danger context note is shown, but it never locks the controls.
-    expect(screen.getByText(/started by an unfolding danger/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/only the scene's GM or staff can change its settings/i)
+    ).toBeInTheDocument();
   });
 });

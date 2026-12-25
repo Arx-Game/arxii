@@ -1417,6 +1417,90 @@ def seed_missive_spec(*, username: str) -> MissiveSpecSeed:
 
 
 @dataclass(frozen=True)
+class TradeSpecSeed:
+    """What `frontend/e2e/trade-window.spec.ts` reads back (#5758)."""
+
+    trader_name: str
+    trader_id: int
+    trader_item: str
+    masked_name: str
+    masked_id: int
+    mask_name: str
+    masked_item: str
+    partner_name: str
+    partner_id: int
+    partner_item: str
+
+
+#: Two characters of one account, one of them masked, and the other account's character, who
+#: trades with both. Each holds one thing and 500 coppers in the same yard.
+TRADE_SPEC_ROOM = "The Barter Yard"
+TRADE_SPEC_TRADER = ("Tessaly Vane", "moth brooch")
+TRADE_SPEC_MASKED = ("Ilse Garrow", "glass thimble")
+TRADE_SPEC_MASK = "Owl Mask"
+TRADE_SPEC_PARTNER = ("Corvin Swale", "tin whistle")
+TRADE_SPEC_PURSE = 500
+
+
+def seed_trade_spec(*, username: str, partner_username: str) -> TradeSpecSeed:
+    """Three characters who can trade in one room, played by two accounts."""
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.factories import ObjectDBFactory  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
+    from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.services import create_mask  # noqa: PLC0415
+
+    cast = (
+        (TRADE_SPEC_TRADER, username),
+        (TRADE_SPEC_MASKED, username),
+        (TRADE_SPEC_PARTNER, partner_username),
+    )
+    tenures: dict[str, RosterTenure] = {}
+    with transaction.atomic():
+        room = _attested_room(TRADE_SPEC_ROOM)
+        first_run = not room.contents
+        for (name, item_name), played_by in cast:
+            account = AccountDB.objects.get(username=played_by)
+            tenures[name] = _played_character(account, name, room)
+            if not first_run:
+                continue
+            sheet = tenures[name].roster_entry.character_sheet
+            transfer(
+                amount=TRADE_SPEC_PURSE,
+                reason="trade spec seed",
+                to_purse=get_or_create_purse(sheet),
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=item_name),
+                game_object=ObjectDBFactory(db_key=item_name, location=sheet.character),
+                holder_character_sheet=sheet,
+            )
+            if name == TRADE_SPEC_MASKED[0]:
+                create_mask(sheet, name=TRADE_SPEC_MASK)
+        for (name, _item), _by in (cast[0], cast[2]):
+            set_selected_entry(tenures[name].player_data, tenures[name].roster_entry)
+
+    trader, masked, partner = (
+        tenures[name].roster_entry.character_sheet for (name, _item), _by in cast
+    )
+    return TradeSpecSeed(
+        trader_name=TRADE_SPEC_TRADER[0],
+        trader_id=trader.character_id,
+        trader_item=TRADE_SPEC_TRADER[1],
+        masked_name=TRADE_SPEC_MASKED[0],
+        masked_id=masked.character_id,
+        mask_name=TRADE_SPEC_MASK,
+        masked_item=TRADE_SPEC_MASKED[1],
+        partner_name=TRADE_SPEC_PARTNER[0],
+        partner_id=partner.character_id,
+        partner_item=TRADE_SPEC_PARTNER[1],
+    )
+
+
+@dataclass(frozen=True)
 class FamilySeatsSeed:
     """What `frontend/e2e/family-seats.spec.ts` reads back."""
 
@@ -1801,6 +1885,7 @@ def _strength_spec_draft(account: AccountDB) -> int:
 
     from world.character_creation.constants import Stage  # noqa: PLC0415
     from world.character_creation.factories import (  # noqa: PLC0415
+        BeginningTraditionFactory,
         make_unknown_upbringing,
     )
     from world.character_creation.models import (  # noqa: PLC0415
@@ -1915,6 +2000,8 @@ def _strength_spec_draft(account: AccountDB) -> int:
         )
     path = PathFactory(name="Strength Path", stage=PathStage.PROSPECT, minimum_level=1)
     tradition = TraditionFactory(name="Strength Tradition")
+    # The Gift stage takes only a tradition the beginning offers (#5773).
+    BeginningTraditionFactory(beginning=beginnings, tradition=tradition)
     gift = GiftFactory(name="Strength Gift")
     path_grant = PathGiftGrantFactory(path=path, gift=gift)
     technique = TechniqueFactory(
@@ -2465,6 +2552,76 @@ _GLIMPSE_SPEC_ANSWERS = (
     ("WITNESS", "Public", "Many people saw.", "", ""),
     ("WITNESS", "Unwitnessed", "No one else saw.", "", ""),
 )
+
+
+@dataclass(frozen=True)
+class WantedBoardSeed:
+    """What `frontend/e2e/wanted-board-evidence.spec.ts` reads back (#5728)."""
+
+    character_name: str
+    held_name: str
+    case_id: int
+
+
+#: Names the wanted board spec shows on screen; all invented.
+WANTED_BOARD_SPEC_PLACE = "The Assize Steps"
+WANTED_BOARD_SPEC_HELPER = "Hobb Millrace"
+WANTED_BOARD_SPEC_HELD = ("wanted_board_held_player", "Ysmay Tollgate")
+
+
+def seed_wanted_board_spec(*, username: str) -> WantedBoardSeed:
+    """*username*'s character at a notice board, where another is held for trial (#5728).
+
+    Hobb stands in a room with a Notice Board. Ysmay awaits trial in that room's area, and her
+    case needs 50 to release her, so one piece of real evidence (10) leaves her held. Nobody
+    has submitted anything: a second run takes back what an earlier one submitted.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.areas.models import Area  # noqa: PLC0415
+    from world.areas.services import get_room_profile  # noqa: PLC0415
+    from world.justice.models import ExculpatoryEvidence, JusticeCase  # noqa: PLC0415
+    from world.realms.models import Realm  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
+    from world.room_features.seeds import ensure_notice_board_kind  # noqa: PLC0415
+    from world.societies.factories import SocietyFactory  # noqa: PLC0415
+
+    with transaction.atomic():
+        room = _attested_room(WANTED_BOARD_SPEC_PLACE)
+        area = Area.objects.filter(name=WANTED_BOARD_SPEC_PLACE).first() or AreaFactory(
+            name=WANTED_BOARD_SPEC_PLACE
+        )
+        profile = get_room_profile(room)
+        profile.area = area
+        profile.save()
+        RoomFeatureInstance.objects.get_or_create(
+            room_profile=profile, defaults={"feature_kind": ensure_notice_board_kind(), "level": 1}
+        )
+
+        helper = _played_character(
+            AccountDB.objects.get(username=username), WANTED_BOARD_SPEC_HELPER, room
+        )
+        held_account, held_name = WANTED_BOARD_SPEC_HELD
+        held = _played_character(_account_named(held_account), held_name, room)
+        persona = held.roster_entry.character_sheet.primary_persona
+        case = JusticeCase.objects.filter(persona=persona, area=area).first()
+        if case is None:
+            realm, _ = Realm.objects.get_or_create(name=WANTED_BOARD_SPEC_PLACE)
+            case = JusticeCase.objects.create(
+                persona=persona,
+                area=area,
+                society=SocietyFactory(name="The Assize Wardens", realm=realm),
+                prosecution_weight=100,
+            )
+        ExculpatoryEvidence.objects.filter(case=case).delete()
+
+    return WantedBoardSeed(
+        character_name=helper.roster_entry.character_sheet.character.db_key,
+        held_name=persona.name,
+        case_id=case.pk,
+    )
 
 
 @dataclass(frozen=True)

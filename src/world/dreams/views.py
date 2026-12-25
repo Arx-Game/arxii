@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import cast
 
-from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
 from rest_framework.exceptions import NotFound
@@ -22,6 +21,7 @@ from world.dreams.services import (
     co_dreamers_for,
     dreamspace_for,
     dreamwalk_candidates_for,
+    dreamwalk_host_of,
 )
 from world.roster.models import RosterEntry
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
@@ -61,7 +61,10 @@ class CharacterDreamStateView(APIView):
         except CharacterSheet.DoesNotExist:
             raise NotFound from None
 
-        room = dreamspace_for(sheet)
+        # Someone awake is in nobody's dream, whatever walk is still stored: no dream room, no
+        # company, no host (#5710).
+        is_dreamside = perceives_dreamside(sheet)
+        room = dreamspace_for(sheet) if is_dreamside else None
         dream_room = None
         if room is not None:
             dream_room = {
@@ -83,17 +86,14 @@ class CharacterDreamStateView(APIView):
             ).exists()
         )
 
-        try:
-            presence = sheet.dreamwalk_presence
-        except ObjectDoesNotExist:
-            presence = None
-        dreamwalk_host = _character_ref(presence.host) if presence is not None else None
+        co_dreamers = co_dreamers_for(sheet) if is_dreamside else []
+        host = dreamwalk_host_of(sheet) if is_dreamside else None
 
         payload = {
-            "is_dreamside": perceives_dreamside(sheet),
+            "is_dreamside": is_dreamside,
             "dream_room": dream_room,
-            "co_dreamers": [_character_ref(s) for s in co_dreamers_for(sheet)],
-            "dreamwalk_host": dreamwalk_host,
+            "co_dreamers": [_character_ref(s) for s in co_dreamers],
+            "dreamwalk_host": _character_ref(host) if host is not None else None,
             "dreamwalk_candidates": [_character_ref(s) for s in dreamwalk_candidates_for(sheet)],
             "can_descend": can_descend,
             "descent_name": descent_name,

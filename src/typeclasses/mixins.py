@@ -2,10 +2,14 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Self, Union
 
 from django.utils.functional import cached_property
+from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils.utils import is_iter, lazy_property, make_iter
 
 from core.descriptors import ReverseOneToOneOrNone
+from core.message_text import fill_template
 from core.outgoing import send
 from evennia_extensions.cached_property import PoppedCachedProperty, PrunedCachedProperty
+from evennia_extensions.nicks import NickHandler
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
@@ -36,6 +40,11 @@ class ObjectParent:
         """Send a message to whoever plays this object, on commit inside ``sent_on_commit``."""
         send(partial(super().msg, *args, **kwargs))
 
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
+
     @property
     def item_data(self: Union[Self, "DefaultObject"]):
         """Return a handler that provides unified data access for serialization."""
@@ -48,6 +57,39 @@ class ObjectParent:
         context: "SceneDataManager",
     ) -> BaseState:
         return self.state_class(obj=self, context=context)
+
+    def msg_contents(
+        self: Union[Self, "DefaultObject"],
+        text=None,
+        exclude=None,
+        from_obj=None,
+        mapping=None,
+        raise_funcparse_errors=False,
+        **kwargs,
+    ) -> None:
+        """Evennia's room broadcast, with each listener's line filled by ``fill_template``.
+
+        Evennia's own reads the name ``$You()`` put in as part of the template, so a
+        character whose name holds a brace could not speak (#5759). The rest is its contract:
+        ``text`` may be ``(message, options)``, and ``from_obj`` is who "you" is.
+        """
+        template, options = text, {}
+        if text and is_iter(text):
+            template, options = text[0], text[1] if len(text) > 1 else {}
+        caller = from_obj or self
+        filled = {"you": caller, **(mapping or {})}
+        excluded = make_iter(exclude) if exclude else ()
+        for receiver in self.contents:
+            if receiver in excluded:
+                continue
+            line = fill_template(
+                template,
+                caller=caller,
+                receiver=receiver,
+                mapping=filled,
+                raise_errors=raise_funcparse_errors,
+            )
+            receiver.msg(text=(line, options), from_obj=from_obj, **kwargs)
 
     @cached_property
     def trigger_handler(self: Union[Self, "DefaultObject"]) -> TriggerHandler:

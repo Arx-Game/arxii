@@ -163,11 +163,11 @@ export async function mockRestRoutes(
  * character (Nyx, by the face shown) and an active scene so callers can open
  * a conversation tab, or (Task 7) reach an active encounter, without a
  * second room_state round trip. `scene: false` leaves the room without one,
- * which is the quiet-room reader instead of the scene feed.
+ * which is the quiet-room reader instead of the scene feed. `characters` replaces Nyx.
  */
 export async function reachReadySession(
   page: Page,
-  { scene = true, people = [NYX] }: { scene?: boolean; people?: Array<typeof NYX> } = {}
+  { scene = true, characters = [NYX] }: { scene?: boolean; characters?: object[] } = {}
 ): Promise<Connection[]> {
   const connections: Connection[] = [];
   // #3760 demo-fidelity review Finding 3 — the real backend's
@@ -222,7 +222,7 @@ export async function reachReadySession(
     [],
     {
       room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
-      characters: people,
+      characters,
       objects: [],
       exits: [],
       scene: scene
@@ -250,12 +250,34 @@ export async function reachReadySession(
 }
 
 /**
- * Pushes a fake incoming `interaction` frame from another persona into the
- * room feed — the same wire shape `narrative-play-delivery.spec.ts`'s own
- * fixtures already use for a whisper/pose delivered from Nyx, reused here
- * (#3761 Task 7) rather than inventing a second shape. Defaults to an
- * ordinary room pose from Nyx; pass `overrides` to vary id/content/etc.
+ * Pushes one `interaction` frame to the page, as the server sends it. Every field has the value
+ * of an ordinary room pose from Nyx in the running scene; `line` replaces any of them.
  */
+export function pushLine(connection: Connection, line: Record<string, unknown> = {}): void {
+  connection.route.send(
+    JSON.stringify([
+      'interaction',
+      [],
+      {
+        id: 902,
+        persona: { id: NYX.persona_id, name: NYX.name, thumbnail_url: '' },
+        content: 'Nyx glances toward the noise, unhurried.',
+        mode: 'pose',
+        timestamp: new Date().toISOString(),
+        scene_id: 1,
+        attributed_companion_id: null,
+        attributed_companion_name: null,
+        place_id: null,
+        place_name: null,
+        receiver_persona_ids: [],
+        target_persona_ids: [],
+        ...line,
+      },
+    ])
+  );
+}
+
+/** Pushes a pose of Nyx's (`pushLine`), by the few fields most specs vary (#3761 Task 7). */
 export function pushForeignPose(
   connection: Connection,
   overrides: Partial<{
@@ -276,25 +298,20 @@ export function pushForeignPose(
     targetPersonaIds: number[];
   }> = {}
 ): void {
-  connection.route.send(
-    JSON.stringify([
-      'interaction',
-      [],
-      {
-        id: overrides.id ?? 902,
-        persona: { ...(overrides.persona ?? { id: 99, name: NYX.name }), thumbnail_url: '' },
-        content: overrides.content ?? 'Nyx glances toward the noise, unhurried.',
-        line: overrides.line,
-        mode: overrides.mode ?? 'pose',
-        timestamp: new Date().toISOString(),
-        scene_id: overrides.sceneId === undefined ? 1 : overrides.sceneId,
-        attributed_companion_id: overrides.attributedCompanionId ?? null,
-        attributed_companion_name: overrides.attributedCompanionName ?? null,
-        place_id: null,
-        place_name: null,
-        receiver_persona_ids: [],
-        target_persona_ids: overrides.targetPersonaIds ?? [],
-      },
-    ])
-  );
+  const {
+    sceneId,
+    attributedCompanionId,
+    attributedCompanionName,
+    persona,
+    targetPersonaIds,
+    ...line
+  } = overrides;
+  pushLine(connection, {
+    ...line,
+    ...(sceneId === undefined ? {} : { scene_id: sceneId }),
+    ...(persona ? { persona: { ...persona, thumbnail_url: '' } } : {}),
+    attributed_companion_id: attributedCompanionId ?? null,
+    attributed_companion_name: attributedCompanionName ?? null,
+    target_persona_ids: targetPersonaIds ?? [],
+  });
 }

@@ -143,7 +143,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 )
             )
         scene_actions = _targeted_scene_actions(actor, viewer_persona, persona)
-    items += _social_items(viewer_persona)
+    items += [*_trade_items(actor, persona), *_social_items(viewer_persona)]
     groups = [
         PersonaMenuGroup(key=PersonaMenuGroupKey.PERCEPTION),
         PersonaMenuGroup(key=PersonaMenuGroupKey.CONFLICT),
@@ -203,6 +203,23 @@ def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]
             "challenge",
             "Challenge to a duel",
             PersonaMenuGroupKey.CONFLICT,
+            {"target_persona_id": persona.pk},
+        )
+    ]
+
+
+def _trade_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """The Trade row, absent when a block closes it or nobody is there to answer (#5758)."""
+    from actions.definitions.trade import trade_is_closed  # noqa: PLC0415
+
+    if trade_is_closed(actor, persona.character_sheet):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "propose_trade",
+            "Trade",
+            PersonaMenuGroupKey.SOCIAL,
             {"target_persona_id": persona.pk},
         )
     ]

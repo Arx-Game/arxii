@@ -381,6 +381,22 @@ question on #4119.
 
 Tests: `integration_tests/test_ban_and_boot_journeys.py`.
 
+### A browser's saved sign-in (#5699)
+
+The game websocket signs a browser in from its cookie. `SecureWebSocketClient.get_client_session`
+(`server/portal/secure_websocket.py`) first asks Django the questions every web request is asked:
+the account is active, and its password is still the one the browser signed in with. Otherwise
+the connection opens signed out. The Portal is a process of its own, so it reads the account from
+the database each time. A `connect` typed on the socket signs in that socket and never the
+browser. If the saved game account is not the website's, the Portal clears it: that connection
+opens signed out, and the next page load and connection sign in as the website account.
+
+When the database does not answer, a connection that is opening fails and the web client tries
+again. A close always finishes: the Server is told and the socket is closed.
+
+Tests: `server/portal/tests/test_saved_sign_in.py`,
+`integration_tests/test_client_input_journeys.py`.
+
 ### Admin
 
 The Django admin signs in through the web login rather than its own

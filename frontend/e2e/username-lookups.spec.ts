@@ -12,6 +12,8 @@ import { expect, test, type Page } from '@playwright/test';
 const LOOKUP = '/api/register/availability/';
 const SIGN_UP = '/api/auth/browser/v1/auth/signup';
 const PASSWORD = 'a-long-made-up-one';
+/** The confirmed address of the seeded account `e2e_test_account`. */
+const USED_ADDRESS = 'e2e_test@example.com';
 const unique = Date.now().toString(36);
 
 /** Keeps the status of every lookup and sign-up the page sends, in order, and prints it. */
@@ -67,6 +69,32 @@ test('a taken username is named on the form, and no sign-up is sent', async ({ p
   await settle(page);
   expect(seen).toEqual([`GET ${LOOKUP}?username=e2e_test_account 200`]);
   await page.screenshot({ path: test.info().outputPath('taken-username.png') });
+});
+
+test('an address already in use gets the same form and the same page as a new one', async ({
+  page,
+}) => {
+  const seen = watch(page);
+  await page.goto('/register');
+  const name = `owner${unique}`;
+  await typeInto(page, 'Username', name);
+  await expect.poll(() => seen).toEqual([`GET ${LOOKUP}?username=${name} 200`]);
+  await typeTheRest(page, USED_ADDRESS);
+  await settle(page);
+  expect(seen).toHaveLength(1);
+  await expect(page.getByText(/taken|in use|already registered/i)).toHaveCount(0);
+  console.log(
+    'the form with a used address:',
+    JSON.stringify(await page.locator('form').innerText())
+  );
+  await page.screenshot({ path: test.info().outputPath('used-address-form.png') });
+
+  await page.getByRole('button', { name: 'Register' }).click();
+  await expect(page).toHaveURL(/\/register\/verify-email$/);
+  await expect(page.getByRole('heading', { name: 'Check Your Email' })).toBeVisible();
+  expect(seen.at(-1)).toBe(`POST ${SIGN_UP} 401`);
+  console.log('the page after it:', JSON.stringify(await page.locator('main').innerText()));
+  await page.screenshot({ path: test.info().outputPath('used-address-signed-up.png') });
 });
 
 test('a sign-up goes through while the server refuses lookups', async ({ page }) => {

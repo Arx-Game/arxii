@@ -762,8 +762,9 @@ class PauseEncounterAction(Action):
         if error:
             return error
 
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        from world.combat.services.encounter.pause import toggle_pause  # noqa: PLC0415
+
+        toggle_pause(encounter)
         if encounter.is_paused:
             return ActionResult(success=True, message="Encounter paused.")
         return ActionResult(success=True, message="Encounter resumed.")

@@ -1,11 +1,10 @@
 import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
-import { createActionRequest, fetchPlaces } from '../actionQueries';
-import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
+import { fetchPlaces } from '../actionQueries';
+import { useAttachedAction } from '../attachedActionRequest';
 import { useDetachedActionIds } from '../useDetachedActionIds';
 import { SceneHeader } from '../components/SceneHeader';
 import { SceneInteractionPanel } from '../components/SceneInteractionPanel';
@@ -31,7 +30,6 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 import { CharacterCardDrawer } from '@/game/components/CharacterCardDrawer';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 import type { PoseUnitAvatarClickPersona } from '../components/PoseUnit';
-import type { ActionAttachmentInfo, AttachedActionFields } from '../actionTypes';
 import { useAccount, useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -61,7 +59,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { UnseenPresenceRow } from '@/game/components/room-panel/UnseenPresenceRow';
 
 function EncounterChooser({
@@ -318,71 +315,11 @@ export function SceneDetailPage() {
   });
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
-  const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
-  const queryClient = useQueryClient();
-
-  const submitAction = useMutation({
-    mutationFn: ({
-      action,
-      context,
-      interactionRequestId,
-    }: {
-      action: ActionAttachmentInfo;
-      clientRequestId: string;
-      context?: AttachedActionFields;
-      /** The send the action goes with (#5381); absent for a line that went as raw text. */
-      interactionRequestId?: string;
-    }) =>
-      createActionRequest(id, {
-        action_key: action.actionKey,
-        target_persona_id: action.targetPersonaId,
-        technique_id: action.techniqueId,
-        // What the roll is about, the reverie spent on it, and the action's set-up:
-        // effort, thread pull and aim (#5381).
-        ...context,
-        // The server stores the action with this send, so its readers read that the
-        // action is being tried until the target answers.
-        interaction_request_id: interactionRequestId,
-      }),
-    onSuccess: (_result, variables) => {
-      attachedActionGuard.current.succeed(variables.clientRequestId);
-      setActionAttachment(null);
-      refreshActionOutcome(queryClient, id, activeEntry?.character_id ?? null);
-    },
-    onError: (error: Error, variables) => {
-      attachedActionGuard.current.fail(variables.clientRequestId);
-      toast.error(error.message);
-      // Keep the attachment so user can retry
-    },
-  });
-
-  const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
-
-  const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
-      const correlationId =
-        clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
-      if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({
-        action,
-        clientRequestId: correlationId,
-        context,
-        interactionRequestId: clientRequestId,
-      });
-    },
-    [submitAction]
-  );
+  const { actionAttachment, handleSubmitAction, handleActionAttach, handleActionDetach } =
+    useAttachedAction(id, personaId, activeEntry?.character_id ?? null);
 
   const handleTargetConsumed = useCallback(() => {
     setPendingTarget(null);
-  }, []);
-
-  const handleActionAttach = useCallback((action: ActionAttachmentInfo) => {
-    setActionAttachment(action);
-  }, []);
-
-  const handleActionDetach = useCallback(() => {
-    setActionAttachment(null);
   }, []);
 
   // Update the default label when scene name loads
@@ -399,8 +336,13 @@ export function SceneDetailPage() {
   // drawer instead of silently no-oping — mirrors GamePage.tsx's provider.
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
   const handleWhisper = useCallback(
-    (name: string) => {
-      handleComposerModeChange({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+    ({ id, name }: PoseUnitAvatarClickPersona) => {
+      handleComposerModeChange({
+        command: 'whisper',
+        targets: [name],
+        targetPersonaId: id,
+        label: `Whisper → ${name}`,
+      });
       setCardPersona(null);
     },
     [handleComposerModeChange]

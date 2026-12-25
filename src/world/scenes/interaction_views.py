@@ -15,10 +15,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from actions.definitions.communication import broadcast_pose
 from actions.definitions.sineating import run_pose_sineating
 from actions.errors import InputRefused
 from flows.scene_data_manager import SceneDataManager
-from flows.service_functions.communication import message_location
 from web.api.mixins import ActingPersonaMixin
 from world.checks.outcome_models import ConsequenceOutcome
 from world.magic.exceptions import MarkError, ReachError, ReflectionError, SoulTetherError
@@ -426,7 +426,7 @@ def _record_submitted_pose(  # noqa: PLR0913
         # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
         # client drops it because the Interaction pushed above is the render.
         # Untagged, every web viewer in the room got the pose twice.
-        message_location(caller_state, content, echo_of=InteractionMode.POSE)
+        broadcast_pose(character, caller_state, content)
     response_status = status.HTTP_200_OK if result.replayed else status.HTTP_201_CREATED
     interaction = result.interaction
     extra = _pose_deed_fields(
@@ -836,14 +836,7 @@ class InteractionViewSet(
 
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids or interaction.persona_id not in persona_ids:
-            return Response(
-                {"detail": "You are not the writer of this interaction."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        writer_persona = Persona.objects.get(pk=interaction.persona_id)
-        deleted = delete_interaction(interaction, writer_persona)
+        deleted = delete_interaction(interaction, cast("AccountDB", request.user))
         if not deleted:
             return Response(
                 {"detail": "Cannot delete this interaction (too old or not yours)."},
@@ -854,16 +847,11 @@ class InteractionViewSet(
     @action(detail=True, methods=[HTTPMethod.POST], url_path="mark-private")
     def mark_private(self, request: Request, pk: int | None = None) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids:
+        if not mark_very_private(interaction, cast("AccountDB", request.user)):
             return Response(
-                {"detail": "No personas found for your account."},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "This line is not yours to make very private."},
+                status=status.HTTP_403_FORBIDDEN,
             )
-        # Try each persona -- mark_very_private checks receiver/writer internally
-        personas = Persona.objects.filter(pk__in=persona_ids)
-        for persona in personas:
-            mark_very_private(interaction, persona)
         serializer = self.get_serializer(interaction)
         return Response(serializer.data)
 
@@ -876,7 +864,7 @@ class InteractionViewSet(
         - Present as a list (even empty): exact links are created; auto-link skipped.
 
         Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-        the raw text via ``message_location`` (telnet visibility), records through the
+        the named line via ``broadcast_pose`` (telnet visibility), records through the
         shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
         covenant engagement), and flags blocked-contact attempts for any resolved
         directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are

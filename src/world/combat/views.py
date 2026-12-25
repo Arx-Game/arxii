@@ -111,6 +111,7 @@ from world.combat.services import (
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
 from world.combat.services.encounter.participant import SeatRefusedError
+from world.combat.services.encounter.pause import FightPausedError, toggle_pause
 from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
@@ -229,9 +230,17 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
         """
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
+
+        problem = lethal_duel_problem(cast(AccountDB, request.user))
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = ProposeLethalDuelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -716,7 +725,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         encounter = self.get_object()
         try:
             resolve_or_put_back(encounter)
-        except ActionDispatchError as exc:
+        except (ActionDispatchError, FightPausedError) as exc:
             return Response(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -928,8 +937,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def pause(self, request: Request, pk: int | None = None) -> Response:
         """Pause or unpause the encounter timer."""
         encounter = self.get_object()
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        toggle_pause(encounter)
         # save() updates the identity map — no re-fetch needed
         return self._serialize_encounter(request, encounter)
 

@@ -20,7 +20,7 @@ export interface CharacterCardDrawerProps {
   /** The viewer's active character's RosterEntry id, for the FriendButton. */
   viewerEntryId: number | null;
   /** Fired with the persona's name; caller sets composer mode + closes. */
-  onWhisper: (name: string) => void;
+  onWhisper: (persona: PoseUnitAvatarClickPersona) => void;
   /** The viewer's active character (dispatch target for "Send a missive"). */
   viewerCharacterId?: number | null;
   /** The face the viewer wears now; the missive's default sender. */
@@ -102,7 +102,7 @@ export function CharacterCardDrawer({
 
   const handleWhisper = () => {
     if (!persona) return;
-    onWhisper(persona.name);
+    onWhisper(persona);
     onClose();
   };
 

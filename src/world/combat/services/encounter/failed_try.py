@@ -128,7 +128,7 @@ class FightInMemory:
 
 def declarations_of_the_round(encounter: CombatEncounter) -> tuple[object, ...]:
     """What the round resolves from, to tell a changed one by: everything declared for it, who
-    holds a seat, and whether an undecided Audere Majora crossing holds it up."""
+    holds a seat, and whether a pause or an undecided Audere Majora crossing holds it up."""
     of_the_round = {
         "participant__encounter": encounter,
         "round_number": encounter.round_number,
@@ -146,7 +146,7 @@ def declarations_of_the_round(encounter: CombatEncounter) -> tuple[object, ...]:
         ClashContributionDeclaration.objects.filter(**of_the_round).order_by("pk").values_list(),
         SustainedAction.objects.filter(encounter=encounter).order_by("pk").values_list(),
     )
-    held_up = any_character_mid_audere_majora_crossing(
+    held_up = encounter.is_paused or any_character_mid_audere_majora_crossing(
         seat.character_sheet
         for seat in encounter.participants.filter(status=ParticipantStatus.ACTIVE).select_related(
             "character_sheet"

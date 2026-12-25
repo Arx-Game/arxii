@@ -53,8 +53,9 @@ class CmdBattle(ArxCommand):
     needed; with no target it casts at BATTLE scope (whole-battle-wide,
     requires an engaged SUPREME command_tier), or ``place <name>`` narrows it
     to a PLACE-scope local exception at that front only.
-    ``duel <front> vs <boss name>`` opens a lethal Champion duel bound to that
-    front; requires an engaged Champion role for your side's covenant.
+    ``duel <front> vs <boss name> pool=<threat pool>`` opens a lethal Champion duel bound
+    to that front; requires an engaged Champion role for your side's covenant. Leave the
+    threat pool out to read which there are.
     ``declare move <place>`` repositions yourself to a different front;
     ``declare move <unit> to <place>`` is a commander's order (requires an
     engaged SUBORDINATE or SUPREME command_tier, same as ``repel``/``hold``);
@@ -89,7 +90,7 @@ class CmdBattle(ArxCommand):
     forms = (
         Form("", BattleStatusAction),
         Form("<aim> with <technique>", DeclareBattleActionAction, sub_verb="declare"),
-        Form("<place> vs <boss>", ChallengeChampionDuelAction, sub_verb="duel"),
+        Form("<place> vs <boss> [pool=<pool>]", ChallengeChampionDuelAction, sub_verb="duel"),
         Form("<place>", JoinPlaceEncounterAction, sub_verb="join"),
         Form("", ListPlaceEncountersAction, sub_verb="encounters"),
         Form("", BeginBattleRoundAction, sub_verb="round"),

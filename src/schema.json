@@ -11042,7 +11042,8 @@ paths:
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
       tags:
       - combat
       requestBody:
@@ -12862,8 +12863,8 @@ paths:
       description: |-
         POST /api/covenants/character-roles/{id}/engage/
 
-        Engage the membership for scene presence.  Returns 400 when the
-        IC prerequisite is not met (no covenant members present in scene).
+        Engage the membership for scene presence.  Returns 400 with the reason
+        when the vow cannot be engaged.
       parameters:
       - in: path
         name: id
@@ -13123,7 +13124,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - name: page
@@ -13174,7 +13175,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - in: path
@@ -13229,7 +13230,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - in: path
@@ -14608,7 +14609,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       parameters:
       - in: query
@@ -14660,7 +14661,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       tags:
       - episode-progression-requirements
@@ -14688,7 +14689,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       parameters:
       - in: path
@@ -14716,7 +14717,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       parameters:
       - in: path
@@ -14750,7 +14751,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       parameters:
       - in: path
@@ -14783,7 +14784,7 @@ paths:
         Records which beats (and required outcomes) must be satisfied before any
         outbound transition fires from an episode.
 
-        Read: any authenticated user.
+        Read: the people running the episode's story, and staff.
         Write: Lead GM on the episode's story, or staff.
       parameters:
       - in: path
@@ -19090,7 +19091,8 @@ paths:
         → the roster tenure the account holds on that sheet (#5288).
 
         Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
+        Destroy is a soft-leave — the record remains with left_at set. A membership is never
+        changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
       parameters:
       - in: query
         name: active
@@ -19137,7 +19139,8 @@ paths:
         → the roster tenure the account holds on that sheet (#5288).
 
         Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
+        Destroy is a soft-leave — the record remains with left_at set. A membership is never
+        changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
       tags:
       - gm
       requestBody:
@@ -19170,7 +19173,8 @@ paths:
         → the roster tenure the account holds on that sheet (#5288).
 
         Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
+        Destroy is a soft-leave — the record remains with left_at set. A membership is never
+        changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
       parameters:
       - in: path
         name: id
@@ -19180,83 +19184,6 @@ paths:
         required: true
       tags:
       - gm
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GMTableMembership'
-          description: ''
-    put:
-      operationId: gm_table_memberships_update
-      description: |-
-        GM table membership management.
-
-        Staff sees all memberships. GMs (table owners) see all memberships at their
-        tables. Authenticated players see all memberships at tables where any of
-        their personas has an active membership — this gives them the member roster
-        for tables they belong to.
-
-        Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-        → the roster tenure the account holds on that sheet (#5288).
-
-        Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this GM Table Membership.
-        required: true
-      tags:
-      - gm
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GMTableMembershipRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GMTableMembership'
-          description: ''
-    patch:
-      operationId: gm_table_memberships_partial_update
-      description: |-
-        GM table membership management.
-
-        Staff sees all memberships. GMs (table owners) see all memberships at their
-        tables. Authenticated players see all memberships at tables where any of
-        their personas has an active membership — this gives them the member roster
-        for tables they belong to.
-
-        Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-        → the roster tenure the account holds on that sheet (#5288).
-
-        Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this GM Table Membership.
-        required: true
-      tags:
-      - gm
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedGMTableMembershipRequest'
       security:
       - cookieAuth: []
       responses:
@@ -19280,7 +19207,8 @@ paths:
         → the roster tenure the account holds on that sheet (#5288).
 
         Creation uses the join_table service to apply temporary-persona validation.
-        Destroy is a soft-leave — the record remains with left_at set.
+        Destroy is a soft-leave — the record remains with left_at set. A membership is never
+        changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
       parameters:
       - in: path
         name: id
@@ -19452,7 +19380,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: query
         name: gm
@@ -19503,7 +19432,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       tags:
       - gm
       requestBody:
@@ -19534,7 +19464,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -19565,7 +19496,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -19602,7 +19534,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -19638,7 +19571,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -19666,7 +19600,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -19845,7 +19780,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        Archive and transfer ownership are staff-only lifecycle actions.
+        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
         name: id
@@ -20722,7 +20658,7 @@ paths:
         - Present as a list (even empty): exact links are created; auto-link skipped.
 
         Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-        the raw text via ``message_location`` (telnet visibility), records through the
+        the named line via ``broadcast_pose`` (telnet visibility), records through the
         shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
         covenant engagement), and flags blocked-contact attempts for any resolved
         directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are
@@ -22270,17 +22206,21 @@ paths:
       - in: query
         name: status
         schema:
-          type: string
-          enum:
-          - active
-          - cancelled
-          - completed
-          - proposed
+          type: array
+          items:
+            type: string
+            enum:
+            - active
+            - cancelled
+            - completed
+            - proposed
         description: |-
           * `proposed` - Proposed
           * `active` - Active
           * `completed` - Completed
           * `cancelled` - Cancelled
+        explode: true
+        style: form
       tags:
       - items
       security:
@@ -26126,7 +26066,11 @@ paths:
   /api/magic/rituals/sessions/{id}/fire/:
     post:
       operationId: magic_rituals_sessions_fire_create
-      description: Initiator-only fire. Returns {result_kind, result_id} envelope.
+      description: |-
+        Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
       parameters:
       - in: path
         name: id
@@ -43085,9 +43029,10 @@ paths:
       description: |-
         POST /api/stories/{id}/assign-to-table/ — assign a story to a GM's table.
 
-        Lead GM of the destination table (or staff) calls this to take ownership
-        of a story. The serializer validates that the caller owns the destination
-        table. Returns 200 with the updated Story on success.
+        A GM takes a story that has no table, or moves one between their own tables;
+        staff move any story (``IsLeadGMOfDestinationTableOrStaff``). The serializer
+        validates that the caller owns the destination table. Returns 200 with the
+        updated Story on success.
       parameters:
       - in: path
         name: id
@@ -43264,28 +43209,6 @@ paths:
             schema:
               $ref: '#/components/schemas/StoryDetailRequest'
         required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoryDetail'
-          description: ''
-  /api/stories/{id}/participants/:
-    get:
-      operationId: stories_participants_retrieve
-      description: Get all participants for a story
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this story.
-        required: true
-      tags:
-      - stories
       security:
       - cookieAuth: []
       responses:
@@ -43981,6 +43904,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       parameters:
       - in: query
         name: character
@@ -44042,6 +43968,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       tags:
       - story-participations
       requestBody:
@@ -44064,6 +43993,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       parameters:
       - in: path
         name: id
@@ -44087,6 +44019,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       parameters:
       - in: path
         name: id
@@ -44115,6 +44050,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       parameters:
       - in: path
         name: id
@@ -44143,6 +44081,9 @@ paths:
       description: |-
         ViewSet for StoryParticipation model.
         Manages character participation in stories.
+
+        Lists the caller's own characters' rows and those of the stories the caller runs
+        (#5693); staff see every row.
       parameters:
       - in: path
         name: id
@@ -45426,8 +45367,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       parameters:
       - in: query
         name: beat
@@ -45478,8 +45419,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       tags:
       - transition-required-outcomes
       requestBody:
@@ -45506,8 +45447,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       parameters:
       - in: path
         name: id
@@ -45534,8 +45475,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       parameters:
       - in: path
         name: id
@@ -45568,8 +45509,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       parameters:
       - in: path
         name: id
@@ -45601,8 +45542,8 @@ paths:
         Records which beat outcomes must be satisfied for a specific transition to
         be eligible when the source episode is resolved.
 
-        Read: any authenticated user.
-        Write: Lead GM on the transition's source episode's story, or staff.
+        Read: the people running the transition's source episode's story, and staff.
+        Write: Lead GM on that story, or staff.
       parameters:
       - in: path
         name: id
@@ -45623,7 +45564,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -45675,7 +45616,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -45703,7 +45644,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -45731,7 +45672,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -45765,7 +45706,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -45798,7 +45739,7 @@ paths:
       description: |-
         ViewSet for Transition — guarded episode graph edges.
 
-        Read: any authenticated user (Lead GM, players, staff).
+        Read: whoever may read the source episode's story.
         Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
         The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -50643,7 +50584,14 @@ components:
             * `lethal` - Lethal
         is_paused:
           type: boolean
-          description: Set when a participant disconnects (#1899) — see maybe_pause_battle_for_disconnect.
+          description: Waits for a player who lost the connection (#1899); cleared
+            when everyone still fighting is back (#5770). See settle_battle_pause.
+        waiting_for:
+          type: array
+          items:
+            type: string
+          description: The names of the characters a paused battle waits for (#5770).
+          readOnly: true
         round:
           type: object
           additionalProperties: {}
@@ -50708,6 +50656,7 @@ components:
       - scene_id
       - sides
       - units
+      - waiting_for
     BattleList:
       type: object
       description: Slim row for the battle list endpoint.
@@ -62606,6 +62555,12 @@ components:
           description: Minutes before auto-resolving in timed mode.
         is_paused:
           type: boolean
+        waiting_for:
+          type: array
+          items:
+            type: string
+          description: The names of the fighters a paused fight waits for (#5770).
+          readOnly: true
         round_started_at:
           type: string
           format: date-time
@@ -62820,6 +62775,7 @@ components:
       - surge_beats
       - sustained_actions
       - volatile_objects
+      - waiting_for
     EncounterDetailRequest:
       type: object
       description: Full encounter state with covenant-filtered action visibility.
@@ -66592,6 +66548,7 @@ components:
           readOnly: true
         gm:
           type: integer
+          readOnly: true
         gm_username:
           type: string
           readOnly: true
@@ -66711,8 +66668,6 @@ components:
         - viewer_role: "gm" / "staff" / "member" / "guest" / "none" derived from
           request.user vs. table.gm.account and membership/participation lookups
       properties:
-        gm:
-          type: integer
         name:
           type: string
           minLength: 1
@@ -66720,7 +66675,6 @@ components:
         description:
           type: string
       required:
-      - gm
       - name
     GMTableStatusEnum:
       enum:
@@ -67849,10 +67803,6 @@ components:
         covenant:
           type: integer
           readOnly: true
-        requested_by_account:
-          type: integer
-          readOnly: true
-          description: The covenant officer who posted this request.
         message:
           type: string
           readOnly: true
@@ -67893,7 +67843,6 @@ components:
       - created_story
       - id
       - message
-      - requested_by_account
       - responded_at
       - status
       - updated_at
@@ -77344,6 +77293,7 @@ components:
           description: When this summons lapses if unanswered. Null = no expiry.
         created_by:
           type: integer
+          readOnly: true
           nullable: true
           description: The GM who created this summons. Null for staff-created.
         created_at:
@@ -77358,6 +77308,7 @@ components:
           description: When the summons was accepted, declined, or expired.
       required:
       - created_at
+      - created_by
       - id
       - offer
       - offer_label
@@ -77408,10 +77359,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
       required:
       - offer
       - target_persona
@@ -86968,14 +86915,6 @@ components:
         ooc_info:
           type: string
           description: 'OOC information for players: style, expectations, boundaries.'
-    PatchedGMTableMembershipRequest:
-      type: object
-      description: Serializer for persona memberships at GM tables.
-      properties:
-        table:
-          type: integer
-        persona:
-          type: integer
     PatchedGMTableRequest:
       type: object
       description: |-
@@ -86987,8 +86926,6 @@ components:
         - viewer_role: "gm" / "staff" / "member" / "guest" / "none" derived from
           request.user vs. table.gm.account and membership/participation lookups
       properties:
-        gm:
-          type: integer
         name:
           type: string
           minLength: 1
@@ -87908,10 +87845,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
     PatchedOutfitRenameRequest:
       type: object
       description: |-
@@ -95747,8 +95680,14 @@ components:
             client-side path filter matched a field that was never sent, so the
             Imbue button could not succeed on any server.
           readOnly: true
+        begun_on_covenant_page:
+          type: boolean
+          description: True for a rite that has its own button on the covenant's page
+            (#5765).
+          readOnly: true
       required:
       - author_account_id
+      - begun_on_covenant_page
       - check_config
       - client_hosted
       - description
@@ -106239,6 +106178,15 @@ components:
           type: string
           description: The face the invited party trades as (#5403).
           readOnly: true
+        partner_persona_id:
+          type: integer
+          nullable: true
+          description: |-
+            The face the other side trades as, which the room list names them by (#5758).
+
+            The page looks for it among the people in the room. A mask's own number, never the
+            character's, and none once that face is gone.
+          readOnly: true
         status:
           allOf:
           - $ref: '#/components/schemas/TradeSessionStatusEnum'
@@ -106282,6 +106230,7 @@ components:
       - initiator_coppers
       - initiator_name
       - item_stakes
+      - partner_persona_id
       - resolved_at
       - status
       - viewer_is_initiator

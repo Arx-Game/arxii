@@ -1,7 +1,9 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
+import { CRADLE, DRAFT_ID, TAKEN_IN, mockCg } from './fixtures/cgLineage';
+import { CLAIMABLE_TITLES, buildDraft } from './fixtures/definer';
+import { CHARTER, REALM, REALM_ID, buildLadderRows } from './fixtures/inferna';
 
 /**
  * Pictures for #5773, on the production bundle with every `/api/**` call answered by
@@ -9,7 +11,10 @@ import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  *
  * A character that waits for staff shows its stages and takes no input; an age that no
  * longer fits is named on the stage list; the door that submits again names the unfinished
- * stage; a withdrawn character names no date; and the staff page prints the server's reason.
+ * stage; a withdrawn or denied character names no date; and the Review page and the staff page
+ * print the server's reason. Both reasons are the server's own words, as the journey
+ * `test_an_answer_that_comes_too_late_is_refused_with_its_reason` reads them.
+ * A starting area with no realm lets the player choose the realm of their house.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shot = (name: string) =>
@@ -19,7 +24,8 @@ const LINEAGE = 3;
 const GIFT = 6;
 const APPEARANCE = 8;
 const REVIEW = 11;
-const PENDING_HOUSE = 'House Thornwood is still pending. Approve or refuse it in the admin first.';
+const TOO_LATE_TO_UNSUBMIT = 'Can only un-submit applications that are in Submitted status.';
+const TOO_LATE_TO_APPROVE = 'Can only approve applications that are in In Review status.';
 
 const application = (status: string) => ({
   id: 1,
@@ -32,8 +38,8 @@ const application = (status: string) => ({
   reviewer_name: null,
   reviewed_at: null,
   submission_notes: '',
-  // The server still sends a date after a withdrawal. The page no longer prints it.
-  expires_at: status === 'withdrawn' ? '2027-01-07T12:00:00Z' : null,
+  // The server still sends a date after a withdrawal or a denial. The page no longer prints it.
+  expires_at: ['withdrawn', 'denied'].includes(status) ? '2027-01-07T12:00:00Z' : null,
   comments: [],
 });
 
@@ -105,6 +111,19 @@ for (const { status, words } of [
   });
 }
 
+test('Appearance takes no input either while the character waits', async ({ page }) => {
+  const saves = await openStage(page, { stage: APPEARANCE, status: 'submitted' });
+  await expect(page.locator('#age')).toBeDisabled();
+  await expect(
+    page.locator('fieldset.contents').locator('button, input, select, textarea').first()
+  ).toBeVisible();
+  await expect(
+    page.locator('fieldset.contents :is(button, input, select, textarea):enabled')
+  ).toHaveCount(0);
+  expect(saves).toEqual([]);
+  await page.screenshot({ path: shot('read-only-appearance.png') });
+});
+
 test('an age that no longer fits is named with the range', async ({ page }) => {
   await openStage(page, {
     stage: APPEARANCE,
@@ -129,12 +148,28 @@ test('the door that submits again names the unfinished stage', async ({ page }) 
   await page.screenshot({ path: shot('resubmit-door.png') });
 });
 
-test('a withdrawn character names no date', async ({ page }) => {
-  await openStage(page, { stage: REVIEW, status: 'withdrawn' });
-  const line = page.getByText('Maren withdrawn.', { exact: true });
-  await line.scrollIntoViewIfNeeded();
-  await expect(page.getByText(/expires/i)).toHaveCount(0);
-  await page.screenshot({ path: shot('withdrawn.png') });
+for (const status of ['withdrawn', 'denied']) {
+  test(`a character ${status} names no date`, async ({ page }) => {
+    await openStage(page, { stage: REVIEW, status });
+    const line = page.getByText(`Maren ${status}.`, { exact: true });
+    await line.scrollIntoViewIfNeeded();
+    await expect(page.getByText(/expires|2027/i)).toHaveCount(0);
+    await page.screenshot({ path: shot(`${status}.png`) });
+  });
+}
+
+test('the Review page says why the server refused', async ({ page }) => {
+  // Staff claimed the character a moment ago, and this page still shows it as submitted.
+  await openStage(page, { stage: REVIEW, status: 'submitted' });
+  await page.route('**/api/character-creation/drafts/*/unsubmit/', async (route: Route) => {
+    await route.fulfill({ status: 400, json: { detail: TOO_LATE_TO_UNSUBMIT } });
+  });
+  await page.getByRole('button', { name: 'Un-submit to edit' }).click();
+  const reason = page.getByRole('alert').filter({ hasText: TOO_LATE_TO_UNSUBMIT });
+  await reason.scrollIntoViewIfNeeded();
+  await expect(reason).toBeVisible();
+  await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  await page.screenshot({ path: shot('review-refusal.png') });
 });
 
 test('staff read why an approval was refused', async ({ page }) => {
@@ -160,7 +195,7 @@ test('staff read why an approval was refused', async ({ page }) => {
   });
   await page.route('**/api/character-creation/applications/1/**', async (route: Route) => {
     if (route.request().method() === 'POST') {
-      await route.fulfill({ status: 400, json: { detail: PENDING_HOUSE } });
+      await route.fulfill({ status: 400, json: { detail: TOO_LATE_TO_APPROVE } });
       return;
     }
     await route.fulfill({
@@ -191,6 +226,45 @@ test('staff read why an approval was refused', async ({ page }) => {
   });
   await page.goto('/staff/applications/1');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText(PENDING_HOUSE);
+  await expect(page.getByRole('alert')).toHaveText(TOO_LATE_TO_APPROVE);
   await page.screenshot({ path: shot('staff-refusal.png') });
+});
+
+test('a starting area with no realm lets the player choose the realm', async ({ page }) => {
+  const upbringing = { ...TAKEN_IN, allows_name_family: false, claimable_kind_ids: [] };
+  const draft = await mockCg(page, upbringing);
+  Object.assign(draft, {
+    selected_area: { ...buildDraft().selected_area, realm_id: null },
+    family_path: 'claimed',
+  });
+  const answers: Record<string, unknown> = {
+    '/api/character-creation/drafts/': [draft],
+    '/api/character-creation/origin-templates/': [upbringing],
+    '/api/character-creation/house-titles/': CLAIMABLE_TITLES,
+    '/api/almanach/realms/': {
+      count: 2,
+      next: null,
+      previous: null,
+      results: [{ ...REALM, id: 41, name: 'Umbros' }, REALM],
+    },
+    '/api/almanach/realms/41/ladder/': { rows: [], unclaimed_by_tier: {} },
+    '/api/almanach/realms/41/charter/': CHARTER,
+    [`/api/almanach/realms/${REALM_ID}/ladder/`]: {
+      rows: buildLadderRows(false),
+      unclaimed_by_tier: REALM.unclaimed_by_tier,
+    },
+    [`/api/almanach/realms/${REALM_ID}/charter/`]: CHARTER,
+  };
+  await page.route('**/api/**', async (route: Route) => {
+    const answer = answers[new URL(route.request().url()).pathname];
+    if (answer && route.request().method() === 'GET') await route.fulfill({ json: answer });
+    else await route.fallback();
+  });
+  await page.goto('/characters/create');
+  await page.getByRole('button', { name: 'Change realm' }).click();
+  await page.getByRole('listbox', { name: 'Realms' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: shot('realm-choice.png') });
+  await page.getByRole('button', { name: 'Inferna', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Claim Fervor' })).toBeVisible();
+  await page.screenshot({ path: shot('realm-chosen.png') });
 });

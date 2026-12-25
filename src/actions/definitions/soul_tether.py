@@ -34,7 +34,6 @@ if TYPE_CHECKING:
 
 _TETHER_RITUAL = "accept_soul_tether"
 _ROLE_KEY = "soul_tether_role"
-_RESONANCE_KEY = "resonance_id"
 _SINEATER_RESONANCE_KEY = "sineater_resonance_id"
 
 
@@ -123,6 +122,8 @@ class _InviteToTetherAction(Action):
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
         from world.magic.models import Ritual  # noqa: PLC0415
         from world.magic.services.sessions import draft_session  # noqa: PLC0415
+        from world.magic.services.soul_tether import SINNER_RESONANCE_KEY  # noqa: PLC0415
+        from world.magic.types.soul_tether import SoulTetherRole  # noqa: PLC0415
         from world.scenes.name_search import worn_persona  # noqa: PLC0415
 
         person: PersonInput = kwargs["partner"]
@@ -137,7 +138,11 @@ class _InviteToTetherAction(Action):
         ).first()
         if ritual is None:
             return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
-        session_kwargs: dict[str, Any] = {_RESONANCE_KEY: kwargs["resonance"].pk}
+        # ``resonance=`` is always the Sinner's half, whoever begins, and ``channel=`` the other.
+        begun_by_sinner = self.role == SoulTetherRole.SINNER
+        session_kwargs: dict[str, Any] = {
+            "resonance_id" if begun_by_sinner else SINNER_RESONANCE_KEY: kwargs["resonance"].pk
+        }
         if kwargs.get("channel") is not None:
             session_kwargs[_SINEATER_RESONANCE_KEY] = kwargs["channel"].pk
         try:

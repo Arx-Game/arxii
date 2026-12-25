@@ -146,7 +146,7 @@ class EngagePrerequisiteTests(TestCase):
     def test_engage_returns_400_when_prerequisite_not_met(self) -> None:
         """can_engage_membership returning False → 400 with user_message."""
         with patch(
-            "world.covenants.views.can_engage_membership",
+            "world.covenants.handlers.can_engage_membership",
             return_value=False,
         ):
             response = self.client.post(
@@ -162,7 +162,7 @@ class EngagePrerequisiteTests(TestCase):
     def test_engage_returns_200_and_engaged_when_prerequisite_met(self) -> None:
         """Sets engaged=True when prerequisite passes."""
         with patch(
-            "world.covenants.views.can_engage_membership",
+            "world.covenants.handlers.can_engage_membership",
             return_value=True,
         ):
             response = self.client.post(
@@ -245,7 +245,7 @@ class CanEngageSerializerFieldTests(TestCase):
     def test_can_engage_true_when_prerequisite_met(self) -> None:
         """can_engage field is True when IC prerequisite passes."""
         with patch(
-            "world.covenants.serializers.can_engage_membership",
+            "world.covenants.handlers.can_engage_membership",
             return_value=True,
         ):
             response = self.client.get(f"/api/covenants/character-roles/{self.membership.pk}/")
@@ -256,7 +256,7 @@ class CanEngageSerializerFieldTests(TestCase):
     def test_can_engage_false_with_blocked_reason(self) -> None:
         """can_engage is False and engage_blocked_reason is set when prerequisite fails."""
         with patch(
-            "world.covenants.serializers.can_engage_membership",
+            "world.covenants.handlers.can_engage_membership",
             return_value=False,
         ):
             response = self.client.get(f"/api/covenants/character-roles/{self.membership.pk}/")
@@ -264,5 +264,5 @@ class CanEngageSerializerFieldTests(TestCase):
         self.assertFalse(response.data["can_engage"])
         self.assertEqual(
             response.data["engage_blocked_reason"],
-            "No covenant members present in this scene.",
+            "No covenant members present to engage with.",
         )
