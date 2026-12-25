@@ -33,7 +33,12 @@ from world.societies.factories import (
 )
 from world.societies.models import LegendEntry
 from world.societies.renown import bump_organization_reputation, bump_society_reputation
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
+from world.stories.constants import (
+    BeatOutcome,
+    BeatPredicateType,
+    StakeResolutionColumn,
+    StoryOwner,
+)
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -41,6 +46,7 @@ from world.stories.factories import (
     GlobalStoryProgressFactory,
     GroupStoryProgressFactory,
     StakeFactory,
+    StakeResolutionFactory,
     StoryFactory,
     StoryParticipationFactory,
     StoryProgressFactory,
@@ -181,6 +187,36 @@ class AGMRunsACovenantsStory(JourneyCase):
 
         self.assertIn("Beat marked Success.", told)
         self.assertEqual(self._deed_holders(), {"Ysmay", "Hobb"})
+
+    def test_a_beat_with_no_legend_reward_credits_nobody_new(self) -> None:
+        beat = BeatFactory(episode=self.first)
+
+        response = self._post(
+            self.ravenna,
+            f"/api/beats/{beat.pk}/mark/",
+            {"outcome": "success", "danger_declared_after": "high"},
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertFalse(LegendEntry.objects.exists())
+
+    def test_a_world_storys_staked_legend_is_refused_in_words(self) -> None:
+        """The legend sits on a stake's branch, not on the beat."""
+        episode = self._world_episode()
+        episode.chapter.story.primary_table = self.table
+        episode.chapter.story.save(update_fields=["primary_table"])
+        beat = BeatFactory(episode=episode)
+        StakeResolutionFactory(
+            stake=StakeFactory(beat=beat),
+            column=StakeResolutionColumn.WIN,
+            consequence_pool=_legend_pool(),
+        )
+
+        response = self._post(self.ravenna, f"/api/beats/{beat.pk}/mark/", {"outcome": "success"})
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["non_field_errors"], [NO_WORLD_LEGEND])
+        self.assertEqual(self._beat_outcome(beat), BeatOutcome.UNSATISFIED)
 
     def test_a_staked_beat_pays_only_those_its_contract_names(self) -> None:
         """A seated member who was not in the contract is not added to its payout."""

@@ -155,9 +155,9 @@ def record_gm_marked_outcome(  # noqa: PLR0913
       - GLOBAL:    writes neither (the beat's story owner is the sole identifier).
 
     ``participants`` — the Persona instances credited for a GROUP-owned beat. With
-        nobody named and no open stakes contract, the members with a seat at the
-        run's table are credited, as they are when a beat expires
-        (``_expiry_participants``).
+        nobody named, a completion that awards legend and holds no stakes contract
+        credits the members with a seat at the run's table, as they are when a beat
+        expires (``_expiry_participants``).
 
     ``extra_participants`` — additional Persona instances to credit alongside
         the progress's primary persona in CHARACTER owner. Ignored for other
@@ -203,8 +203,15 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         raise ValueError(msg)
 
     owner = progress.story.owner
-    explicit_participants = _marked_participants(progress, beat, participants, extra_participants)
-    _check_legend_can_be_credited(beat, outcome, progress, explicit_participants)
+    explicit_participants = _marked_participants(
+        progress,
+        beat,
+        outcome,
+        participants=participants,
+        extra_participants=extra_participants,
+        outcome_key=outcome_key,
+    )
+    _check_legend_can_be_credited(beat, outcome, progress, explicit_participants, outcome_key)
     completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
@@ -227,16 +234,44 @@ def record_gm_marked_outcome(  # noqa: PLR0913
     )
 
 
-def _marked_participants(
+def _legend_pool(beat: Beat, outcome: BeatOutcome, outcome_key: str) -> ConsequencePool | None:
+    """A pool with a LEGEND_AWARD that this completion would fire, or None.
+
+    Both places one can fire from: the beat's own pool and the branch each open stake takes.
+    """
+    from world.stories.services.stake_resolution import (  # noqa: PLC0415
+        _open_stakes_for,
+        _select_stake_resolution,
+        _withdrawn_consent_stake_ids,
+    )
+
+    pools = [_pool_for_outcome(beat, outcome)]
+    stakes = _open_stakes_for(beat)
+    if stakes:
+        withdrawn = _withdrawn_consent_stake_ids(beat, stakes)
+        for stake in stakes:
+            resolution, _column = _select_stake_resolution(
+                stake, outcome, withdrawn, outcome_key=outcome_key
+            )
+            if resolution is not None:
+                pools.append(resolution.consequence_pool)
+    return next((pool for pool in pools if pool and _pool_has_legend_award(pool)), None)
+
+
+def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its beat
     progress: AnyStoryProgress,
     beat: Beat,
-    participants: list[Persona] | None,
+    outcome: BeatOutcome,
+    *,
+    participants: list[Persona] | None = None,
     extra_participants: list[Persona] | None = None,
+    outcome_key: str = "",
 ) -> list[Persona] | None:
-    """Who a completion names: for a GROUP story with nobody named, the table's members.
+    """Who a completion names: for a GROUP story's legend with nobody named, its members.
 
-    A beat under a stakes contract keeps what was named: the contract has its own list of
-    who took part, and the whole table is not added to it.
+    A completion that awards no legend keeps what was named, so its stakes and effects
+    reach nobody new. So does a beat under a stakes contract: the contract has its own list
+    of who took part.
     """
     from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
 
@@ -244,6 +279,8 @@ def _marked_participants(
     if owner != StoryOwner.GROUP:
         return extra_participants
     if participants or get_open_activation(beat) is not None:
+        return participants
+    if _legend_pool(beat, outcome, outcome_key) is None:
         return participants
     return _expiry_participants(progress, owner)
 
@@ -253,6 +290,7 @@ def _check_legend_can_be_credited(
     outcome: BeatOutcome,
     progress: AnyStoryProgress,
     explicit_participants: list[Persona] | None,
+    outcome_key: str = "",
 ) -> None:
     """Refuse, before anything is written, a completion whose legend nobody could get.
 
@@ -262,8 +300,10 @@ def _check_legend_can_be_credited(
     """
     from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
 
-    pool = _pool_for_outcome(beat, outcome)
-    if pool is None or get_open_activation(beat) is not None:
+    if get_open_activation(beat) is not None:
+        return
+    pool = _legend_pool(beat, outcome, outcome_key)
+    if pool is None:
         return
     owner = progress.story.owner
     if owner == StoryOwner.CHARACTER:
@@ -291,7 +331,13 @@ def legend_mark_refusal(
     """
     from world.societies.exceptions import LegendError  # noqa: PLC0415
 
-    explicit = _marked_participants(progress, beat, participants, extra_participants)
+    explicit = _marked_participants(
+        progress,
+        beat,
+        outcome,
+        participants=participants,
+        extra_participants=extra_participants,
+    )
     try:
         _check_legend_can_be_credited(beat, outcome, progress, explicit)
     except LegendError as exc:
@@ -1213,10 +1259,7 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
     # (a world story's) leaves the beat open: the change that met it must still happen.
     from world.societies.exceptions import LegendError  # noqa: PLC0415
 
-    participants: list[Persona] | None = None
-    pool = _pool_for_outcome(beat, new_outcome)
-    if pool is not None and _pool_has_legend_award(pool):
-        participants = _marked_participants(progress, beat, None)
+    participants = _marked_participants(progress, beat, new_outcome)
     try:
         _check_legend_can_be_credited(beat, new_outcome, progress, participants)
     except LegendError as exc:
