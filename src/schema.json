@@ -50867,6 +50867,11 @@ components:
           description: The scene backing this front's bridged CombatEncounter, if
             any (#1236).
           readOnly: true
+        has_encounter:
+          type: boolean
+          description: Whether a fight is bound to this front, for every reader of
+            the battle (#5700).
+          readOnly: true
         encounter_roster:
           type: object
           additionalProperties: {}
@@ -50899,6 +50904,7 @@ components:
       - encounter_scene_id
       - footprint_radius
       - fortifications
+      - has_encounter
       - id
       - name
       - vehicle

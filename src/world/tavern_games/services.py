@@ -226,8 +226,15 @@ def roll(*, session: GameSession, persona: Persona) -> GameSeat:
 
 
 def _maybe_resolve(session: GameSession) -> None:
-    """Resolve the hand once every seat has rolled; re-roll the whole table on a tie."""
+    """Resolve the hand once every seat has rolled; re-roll the whole table on a tie.
+
+    A lone seat cannot roll (``MIN_SEATS_TO_ROLL``), so when the others have left an ante
+    behind, the last player at the table takes the pot without one.
+    """
     seats = list(GameSeat.objects.filter(session=session).select_related("persona"))
+    if len(seats) == 1 and session.pot > seats[0].ante_paid:
+        _resolve(session, seats[0])
+        return
     if any(seat.roll_result is None for seat in seats):
         return
 
@@ -270,8 +277,13 @@ def _resolve(session: GameSession, winner_seat: GameSeat) -> None:
 
 
 @transaction.atomic
-def leave_session(*, session: GameSession, persona: Persona) -> None:
-    """Leave the table: refund this seat's ante. Closes the session when it's empty."""
+def leave_session(*, session: GameSession, persona: Persona) -> bool:
+    """Leave the table, and say whether the ante came back.
+
+    A player who has not rolled this hand takes the ante back. Once they have rolled, it
+    stays in the pot for the players still seated. The hand then resolves if nobody is left
+    to roll, and an empty table closes.
+    """
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
 
     session = GameSession.objects.select_for_update().get(pk=session.pk)
@@ -281,26 +293,36 @@ def leave_session(*, session: GameSession, persona: Persona) -> None:
     if seat is None:
         raise NotSeatedError
 
-    refund = seat.ante_paid
     seat.delete()
-    session.pot -= refund
-    remaining = GameSeat.objects.filter(session=session).count()
-    if remaining == 0:
+    others_seated = GameSeat.objects.filter(session=session).exists()
+    # An ante is only forfeit to somebody: the last player out always takes it along.
+    refunded = seat.roll_result is None or not others_seated
+    if refunded:
+        session.pot -= seat.ante_paid
+    if not others_seated:
         session.state = GameSessionState.ABANDONED
     session.save(update_fields=["pot", "state"])
 
-    transfer(
-        amount=refund,
-        reason=f"tavern game refund: {session.game.name} #{session.pk}",
-        to_purse=get_or_create_purse(persona.character_sheet),
-    )
+    if refunded:
+        transfer(
+            amount=seat.ante_paid,
+            reason=f"tavern game refund: {session.game.name} #{session.pk}",
+            to_purse=get_or_create_purse(persona.character_sheet),
+        )
     _narrate(
         character=persona.character_sheet.character,
-        content=f"leaves the game of {session.game.name}, taking back their ante.",
+        content=(
+            f"leaves the game of {session.game.name}, taking back their ante."
+            if refunded
+            else f"leaves the game of {session.game.name}. The ante stays in the pot."
+        ),
         place=session.place,
     )
-    if remaining == 0:
+    if others_seated:
+        _maybe_resolve(session)
+    else:
         _narrate_outcome(
             session=session,
             content=f"The game of {session.game.name} breaks up with no one left at the table.",
         )
+    return refunded

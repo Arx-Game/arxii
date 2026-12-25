@@ -2597,7 +2597,9 @@
 - `grant_entry_to_species_holders(entry: 'CodexEntry') -> 'int' - Hand a species-owned entry to every character of that species (#3775).`
 - `grant_organization_entry_to_members(grant) -> 'int' - Hand an ``OrganizationCodexGrant``'s entry to every current member; returns`
 - `grant_to_current_holders(grant) -> 'int' - Hand a grant row's entry to everyone already in its group (#3775).`
-- `resolve_codex_links(content: 'str | None', subject: 'CodexSubject', roster_entries: 'Sequence[RosterEntry]') -> 'list[dict]' - Parse ``[[Entry Name]]`` wikilinks from content and resolve to link refs.`
+- `readable_entries(roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'QuerySet[CodexEntry]' - The entries whose whole text this reader may read.`
+- `readable_texts(texts: 'Sequence[tuple[str | None, CodexSubject]]', roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'list[str | None]' - Each codex text, with its entry's subject, as this reader may read it.`
+- `resolve_codex_links(content: 'str | None', subject: 'CodexSubject', roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'list[dict]' - Parse ``[[Entry Name]]`` wikilinks from content and resolve to link refs.`
 - `species_holder_roster_entries(entry: 'CodexEntry') -> 'list' - Roster entries of every character whose species lineage owns ``entry`` (#3775).`
 - `techniques_opened_by(sheet: 'CharacterSheet', entry: 'CodexEntry') -> 'list[Technique]' - Techniques ``entry`` opens for ``sheet``: what ``learn_technique`` would accept now.`
 - `unfile_entry(entry: 'CodexEntry', subject: 'CodexSubject') -> 'None' - Remove ``entry``'s filing under ``subject``, if any. No-op otherwise.`
@@ -12903,7 +12905,7 @@
 
 ### Service Functions
 - `join_session(*, session: 'GameSession', persona: 'Persona') -> 'GameSeat' - Ante in and take a seat at an OPEN session.`
-- `leave_session(*, session: 'GameSession', persona: 'Persona') -> 'None' - Leave the table: refund this seat's ante. Closes the session when it's empty.`
+- `leave_session(*, session: 'GameSession', persona: 'Persona') -> 'bool' - Leave the table, and say whether the ante came back.`
 - `open_session(*, place: 'Place', game: 'TavernGame', persona: 'Persona', ante: 'int') -> 'GameSession' - Open a new table at ``place``: the opener seats and antes in immediately.`
 - `roll(*, session: 'GameSession', persona: 'Persona') -> 'GameSeat' - Roll the dice for this hand. Auto-resolves once every seat has rolled.`
 

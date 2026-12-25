@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from django.db.models import Max, Q
 from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
@@ -31,7 +32,12 @@ from world.conditions.control_loss import display_name_of
 from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSerializer
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
+    from django.db.models import QuerySet
+
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import PowerPart
     from world.scenes.models import Interaction
@@ -148,10 +154,13 @@ class OutcomeDetailSerializer(serializers.Serializer):
 class _RoundActionEffects:
     """Per-action lazy collector — derives effect rows from existing models."""
 
-    def __init__(self, action: CombatRoundAction, bearer_ids: frozenset[int] = frozenset()) -> None:
+    def __init__(
+        self, action: CombatRoundAction, interaction: Interaction, bearer_ids: frozenset[int] | None
+    ) -> None:
         self.action = action
-        #: Characters the viewer reads as the bearer of: a condition one of them does not
-        #: know of is named in no row.
+        self.interaction = interaction
+        #: The characters a player reads as, or None for staff and the encounter's GM, who
+        #: read every condition.
         self.bearer_ids = bearer_ids
 
     @cached_property
@@ -162,6 +171,62 @@ class _RoundActionEffects:
         self._add_condition_rows(result)
         self._add_synergy_rows(result)
         return result
+
+    @cached_property
+    def _round_began(self) -> datetime:
+        """The earliest time a condition of this action's round can have been applied.
+
+        Resolving a round clears the encounter's ``round_started_at``, and the next round
+        sets a new one, so that time is only right while this action's round is open. After
+        that, the round is taken to begin at the last action an earlier round recorded, or
+        when the fight was made if there is none (#5700).
+        """
+        encounter = self.action.participant.encounter
+        round_number = self.action.round_number
+        if encounter.round_number == round_number and encounter.round_started_at is not None:
+            return encounter.round_started_at
+        earlier = (
+            CombatRoundAction.objects.filter(
+                participant__encounter=encounter, round_number__lt=round_number
+            ).aggregate(last=Max("interaction_timestamp"))["last"],
+            ClashContribution.objects.filter(
+                clash_round__clash__encounter=encounter,
+                clash_round__round_number__lt=round_number,
+            ).aggregate(last=Max("interaction_timestamp"))["last"],
+        )
+        return max((at for at in earlier if at is not None), default=encounter.created_at)
+
+    def _shown(self, instances: QuerySet[ConditionInstance]) -> QuerySet[ConditionInstance]:
+        """The ones this reader may know of, as on the fight's roster (#5700).
+
+        A condition hidden from others is named to its bearer, and one its bearer does not
+        know of is not named to them.
+        """
+        if self.bearer_ids is None:
+            return instances
+        return instances.filter(
+            Q(condition__is_visible_to_others=True) | Q(target_id__in=self.bearer_ids)
+        ).exclude(target_id__in=self.bearer_ids, is_aware=False)
+
+    @cached_property
+    def _recorded_names(self) -> dict[int, str]:
+        """The names of the fight's enemies and the faces recorded on the action's line, by
+        character sheet id. An enemy keeps the name it joined the fight with."""
+        enemies = self.action.participant.encounter.opponents_cached
+        targets = self.interaction.interaction_targets.select_related("persona")
+        personas = [self.interaction.persona, *(target.persona for target in targets)]
+        return {
+            **{enemy.objectdb_id: enemy.name for enemy in enemies},
+            **{persona.character_sheet_id: persona.name for persona in personas},
+        }
+
+    def _name_in_action(self, instance: ConditionInstance) -> str | None:
+        """The name the bearer had in the action, or None when the action recorded no face.
+
+        A creature with no sheet wears no face, so its own name is read.
+        """
+        sheet = instance.target.character_sheet
+        return instance.target.key if sheet is None else self._recorded_names.get(sheet.pk)
 
     def _add_combo_row(self, result: list[EffectRow]) -> None:
         if self.action.combo_upgrade_id:
@@ -196,10 +261,13 @@ class _RoundActionEffects:
         ally_character_sheet = target_ally.character_sheet
         status_word = self._ally_status_word(ally_character_sheet)
         if status_word is not None:
+            name = self._recorded_names.get(ally_character_sheet.pk) or display_name_of(
+                ally_character_sheet.character
+            )
             result.append(
                 EffectRow(
                     kind="status",
-                    label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
+                    label=f"{name} {status_word}",
                     deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
                     is_critical=status_word != _STATE_NOT_WORKED_OUT,
                 )
@@ -235,35 +303,30 @@ class _RoundActionEffects:
         """
         if self.action.focused_action_id is None:
             return
-        # Window: from the round's start to "now"-ish. We use the action's
-        # interaction_timestamp (set at resolve-time) as the upper bound, and
-        # the encounter's round_started_at as the lower bound. If neither is
-        # set, no conditions are reported.
+        # Window: from the round's start to the action's interaction_timestamp, set when
+        # it resolved. An action that has not resolved reports no conditions.
         upper = self.action.interaction_timestamp
-        lower = self.action.participant.encounter.round_started_at
-        if upper is None or lower is None:
+        if upper is None:
             return
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
         source_character = self.action.participant.character_sheet.character
-        condition_instances = (
+        condition_instances = self._shown(
             ConditionInstance.objects.filter(
                 source_character=source_character,
                 source_technique_id=self.action.focused_action_id,
-                applied_at__gte=lower,
+                applied_at__gte=self._round_began,
                 applied_at__lte=upper,
             )
-            .exclude(target_id__in=self.bearer_ids, is_aware=False)
-            .select_related("condition", "target")
-        )
+        ).select_related("condition", "target")
 
         for ci in condition_instances:
-            target_name = display_name_of(ci.target) if ci.target_id else "target"
+            name = self._name_in_action(ci)
             result.append(
                 EffectRow(
                     kind="condition",
-                    label=f"Applied {ci.condition.name} to {target_name}",
+                    label=f"Applied {ci.condition.name}" + (f" to {name}" if name else ""),
                     deep_link=DeepLinkRef(modal="condition", id=ci.pk),
                 )
             )
@@ -275,32 +338,35 @@ class _RoundActionEffects:
         ``process_damage_interactions`` (source_description starts with
         "Triggered by"). Only transition interactions (condition consumed or
         transformed) produce a row — pure modifiers are silent.
+
+        These rows carry no source, so the fight is read off the target: only this
+        encounter's participants and opponents are named (#5700).
         """
         if self.action.focused_action_id is None:
             return
+        encounter = self.action.participant.encounter
         upper = self.action.interaction_timestamp
-        lower = self.action.participant.encounter.round_started_at
-        if upper is None or lower is None:
+        if upper is None:
             return
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
-        interaction_conditions = (
+        interaction_conditions = self._shown(
             ConditionInstance.objects.filter(
-                applied_at__gte=lower,
+                Q(target__in=encounter.participants.values("character_sheet_id"))
+                | Q(target__in=encounter.opponents.values("objectdb_id")),
+                applied_at__gte=self._round_began,
                 applied_at__lte=upper,
                 source_description__startswith="Triggered by",
             )
-            .exclude(target_id__in=self.bearer_ids, is_aware=False)
-            .select_related("condition")
-        )
+        ).select_related("condition", "target")
 
         for ci in interaction_conditions:
-            target_name = display_name_of(ci.target) if ci.target_id else "target"
+            name = self._name_in_action(ci)
             result.append(
                 EffectRow(
                     kind="synergy",
-                    label=f"Synergy: {ci.condition.name} on {target_name}",
+                    label=f"Synergy: {ci.condition.name}" + (f" on {name}" if name else ""),
                     deep_link=None,
                 )
             )
@@ -324,17 +390,17 @@ def _build_round_action_detail(
     action: CombatRoundAction,
     action_interaction_id: int,
     ledger: PowerLedger | None,
-    interaction: Interaction | None,
-    bearer_ids: frozenset[int],
+    interaction: Interaction,
+    bearer_ids: frozenset[int] | None,
 ) -> ActionOutcomeDetail:
     """Build the detail for a regular combat-round action."""
     return ActionOutcomeDetail(
         action_interaction_id=action_interaction_id,
-        effects=_RoundActionEffects(action, bearer_ids).rows,
+        effects=_RoundActionEffects(action, interaction, bearer_ids).rows,
         power_ledger=ledger,
-        strain_committed=interaction.strain_committed if interaction else None,
-        strain_effective=interaction.strain_effective if interaction else None,
-        strain_power_bonus=interaction.strain_power_bonus if interaction else None,
+        strain_committed=interaction.strain_committed,
+        strain_effective=interaction.strain_effective,
+        strain_power_bonus=interaction.strain_power_bonus,
     )
 
 
@@ -411,7 +477,7 @@ def _build_outcome_effects(
         encounter = action.participant.encounter
         # Staff and the encounter's GM read every row; a player reads as the bearer.
         runs_it = user.is_staff or encounter.scene.is_gm(user)
-        bearer_ids = frozenset() if runs_it else frozenset(user.played_character_sheet_ids)
+        bearer_ids = None if runs_it else frozenset(user.played_character_sheet_ids)
         return _build_round_action_detail(
             action, action_interaction_id, ledger, interaction, bearer_ids
         )

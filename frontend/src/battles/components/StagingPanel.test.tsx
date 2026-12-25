@@ -333,6 +333,7 @@ describe('StagingPanel', () => {
           footprint_radius: 1,
           controlled_by_id: null,
           encounter_scene_id: null,
+          has_encounter: false,
           encounter_roster: null,
           vehicle: null,
           fortifications: [],

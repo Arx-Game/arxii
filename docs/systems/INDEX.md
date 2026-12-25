@@ -4047,7 +4047,7 @@ to the room. Pure chance at MVP (no skill input); server-side `randint`.
   (character_sheet + game_week, mirrors `currency.PurseDrainWeek`)
 - **Services:** `world.tavern_games.services` - open_session/join_session/
   roll/leave_session; ante is a currency sink into `GameSession.pot`, payout
-  is a currency mint from the pot, refund on leave; loss-cap refusal locks +
+  is a currency mint from the pot, refund on leaving before a roll; loss-cap refusal locks +
   bumps the week's ledger row in the same transaction as the ante sink;
   highest-roll resolve with whole-table re-roll on a tie; public POSE/OUTCOME
   narration via `world.scenes.interaction_services`

@@ -165,6 +165,15 @@ class PerspectiveEntrySerializer(serializers.Serializer):
     lore_content = serializers.CharField()
     subject_name = serializers.CharField(source="subject.name")
 
+    def to_representation(self, instance: Any) -> dict:
+        """The view reads each text for this player: a link can name an entry they cannot open.
+
+        ``context["texts_by_entry"]`` holds the summary and the lore as they may read them (#5700).
+        """
+        data = super().to_representation(instance)
+        data["summary"], data["lore_content"] = self.context["texts_by_entry"][instance.pk]
+        return data
+
 
 class HeritageAnchorSerializer(serializers.ModelSerializer):
     """The world fact behind a heritage's CG age ceiling (#3663).
