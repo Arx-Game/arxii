@@ -74,6 +74,7 @@ from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import ConsequenceFactory
+from world.checks.scale_config import CheckScaleConfig
 from world.checks.test_helpers import force_check_outcome
 from world.items.crafting.constants import CostConsumption
 from world.items.crafting.models import CraftingMaterialRequirement
@@ -110,6 +111,9 @@ class CraftAttachFacetQueryCountTests(TestCase):
         from world.items.models import QualityTier
         from world.magic.models import CharacterAnima
 
+        # The level term of a roll creates this row when it is missing, as it is here and is
+        # not in play; its write is no part of the budget.
+        CheckScaleConfig.get_singleton()
         self.recipe = wire_enchanting_crafting(base_difficulty_level=0)
         # wire_enchanting_crafting seeds 3 CraftingSkillCap rows + 2 consequence rows.
         # Add a 3rd consequence so the pool has ≥3 rows; per-row N+1 would be visible.
@@ -278,9 +282,8 @@ class CraftAttachFacetQueryCountTests(TestCase):
             # #5373: the check type's rows, the class level and the ladder tables that hold
             # rows are cached, so the roll reads them once. Band 84-86 → 82-84.
             # #5350: the recipe's difficulty and the roll read the check lane's level baselines
-            # and the LevelTier rows through the table cache. This test database holds no such
-            # rows, and the cache never keeps an empty read, so each read is a constant SELECT
-            # (three in all), not a per-row one. Band 82-84 -> 85-87.
+            # and the LevelTier rows through the table cache: constant SELECTs, never per-row
+            # ones. Band 82-84 -> 85-87.
             # #5757: ``prepare_craft`` asks once whether any quality tier exists, so that an
             # unconfigured game refuses before a commission is paid for. #5758: a material
             # that is used up asks for the open trade it is in, and all that are only lowered

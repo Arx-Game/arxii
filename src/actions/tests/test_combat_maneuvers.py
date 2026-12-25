@@ -215,7 +215,11 @@ class InterposeRedirectDispatchSeamTest(CombatManeuverActionTestBase):
         ally_vitals.refresh_from_db()
         opponent.refresh_from_db()
         self.assertEqual(ally_vitals.health, 100, "the ward is shielded")
-        self.assertEqual(opponent.health, 60, "the saved damage redirects to the chosen enemy")
+        # 40 reads as damage level 3.83, and a gap of 2.83 to the enemy's level 1 toughness takes
+        # 6.7 percent off: 40 x 0.933 is 37.3.
+        self.assertEqual(
+            opponent.health, 100 - 37, "the saved damage redirects to the chosen enemy"
+        )
 
 
 class UseItemManeuverActionTest(CombatManeuverActionTestBase):

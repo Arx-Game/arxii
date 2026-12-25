@@ -216,8 +216,10 @@ class SwayingSomebody(HypothesisTestCase):
 
         eased = sum(drives)
         plain = base + mindless + (harder_by - eased) * TIER
-        # The target is an NPC, so it resists as its level: 18 points and 8 more a level.
-        self.assertEqual(result.difficulty, plain + 18 + 8 * (level - 1))
+        # The target is an NPC, so it resists as its level: 18 points, 8 more a level and 24 for
+        # each tier reached at levels 6, 11, 16, 21 and 26.
+        tiers = 24 * sum(level >= start for start in (6, 11, 16, 21, 26))
+        self.assertEqual(result.difficulty, plain + 18 + 8 * (level - 1) + tiers)
         self.assertEqual(result.eased_bands, eased)
         self.assertEqual(sum(row.value for row in result.contributions), sway * (1 + eased))
         # Somebody with no sheet has no cards and resists all the same; nobody at all does not.

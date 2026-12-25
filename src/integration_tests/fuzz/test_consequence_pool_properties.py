@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from types import SimpleNamespace
 
+from django.test import tag
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -135,6 +136,20 @@ class WhichRowsAPoolFires(HypothesisTestCase):
         assert set(held) <= set(landed_on)
         assert len(held) == min(1, len(landed_on))
         self._assert_granted(sheet, applied, held)
+
+    @tag("regression")
+    def test_a_row_that_staff_edit_keeps_its_place(self) -> None:
+        """Regression for #5680. Postgres answers an unordered read with an edited row last."""
+        tiers = self._tiers()
+        pool, written = self._pool(tiers, [1, -1], parent=[6, 1])
+        expected = [consequence for _, consequence, _ in written]
+        for place, edited_pool in ((0, pool.parent), (2, pool)):
+            expected[place] = self._granting_row(tiers[1], f"<new row {place}>")[0]
+            row = edited_pool.entries.earliest("pk")
+            row.consequence = expected[place]
+            row.save()
+
+        assert resolve_pool_consequences(pool) == expected
 
     @staticmethod
     def _tiers() -> dict[int, CheckOutcome]:

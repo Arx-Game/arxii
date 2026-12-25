@@ -153,13 +153,19 @@ class SomebodyInTheWay(HypothesisTestCase):
             category=ModifierCategoryFactory(name="roll_modifier"),
             target_check_type=composure,
         ).pk
+        # A ratio of 1 counts every condition in full: these rules read a pile as a plain sum.
+        for taper in ModifierTaper.objects.all():
+            taper.ratio = Decimal(1)
+            taper.save()
 
     def _tiers(self, *, tiered: bool = True) -> None:
         # The table's reads outlive an example that rolled its rows back.
         forget_all_table_reads()
         self.addCleanup(forget_all_table_reads)
-        for start in TIER_STARTS if tiered else ():
-            LevelTier.objects.create(start_level=start, bonus_points=24)
+        # The seeded tiers are worth 24 each; without the jumps they are worth nothing.
+        for tier in LevelTier.objects.filter(start_level__in=TIER_STARTS):
+            tier.bonus_points = 24 if tiered else 0
+            tier.save()
 
     @staticmethod
     def _composure() -> CheckType:

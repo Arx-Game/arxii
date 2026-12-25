@@ -11,8 +11,12 @@ class LevelTierSeedTests(TestCase):
 
     def test_the_seed_leaves_tiers_staff_already_own(self) -> None:
         # Staff moved the level-11 tier to 12: a re-seed must not add a second jump at 11.
-        LevelTier.objects.create(start_level=12, bonus_points=40)
+        moved = LevelTier.objects.get(start_level=11)
+        moved.start_level = 12
+        moved.bonus_points = 40
+        moved.save()
         seed_level_tiers()
         self.assertEqual(
-            list(LevelTier.objects.values_list("start_level", "bonus_points")), [(12, 40)]
+            list(LevelTier.objects.values_list("start_level", "bonus_points")),
+            [(3, 0), (6, 24), (12, 40), (16, 24), (21, 24), (26, 24)],
         )
