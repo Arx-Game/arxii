@@ -12,6 +12,7 @@ from rest_framework import status
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.conditions.models import ConditionInstance
 from world.magic.constants import SoulTetherRole, TargetKind
 from world.magic.factories import (
     AffinityFactory,
@@ -24,11 +25,14 @@ from world.magic.factories import (
     wire_soul_tether_content,
 )
 from world.magic.models.sessions import RitualSession
+from world.mechanics.factories import PropertyFactory
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterEntryFactory
 from world.scenes.services import create_mask
+from world.vitals.constants import CharacterLifeState
+from world.vitals.models import CharacterVitals
 
 SESSIONS_URL = "/api/magic/rituals/sessions/"
 OLD_ACCEPT_URL = "/api/magic/soul-tether/accept/"
@@ -316,3 +320,31 @@ class ATetherWithAnNpcNeedsThePlayerBehindIt(_TwoWillingSouls):
                 self.vael.sheet_data.pk: SoulTetherRole.SINEATER,
             },
         )
+
+
+@tag("regression")
+class ADissolvedBondEndsItsCondition(_TwoWillingSouls):
+    """Regression for a dissolved tether: its condition came off without the ordinary
+    after-effects."""
+
+    def test_a_death_it_held_back_comes_due(self) -> None:
+        """Regression for a dissolved tether: a death its condition held back never came
+        due. Staff make a condition hold a death back by listing ``death_deferred`` on it."""
+        self.telnet(self.ysmay, "tether burden Corvin resonance=Ruin")
+        pk = self.session_pk()
+        self.telnet(self.corvin, f"ritual join {pk} role=sineater")
+        self.telnet(self.ysmay, f"ritual fire {pk}")
+        self.assertBonded()
+        held = ConditionInstance.objects.get(
+            target=self.ysmay, condition__name="Soul Tether Active"
+        )
+        held.condition.properties.add(PropertyFactory(name="death_deferred"))
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.sinner, death_certain_pending=True
+        )
+
+        self.assertIn("The tether dissolves.", self.telnet(self.ysmay, "tether dissolve"))
+
+        self.assertFalse(ConditionInstance.objects.filter(pk=held.pk).exists())
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)

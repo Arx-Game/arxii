@@ -710,11 +710,14 @@ def dissolve_soul_tether(
         #    because Trigger.source_condition has on_delete=CASCADE.
         if not _sinner_has_other_active_tethers(sinner_sheet, exclude_outgoing_id=outgoing.pk):
             from world.conditions.models import ConditionInstance  # noqa: PLC0415
+            from world.conditions.services import end_conditions  # noqa: PLC0415
 
-            ConditionInstance.objects.filter(
-                target=sinner_sheet.character,
-                condition__name="Soul Tether Active",
-            ).delete()
+            end_conditions(
+                ConditionInstance.objects.filter(
+                    target=sinner_sheet.character,
+                    condition__name="Soul Tether Active",
+                )
+            )
 
             # Invalidate the Sinner's in-memory TriggerHandler so the
             # cascade-deleted Trigger rows leave the cache on commit (#964).

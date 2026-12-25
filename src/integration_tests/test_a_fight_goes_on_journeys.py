@@ -31,6 +31,7 @@ from unittest.mock import patch
 from django.apps import apps
 from django.db import connection
 from django.test import TransactionTestCase, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
@@ -120,15 +121,26 @@ from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
+from world.conditions.constants import (
+    UNCONSCIOUS_CONDITION_NAME,
+    DurationType,
+    StackBehavior,
+)
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition, remove_condition
-from world.covenants.factories import CovenantRoleFactory
+from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import (
+    apply_condition,
+    decay_condition_severity,
+    remove_condition,
+)
+from world.covenants.constants import DefenseStyle
+from world.covenants.factories import CombatStyleFactory, CovenantRoleFactory
 from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.game_clock.tasks import batch_condition_expiration_cleanup
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
 from world.magic.constants import RitualExecutionKind
@@ -141,6 +153,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.mechanics.factories import PropertyFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.mechanics.models import ObjectDamage
 from world.missions.constants import OptionKind, OptionSource
@@ -154,7 +167,11 @@ from world.missions.factories import (
 from world.missions.services.run import staff_assign_mission
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus, SceneAction
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import (
+    SceneActionRequestFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene, SceneActionRequest
 from world.scenes.tests.cast_test_helpers import (
@@ -2481,3 +2498,213 @@ class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):
                 if cursor.fetchone():
                     return
                 time.sleep(0.02)
+
+
+class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
+    """Tobias's death is certain and only what he carries holds it back.
+
+    A condition that holds a death back is staff-authored: it lists ``death_deferred``. When it
+    ends, however it ends, the death comes due, as it does when somebody takes it off.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Nobody strikes him unless a test asks for it.
+        self.brute.threat_pool = None
+        self.brute.save(update_fields=["threat_pool"])
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        vitals.death_certain_pending = True
+        vitals.save(update_fields=["death_certain_pending"])
+
+    def holding_on(self, name: str = "Last Stand", **authored: Any) -> ConditionInstance:
+        template = ConditionTemplateFactory(name=name, **authored)
+        template.properties.add(PropertyFactory(name="death_deferred"))
+        result = apply_condition(self.tobias, template)
+        self.assertTrue(result.success, result.message)
+        return result.instance
+
+    def assertDead(self) -> None:  # noqa: N802 - unittest style
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
+
+    def assertAlive(self) -> None:  # noqa: N802 - unittest style
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
+
+    def carried(self) -> list[str]:
+        response = self.api(self.account_of(self.tobias)).get("/api/conditions/character/")
+        self.assertEqual(response.status_code, 200)
+        return sorted(row["name"] for row in response.data)
+
+    @tag("regression")
+    def test_its_rounds_run_out(self) -> None:
+        """Regression for a condition that ran out of rounds: the death it held back never
+        came due."""
+        self.holding_on(default_duration_type=DurationType.ROUNDS, default_duration_value=1)
+        self.begin()
+        self.assertAlive()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_two_that_run_out_together_bring_the_death_once(self) -> None:
+        """Regression for two conditions that ran out in the same round: neither brought the
+        death due."""
+        for name in ("Last Stand", "Borrowed Time"):
+            self.holding_on(
+                name, default_duration_type=DurationType.ROUNDS, default_duration_value=1
+            )
+        self.begin()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_its_anima_cannot_be_paid(self) -> None:
+        """Regression for a condition that lapsed because its anima was not paid: the death it
+        held back never came due."""
+        CharacterAnimaFactory(character=self.tobias.sheet_data, current=0, maximum=10)
+        self.holding_on(upkeep_anima_per_round=5)
+        self.begin()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_a_blow_uses_up_the_barrier(self) -> None:
+        """Regression for a barrier that a blow used up: the death it held back never came
+        due."""
+        sheet = self.tobias.sheet_data
+        sheet.combat_style = CombatStyleFactory(defense_style=DefenseStyle.BARRIER)
+        sheet.save(update_fields=["combat_style"])
+        barrier = self.holding_on(barrier_refill_percent=0, reactive_anima_cost=0)
+        barrier.absorb_remaining = 1
+        barrier.save(update_fields=["absorb_remaining"])
+        self.brute.threat_pool = self.pool
+        self.brute.save(update_fields=["threat_pool"])
+        self.begin()
+
+        self.resolve("Success")
+
+        self.assertNotIn("Last Stand", self.carried())
+        self.assertDead()
+
+    @tag("regression")
+    def test_the_hourly_cleanup_ends_it(self) -> None:
+        """Regression for a timed condition ended by the hourly cleanup: the death it held
+        back never came due."""
+        held = self.holding_on(default_duration_type=DurationType.INGAME_TIME)
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+
+        batch_condition_expiration_cleanup()
+
+        self.assertFalse(ConditionInstance.objects.filter(target=self.tobias).exists())
+        self.assertDead()
+
+    @tag("regression")
+    def test_the_hourly_cleanup_ends_an_offer_to_treat_what_it_removes(self) -> None:
+        """Regression for the hourly cleanup removing a condition: an unanswered offer to
+        treat it stayed open and its healer was never told."""
+        aching = self.holding_on(default_duration_type=DurationType.INGAME_TIME)
+        aching.expires_at = timezone.now() - timedelta(minutes=1)
+        aching.save(update_fields=["expires_at"])
+        offer = SceneActionRequestFactory(
+            scene=self.scene,
+            initiator_persona=self.wynn.sheet_data.primary_persona,
+            target_persona=self.tobias.sheet_data.primary_persona,
+            target_condition_instance=aching,
+            status=ActionRequestStatus.PENDING,
+        )
+        self.watch(self.wynn)
+
+        with self.commits():
+            batch_condition_expiration_cleanup()
+
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ActionRequestStatus.EXPIRED)
+        self.assertTold(self.wynn, "so your offer to treat it has ended.")
+
+    @tag("regression")
+    def test_the_hourly_cleanup_asks_no_more_for_five_than_for_one(self) -> None:
+        """Regression for the shared step the hourly cleanup now takes: its cost must not grow
+        with the number of conditions when nothing follows."""
+        template = ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+
+        def cost_of(characters: list[ObjectDB]) -> int:
+            for character in characters:
+                held = apply_condition(character, template).instance
+                held.expires_at = timezone.now() - timedelta(minutes=1)
+                held.save(update_fields=["expires_at"])
+            with CaptureQueriesContext(connection) as queries:
+                batch_condition_expiration_cleanup()
+            return len(queries)
+
+        cost_of([self.wynn, self.tobias, self.orla])  # Warm what is read once for good.
+        others = [
+            self.make_player(name, room=self.yard) for name in ("Ilse", "Cassian", "Dara", "Edda")
+        ]
+        cost_of(others)  # Each newcomer's own rows are read once too.
+
+        self.assertEqual(cost_of([self.tobias, *others]), cost_of([self.wynn]))
+
+
+class AConditionThatFadesToNothing(_AFightWithAGm):
+    """A condition worn down to severity 0 keeps its row, marked as over."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        GMProfileFactory(account=self.account_of(self.orla), level=GMLevel.JUNIOR)
+        self.weary = ConditionTemplateFactory(
+            name="Weary",
+            max_stacks=3,
+            stack_behavior=StackBehavior.DURATION,
+        )
+        self.dazed = ConditionTemplateFactory(name="Dazed")
+
+    def mark(self, name: str, severity: int = 1) -> None:
+        with self.commits():
+            self.telnet(self.orla, f"gm condition Tobias condition={name} severity={severity}")
+
+    def fade(self, template: ConditionTemplate) -> None:
+        held = ConditionInstance.objects.get(target=self.tobias, condition=template)
+        decay_condition_severity(held, held.severity)
+
+    def he_reads(self) -> dict[str, int]:
+        response = self.api(self.account_of(self.tobias)).get("/api/conditions/character/")
+        self.assertEqual(response.status_code, 200)
+        return {row["name"]: row["severity"] for row in response.data}
+
+    @tag("regression")
+    def test_it_leaves_his_lists_and_what_others_see(self) -> None:
+        """Regression for a condition worn down to nothing that stayed on its bearer's list."""
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        self.assertEqual(self.he_reads(), {})
+        web = self.api(self.account_of(self.tobias))
+        summary = web.get("/api/conditions/character/summary/").data
+        self.assertEqual((summary["total_conditions"], summary["conditions"]), (0, []))
+        seen = self.gm.get(f"/api/conditions/character/observed/?target_id={self.tobias.pk}")
+        self.assertEqual(seen.data, [])
+
+    @tag("regression")
+    def test_applied_again_it_is_back(self) -> None:
+        """Regression for a condition that had faded to nothing and, applied again, was still
+        marked as over. One that adds stacks and one that refreshes are both checked."""
+        for template in (self.weary, self.dazed):
+            self.mark(template.name)
+            self.fade(template)
+        self.assertEqual(self.he_reads(), {})
+
+        self.mark("Weary", severity=2)
+        self.mark("Dazed", severity=2)
+
+        self.assertEqual(self.he_reads(), {"Weary": 2, "Dazed": 2})

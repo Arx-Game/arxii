@@ -37,6 +37,7 @@ from flows.events.payloads import (
     ConditionStageChangedPayload,
 )
 from flows.models.triggers import Trigger
+from flows.trigger_handler import fill_trigger_rows
 from world.achievements.constants import ConditionEventType
 from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.levels import levels_to_points, points_to_level, value_at_level
@@ -388,14 +389,8 @@ def get_active_conditions(
         qs = qs.filter(condition=condition)
 
     # #2537: lazy IC-time expiry. Remove any instances whose expires_at has
-    # passed before returning them as "active." Removal is always safe
-    # (CONDITION_REMOVED event + deferred-death resolution fire via the
-    # teardown helper). Uses _teardown_removed_condition_instance directly
-    # (not remove_condition) to avoid re-entrancy: remove_condition calls
-    # get_condition_instance → get_active_conditions, which would re-enter
-    # this function. The instance is already in hand, so the direct teardown
-    # (the same path remove_conditions_by_category and clear_all_conditions
-    # use) is correct and avoids the loop.
+    # passed before returning them as "active", through ``end_conditions`` (not
+    # remove_condition, which calls back into this function).
     #
     # Only sweep conditions whose template duration_type is INGAME_TIME.
     # The ``expires_at`` field is also used by the wake-arc system
@@ -407,8 +402,7 @@ def get_active_conditions(
     if instances:
         expired = _lazily_expired(instances)
         if expired:
-            for inst in expired:
-                _teardown_removed_condition_instance(inst.target, inst)
+            end_conditions(expired)
             # Re-query to exclude removed instances. pk__in is already filtered
             # (derived from the post-filter instances list above), so the
             # category/condition/suppressed filters don't need re-applying.
@@ -1607,6 +1601,16 @@ def _keeps_sight_clock(
     )
 
 
+def _bring_back_if_faded(existing: ConditionInstance, params: _ApplyConditionParams) -> None:
+    """A condition that had faded to nothing and is applied again is on the bearer again.
+
+    The fields are set, not saved.
+    """
+    if existing.resolved_at is not None and existing.severity == 0:
+        existing.severity = params.severity
+        existing.resolved_at = None
+
+
 def _handle_stacking(
     existing: ConditionInstance,
     template: ConditionTemplate,
@@ -1614,6 +1618,7 @@ def _handle_stacking(
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
     """Add an application's stacks to an existing instance, up to the template's maximum."""
+    _bring_back_if_faded(existing, params)
     stacks_added = min(params.stack_count, template.max_stacks - existing.stacks)
     existing.stacks += stacks_added
     if params.cast_success_level is not None:
@@ -1675,6 +1680,7 @@ def _handle_refresh(
         )
 
     keeps_clock = _keeps_sight_clock(existing, template, params)
+    _bring_back_if_faded(existing, params)
     existing.severity = params.severity
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level
@@ -2153,11 +2159,14 @@ def _end_earlier_cast_sights(
     cast_instances = ConditionInstance.objects.filter(
         target_id=target.pk, cast_success_level__isnull=False, resolved_at__isnull=True
     ).select_related("condition")
-    for instance in cast_instances:
-        if (target.pk, instance.condition_id) in cast_applied:
-            continue
-        if is_sight(instance.condition):
-            _teardown_removed_condition_instance(target, instance)
+    end_conditions(
+        [
+            instance
+            for instance in cast_instances
+            if (target.pk, instance.condition_id) not in cast_applied
+            and is_sight(instance.condition)
+        ]
+    )
 
 
 @transaction.atomic
@@ -2452,31 +2461,88 @@ def _notify_stories_condition_expired(
     on_condition_expired(sheet, condition)
 
 
-def _teardown_removed_condition_instance(
-    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    instance: ConditionInstance,
-) -> ConditionTemplate:
-    """Fully delete ``instance`` and run every side effect a removal must trigger.
+@transaction.atomic
+def end_conditions(instances: "Iterable[ConditionInstance]") -> None:
+    """End these conditions for good. Every way a whole condition ends goes through here.
 
-    Shared by ``remove_condition`` (full-stack removal branch), ``remove_conditions_by_category``,
-    and ``clear_all_conditions`` so bulk-clear paths never bypass the CONDITION_REMOVED event,
-    stories re-evaluation, the OOC unseen-observer clear hook (#1225), or deferred-death
-    resolution the way a raw queryset ``.delete()`` would. Always removes the instance outright —
-    callers needing partial-stack reduction (``remove_condition``'s ``remove_all_stacks=False``
-    branch) do not go through this helper.
+    Removal by name or in bulk, a spent ward, rounds or time running out, unpaid upkeep, a
+    used-up barrier and a dissolved bond all call this. Every row is deleted first and only
+    then does anything follow from the removals, so a death that one of them held back is
+    never resolved while another is still being taken off. A caller that finds them one at a
+    time in a loop collects them and calls this once, after the loop. A row already deleted
+    (``pk`` None) is skipped, so nothing follows twice.
+
+    A row that takes a condition off as another arrives (``_finish_interactions``,
+    ``process_damage_interactions``) is the one caller of ``_after_removal`` besides this:
+    what follows there waits for the result of the row to land.
+
+    When nothing follows, the queries do not grow with the number of conditions.
     """
-    instance_pk = instance.pk
-    instance.delete()
-    _after_removal(target, instance, instance_pk)
-    return instance.condition
+    from world.scenes.action_services import (  # noqa: PLC0415
+        settle_treatment_requests_for_condition,
+    )
+    from world.scenes.models import SceneActionRequest  # noqa: PLC0415
+    from world.stories.services.reactivity import on_conditions_expired  # noqa: PLC0415
+
+    ending = {instance.pk: instance for instance in instances if instance.pk is not None}
+    if not ending:
+        return
+    # A queryset delete calls no row's ``delete()``, so what that does is done here: one
+    # query finds which of these a treatment request points at.
+    pointed_at = SceneActionRequest.objects.filter(
+        target_condition_instance_id__in=list(ending)
+    ).values_list("target_condition_instance_id", flat=True)
+    for pk in set(pointed_at):
+        settle_treatment_requests_for_condition(ending[pk])
+    ConditionInstance.objects.filter(pk__in=ending).delete()
+
+    holding_death_back = set(
+        ConditionTemplate.objects.filter(
+            pk__in={instance.condition_id for instance in ending.values()},
+            properties__name="death_deferred",
+        ).values_list("pk", flat=True)
+    )
+    bearers = {instance.target_id: instance.target for instance in ending.values()}
+    if len(ending) > 1:
+        _load_listeners(bearers.values())
+    sheets = [_sheet_or_none(target) for target in bearers.values()]
+    on_conditions_expired([sheet for sheet in sheets if sheet is not None])
+    for instance_pk, instance in ending.items():
+        instance.pk = None
+        _after_removal(
+            instance.target,
+            instance,
+            instance_pk,
+            notify_stories=False,
+            may_hold_death_back=instance.condition_id in holding_death_back,
+        )
+
+
+def _load_listeners(bearers: "Iterable[ObjectDB]") -> None:
+    """Load in one query the triggers of everything that will hear these removals."""
+    owners = {}
+    for target in bearers:
+        location = target.location
+        if location is not None:
+            owners.update({obj.pk: obj for obj in (location, *location.contents)})
+    fill_trigger_rows(
+        [obj.trigger_handler for obj in owners.values() if obj.trigger_handler is not None]
+    )
 
 
 def _after_removal(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     instance: ConditionInstance,
     instance_pk: int,
+    *,
+    notify_stories: bool = True,
+    may_hold_death_back: bool = True,
 ) -> None:
-    """What every removal sets off once ``instance``, which had ``instance_pk``, is deleted."""
+    """What every removal sets off once ``instance``, which had ``instance_pk``, is deleted.
+
+    ``end_conditions`` tells stories once for all it ends, and reads in one query which of
+    them can hold a death back.
+    """
     condition = instance.condition
     source = instance.source_character or instance.source_technique
     target_location = target.location
@@ -2493,9 +2559,11 @@ def _after_removal(
             ),
             location=target_location,
         )
-    _notify_stories_condition_expired(target, condition)
+    if notify_stories:
+        _notify_stories_condition_expired(target, condition)
     _refresh_room_if_concealing(target, condition)
-    _resolve_deferred_death_on_expiry(target, condition)
+    if may_hold_death_back:
+        _resolve_deferred_death_on_expiry(target, condition)
 
 
 def spend_condition_use(
@@ -2508,8 +2576,8 @@ def spend_condition_use(
     The one primitive every "once then spent" effect calls: a blessing whose term helped
     a real roll (``spend_contributing_conditions``), and the reactive wards and markers
     that fire once. Spending is a full removal through
-    ``_teardown_removed_condition_instance``, so CONDITION_REMOVED, the stories hook and
-    every other removal side effect run exactly as for any other removal.
+    ``end_conditions``, so CONDITION_REMOVED, the stories hook and every other removal side
+    effect run exactly as for any other removal.
 
     The bearer's trigger cache is then refreshed synchronously. The instance's reactive
     Trigger rows cascade away with it, but ``TriggerHandler.invalidate`` defers its reset
@@ -2541,7 +2609,7 @@ def spend_condition_use(
         # Decided before the teardown: a once-only concealing condition no longer conceals
         # once it is deleted, and its spent line must not then go to the room.
         hidden = reactive_moment_hidden(instance)
-    _teardown_removed_condition_instance(target, instance)
+    end_conditions([instance])
     if hasattr(target, "trigger_handler"):
         target.trigger_handler.refresh()
     if told:
@@ -2605,7 +2673,7 @@ def remove_condition(
         # stories re-evaluation needed until the condition is gone.
         return True
 
-    _teardown_removed_condition_instance(target, instance)
+    end_conditions([instance])
     return True
 
 
@@ -2670,14 +2738,10 @@ def remove_conditions_by_category(
 
     Returns:
         List of removed ConditionTemplates
-
-    Reuses ``_teardown_removed_condition_instance`` per instance (the same helper
-    ``remove_condition`` uses) rather than a raw queryset ``.delete()``, so the OOC
-    unseen-observer clear hook (#1225) and every other per-instance teardown side
-    effect fires for a bulk category clear too.
     """
     instances = list(get_active_conditions(target, category=category))
-    return [_teardown_removed_condition_instance(target, instance) for instance in instances]
+    end_conditions(instances)
+    return [instance.condition for instance in instances]
 
 
 @transaction.atomic
@@ -4772,19 +4836,16 @@ def _process_duration_and_progression(
                 if _lock_stays_after_expiry(instance):
                     continue
                 result.expired_conditions.append(instance)
-                expired_condition = instance.condition
-                instance.delete()
-                # Drop the cached active list now, so what runs later in this tick (the
-                # stage triggers below read it) never counts a condition that just ran out.
-                _invalidate_condition_handler(target)
-                _refresh_room_if_concealing(target, expired_condition)
-                _breath_ran_out(target, instance)
                 continue
 
         if not instance.condition.is_clash_lock and _advance_stage(instance, result):
             entered.append(instance)
         instance.save()
 
+    # Ended after the loop, and before the stage triggers so they never count one that ran out.
+    end_conditions(result.expired_conditions)
+    for instance in result.expired_conditions:
+        _breath_ran_out(target, instance)
     # Triggers fire once every instance is saved, so a rage they apply joins a settled list.
     for instance in entered:
         _fire_stage_entry_triggers(instance)
@@ -4906,11 +4967,7 @@ def clear_all_conditions(
     Returns:
         Number of conditions removed
 
-    Reuses ``_teardown_removed_condition_instance`` per instance (the same helper
-    ``remove_condition`` uses) rather than a raw queryset ``.delete()``, so the OOC
-    unseen-observer clear hook (#1225) and every other per-instance teardown side
-    effect fires for a full clear too. Includes suppressed instances, matching the
-    original unfiltered queryset.
+    Includes suppressed instances.
     """
     qs = ConditionInstance.objects.filter(target=target)
 
@@ -4921,8 +4978,7 @@ def clear_all_conditions(
         qs = qs.filter(condition__category=only_category)
 
     instances = list(qs)
-    for instance in instances:
-        _teardown_removed_condition_instance(target, instance)
+    end_conditions(instances)
     return len(instances)
 
 
@@ -6002,7 +6058,7 @@ def _resolve_break_free_outcome(
                 message=_severity_line(instance),
             )
         remember_shaken_off(instance)
-        _teardown_removed_condition_instance(instance.target, instance)
+        end_conditions([instance])
         return BreakFreeResult(
             attempted=True,
             broke_free=True,

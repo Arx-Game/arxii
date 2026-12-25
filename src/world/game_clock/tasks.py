@@ -445,8 +445,9 @@ def batch_condition_expiration_cleanup() -> None:
 
     from world.conditions.constants import DurationType
     from world.conditions.models import ConditionInstance
+    from world.conditions.services import end_conditions
 
-    count, _ = (
+    expired = list(
         ConditionInstance.objects.filter(
             expires_at__lt=timezone.now(),
         )
@@ -457,9 +458,18 @@ def batch_condition_expiration_cleanup() -> None:
         # the same way allegiance rows are owned by the lapse sweep: it removes them
         # through remove_condition so the teardown fires.
         .exclude(condition__default_duration_type=DurationType.ROUNDS)
-        .delete()
+        # Everything the after-effects read off a row, so that none of them queries per row.
+        .select_related(
+            "condition",
+            "condition__category",
+            "target__db_location",
+            "target__sheet_data",
+            "source_character",
+            "source_technique",
+        )
     )
-    logger.info("Condition expiration cleanup: %d expired conditions deleted", count)
+    end_conditions(expired)
+    logger.info("Condition expiration cleanup: %d expired conditions deleted", len(expired))
 
 
 def batch_relationship_temp_condition_cleanup() -> None:

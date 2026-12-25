@@ -2444,9 +2444,9 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).
 
-        Every removal path (healing, expiry, decay, waking, a bulk clear, combat upkeep)
-        ends in this call, so the requests are settled in one place: an open one is
-        expired because its wound is gone, and each keeps a snapshot of what it treated.
+        An open request is expired because its wound is gone, and each keeps a snapshot
+        of what it treated. ``services.end_conditions`` deletes by queryset, so it
+        settles the requests itself.
         The target's condition handler drops its rows too (#5403).
         """
         from world.scenes.action_services import (  # noqa: PLC0415

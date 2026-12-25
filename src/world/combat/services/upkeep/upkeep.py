@@ -53,25 +53,28 @@ def _narrate_upkeep_lapse(inst: ConditionInstance, encounter: CombatEncounter) -
 
 
 def _debit_ally_paid_upkeep(
-    inst: ConditionInstance, cost: int, *, encounter: CombatEncounter
+    inst: ConditionInstance,
+    cost: int,
+    *,
+    encounter: CombatEncounter,
+    lapsed: list[ConditionInstance],
 ) -> None:
     """Debit a condition's upkeep from its ally ``source_character`` payer.
 
     The payer is the condition's ``source_character`` — distinct from the
     bearer. If the payer cannot pay in full and hasn't consented, or cannot act (#5664),
-    the condition lapses (its ``ConditionInstance`` row is deleted and any
-    ``Trigger`` rows on it cascade). A consented payer who can act instead runs into
-    deficit and accrues Soulfray (#3573) via ``_pay_upkeep``.
+    the condition lapses (it joins ``lapsed``, which the caller ends). A consented payer who
+    can act instead runs into deficit and accrues Soulfray (#3573) via ``_pay_upkeep``.
     """
     payer = inst.source_character
     payer_anima = _get_anima(payer)
     if payer_anima is None:
         _narrate_upkeep_lapse(inst, encounter)
-        inst.delete()  # lapse — Trigger rows cascade via source_condition FK
+        lapsed.append(inst)
         return
     if payer_anima.current < cost and not _may_run_into_deficit(payer, inst):
         _narrate_upkeep_lapse(inst, encounter)
-        inst.delete()  # lapse - Trigger rows cascade via source_condition FK
+        lapsed.append(inst)
         return
     _pay_upkeep(payer, payer_anima, cost, inst, encounter)
 
@@ -129,7 +132,10 @@ def _pay_upkeep(
 
 
 def _drain_participant_upkeep(
-    part: CombatParticipant, anima: CharacterAnima, encounter: CombatEncounter
+    part: CombatParticipant,
+    anima: CharacterAnima,
+    encounter: CombatEncounter,
+    lapsed: list[ConditionInstance],
 ) -> None:
     """Debit one participant's sustained conditions for this round.
 
@@ -139,7 +145,7 @@ def _drain_participant_upkeep(
     among the participants being iterated. A consented instance that runs
     unaffordable (#3573) is the rare exception: it flushes the accumulated
     ``remaining`` first, then pays into deficit through ``_pay_upkeep`` rather
-    than lapsing, while its payer can act (#5664).
+    than lapsing, while its payer can act (#5664). What lapses joins ``lapsed``.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
@@ -154,7 +160,7 @@ def _drain_participant_upkeep(
     for inst in instances:
         cost = inst.condition.upkeep_anima_per_round
         if inst.source_character_id and inst.source_character_id != char.id:
-            _debit_ally_paid_upkeep(inst, cost, encounter=encounter)
+            _debit_ally_paid_upkeep(inst, cost, encounter=encounter, lapsed=lapsed)
             continue
         if remaining >= cost:
             remaining -= cost
@@ -170,7 +176,7 @@ def _drain_participant_upkeep(
             remaining = anima.current
         else:
             _narrate_upkeep_lapse(inst, encounter)
-            inst.delete()  # lapse — Trigger rows cascade via source_condition FK
+            lapsed.append(inst)
     if remaining != anima.current:
         anima.current = remaining
         anima.save(update_fields=["current"])
@@ -182,8 +188,8 @@ def drain_reactive_upkeep(encounter: CombatEncounter) -> None:
     For each ACTIVE participant, for each active (not suppressed, not resolved) condition with
     ``upkeep_anima_per_round > 0``: spend that anima from the condition's payer's
     ``CharacterAnima`` pool. If the payer cannot pay in full, and has not consented to Soulfray
-    or cannot act (#5664), the condition lapses — its ``ConditionInstance`` row is deleted and
-    any ``Trigger`` rows on it cascade. The lapse is narrated to the payer, the bearer and the
+    or cannot act (#5664), the condition lapses: it ends through ``end_conditions`` once every
+    participant has been charged. The lapse is narrated to the payer, the bearer and the
     room (#3574, ``_narrate_upkeep_lapse``).
 
     Payer rule (#2208): ``source_character`` pays when set — an ally ward
@@ -208,8 +214,12 @@ def drain_reactive_upkeep(encounter: CombatEncounter) -> None:
     parts = CombatParticipant.objects.filter(
         encounter=encounter, status=ParticipantStatus.ACTIVE
     ).select_related("character_sheet__character")
+    from world.conditions.services import end_conditions  # noqa: PLC0415
+
+    lapsed: list[ConditionInstance] = []
     for part in parts:
         anima = _get_anima(part.character_sheet.character)
         if anima is None:
             continue
-        _drain_participant_upkeep(part, anima, encounter)
+        _drain_participant_upkeep(part, anima, encounter, lapsed)
+    end_conditions(lapsed)
