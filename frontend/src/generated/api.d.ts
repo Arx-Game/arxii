@@ -26670,32 +26670,12 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_list'];
     put?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     post: operations['stories_create'];
     delete?: never;
@@ -26714,47 +26694,17 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_retrieve'];
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     put: operations['stories_update'];
     post?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     delete: operations['stories_destroy'];
     options?: never;
@@ -26762,16 +26712,6 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     patch: operations['stories_partial_update'];
     trace?: never;
