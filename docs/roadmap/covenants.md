@@ -295,8 +295,7 @@ weave Threads anchored on a `CovenantRole` and invest resonance in them.
     raise `NotAuthorizedToManageRanksError` otherwise. The lock-out invariant
     (`_assert_keeps_a_manager`) is applied atomically inside each operation.
     - `create_rank(*, covenant, actor, name, tier, can_invite, can_kick, can_manage_ranks)`
-    - `rename_rank(*, rank, actor, name)`
-    - `set_rank_capabilities(*, rank, actor, **flags)` — raises
+    - `set_rank_capabilities(*, rank, actor, name, **flags)` — raises
       `LastManagerRankError` if the change would leave no active manager.
     - `reorder_ranks(*, covenant, actor, ordered_rank_ids)` — atomically
       rewrites tier values to match the supplied ordering.
@@ -536,7 +535,7 @@ Shield can be a senior administrator.
   `flat=True` to `create_covenant` produces a single-rank covenant (no authority
   distinctions).
 - Each covenant's ladder is **player-named** — staff/players rename tiers via
-  `rename_rank` after formation.
+  `set_rank_capabilities` after formation.
 - Kick precedence: actor's `rank.can_kick` must be True AND `actor.rank.tier` must
   be **strictly less than** `target.rank.tier` (lower tier number = higher authority).
   Equal or higher tier is always refused (`CannotKickEqualOrHigherRankError`).
@@ -553,8 +552,7 @@ All require the actor's `rank.can_manage_ranks=True`; raise
 `NotAuthorizedToManageRanksError` otherwise:
 
 - `create_rank(*, covenant, actor, name, tier, can_invite, can_kick, can_manage_ranks)`
-- `rename_rank(*, rank, actor, name)`
-- `set_rank_capabilities(*, rank, actor, **flags)`
+- `set_rank_capabilities(*, rank, actor, name, **flags)`
 - `reorder_ranks(*, covenant, actor, ordered_rank_ids)` — atomically rewrites all
   tier values to match the supplied ordering.
 - `delete_rank(*, rank, actor, reassign_to)` — moves all members on the deleted
@@ -695,7 +693,7 @@ decision above.
 
 - Authored sub-role content (Vanguard of Flame, Sentinel of the Deep, etc.)
   — sub-role rows are empty; authoring is future staff work.
-- Frontend UI for promotion flow, legend totals dashboard, threshold curve
+- Legend totals dashboard, threshold curve
   editor.
 - Higher-tier sub-role promotions (sub-role → sub-sub-role).
 - `GLOBAL`-scope `LEGEND_AWARD` (awards to all covenant members regardless
@@ -1095,8 +1093,7 @@ the vow-only action scaling table is gone. What was built:
 - **Frontend UI (remaining)** — covenant-Story linkage UI (Slice D). Covenant
   browser, engage/disengage controls, and formation/induction flows landed in
   Slice B. Battle-covenant state (dormant/rise/stand-down), group-ability/rite
-  triggers, per-member role-power display, and the sub-role promotion dialog
-  landed in **#518** (`frontend/src/covenants/components/` +
+  triggers and per-member role-power display landed in **#518** (`frontend/src/covenants/components/` +
   `CovenantDetailPage`, backed by the `/powers/` + `/stand_down/` endpoints).
   (No
   sworn-objective tracker — sworn_objective is intentionally free text;
@@ -1136,6 +1133,5 @@ the vow-only action scaling table is gone. What was built:
   becomes meaningful.
 - The "Frontend UI" bullet in Cross-cutting is delivered by Slice B (covenant
   browser, engage/disengage, formation/induction ritual flow) plus **#518**
-  (battle-covenant state, group-ability/rite triggers, role-power display,
-  sub-role promotion). What remains: sworn-objective tracker, advanced
+  (battle-covenant state, group-ability/rite triggers, role-power display). What remains: sworn-objective tracker, advanced
   dissolution flows.

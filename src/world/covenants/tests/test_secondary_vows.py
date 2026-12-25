@@ -16,6 +16,7 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.constants import CovenantType
 from world.covenants.exceptions import (
+    CommandSeatTakenError,
     SecondaryVowRequiresEngagedPrimaryError,
     SecondaryVowSameAnchorError,
     SecondaryVowThreadExceedsPrimaryError,
@@ -204,7 +205,7 @@ class SecondaryVowEngageValidationTests(TestCase):
             covenant=battle_covenant,
             covenant_role=champion_role,
         )
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(CommandSeatTakenError):
             set_engaged_membership(membership=challenger_secondary, as_secondary=True)
 
 

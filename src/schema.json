@@ -12863,8 +12863,8 @@ paths:
       description: |-
         POST /api/covenants/character-roles/{id}/engage/
 
-        Engage the membership for scene presence.  Returns 400 when the
-        IC prerequisite is not met (no covenant members present in scene).
+        Engage the membership for scene presence.  Returns 400 with the reason
+        when the vow cannot be engaged.
       parameters:
       - in: path
         name: id
@@ -13124,7 +13124,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - name: page
@@ -13175,7 +13175,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - in: path
@@ -13230,7 +13230,7 @@ paths:
         (requester's active membership must have rank.can_manage_ranks=True).
 
         All rank management operations route through the Task 5 service functions
-        (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+        (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
         No business logic lives in the view.
       parameters:
       - in: path
@@ -67784,10 +67784,6 @@ components:
         covenant:
           type: integer
           readOnly: true
-        requested_by_account:
-          type: integer
-          readOnly: true
-          description: The covenant officer who posted this request.
         message:
           type: string
           readOnly: true
@@ -67828,7 +67824,6 @@ components:
       - created_story
       - id
       - message
-      - requested_by_account
       - responded_at
       - status
       - updated_at

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import IntegrityError, transaction
 from django.db.models import Model
 
 from actions.base import Action
@@ -65,6 +66,9 @@ _NO_PROGRESS = "No active progress record found for this story."
 _NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
 _NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
+_REQUEST_ALREADY_OPEN = (
+    "A covenant can have one open request for a GM. Withdraw it before you post another."
+)
 _NO_OPEN_REQUEST = "That covenant has no open request for a GM."
 
 
@@ -644,11 +648,16 @@ class RequestGMForCovenantAction(Action):
             return ActionResult(success=False, message=_NO_REQUEST_GM_PERMISSION)
 
         try:
-            request = request_gm_for_covenant(
-                covenant=covenant,
-                requested_by_account=account,
-                message=kwargs.get("message", ""),
-            )
+            # A savepoint of its own: without one, the refused insert would break the
+            # transaction around it.
+            with transaction.atomic():
+                request = request_gm_for_covenant(
+                    covenant=covenant,
+                    requested_by_account=account,
+                    message=kwargs.get("message", ""),
+                )
+        except IntegrityError:
+            return ActionResult(success=False, message=_REQUEST_ALREADY_OPEN)
         except GroupStoryRequestError as exc:
             return ActionResult(success=False, message=exc.user_message)
 

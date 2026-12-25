@@ -2761,7 +2761,6 @@ class GroupStoryRequestSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "covenant",
-            "requested_by_account",
             "message",
             "status",
             "claimed_by",
