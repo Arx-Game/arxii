@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -19,6 +19,9 @@ from world.assets.factories import NPCAssetFactory
 from world.assets.models import NPCAsset
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
+from world.consent.constants import ANTAGONISM_CATEGORY_KEY, ConsentMode
+from world.consent.models import SocialConsentCategory, SocialConsentPreference
+from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
 from world.items.crafting.constants import CraftingRecipeKind
 from world.items.factories import (
@@ -177,6 +180,8 @@ class HiringAnNPC(JourneyCase):
 
     def test_a_named_npc_remembers_her(self) -> None:
         gerald = PersonaFactory(name="Gerald")
+        back_room = RoomProfileFactory(objectdb=self.make_room("The Back Room"))
+        FunctionaryFactory(role=self.role, room=back_room, persona=gerald)
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "hire Barkeep as Nobody"))
         self.assertIn(
             "You begin speaking with Gerald.", self.telnet(self.ysmay, "hire Barkeep as Gerald")
@@ -313,6 +318,82 @@ class PlayingAtTheTable(JourneyCase):
             "That ante would push you past your weekly loss cap for the week.",
             self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=300"),
         )
+
+    @tag("regression")
+    def test_an_ante_stays_in_the_pot_once_its_player_has_rolled(self) -> None:
+        """Regression for #5700. Telnet and the web button follow one rule."""
+        maud = self.make_player("Maud", room=self.tavern)
+        fund(maud, 100)
+        self.telnet(maud, "places join The Rowdy Table")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(maud, "wager join")
+        rolls = iter([5, 3])
+        with patch(
+            "world.tavern_games.services._TABLE_RNG.randint", side_effect=lambda *_a: next(rolls)
+        ):
+            self.telnet(self.ysmay, "wager roll")
+            self.telnet(self.hobb, "wager roll")
+
+        self.assertIn(
+            "You leave the table. Your ante stays in the pot.",
+            self.telnet(self.hobb, "wager leave"),
+        )
+        self.assertShownRow(
+            self.ysmay, f"leaves the game of {DICE_GAME_NAME}. The ante stays in the pot."
+        )
+        self.assertEqual(balance_of(self.hobb), 90)
+
+        # Maud has not rolled: the ante comes back, and the hand ends without a roll from her.
+        session = GameSession.objects.get()
+        left = self.api(maud.db_account).post(f"/api/tavern-games/sessions/{session.pk}/leave/")
+        self.assertEqual((left.status_code, left.data["state"]), (200, GameSessionState.RESOLVED))
+        self.assertShownRow(self.ysmay, f"Ysmay wins the pot of 20 coppers at {DICE_GAME_NAME}!")
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb, maud)], [110, 90, 100])
+
+        # A new table, and this time the player who rolled leaves by the web button.
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(self.ysmay, "wager roll")
+        table = GameSession.objects.get(state=GameSessionState.OPEN)
+        left = self.api(self.ysmay.db_account).post(f"/api/tavern-games/sessions/{table.pk}/leave/")
+        self.assertEqual((left.status_code, left.data["state"]), (200, GameSessionState.RESOLVED))
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb)], [100, 100])
+
+    @tag("regression")
+    def test_a_tie_starts_a_new_hand_for_the_whole_table(self) -> None:
+        """Regression for #5700. Hobb tied and has not rolled again, so his ante comes back."""
+        maud = self.make_player("Maud", room=self.tavern)
+        fund(maud, 100)
+        self.telnet(maud, "places join The Rowdy Table")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(maud, "wager join")
+        rolls = iter([4, 4, 2, 3, 6])
+        with patch(
+            "world.tavern_games.services._TABLE_RNG.randint", side_effect=lambda *_a: next(rolls)
+        ):
+            self.assertIn("You roll a 4!", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn("You roll a 4!", self.telnet(self.hobb, "wager roll"))
+            self.telnet(maud, "wager roll")
+            self.assertShownRow(self.hobb, f"rolls the dice for {DICE_GAME_NAME}: 2!")
+            self.assertShownRow(self.hobb, "The dice tie at 4. The table rolls again.")
+            table = strip_ansi(self.telnet(self.hobb, "wager"))
+            for name in ("Ysmay", "Hobb", "Maud"):
+                self.assertIn(f"{name}: waiting", table)
+            self.assertEqual(
+                [balance_of(who) for who in (self.ysmay, self.hobb, maud)], [90, 90, 90]
+            )
+
+            self.assertIn("You roll a 3!", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn(
+                "You leave the table and take back your ante.",
+                self.telnet(self.hobb, "wager leave"),
+            )
+            self.assertEqual(balance_of(self.hobb), 100)
+            self.assertIn("You roll a 6!", self.telnet(maud, "wager roll"))
+        self.assertShownRow(self.ysmay, f"Maud wins the pot of 20 coppers at {DICE_GAME_NAME}!")
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb, maud)], [90, 100, 110])
 
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)
@@ -702,9 +783,19 @@ class RunningASpyNetwork(JourneyCase):
             "That move is not possible here.",
             self.telnet(self.ysmay, f"network plant {post.pk} about Hobb = He sold the key"),
         )
+        # A lie about a player asks her All Antagonism setting, friends only until she opens it.
+        lie = f"network plant {post.pk} about Ysmay = She sold the key"
+        self.assertIn("They are not open to that kind of play.", self.telnet(self.hobb, lie))
+        self.assertIsNone(ListenerPost.objects.get().pending_plant)
+        tenure = self.ysmay.sheet_data.roster_entry.current_tenure
+        set_social_consent_category_rule(
+            SocialConsentPreference.objects.get(tenure=tenure),
+            SocialConsentCategory.objects.get(key=ANTAGONISM_CATEGORY_KEY),
+            ConsentMode.EVERYONE,
+        )
         self.assertIn(
             "The lie is seeded. Their next collection will carry it.",
-            self.telnet(self.hobb, f"network plant {post.pk} about Ysmay = She sold the key"),
+            self.telnet(self.hobb, lie),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)
 

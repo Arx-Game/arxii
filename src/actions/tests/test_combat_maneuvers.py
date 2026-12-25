@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from django.test import TestCase, override_settings
 
+from actions.constants import ActionBackend
 from actions.definitions.combat_maneuvers import (
     CoverAction,
     FleeAction,
@@ -20,6 +21,8 @@ from actions.definitions.combat_maneuvers import (
     UpgradeComboAction,
     UseItemManeuverAction,
 )
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import (
@@ -326,20 +329,29 @@ class PaceModeReadyActionTest(TestCase):
             is_ready=ready,
         )
 
+    @staticmethod
+    def _dispatch_ready(character) -> None:
+        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="combat_ready")
+        dispatch_player_action(character, ref, {})
+
     def test_both_readying_resolves_without_a_timer(self) -> None:
         self._declare_passive(self.first_participant, ready=True)
         self._declare_passive(self.second_participant, ready=False)
-        # Drive the wire under test: ReadyAction.execute -> toggle (False -> True)
-        # -> maybe_resolve_on_ready notices every ACTIVE participant is ready.
-        ReadyAction().run(self.second)
+        # Drive the wire under test: dispatch -> ReadyAction toggles (False -> True)
+        # -> the dispatcher asks once that commits, and nobody is left to wait for (#5753).
+        with self.captureOnCommitCallbacks(execute=True):
+            self._dispatch_ready(self.second)
 
+        # Round one resolved, and round two opened by itself: the scene has no GM (#5753).
         self.encounter.refresh_from_db()
-        self.assertNotEqual(self.encounter.status, RoundStatus.DECLARING)
+        self.assertEqual(
+            (self.encounter.status, self.encounter.round_number), (RoundStatus.DECLARING, 2)
+        )
 
     def test_lone_ready_participant_does_not_resolve(self) -> None:
         self._declare_passive(self.first_participant, ready=True)
         self._declare_passive(self.second_participant, ready=True)
-        ReadyAction().run(self.second)  # toggle -> False; only first remains ready
+        self._dispatch_ready(self.second)  # toggle -> False; only first remains ready
 
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.status, RoundStatus.DECLARING)

@@ -23,19 +23,24 @@ several more options for customizing the Guest account system.
 """
 
 import contextlib
+from functools import partial
+from typing import Any
 
 from django.conf import settings
 from django.utils.functional import cached_property
 import evennia
 from evennia.accounts.accounts import DefaultAccount, DefaultGuest
+from evennia.typeclasses.attributes import ModelAttributeBackend
 from evennia.utils import logger
-from evennia.utils.utils import make_iter
+from evennia.utils.utils import lazy_property, make_iter
 
 from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
+from core.outgoing import send
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
 from evennia_extensions.ban_list import REFUSED_LINE, is_banned
+from evennia_extensions.nicks import NickHandler
 
 TELNET_BLOCKED_BY_2FA_MESSAGE = (
     "This account refuses telnet sign-in while two-factor authentication is on. "
@@ -154,6 +159,15 @@ class Account(DefaultAccount):
                 account.at_failed_login(session)
             return None, [TELNET_BLOCKED_BY_2FA_MESSAGE]
         return account, errors
+
+    def msg(self, *args: Any, **kwargs: Any) -> None:
+        """Send a message to the account's sessions, on commit inside ``sent_on_commit``."""
+        send(partial(super().msg, *args, **kwargs))
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
 
     @property
     def player_data(self):
@@ -693,7 +707,14 @@ class Account(DefaultAccount):
             # A refusal (retired, locked, a lock failure) is the reason login
             # stopped, so it goes out as the error frame the web client surfaces;
             # a lifecycle frame is dropped there as a milestone note (#3933).
-            session.msg(command_error={"error": message, "command": "puppet"})
+            # Named, because a window opened for another character is still asking for it (#5759).
+            session.msg(
+                command_error={
+                    "error": message,
+                    "command": "puppet",
+                    "character_name": character.key,
+                }
+            )
             return
         session.msg(
             (
@@ -743,3 +764,8 @@ class Guest(DefaultGuest):
     This class is used for guest logins. Unlike Accounts, Guests and their
     characters are deleted after disconnection.
     """
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)

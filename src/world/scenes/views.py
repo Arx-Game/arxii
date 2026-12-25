@@ -22,6 +22,7 @@ from evennia_extensions.models import PlayerData
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
 from world.scenes.constants import SceneAction, ScenePrivacyMode
+from world.scenes.exceptions import SceneHoldsLinesError
 from world.scenes.filters import (
     PersonaFilter,
     SceneFilter,
@@ -63,6 +64,7 @@ from world.scenes.serializers import (
     SceneScenarioSerializer,
     ScenesSpotlightSerializer,
     SceneSummaryRevisionSerializer,
+    SceneUpdateSerializer,
     SetActivePersonaRequestSerializer,
     SetFaceDescriptionRequestSerializer,
     SetFacePortraitRequestSerializer,
@@ -113,6 +115,8 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def get_serializer_class(self) -> type[BaseSerializer[Scene]]:
         if self.action == "list":
             return SceneListSerializer
+        if self.action in {"update", "partial_update"}:
+            return SceneUpdateSerializer
         return SceneDetailSerializer
 
     def create(self, request: Request, *args: object, **kwargs: object) -> Response:
@@ -176,17 +180,14 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         serializer.instance = scene
 
     def perform_update(self, serializer: BaseSerializer[Scene]) -> None:
-        instance = self.get_object()
-        if (
-            instance.privacy_mode == ScenePrivacyMode.EPHEMERAL
-            and serializer.validated_data.get("privacy_mode", instance.privacy_mode)
-            != ScenePrivacyMode.EPHEMERAL
-        ):
-            raise serializers.ValidationError(
-                {"privacy_mode": "Cannot change privacy mode of an ephemeral scene."},
-            )
         scene = serializer.save()
         broadcast_scene_message(scene, SceneAction.UPDATE)
+
+    def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except SceneHoldsLinesError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_409_CONFLICT)
 
     def get_permissions(self) -> list[BasePermission]:
         """
@@ -198,13 +199,11 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         elif self.action == "partial_update":
             # Owners and staff, plus a scene GM whose change holds only the level (#5405).
             permission_classes = [IsSceneOwnerOrStaffOrGMSettingLevel]
-        elif self.action in [
-            "update",
-            "destroy",
-            "precapture",
-            "truncate_precapture",
-        ]:
-            # Only scene owners or staff can modify/delete scenes, view the truncate-cutoff
+        elif self.action == "destroy":
+            # Staff only (#5695): a scene holds everyone's writing, not its owner's alone.
+            permission_classes = [permissions.IsAdminUser]
+        elif self.action in ["update", "precapture", "truncate_precapture"]:
+            # Only scene owners or staff can modify scenes, view the truncate-cutoff
             # listing, or truncate pre-scene-captured poses (#3069 ruling: "starter/owner
             # (or staff)").
             permission_classes = [IsSceneOwnerOrStaff]

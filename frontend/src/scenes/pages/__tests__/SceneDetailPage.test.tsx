@@ -25,7 +25,7 @@ import { store } from '@/store/store';
 import { SceneDetailPage } from '../SceneDetailPage';
 import { createActionRequest, fetchPlaces } from '../../actionQueries';
 import { throwApiError } from '@/lib/errors';
-import type { ActionAttachmentInfo } from '../../actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '../../actionTypes';
 
 // ---------------------------------------------------------------------------
 // Mock scene queries
@@ -1035,6 +1035,76 @@ describe('SceneDetailPage', () => {
       await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(2));
     } finally {
       errorSpy.mockRestore();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
+  });
+
+  it('sends an attached action with the face it is done as (#5759)', async () => {
+    // Regression for #5759. The server refuses a request with no initiator persona, so the
+    // pose went out alone. This suite stubs useMutation; this case needs the real one.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    vi.mocked(createActionRequest).mockReset();
+    vi.mocked(createActionRequest).mockResolvedValue({} as never);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [
+        {
+          id: 1,
+          name: 'Aria',
+          character_id: 42,
+          profile_picture_url: null,
+          primary_persona_id: 7,
+          // She wears a mask: the action is the mask's, never the primary face's.
+          active_persona_id: 70,
+          unread_narrative_count: 0,
+          lifecycle_state: 'ALIVE',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (
+          action: ActionAttachmentInfo,
+          clientRequestId?: string,
+          context?: AttachedActionFields
+        ) => void;
+      };
+      act(() =>
+        props.onSubmitAction(
+          {
+            actionKey: 'intimidate',
+            name: 'Intimidate',
+            requiresTarget: true,
+            targetPersonaId: 9,
+            techniqueId: 5,
+          },
+          'attempt-1',
+          { effort_level: 'high' }
+        )
+      );
+
+      await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
+      expect(createActionRequest).toHaveBeenCalledWith('1', {
+        action_key: 'intimidate',
+        target_persona_id: 9,
+        technique_id: 5,
+        initiator_persona: 70,
+        effort_level: 'high',
+        interaction_request_id: 'attempt-1',
+      });
+    } finally {
+      vi.mocked(createActionRequest).mockReset();
       if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
     }
   });

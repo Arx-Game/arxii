@@ -4152,6 +4152,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
     )
     from world.justice.constants import (  # noqa: PLC0415
+        FORGE_EVIDENCE_CHECK_NAME,
         GATHER_EVIDENCE_CHECK_NAME,
         SCRUTINIZE_EVIDENCE_CHECK_NAME,
     )
@@ -4674,6 +4675,17 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "CheckType.DoesNotExist instead of producing evidence for the deed."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(GATHER_EVIDENCE_CHECK_NAME,)),
+        ),
+        ContentDependency(
+            key="forge-evidence-check-type",
+            label="Forge Evidence check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/justice/pipeline.py submit_exculpatory()",
+            consequence=(
+                "Evidence manufactured for somebody held for trial rolls nothing. "
+                "Every forgery counts 4, however good its forger is."
+            ),
+            probe=NamedRowsProbe(label="CheckType", names=(FORGE_EVIDENCE_CHECK_NAME,)),
         ),
         ContentDependency(
             key="scrutinize-evidence-check-type",
@@ -6421,15 +6433,16 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Game clock (IC time anchor)",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/game_clock/views.py:55 ClockViewSet.list(); "
-                "world/events/services.py:46 derive_ic_time_from_real(); "
-                "world/conditions/services.py:698 _compute_ingame_time_expires()"
+                "world/game_clock/views.py ClockViewSet.list(); "
+                "world/events/services.py create_event(); "
+                "world/conditions/services.py _compute_ingame_time_expires()"
             ),
             consequence=(
-                "GET /api/clock/ answers 503 NOT_CONFIGURED, the Hall's Time plate "
-                "reads 'Time is currently frozen', and every IC-date reader (event "
-                "scheduling, in-game-time condition expiry, journals) gets None and "
-                "skips. Seed it once through Django admin (add is allowed only while "
+                "GET /api/clock/ answers 503 NOT_CONFIGURED, and the Hall's Time plate "
+                "reads 'Time is currently frozen'. A new event stores its real-world date "
+                "as its in-game date. A condition that lasts for in-game hours never "
+                "expires. A journal entry is saved with no in-game date. "
+                "Seed it once through Django admin (add is allowed only while "
                 "no row exists) or POST /api/clock/adjust/ as staff."
             ),
             probe=AnyRowProbe(label="GameClock"),

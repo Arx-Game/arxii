@@ -1,6 +1,7 @@
 """Service functions for event lifecycle, invitations, and visibility."""
 
 from datetime import datetime, timedelta
+from functools import partial
 import math
 from typing import TYPE_CHECKING
 
@@ -31,29 +32,16 @@ if TYPE_CHECKING:
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
-from world.game_clock.models import GameClock
+from world.game_clock.services import get_ic_date_for_real_time
 from world.progression.services.scene_rewards import on_scene_finished
-from world.scenes.constants import ScenePrivacyMode
+from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
-from world.societies.models import Organization, Society
+from world.scenes.services import broadcast_scene_message
+from world.societies.models import Organization, OrganizationMembership, Society
 
 # Minimum gap between events at the same location (real hours)
 LOCATION_GAP_HOURS = 6
-
-
-def derive_ic_time_from_real(real_time: datetime) -> datetime | None:
-    """Derive an IC datetime from a real datetime using the game clock.
-
-    Returns None if no game clock is configured.
-    """
-    clock = GameClock.get_active()
-    if clock is None or clock.paused or clock.time_ratio == 0:
-        return None
-    ic_elapsed = timedelta(
-        seconds=(real_time - clock.anchor_real_time).total_seconds() * clock.time_ratio
-    )
-    return clock.anchor_ic_time + ic_elapsed
 
 
 def validate_location_gap(
@@ -107,6 +95,12 @@ def may_hold_event_in(
     )
 
 
+def ic_time_of_event(scheduled_real_time: datetime) -> datetime:
+    """The in-game date of an event at this real time: the one a running clock will show by
+    then or a paused clock shows, else, with no clock, the real one (#5712)."""
+    return get_ic_date_for_real_time(scheduled_real_time) or scheduled_real_time
+
+
 def create_event(  # noqa: PLR0913 - event creation requires all scheduling fields
     *,
     name: str,
@@ -122,7 +116,8 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
 ) -> Event:
     """Create an event with a primary host.
 
-    If scheduled_ic_time is not provided, it is derived from the game clock.
+    If scheduled_ic_time is not provided, it is read from the game clock
+    (``ic_time_of_event``).
     Validates the location gap constraint before creating. ``account`` is who creates it,
     for the rooms staff and GMs may use (``may_hold_event_in``).
 
@@ -137,9 +132,7 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
         raise EventError(EventError.LOCATION_GAP)
 
     if scheduled_ic_time is None:
-        scheduled_ic_time = derive_ic_time_from_real(scheduled_real_time)
-        if scheduled_ic_time is None:
-            scheduled_ic_time = scheduled_real_time  # fallback if no clock
+        scheduled_ic_time = ic_time_of_event(scheduled_real_time)
 
     event = Event.objects.create(
         name=name,
@@ -267,19 +260,11 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         if privacy != ScenePrivacyMode.PUBLIC and event.location.is_public:
             raise EventError(EventError.PRIVATE_IN_PUBLIC_ROOM)
         _check_room_is_open_to(event, account)
-        scene = Scene.objects.create(
-            name=event.name,
-            location=event.location,
-            privacy_mode=privacy,
-            event=event,
-        )
-        # The room caches its active scene, "none" included (#3657): clear it so
-        # the lines spoken from here on land in the event's scene.
-        from world.scenes.interaction_services import (  # noqa: PLC0415
-            invalidate_active_scene_cache,
-        )
+        from world.scenes.place_services import create_scene_in_room  # noqa: PLC0415
 
-        invalidate_active_scene_cache(scene.room)
+        scene = create_scene_in_room(
+            event.location.objectdb, name=event.name, privacy_mode=privacy, event=event
+        )
         # Link any accepted crossover invites to this freshly-spawned scene —
         # creates the EpisodeScene row for each invited story's accepted episode
         # and enrolls the invited Lead GM as a scene GM (#2002).
@@ -308,11 +293,12 @@ def _finish_event_scenes(event: Event) -> None:
     same ordering and rationale as ``scene_admin_services.finish_scene_full``: a
     pending narration prompt's room-text release still needs the scene active to
     broadcast into. This event-completion path is intentionally lighter than
-    ``finish_scene_full`` (no clock-close/hazard-teardown/broadcast) and stays
+    ``finish_scene_full`` (no clock-close or hazard-teardown) and stays
     that way -- expiring prompts is the one piece of that orchestration an event
     scene must not skip, since skipping it would silently drop a GM's pending
     Crossing vision or miracle outcome. ``finish_scene()`` itself ends the scene's
-    NPC loans (#4418), so a Guide's lent NPC goes back here too.
+    NPC loans (#4418), so a Guide's lent NPC goes back here too. The pages in the room are
+    told of the end when it commits, as they were of the start (#5753).
     """
     from world.gm.prompt_services import expire_scene_prompts  # noqa: PLC0415
 
@@ -321,6 +307,7 @@ def _finish_event_scenes(event: Event) -> None:
         expire_scene_prompts(scene)
         scene.finish_scene()
         on_scene_finished(scene)
+        transaction.on_commit(partial(broadcast_scene_message, scene, SceneAction.END))
 
 
 def complete_event(event: Event) -> Event:
@@ -476,12 +463,8 @@ def _apply_grand_display(persona, score: int) -> None:
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     membership = (
-        OrganizationMembership.objects.filter(
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-            organization__family__isnull=False,
-        )
+        OrganizationMembership.objects.active()
+        .filter(persona=persona, organization__family__isnull=False)
         .select_related("organization", "rank")
         .order_by("rank__tier")
         .first()
@@ -701,6 +684,18 @@ def set_room_description_overlay(event: Event, overlay_text: str) -> EventModifi
     return mod
 
 
+def group_invited_q(persona_ids: "Iterable[int]") -> Q:
+    """Events that invite an organization or society one of these faces belongs to now."""
+    memberships = OrganizationMembership.objects.active().filter(persona_id__in=persona_ids)
+    return Q(
+        invitations__target_type=InvitationTargetType.ORGANIZATION,
+        invitations__target_organization__in=memberships.values("organization_id"),
+    ) | Q(
+        invitations__target_type=InvitationTargetType.SOCIETY,
+        invitations__target_society__in=memberships.values("organization__society_id"),
+    )
+
+
 def get_visible_events(
     persona: Persona | None = None,
     *,
@@ -710,7 +705,7 @@ def get_visible_events(
 
     Public events are always included (if include_public=True).
     Private events are included if the persona is a host, directly invited,
-    or a member of an invited organization or society.
+    or belongs now to an invited organization or society.
     """
     qs = Event.objects.exclude(status=EventStatus.CANCELLED)
 
@@ -723,18 +718,8 @@ def get_visible_events(
         invitations__target_type=InvitationTargetType.PERSONA,
         invitations__target_persona=persona,
     )
-    org_invite_q = Q(
-        invitations__target_type=InvitationTargetType.ORGANIZATION,
-        invitations__target_organization__memberships__persona=persona,
-    )
-    society_invite_q = Q(
-        invitations__target_type=InvitationTargetType.SOCIETY,
-        invitations__target_society__organizations__memberships__persona=persona,
-    )
 
-    return qs.filter(
-        public_q | host_q | direct_invite_q | org_invite_q | society_invite_q
-    ).distinct()
+    return qs.filter(public_q | host_q | direct_invite_q | group_invited_q([persona.pk])).distinct()
 
 
 def respond_to_invitation(

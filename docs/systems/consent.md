@@ -335,8 +335,8 @@ target with fixed filters (same scene, not self). A target's settings are read w
 aimed, through the persona decision above, and never when the list is built.
 
 **Framing and disfavor read All Antagonism (#5412).** `accusation_permitted`
-(`world/secrets/services.py`: the accuse action, a denouncement, a frame job and a gossip
-smear) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
+(`world/secrets/services.py`: the accuse action, a denouncement, a frame job, a gossip
+smear and a planted red herring, #5034) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
 by `ANTAGONISM_CATEGORY_KEY` (`world/consent/constants.py`, `"antagonism"`;
 `STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` is the same value). Previously they read Hostile,
 which resolved to All Antagonism's friends default. Now that Hostile carries its own open

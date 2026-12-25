@@ -76,6 +76,56 @@ def _training_room_discounted_ap_cost(ap_cost: int, location: object | None) -> 
     return max(0, ap_cost - training_room.level * TRAINING_ROOM_AP_DISCOUNT_PER_LEVEL)
 
 
+def enforce_can_learn(
+    learner: CharacterSheet,
+    technique: Technique,
+    *,
+    starting: bool,
+    check_prerequisites: bool,
+) -> None:
+    """Raise the reason ``learner`` cannot learn ``technique`` now, or return (#5765).
+
+    Every refusal ``learn_technique`` makes, on its own, so a training session can ask
+    before it spends action points: a rollback does not put a cached pool back (ADR-0008).
+
+    ``starting`` is True when a training meter is about to be opened. Otherwise the technique
+    is about to be known, and a meter it already has does not count against its own place.
+
+    Raises:
+        UltimateNotLearnable, GiftNotOwned, TechniqueRequirementsNotMet,
+        TechniqueCapExceeded: as ``learn_technique`` documents them.
+        ValueError: Learner already knows this technique.
+    """
+    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+
+    # An ultimate is never learned through an ordinary route (#4098). Checked first, even
+    # ahead of GM fiat: ultimates are reserved for the Audere reveal.
+    enforce_not_ultimate(technique)
+
+    # Ownership walks the gift lineage (#2891): a character holding a child gift reaches its
+    # ancestors' techniques too, so an exact `gift=technique.gift` match would refuse every
+    # inherited one.
+    owned_gift = resolve_owned_gift(learner, technique.gift)
+    if owned_gift is None:
+        raise GiftNotOwned
+
+    if CharacterTechnique.objects.filter(character=learner, technique=technique).exists():
+        msg = f"{learner} already knows {technique.name}."
+        raise ValueError(msg)
+
+    # Prerequisites (#4097 fix round 2): the same gate charge_and_learn runs.
+    if check_prerequisites:
+        enforce_technique_prerequisites(learner, technique)
+
+    # The cap is read from the gift the learner actually holds, since that is where their one
+    # GIFT thread hangs.
+    count = count_techniques_for_gift(
+        learner, owned_gift, finishing=None if starting else technique
+    )
+    if count >= get_technique_cap_for_gift(learner, owned_gift):
+        raise TechniqueCapExceeded
+
+
 @transaction.atomic
 def learn_technique(  # noqa: PLR0913
     learner: CharacterSheet,
@@ -144,37 +194,15 @@ def learn_technique(  # noqa: PLR0913
         TechniqueProgress,
     )
 
-    # 0. An ultimate is never learned through an ordinary route (#4098). Checked
-    # first, even ahead of GM fiat: a GM award is deliberate, but ultimates are
-    # reserved for the Audere reveal specifically, not for any other grant path.
-    enforce_not_ultimate(technique)
+    enforce_can_learn(
+        learner,
+        technique,
+        starting=ap_cost > 0,
+        # GM fiat and a finished meter skip the prerequisites; see the docstring.
+        check_prerequisites=origin != AcquisitionOrigin.GM_GRANT and not completing_progress,
+    )
 
-    # 1. Gift-owned precondition. Ownership walks the gift lineage (#2891): a
-    # character holding a child gift reaches its ancestors' techniques too, so
-    # an exact `gift=technique.gift` match would refuse every inherited one.
-    owned_gift = resolve_owned_gift(learner, technique.gift)
-    if owned_gift is None:
-        raise GiftNotOwned
-
-    # 3. Duplicate check.
-    if CharacterTechnique.objects.filter(character=learner, technique=technique).exists():
-        msg = f"{learner} already knows {technique.name}."
-        raise ValueError(msg)
-
-    # 3b. Prerequisites (#4097 fix round 2): same gate charge_and_learn runs.
-    # Skipped for GM fiat and for a meter-completion mint — see the
-    # `origin`/`completing_progress` docstring entries above.
-    if origin != AcquisitionOrigin.GM_GRANT and not completing_progress:
-        enforce_technique_prerequisites(learner, technique)
-
-    # 4. Cap check — against the gift the learner actually holds, since that is
-    # where their one GIFT thread hangs and what its cap covers.
-    current_count = count_techniques_for_gift(learner, owned_gift)
-    cap = get_technique_cap_for_gift(learner, owned_gift)
-    if current_count >= cap:
-        raise TechniqueCapExceeded
-
-    # 4b. If ap_cost > 0, create a progress meter instead of minting (#2711).
+    # If ap_cost > 0, create a progress meter instead of minting (#2711).
     if ap_cost > 0:
         effective_ap_cost = _training_room_discounted_ap_cost(ap_cost, location)
         return TechniqueProgress.objects.create(
@@ -187,14 +215,13 @@ def learn_technique(  # noqa: PLR0913
     # TODO(#1732-deferred): XP spend when xp_cost > 0 — needs XPTransaction wiring.
     _ = xp_cost
 
-    # 6. Mint (ap_cost == 0 path — immediate). This is the shared mint seam for
+    # Mint (ap_cost == 0 path — immediate). This is the shared mint seam for
     # a ritual TechniqueGrant dispatch, a completed TechniqueProgress meter, and
     # a GMAwardAction story grant (#3055 slice 1c) — origin defaults to TRAINED
     # (the "acquired via training/teaching investment" family) but the GM-award
     # caller passes AcquisitionOrigin.GM_GRANT to mark it as GM fiat instead.
     ct = CharacterTechnique.objects.create(character=learner, technique=technique, origin=origin)
 
-    # 7. Announce.
     announce_access_change(
         learner,
         gained=[technique],

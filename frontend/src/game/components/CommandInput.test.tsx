@@ -84,24 +84,22 @@ vi.mock('@/scenes/queries', () => ({
   },
 }));
 
-// Bob carries a resolvable dbref (#3760 Task 10 — whisper resolves its
-// composerMode target NAME against this room-character list, via `dbref`,
-// to the `target_id` the WS wire actually needs; `sceneDetail.participants`
-// carries no dbref, only a Persona id, the wrong id space for a whisper
-// target).
+// Bob is named by his persona, as the server names every character (#5403). A whisper goes to
+// `composerMode.targetPersonaId` when this list holds that face (#5759).
 //
 // #3810 -- `mockRoomCharacters` is mutable (mirrors `mockUseMyCompanions`
 // below) so the tag-reachability tests can vary a character's `place_id`
 // per test without touching every other test in this file that relies on
-// Bob's resolvable dbref (#501) for the whisper-target-resolution tests
+// Bob's persona (501) for the whisper-target-resolution tests
 // above. Reset to the default in `beforeEach`.
 let mockRoomCharacters: Array<{
   name: string;
   thumbnail_url: string | null;
-  dbref: string;
+  dbref?: string;
   place_id?: number | null;
   persona_id?: number | null;
-}> = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+  in_scene?: boolean;
+}> = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
 // The room's live scene as the store holds it (#3867); tests set `viewer_entered`.
 let mockScene: { id: number; viewer_entered: boolean } | null = null;
 // The `commands` frame's names (#4346): a player's, with no staff `desc`.
@@ -311,7 +309,7 @@ describe('CommandInput', () => {
     mockUseMyCompanions.mockReturnValue({ data: [] });
     companionEmoteMock.mockClear();
     companionEmoteMock.mockImplementation(() => Promise.resolve());
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     // useDraftStore (#3760 Task 10) persists to sessionStorage under a key
     // derived from account/persona/conversation — several tests in this file
@@ -684,10 +682,11 @@ describe('CommandInput', () => {
     }
   );
 
-  it('whisper mode dispatches via executeAction with a resolved target_id and client_request_id (#3760)', () => {
+  it('whisper mode dispatches via executeAction with the persona id of the target and client_request_id (#3760)', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Bob'],
+      targetPersonaId: 501,
       label: 'Whisper \u2192 Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
@@ -697,13 +696,65 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(sendMock).not.toHaveBeenCalled();
-    // Bob's dbref (#501, from the @/store/hooks mock) resolves to target_id
-    // 501 -- the wire carries ids, never a bare name.
     expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
       text: 'secret message',
-      target_id: 501,
+      target_persona_id: 501,
       client_request_id: expect.any(String),
     });
+  });
+
+  // Regression for #5759: the person was looked up by the name the page shows.
+  it('whispers to the face the mode names when two people here wear the same mask', () => {
+    const anonymous = 'a man wearing a stag mask';
+    mockRoomCharacters = [
+      { name: anonymous, thumbnail_url: null, persona_id: 61 },
+      { name: anonymous, thumbnail_url: null, persona_id: 62 },
+    ];
+    // The line he wrote names the mask itself, as the server's live lines do.
+    const mode: ComposerMode = {
+      command: 'whisper',
+      targets: ['Stag Mask'],
+      targetPersonaId: 62,
+      label: 'Whisper \u2192 Stag Mask',
+    };
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: 'secret message' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
+      text: 'secret message',
+      target_persona_id: 62,
+      client_request_id: expect.any(String),
+    });
+  });
+
+  // Regression for #5759: the room list describes the mask, so its name was found nowhere here.
+  it('poses to the face the mode names when that person wears a mask', () => {
+    const anonymous = 'a man wearing a stag mask';
+    mockRoomCharacters = [
+      { name: anonymous, thumbnail_url: null, persona_id: 61 },
+      { name: anonymous, thumbnail_url: null, persona_id: 62, in_scene: false },
+    ];
+    const answerTo = (targetPersonaId: number): ComposerMode => ({
+      command: 'pose',
+      targets: ['Stag Mask'],
+      targetPersonaId,
+      label: 'Pose \u2192 Stag Mask',
+    });
+    const { rerender } = render(<CommandInput character="Alice" composerMode={answerTo(61)} />);
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'bows' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expectScenelessPose('bows', { target_names: ['Stag Mask'] });
+
+    // The other one in the same mask has not joined the scene, and somebody else left the room.
+    rerender(<CommandInput character="Alice" composerMode={answerTo(62)} />);
+    expect(screen.getByText('Stag Mask has not joined the scene yet.')).toBeInTheDocument();
+    rerender(<CommandInput character="Alice" composerMode={answerTo(63)} />);
+    expect(screen.getByText(/^Stag Mask is across the room/)).toBeInTheDocument();
   });
 
   it('sends the picked targets by name with a pose', () => {
@@ -770,11 +821,11 @@ describe('CommandInput', () => {
       { name: 'Bob', thumbnail_url: null, dbref: '#501', persona_id: 31 },
       { name: 'Vayne', thumbnail_url: null, dbref: '#700' },
     ];
-    const attach = (targets: string[]) => {
+    const attach = (targets: string[], targetPersonaId?: number) => {
       const { unmount } = render(
         <CommandInput
           character="Alice"
-          composerMode={{ command: 'pose', targets, label: 'Pose' }}
+          composerMode={{ command: 'pose', targets, targetPersonaId, label: 'Pose' }}
           sceneId="1"
           onActionAttach={vi.fn()}
           onActionDetach={vi.fn()}
@@ -786,7 +837,7 @@ describe('CommandInput', () => {
       return handed;
     };
 
-    expect(attach(['Bob', 'Vayne'])).toBe('Bob:31');
+    expect(attach(['Bob', 'Vayne'], 31)).toBe('Bob:31');
     // Nobody addressed, or someone whose persona the room's state does not name.
     expect(attach([])).toBe('');
     expect(attach(['Vayne'])).toBe('');
@@ -1006,6 +1057,7 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Bob'],
+      targetPersonaId: 501,
       label: 'Whisper → Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} sceneId="5" personaId={9} />);
@@ -1018,7 +1070,7 @@ describe('CommandInput', () => {
     expect(submitPoseMock).not.toHaveBeenCalled();
     expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
       text: 'secret message',
-      target_id: 501,
+      target_persona_id: 501,
       client_request_id: expect.any(String),
     });
   });
@@ -1217,6 +1269,7 @@ describe('CommandInput', () => {
     await waitFor(() => expect(createActionRequestMock).toHaveBeenCalled());
     expect(createActionRequestMock).toHaveBeenCalledWith('1', {
       action_key: 'entrance',
+      initiator_persona: 9,
       technique_id: 7,
       target_persona_id: 3,
       entry_interaction_id: 123,
@@ -1356,6 +1409,7 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Nobody'],
+      targetPersonaId: 777,
       label: 'Whisper → Nobody',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
@@ -1630,14 +1684,14 @@ describe('CommandInput', () => {
     // -------------------------------------------------------------------------
 
     it('"Resume & retry" redispatches under the ORIGINALLY stored whisper mode even though the live composerMode has since changed to pose', () => {
-      // Bob is resolvable via the `@/store/hooks` mock's roomCharacters (dbref
-      // #501) — see the top of this file.
+      // Bob is in the `@/store/hooks` mock's roomCharacters (persona 501) — see the top of
+      // this file.
       seedDraft(
         {
           status: 'pending',
           clientRequestId: 'req-whisper-stranded',
           content: 'secret message',
-          mode: { command: 'whisper', targets: ['Bob'] },
+          mode: { command: 'whisper', targets: ['Bob'], targetPersonaId: 501 },
         },
         'test-scope'
       );
@@ -1650,7 +1704,7 @@ describe('CommandInput', () => {
 
       expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message',
-        target_id: 501,
+        target_persona_id: 501,
         client_request_id: 'req-whisper-stranded',
       });
       expect(sendMock).not.toHaveBeenCalled();
@@ -1664,7 +1718,7 @@ describe('CommandInput', () => {
           rejectionReason: 'Bob stepped away.',
           clientRequestId: 'req-whisper-rejected',
           content: 'secret message',
-          mode: { command: 'whisper', targets: ['Bob'] },
+          mode: { command: 'whisper', targets: ['Bob'], targetPersonaId: 501 },
         },
         'test-scope'
       );
@@ -1677,7 +1731,7 @@ describe('CommandInput', () => {
 
       expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message',
-        target_id: 501,
+        target_persona_id: 501,
         client_request_id: 'req-whisper-rejected',
       });
       expect(sendMock).not.toHaveBeenCalled();
@@ -1685,17 +1739,13 @@ describe('CommandInput', () => {
     });
 
     it('a stranded whisper whose target has left is refused and its text kept (#5482)', () => {
-      // Bob (dbref #501) is the only resolvable name in this file's
-      // `@/store/hooks` mock — "Departed" is deliberately NOT in
-      // roomCharacters, so the whisper branch's target lookup fails and
-      // handleSubmit falls through to the legacy `send()` path instead of
-      // `executeAction`, exactly the condition Finding 4 describes.
+      // Bob (persona 501) is the only face in this file's `@/store/hooks` mock.
       seedDraft(
         {
           status: 'pending',
           clientRequestId: 'req-legacy-fallback',
           content: 'a secret for someone gone',
-          mode: { command: 'whisper', targets: ['Departed'] },
+          mode: { command: 'whisper', targets: ['Departed'], targetPersonaId: 777 },
         },
         'test-scope'
       );
@@ -1720,7 +1770,7 @@ describe('CommandInput', () => {
           rejectionReason: 'Bob stepped away.',
           clientRequestId: 'req-whisper-rejected',
           content: 'secret message',
-          mode: { command: 'whisper', targets: ['Bob'] },
+          mode: { command: 'whisper', targets: ['Bob'], targetPersonaId: 501 },
         },
         'test-scope'
       );
@@ -2539,7 +2589,7 @@ describe('the "Reflecting on" row on a pose (#5124)', () => {
     toastSuccessMock.mockClear();
     dispatchMock.mockClear();
     submitPoseMock.mockImplementation(() => Promise.resolve());
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     sessionStorage.clear();
   });
@@ -2744,7 +2794,7 @@ describe('the "Sineating" row on a pose (#5177)', () => {
     dispatchMock.mockClear();
     submitPoseMock.mockImplementation(() => Promise.resolve());
     getSineatingOptionsMock.mockResolvedValue([entreat]);
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     sessionStorage.clear();
   });
@@ -2877,7 +2927,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     toastErrorMock.mockClear();
     getSineatingOptionsMock.mockResolvedValue([]);
     getRecordedActsMock.mockResolvedValue([intimidation, quietAct]);
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     sessionStorage.clear();
   });
@@ -3072,7 +3122,7 @@ describe('the Feeling row on a pose (#5614)', () => {
     getSineatingOptionsMock.mockResolvedValue([]);
     getRecordedActsMock.mockResolvedValue([]);
     getMoodChoicesMock.mockResolvedValue([seething]);
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     sessionStorage.clear();
   });
@@ -3218,7 +3268,7 @@ describe('the Context of a pose (#5381)', () => {
       ],
     });
     fetchReveriesMock.mockReset().mockResolvedValue({ held: 2, limit: 7 });
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
     queryClient.clear();
     sessionStorage.clear();
   });
@@ -3406,7 +3456,12 @@ describe('the Context of a pose (#5381)', () => {
 
   it('says an action written in a whisper is whispered, so its result stays there', async () => {
     const onSubmitAction = vi.fn();
-    const whisper: ComposerMode = { command: 'whisper', targets: ['Bob'], label: 'Whisper Bob' };
+    const whisper: ComposerMode = {
+      command: 'whisper',
+      targets: ['Bob'],
+      targetPersonaId: 501,
+      label: 'Whisper Bob',
+    };
     render(
       <CommandInput
         character="Alice"

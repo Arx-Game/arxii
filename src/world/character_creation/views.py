@@ -75,6 +75,7 @@ from world.character_creation.offers import (
     reconcile_offer_picks,
     terms_for,
 )
+from world.character_creation.permissions import DraftNotUnderReview
 from world.character_creation.serializers import (
     BeatPoolEntrySerializer,
     BeginningsSerializer,
@@ -132,7 +133,13 @@ from world.character_creation.services import (
 )
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
-from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
+from world.codex.models import (
+    BeginningsCodexGrant,
+    CodexEntry,
+    PathCodexGrant,
+    TraditionCodexGrant,
+)
+from world.codex.services import readable_texts
 from world.codex.views import CodexLinksMixin
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
@@ -322,7 +329,7 @@ class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
 class SpeciesViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
@@ -477,6 +484,22 @@ def _query_int(view: viewsets.GenericViewSet, name: str) -> int | None:
         return None
 
 
+def _perspectives_response(request: Request, entries: list[CodexEntry]) -> Response:
+    """Each entry in full, but a link to an entry this player cannot open hides its name (#5700)."""
+    account = cast("AccountDB", request.user)
+    summaries_then_lore = [(entry.summary, entry.subject) for entry in entries]
+    summaries_then_lore += [(entry.lore_content, entry.subject) for entry in entries]
+    texts = readable_texts(
+        summaries_then_lore, account.get_available_roster_entries(), is_staff=account.is_staff
+    )
+    pairs = zip(texts[: len(entries)], texts[len(entries) :], strict=True)
+    texts_by_entry = {entry.pk: pair for entry, pair in zip(entries, pairs, strict=True)}
+    serializer = PerspectiveEntrySerializer(
+        entries, many=True, context={"texts_by_entry": texts_by_entry}
+    )
+    return Response(serializer.data)
+
+
 def _beginning_from_query(view: viewsets.GenericViewSet) -> Beginnings | None:
     """The Beginnings named by ``?beginning_id=``, through the identity map.
 
@@ -608,7 +631,7 @@ class TraditionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
 class CGGiftOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
@@ -1007,7 +1030,7 @@ class DraftMarkingViewSet(viewsets.ModelViewSet):
 
     pagination_class = None  # CG stage data — small bounded list (ADR-0138 pattern)
     serializer_class = DraftMarkingSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftMarkingFilter
 
@@ -1035,7 +1058,7 @@ class DraftStrikingFeatureViewSet(viewsets.ModelViewSet):
 
     pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
     serializer_class = DraftStrikingFeatureSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftStrikingFeatureFilter
 
@@ -1074,7 +1097,7 @@ class DraftColoringViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, views
 
     pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
     serializer_class = DraftColoringSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftColoringFilter
 
@@ -1109,6 +1132,24 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
 
     serializer_class = CharacterDraftSerializer
     permission_classes = [IsAuthenticated]
+    # The actions that edit the draft, refused while staff review it (#5034). The rest read
+    # it, move its application or, for a restart (#5203), withdraw it.
+    draft_edit_actions = frozenset(
+        {
+            "update",
+            "partial_update",
+            "select_tradition",
+            "load_default_life",
+            "clear_life",
+            "house_claim",
+        }
+    )
+
+    def get_permissions(self) -> list:
+        """Add the review lock to the actions that edit the draft."""
+        if self.action in self.draft_edit_actions:
+            return [*super().get_permissions(), DraftNotUnderReview()]
+        return list(super().get_permissions())
 
     def get_queryset(self) -> QuerySet[CharacterDraft]:
         """Return only the current user's drafts."""

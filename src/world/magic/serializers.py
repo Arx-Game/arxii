@@ -1605,6 +1605,7 @@ class RitualSerializer(serializers.ModelSerializer):
     )
     check_config = serializers.SerializerMethodField()
     is_imbuing = serializers.SerializerMethodField()
+    begun_on_covenant_page = serializers.SerializerMethodField()
     viewer_can_edit = serializers.SerializerMethodField()
 
     class Meta:
@@ -1626,8 +1627,26 @@ class RitualSerializer(serializers.ModelSerializer):
             "min_participants",
             "max_participants",
             "is_imbuing",
+            "begun_on_covenant_page",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance: Ritual) -> dict:
+        """Send the form the page draws, not the row's authored blob (#5765).
+
+        The view passes the character the requester acts as once, as ``acting_sheet``.
+        """
+        from world.magic.services.ritual_form import ritual_form  # noqa: PLC0415
+
+        data = super().to_representation(instance)
+        data["input_schema"] = ritual_form(instance, self.context.get("acting_sheet"))
+        return data
+
+    def get_begun_on_covenant_page(self, obj: Ritual) -> bool:
+        """True for a rite that has its own button on the covenant's page (#5765)."""
+        from world.magic.services.ritual_form import COVENANT_PAGE_SERVICES  # noqa: PLC0415
+
+        return obj.service_function_path in COVENANT_PAGE_SERVICES
 
     def get_check_config(self, obj: Ritual) -> dict | None:
         """Return nested check_config when present, else None."""
@@ -3698,6 +3717,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             entry: dict[str, object] = {"kind": ref.kind}
             if ref.ref_covenant_id is not None:
                 entry["ref_covenant_id"] = ref.ref_covenant_id
+                # Decides which roles the invited one may pick; only members may read the
+                # covenant itself (#5765).
+                entry["covenant_type"] = ref.ref_covenant.covenant_type
             if ref.ref_covenant_role_id is not None:
                 entry["ref_covenant_role_id"] = ref.ref_covenant_role_id
             if ref.ref_organization_id is not None:
@@ -3706,12 +3728,10 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         return result
 
     def get_participant_fields(self, obj: object) -> list[dict[str, object]]:
-        """Return the ritual's authored participant_fields blob (or [])."""
-        schema = getattr(obj.ritual, "input_schema", None)  # noqa: GETATTR_LITERAL
-        if not isinstance(schema, dict):
-            return []
-        fields = schema.get("participant_fields", [])
-        return fields if isinstance(fields, list) else []
+        """What each participant chooses, ready to draw (``ritual_form``)."""
+        from world.magic.services.ritual_form import participant_fields  # noqa: PLC0415
+
+        return participant_fields(obj.ritual)
 
 
 # Error messages for RitualSessionDraftSerializer.
@@ -3853,10 +3873,12 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
         if not owned_ids:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
-        # Pick the first active sheet for the initiator.
-        # The spec does not require explicit initiator selection — the user's
-        # active character is implicit. If a user has multiple active tenures,
-        # the caller should specify via context; for now, take the lowest PK.
+        # The character the tab plays begins it: the form was drawn for that one (#5765).
+        # With none of the account's own selected, take the lowest pk.
+        view = self.context.get("view")
+        persona = None if view is None else view.acting_persona
+        if persona is not None and persona.character_sheet_id in owned_ids:
+            owned_ids = {persona.character_sheet_id}
         initiator_sheet = CharacterSheet.objects.filter(pk__in=owned_ids).order_by("pk").first()
         if initiator_sheet is None:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)

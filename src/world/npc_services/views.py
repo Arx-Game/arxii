@@ -26,7 +26,6 @@ from actions.definitions.npc_services import (
     start_npc_interaction,
 )
 from web.api.mixins import ActingPersonaMixin
-from world.gm.permissions import IsGMOrStaff
 from world.npc_services.filters import (
     ClueRevealOfferDetailsFilterSet,
     MissionOfferDetailsFilterSet,
@@ -56,6 +55,7 @@ from world.npc_services.models import (
     StaffingProfile,
     StaffingProfileLine,
 )
+from world.npc_services.permissions import IsSummonsCreatorOrStaff
 from world.npc_services.serializers import (
     ClueRevealOfferDetailsSerializer,
     InteractionEndRequestSerializer,
@@ -407,9 +407,10 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return qs.filter(target_persona__character_sheet=sheet_data)
 
     def get_permissions(self) -> list:
-        """Create is GM/staff only; list/retrieve/respond are open to authenticated users."""
+        """Create is GM/staff only and a change is its creator's or staff's (#5034);
+        list/retrieve/respond are open to authenticated users."""
         if self.action in ("create", "destroy", "update", "partial_update"):
-            return [IsAuthenticated(), IsGMOrStaff()]
+            return [IsAuthenticated(), IsSummonsCreatorOrStaff()]
         return super().get_permissions()
 
     @extend_schema(
@@ -455,17 +456,20 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             respond_to_summons,
         )
 
-        summons = OfferSummons.objects.filter(pk=pk).first()
+        persona = self.acting_persona
+        if persona is None:
+            msg = "No puppeted character — log in and assume a character."
+            raise ValidationError(msg)
+        # Only a summons sent to one of this character's faces, as ``hire accept`` finds it
+        # (``SummonsToYou``, #5034). A GM reads every summons but answers only their own.
+        summons = OfferSummons.objects.filter(
+            pk=pk, target_persona__character_sheet=persona.character_sheet
+        ).first()
         if summons is None:
             raise NotFound(SUMMONS_NOT_FOUND_MSG)
 
         body = SummonsRespondSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-
-        persona = self.acting_persona
-        if persona is None:
-            msg = "No puppeted character — log in and assume a character."
-            raise ValidationError(msg)
         puppet = persona.character_sheet.character
 
         result = respond_to_summons(
@@ -550,7 +554,7 @@ class NPCReactionLineViewSet(viewsets.ModelViewSet):
     filterset_class = NPCReactionLineFilterSet
     filter_backends = [DjangoFilterBackend]
     pagination_class = NPCServicesPagination
-    permission_classes = [IsGMOrStaff]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
 
 class StaffingProfileViewSet(viewsets.ModelViewSet):

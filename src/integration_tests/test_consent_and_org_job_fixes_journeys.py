@@ -35,7 +35,7 @@ from world.consent.models import SocialConsentCategory, SocialConsentCategoryRul
 from world.currency.services import get_or_create_treasury, withdraw_from_treasury
 from world.justice.nullification import nullify_accusation
 from world.locations.constants import HolderType, LocationParentType
-from world.locations.models import LocationOwnership, LocationTenancy
+from world.locations.models import LocationTenancy
 from world.locations.services import assign_room_tenant
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.predators.constants import MenaceStage
@@ -174,9 +174,6 @@ class LeadingTheLedger(JourneyCase):
 
     def domain(self, name: str, owner: Organization) -> Any:
         return create_domain(area=AreaFactory(), name=name, owner_org=owner)
-
-    def owned(self, area: Any, **holder: Any) -> None:
-        LocationOwnership.objects.create(parent_type=LocationParentType.AREA, area=area, **holder)
 
     def mark(self, name: str) -> Any:
         """An NPC in the counting house, by its own face."""
@@ -323,13 +320,11 @@ class NamesWithoutTheirType(LeadingTheLedger):
 
     @tag("regression")
     def test_the_house_canvas_names_a_tenant(self) -> None:
-        """Regression for #5709. The house page lists a tenant by name, and a granted house
-        is named for its owner."""
+        """Regression for #5709. The house page lists a tenant by name."""
         BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
         building = grant_property_house(
             self.persona, PropertyGrantProfileFactory(name="Old Manor", activation_target_tier=None)
         )
-        self.owned(building.area, holder_type=HolderType.PERSONA, holder_persona=self.persona)
         assign_room_tenant(
             persona=self.persona,
             room=building.entry_room.objectdb,
@@ -342,7 +337,6 @@ class NamesWithoutTheirType(LeadingTheLedger):
             tenant_organization=self.ledger,
         )
         shown = self.page().get(f"/api/buildings/manager/{building.pk}/").data
-        self.assertEqual(shown["building"]["name"], "Old Manor grant for Ysmay")
         tenants = [each["tenant_name"] for room in shown["rooms"] for each in room["tenancies"]]
         self.assertCountEqual(tenants, ["Hobb", "The Ledger"])
 

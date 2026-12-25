@@ -156,6 +156,19 @@ function targetNames(line: string, fullNames: readonly string[]): string[] | nul
   }
 }
 
+/**
+ * `draft` with `@name` at its end: the next name of a target list, or a word after the text.
+ * `people` are those here, by the names the room list shows.
+ */
+export function withTargetAdded(draft: string, name: string, people: readonly string[]): string {
+  const text = draft.trim();
+  if (!text) return `@${name}`;
+  const listed = targetNames(`${text} `, fullNamesOf(people)) ?? [];
+  const tidy = (list: string) => list.replace(/\s*,\s*/g, ',');
+  const onlyTargets = tidy(text) === tidy(listed.map((target) => `@${target}`).join(','));
+  return onlyTargets ? `${text}, @${name}` : `${draft} @${name}`;
+}
+
 /** Each name once, compared without case, keeping the first spelling. */
 export function uniqueNames(names: readonly string[]): string[] {
   const seen = new Set<string>();

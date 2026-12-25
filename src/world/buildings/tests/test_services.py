@@ -481,12 +481,13 @@ class ContributedItemsQueryScalingTests(_ContributionProjectMixin, TestCase):
     still costs its own writes (the soft-delete save, its game object's save, one
     CONSUMED event); nothing else may scale with the contribution count."""
 
-    # Per item, inside destroy_consumed_item_instance: the equipped-row check (1 read),
+    # Per item, inside destroy_consumed_item_instance: the equipped-row check and the
+    # open trade the item may be in (2 reads, #5758),
     # then three writes (item soft-delete, game object relocation, CONSUMED event),
     # each wrapped by the identity-map save in a SAVEPOINT/RELEASE pair (3 x 3). The
     # game object and its location ride the contributions select_related; without it
     # this was 14 per item.
-    PER_ITEM_BUDGET = 10
+    PER_ITEM_BUDGET = 11
 
     def _queries_to_complete(self, contribution_count: int) -> int:
         from django.db import connection

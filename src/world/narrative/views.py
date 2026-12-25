@@ -128,7 +128,7 @@ class GemitViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.Gene
 
         from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-        memberships = OrganizationMembership.objects.filter(
+        memberships = OrganizationMembership.objects.active().filter(
             persona__character_sheet__roster_entry__in=RosterEntry.objects.for_account(user)
         )
         society_ids = memberships.values_list("organization__society_id", flat=True)

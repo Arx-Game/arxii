@@ -121,8 +121,10 @@ def known_deed_ids(persona: Persona) -> QuerySet:
     a values("pk") union for cheap ``pk__in`` composition (mirrors the
     interaction-feed pattern).
     """
-    society_ids = OrganizationMembership.objects.filter(persona=persona).values_list(
-        "organization__society_id", flat=True
+    society_ids = (
+        OrganizationMembership.objects.active()
+        .filter(persona=persona)
+        .values_list("organization__society_id", flat=True)
     )
     base = LegendEntry.objects.filter(is_active=True)
     return (

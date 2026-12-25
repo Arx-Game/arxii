@@ -10,9 +10,8 @@ import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload, RoomStateObject } from '@/hooks/types';
 import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
-import { readComposerLine, uniqueNames } from '@/game/composerLine';
+import { readComposerLine, uniqueNames, withTargetAdded } from '@/game/composerLine';
 import type { ComposerLine } from '@/game/composerLine';
-import { roomRowKwarg } from '@/lib/dbref';
 import { RichTextInput } from '@/components/RichTextInput';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { COMMANDS_MODE, ModeSelector } from '@/scenes/components/ModeSelector';
@@ -77,6 +76,12 @@ import { excerptOf } from '@/lib/formatParser';
 export interface ComposerMode {
   command: string; // "pose" | "say" | "tt" | "whisper"
   targets: string[]; // persona names for @targeting
+  /**
+   * The face behind `targets[0]` (#5759). A whisper goes to this persona, and a pose finds them
+   * in the room by it, never by the name: a mask reads one way on a line and another in the
+   * room, and two people can wear the same one.
+   */
+  targetPersonaId?: number;
   label: string; // "Pose -> The Grand Ballroom"
   /** #2165: audience is fixed by the active conversation tab — mode switching disabled. */
   locked?: boolean;
@@ -150,7 +155,11 @@ function resolveSpeechMode(
     !hasExplicitCommandOverride &&
     composerMode &&
     EXECUTE_ACTION_SPEECH_MODES.has(composerMode.command)
-      ? { command: composerMode.command, targets: composerMode.targets }
+      ? {
+          command: composerMode.command,
+          targets: composerMode.targets,
+          targetPersonaId: composerMode.targetPersonaId,
+        }
       : null;
   const resolvedSpeechMode = draft.status !== 'clean' && draft.mode ? draft.mode : liveSpeechMode;
   return { liveSpeechMode, resolvedSpeechMode };
@@ -607,13 +616,12 @@ export function CommandInput({
   // Who the composer's own "Attach action" list offers actions on: the first persona the
   // line is addressed to, when the room's state names their persona. An action picked for
   // them is attached as the persona menu attaches it, so it gets this same set-up.
-  const firstTargetName = composerMode?.targets[0];
+  const firstTargetId = composerMode?.targetPersonaId;
   const attachmentTarget = useMemo<AttachmentTarget | null>(() => {
-    const occupant = roomCharacters.find((candidate) => candidate.name === firstTargetName);
-    return occupant?.persona_id != null
-      ? { name: occupant.name, personaId: occupant.persona_id }
-      : null;
-  }, [firstTargetName, roomCharacters]);
+    if (firstTargetId === undefined) return null;
+    const occupant = roomCharacters.find((candidate) => candidate.persona_id === firstTargetId);
+    return occupant ? { name: occupant.name, personaId: firstTargetId } : null;
+  }, [firstTargetId, roomCharacters]);
   const attachedSetUpRef = useRef<AttachedActionSetUpHandle>(null);
   // The attached action of a say, a whisper or table talk in flight: it goes out once that
   // send is acknowledged, named by the send's id so the server links the two.
@@ -873,11 +881,17 @@ export function CommandInput({
   const tagRefusal = useMemo(
     () =>
       composerMode && composerMode.targets.length > 0
-        ? tagReachability(composerMode.targets, roomCharacters, composerMode.command, {
-            isAtPlace: isAtPlace ?? false,
-            currentPlaceId,
-            currentPlaceName,
-          })
+        ? tagReachability(
+            composerMode.targets,
+            roomCharacters,
+            composerMode.command,
+            {
+              isAtPlace: isAtPlace ?? false,
+              currentPlaceId,
+              currentPlaceName,
+            },
+            composerMode.targetPersonaId
+          )
         : null,
     [composerMode, roomCharacters, isAtPlace, currentPlaceId, currentPlaceName]
   );
@@ -888,19 +902,21 @@ export function CommandInput({
   // An unmodified resend is read in the mode it was first sent in, as it is dispatched.
   const lineMode =
     draft.status !== 'clean' && draft.mode ? draft.mode.command : composerMode?.command;
+  const peopleHere = useMemo(
+    () => (roomKnown ? [...roomCharacters.map((occupant) => occupant.name), character] : null),
+    [roomKnown, roomCharacters, character]
+  );
   const composerLine = useMemo(
     () =>
       isCommandsMode
         ? null
         : readComposerLine(draft.content.trim(), {
-            people: roomKnown
-              ? [...roomCharacters.map((occupant) => occupant.name), character]
-              : null,
+            people: peopleHere,
             commandNames,
             addressing: !lineMode || ADDRESSING_MODES.has(lineMode),
             neverHeld: Boolean(lineMode) && !HOLDING_MODES.has(lineMode ?? ''),
           }),
-    [isCommandsMode, draft.content, roomKnown, roomCharacters, character, commandNames, lineMode]
+    [isCommandsMode, draft.content, peopleHere, commandNames, lineMode]
   );
   // A lone `@wor` at the end of the line may still be mid-word, so its note waits
   // for a send; this is the text that send was refused for.
@@ -1127,32 +1143,24 @@ export function CommandInput({
         }
 
         case 'whisper': {
-          // The wire carries ids, never a name, so a target is not resolved by name
-          // server-side. `resolvedSpeechMode.targets` only ever
-          // carries persona display names (see `ComposerMode.targets` doc
-          // comment), so the name is resolved against `roomCharacters` to the
-          // face shown there. When it can't be resolved (target not in this room's
-          // character list — e.g. a scene participant who has since left),
-          // fall through to the legacy `send()` path below rather than crash or
-          // silently drop the whisper.
-          const whisperTargetName = resolvedSpeechMode.targets[0];
-          const whisperTargetChar = roomCharacters.find((c) => c.name === whisperTargetName);
-          const whisperTarget = whisperTargetChar
-            ? roomRowKwarg(whisperTargetChar, 'target')
-            : null;
-          if (whisperTarget) {
+          // The wire carries the face's id, never a name (see `ComposerMode.targetPersonaId`).
+          const targetPersonaId = resolvedSpeechMode.targetPersonaId;
+          if (
+            targetPersonaId !== undefined &&
+            roomCharacters.some((occupant) => occupant.persona_id === targetPersonaId)
+          ) {
             const clientRequestId = beginSend(liveSpeechMode);
             pendingSpeechRef.current = { clientRequestId, text: trimmed };
             holdAttachedAction(clientRequestId);
             executeAction(character, 'whisper', {
               text: spoken,
-              ...whisperTarget,
+              target_persona_id: targetPersonaId,
               client_request_id: clientRequestId,
             });
             submittingRef.current = false;
             return true;
           }
-          // A name this room does not know has nobody to hear it. The text stays in the
+          // A face this room does not hold cannot hear it. The text stays in the
           // composer: it is never sent raw and cleared with no word back (#5482).
           toast.error(WHISPER_TARGET_ABSENT);
           submittingRef.current = false;
@@ -1298,6 +1306,7 @@ export function CommandInput({
         if (isEntrance && entranceTechnique && sceneId !== undefined) {
           createActionRequest(sceneId, {
             action_key: 'entrance',
+            initiator_persona: personaId,
             technique_id: entranceTechnique.techniqueId,
             target_persona_id: entranceTechnique.targetPersonaId,
             entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,
@@ -1516,6 +1525,7 @@ export function CommandInput({
       onModeChange({
         command: mode,
         targets: composerMode?.targets ?? [],
+        targetPersonaId: composerMode?.targetPersonaId,
         label,
       });
     },
@@ -1585,12 +1595,9 @@ export function CommandInput({
     // The updater form (#3784) reads the CURRENT content inside the store's
     // own setState, so this effect never has to depend on `draft.content` —
     // which would re-run it on every keystroke.
-    setContent((previous) => {
-      const prefix = previous.trim() ? previous + ' ' : '';
-      return `${prefix}@${targetToAppend}`;
-    });
+    setContent((previous) => withTargetAdded(previous, targetToAppend, peopleHere ?? []));
     onTargetConsumed?.();
-  }, [targetToAppend, onTargetConsumed, setContent]);
+  }, [targetToAppend, onTargetConsumed, setContent, peopleHere]);
 
   // The scene's own controls at the right of the toolbar; in Commands mode the
   // console control stands alone there (#3857).

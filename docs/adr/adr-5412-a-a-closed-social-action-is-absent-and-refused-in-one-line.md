@@ -5,3 +5,5 @@ A social action that a player character's consent settings close to the sender i
 > Status: accepted · Source: issue #5412; maintainer rulings 2026-12-03 and 2026-12-06 · Related: ADR-4030, ADR-4418, ADR-4189, ADR-0204
 
 Note (2026-12-07, #5403): ADR-5403-E supersedes ADR-4189. A list row now names a face, so only a target the sender does not know makes the sender read as a stranger there; a masked sender's own face can be on a list, and a blacklist row refuses the player whatever face asks.
+
+Note (2026-12-24, #5758): the Trade item follows the same rule for a block. The master switch does not close a trade.

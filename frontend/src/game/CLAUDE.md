@@ -92,7 +92,8 @@ active`), since its attention already surfaces on the conversation rail's
   activity on its own already-highlighted tab.
 - **`railRows.ts`**: The conversation rail's rows as pure data (#4129).
   `buildRailRows({threads, ambientInteractions, notes, roomName, viewerPersonaId,
-lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`: **Here** is the
+ownPersonaIds, people, lastSeenByThread, sceneBaselineId, channels})` returns
+  `{threads, here, pages, channels}` (`threads` is what the composer answers from): **Here** is the
   room row (always, once there is a room), then every scene thread and every
   quiet-room conversation (`groupThreads`, the hook's grouping run over
   `session.ambientInteractions`, a key held by both merged into one row), newest

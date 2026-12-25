@@ -2301,7 +2301,8 @@ symmetric.
   the room-state payload (`RoomStatePayloadSerializer._exit_hidden_from_looker`)
   — for anyone but a story-runner (GM/Staff, `is_story_runner`). `staff_publish_room`
   (kwarg `room_id`) stamps `published_at=now()`; idempotent (a re-publish just
-  refreshes the stamp), no unpublish verb, no separate "done" flag.
+  refreshes the stamp), no unpublish verb, no separate "done" flag. Publishing an outdoor
+  room also opens the owned buildings of its ward that had no street (#5766, Buildings below).
   `staff_remove_room` refuses an
   already-exported room (report-never-delete pipeline territory, not the canvas);
   `staff_unlink_rooms`'s stranding guard is the narrower "would this drop leave an
@@ -2415,9 +2416,13 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
   by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
-  `current_residence` when the ended tenancy was the declared residence.
+  `current_residence` when nothing else gives any persona of the character TENANT-or-above
+  standing in that room. The daily trickle asks for that standing too, because a sold deed or an
+  ended organization lease clears nothing.
   `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
-  now defaults both Evennia `home` and `current_residence`. Room aura tagging —
+  now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
+  be marked as the primary home, and a trusteeship does neither until the trustee chooses the
+  room (#5677). Room aura tagging —
   `tag_room_resonance()`/`untag_room_resonance()` (`world.magic.services.gain`) — writes/removes
   the `LocationValueModifier(key_type=RESONANCE, source=ROOM_RESONANCE_TAG_SOURCE)` row a room's
   resident resonances trickle from; reached via Actions `tag_room_resonance`/`untag_room_resonance`
@@ -3782,7 +3787,8 @@ Character identity, appearance, demographics, and guise system.
   the birthday digest lives in tidings. Sheet API: identity carries public
   `age` (apparent) + `birthday`, owner/staff-only `chronological_age`/
   `biological_age`/`withered_years`; owner actions `GET …/maturation/` +
-  `POST …/spend-maturation-point/`.
+  `POST …/spend-maturation-point/` (the character's present player and staff:
+  `can_edit_character_sheet`, #5766).
 - **The Reference Sheet (#3898):** the web sheet is an artist's reference sheet on the
   Folio system — a night plate (art, name + titles, concept, quote, two glance lines,
   the looks strip) over nine sections, six public (Gallery added by #4151) and three
@@ -4028,7 +4034,9 @@ is deferred to its own follow-up (not two-party-confirm shaped).
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
   item relocation mirrors `give()`; coin via `currency.services.transfer`)
 - **Surfaces:** 7 REGISTRY actions; `/api/items/trade-sessions/` (read-only,
-  IC-scoped); web `TradePanel` (two-column staging card)
+  IC-scoped); the `trade_state` frame to both sides after each change (#5758); web:
+  Trade in the menu on a name, `TradeWindow` on the game page with one `TradePanel`
+  (two-column staging card) per open trade
 - **Source:** `src/world/items/trade/`
 - **Details:** [trade.md](trade.md)
 
@@ -4044,7 +4052,7 @@ to the room. Pure chance at MVP (no skill input); server-side `randint`.
   (character_sheet + game_week, mirrors `currency.PurseDrainWeek`)
 - **Services:** `world.tavern_games.services` - open_session/join_session/
   roll/leave_session; ante is a currency sink into `GameSession.pot`, payout
-  is a currency mint from the pot, refund on leave; loss-cap refusal locks +
+  is a currency mint from the pot, refund on leaving before a roll; loss-cap refusal locks +
   bumps the week's ledger row in the same transaction as the ante sink;
   highest-roll resolve with whole-table re-roll on a tie; public POSE/OUTCOME
   narration via `world.scenes.interaction_services`
@@ -4429,8 +4437,10 @@ GM at a given level may author (#2000, ADR-0097).
   `get_display_name` append an unconditional `(GM)` tag
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
-  players tables where an active persona holds membership; `archive`/`transfer_ownership`
-  staff-only actions), `GMTableMembershipViewSet`, `GMRosterInviteViewSet`,
+  players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
+  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
+  staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
   queue), `GMInviteClaimView`, `DemandRansomView`, `GMSummonOfferViewSet`
   (`/api/gm/summon-offers/`, read-only, #3071, see "GM summon" below),
@@ -5030,6 +5040,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.
+  - `create_scene_in_room(room, *, name, privacy_mode, event=None)` (`place_services.py`, #5753) —
+    the one creator of a scene held in a room; announces it to the room when it commits.
   - `ensure_scene_for_location(room, privacy_mode=None)` (`place_services.py`) — find-or-create the
     active scene for a room. Returns the existing active scene unchanged (caller's `privacy_mode`
     ignored on reuse); when creating, derives `privacy_mode` from the room when omitted —
@@ -7057,7 +7069,20 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   - `activate_permit(permit_details, site_room, acting_persona, target_size, target_grandeur) -> Project`
     — consumes the permit, spawns the construction project
   - `complete_building_construction(project) -> Building` — runs at project completion;
-    spawns Building, snapshots materials, deletes consumed instances
+    spawns Building, snapshots materials, deletes consumed instances, and hands the
+    building to the project's owner (`hand_over_building`)
+  - `hand_over_building(building, persona, *, notes)` (`world.buildings.handover_services`,
+    #5766) — the one place a character is given a building, whether granted, built or
+    bought: the deed (`transfer_ownership` of the area) and `Building.owner_persona` move
+    together, then `open_way_in(building)` makes an exit pair between a street of the ward
+    and `entry_room`, unless an exit already leads in. A street is an outdoor, public,
+    published room of the ward's areas, outside any building (the ward's own rooms first,
+    then the oldest). The street's exit is named after the `BuildingKind`, numbered when
+    the name is taken ("House", "House 2"); the way back is "out". A ward with no street
+    leaves the house waiting: `open_waiting_ways_in(area)`, called when staff publish, edit,
+    move or remove a room or put an area under another, opens every owned building around
+    `area` that no exit leads into. In a building, `expel` shows a guest through an exit
+    that leaves it before any other
   - `contribution_value_for_construction(contribution) -> int` — material/money
     value formula (materials ~110% baseline, lore-bearing materials scale by
     `lore_value`)
@@ -7133,7 +7158,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     deletes the room's exits both ways, then evicts tenants + contents to
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
-  - `link_rooms` / `unlink_rooms` (connectivity-guarded) / `rename_exit`
+  - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
+    included, #5766) / `rename_exit`
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7229,7 +7255,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   needs no new plumbing). **Key functions**
   (`world.buildings.property_grant_services`): `grant_property_house(persona,
   profile) -> Building` (creates the Area/Building/entry-room shape
-  `complete_building_construction` produces, minus the permit/project),
+  `complete_building_construction` produces, minus the permit/project, and ends in
+  the same `hand_over_building`),
   `start_building_activation(*, persona, building) -> Project` (owner-gated,
   `BUILDING_ACTIVATION` kind, `SINGLE_THRESHOLD`, cost = `profile.
   activation_cost_floor_coppers × building.target_size`), `complete_building_
@@ -7256,12 +7283,10 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `WareListing`/`purchase_ware` when it lands). **Key function**
   (`world.buildings.services`): `purchase_building(*, persona, listing) -> BuildingListing`
   — validates `is_available`, debits the buyer's purse into the listing's (or the
-  placeholder) treasury via `transfer()`, calls the existing `world.locations.services.
-  transfer_ownership(area=building.area, to_persona=persona)` (ends any prior active
-  `LocationOwnership`, cascades most-specific-wins to every room — unchanged mechanism),
-  **also** stamps `Building.owner_persona` (the polish/prestige + upkeep-purse anchor —
-  `upkeep_services`/`polish_services` read this field, not `LocationOwnership`, so both
-  must move together), flips the listing sold. Raises typed `BuildingPurchaseError`.
+  placeholder) treasury via `transfer()`, calls `hand_over_building` (above; ends any
+  prior active `LocationOwnership`, cascades most-specific-wins to every room, and moves
+  `Building.owner_persona`, which `upkeep_services`/`polish_services` read), flips the
+  listing sold. Raises typed `BuildingPurchaseError`.
   Action: `PurchaseBuildingAction` (key `purchase_building`, `target_type=SELF`, kwarg
   `listing_id`, gated only by `HasCharacterSheetPrerequisite` — funds/availability are
   checked service-side). Dev seed: `ensure_placeholder_building_listing` (cluster
@@ -7637,6 +7662,9 @@ registering a service strategy + per-kind details model.
     `StartDefenseInstallationAction` (kwargs `reaction_condition`/`reaction_condition_id`
     + `reaction_damage_amount`), carried by `DefenseProgressionDetails`, and applied
     by `_install_or_level_ward` on project completion.
+  - **Who reads them:** `exit-bars/`, `room-wards/` and `room-alarms/` list the defenses
+    of rooms the acting persona may build in (`can_modify_room_features`, the standing
+    installing asks for); staff read all (#5692).
   - `RoomAlarmDetails` — OneToOne to `RoomProfile`, independent of `RoomWardDetails`
     (a room may hold both). No resonance upkeep — only the ward is magical. On an
     unauthorized entry, echoes to the room (identity-transparent, ADR-0083) and
@@ -7915,7 +7943,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     Mirrors `CurrencyTransfer`.
 - **Services** (`world.agriculture.services`):
   - `field_production_tick()` — daily cron; accrues `base_production × level ×
-    multiplier` into each active Field's `uncollected_pool`.
+    multiplier` into each active Field's `uncollected_pool`. Its `food_accrued` is what
+    grew in that run, not what waits in the fields (#5710).
   - `collect_field_food(character, field_instance)` — active collection dispatch;
     emits `FOOD_PRE_COLLECT` (cancellable, #2218), zeroes pool, rolls a Food
     Collection check at effective difficulty (base + pool bonus + reactive
@@ -7936,7 +7965,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `provision_army(covenant)` (#2375) — called at battle covenant mobilization
     (`rise_battle_covenant_via_session`). Counts engaged members, computes
     `needed = engaged_count × army_food_per_member`, deducts from the covenant's
-    org's domains' `FoodStockpile` reserves (proportionally), and stores the
+    org's domains' `FoodStockpile` reserves (proportionally, exactly the needed amount
+    when the reserves cover it, #5710), and stores the
     resulting `provisioning_ratio` (0.0–1.0) on `Covenant`. `add_unit()` reads this
     ratio and reduces the `MilitaryUnit`'s starting morale/strength by
     `(1 - ratio) × max_penalty`, capped at config knobs, never below 1. Cleared at
@@ -7954,10 +7984,9 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `food_collection_difficulty` — flow-callable wrapper that computes the
     pool-size difficulty bonus for a collection attempt (#2218).
 - **Action:** `CollectFoodAction` (key `"collect_food"`, category
-  `"agriculture"`) — the single commit seam for telnet + web. Resolves its Field
-  from a pre-resolved `field_instance`, a `field_instance_id` (web/REST — the REST
-  path does no ObjectDB resolution, so the action resolves it), or the active FIELD
-  feature in `actor.location` (telnet). Handles cancelled results (returns
+  `"agriculture"`) — the single commit seam for telnet + web. The Field is the active
+  FIELD feature of the room the collector stands in (#5692); a `field_instance_id` (web)
+  that is not that room's finds nothing. Handles cancelled results (returns
   failure with `cancelled: True`). **Surfaces (#2237):** telnet `harvest`
   (`commands/agriculture.py` `CmdHarvest`) + web `POST /api/agriculture/collect/`
   (`CollectFoodView`, body `{field_instance_id}`). Without a surface the loop
@@ -10385,10 +10414,18 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `UseItemAction` with the declared target threaded through (the #2120 target-forwarding fix).
     Entry points: telnet `combat use <item> [on <target>]`, web `POST /api/combat/{pk}/use_item/`,
     registry key `combat_use` (`UseItemManeuverAction`, `actions/definitions/combat_maneuvers.py`).
-  - `maybe_resolve_on_ready(encounter)` (#2120) — PaceMode.READY early resolution: when every
-    ACTIVE participant's round action is `is_ready=True`, calls `resolve_round` immediately
-    instead of waiting for the TIMED game-clock sweep. Called from `ReadyAction.execute`
-    after `toggle_action_ready`, only when the toggle landed on ready=True.
+  - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
+    once every fighter who can act is ready or busy with a longer technique. It locks the
+    encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
+    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    nothing in memory or in the feed, and is tried again only when a declaration changes.
+  - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
+    Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
+  - `duel_is_closed_to(encounter, sheet)` (#5753) — a duel with both its fighters takes nobody else.
+  - `fight_goes_on_by_itself(encounter)` (#5753) — the one rule for who opens the rounds: a duel
+    between two players and any fight in a scene with no GM open their own, on Ready pace. The
+    GM opens the rounds of every other fight. See "How a fight goes from round to round" in
+    `docs/architecture/combat-resolution-loop.md`.
   - `update_encounter_settings(..., escalation_curve=_UNSET)` (#3552) - tri-state curve
     write (omitted / `None` clears + `remove_escalation_room_triggers` / curve sets); web
     `PATCH /api/combat/{id}/settings/` and telnet `encounter curve <name|none>` converge here.
@@ -11147,7 +11184,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   web `POST /api/combat/duel-challenges/propose_lethal_duel/`
   (`DuelChallengeViewSet.propose_lethal_duel`, gated by `IsEncounterGMOrStaff` — widened
   #3068 from `{"create"}` to also cover this action, same staff-or-scene-GM-or-owner scene
-  gate `CombatEncounterViewSet.create` uses) via the `GMEncounterControls` "Start Lethal
+  gate `CombatEncounterViewSet.create` uses, and held to the GM's danger limit like any
+  encounter risk, `gm.services.danger_problem`, #5729) via the `GMEncounterControls` "Start Lethal
   Duel" dialog (`frontend/src/combat/sections/GMEncounterControls.tsx`); telnet `encounter
   duel <character> <name> <tier> <pool>` (`ProposeLethalDuelAction`,
   `actions/definitions/duels.py`, `src/commands/encounter.py`). The player's accept/decline
@@ -11700,7 +11738,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   via `create_solo_deed` — `_mint_ceremony_deed` takes optional `archetypes`/`scene` kwargs,
   #2361; officiant cut; funeral → `execute_will` NO-OP seam for #1985; WEDDING
   refuses to marry until every `WeddingConsentOffer` is ACCEPTED, then marries the
-  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232);
+  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232).
+  The marriage or the crowning is recorded before the roll and the honors, so a refused rite
+  pays nothing and stays open (#5710);
   CORONATION (open precondition: exactly one honoree holding
   `title`) mints the permanent `Coronation` record; conversion → `convert_public_worship` per
   confirmed honoree, tags the deed with the existing "Treacherous Scandal"
@@ -12812,6 +12852,9 @@ access, no deploy required.
 - **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
   check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
   `ServerSessionHandler.end_session` ends a session so that the web client stays out.
+- **Checks on what a client sends (#5699):** `evennia_extensions/nicks.py` (nick limits and
+  matching), `server/conf/screen_size.py` (screen size range), and the saved sign-in check in
+  `server/portal/secure_websocket.py`.
 - **Details:** [registration.md](registration.md)
 
 ---
