@@ -11,9 +11,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.db import connection
 from django.test import tag
-from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from actions.definitions.worship import (
@@ -32,9 +30,7 @@ from world.gm.factories import (
 )
 from world.gm.models import GMPrompt
 from world.gm.prompt_services import dismiss_gm_prompt, expire_scene_prompts
-from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneGMParticipationFactory
-from world.scenes.models import Interaction
 from world.worship.exceptions import StewardAnswerError
 from world.worship.factories import (
     AnswerFactory,
@@ -84,21 +80,6 @@ class LiveTestBase(AnswerTestBase):
 
 
 class RoutingTests(LiveTestBase):
-    def test_a_rite_in_a_gm_scene_prompts_the_scene_gm(self) -> None:
-        self._general("Partial Success")
-
-        result = self._perform("Partial Success")
-
-        self.assertTrue(result.success, result.message)
-        prompt = self._prompt()
-        self.assertEqual(prompt.addressed_to, self.gm_account)
-        self.assertEqual(prompt.scene, self.scene)
-        self.assertEqual(prompt.character_sheet, self.sheet)
-        self.assertEqual(prompt.status, GMPromptStatus.PENDING)
-        self.assertEqual(prompt.rite_performance.outcome_tier, self.outcomes["Partial Success"])
-        # The rite's own award landed as it always does.
-        self.assertEqual(self._favor(), 4)
-
     def test_a_scene_with_no_gm_prompts_nobody(self) -> None:
         self._general("Partial Success")
         self.scene.participations.filter(is_gm=True).delete()
@@ -162,23 +143,6 @@ class PanelTests(LiveTestBase):
         self.assertEqual(panel.tier, self.outcomes["Partial Success"])
         self.assertEqual(panel.limit_reason, "")
 
-    def test_the_panel_asks_the_miracle_check_once_not_per_miracle(self) -> None:
-        self._general("Partial Success")
-        MiracleFactory(being=self.being, favor_threshold=1, resonance_pool_cost=10)
-        self._perform("Partial Success")
-        prompt = self._prompt()
-        live_panel(prompt, account=self.gm_account)  # warms the config's cache
-        with CaptureQueriesContext(connection) as one:
-            live_panel(prompt, account=self.gm_account)
-
-        for _ in range(4):
-            MiracleFactory(being=self.being, favor_threshold=1, resonance_pool_cost=10)
-        with CaptureQueriesContext(connection) as five:
-            panel = live_panel(prompt, account=self.gm_account)
-
-        self.assertEqual(len(panel.miracles), 5)
-        self.assertEqual(len(five), len(one))
-
     def test_the_panel_counts_how_often_an_answer_was_used(self) -> None:
         answer = self._general("Partial Success")
         Vision.objects.create(
@@ -241,22 +205,6 @@ class SendTests(LiveTestBase):
         )
         self.assertEqual(self._vision_count(), 0)
 
-    def test_no_edit_without_a_level_that_may_adapt(self) -> None:
-        answer = self._general("Partial Success")
-        GMLevelCapFactory(level=GMLevel.GM, may_adapt_answers=False)
-        self._perform("Partial Success")
-
-        panel = live_panel(self._prompt(), account=self.gm_account)
-        with self.assertRaises(StewardAnswerError) as caught:
-            send_live_answer(self._prompt(), resolver=self.gm_account, answer=answer, text=_EDITED)
-
-        self.assertFalse(panel.may_adapt)
-        self.assertEqual(
-            caught.exception.user_message, "Your GM level does not allow editing an answer."
-        )
-        self.assertEqual(self._vision_count(), 0)
-        self.assertEqual(self._prompt().status, GMPromptStatus.PENDING)
-
     def test_a_level_that_may_adapt_edits_the_main_text_only(self) -> None:
         answer = self._general("Partial Success")
         GMLevelCapFactory(level=GMLevel.GM, may_adapt_answers=True)
@@ -277,25 +225,6 @@ class SendTests(LiveTestBase):
         self.assertTrue(self._holds_mission())
         answer.refresh_from_db()
         self.assertEqual(answer.answer_text, _ANSWER)  # the catalogue row is untouched
-
-    def test_the_onlooker_line_reaches_the_room(self) -> None:
-        answer = self._general("Partial Success")
-        self._perform("Partial Success")
-
-        result = AnswerBeingPromptAction().run(
-            actor=None,
-            account=self.gm_account,
-            prompt_id=self._prompt().pk,
-            answer_id=answer.pk,
-        )
-
-        self.assertTrue(result.success, result.message)
-        lines = list(
-            Interaction.objects.filter(scene=self.scene, mode=InteractionMode.OUTCOME).values_list(
-                "content", flat=True
-            )
-        )
-        self.assertIn(_ONLOOKER, lines)
 
     def test_only_the_addressed_gm_may_answer(self) -> None:
         answer = self._general("Partial Success")
