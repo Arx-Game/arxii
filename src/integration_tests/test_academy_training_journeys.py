@@ -502,6 +502,29 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self.assertTrue(result.success, result.message)
         self.assertIn("Ash Step", self._known())
 
+    def test_a_technique_known_and_still_in_training_takes_one_place(self) -> None:
+        """Regression for #5765. She learned Cinder Veil by another road while she trained it.
+        It counted twice, so the gift was full with two techniques."""
+        self._in_training(self.second)
+        CharacterGiftUnlockFactory(character=self.sheet, unlock=GiftUnlockFactory(gift=self.gift))
+        wren = self.make_player("Wren", room=self.hall)
+        offer = TechniqueTeachingOfferFactory(
+            teacher=wren.sheet_data.roster_entry.tenures.get(end_date__isnull=True),
+            technique=self.third,
+            learn_ap_cost=5,
+            banked_ap=0,
+        )
+
+        told = strip_ansi(self.telnet(self.ysmay, f"learn technique {offer.pk}"))
+
+        self.assertNotIn("maximum", told)
+        meter = TechniqueProgress.objects.get(technique=self.third)
+        result = self._train_on_the_web(
+            self.third, ap=meter.total_required - meter.points_accumulated
+        )
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
+
     def test_a_session_that_is_refused_spends_no_action_points(self) -> None:
         # Staff handed her a third technique some other way, so the gift is full without the
         # one in training.
