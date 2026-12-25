@@ -158,8 +158,8 @@ def record_gm_marked_outcome(  # noqa: PLR0913
 
     ``participants`` — the Persona instances credited for a GROUP-owned beat. With
         nobody named, a completion that awards legend and holds no stakes contract
-        credits the members with a seat at the run's table, as they are when a beat
-        expires (``_expiry_participants``).
+        credits the members with a seat at the run's table, and on a covenant's story
+        only those in the covenant (``_seated_members``).
 
     ``extra_participants`` — additional Persona instances to credit alongside
         the progress's primary persona in CHARACTER owner. Ignored for other
@@ -276,6 +276,8 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
 ) -> list[Persona] | None:
     """Who a completion names: for a GROUP story's legend with nobody named, its members.
 
+    A covenant's story counts only the seated members who are in the covenant.
+
     ``fought`` is the faces of those who fought the fight that ends the beat; when the
     completion awards legend and nobody is named, they stand in ahead of the members.
 
@@ -292,7 +294,21 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
         return participants
     if _legend_pool(beat, outcome, outcome_key) is None:
         return participants
-    return fought or _expiry_participants(progress, owner)
+    return fought or _seated_members(progress, owner)
+
+
+def _seated_members(progress: AnyStoryProgress, owner: str) -> list[Persona]:
+    """The faces seated at the run's table that may earn the story's legend.
+
+    A seat is not enough on a covenant's story: the table may seat people for other
+    stories, and leaving the covenant does not end a seat.
+    """
+    members = _expiry_participants(progress, owner)
+    covenant = progress.story.covenant
+    if covenant is None:
+        return members
+    sworn = {m.character_sheet_id for m in covenant.member_roster.active_memberships}
+    return [face for face in members if face.character_sheet_id in sworn]
 
 
 def _legend_goes_to_nobody(

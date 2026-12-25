@@ -15,7 +15,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
-from world.covenants.factories import CovenantFactory
+from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFactory
+from world.covenants.services import end_covenant_role
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMProfileFactory,
@@ -27,6 +28,7 @@ from world.narrative.models import NarrativeMessage
 from world.npc_services.constants import NpcRegardEventReason
 from world.npc_services.regard import record_npc_regard_event
 from world.societies.constants import OrganizationReputationCause, RenownRisk
+from world.societies.exceptions import LegendAwardParticipantMissingError
 from world.societies.factories import (
     LegendSourceTypeFactory,
     OrganizationFactory,
@@ -102,10 +104,17 @@ class AGMRunsACovenantsStory(JourneyCase):
                 character=member.sheet_data, character_class=CharacterClassFactory(), level=5
             )
             member.sheet_data.invalidate_class_level_cache()
+        self.covenant = CovenantFactory()
+        self.sworn = {
+            member.key: CharacterCovenantRoleFactory(
+                character_sheet=member.sheet_data, covenant=self.covenant
+            )
+            for member in (self.ysmay, self.hobb)
+        }
         self.story = StoryFactory(
             title="The Ashfall Gate",
             owner=StoryOwner.GROUP,
-            covenant=CovenantFactory(),
+            covenant=self.covenant,
             primary_table=self.table,
         )
         chapter = ChapterFactory(story=self.story, order=1)
@@ -188,6 +197,34 @@ class AGMRunsACovenantsStory(JourneyCase):
 
         self.assertIn("Beat marked Success.", told)
         self.assertEqual(self._deed_holders(), {"Ysmay", "Hobb"})
+
+    def test_a_seat_without_a_place_in_the_covenant_earns_no_legend(self) -> None:
+        """Wick sits at the table for another story; Hobb has left the covenant."""
+        join_table(self.table, self.wick.sheet_data.primary_persona)
+        CharacterClassLevelFactory(
+            character=self.wick.sheet_data, character_class=CharacterClassFactory(), level=5
+        )
+        self.wick.sheet_data.invalidate_class_level_cache()
+        end_covenant_role(assignment=self.sworn["Hobb"])
+        beat = self._legend_beat()
+
+        told = self.telnet(self.ravenna, f"story mark {beat.pk}=success danger=high")
+
+        self.assertIn("Beat marked Success.", told)
+        self.assertEqual(self._deed_holders(), {"Ysmay"})
+
+    def test_a_table_with_no_sworn_member_left_is_refused_in_words(self) -> None:
+        for membership in self.sworn.values():
+            end_covenant_role(assignment=membership)
+        beat = self._legend_beat()
+
+        response = self._post(self.ravenna, f"/api/beats/{beat.pk}/mark/", {"outcome": "success"})
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["non_field_errors"], [LegendAwardParticipantMissingError.user_message]
+        )
+        self.assertEqual(self._beat_outcome(beat), BeatOutcome.UNSATISFIED)
 
     def test_a_beat_with_no_legend_reward_credits_nobody_new(self) -> None:
         beat = BeatFactory(episode=self.first)

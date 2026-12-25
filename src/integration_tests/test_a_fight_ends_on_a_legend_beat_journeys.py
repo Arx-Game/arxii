@@ -32,7 +32,7 @@ from world.combat.constants import (
 )
 from world.combat.models import CombatEncounter, CombatParticipant, EncounterOutcomeMapping
 from world.combat.test_helpers import make_fight
-from world.covenants.factories import CovenantFactory
+from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
 from world.gm.services import join_table
@@ -126,12 +126,14 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
             player.sheet_data.invalidate_class_level_cache()
         gm = GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.SENIOR)
         self.table = GMTableFactory(gm=gm, name="Ravenna's Table")
+        covenant = CovenantFactory()
         for member in (self.ysmay, self.hobb):
             join_table(self.table, member.sheet_data.primary_persona)
+            CharacterCovenantRoleFactory(character_sheet=member.sheet_data, covenant=covenant)
         self.story = StoryFactory(
             title="The Ashfall Gate",
             owner=StoryOwner.GROUP,
-            covenant=CovenantFactory(),
+            covenant=covenant,
             primary_table=self.table,
         )
         self.episode = EpisodeFactory(chapter=ChapterFactory(story=self.story, order=1), order=1)
