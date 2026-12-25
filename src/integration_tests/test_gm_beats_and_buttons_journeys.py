@@ -23,6 +23,7 @@ from world.gm.factories import (
     seed_default_gm_level_caps,
 )
 from world.gm.services import join_table
+from world.narrative.models import NarrativeMessage
 from world.npc_services.constants import NpcRegardEventReason
 from world.npc_services.regard import record_npc_regard_event
 from world.societies.constants import OrganizationReputationCause, RenownRisk
@@ -393,6 +394,27 @@ class AGMRunsACovenantsStory(JourneyCase):
         self.assertEqual(second.status_code, 400, second.content)
         self.assertEqual(second.json()["non_field_errors"], [OFFER_WAITING])
         self.assertEqual(StoryGMOffer.objects.filter(story=self.wicks_story).count(), 1)
+
+    def test_a_player_is_told_when_the_gm_removes_their_story(self) -> None:
+        self.wicks_story.primary_table = self.table
+        self.wicks_story.save(update_fields=["primary_table"])
+
+        removed = self._post(
+            self.ravenna, f"/api/stories/{self.wicks_story.pk}/detach-from-table/", {}
+        )
+
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertIsNone(removed.json()["primary_table"])
+        told = NarrativeMessage.objects.get(related_story=self.wicks_story)
+        self.assertEqual(
+            told.body,
+            "Your GM has surrendered oversight of your story 'Wick's Errand'. "
+            "It is now seeking a new GM.",
+        )
+        self.assertEqual(
+            [row.recipient_character_sheet_id for row in told.deliveries.all()],
+            [self.wick.sheet_data.pk],
+        )
 
     def test_browsing_counts_the_active_participants(self) -> None:
         for member in (self.ysmay, self.hobb):

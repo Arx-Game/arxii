@@ -165,6 +165,7 @@ from world.stories.permissions import (
     stories_of_characters,
     stories_readable_by,
     stories_run_by,
+    user_leads_story,
 )
 from world.stories.serializers import (
     AcceptOfferInputSerializer,
@@ -633,11 +634,16 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         or staff. Story history and participations are preserved; the story
         enters 'seeking GM' state. Returns 200 with the updated Story.
         """
+        from world.gm.services import surrender_character_story  # noqa: PLC0415
         from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
-        updated = detach_story_from_table(story=story)
-        return Response(StoryDetailSerializer(updated, context={"request": request}).data)
+        if user_leads_story(request.user, story):
+            # The GM gives the story up, so its player is told.
+            surrender_character_story(story.primary_table.gm, story)
+        else:
+            detach_story_from_table(story=story)
+        return Response(StoryDetailSerializer(story, context={"request": request}).data)
 
     @action(
         detail=True,
