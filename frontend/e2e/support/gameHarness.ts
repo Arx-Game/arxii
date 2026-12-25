@@ -63,6 +63,8 @@ export interface MockRestRoutesOptions {
   activeEncounterId?: number;
   /** Sign the fixture account in as staff (#3857): the composer's Commands mode and console. */
   staff?: boolean;
+  /** The characters the account may play, which the right-click menus check (#5778). */
+  availableCharacters?: object[];
 }
 
 /**
@@ -92,7 +94,7 @@ export async function mockRestRoutes(
           can_create_characters: false,
           is_staff: options.staff ?? false,
           is_gm: false,
-          available_characters: [],
+          available_characters: options.availableCharacters ?? [],
           pending_applications: [],
           selected_entry_id: 1,
           selected_entry: CHARACTER,

@@ -688,3 +688,22 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
                 self.assertEqual(started.status_code, 201, started.content)
                 self.assertEqual(started.json()["name"], called)
                 self.assertEqual(Scene.objects.active_for_room(yard).get().name, called)
+
+    def test_the_request_of_the_room_panel_names_the_scene_after_the_room(self) -> None:
+        """The panel's button sends the room and no name. Ysmay starts a scene in the Yard that
+        way, and her page then reads "Scene at" and the room's name back from the server."""
+        yard = self.make_room("The Yard")
+        ysmay = self.person("Ysmay")
+        ysmay.location = yard
+        ysmay.save()
+        client = self.api(self.account_of(ysmay))
+        playing = {"X-Character-ID": str(ysmay.pk)}
+        started = client.post(
+            "/api/scenes/", {"location_id": yard.pk}, format="json", headers=playing
+        )
+        self.assertEqual(started.status_code, 201, started.content)
+
+        read = client.get(f"/api/scenes/{started.json()['id']}/", headers=playing)
+        self.assertEqual(read.status_code, 200, read.content)
+        self.assertEqual(read.json()["name"], "Scene at The Yard")
+        self.assertEqual(read.json()["location"], {"id": yard.pk, "name": "The Yard"})

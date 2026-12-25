@@ -3,6 +3,7 @@ import {
   CHARACTER,
   type Connection,
   executeActionFrames,
+  frames,
   mockRestRoutes,
   NYX,
   pushLine,
@@ -47,6 +48,12 @@ function pushWhisper(connection: Connection): void {
 /** A picture with menus and messages at rest, not halfway through opening. */
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   await page.screenshot({ path: testInfo.outputPath(name), animations: 'disabled' });
+}
+
+/** The toast, on the screen and at rest. */
+async function expectToast(page: Page, words: string): Promise<void> {
+  await expect(page.locator('[data-sonner-toast]')).toContainText(words);
+  await expect(page.locator('[data-sonner-toast]')).toBeInViewport({ ratio: 1 });
 }
 
 const composer = (page: Page) => page.locator('.play-composer-safe');
@@ -142,6 +149,10 @@ async function speakAsTheHound(page: Page): Promise<void> {
   await expect(composer(page).getByTestId('companion-selector-trigger')).toHaveText('as Bracken');
 }
 
+/** The first row of the conversations: everything the scene holds. */
+const wholeScene = (page: Page) =>
+  page.getByLabel('Conversations').getByText('All', { exact: true });
+
 /** Picks a way of speaking from the composer's menu. */
 async function chooseMode(page: Page, from: string, to: string): Promise<void> {
   await composer(page).getByRole('button', { name: from, exact: true }).click();
@@ -212,6 +223,92 @@ async function openTheScenePage(page: Page): Promise<void> {
   await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
   await expect(page).toHaveURL(/\/scenes\/1$/);
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+}
+
+/** The ways of speaking the composer offers somebody who sits nowhere, and at a table. */
+const STANDING = ['Pose', 'Say', 'Emit', 'Whisper'];
+const SEATED = [...STANDING, 'Tabletalk'];
+
+/** The composer's menu offers exactly these; `whileOpen` runs before it is closed again. */
+async function expectModes(
+  page: Page,
+  offered: string[],
+  whileOpen?: () => Promise<void>
+): Promise<void> {
+  const modes = page.getByRole('menuitem');
+  await composer(page).getByRole('button', { name: 'Pose', exact: true }).click();
+  await expect(modes).toHaveText(offered);
+  await whileOpen?.();
+  await page.keyboard.press('Escape');
+  await expect(modes).toHaveCount(0);
+}
+
+const photographModes = (page: Page, testInfo: TestInfo, offered: string[], name: string) =>
+  expectModes(page, offered, () => shot(page, testInfo, name));
+
+/** A page that is loaded again loses this mark. */
+const markThePage = (page: Page) =>
+  page.evaluate(() => document.body.setAttribute('data-first-load', 'yes'));
+const expectTheSamePage = (page: Page) =>
+  expect(page.locator('body')).toHaveAttribute('data-first-load', 'yes');
+
+/** The Hearth in the list of places. Sitting down and standing up also send the room again. */
+async function serveTheHearth(page: Page) {
+  let seated = false;
+  const hearth = {
+    connection: undefined as Connection | undefined,
+    sit() {
+      seated = true;
+      pushRoom(hearth.connection!, { seat: HEARTH });
+    },
+    stand() {
+      seated = false;
+      pushRoom(hearth.connection!);
+    },
+  };
+  await page.route('**/api/places/?**', (route) =>
+    route.fulfill({
+      json: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: HEARTH,
+            name: 'The Hearth',
+            description: 'Two chairs and a low table.',
+            room: ROOM_ID,
+            status: 'active',
+            created_at: '2026-12-24T09:42:10Z',
+            presence_count: seated ? 1 : 0,
+            viewer_is_present: seated,
+          },
+        ],
+      },
+    })
+  );
+  return hearth;
+}
+
+/** The server takes a line that was sent as an action. */
+function acceptLine(connection: Connection, sent: Record<string, unknown>): void {
+  connection.route.send(
+    JSON.stringify([
+      'action_result',
+      [],
+      { success: true, message: null, data: null, client_request_id: sent.client_request_id },
+    ])
+  );
+}
+
+/** Every pose the page posts to the scene; the server takes each. */
+function postedPoses(page: Page): Record<string, unknown>[] {
+  const posted: Record<string, unknown>[] = [];
+  void page.route('**/api/interactions/submit-pose/', (route) => {
+    posted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { id: 950, replayed: false } });
+  });
+  return posted;
 }
 
 test('an answer to a whisper is whispered back, and the banner goes with it', async ({
@@ -431,33 +528,10 @@ test('Tabletalk on the scene page follows the seat, on one page', async ({ page 
   await page.route('**/api/scenes/1/', (route) =>
     route.fulfill({ json: sceneFor({ viewer_can_gm: false }) })
   );
-  let seated = false;
-  const socket: { connection?: Connection } = {};
-  await page.route('**/api/places/?**', (route) =>
-    route.fulfill({
-      json: {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [
-          {
-            id: HEARTH,
-            name: 'The Hearth',
-            description: 'Two chairs and a low table.',
-            room: ROOM_ID,
-            status: 'active',
-            created_at: '2026-12-24T09:42:10Z',
-            presence_count: seated ? 1 : 0,
-            viewer_is_present: seated,
-          },
-        ],
-      },
-    })
-  );
+  const hearth = await serveTheHearth(page);
   // The server sends the room again and then answers the request.
   await page.route(`**/api/places/${HEARTH}/join/`, (route) => {
-    seated = true;
-    pushRoom(socket.connection!, { seat: HEARTH });
+    hearth.sit();
     return route.fulfill({
       json: {
         id: 3,
@@ -469,41 +543,249 @@ test('Tabletalk on the scene page follows the seat, on one page', async ({ page 
     });
   });
   await page.route(`**/api/places/${HEARTH}/leave/`, (route) => {
-    seated = false;
-    pushRoom(socket.connection!);
+    hearth.stand();
     return route.fulfill({ status: 204 });
   });
-  [socket.connection] = await reachReadySession(page);
+  [hearth.connection] = await reachReadySession(page);
   await openTheScenePage(page);
-  // A page that is loaded again loses this mark.
-  await page.evaluate(() => document.body.setAttribute('data-first-load', 'yes'));
+  await markThePage(page);
 
-  const hearth = page.getByRole('button', { name: 'The Hearth' });
-  const modes = page.getByRole('menuitem');
-  async function photographTheModes(offered: string[], name: string) {
-    await composer(page).getByRole('button', { name: 'Pose', exact: true }).click();
-    await expect(modes).toHaveText(offered);
-    await shot(page, testInfo, name);
-    await page.keyboard.press('Escape');
-    await expect(modes).toHaveCount(0);
-  }
-  const standing = ['Pose', 'Say', 'Emit', 'Whisper'];
-  await photographTheModes(standing, 'scene-page-1-no-seat.png');
+  const table = page.getByRole('button', { name: 'The Hearth' });
+  const photographTheModes = (offered: string[], name: string) =>
+    photographModes(page, testInfo, offered, name);
+  await photographTheModes(STANDING, 'scene-page-1-no-seat.png');
 
   // The bar underlines the table once the server has answered.
-  await hearth.click();
-  await expect(hearth).toHaveClass(/underline/);
-  await photographTheModes([...standing, 'Tabletalk'], 'scene-page-2-at-the-hearth.png');
+  await table.click();
+  await expect(table).toHaveClass(/underline/);
+  await photographTheModes(SEATED, 'scene-page-2-at-the-hearth.png');
 
-  await hearth.click();
-  await expect(hearth).not.toHaveClass(/underline/);
-  await photographTheModes(standing, 'scene-page-3-left-the-hearth.png');
+  await table.click();
+  await expect(table).not.toHaveClass(/underline/);
+  await photographTheModes(STANDING, 'scene-page-3-left-the-hearth.png');
 
   // A seat taken by a typed command or in another client: the page is only sent the room again.
-  seated = true;
-  pushRoom(socket.connection!, { seat: HEARTH });
-  await photographTheModes([...standing, 'Tabletalk'], 'scene-page-4-seated-elsewhere.png');
-  await expect(page.locator('body')).toHaveAttribute('data-first-load', 'yes');
+  hearth.sit();
+  await photographTheModes(SEATED, 'scene-page-4-seated-elsewhere.png');
+  await expectTheSamePage(page);
+});
+
+/**
+ * The other way to a seat: the menu that a right-click on the table opens (`TargetMenu`, which
+ * `PlaceBar` puts around every table). The server composes its entries.
+ */
+test('a seat taken from the right-click menu of the table brings Tabletalk', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockRestRoutes(page, {
+    availableCharacters: [
+      {
+        id: CHARACTER.character_id,
+        roster_entry_id: CHARACTER.id,
+        name: CHARACTER.name,
+        portrait_url: null,
+        character_type: 'PC',
+        roster_status: 'Active',
+        personas: [],
+        last_location: { id: ROOM_ID, name: 'Quiet courtyard' },
+        currently_puppeted_in_session: true,
+      },
+    ],
+  });
+  await page.route('**/api/scenes/1/', (route) =>
+    route.fulfill({ json: sceneFor({ viewer_can_gm: false }) })
+  );
+  const hearth = await serveTheHearth(page);
+  const target = { kind: 'places', target_id: HEARTH };
+  const ref = {
+    backend: 'registry',
+    challenge_instance_id: null,
+    approach_id: null,
+    technique_id: null,
+    registry_key: 'join_place',
+    clash_id: null,
+    clash_action_slot: null,
+    action_slot: null,
+    position_id: null,
+    blueprint_id: null,
+    feature_id: null,
+    application_id: null,
+    target_object_id: null,
+    target_persona_id: null,
+  };
+  const actor = `**/api/actions/characters/${CHARACTER.character_id}`;
+  await page.route(`${actor}/places/${HEARTH}/menu/`, (route) =>
+    route.fulfill({
+      json: {
+        actor_id: CHARACTER.character_id,
+        target,
+        label: 'The Hearth',
+        groups: [{ key: 'movement', label: 'Movement and places' }],
+        entries: [
+          {
+            key: 'join_place',
+            label: 'Join',
+            group: 'movement',
+            ref,
+            kwargs: { menu_target: target },
+            available: true,
+            reasons: [],
+            inputs: [],
+            candidates: [],
+            next_candidate_cursor: null,
+            action: null,
+          },
+        ],
+      },
+    })
+  );
+  const dispatched: unknown[] = [];
+  await page.route(`${actor}/dispatch/`, (route) => {
+    dispatched.push(route.request().postDataJSON());
+    hearth.sit();
+    return route.fulfill({
+      json: {
+        backend: 'registry',
+        deferred: false,
+        message: 'You join The Hearth.',
+        data: { presence_id: 3 },
+        success: true,
+      },
+    });
+  });
+  [hearth.connection] = await reachReadySession(page);
+  await openTheScenePage(page);
+  await markThePage(page);
+  await expectModes(page, STANDING);
+
+  await page.getByRole('button', { name: 'The Hearth' }).click({ button: 'right' });
+  await expect(page.getByTestId('target-menu-label')).toHaveText('The Hearth');
+  await expect(page.getByRole('menuitem')).toHaveText(['Join']);
+  await shot(page, testInfo, 'table-menu-1-open.png');
+
+  await page.getByRole('menuitem', { name: 'Join' }).click();
+  await expectToast(page, 'You join The Hearth.');
+  expect(dispatched).toEqual([{ ref, kwargs: { menu_target: target } }]);
+  await photographModes(page, testInfo, SEATED, 'table-menu-2-seated.png');
+  await expectTheSamePage(page);
+});
+
+test('a scene started from the room panel is sent without a name', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const asked: unknown[] = [];
+  await page.route('**/api/scenes/', (route) => {
+    asked.push(route.request().postDataJSON());
+    // `test_the_request_of_the_room_panel_names_the_scene_after_the_room` has the real answer.
+    return route.fulfill({
+      status: 201,
+      json: { ...sceneFor({ viewer_can_gm: true }), name: 'Scene at Quiet courtyard' },
+    });
+  });
+  await reachReadySession(page, { scene: false });
+  await page.getByRole('button', { name: 'Start Scene' }).click();
+  await expect(page.getByRole('link', { name: 'Scene: Scene at Quiet courtyard' })).toBeVisible();
+  expect(asked).toEqual([{ location_id: ROOM_ID }]);
+  await shot(page, testInfo, 'scene-from-the-room-panel.png');
+});
+
+test('a sentence that opens with "say" or "pose" stays in the whisper or at the table', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page);
+  pushRoom(connection, { seat: HEARTH });
+  pushWhisper(connection);
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  const typedLines = () => frames(connection).filter(([type]) => type === 'text');
+  const before = typedLines();
+  const box = composer(page).locator('textarea');
+
+  async function sendsWhole(action: string, words: string, audience: object, picture?: string) {
+    const earlier = executeActionFrames(connection, action).length;
+    await box.fill(words);
+    if (picture) await shot(page, testInfo, picture);
+    await box.press('Enter');
+    await expect
+      .poll(() => executeActionFrames(connection, action).slice(earlier))
+      .toEqual([expect.objectContaining({ text: words, ...audience })]);
+    const [sent] = executeActionFrames(connection, action).slice(earlier);
+    acceptLine(connection, sent);
+    await expect(box).toHaveValue('');
+  }
+
+  const toNyx = { target_persona_id: NYX.persona_id };
+  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await sendsWhole('whisper', 'say nothing to her.', toNyx, 'say-stays-in-the-whisper.png');
+  await sendsWhole('whisper', 'pose as her brother.', toNyx);
+
+  // A whisper that is answered keeps its audience, so the table is chosen from the whole scene.
+  await wholeScene(page).click();
+  await chooseMode(page, 'Pose', 'Tabletalk');
+  const atTheHearth = { place: HEARTH };
+  await sendsWhole('pose', 'pose no questions here.', atTheHearth, 'pose-stays-at-the-table.png');
+  await sendsWhole('pose', 'say no more about it.', atTheHearth);
+  // Nothing went out as a typed command, which the whole room would hear.
+  expect(typedLines()).toEqual(before);
+  expect(executeActionFrames(connection, 'say')).toEqual([]);
+});
+
+/** Tehom heard the line at the window seat and has moved to the Hearth since. */
+test('table talk for another table is refused', async ({ page }, testInfo) => {
+  const WINDOW_SEAT = 5;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const posted = postedPoses(page);
+  const [connection] = await reachReadySession(page);
+  pushRoom(connection, { seat: WINDOW_SEAT });
+  pushLine(connection, {
+    id: 906,
+    timestamp: SENT_AT,
+    content: 'deals Tehom a card.',
+    line: 'Nyx deals Tehom a card.',
+    place_id: WINDOW_SEAT,
+    place_name: 'The Window Seat',
+    receiver_persona_ids: [CHARACTER.active_persona_id],
+    target_persona_ids: [CHARACTER.active_persona_id],
+  });
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  await expect(page.getByText('TT \u2192 The Window Seat', { exact: true })).toBeVisible();
+  pushRoom(connection, { seat: HEARTH });
+  await composer(page).locator('textarea').fill('folds.');
+  await composer(page).getByRole('button', { name: 'Send' }).click();
+  await expectToast(page, 'You are not at that place.');
+  await expect(composer(page).locator('textarea')).toHaveValue('folds.');
+  expect(executeActionFrames(connection, 'pose')).toEqual([]);
+  expect(JSON.stringify(connection.sent)).not.toContain('folds.');
+  expect(posted).toEqual([]);
+  await shot(page, testInfo, 'table-talk-for-another-table.png');
+});
+
+test('picking another conversation drops the answer that was begun', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const posted = postedPoses(page);
+  const [connection] = await reachReadySession(page);
+  pushWhisper(connection);
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  await expect(page.getByTestId('reply-context')).toBeVisible();
+  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+
+  await wholeScene(page).click();
+  await expect(page.getByTestId('reply-context')).toHaveCount(0);
+  await expect(
+    page.getByText('Pose \u2192 Evening in the courtyard', { exact: true })
+  ).toBeVisible();
+  await shot(page, testInfo, 'another-conversation-drops-the-answer.png');
+
+  await composer(page).locator('textarea').fill('opens the shutters.');
+  await composer(page).locator('textarea').press('Enter');
+  await expect.poll(() => posted).toHaveLength(1);
+  expect(posted[0]).toMatchObject({ content: 'opens the shutters.', scene_id: 1 });
+  expect(posted[0]).not.toHaveProperty('reply_to');
+  expect(executeActionFrames(connection, 'whisper')).toEqual([]);
 });
 
 for (const viewer of [
