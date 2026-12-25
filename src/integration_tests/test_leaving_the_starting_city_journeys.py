@@ -2,7 +2,8 @@
 
 The rule is the owner's of 2026-12-25: such a character starts in the city, and once they are
 out nothing sends them back into it. Everybody else goes on as before. Wrenna's Beginning
-starts her in the Gate Cell of a walled city; the way out ends in the Hall, in another area.
+starts her in the Gate Cell of a walled city. The Yard is in a ward of it, and the way out ends
+in the Hall of another city.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from evennia.utils import create
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
+from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
 from world.captivity.factories import CaptivityFactory
@@ -36,7 +38,8 @@ class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
         Gender.objects.get_or_create(key="female", defaults={"display_name": "Female"})
         walled, arx = AreaFactory(name="Walled City"), AreaFactory(name="Elsewhere")
         self.cell = self.room("Gate Cell", walled)
-        self.yard = self.room("Yard", walled)
+        ward = AreaFactory(name="Gate Ward", level=AreaLevel.WARD, parent=walled)
+        self.yard = self.room("Yard", ward)
         self.hall = self.room("Hall", arx)
         self.center = self.room("Center", arx, FALLBACK_STARTING_ROOM_FIXTURE_KEY)
         self.door("onward", self.cell, self.yard)
@@ -45,7 +48,7 @@ class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
         self.door("out", self.hall, self.center)
         self.staff = AccountDB.objects.create(username="reviewer", is_staff=True)
 
-    def room(self, name: str, area: Area, fixture_key: str | None = None) -> RoomProfile:
+    def room(self, name: str, area: Area | None, fixture_key: str | None = None) -> RoomProfile:
         profile = get_room_profile(self.make_room(name))
         profile.area = area
         profile.fixture_key = fixture_key
@@ -118,6 +121,14 @@ class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
 
         self.telnet(wrenna, "home")
         self.assertAt(wrenna, self.center)
+
+    def test_a_room_in_no_area_is_not_outside_the_city(self) -> None:
+        wrenna = self.start_in_the_city()
+
+        wrenna.move_to(self.room("Den", None).objectdb)
+
+        self.telnet(wrenna, "home")
+        self.assertAt(wrenna, self.cell)
 
     def test_who_lives_in_the_start_room_by_choice_keeps_it(self) -> None:
         wrenna = self.start_in_the_city()

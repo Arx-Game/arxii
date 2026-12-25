@@ -7,11 +7,10 @@ migration rolls back. It adds:
 - three rooms in the area "Salvation", joined both ways, and a way out of the third into the
   placeholder Shroudwatch Academy. Nothing leads back in;
 - a mission with one step a room. Each step can also be taken at the Academy, so a character
-  who walked out without it can still finish it;
-- the lesson mission of 0227 once more, offered by the same teacher to whoever finished this
-  one. The lesson mission 0227 made asks for its own first mission, and its rule stays as it is.
+  who walked out without it can still finish it.
 
-Then, for each Beginning of the starting area "Salvation" except "The Blessed", it fills a
+The lesson mission of 0227 asks for its own first mission. Where it still does, it now asks for
+either of the two. Then, for each Beginning of the starting area "Salvation" except "The Blessed", it fills a
 blank starting room with the first of the three, and puts the new mission in place of the first
 mission of 0227 where the Beginning still has that one.
 
@@ -20,7 +19,6 @@ it again finds the rows it made. The reverse does nothing: staff may have writte
 """
 
 # seed-data-ok: the owner extended the ADR-5747 exception to this second set of placeholders.
-from datetime import timedelta
 from importlib import import_module
 from itertools import pairwise
 from types import SimpleNamespace
@@ -39,8 +37,6 @@ MARK = first_steps.MARK
 CITY = "Salvation"
 STARTS_ELSEWHERE = "The Blessed"
 MISSION = f"{MARK} first steps: out of {CITY}, then the Academy"
-RITUAL_MISSION = f"{first_steps.RITUAL_MISSION}, after {CITY}"
-RITUAL_LABEL = f"{MARK} take the ritual mission, after {CITY}"
 BUILDING_LEVEL = 10
 
 
@@ -61,40 +57,27 @@ def _city_area(apps, starting_area):
     )
 
 
-def _offer_the_lesson_after(apps, mission):
-    """The teacher 0227 placed offers the lesson mission to whoever finished ``mission``."""
-    NPCServiceOffer = apps.get_model("arxii", "NPCServiceOffer")
-    lesson = NPCServiceOffer.objects.filter(kind="anima_ritual").order_by("pk").first()
-    if lesson is None:
+def _completed(mission):
+    return {"leaf": "has_completed_mission", "params": {"template_id": mission.pk}}
+
+
+def _offer_the_lesson_after(apps, mission, first_mission):
+    """The lesson mission is open to whoever finished either first mission.
+
+    A rule that staff changed stays as they left it.
+    """
+    lesson = (
+        apps.get_model("arxii", "MissionTemplate")
+        .objects.filter(name=first_steps.RITUAL_MISSION)
+        .first()
+    )
+    if lesson is None or lesson.availability_rule != _completed(first_mission):
         return
-    offer = _add(
-        NPCServiceOffer,
-        {"role": lesson.role, "label": RITUAL_LABEL},
-        {"label": RITUAL_LABEL},
-        kind="mission",
-        draw_mode="menu",
-    )
-    _add(
-        apps.get_model("arxii", "MissionOfferDetails"),
-        {"offer": offer},
-        role=lesson.role,
-        mission_template=_add_mission(
-            apps,
-            RITUAL_MISSION,
-            [
-                (
-                    "learn-the-ritual",
-                    {"option_kind": "external_act", "required_act": "anima_ritual_learned"},
-                    (),
-                )
-            ],
-            availability_rule={
-                "leaf": "has_completed_mission",
-                "params": {"template_id": mission.pk},
-            },
-        ),
-        role_cooldown_duration=timedelta(0),
-    )
+    lesson.availability_rule = {
+        "op": "OR",
+        "of": [_completed(first_mission), _completed(mission)],
+    }
+    lesson.save(update_fields=["availability_rule"])
 
 
 def add_way_out_of_salvation(apps, schema_editor):
@@ -124,7 +107,7 @@ def add_way_out_of_salvation(apps, schema_editor):
             for number, room in enumerate(rooms, start=1)
         ],
     )
-    _offer_the_lesson_after(apps, mission)
+    _offer_the_lesson_after(apps, mission, old_mission)
     starts_here = Beginnings.objects.filter(starting_area=starting_area).exclude(
         name=STARTS_ELSEWHERE
     )

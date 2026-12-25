@@ -1591,12 +1591,15 @@ def leave_starting_city(character: DefaultObject) -> None:
 
     A Beginning may start its characters in a room of its own
     (``Beginnings.starting_room_override``), and that room is their ``home`` from approval.
-    Once they stand in another area, ``home`` becomes the room everybody else starts in, so
-    that neither the command nor a rescue takes them back. A home they live in by choice
-    (their ``current_residence``) stays.
+    Once they stand outside that city, ``home`` becomes the room everybody else starts in, so
+    that neither the command nor a rescue takes them back. The city is the holding the room is
+    in, with every area inside it. A room in no area, such as a cell, says nothing about where
+    they are. A home they live in by choice (their ``current_residence``) stays.
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+    from world.areas.constants import AreaLevel  # noqa: PLC0415
+    from world.areas.services import containing_areas  # noqa: PLC0415
     from world.character_creation.models import Beginnings  # noqa: PLC0415
     from world.character_creation.services import (  # noqa: PLC0415
         resolve_fallback_starting_room,
@@ -1605,17 +1608,21 @@ def leave_starting_city(character: DefaultObject) -> None:
     home, room = character.home, character.location
     if home is None or room is None or home == room:
         return
+    if all(row.starting_room_override_id != home.pk for row in Beginnings.objects.cached_all()):
+        return
     try:
-        home_area, area = home.room_profile.area_id, room.room_profile.area_id
+        home_area, area = home.room_profile.area, room.room_profile.area
         residence = character.sheet_data.current_residence_id
     except (AttributeError, ObjectDoesNotExist):
         return
-    if (home_area is not None and home_area == area) or residence == home.pk:
+    if area is None or residence == home.pk:
         return
-    if not Beginnings.objects.filter(starting_room_override=home.pk).exists():
+    around_home = containing_areas(home_area)
+    city = next((each for each in around_home if each.level >= AreaLevel.BARONY), home_area)
+    if city in containing_areas(area):
         return
     city_center = resolve_fallback_starting_room()
-    if city_center is not None:
+    if city_center is not None and city_center != home:
         set_residence(character=character, room=cast("DefaultObject", city_center))
 
 

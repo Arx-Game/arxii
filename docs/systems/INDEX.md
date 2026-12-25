@@ -3908,9 +3908,10 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   placeholder Academy with no way back. Each step can also be taken at the Academy, for a
   character who walked out first. The teacher then offers the lesson mission.
 - **Home after a starting city:** a `starting_room_override` is the character's `home` from
-  approval. On the first arrival in another area, `world.locations.services.leave_starting_city`
-  (called by `Character.settle_into_room`) moves `home` to the fallback starting room, unless the
-  character lives there by choice (`current_residence`).
+  approval. On the first arrival outside that city (the holding of the room, with every area
+  inside it), `world.locations.services.leave_starting_city`, called by
+  `Character.settle_into_room`, moves `home` to the fallback starting room, unless the character
+  lives there by choice (`current_residence`). A room in no area does not count as outside.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
