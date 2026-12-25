@@ -304,13 +304,15 @@ class JournalEntryViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
         # skip-the-write) but is excluded from the entry AUTHOR's own view of responses to
         # THEIR entry when the author has muted the responder's account. Only applies when the
         # requester IS the entry's author; any other viewer sees the full response list.
+        # The shorter list is the author's own: the entry's kept list is every reader's (#5796).
+        context = _reader_context(request, sheet)
         if is_own and entry.cached_responses:
             from world.journals.services import player_for_sheet  # noqa: PLC0415
             from world.scenes.mute_services import account_muted  # noqa: PLC0415
 
             author_player = player_for_sheet(sheet)
             if author_player is not None:
-                entry.cached_responses = [
+                context["responses"] = [
                     response
                     for response in entry.cached_responses
                     if not (
@@ -321,7 +323,7 @@ class JournalEntryViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
                     )
                 ]
 
-        serializer = JournalEntryDetailSerializer(entry, context=_reader_context(request, sheet))
+        serializer = JournalEntryDetailSerializer(entry, context=context)
         return Response(serializer.data)
 
     def create(self, request: Request) -> Response:

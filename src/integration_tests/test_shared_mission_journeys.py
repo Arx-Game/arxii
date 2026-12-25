@@ -335,7 +335,10 @@ class _TheBrokenWeir(JourneyCase):
 
     def story_of(self, name: str) -> str:
         """The messages ``name`` was sent, as their message page lists them."""
-        response = self.api(self.account_of(self.who(name))).get("/api/narrative/my-messages/")
+        character = self.who(name)
+        response = self.api(self.account_of(character)).get(
+            "/api/narrative/my-messages/", {"character_sheet": character.pk}
+        )
         self.assertEqual(response.status_code, 200, response.content)
         return "\n".join(row["message"]["body"] for row in response.json()["results"])
 

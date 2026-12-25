@@ -3007,6 +3007,12 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   / `set_retort_consent` / `mark_journals_visited` / `journal_settings` (#3941); read helpers
   `visible_entries_q` (the one visibility rule, #3941 Decision 1) and `can_retort` (the
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
+- **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
+  that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
+  so a reader's own cut (the author's muted responders) goes to the serializer as
+  `context["responses"]` and is never written on the entry. `create_journal_entry` stores one
+  tag for spellings that differ in case or outer spaces and drops blank ones; a response is
+  dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`
 - **Web surface — the Reading Room (#3941, replaces the #2160 two-list page):** `/journals` is
   one centered stream, newest first, of every entry the viewer may read (public, revealed,
@@ -3487,7 +3493,8 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `SocietyReputation` societies + `OrganizationMembership` orgs' societies) and
   `hub_feed_for_room(room, *, limit)` (civic-hub scope: `societies_for_area` ancestor walk) both
   delegate to it. Returns `PublicFeedItem` dataclasses (`kind` / `headline` / `subject` /
-  `occurred_at` / `category`), newest first. Merges **deeds** (`societies.LegendEntry` filtered by
+  `occurred_at` / `category`), newest first. The web is sent `PublicFeedItem.label` as
+  `category` (the category, else the kind's words), so every page shows the server's words (#5796). Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
 - **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
@@ -5666,7 +5673,7 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame; offline recipients stay queued
   - `deliver_queued_messages(sheet)` — drains queued deliveries at login (called from `at_post_puppet` via stories login service)
 - **Pattern:** One message fans out to many recipients via NarrativeMessageDelivery rows (e.g., GM sends covenant message to 5 of 8 members — one message, five delivery rows). Messages are immutable; delivery rows track per-recipient state.
-- **API Endpoints:** `GET /api/narrative/my-messages/` (paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
+- **API Endpoints:** `GET /api/narrative/my-messages/?character_sheet=<id>` (required; a character the requester can act as, `PlaysCatalogSheet`; paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
 - **Integrates with:** stories (beat completions + episode resolutions emit messages via `stories.services.narrative`), character_sheets (recipient), accounts (sender)
 - **Ambient room reactions (#2471 v2):** `AmbientEmoteLine` (authored prose + weight/cooldown/
   fire-chance) + `AmbientEmoteCondition` (0+ leaf conditions per line, AND/OR-composed) — species/

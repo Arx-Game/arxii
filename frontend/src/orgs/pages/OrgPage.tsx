@@ -341,7 +341,7 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
               {feed.map((item) => (
                 <li key={`${item.kind}-${item.subject}-${item.headline}`}>
                   <Badge variant={item.kind === 'scandal' ? 'destructive' : 'secondary'}>
-                    {item.kind}
+                    {item.category}
                   </Badge>{' '}
                   <span className="font-medium">{item.subject}</span>: {item.headline}
                 </li>

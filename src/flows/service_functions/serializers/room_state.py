@@ -622,7 +622,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                     "kind": item.kind,
                     "headline": item.headline,
                     "subject": item.subject,
-                    "category": item.category,
+                    "category": item.label,
                     "occurred_at": item.occurred_at.isoformat(),
                 }
                 for item in hub_feed_for_room(room.obj, limit=10)

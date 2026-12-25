@@ -2,7 +2,7 @@
  * "Needs Attention" band (#3412 slice 2) — grouped by relatedness (see
  * MEMORY: notifications route by relatedness, never merge). An OOC group
  * (Mail) always shows first; a per-character group renders only for
- * a character with something pending (tidings, an event invitation, an org
+ * a character with something pending (story messages, an event invitation, an org
  * membership offer) — a character with nothing pending gets no group at all.
  *
  * No "boards" row (review fix, ruled, not negotiable): there is no global
@@ -30,6 +30,7 @@ import type { EventInvitation } from '@/events/types';
 import { usePendingMembershipOffersQuery, useRespondToMembershipOffer } from '@/societies/queries';
 import type { OrganizationMembershipOffer } from '@/societies/types';
 import type { MyRosterEntry } from '@/roster/types';
+import { StoryMessageChip } from './StoryMessageChip';
 
 const invitationsKey = ['events', 'invitations', 'mine'] as const;
 
@@ -184,7 +185,10 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
             Mail
           </Link>
           {unreadMail > 0 ? (
-            <CountChip count={unreadMail} label="unread messages" />
+            <CountChip
+              count={unreadMail}
+              label={unreadMail === 1 ? 'unread message' : 'unread messages'}
+            />
           ) : (
             // Empty-vs-all-read are different facts and read differently;
             // nothing renders until the list has answered which it is.
@@ -210,10 +214,13 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
                 <ul className="divide-y">
                   {entry.unread_narrative_count > 0 && (
                     <li className="flex items-center justify-between py-1 text-sm">
-                      <Link to="/tidings" className="hover:underline">
-                        Tidings
+                      <Link
+                        to={`/characters/${entry.id}?section=growth#messages`}
+                        className="hover:underline"
+                      >
+                        Story messages
                       </Link>
-                      <CountChip count={entry.unread_narrative_count} label="tidings waiting" />
+                      <StoryMessageChip entry={entry} />
                     </li>
                   )}
                   {invites.map((inv) => (

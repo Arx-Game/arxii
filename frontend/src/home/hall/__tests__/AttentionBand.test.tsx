@@ -149,6 +149,14 @@ describe('AttentionBand', () => {
     expect(screen.getByTitle('3 unread messages')).toBeInTheDocument();
   });
 
+  it('writes one unread message in the singular', () => {
+    setDefaultMocks();
+    mockUnreadMail.mockReturnValue(1);
+    renderWithProviders(<AttentionBand characters={[]} />);
+
+    expect(screen.getByTitle('1 unread message')).toBeInTheDocument();
+  });
+
   it('an empty mailbox reads "Empty, alas." and no character groups render', async () => {
     setDefaultMocks();
     renderWithProviders(<AttentionBand characters={[aria, bianca]} />);
@@ -180,7 +188,7 @@ describe('AttentionBand', () => {
     expect(screen.queryByText('Nothing unread.')).not.toBeInTheDocument();
   });
 
-  it('groups a pending tidings count under its own character, not others', async () => {
+  it('groups an unread story message count under its own character, not others', async () => {
     setDefaultMocks();
     renderWithProviders(
       <AttentionBand characters={[{ ...aria, unread_narrative_count: 2 }, bianca]} />
@@ -189,7 +197,7 @@ describe('AttentionBand', () => {
     await waitFor(() => {
       expect(screen.getByText('Aria')).toBeInTheDocument();
     });
-    expect(screen.getByTitle('2 tidings waiting')).toBeInTheDocument();
+    expect(screen.getByTitle('2 unread story messages')).toBeInTheDocument();
     expect(screen.queryByText('Bianca')).not.toBeInTheDocument();
   });
 

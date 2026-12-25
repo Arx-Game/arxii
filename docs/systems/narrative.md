@@ -151,9 +151,12 @@ Creates a `Gemit`, records its reach + targets, and pushes the green `|G[GEMIT]|
 
 ### `GET /api/narrative/my-messages/`
 
-Paginated list of the requesting account's character's deliveries, ordered by `-message__sent_at`.
+Paginated list of one character's deliveries, ordered by `-message__sent_at`. The character is
+named by `?character_sheet=<id>` (required) and must be one the requester can act as
+(`PlaysCatalogSheet`): the sheet page shows any of the player's characters, not only the one the
+tab plays (ADR-5593, #5796). Missing id is a 400, another player's character a 404.
 
-Supports query params (via `NarrativeMessageDeliveryFilter`):
+Supports further query params (via `NarrativeMessageDeliveryFilter`):
 - `category` — filter by message category (one of `NarrativeCategory` values)
 - `related_story` — filter by related story pk
 - `acknowledged` — boolean; true to show only acknowledged deliveries, false for unacknowledged
@@ -186,8 +189,10 @@ Recipients resolve by story scope:
 ## Frontend (shipped)
 
 The React surface lives in `frontend/src/narrative/`: `MessagesSection.tsx` +
-`MessageRow.tsx` (paginated message list off `/api/narrative/my-messages/`),
-`UnreadNarrativeBadge.tsx` (unread counter from `acknowledged_at=null` rows),
+`MessageRow.tsx` (the messages of the sheet's own character, "Load more" adding below),
+`UnreadNarrativeBadge.tsx` (unread count of the character that is played, linking to her sheet at
+`?section=growth#messages`, as the Hall's "Story messages" row does). `useGameSocket` refreshes the
+messages, their counts and the gemits when a message or gemit arrives.
 `SendGemitDialog.tsx`, and per-category muting via `CategoryMuteToggles.tsx` /
 `MuteSettingsPage.tsx`. Acknowledge goes through
 `/api/narrative/deliveries/{id}/acknowledge/`.
