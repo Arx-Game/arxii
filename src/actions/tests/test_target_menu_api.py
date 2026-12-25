@@ -319,7 +319,7 @@ class TargetMenuAPITests(TestCase):
             "menu_target": {"kind": "items", "target_id": ground.pk}
         }
         exits = self.entries(self.read("exits", self.exit))
-        assert set(exits) == {"look", "traverse_exit"}
+        assert set(exits) == {"look", "traverse_exit", "knock"}
         assert all(
             row["kwargs"] == {"menu_target": {"kind": "exits", "target_id": self.exit.pk}}
             for row in exits.values()

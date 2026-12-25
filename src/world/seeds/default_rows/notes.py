@@ -178,9 +178,6 @@ GROUP_NOTES: dict[str, str] = {
     "Harmful conditions": (
         "Sixteen conditions, such as Prone and Shamed, show in red as harm instead of in green."
     ),
-    "Starting room tenancy": (
-        "A new character no longer becomes a tenant of the public square they arrive in."
-    ),
     "Ceremony Rites": (
         "Leading a ceremony is a Faith roll instead of a Social roll, so bonuses and penalties to "
         "Social rolls stop applying to it."

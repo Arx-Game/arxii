@@ -232,14 +232,6 @@ class StartingArea(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=AccessLevel.ALL,
         help_text="Who can select this area in character creation",
     )
-    grants_residence_tenancy = models.BooleanField(
-        default=True,
-        help_text="Whether finalizing a character here grants a LocationTenancy at the "
-        "starting room (#2036) — auto-defaulting current_residence via "
-        "maybe_default_residence, so the daily residence-trickle gate is reachable with "
-        "zero manual player step. An authored per-area toggle: not every starting area "
-        "need be residence-backed (e.g. a staff testing area with no real dorm room).",
-    )
 
     objects = NaturalKeyManager()
 

@@ -2573,6 +2573,8 @@ Circle.
   `apply_template`; `doors.hidden_door_ids`, `doors.forcing_refused`
 - **Integrates with:** character_creation (approval), missions (terminal seam), locations
   (tenancy, home), areas (room and exit creation), combat (strikes at a door)
+- **Also:** `knock`, the Visitor's Entry (`visit`), `homes_of` (`sheet/homes`) and the mission
+  node location "Character's Home" (see the details page).
 - **Source:** `src/world/apartments/`
 - **Details:** [apartments.md](apartments.md)
 
@@ -3844,8 +3846,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 `magic_writer.provision_magic` (#4224); kinship, estate and reputation's are
 `estate_writer.py` (#4226).
 
-- **Models:** `CharacterDraft`, `StartingArea` (`grants_residence_tenancy` controls nothing since
-  #5819 and is removed next; `crest_art` — nullable FK →
+- **Models:** `CharacterDraft`, `StartingArea` (`crest_art` — nullable FK →
   `evennia_extensions.Media`, `SET_NULL`, #2408 — replaced a raw-URL field, gradient
   placeholder when unset), `Beginnings` (`art` — same `Media` FK shape, #2408; `prelude_mission`
   nullable FK → `missions.MissionTemplate`, #2470 — the Beginning's auto-granted first-hour Mission)

@@ -40,4 +40,8 @@ export type RoomBuilderActionKey =
   | 'start_building_renovation'
   | 'set_building_style'
   | 'place_room_fixture'
-  | 'remove_room_fixture';
+  | 'remove_room_fixture'
+  | 'visit'
+  | 'allow_door_forcing'
+  | 'forbid_door_forcing'
+  | 'restore_room_template';

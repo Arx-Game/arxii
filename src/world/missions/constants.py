@@ -260,6 +260,8 @@ class NodeLocationMode(models.TextChoices):
     ROOMS — options live in the node's authored ``locations`` set.
     INSTANCE — options live only in the instanced room this run spawned
     (#886); before anything spawns, they are nowhere.
+    HOME — options live in the acting character's own home; a character with no home
+    finds them in the node's ``locations`` instead (#5819).
     """
 
     ANYWHERE = "anywhere", "Anywhere"
@@ -267,6 +269,7 @@ class NodeLocationMode(models.TextChoices):
     ROOMS = "rooms", "Authored Rooms"
     INSTANCE = "instance", "Spawned Instance"
     AREA = "area", "Target Area"
+    HOME = "home", "Character's Home"
 
 
 class GiverKind(models.TextChoices):

@@ -14,9 +14,13 @@ from django.utils import timezone
 
 from evennia_extensions.services.exits import profile_of
 from world.apartments.models import ApartmentHall, ApartmentRoom
+from world.apartments.types import ResidentRoomControls
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
+
+    from world.scenes.models import Persona
 
 
 def apartment_behind(exit_obj: ObjectDB) -> ApartmentRoom | None:
@@ -60,6 +64,48 @@ def forcing_refused(exit_obj: ObjectDB) -> bool:
     return room is not None and not room.allows_forcing
 
 
+def visitor_rooms(circle_id: int, persona: Persona) -> list[ApartmentRoom]:
+    """The bedrooms of a Circle's buildings ``persona`` holds a key or tenancy to.
+
+    What the Visitor's Entry lists, their own room among them, in one query. Each room's
+    door is loaded with it: the door bears the resident's name. A room that is not a
+    Circle has none.
+    """
+    from world.locations.models import LocationTenancy  # noqa: PLC0415
+
+    held = (
+        LocationTenancy.objects.filter(tenant_persona=persona, room_profile__isnull=False)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()))
+        .values("room_profile_id")
+    )
+    return list(
+        ApartmentRoom.objects.filter(site__circle_id=circle_id, room_profile_id__in=held)
+        .select_related("door__objectdb")
+        .order_by("door__objectdb__db_key", "pk")
+    )
+
+
+def resident_room_controls(room_id: int, sheet_id: int) -> ResidentRoomControls | None:
+    """What the room panel needs when a resident stands in their own apartment room.
+
+    None anywhere else. ``exit_id`` is the way out, which the door actions are aimed at.
+    """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    room = ApartmentRoom.objects.filter(room_profile_id=room_id, resident_id=sheet_id)
+    room = room.select_related("hall").first()
+    if room is None:
+        return None
+    way_out = (
+        ObjectDB.objects.filter(db_location_id=room_id, db_destination_id=room.hall.room_profile_id)
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if way_out is None:
+        return None
+    return ResidentRoomControls(way_out, room.allows_forcing, room.has_own_text)
+
+
 def _resident_is_active() -> Q:
     """The residents whose doors show: their player is about, and they are not gone.
 
@@ -71,6 +117,20 @@ def _resident_is_active() -> Q:
     return Q(resident__activity_state=ActivityState.ACTIVE) & ~Q(
         resident__lifecycle_state__in=(LifecycleState.RETIRED, LifecycleState.DEAD)
     )
+
+
+def door_is_withheld(exit_obj: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - any exit
+    """Whether ``exit_obj`` is a door strangers are not shown: its resident is away."""
+    return ApartmentRoom.objects.filter(door_id=exit_obj.pk).exclude(_resident_is_active()).exists()
+
+
+def without_apartments(rooms: QuerySet) -> QuerySet:
+    """``rooms`` (room profiles) less every generated hall and bedroom.
+
+    For the ordinary room lists and searches, which they would fill. Two joins on the
+    room's own key, so nothing is read for each one left out.
+    """
+    return rooms.filter(apartment_room__isnull=True, apartment_hall__isnull=True)
 
 
 def without_apartment_doors(found: list) -> list:

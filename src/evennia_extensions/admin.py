@@ -376,6 +376,15 @@ class RoomProfileAdmin(admin.ModelAdmin):
         PlacePrimumInline,
     ]
 
+    def get_search_results(self, request, queryset, search_term):
+        """A room picker leaves out apartment halls and bedrooms (#5819); this page keeps them."""
+        found, duplicates = super().get_search_results(request, queryset, search_term)
+        if request.path.endswith("/autocomplete/"):
+            from world.apartments.doors import without_apartments
+
+            found = without_apartments(found)
+        return found, duplicates
+
 
 @admin.register(ExitProfile)
 class ExitProfileAdmin(admin.ModelAdmin):

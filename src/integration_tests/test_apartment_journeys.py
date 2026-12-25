@@ -33,11 +33,13 @@ from world.apartments.constants import (
     ApartmentPiece,
     Wing,
 )
+from world.apartments.doors import visitor_rooms, without_apartments
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
-from world.apartments.services import discarding_rooms_on_failure, grant_apartment
+from world.apartments.services import discarding_rooms_on_failure, grant_apartment, homes_of
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
+from world.buildings.factories import BuildingFactory
 from world.character_creation.factories import BeginningsFactory
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.factories import CharacterSheetFactory
@@ -45,16 +47,22 @@ from world.character_sheets.models import CharacterSheet, Gender
 from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
 from world.locations.models import LocationTenancy
-from world.missions.constants import ConflictMode, OptionKind
+from world.locations.services import transfer_ownership
+from world.missions.constants import ConflictMode, MissionStatus, NodeLocationMode, OptionKind
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
     MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
+from world.missions.models import MissionInstance
 from world.missions.services.run import share_mission, staff_assign_mission
 from world.roster.services.activity import mark_character_active
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.models import Persona
 from world.scenes.real_person import objects_for_page
+from world.scenes.services import active_persona_for_sheet
 from world.seeds.modifier_values import seed_location_stat_bounds
 from world.stories.constants import BeatOutcome
 
@@ -422,6 +430,52 @@ class MissionTests(ApartmentScenario):
         self.assertFalse(ApartmentRoom.objects.filter(site=site).exists())
 
 
+class HomeStepTests(ApartmentScenario):
+    def _run(self, pk: int):
+        template = MissionTemplateFactory(name=f"First steps {pk}")
+        node = MissionNodeFactory(
+            template=template, key="entry", is_entry=True, location_mode=NodeLocationMode.HOME
+        )
+        node.locations.set([get_room_profile(self.circle())])
+        MissionOptionFactory(node=node)
+        return staff_assign_mission(template, self.who(pk))
+
+    def circle(self) -> ObjectDB:
+        return ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+
+    def resolve(self, pk: int, room: ObjectDB, run) -> str:
+        """The run's status after ``pk`` tries its first option while standing in ``room``."""
+        self.telnet(self.stand_in(pk, room), f"mission resolve {run.pk} option=1")
+        return MissionInstance.objects.get(pk=run.pk).status
+
+    def test_a_home_step_leads_a_character_to_their_own_room(self) -> None:
+        run = self._run(self.hobb_pk)
+        self.assertEqual(self.resolve(self.hobb_pk, self.circle(), run), MissionStatus.ACTIVE)
+        client = self.api(self.account_of(self.who(self.hobb_pk)))
+        self.assertIn(BEDROOM, str(client.get("/api/missions/journal/").json()))
+        self.assertNotEqual(
+            self.resolve(self.hobb_pk, self.bedroom(self.hobb_pk), run), MissionStatus.ACTIVE
+        )
+
+    def test_each_member_of_a_shared_run_is_led_to_their_own_home(self) -> None:
+        run = self._run(self.hobb_pk)
+        share_mission(run, self.who(self.ysmay_pk))
+        hobbs_room = self.bedroom(self.hobb_pk)
+        away = self.telnet(
+            self.stand_in(self.ysmay_pk, hobbs_room), f"mission pick {run.pk} option=1"
+        )
+        ysmays_room = self.bedroom(self.ysmay_pk)
+        home = self.telnet(
+            self.stand_in(self.ysmay_pk, ysmays_room), f"mission pick {run.pk} option=1"
+        )
+        self.assertIn("There are no options to choose", away)
+        self.assertIn("You pick", home)
+
+    def test_a_character_with_no_home_uses_the_listed_rooms(self) -> None:
+        run = self._run(self.wren_pk)
+        self.assertNotEqual(self.resolve(self.wren_pk, self.circle(), run), MissionStatus.ACTIVE)
+
+
 class ApprovalTests(FinalizationTestMixin, JourneyCase):
     """Approval through the review API, as staff do it."""
 
@@ -464,7 +518,6 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
 
     def test_a_beginning_with_no_site_approves_and_gives_no_room(self) -> None:
         self.site.delete()
-        self.assertTrue(self.area.grants_residence_tenancy)
         sheet = self._approve("Aveline", "player_one")
 
         self.assertFalse(ApartmentRoom.objects.exists())
@@ -661,3 +714,226 @@ class TwoGrantsAtOnceTests(TransactionTestCase):
             self.assertRaises(IntegrityError),
         ):
             self._race()
+
+
+class KnockTests(ApartmentScenario):
+    def heard(self, character: ObjectDB, act) -> str:
+        """What ``character`` is told while ``act`` runs."""
+        box = self.mailbox(character)
+        start = len(box.lines)
+        act()
+        return " ".join(str(line) for line in box.lines[start:])
+
+    def test_the_room_behind_hears_a_knock_and_not_who_made_it(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.hall())
+        hobb = self.stand_in(self.hobb_pk, self.hall())
+        self.mailbox(hobb)
+        told_empty: list[str] = []
+        by_wren = self.heard(hobb, lambda: told_empty.append(self.telnet(wren, "knock Ysmay")))
+
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        told_full: list[str] = []
+        inside = self.heard(ysmay, lambda: told_full.append(self.telnet(wren, "knock Ysmay")))
+
+        self.assertEqual(told_empty, told_full)
+        self.assertIn("You knock at Ysmay's door.", told_full[0])
+        self.assertIn("Wren knocks at Ysmay's door.", by_wren)
+        self.assertIn("Someone knocks at the door.", inside)
+        self.assertNotIn("Wren", inside)
+
+        # From inside, the hall hears, by the door's own name.
+        from_inside = self.heard(wren, lambda: self.telnet(ysmay, "knock out"))
+        self.assertIn("Someone knocks at Ysmay's door.", from_inside)
+        self.assertNotIn("Ysmay knocks", from_inside)
+
+    def test_the_web_knocks_from_the_exit_menu_and_by_the_exit(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.hall())
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        door = self.room_of(self.ysmay_pk).door.objectdb
+        by_exit = {"exit_id": door.pk}
+        by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
+        for kwargs in (by_exit, by_menu):
+            result, inside = self.knock_on_the_web(wren, ysmay, kwargs)
+            self.assertIn("Someone knocks at the door.", inside)
+            self.assertNotIn("Wren", inside)
+            self.assertTrue(result.detail.success)
+            self.assertFalse(result.detail.data)
+
+    def knock_on_the_web(self, knocker: ObjectDB, listener: ObjectDB, kwargs: dict):
+        results = []
+        heard = self.heard(listener, lambda: results.append(self.web(knocker, "knock", **kwargs)))
+        return results[0], heard
+
+    def test_a_stranger_cannot_knock_on_an_absent_residents_door(self) -> None:
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.activity_state = ActivityState.INACTIVE
+        sheet.save()
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        wren = self.stand_in(self.wren_pk, self.hall())
+        door = self.room_of(self.ysmay_pk).door.objectdb
+
+        inside = self.heard(ysmay, lambda: self.telnet(wren, "knock Ysmay"))
+        inside += self.heard(
+            ysmay,
+            lambda: self.web(wren, "knock", menu_target={"kind": "exits", "target_id": door.pk}),
+        )
+        self.assertNotIn("knocks", inside)
+
+
+class RoomSearchTests(ApartmentScenario):
+    def test_ordinary_room_searches_leave_out_halls_and_bedrooms(self) -> None:
+        self.sign_in_staff()
+        circle = ApartmentSite.objects.get(pk=self.site_pk).circle
+        picker = {
+            "app_label": "arxii",
+            "model_name": "apartmentsite",
+            "field_name": "circle",
+        }
+        for url, params, name in (
+            ("/api/world-builder/areas/room-search/", {}, "search"),
+            (reverse("admin:autocomplete"), picker, "term"),
+        ):
+            with self.subTest(url=url):
+                found = self.client.get(url, {**params, name: "Circle"})
+                self.assertContains(found, "The Circle")
+                self.assertEqual(found.status_code, 200)
+                for word in ("Bedroom", "Hallway"):
+                    found = self.client.get(url, {**params, name: word})
+                    self.assertNotContains(found, word)
+        self.assertEqual(
+            set(without_apartments(RoomProfile.objects.filter(area__isnull=False))), {circle}
+        )
+
+
+class VisitorsEntryTests(ApartmentScenario):
+    def circle(self) -> ObjectDB:
+        return ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+
+    def test_a_key_holder_is_taken_straight_to_the_room(self) -> None:
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        wren = self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+
+        wren = self.stand_in(self.wren_pk, self.circle())
+        told = self.telnet(wren, "visit")
+        self.assertIn("Ysmay", told)
+        self.assertNotIn("Hobb", told)
+        self.telnet(wren, "visit ysmay")
+        self.assertEqual(self.who(self.wren_pk).location, self.bedroom(self.ysmay_pk))
+
+        # Their own room is listed too, and the web takes them there.
+        hobb = self.stand_in(self.hobb_pk, self.circle())
+        self.assertIn("Hobb", self.telnet(hobb, "visit"))
+        self.web(hobb, "visit", room_id=self.room_of(self.hobb_pk).pk)
+        self.assertEqual(self.who(self.hobb_pk).location, self.bedroom(self.hobb_pk))
+
+    def test_without_a_key_the_refusal_does_not_say_who_lives_there(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.circle())
+        lived_in = self.telnet(wren, "visit Ysmay")
+        nobody = self.telnet(wren, "visit Ygraine")
+        self.assertEqual(lived_in.replace("Ysmay", "Ygraine"), nobody)
+        self.assertEqual(self.who(self.wren_pk).location, self.circle())
+        self.web(wren, "visit", room_id=self.room_of(self.ysmay_pk).pk)
+        self.assertEqual(self.who(self.wren_pk).location, self.circle())
+
+    def test_an_absent_residents_room_is_listed_for_a_key_holder(self) -> None:
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.activity_state = ActivityState.INACTIVE
+        sheet.save()
+
+        wren = self.stand_in(self.wren_pk, self.circle())
+        self.assertIn("Ysmay", self.telnet(wren, "visit"))
+        self.telnet(wren, "visit Ysmay")
+        self.assertEqual(self.who(self.wren_pk).location, self.bedroom(self.ysmay_pk))
+
+    def test_the_list_is_one_query_however_many_live_there(self) -> None:
+        hobb = self.stand_in(self.hobb_pk, self.circle())
+        persona = active_persona_for_sheet(hobb.character_sheet)
+        circle_id = hobb.location.pk
+        with self.assertNumQueries(1):
+            names = [each.door.objectdb.db_key for each in visitor_rooms(circle_id, persona)]
+        self.assertEqual(names, ["Hobb"])
+        site = ApartmentSite.objects.get(pk=self.site_pk)
+        for number in range(8):
+            character = self.make_player(f"Extra{number}", room=hobb.location)
+            grant_apartment(character.character_sheet, site)
+        with self.assertNumQueries(1):
+            visitor_rooms(circle_id, persona)
+
+    def _panel(self, pk: int, room: ObjectDB) -> dict:
+        character = self.stand_in(pk, room)
+        client = self.api(self.account_of(character))
+        return client.get(f"/api/buildings/manager/for-room/{room.pk}/").json()
+
+    def test_the_room_panel_is_sent_the_entry_and_a_residents_controls(self) -> None:
+        in_circle = self._panel(self.hobb_pk, self.circle())
+        self.assertEqual(
+            in_circle["visitor_entries"],
+            [{"room_id": self.room_of(self.hobb_pk).pk, "name": "Hobb"}],
+        )
+        self.assertIsNone(in_circle["resident_room"])
+        self.assertEqual(self._panel(self.wren_pk, self.circle())["visitor_entries"], [])
+
+        at_home = self._panel(self.hobb_pk, self.bedroom(self.hobb_pk))
+        controls = at_home["resident_room"]
+        self.assertFalse(controls["allows_forcing"])
+        self.web(self.who(self.hobb_pk), "allow_door_forcing", exit_id=controls["exit_id"])
+        self.assertTrue(self.room_of(self.hobb_pk).allows_forcing)
+        self.assertIsNone(self._panel(self.wren_pk, self.bedroom(self.hobb_pk))["resident_room"])
+
+
+class HomesTests(ApartmentScenario):
+    def _homes(self, reader_pk: int, sheet_pk: int) -> list[dict]:
+        client = self.api(self.account_of(self.who(reader_pk)))
+        return client.get(f"/api/character-sheets/{sheet_pk}/homes/").json()
+
+    def test_anyone_reads_the_homes_a_character_holds_as_themselves(self) -> None:
+        room = self.room_of(self.ysmay_pk)
+        ward = ApartmentSite.objects.get(pk=self.site_pk).circle.area
+        house = AreaFactory(level=AreaLevel.BUILDING, name="Lantern House", parent=ward)
+        BuildingFactory(area=house)
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        transfer_ownership(area=house, to_persona=sheet.primary_persona)
+        # Held under another face, so no page of hers says so.
+        other = PersonaFactory(character_sheet=sheet, persona_type=PersonaType.ESTABLISHED)
+        hidden = AreaFactory(level=AreaLevel.BUILDING, name="Hidden House", parent=ward)
+        BuildingFactory(area=hidden)
+        transfer_ownership(area=hidden, to_persona=other)
+        # A guest key to a friend's room is no home of the guest's.
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        self.stand_in(self.wren_pk, ysmay.location)
+        self.telnet(ysmay, "room/key Wren")
+
+        homes = self._homes(self.wren_pk, self.ysmay_pk)
+
+        self.assertEqual([row["name"] for row in homes], ["Lantern House", BEDROOM])
+        self.assertEqual(homes[0]["where"], ward.name)
+        self.assertIn(room.hall.area.name, homes[1]["where"])
+        self.assertEqual(self._homes(self.ysmay_pk, self.wren_pk), [])
+        told = self.telnet(self.who(self.wren_pk), "sheet/homes Ysmay")
+        self.assertIn("Ysmay's Homes", told)
+        self.assertIn("Lantern House", told)
+        self.assertNotIn("Hidden House", told)
+
+    def test_the_cost_does_not_grow_with_the_homes(self) -> None:
+        persona = CharacterSheet.objects.get(pk=self.ysmay_pk).primary_persona
+        flush_cache()
+        persona = Persona.objects.get(pk=persona.pk)
+        with CaptureQueriesContext(connection) as one:
+            homes_of(persona)
+        site = ApartmentSite.objects.get(pk=self.site_pk)
+        for number in range(4):
+            house = AreaFactory(
+                level=AreaLevel.BUILDING, name=f"House {number}", parent=site.circle.area
+            )
+            BuildingFactory(area=house)
+            transfer_ownership(area=house, to_persona=persona)
+        flush_cache()
+        persona = Persona.objects.get(pk=persona.pk)
+        with CaptureQueriesContext(connection) as many:
+            self.assertEqual(len(homes_of(persona)), 5)
+        self.assertEqual(len(one.captured_queries), len(many.captured_queries))
+        self.assertLessEqual(len(many.captured_queries), 2)

@@ -9,8 +9,19 @@ intruder path gated only on having a character sheet.
 
 from __future__ import annotations
 
-from actions.definitions.apartments import AllowDoorForcingAction, ForbidDoorForcingAction
-from actions.definitions.doors import BreakExitAction, LockAction, PickLockAction, UnlockAction
+from actions.definitions.apartments import (
+    AllowDoorForcingAction,
+    ForbidDoorForcingAction,
+    ListVisitorEntriesAction,
+    VisitAction,
+)
+from actions.definitions.doors import (
+    BreakExitAction,
+    KnockAction,
+    LockAction,
+    PickLockAction,
+    UnlockAction,
+)
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
@@ -34,6 +45,24 @@ class CmdUnlock(ArxCommand):
     locks = _CMD_ALL
     action = UnlockAction()
     forms = (Form("<exit>", UnlockAction),)
+
+
+class CmdKnock(ArxCommand):
+    """Knock at an exit, so the room behind it hears."""
+
+    key = "knock"
+    locks = _CMD_ALL
+    action = KnockAction()
+    forms = (Form("<exit>", KnockAction),)
+
+
+class CmdVisit(ArxCommand):
+    """Go into an apartment room you have a key to, from outside its building."""
+
+    key = "visit"
+    locks = _CMD_ALL
+    action = VisitAction()
+    forms = (Form("", ListVisitorEntriesAction), Form("<room>", VisitAction))
 
 
 class CmdPick(ArxCommand):
