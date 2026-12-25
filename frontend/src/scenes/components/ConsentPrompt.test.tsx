@@ -370,7 +370,7 @@ describe('ConsentPrompt', () => {
     await waitFor(() => {
       expect(screen.getByText(/LETHAL/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/wades your character into the combat encounter/)).toBeInTheDocument();
+    expect(screen.getByText(/Accepting puts your character in it/)).toBeInTheDocument();
   });
 
   it('shows stakes summaries when combat_stakes is set (#1770)', async () => {
@@ -401,7 +401,7 @@ describe('ConsentPrompt', () => {
     render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByText(/Stakes on the table/)).toBeInTheDocument();
+      expect(screen.getByText(/Stakes \(effective risk/)).toBeInTheDocument();
     });
     expect(screen.getByText(/MODERATE/)).toBeInTheDocument();
     expect(screen.getByText(/The healer NPC may die\./)).toBeInTheDocument();
@@ -418,7 +418,7 @@ describe('ConsentPrompt', () => {
     await waitFor(() => {
       expect(screen.getByText('Darth Maul')).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Stakes on the table/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stakes \(effective risk/)).not.toBeInTheDocument();
   });
 
   it('does NOT show a risk warning when combat_risk_level is null', async () => {

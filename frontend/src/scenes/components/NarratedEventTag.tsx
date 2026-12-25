@@ -7,13 +7,11 @@
  * undiscovered fake-name face reads as its short description, not a name —
  * see `narrated_event_payload`/`get_narrates`), so a masked face's first word
  * can read as a bare article ("a" for "a hooded figure"). This deviates from
- * the demo; flagged for the demo-fidelity reviewer. The suffix itself is
- * "· <name> only" since #4193: the exception is marked with a word, never a
- * "visible only to" caption.
+ * the demo; flagged for the demo-fidelity reviewer. The private case adds
+ * "<name> only" as a second part of the line (#4193): the exception is marked
+ * with a word, never a "visible only to" caption.
  *
- * Demo-fidelity fix round 2 (F1b): the demo's `.log-tag` is small, uppercase
- * and letter-spaced (never italic) -- matches here via `uppercase
- * tracking-wide`, dropping the earlier italic treatment. The caller places
+ * The tag uses the shared `.section-label` style (#5627). The caller places
  * this tag INSIDE the room line's left-rule box (PoseUnit.tsx's narration
  * branch moves `border-l-2`/padding onto the shared wrapper, not just the
  * content `<p>`) so the tag sits under the line within the same rule, as in
@@ -21,6 +19,7 @@
  * the quote and this tag in its own rule/tint box, so it needed no PoseUnit
  * change -- only this shared styling.
  */
+import { LabelParts } from '@/components/LabelParts';
 import type { NarratedEvent } from '../types';
 
 export function NarratedEventTag({
@@ -37,13 +36,13 @@ export function NarratedEventTag({
     narrates.subject_persona_id != null &&
     receiverPersonaIds.length === 1 &&
     receiverPersonaIds[0] === narrates.subject_persona_id;
-  const suffix = onlySubject ? ` · ${narrates.subject_name} only` : '';
+
   return (
-    <p
-      data-testid="narrated-event-tag"
-      className="mt-1 text-xs uppercase tracking-wide text-muted-foreground"
-    >
-      {`✦ part of ${whose} ${narrates.kind_label}${suffix}`}
+    <p data-testid="narrated-event-tag" className="section-label mt-1">
+      <LabelParts>
+        {`Part of ${whose} ${narrates.kind_label}`}
+        {onlySubject && `${narrates.subject_name} only`}
+      </LabelParts>
     </p>
   );
 }

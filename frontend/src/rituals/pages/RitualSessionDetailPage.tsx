@@ -15,6 +15,7 @@
  *   BILATERAL  — exactly 2 ACCEPTED
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
@@ -197,8 +198,12 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
           {session.ritual_name}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Initiated by <span className="font-medium">{session.initiator_name}</span> ·{' '}
-          {session.participation_rule}
+          <LabelParts>
+            <>
+              Initiated by <span className="font-medium">{session.initiator_name}</span>
+            </>
+            {session.participation_rule}
+          </LabelParts>
         </p>
       </div>
 
@@ -230,13 +235,9 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
           ))}
         </div>
         {/* Threshold status */}
-        <p className="mt-2 text-sm text-muted-foreground">
-          {thresholdMet ? (
-            <span className="font-medium text-green-700">Threshold met: ready to fire.</span>
-          ) : (
-            <span>Waiting for participants to respond.</span>
-          )}
-        </p>
+        {!thresholdMet && (
+          <p className="mt-2 text-sm text-muted-foreground">Waiting for replies.</p>
+        )}
       </section>
 
       {/* Actions */}
@@ -246,7 +247,6 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
             <Button
               onClick={handleFire}
               disabled={!thresholdMet || fireMutation.isPending}
-              title={!thresholdMet ? 'Threshold not yet met' : undefined}
               data-testid="fire-button"
             >
               {fireMutation.isPending ? 'Firing…' : 'Fire Ritual'}

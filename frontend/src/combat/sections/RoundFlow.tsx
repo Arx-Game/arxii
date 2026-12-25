@@ -20,6 +20,7 @@
  * calls POST /api/combat/{id}/end/ via useEndEncounter.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
@@ -91,7 +92,7 @@ function EscalationStrip({ encounter }: { encounter: EncounterDetail }) {
       className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5"
       data-testid="escalation-strip"
     >
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+      <span className="section-label text-amber-300">
         Escalation {ROMAN[Math.min(level, ROMAN.length - 1)]}
       </span>
       {encounter.escalation_tick_narration && (
@@ -165,7 +166,7 @@ const CHIP_STYLES: Record<ChipState, string> = {
 const CHIP_GLYPH: Record<ChipState, string> = { acted: '✓', current: '▶', pending: '…' };
 const CHIP_TITLE: Record<ChipState, string> = {
   acted: 'Acted this round',
-  current: 'On deck: next PC to resolve',
+  current: 'Next to resolve',
   pending: 'Pending',
 };
 
@@ -244,9 +245,7 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
         aria-expanded={!collapsed}
         data-testid="round-flow-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Round Flow
-        </span>
+        <span className="section-label">Round Flow</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',
@@ -263,7 +262,10 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
         <div className="space-y-3 border-t border-border px-3 py-2">
           {/* Round summary line */}
           <p className="text-xs text-muted-foreground" data-testid="round-flow-summary">
-            Round {roundNumber ?? 0} &middot; {actedCount}/{totalCount} acted
+            <LabelParts>
+              {`Round ${roundNumber ?? 0}`}
+              {`${actedCount}/${totalCount} acted`}
+            </LabelParts>
           </p>
 
           {/* Escalation strip (escalating encounters only) */}
@@ -316,8 +318,7 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
                 <AlertDialogHeader>
                   <AlertDialogTitle>End this encounter?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    The encounter is marked completed and the Narrator records the outcome in the
-                    scene log. This cannot be undone.
+                    The outcome goes in the scene log. This cannot be undone.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

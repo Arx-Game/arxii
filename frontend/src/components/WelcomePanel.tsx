@@ -24,7 +24,7 @@ export function WelcomePanel() {
     <section className="container mx-auto py-8">
       <Card>
         <CardHeader>
-          <CardTitle>Welcome back, {account.display_name || account.username}</CardTitle>
+          <CardTitle>{account.display_name || account.username}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {hasCharacters && (
@@ -48,12 +48,11 @@ export function WelcomePanel() {
               <Link to="/characters/create/application" className="text-primary underline">
                 Character application
               </Link>
-              : check its status.
             </p>
           )}
           {!hasCharacters && pending.length === 0 && !hasApplication && (
             <div className="space-y-3">
-              <p>You don't have a character yet: two ways to get one:</p>
+              <p>No character yet</p>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="secondary">
                   <Link to="/roster">Browse the roster</Link>
@@ -65,11 +64,9 @@ export function WelcomePanel() {
                 </Button>
               </div>
               <p className="text-muted-foreground">
-                Not sure which?{' '}
                 <Link className="text-primary underline" to="/how-to-start">
                   How to start
                 </Link>
-                .
               </p>
             </div>
           )}

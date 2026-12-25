@@ -15,6 +15,7 @@
  * extend later, just not wired to a UI control yet.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -96,10 +97,10 @@ export function GrandeurPanel({
           <ul className="space-y-1 text-sm">
             {contributions.map((row) => (
               <li key={row.id} className="flex justify-between gap-2">
-                <span>
-                  {row.contributed_by_name || '(unknown)'} —{' '}
+                <LabelParts>
+                  {row.contributed_by_name || '(unknown)'}
                   {GRANDEUR_CATEGORIES.find((c) => c.value === row.category)?.label ?? row.category}
-                </span>
+                </LabelParts>
                 <span className="text-muted-foreground">{formatCoppers(row.amount_spent)}</span>
               </li>
             ))}

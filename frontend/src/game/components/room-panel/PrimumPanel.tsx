@@ -36,9 +36,7 @@ export function PrimumPanel({ primum, charge, characterId }: PrimumPanelProps) {
     <section className="space-y-1 border-b px-3 py-2" data-testid="primum-panel">
       {!showHarvest && (primum.sensed.length > 0 || charged.length > 0) && (
         <>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Sensed
-          </h4>
+          <h4 className="section-label">Sensed</h4>
           <ul className="space-y-0.5 text-xs">
             {primum.sensed.map((row) => (
               <li key={row.substance_id}>

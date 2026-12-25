@@ -28,9 +28,7 @@ export function OwnConditionsPanel({ characterId, refreshKey = null }: Props) {
 
   return (
     <section className="space-y-1.5" data-testid="own-conditions-panel">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Conditions
-      </h3>
+      <h3 className="section-label">Conditions</h3>
       {data.map((condition) => (
         <ConditionRow key={condition.id} characterId={characterId} condition={condition} />
       ))}

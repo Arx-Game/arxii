@@ -95,7 +95,7 @@ export function FeedChipStrip({
             >
               {chip.label}
               {(newCounts[chip.id] ?? 0) > 0 && (
-                <span className="rounded-full bg-background px-1.5 text-[10px] tracking-wide text-foreground">
+                <span className="rounded-full bg-background px-1.5 text-[10px] text-foreground">
                   new
                 </span>
               )}

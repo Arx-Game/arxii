@@ -116,7 +116,7 @@ describe('WelcomePanel', () => {
     );
     // #5207: no space before the colon.
     expect(screen.getByText(/Character application/).closest('p')).toHaveTextContent(
-      'Character application: check its status.'
+      'Character application'
     );
     // An application is waiting, so the panel does not also say there is no character yet.
     expect(screen.queryByText(/have a character yet/)).not.toBeInTheDocument();

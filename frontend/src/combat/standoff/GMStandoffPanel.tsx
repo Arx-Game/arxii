@@ -92,7 +92,6 @@ function MoraleControl({ encounterId, group }: { encounterId: number; group: GMG
         <Button type="button" size="sm" variant="outline" onClick={() => setDirection('steady')}>
           Steady
         </Button>
-        <span className="text-xs text-muted-foreground">one morale step, reason required</span>
       </div>
       {direction !== null && (
         <div
@@ -157,9 +156,8 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
             </span>
           )}
           <MoraleStateChip state={group.morale_state} />
-          <span>
-            {group.is_named_npc ? 'named NPC' : `x${group.member_count}`} · {group.state}
-          </span>
+          <span>{group.is_named_npc ? 'named NPC' : `x${group.member_count}`}</span>{' '}
+          {group.state !== 'proposed' && <span>{group.state}</span>}
         </span>
       </div>
 
@@ -175,7 +173,7 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
             </span>
           )}
           {group.cause_revealed && (
-            <span className="text-xs text-muted-foreground"> · read by the party</span>
+            <span className="ml-2 text-xs text-muted-foreground">read by the party</span>
           )}
           {group.cause_edited && (
             <>
@@ -197,8 +195,7 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
           {group.drives.length === 0
             ? 'none'
             : group.drives.map((d, i) => (
-                <span key={`${d.label}-${i}`}>
-                  {i > 0 && ' · '}
+                <span key={`${d.label}-${i}`} className="block">
                   {d.label}, {d.strength}{' '}
                   {d.edited && (
                     <>
@@ -228,11 +225,9 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
           <>
             <dt className="text-muted-foreground">Their regard</dt>
             <dd data-testid="gm-standoff-regard">
-              {group.regards.map((r, i) => (
-                <span key={r.participant}>
-                  {i > 0 && ' · '}
-                  {r.participant}: {r.label} ({r.regard}){' '}
-                  <span className="text-xs text-muted-foreground">NPC regard</span>
+              {group.regards.map((r) => (
+                <span key={r.participant} className="block">
+                  {r.participant}: {r.label} ({r.regard})
                 </span>
               ))}
             </dd>
@@ -269,7 +264,7 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
       {group.faction_rules.length > 0 && (
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+            <tr className="section-label text-left">
               <th className="py-1 pr-2 font-medium">Faction rule</th>
               <th className="py-1 pr-2 font-medium">From</th>
               <th className="py-1 pr-2 font-medium">Matches</th>
@@ -283,9 +278,9 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
                   <td className="py-1 pr-2">
                     {r.label}
                     {CAUSE_EFFECT_WORD[r.cause_effect] && (
-                      <span className="text-muted-foreground">
+                      <span className="ml-2 text-muted-foreground">
                         {' '}
-                        · {CAUSE_EFFECT_WORD[r.cause_effect]}
+                        {CAUSE_EFFECT_WORD[r.cause_effect]}{' '}
                       </span>
                     )}
                   </td>
@@ -298,9 +293,7 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
                 {r.why.length > 0 && (
                   <tr data-testid="standoff-rule-why">
                     <td colSpan={4} className="pb-1">
-                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Why
-                      </div>
+                      <div className="section-label">Why</div>
                       {r.why.map((reason) => (
                         <div key={reason} className="mb-1">
                           {reason.split('\n').map((line, lineIndex) => (
@@ -351,9 +344,7 @@ export function GMStandoffPanel({
       className="flex flex-col gap-2 rounded-md border border-border bg-card p-3"
       data-testid="gm-standoff-panel"
     >
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Standoff
-      </div>
+      <div className="section-label">Standoff</div>
       {standoff.groups.map((g) => (
         <GroupBox key={g.group_id} encounterId={encounterId} group={g} />
       ))}

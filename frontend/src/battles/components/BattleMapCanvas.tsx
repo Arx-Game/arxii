@@ -116,7 +116,7 @@ export function BattleMapCanvas({ detail, selectedPlaceId, onSelectPlace }: Batt
             className="flex h-full w-full items-center justify-center rounded-lg border border-border bg-card text-sm text-muted-foreground"
             data-testid="battle-map-canvas-empty"
           >
-            No places recorded for this battle yet.
+            No places yet.
           </div>
         ) : undefined
       }

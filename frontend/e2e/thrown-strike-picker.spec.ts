@@ -328,14 +328,14 @@ test.describe('#5026 the Strike picker: throw and enchant', () => {
     const control = page.getByTestId('strike-control');
     await expect(control).toBeVisible();
     await expect(page.getByTestId('strike-weapon-61')).toContainText(
-      'one-handed melee · Melee Combat'
+      'one-handed melee (Melee Combat)'
     );
     await expect(page.getByTestId('strike-weapon-61-thrown')).toContainText(
-      'Parrying dagger, thrownThrown Combat · 75% damage'
+      'Parrying dagger, thrownThrown Combat (75% damage)'
     );
     await expect(page.getByTestId('strike-enchant-none')).toContainText('No enchantment');
     await expect(page.getByTestId('strike-enchant-40')).toContainText(
-      'Wreathe the bladefire · 4 anima'
+      'Wreathe the bladefire (4 anima)'
     );
 
     await page.getByTestId('strike-weapon-61-thrown').click();
@@ -345,7 +345,7 @@ test.describe('#5026 the Strike picker: throw and enchant', () => {
       .getByRole('button', { name: /Bandit archer/ })
       .click();
     await expect(page.getByTestId('strike-target')).toContainText(
-      'Target: Bandit archer · 2 positions away'
+      'Target: Bandit archer (2 positions away)'
     );
     if (SCREENSHOTS) {
       await control.screenshot({ path: `${SCREENSHOTS}/s01-strike-picker.png` });

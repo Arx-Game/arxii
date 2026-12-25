@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -32,13 +34,13 @@ function activeLabel(alt: SwitchableAlternateSelf | null): string {
   return alt.display_name || alt.form_name || alt.persona_name || 'Alternate self';
 }
 
-function subLabel(alt: SwitchableAlternateSelf): string {
+function subLabel(alt: SwitchableAlternateSelf): ReactNode {
   const parts: string[] = [];
   if (alt.form_name) parts.push(alt.form_name);
   if (alt.persona_name) parts.push(alt.persona_name);
   if (alt.has_combat_profile) parts.push('combat profile');
   if (alt.has_techniques) parts.push('techniques');
-  return parts.join(' · ') || 'Alternate self';
+  return parts.length > 0 ? <LabelParts>{parts}</LabelParts> : 'Alternate self';
 }
 
 /**

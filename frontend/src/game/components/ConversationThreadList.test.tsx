@@ -48,7 +48,7 @@ describe('ConversationThreadList', () => {
     expect(firstRow).toBeInTheDocument();
     // Pins the demo's approved day-before-month order (#3772 demo-fidelity
     // review): the sub-line must read "4 poses · 14 Jun", never "Jun 14".
-    expect(within(firstRow).getByText('4 poses · 14 Jun')).toBeInTheDocument();
+    expect(firstRow).toHaveTextContent('4 poses 14 Jun');
     expect(within(firstRow).getByText('2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Keep your voice down\./ })).toBeInTheDocument();
   });
@@ -91,7 +91,7 @@ describe('ConversationThreadList', () => {
     renderWithClient(
       <ConversationThreadList conversationKey="scene:412" onOpenThread={() => {}} />
     );
-    expect(await screen.findByText(/Every pose here stands on its own/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No threads\./i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /next page/i })).not.toBeInTheDocument();
   });
 

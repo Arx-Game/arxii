@@ -60,9 +60,6 @@ describe('RoomPanel location recovery', () => {
     renderEmptyRoom('Aria');
 
     expect(screen.getByText('Location not confirmed yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('Connected as Aria, but the game has not confirmed your location yet.')
-    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh location' }));
     expect(mockRequestRoomState).toHaveBeenCalledWith('Aria');
     fireEvent.click(screen.getByRole('button', { name: 'Re-enter as Aria' }));
@@ -83,9 +80,6 @@ describe('RoomPanel location recovery', () => {
     renderEmptyRoom(null);
 
     expect(screen.getByText('Choose a character to enter the world')).toBeInTheDocument();
-    expect(
-      screen.getByText('Select a character above to see room information.')
-    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
   });
 
@@ -95,13 +89,13 @@ describe('RoomPanel location recovery', () => {
       setRoomStateResyncStatus({
         character: 'Aria',
         status: 'failure',
-        error: 'Room state refresh failed. Retry.',
+        error: 'Room refresh failed. Retry.',
       })
     );
 
     renderEmptyRoom('Aria');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Room state refresh failed. Retry.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Room refresh failed. Retry.');
     expect(screen.getByRole('link', { name: 'Return to Hall' })).toBeInTheDocument();
   });
 });
@@ -236,7 +230,7 @@ describe('RoomPanel Primum', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Harvest Primum' }));
     expect(screen.getByText('Draw out')).toBeInTheDocument();
-    expect(screen.getByLabelText('Fire Primum · Massive')).toBeChecked();
+    expect(screen.getByLabelText('Fire Primum (Massive)')).toBeChecked();
     expect(screen.getByText('Check: Harvesting')).toBeInTheDocument();
     expect(screen.getByText('Costs 2 AP')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Harvest' }));

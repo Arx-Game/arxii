@@ -575,7 +575,7 @@ describe('ActionDeclarationCard — Task 6.4 ThreadPullPicker section', () => {
     );
 
     expect(screen.queryByTestId('thread-pull-picker-stub')).not.toBeInTheDocument();
-    expect(screen.getByText(/no sheet context/i)).toBeInTheDocument();
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
   });
 });
 
@@ -789,12 +789,12 @@ describe('ActionDeclarationCard — #1001a combatant target picker', () => {
 
     const captain = screen.getByRole('button', { name: /Bandit Captain/ });
     expect(captain).toBeDisabled();
-    expect(captain).toHaveAttribute('title', 'Out of reach for this technique (2 positions away)');
+    expect(captain).toHaveAttribute('title', 'Out of reach (2 positions away)');
     expect(captain).toHaveTextContent('2 positions away');
 
     const archer = screen.getByRole('button', { name: /Bandit Archer/ });
     expect(archer).toBeDisabled();
-    expect(archer).toHaveAttribute('title', 'Out of reach for this technique (no path)');
+    expect(archer).toHaveAttribute('title', 'Out of reach (no path)');
     expect(archer).not.toHaveTextContent('away');
 
     const alaric = screen.getByRole('button', { name: /Sir Alaric/ });

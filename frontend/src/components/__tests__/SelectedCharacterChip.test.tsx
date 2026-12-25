@@ -259,7 +259,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    expect(screen.getByText(/· In the world$/)).toBeInTheDocument();
+    expect(screen.getByText(/In the world$/)).toBeInTheDocument();
   });
 
   it('"Disconnect Character" with one session closes that character\'s socket and nothing else', async () => {
@@ -354,7 +354,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    expect(screen.getByText(/· Dead/)).toBeInTheDocument();
+    expect(screen.getByText(/Dead/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /enter the world/i })).toHaveAttribute('href', '/game');
   });
 

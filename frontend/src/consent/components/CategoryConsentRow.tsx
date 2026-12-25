@@ -124,9 +124,8 @@ export function CategoryConsentRow({
           always shows: a player can see and undo a "deny and blacklist". */}
       {asking ? (
         <>
-          {/* PLACEHOLDER (agent-drafted player-facing copy, #4187). */}
           <p className="text-xs text-muted-foreground">
-            People on your allow list skip the ask; people on your blacklist are refused.
+            People on your allow list are not asked. People on your blacklist are refused.
           </p>
           <WhitelistManager tenureId={tenureId} categoryId={category.id} />
           <BlacklistManager tenureId={tenureId} categoryId={category.id} />

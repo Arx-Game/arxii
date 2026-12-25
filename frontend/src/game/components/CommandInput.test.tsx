@@ -319,7 +319,7 @@ describe('CommandInput', () => {
   });
 
   describe('the slash escape and the staff Commands mode (#3857)', () => {
-    const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
 
     it('a line starting with / is sent as the command after the slash, never wrapped', () => {
       render(<CommandInput character="Alice" composerMode={pose} />);
@@ -419,7 +419,7 @@ describe('CommandInput', () => {
         expect(submitPoseMock).not.toHaveBeenCalled();
         expect(textarea).toHaveValue('@desc here = A cold room');
         expect(screen.getByTestId('line-held')).toHaveTextContent(
-          'Nobody called desc is here, and you have no desc command.'
+          'No one called desc is here. There is no desc command.'
         );
         expect(screen.getByRole('button', { name: /send/i })).toBeDisabled();
       });
@@ -428,7 +428,7 @@ describe('CommandInput', () => {
         render(<CommandInput character="Alice" composerMode={pose} />);
         sendLine('@Gone waves');
         expect(sendMock).not.toHaveBeenCalled();
-        expect(screen.getByTestId('line-held')).toHaveTextContent('Nobody called Gone is here');
+        expect(screen.getByTestId('line-held')).toHaveTextContent('No one called Gone is here');
       });
 
       it('shows the note for a lone unknown word only once Send is pressed', () => {
@@ -440,7 +440,7 @@ describe('CommandInput', () => {
         expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
         fireEvent.keyDown(textarea, { key: 'Enter' });
         expect(sendMock).not.toHaveBeenCalled();
-        expect(screen.getByTestId('line-held')).toHaveTextContent('Nobody called Zed is here');
+        expect(screen.getByTestId('line-held')).toHaveTextContent('No one called Zed is here');
         fireEvent.change(textarea, { target: { value: '@Zedd' } });
         expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
       });
@@ -613,13 +613,13 @@ describe('CommandInput', () => {
     expectScenelessPose('A draft while entering.');
   });
   it('renders ghost text with mode label when composerMode is provided', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
-    expect(screen.getByText('Pose \u2192 Room')).toBeInTheDocument();
+    expect(screen.getByText('Pose in Room')).toBeInTheDocument();
   });
 
   it('renders ModeSelector dropdown', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     expect(screen.getByRole('button', { name: /pose/i })).toBeInTheDocument();
   });
@@ -635,7 +635,7 @@ describe('CommandInput', () => {
   });
 
   it('sends prose as the composer mode when no explicit command typed', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -646,7 +646,7 @@ describe('CommandInput', () => {
   });
 
   it('uses explicit command when one is typed', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -657,7 +657,7 @@ describe('CommandInput', () => {
   });
 
   it('sends a typed page verbatim instead of wrapping it into pose/say IC text (#3069)', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose → Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -670,7 +670,7 @@ describe('CommandInput', () => {
   it.each(['pose', 'say'] as const)(
     'sends a typed ooc line verbatim in %s mode, never as IC speech (#4337)',
     (command) => {
-      const mode: ComposerMode = { command, targets: [], label: `${command} → Room` };
+      const mode: ComposerMode = { command, targets: [], label: `${command} in Room` };
       render(<CommandInput character="Alice" composerMode={mode} />);
       const textarea = screen.getByRole('textbox');
 
@@ -687,7 +687,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Bob'],
       targetPersonaId: 501,
-      label: 'Whisper \u2192 Bob',
+      label: 'Whisper to Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -715,7 +715,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Stag Mask'],
       targetPersonaId: 62,
-      label: 'Whisper \u2192 Stag Mask',
+      label: 'Whisper to Stag Mask',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -742,7 +742,7 @@ describe('CommandInput', () => {
       command: 'pose',
       targets: ['Stag Mask'],
       targetPersonaId,
-      label: 'Pose \u2192 Stag Mask',
+      label: 'Pose to Stag Mask',
     });
     const { rerender } = render(<CommandInput character="Alice" composerMode={answerTo(61)} />);
     const textarea = screen.getByRole('textbox');
@@ -768,7 +768,7 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'pose',
       targets: ['Bob', 'Carol'],
-      label: 'Pose \u2192 Bob, Carol',
+      label: 'Pose to Bob, Carol',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -917,12 +917,12 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Alise'],
-      label: 'Whisper → Alise',
+      label: 'Whisper to Alise',
       locked: true,
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
 
-    expect(screen.getByTitle('Audience is locked to this conversation tab')).toBeInTheDocument();
+    expect(screen.getByTitle('Locked to this tab')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /whisper/i })).not.toBeInTheDocument();
   });
 
@@ -1058,7 +1058,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Bob'],
       targetPersonaId: 501,
-      label: 'Whisper → Bob',
+      label: 'Whisper to Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} sceneId="5" personaId={9} />);
     const textarea = screen.getByRole('textbox');
@@ -1076,7 +1076,7 @@ describe('CommandInput', () => {
   });
 
   it('directed pose composer mode sends target_names on the REST path (#2156)', async () => {
-    const mode: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose → Bob' };
+    const mode: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose to Bob' };
     render(<CommandInput character="Alice" composerMode={mode} sceneId="5" personaId={9} />);
     const textarea = screen.getByRole('textbox');
 
@@ -1410,7 +1410,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Nobody'],
       targetPersonaId: 777,
-      label: 'Whisper → Nobody',
+      label: 'Whisper to Nobody',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -1622,9 +1622,8 @@ describe('CommandInput', () => {
 
       expect(screen.getByText(/Unsent draft from/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Resume & retry' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
     it('shows the stranded-draft banner for a pending draft hydrated from storage with no live send in flight', () => {
@@ -1635,11 +1634,10 @@ describe('CommandInput', () => {
 
       expect(screen.getByText(/Unsent draft from The Gilded Hart/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Resume & retry' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       // Mutually exclusive with every other banner (#3760 Task 11 review fix).
       expect(screen.queryByText('Sending…')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
     // #3760 demo-fidelity review — the default room-pose state (no
@@ -1700,7 +1698,7 @@ describe('CommandInput', () => {
       const liveMode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
 
       render(<CommandInput character="Alice" composerMode={liveMode} draftScope="test-scope" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Resume & retry' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
       expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message',
@@ -1753,7 +1751,7 @@ describe('CommandInput', () => {
       render(<CommandInput character="Alice" draftScope="test-scope" />);
       expect(screen.getByText(/Unsent draft from/)).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Resume & retry' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
       expect(sendMock).not.toHaveBeenCalled();
       expect(executeActionMock).not.toHaveBeenCalled();
@@ -1797,9 +1795,7 @@ describe('CommandInput', () => {
         const textarea = screen.getByRole('textbox');
         fireEvent.change(textarea, { target: { value: 'a private-browsing draft' } });
 
-        expect(
-          screen.getByText("Draft kept in this tab only — it won't survive a reload.")
-        ).toBeInTheDocument();
+        expect(screen.getByText('This draft will be lost on reload.')).toBeInTheDocument();
       } finally {
         setItemSpy.mockRestore();
       }
@@ -1810,9 +1806,7 @@ describe('CommandInput', () => {
       const textarea = screen.getByRole('textbox');
       fireEvent.change(textarea, { target: { value: 'an ordinary draft' } });
 
-      expect(
-        screen.queryByText("Draft kept in this tab only — it won't survive a reload.")
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('This draft will be lost on reload.')).not.toBeInTheDocument();
     });
 
     // #3760 Task 12 — a reconnect mid-send is the first place `markUnknown()`
@@ -2494,7 +2488,7 @@ describe('tag reachability (#3810)', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Vayne'],
-      label: 'Whisper → Vayne',
+      label: 'Whisper to Vayne',
     };
     render(<CommandInput character="Alice" composerMode={mode} isAtPlace currentPlaceId={5} />);
 
@@ -2518,7 +2512,7 @@ describe('tag reachability (#3810)', () => {
     const whisperMode: ComposerMode = {
       command: 'whisper',
       targets: ['Vayne'],
-      label: 'Whisper → Vayne',
+      label: 'Whisper to Vayne',
     };
     const { rerender } = render(
       <CommandInput character="Alice" composerMode={whisperMode} isAtPlace currentPlaceId={5} />
@@ -2579,7 +2573,7 @@ describe('tag reachability (#3810)', () => {
 });
 
 describe('the "Reflecting on" row on a pose (#5124)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
 
   beforeEach(() => {
     sendMock.mockClear();
@@ -2778,7 +2772,7 @@ describe('the "Reflecting on" row on a pose (#5124)', () => {
 });
 
 describe('the "Sineating" row on a pose (#5177)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const entreat = {
     role: 'entreat',
     partner_sheet_id: 20,
@@ -2900,7 +2894,7 @@ describe('the "Sineating" row on a pose (#5177)', () => {
 });
 
 describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const intimidation = {
     id: 12,
     label: 'Intimidated Hale',
@@ -3101,7 +3095,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
 });
 
 describe('the Feeling row on a pose (#5614)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const seething = {
     id: 41,
     name: 'Seething',
@@ -3234,7 +3228,7 @@ describe('the Feeling row on a pose (#5614)', () => {
 });
 
 describe('the Context of a pose (#5381)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const intimidate = {
     actionKey: 'intimidate',
     name: 'Intimidate',
@@ -3559,13 +3553,13 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     command: 'whisper',
     targets: ['Bob'],
     targetPersonaId: 501,
-    label: 'Whisper \u2192 Bob',
+    label: 'Whisper to Bob',
     locked: true,
   };
   const table: ComposerMode = {
     command: 'tt',
     targets: [],
-    label: 'TT \u2192 The Hearth',
+    label: 'Table talk at The Hearth',
     locked: true,
     placeId: 7,
   };

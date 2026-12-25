@@ -878,7 +878,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       if (at.width < 960) await panes.getByRole('button', { name: 'Rail' }).click();
       await row.click();
       if (at.width < 960) await panes.getByRole('button', { name: 'Story' }).click();
-      await expect(page.getByText('Whisper → Ser Aldric')).toBeVisible();
+      await expect(page.getByText('Whisper to Ser Aldric')).toBeVisible();
 
       await page.getByRole('button', { name: 'Attach action' }).click();
       // The server's own list of what may be done to him, under his name.
@@ -926,7 +926,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         } else {
           // A third player is not sent the row: nothing of the whisper or the action is on
           // their page.
-          await expect(page.getByText('Begin the scene')).toBeVisible();
+          await expect(page.getByText('No poses yet.')).toBeVisible();
           await expect(page.getByTestId('pending-action-line')).toHaveCount(0);
           await expect(page.getByText(/Say that again|trying to intimidate/)).toHaveCount(0);
         }

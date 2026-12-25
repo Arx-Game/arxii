@@ -135,7 +135,7 @@ describe('threadToComposerMode answers the other people in a thread (#5759)', ()
 });
 
 const NARRATOR = { id: 99, name: 'Narrator' };
-const POSE_TO_ROOM: ComposerMode = { command: 'pose', targets: [], label: `Pose → ${ROOM}` };
+const POSE_TO_ROOM: ComposerMode = { command: 'pose', targets: [], label: `Pose in ${ROOM}` };
 
 describe('a conversation that holds answers keeps its audience (#5778)', () => {
   it('whispers in a whisper whose lines are stored as answers', () => {
@@ -161,7 +161,7 @@ describe('a conversation that holds answers keeps its audience (#5778)', () => {
     ]);
     const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
     expect(mode.targets).toEqual(['Ben']);
-    expect(mode.label).toBe('Whisper → Ben');
+    expect(mode.label).toBe('Whisper to Ben');
   });
 
   it('speaks at the table in table talk whose lines are stored as answers', () => {
@@ -189,7 +189,7 @@ describe('a conversation that holds answers keeps its audience (#5778)', () => {
     const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
     expect(mode.command).toBe('pose');
     expect(mode.targets).toEqual([]);
-    expect(mode.label).toBe(`Pose → ${ROOM}`);
+    expect(mode.label).toBe(`Pose in ${ROOM}`);
   });
 
   it('answers the people who spoke about a blow, not the Narrator', () => {
@@ -220,7 +220,7 @@ describe('replyComposerMode gives an answer the audience of its line (#5778)', (
   it('never poses an answer to a whisper of the player\u2019s own', () => {
     const own = line({ id: 1, mode: 'whisper', receiver_persona_ids: [BEN.id] });
     expect(answer(own)).toMatchObject({ command: 'whisper', targets: [], locked: true });
-    const toBen = { command: 'whisper', targets: ['Ben'], label: 'Whisper → Ben' };
+    const toBen = { command: 'whisper', targets: ['Ben'], label: 'Whisper to Ben' };
     expect(answer(own, toBen)).toBe(toBen);
   });
 
@@ -231,7 +231,7 @@ describe('replyComposerMode gives an answer the audience of its line (#5778)', (
 
   it('answers a blow to the room and nobody by name', () => {
     const blow = line({ id: 1, mode: 'outcome', persona: by(NARRATOR) });
-    const toBen = { command: 'pose', targets: ['Ben'], label: 'Pose → Ben' };
+    const toBen = { command: 'pose', targets: ['Ben'], label: 'Pose to Ben' };
     expect(answer(blow, toBen)).toMatchObject({ command: 'pose', targets: [] });
     const say = { command: 'say', targets: [], label: 'Say' };
     expect(answer(blow, say).command).toBe('say');

@@ -58,9 +58,10 @@ export function AftermathDigest({
     won_over: wonOverRows,
   } = digest;
   const viewerPersonaIds = useViewerPersonaIds();
-  const beatText = beat
-    ? `${beat.resolution_text || 'The beat is resolved'} (${beat.tier_name ?? 'ungraded'}, ${capitalizeFirst(beat.outcome)})`
+  const beatResult = beat
+    ? `${beat.tier_name ?? 'ungraded'}, ${capitalizeFirst(beat.outcome)}`
     : null;
+  const beatText = beat?.resolution_text ? `${beat.resolution_text} (${beatResult})` : beatResult;
 
   return (
     <div className="space-y-3" data-testid="aftermath-digest">
@@ -78,9 +79,7 @@ export function AftermathDigest({
 
       {conditions.length > 0 && (
         <div className="space-y-1" data-testid="aftermath-conditions">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Carried out of the fight
-          </p>
+          <p className="section-label">Carried out of the fight</p>
           <div className="flex flex-wrap gap-1">
             {conditions.map((condition) => (
               <ConditionBadge key={condition.id} condition={condition} />
@@ -91,18 +90,14 @@ export function AftermathDigest({
 
       {wonOverRows.length > 0 && (
         <div className="space-y-1" data-testid="aftermath-won-over">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Won over
-          </p>
+          <p className="section-label">Won over</p>
           <WonOverRows rows={wonOverRows} characterId={characterId} sceneId={sceneId} />
         </div>
       )}
 
       {legend.length > 0 && (
         <div className="space-y-1" data-testid="aftermath-legend">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Deed remembered
-          </p>
+          <p className="section-label">Deed remembered</p>
           {legend.map((entry, index) => (
             <div key={`${entry.title}-${index}`} className="space-y-1">
               <p className="text-xs text-foreground">
@@ -124,9 +119,7 @@ export function AftermathDigest({
 
       {objective && objective.branches.length > 0 && (
         <div className="space-y-1" data-testid="aftermath-objective">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Objective result
-          </p>
+          <p className="section-label">Objective result</p>
           {objective.branches.map((branch) => (
             <p
               key={`${branch.key}-${branch.column ?? 'route'}`}
@@ -146,7 +139,7 @@ export function AftermathDigest({
 
       {perilRoundActive && (
         <p className="text-xs text-amber-300" data-testid="aftermath-peril">
-          Your peril is not over: a scene round now tracks it.
+          The danger continues in scene rounds.
         </p>
       )}
     </div>

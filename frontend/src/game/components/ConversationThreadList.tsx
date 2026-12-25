@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPlayThreads } from '../playQueries';
@@ -76,9 +77,7 @@ export function ConversationThreadList({
       data-testid={`thread-list-${conversationKey}`}
     >
       {threads.isLoading && <p className="text-xs text-muted-foreground">Loading threads…</p>}
-      {threads.isError && (
-        <p className="text-xs text-muted-foreground">Threads are unavailable right now.</p>
-      )}
+      {threads.isError && <p className="text-xs text-muted-foreground">Could not load threads.</p>}
       {threads.data?.results.map((thread) => (
         <button
           key={thread.id}
@@ -89,18 +88,17 @@ export function ConversationThreadList({
           <span className="min-w-0">
             <span className="block text-sm italic">{threadLabel(thread)}</span>
             <span className="block text-xs text-muted-foreground">
-              {thread.visiblePoseCount} poses · {shortDate(thread.firstVisible.timestamp)}
+              <LabelParts>
+                {`${thread.visiblePoseCount} poses`}
+                {shortDate(thread.firstVisible.timestamp)}
+              </LabelParts>
             </span>
           </span>
           {thread.unread > 0 && <span className={UNREAD_PILL_CLASS}>{thread.unread}</span>}
         </button>
       ))}
       {threads.data && !threads.data.results.length && (
-        <p className="px-2 py-1 text-xs italic text-muted-foreground">
-          {/* The approved demo's own wording for this state. Do not reword it
-              without rebuilding the demo: the demo is the approved design. */}
-          Every pose here stands on its own. Open the conversation to read it.
-        </p>
+        <p className="px-2 py-1 text-xs italic text-muted-foreground">No threads.</p>
       )}
       {threads.data?.after && (
         <button

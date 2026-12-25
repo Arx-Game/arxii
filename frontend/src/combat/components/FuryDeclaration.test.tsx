@@ -106,7 +106,7 @@ describe('FuryDeclaration', () => {
   it("previews the trade with the chosen resonance's full-share intensity", () => {
     renderDeclaration(1, 8);
     expect(screen.getByTestId('fury-preview')).toHaveTextContent(
-      'Give up 6 control · Gain up to 10 intensity · Control roll: Composure, eased by your blazing Wrath'
+      'Give up 6 control Gain up to 10 intensity Control roll: Composure, eased by your blazing Wrath'
     );
   });
 

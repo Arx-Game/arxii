@@ -95,7 +95,7 @@ test("the scene page's list names the person an unanswered whisper was sent to",
   await expect(row).toHaveText(`Whisper: ${NYX.name}`);
   await page.locator('.play-composer-safe').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('unanswered-whisper-scene-page.png') });
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
 });
 
 /**

@@ -14,7 +14,7 @@ interface ExitsListProps {
 export function ExitsList({ exits, onExit, partition, actorId }: ExitsListProps) {
   return (
     <div className="border-b px-3 py-2">
-      <div className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="section-label mb-1 flex items-center gap-1">
         <DoorOpen className="h-3 w-3" />
         Exits
       </div>

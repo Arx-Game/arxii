@@ -113,7 +113,7 @@ describe('RitualForm', () => {
     );
 
     // UnknownFieldFallback should render the warning text
-    expect(screen.getByText(/Unsupported field type 'mystery_type'/)).toBeInTheDocument();
+    expect(screen.getByText(/This mystery_type field cannot be shown/)).toBeInTheDocument();
   });
 
   it('propagates formValues to fields with cross-field dependencies', async () => {

@@ -64,9 +64,9 @@ test('each roller row shows that roller own word and gap', () => {
   renderPicker();
 
   const rows = screen.getAllByTestId('check-call-roller');
-  expect(rows[0]).toHaveTextContent('<Mara> · level 3');
+  expect(rows[0]).toHaveTextContent('<Mara> level 3');
   expect(rows[0]).toHaveTextContent('<Hard>(−1)');
-  expect(rows[1]).toHaveTextContent('<Corin> · level 5');
+  expect(rows[1]).toHaveTextContent('<Corin> level 5');
   expect(rows[1]).toHaveTextContent('<Normal>(+1)');
   expect(screen.getByText('Scene level')).toBeInTheDocument();
 });

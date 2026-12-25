@@ -21,7 +21,7 @@ interface HarvestPanelProps {
 function optionLabel(offer: HarvestOffer): string {
   return offer.opponent_id === null
     ? offerLabel(offer)
-    : `${offerLabel(offer)} · ${offer.opponent_name}`;
+    : `${offerLabel(offer)} from ${offer.opponent_name}`;
 }
 
 export function HarvestPanel({
@@ -43,9 +43,7 @@ export function HarvestPanel({
       {offer && (
         <>
           <fieldset className="space-y-1">
-            <legend className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Draw out
-            </legend>
+            <legend className="section-label">Draw out</legend>
             {offers.map((row, index) => (
               <label
                 key={`${row.substance_id}-${row.opponent_id ?? 'place'}`}

@@ -31,7 +31,7 @@ export function CheckCard({
 
   return (
     <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-card-foreground">
-      {title ? <div className="font-serif text-[15px] tracking-wide">{title}</div> : null}
+      {title ? <div className="font-serif text-[15px]">{title}</div> : null}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{card.check_name}</span>
         {card.difficulty_word !== null ? (

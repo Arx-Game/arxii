@@ -85,7 +85,7 @@ export function SceneInteractionPanel({
     onComposerModeChange?.({
       command: 'pose',
       targets: [],
-      label: `Pose \u2192 ${roomName}`,
+      label: `Pose in ${roomName}`,
     });
   }, [showAll, roomName, onComposerModeChange]);
 

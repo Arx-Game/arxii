@@ -103,7 +103,7 @@ function KindCard({ kind, risk, actions, characterId }: KindCardProps) {
 
       {kind.check_fits.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">Checks that fit</p>
+          <p className="section-label">Checks that fit</p>
           {kind.check_fits.map((fit) => (
             <div
               key={fit.check_type.id}
@@ -153,9 +153,6 @@ function KindCard({ kind, risk, actions, characterId }: KindCardProps) {
             {poolGuide.is_default && <Badge variant="secondary">default</Badge>}
           </span>
           <p className="text-muted-foreground">{poolGuide.selection_criteria}</p>
-          <p className="text-xs text-muted-foreground">
-            Advisory only: the pool is still your pick
-          </p>
         </div>
       ))}
 

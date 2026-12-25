@@ -127,7 +127,7 @@ describe('LocationsTab', () => {
 
     renderWithProviders(<LocationsTab personaId={null} isActiveCharacter />);
 
-    expect(screen.getByText(/No active character to view locations for/i)).toBeInTheDocument();
+    expect(screen.getByText(/No active character/i)).toBeInTheDocument();
   });
 
   it('shows a muted notice instead of ships when viewing a non-active character', () => {

@@ -105,11 +105,11 @@ export function TreasuredSubjectFormDialog({
           .then((data: unknown) => {
             if (data && typeof data === 'object') setFieldErrors(data as DRFFieldErrors);
           })
-          .catch(() => toast.error('An error occurred. Please try again.'));
+          .catch(() => toast.error('Could not save. Try again.'));
         return;
       }
     }
-    toast.error(err instanceof Error ? err.message : 'An error occurred. Please try again.');
+    toast.error(err instanceof Error ? err.message : 'Could not save. Try again.');
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -118,7 +118,7 @@ export function TreasuredSubjectFormDialog({
     setFieldErrors({});
 
     if (subjectLabel.trim() === '') {
-      setLocalError('A label is required so you can recognize this later.');
+      setLocalError('A label is required.');
       return;
     }
 
@@ -182,7 +182,7 @@ export function TreasuredSubjectFormDialog({
             <Label htmlFor="subject-kind">Kind</Label>
             <Select value={subjectKind} onValueChange={(v) => setSubjectKind(v as SubjectKindEnum)}>
               <SelectTrigger id="subject-kind">
-                <SelectValue placeholder="Kind" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {(Object.keys(SUBJECT_KIND_LABELS) as SubjectKindEnum[]).map((kind) => (
@@ -200,7 +200,6 @@ export function TreasuredSubjectFormDialog({
               id="subject-label"
               value={subjectLabel}
               onChange={(e) => setSubjectLabel(e.target.value)}
-              placeholder="e.g. Captain Elara, the old windmill, my house seat"
             />
           </div>
 
@@ -221,7 +220,7 @@ export function TreasuredSubjectFormDialog({
               onValueChange={(v) => setVisibilityMode(v as VisibilityModeEnum)}
             >
               <SelectTrigger id="subject-visibility">
-                <SelectValue placeholder="Visibility" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="private">Private</SelectItem>

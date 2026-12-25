@@ -159,9 +159,7 @@ export function ActiveState({ encounter, collapsed = false, onToggleCollapse }: 
         aria-expanded={!collapsed}
         data-testid="active-state-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Active State
-        </span>
+        <span className="section-label">Active State</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

@@ -74,7 +74,7 @@ function getInitials(name: string): string {
  * grows to `h-11`; the name takes the Cinzel identity voice
  * (`.theme-heading`); a data-voice sub-line under the name spells out the
  * worn persona and presence state; the primary action is the folio's squared
- * button (no radius, tracked uppercase). All colors flow through realm tokens
+ * button (no radius). All colors flow through realm tokens
  * — no literals — so the chip holds in every realm and dark mode by
  * construction.
  *
@@ -121,12 +121,15 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
         <AvatarFallback className="rounded-none text-sm">{getInitials(entry.name)}</AvatarFallback>
       </Avatar>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden leading-tight">
-        <span className="theme-heading truncate text-sm font-semibold [font-variant:small-caps]">
-          {entry.name}
-        </span>
+        <span className="theme-heading truncate text-sm font-semibold">{entry.name}</span>
         <span className="truncate font-body text-xs text-muted-foreground">
           as {wornName}
-          {onGamePage ? '' : ` · ${presence}`}
+          {!onGamePage && (
+            <>
+              {' '}
+              <span className="ml-2">{presence}</span>
+            </>
+          )}
         </span>
         <PersonaSwitcher
           characterSheetId={entry.character_id}
@@ -137,7 +140,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
         asChild
         variant="default"
         size="sm"
-        className="min-w-0 shrink-0 rounded-none px-2 text-[0.65rem] uppercase tracking-normal sm:px-3 sm:text-sm sm:tracking-[0.08em]"
+        className="min-w-0 shrink-0 rounded-none px-2 text-xs sm:px-3 sm:text-sm"
       >
         <Link to="/game">
           <DoorOpen className="h-3.5 w-3.5" />
@@ -149,7 +152,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
   );
 }
 
-const DISCONNECT_BUTTON = 'rounded-none uppercase tracking-[0.08em]';
+const DISCONNECT_BUTTON = 'rounded-none';
 
 /**
  * "Disconnect Character" (#4321): a plain button when there is nothing to

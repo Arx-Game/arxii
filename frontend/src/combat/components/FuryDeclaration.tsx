@@ -6,6 +6,7 @@
  * YourTurn, threaded via callbacks — mirrors selectedPull/strainByClash). Hold steady or no
  * resonance sends no fury kwargs.
  */
+import { LabelParts } from '@/components/LabelParts';
 import type { FuryTierOption, FuryResonanceOption } from '@/scenes/actionTypes';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,7 +79,7 @@ export function FuryDeclaration({
       className="space-y-2 rounded border border-border bg-card/60 p-2"
       data-testid="fury-declaration"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="section-label">
         {selectedResonance !== null ? `Give in to ${selectedResonance.name}` : 'Give in'}
       </p>
       <Select
@@ -135,10 +136,11 @@ export function FuryDeclaration({
       )}
       {selectedTier !== null && selectedResonance !== null && (
         <p className="text-xs tabular-nums text-foreground" data-testid="fury-preview">
-          Give up {selectedTier.control_surrendered} control · Gain up to{' '}
-          {fullIntensityFor(selectedTier, selectedResonance)} intensity · Control roll:{' '}
-          {selectedResonance.control_check_name}, eased by your {strengthWord(selectedResonance)}{' '}
-          {selectedResonance.name}
+          <LabelParts>
+            {`Give up ${selectedTier.control_surrendered} control`}
+            {`Gain up to ${fullIntensityFor(selectedTier, selectedResonance)} intensity`}
+            {`Control roll: ${selectedResonance.control_check_name}, eased by your ${strengthWord(selectedResonance)} ${selectedResonance.name}`}
+          </LabelParts>
         </p>
       )}
     </div>
