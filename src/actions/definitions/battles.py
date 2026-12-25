@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from evennia.utils.utils import iter_to_str
+
 from actions.base import Action
 from actions.definitions import battle_shapes
 from actions.definitions.battle_shapes import BattleAimShape, staging_battle
@@ -342,9 +344,15 @@ class DeclareBattleActionAction(Action):
 
 @dataclass
 class ChallengeChampionDuelAction(Action):
-    """Issue a Champion duel at a BattlePlace against a GM-authored boss (#1710)."""
+    """Issue a Champion duel at a BattlePlace against a named boss (#1710).
 
-    # Typed, ``duel <front> vs <boss name>``; the web names the front's id and the opponent.
+    The request names the front, the boss and the boss's threat pool. The boss's numbers are
+    the game's own (``open_champion_duel``, #5729).
+    """
+
+    # Typed, ``duel <front> vs <boss name> pool=<threat pool>``; the web sends the same ``boss``
+    # and the pool's id. A boss with no pool has no attack, so the body refuses that and names
+    # the pools, which a typed line cannot see otherwise.
     inputs: ClassVar[dict[str, InputKind]] = {
         "place": Record(
             battle_shapes.my_front(),
@@ -352,6 +360,12 @@ class ChallengeChampionDuelAction(Action):
             wire=IdUnder("battle_place_id"),
         ),
         "boss": Text(optional=True),
+        "pool": Record(
+            battle_shapes.threat_pool(),
+            optional=True,
+            kwarg_for_web="threat_pool_id",
+            wire=IdUnder("threat_pool_id"),
+        ),
     }
 
     key: str = "challenge_champion_duel"
@@ -372,7 +386,7 @@ class ChallengeChampionDuelAction(Action):
         from world.battles.exceptions import BattleError  # noqa: PLC0415
         from world.battles.models import BattleParticipant, BattlePlace  # noqa: PLC0415
         from world.battles.services import open_champion_duel  # noqa: PLC0415
-        from world.combat.models import ThreatPool  # noqa: PLC0415
+        from world.combat.models import OpponentTierTemplate, ThreatPool  # noqa: PLC0415
 
         try:
             sheet = actor.sheet_data
@@ -393,27 +407,35 @@ class ChallengeChampionDuelAction(Action):
         if participant is None:
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
 
-        opponent_kwargs = dict(kwargs.get("opponent_kwargs") or {})
-        if kwargs.get("boss"):
-            opponent_kwargs = {"name": kwargs["boss"], "max_health": 300, "threat_pool": None}
-        threat_pool_id = opponent_kwargs.get("threat_pool")
-        if threat_pool_id is not None:
-            try:
-                opponent_kwargs["threat_pool"] = ThreatPool.objects.get(pk=threat_pool_id)
-            except ThreatPool.DoesNotExist:
-                return ActionResult(success=False, message="No such threat pool.")
+        boss = str(kwargs.get("boss") or "").strip()
+        if not boss:
+            return ActionResult(success=False, message="Name the enemy to challenge.")
+        # A pool that staff have not given an attack yet is as good as none.
+        armed = ThreatPool.objects.filter(entries__isnull=False).distinct()
+        threat_pool = armed.filter(pk=kwargs.get("threat_pool_id")).first()
+        if threat_pool is None:
+            pools = iter_to_str(
+                armed.order_by("name").values_list("name", flat=True), endsep=", and"
+            )
+            return ActionResult(
+                success=False,
+                message=f"Name what the enemy fights with. Threat pools: {pools or 'none'}.",
+            )
 
         try:
             enc = open_champion_duel(
                 battle_place=battle_place,
                 challenger_participant=participant,
-                opponent_kwargs=opponent_kwargs,
+                opponent_name=boss,
+                threat_pool=threat_pool,
             )
         except BattleError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        except (TypeError, ValueError):
+        except (OpponentTierTemplate.DoesNotExist, ValueError):
+            # No authored numbers for the tier, or no room to stand the enemy in.
             return ActionResult(
-                success=False, message="Could not open the duel; check the opponent details."
+                success=False,
+                message="The duel could not be opened. Tell staff this battle needs setup.",
             )
 
         return ActionResult(
@@ -1109,7 +1131,9 @@ class BattleStatusAction(Action):
         else:
             lines.append("No active round.")
         if battle.is_paused:
-            lines.append("Status: PAUSED (a participant recently disconnected)")
+            from world.battles.services import battle_pause_line  # noqa: PLC0415
+
+            lines.append(battle_pause_line(battle))
         return ActionResult(success=True, message="\n".join(lines))
 
 
@@ -1135,9 +1159,12 @@ class ListPlaceEncountersAction(Action):
         participant = battle_shapes.participant_of(actor)
         if participant is None:
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
+        # A duel has a scene of its own, which the web battle map asks about too (#5700). A
+        # front's open fight takes place in the battle's scene, and its fighters may join it.
+        # The battle's GM sees every front. Everybody else learns only that it is taken.
         places = (
             BattlePlace.objects.filter(battle=participant.battle, combat_encounter__isnull=False)
-            .select_related("combat_encounter")
+            .select_related("combat_encounter__scene")
             .order_by("name")
         )
         if not places:
@@ -1147,6 +1174,13 @@ class ListPlaceEncountersAction(Action):
         lines = ["Open encounters:"]
         for place in places:
             enc = place.combat_encounter
+            if not (
+                enc.scene_id == participant.battle.scene_id
+                or enc.scene.is_viewable_by(actor.active_account)
+                or participant.battle.scene.is_gm(actor.active_account)
+            ):
+                lines.append(f"  {place.name}: taken")
+                continue
             lines.append(
                 f"  {place.name}: {enc.get_status_display()}"
                 f" ({enc.participants.count()} participants)"

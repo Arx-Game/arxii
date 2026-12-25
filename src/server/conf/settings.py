@@ -153,6 +153,8 @@ SITE_ID = os.environ.get("SITE_ID", 1)
 MIDDLEWARE += [
     "allauth.account.middleware.AccountMiddleware",
     "evennia.web.utils.middleware.SharedLoginMiddleware",
+    # After the last middleware that can sign a request in (#5679).
+    "web.banned_account.BannedAccountMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     # Lists the wheels a request sent to its own account in X-Wheels (#5373).
     "web.wheel_header.WheelHeaderMiddleware",
@@ -176,6 +178,13 @@ if ARX_PORT_BASE:
 
 # Reject unsupported telnet framing at the Portal boundary.
 TELNET_PROTOCOL_CLASS = "server.portal.telnet.ValidatedTelnetProtocol"
+
+# Refuses banned accounts at sign-in and ends sessions on purpose (#5679)
+SERVER_SESSION_HANDLER_CLASS = "server.conf.sessionhandler.ServerSessionHandler"
+
+# The game has one connection for browsers, the websocket. Evennia also mounts one for browsers
+# without websockets, which our client never uses, so that address answers 404 (#5679).
+AJAX_CLIENT_CLASS = "server.portal.no_ajax_client.NoAjaxClient"
 
 # Custom WebSocket client that reads session from cookies instead of URL parameters
 WEBSOCKET_PROTOCOL_CLASS = "server.portal.secure_websocket.SecureWebSocketClient"
@@ -267,6 +276,13 @@ _from_email = env("DEFAULT_FROM_EMAIL", default="noreply@arx2.com")
 DEFAULT_FROM_EMAIL = (
     _from_email if parseaddr(_from_email)[0] else formataddr(("Arx II", _from_email))
 )
+# Who gets the mail about a new roster application or a new character: addresses
+# separated by commas. Empty means no staff mail (#5751).
+STAFF_NOTIFICATION_EMAILS = [
+    address.strip()
+    for address in env("STAFF_NOTIFICATION_EMAILS", default="").split(",")
+    if address.strip()
+]
 # Prod renders SITE_URL (and FRONTEND_URL) into the EnvironmentFile from the
 # deployed web FQDN (infra/ansible/roles/secrets_vault), so this default only
 # reaches a dev box whose .env leaves it unset. It used to be the Arx I domain.
@@ -457,12 +473,15 @@ MFA_SECRETS_KEY = env("MFA_SECRETS_KEY")
 
 # Django-allauth headless configuration
 HEADLESS_ONLY = True  # Use headless API mode with custom email verification
+# allauth can also mount sign-in URLs for phone apps, which use a token and not the browser's
+# cookie. We have no such app. Adding "app" here needs a ban check of its own (#5679).
+HEADLESS_CLIENTS = ("browser",)
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL
     + "/verify-email/{key}",  # Go to frontend, which will call API
     "account_reset_password": FRONTEND_URL + "/reset-password",
     "account_reset_password_from_key": FRONTEND_URL + "/reset-password/{key}",
-    "account_signup": FRONTEND_URL + "/signup",
+    "account_signup": FRONTEND_URL + "/register",
 }
 
 # Social auth providers
@@ -517,6 +536,8 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Account-wide menu reads. LocMemCache histories are approximate and process-local.
 TARGET_MENU_ACCOUNT_RATE = "120/min"
+# Sign-up lookups made before signing in, per caller address (#5692).
+ACCOUNT_LOOKUP_RATE = "10/min"
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [

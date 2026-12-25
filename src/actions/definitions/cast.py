@@ -212,15 +212,15 @@ class CastTechniqueAction(Action):
         except Technique.DoesNotExist:
             return ActionResult(success=False, message="Technique not found.")
 
-        target: Persona | None = None
-        if target_persona_id is not None:
-            target = known_persona(target_persona_id)
-            if target is None:
-                return ActionResult(success=False, message="Target persona not found.")
+        target = known_persona(target_persona_id) if target_persona_id is not None else None
+        if target is None and target_persona_id is not None:
+            return ActionResult(success=False, message="Target persona not found.")
 
         preferred_resonance, resonance_refusal = self._named_resonance(preferred_resonance_id)
         if resonance_refusal is not None:
             return ActionResult(success=False, message=resonance_refusal)
+
+        from django.core.exceptions import ValidationError  # noqa: PLC0415
 
         from world.magic.exceptions import MagicError  # noqa: PLC0415
 
@@ -242,11 +242,10 @@ class CastTechniqueAction(Action):
                 chosen_wound=chosen_wound,
             )
         except MagicError as exc:
-            # Surface magic-layer failures (e.g. invalid/inert pull
-            # declarations) as clean failure results; anything else propagates
-            # so programming errors stay visible. user_message, never str(exc)
-            # (exception detail must not reach players).
+            # user_message, never str(exc) — exception detail must not reach players.
             return ActionResult(success=False, message=exc.user_message)
+        except ValidationError as exc:
+            return ActionResult(success=False, message="; ".join(exc.messages))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             from commands.pending_actions import PendingCast, register_pending  # noqa: PLC0415
@@ -281,24 +280,23 @@ class CastTechniqueAction(Action):
         return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
 
     def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """Refuse a face not worn now, and a wound number sent at a face the caster has not
-        seen through (#5403).
+        """Refuse a target the caster cannot see here (#5403, #5431), and a wound number sent
+        at a face the caster has not seen through.
 
-        Accepting it, or refusing it differently, would say whose wound it is. The answer is
-        the one a number naming nobody's wound gets.
+        Accepting such a wound, or refusing it differently, would say whose wound it is. The
+        answer is the one a number naming nobody's wound gets.
         """
         from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
         from actions.errors import ActionDispatchError  # noqa: PLC0415
         from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
         from actions.target_resolution import (  # noqa: PLC0415
             character_for_web_ref,
-            persona_answers_for,
+            character_in_front_of,
         )
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         sent = kwargs.get("target_persona_id")
-        if sent is not None and not persona_answers_for(actor, sent):
-            # A face not worn now is answered as it is everywhere: the one look refusal line.
+        if sent is not None and character_in_front_of(actor, sent) is None:
             return CANNOT_SEE_THEM_MESSAGE
         persona = known_persona(id_kwarg(sent))
         if kwargs.get("focused_wound_id") is None or persona is None:

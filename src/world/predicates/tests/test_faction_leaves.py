@@ -1,6 +1,8 @@
-"""Reputation "at most" and association leaves (#4361).
+"""Faction leaves (#4361): what they must not give away, and what staff are told.
 
-Every row is seeded here; names are placeholders.
+How a tier compares and who counts as associated are properties:
+``integration_tests.fuzz.test_predicate_rule_properties``. Every row is seeded here; names
+are placeholders.
 """
 
 from datetime import timedelta
@@ -10,13 +12,9 @@ from django.utils import timezone
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.missions.constants import MissionStatus
-from world.missions.factories import MissionInstanceFactory
-from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
 from world.predicates.catalog import leaf_catalog
 from world.predicates.describe import describe_leaf, explain_leaf_for_staff
 from world.predicates.predicates import CharacterPredicateContext, evaluate
-from world.predicates.validation import validate_predicate_tree
 from world.roster.factories import FamilyFactory
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import (
@@ -24,12 +22,9 @@ from world.societies.factories import (
     OrganizationMembershipFactory,
     OrganizationReputationFactory,
     SocietyFactory,
-    SocietyReputationFactory,
 )
-from world.societies.models import AssociationConfig
 
 HONORED = 600
-DESPISED = -600
 
 
 def _leaf(name: str, **params: object) -> dict:
@@ -53,29 +48,7 @@ class _Base(TestCase):
         return evaluate(rule, self._ctx(persona))
 
 
-class MaxReputationTests(_Base):
-    def test_at_most_matches_low_tiers_only(self) -> None:
-        OrganizationReputationFactory(persona=self.persona, organization=self.org, value=DESPISED)
-        self.assertTrue(self._true(_leaf("max_org_reputation", org=self.org.name, tier="disliked")))
-        self.assertFalse(self._true(_leaf("max_org_reputation", org=self.org.name, tier="reviled")))
-
-    def test_no_row_never_matches(self) -> None:
-        self.assertFalse(self._true(_leaf("max_org_reputation", org=self.org.name, tier="revered")))
-        self.assertFalse(
-            self._true(_leaf("max_society_standing", society=self.society.name, tier="revered"))
-        )
-
-    def test_society_at_most(self) -> None:
-        SocietyReputationFactory(persona=self.persona, society=self.society, value=HONORED)
-        rule = _leaf("max_society_standing", society=self.society.name, tier="honored")
-        self.assertTrue(self._true(rule))
-        rule = _leaf("max_society_standing", society=self.society.name, tier="liked")
-        self.assertFalse(self._true(rule))
-
-    def test_an_unknown_tier_is_an_authoring_error(self) -> None:
-        errors = validate_predicate_tree(_leaf("max_org_reputation", org="x", tier="beloved"))
-        self.assertTrue(errors)
-
+class TierChoiceTests(_Base):
     def test_catalog_offers_the_tiers_as_choices(self) -> None:
         params = {leaf["name"]: leaf["params"] for leaf in leaf_catalog()}
         tier = next(p for p in params["max_org_reputation"] if p["name"] == "tier")
@@ -85,36 +58,6 @@ class MaxReputationTests(_Base):
 class AssociationTests(_Base):
     def _associated(self, persona: object = None) -> bool:
         return self._true(_leaf("associated_with_org", org=self.org.name), persona)
-
-    def test_a_current_member_is_associated(self) -> None:
-        OrganizationMembershipFactory(persona=self.persona, organization=self.org)
-        self.assertTrue(self._associated())
-        self.assertTrue(self._true(_leaf("associated_with_society", society=self.society.name)))
-
-    def test_a_stranger_is_not(self) -> None:
-        self.assertFalse(self._associated())
-
-    def test_a_former_member_counts_for_the_configured_years(self) -> None:
-        membership = OrganizationMembershipFactory(persona=self.persona, organization=self.org)
-        membership.left_at = timezone.now() - timedelta(days=200)
-        membership.save(update_fields=["left_at"])
-        self.assertTrue(self._associated())
-        membership.left_at = timezone.now() - timedelta(days=365 * 3)
-        membership.save(update_fields=["left_at"])
-        self.assertFalse(self._associated())
-
-    def test_an_exile_always_counts(self) -> None:
-        membership = OrganizationMembershipFactory(persona=self.persona, organization=self.org)
-        long_ago = timezone.now() - timedelta(days=365 * 10)
-        membership.left_at = long_ago
-        membership.exiled_at = long_ago
-        membership.save(update_fields=["left_at", "exiled_at"])
-        self.assertTrue(self._associated())
-
-    def test_membership_of_an_organization_below_counts_for_the_one_above(self) -> None:
-        child = OrganizationFactory(parent_org=self.org, society=self.society)
-        OrganizationMembershipFactory(persona=self.persona, organization=child)
-        self.assertTrue(self._associated())
 
     def test_a_covert_organization_never_counts(self) -> None:
         covert = OrganizationFactory(is_covert=True)
@@ -134,26 +77,6 @@ class AssociationTests(_Base):
         self.assertTrue(self._true(_leaf("associated_with_org", org=house.name)))
         alt = PersonaFactory(character_sheet=self.sheet)
         self.assertFalse(self._true(_leaf("associated_with_org", org=house.name), alt))
-
-    def test_steady_work_for_the_organizations_people(self) -> None:
-        config = AssociationConfig.load()
-        role = NPCRoleFactory(faction_affiliation=self.org)
-        offer = NPCServiceOfferFactory(role=role)
-        for _ in range(config.work_missions - 1):
-            MissionInstanceFactory(
-                source_offer=offer,
-                accepted_as_persona=self.persona,
-                status=MissionStatus.COMPLETE,
-                completed_at=timezone.now() - timedelta(days=5),
-            )
-        self.assertFalse(self._associated())
-        MissionInstanceFactory(
-            source_offer=offer,
-            accepted_as_persona=self.persona,
-            status=MissionStatus.COMPLETE,
-            completed_at=timezone.now() - timedelta(days=5),
-        )
-        self.assertTrue(self._associated())
 
 
 class StaffReasonTests(_Base):

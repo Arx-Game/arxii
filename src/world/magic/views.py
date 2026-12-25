@@ -45,6 +45,7 @@ from actions.errors import InputRefused
 from web.api.mixins import ActingPersonaMixin, acting_sheet
 from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
+from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
@@ -308,7 +309,7 @@ class AffinityViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None  # Three rows; a picker needs all of them.
 
 
-class ResonanceViewSet(viewsets.ReadOnlyModelViewSet):
+class ResonanceViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only list of Resonance rows with their Affinity, for pickers.
 
     The character-creation Gift stage lists every Resonance and stores the chosen
@@ -487,7 +488,7 @@ def _facet_match(facet: Facet, *, matched: bool) -> dict[str, object]:
     return data
 
 
-class GiftViewSet(viewsets.ModelViewSet):
+class GiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for Gift records.
 
@@ -871,7 +872,7 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(aura).data)
 
 
-class CharacterResonanceViewSet(viewsets.ModelViewSet):
+class CharacterResonanceViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterResonance records.
 
@@ -906,7 +907,7 @@ class CharacterResonanceViewSet(viewsets.ModelViewSet):
         return queryset.filter(character_sheet_id__in=sheet_ids)
 
 
-class CharacterGiftViewSet(viewsets.ModelViewSet):
+class CharacterGiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterGift records.
 
@@ -1585,11 +1586,11 @@ class RitualViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return RitualSerializer
 
     def get_serializer_context(self) -> dict:
-        """Add the ritual ids the character the requester acts as knows, once for the page."""
+        """Add the character the requester acts as and the ritual ids they know, once a page."""
         context = super().get_serializer_context()
-        context["known_ritual_ids"] = known_ritual_ids_for_persona(
-            self.request.user, self.acting_persona
-        )
+        persona = self.acting_persona
+        context["known_ritual_ids"] = known_ritual_ids_for_persona(self.request.user, persona)
+        context["acting_sheet"] = None if persona is None else persona.character_sheet
         return context
 
     def get_queryset(self):
@@ -3154,7 +3155,7 @@ class MagicProgressionView(ActingPersonaMixin, APIView):
         )
 
         sheet = acting_sheet(self)
-        stages = build_progression_dashboard(sheet)
+        stages = build_progression_dashboard(sheet, is_staff=request.user.is_staff)
         return Response({"stages": ProgressionStageSerializer(stages, many=True).data})
 
 
@@ -3327,7 +3328,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             ),
             Prefetch(
                 "references",
-                queryset=RitualSessionReference.objects.all(),
+                queryset=RitualSessionReference.objects.select_related("ref_covenant"),
                 to_attr="references_cached",
             ),
         )
@@ -3401,19 +3402,15 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         Response: RitualSessionDetailSerializer (201) — includes the new
         session's id so the frontend can navigate to its detail page.
         """
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
+        from world.magic.services.sessions import SESSION_REFUSALS  # noqa: PLC0415
+
+        serializer = RitualSessionDraftSerializer(
+            data=request.data, context={"request": request, "view": self}
         )
-
-        serializer = RitualSessionDraftSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
-
         try:
             self.perform_create(serializer)
-        except RitualSessionError as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         out = RitualSessionDetailSerializer(
             serializer.instance, context={"request": request, "view": self}
@@ -3440,11 +3437,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             RitualSessionDetailSerializer,
         )
         from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
             accept_session,
             fire_session,
             invitation_to_answer,
         )
-        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
         user = request.user
@@ -3474,7 +3471,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 # Still waiting on other participants — session survives; fall through
                 # to the normal accepted-state response below.
                 pass
-            except ClassLevelAdvancementError as exc:
+            except SESSION_REFUSALS as exc:
                 return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
             else:
                 # fire_session deletes the session row on success — nothing left to
@@ -3595,22 +3592,24 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def fire(self, request: Request, pk: int | None = None) -> Response:
-        """Initiator-only fire. Returns {result_kind, result_id} envelope."""
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
+        """Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
+        """
+        from django.db.models import Model  # noqa: PLC0415
+
         from world.magic.constants import ParticipationRule  # noqa: PLC0415
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-            SoulTetherError,
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
+            fire_session,
         )
-        from world.magic.services.sessions import fire_session  # noqa: PLC0415
 
         session = self.get_object()
         rule = session.ritual.participation_rule
         try:
             result = fire_session(session=session)
-        except (RitualSessionError, SoulTetherError) as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         if rule == ParticipationRule.FORMATION:
             result_kind = "covenant"
@@ -3621,7 +3620,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             result_kind = "capstone"
         else:
             result_kind = "unknown"
-        result_id = result.pk if result is not None else None
+        result_id = result.pk if isinstance(result, Model) else None
         return Response(
             {"result_kind": result_kind, "result_id": result_id},
             status=status.HTTP_200_OK,

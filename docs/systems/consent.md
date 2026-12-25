@@ -335,8 +335,8 @@ target with fixed filters (same scene, not self). A target's settings are read w
 aimed, through the persona decision above, and never when the list is built.
 
 **Framing and disfavor read All Antagonism (#5412).** `accusation_permitted`
-(`world/secrets/services.py`: the accuse action, a denouncement, a frame job and a gossip
-smear) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
+(`world/secrets/services.py`: the accuse action, a denouncement, a frame job, a gossip
+smear and a planted red herring, #5034) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
 by `ANTAGONISM_CATEGORY_KEY` (`world/consent/constants.py`, `"antagonism"`;
 `STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` is the same value). Previously they read Hostile,
 which resolved to All Antagonism's friends default. Now that Hostile carries its own open
@@ -385,9 +385,11 @@ from world.consent.constants import ConsentOutcome
 
 The Privacy page shows an asking category's row as **Ask me / Always allow / Never** (the
 `ask` / `everyone` / `allowlist` modes under plain names, `frontend/src/consent/consentModes.ts`
-`ASKING_MODE_ORDER`) and always shows both person lists; the rule serializer rejects `ask` on
-a category that does not ask. What happens on ASK is the consumer's business: for makeovers it
-is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See ADR-4187.
+`ASKING_MODE_ORDER`) and always shows both person lists. `check_mode_offered`
+(`world/consent/services.py`) refuses `ask` on a category that does not ask: for a new rule, an
+edited rule and `consent category <group>=ask` (#5709). What happens on ASK is the consumer's
+business: for makeovers it is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See
+ADR-4187.
 
 ---
 

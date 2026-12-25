@@ -11,10 +11,12 @@ Covers:
 from __future__ import annotations
 
 from django.urls import reverse
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.items.factories import ItemInstanceFactory
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
@@ -53,7 +55,7 @@ def _link_account_to_sheet(account, character, sheet):
     )
 
 
-class ThreadViewSetTests(APITestCase):
+class ThreadViewSetTests(ApiClientMixin, APITestCase):
     """Tests for Thread list / retrieve / create / destroy (Spec A §4.5)."""
 
     @classmethod
@@ -81,6 +83,9 @@ class ThreadViewSetTests(APITestCase):
         cls.weaving_ritual = WeavingCeremonyFactory()
 
     def setUp(self) -> None:
+        # The character keeps the unlocks it has read, so an earlier test's answer would
+        # still be there after its rows are rolled back.
+        flush_cache()
         # Each test that POSTs /threads/ (creating a Thread) needs a fresh
         # PendingRitualEffect — it's consumed on the first successful weave.
         # Idempotent: delete any leftover from a prior test before creating.
@@ -141,18 +146,14 @@ class ThreadViewSetTests(APITestCase):
                 unlock_trait=trait,
             ),
         )
-        self.client.force_authenticate(user=self.account)
         payload = {
             "resonance": self.resonance.pk,
             "target_kind": TargetKind.TRAIT,
             "target_id": trait.pk,
             "name": "Bound to Steel",
         }
-        response = self.client.post(
-            reverse("magic:thread-list"),
-            payload,
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            reverse("magic:thread-list"), payload, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -165,8 +166,7 @@ class ThreadViewSetTests(APITestCase):
 
     def test_create_rejects_without_weaving_unlock(self) -> None:
         trait = TraitFactory()
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -174,7 +174,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": trait.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -234,8 +233,7 @@ class ThreadViewSetTests(APITestCase):
         unlock = ThreadWeavingUnlock.objects.create(target_kind=TargetKind.FACET, xp_cost=100)
         CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=unlock)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -244,7 +242,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Silk Thread",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -263,8 +260,7 @@ class ThreadViewSetTests(APITestCase):
         unlock = ThreadWeavingUnlock.objects.create(target_kind=TargetKind.FACET, xp_cost=100)
         CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=unlock)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -272,7 +268,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": 999999,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("FACET", str(response.data))
@@ -310,8 +305,7 @@ class ThreadViewSetTests(APITestCase):
         own_relationship.save()
         RelationshipLabelFactory(relationship=own_relationship, type=rel_type)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -321,7 +315,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Bound to Marcus",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -359,8 +352,7 @@ class ThreadViewSetTests(APITestCase):
         relationship_b.save()
         RelationshipLabelFactory(relationship=relationship_b, type=rel_type)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -370,7 +362,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Bound to Partner B",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -389,8 +380,7 @@ class ThreadViewSetTests(APITestCase):
         )
         CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=unlock)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -398,7 +388,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": rel_type.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("target_persona_id is required", str(response.data))
@@ -426,8 +415,7 @@ class ThreadViewSetTests(APITestCase):
         # toward self.sheet at all.
         partner_sheet = CharacterSheetFactory()
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -436,7 +424,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_persona_id": partner_sheet.primary_persona.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("No relationship of that type toward that character", str(response.data))
@@ -470,8 +457,7 @@ class ThreadViewSetTests(APITestCase):
         )
         capstone = RelationshipCapstoneFactory(relationship=own_relationship)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -480,7 +466,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Sworn Bond",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(Thread.objects.filter(owner=self.sheet, target_capstone=capstone).exists())
@@ -505,8 +490,7 @@ class ThreadViewSetTests(APITestCase):
         # WeaveThreadAction requires a pending Rite of Weaving effect.
         PendingRitualEffect.objects.create(character=sheet, ritual=self.weaving_ritual)
 
-        self.client.force_authenticate(user=account)
-        response = self.client.post(
+        response = self.api_as(sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -515,7 +499,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Vanguard Thread",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -534,8 +517,7 @@ class ThreadViewSetTests(APITestCase):
 
         role = CovenantRoleFactory()
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -543,15 +525,13 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": role.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn(CovenantRoleNeverHeldError.user_message, str(response.data))
 
     def test_create_covenant_role_thread_unknown_id_returns_400(self) -> None:
         """POSTing a non-existent CovenantRole pk returns 400 with a descriptive message."""
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -559,7 +539,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": 999999,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("COVENANT_ROLE", str(response.data))
@@ -575,8 +554,7 @@ class ThreadViewSetTests(APITestCase):
 
         mantle = MantleFactory()
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
+        response = self.api_as(self.sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -584,7 +562,6 @@ class ThreadViewSetTests(APITestCase):
                 "target_id": mantle.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn(MantleNotClearedError.user_message, str(response.data))
@@ -607,8 +584,7 @@ class ThreadViewSetTests(APITestCase):
         # WeaveThreadAction requires a pending Rite of Weaving effect.
         PendingRitualEffect.objects.create(character=sheet, ritual=self.weaving_ritual)
 
-        self.client.force_authenticate(user=account)
-        response = self.client.post(
+        response = self.api_as(sheet.character).post(
             reverse("magic:thread-list"),
             {
                 "resonance": self.resonance.pk,
@@ -617,7 +593,6 @@ class ThreadViewSetTests(APITestCase):
                 "name": "Banner Thread",
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(

@@ -4,6 +4,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import AnchorSource, FamilyPath, QuestionKind, Stage
 from world.character_creation.factories import (
     BeginningsFactory,
@@ -142,7 +143,7 @@ class UpbringingListTest(TestCase):
 
 class DraftUpbringingPatchTest(TestCase):
     def setUp(self):
-        self.account = AccountDB.objects.create_user(username="patcher", password="x")
+        self.account = AccountFactory(username="patcher")
         self.template = OriginTemplateFactory(allows_claim_family=True)
         self.draft = CharacterDraftFactory(
             account=self.account,
@@ -195,11 +196,16 @@ class DraftUpbringingPatchTest(TestCase):
         self.client.patch(
             self.url, {"selected_origin_template_id": self.template.id}, format="json"
         )
-        self.client.patch(self.url, {"draft_data": {"new_family_name": "Vale"}}, format="json")
+        self.client.patch(
+            self.url,
+            {"draft_data": {"new_family_name": "Vale", "origin_choices": {"1": None}}},
+            format="json",
+        )
         second = OriginTemplateFactory(beginning=self.template.beginning, allows_no_family=True)
         self.client.patch(self.url, {"selected_origin_template_id": second.id}, format="json")
         draft = CharacterDraft.objects.get(pk=self.draft.pk)
-        assert "new_family_name" not in draft.draft_data
+        assert "origin_choices" not in draft.draft_data
+        assert draft.draft_data["new_family_name"] == "Vale", "typed text is the player's (#5773)"
 
     def test_switching_family_path_clears_claimed_family_and_kin_claims(self):
         """A PATCH that switches paths drops the old path's family/kin claims (#3617 review)."""
@@ -348,7 +354,7 @@ class DraftDerivedAnchorsTest(TestCase):
     """Ruling L: the draft response carries the resolved org a client can't derive itself."""
 
     def setUp(self):
-        self.account = AccountDB.objects.create_user(username="derived", password="x")
+        self.account = AccountFactory(username="derived")
         self.family = FamilyFactory(influence=3)
         self.house = OrganizationFactory(name="Hold", family=self.family)
         self.template = OriginTemplateFactory(allows_claim_family=True, allows_name_family=False)

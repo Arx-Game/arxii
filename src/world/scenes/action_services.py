@@ -52,6 +52,7 @@ from world.scenes.interaction_services import (
 )
 from world.scenes.models import Interaction, Persona, Scene
 from world.scenes.real_person import player_tenure_behind
+from world.scenes.request_prompts import tell_waiting_target
 from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
 
 CustomActionResolver = Callable[["SceneActionRequest"], "EnhancedSceneActionResult | None"]
@@ -278,6 +279,7 @@ def _resolve_treatment_request(
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from django.core.exceptions import ValidationError
     from evennia.objects.models import ObjectDB
 
     from actions.models.action_templates import ActionTemplate
@@ -290,8 +292,10 @@ if TYPE_CHECKING:
         ModifierBreakdown,
         ModifierContribution,
     )
+    from world.conditions.exceptions import TreatmentError
     from world.conditions.models import ConditionInstance, TreatmentTemplate
     from world.conditions.types import TreatmentOutcome
+    from world.magic.exceptions import MagicError
     from world.magic.models import FuryTier, PendingAlteration, Resonance, Technique, Thread
     from world.magic.types import SoulfrayReveal
     from world.magic.types.power_ledger import PowerLedger
@@ -313,7 +317,7 @@ def resolve_delivery(*, requested: str, template: ActionTemplate | None) -> str:
     return ActionDelivery.POSE
 
 
-def _current_place_for(persona: Persona) -> Place | None:
+def current_place_for(persona: Persona) -> Place | None:
     """The place the persona is presently at, or None."""
     from world.scenes.place_models import PlacePresence  # noqa: PLC0415
 
@@ -525,7 +529,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         msg = "This ask needs a boon payload."
         raise ValidationError(msg)
 
-    if delivery == ActionDelivery.TABLE_TALK and _current_place_for(initiator_persona) is None:
+    if delivery == ActionDelivery.TABLE_TALK and current_place_for(initiator_persona) is None:
         msg = "Table-talk delivery requires you to be at a place."
         raise ValidationError(msg)
 
@@ -1033,6 +1037,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             ),
         )
         if continued is not None:
+            tell_waiting_target(continued)
             return continued
 
     request = SceneActionRequest.objects.create(
@@ -1087,6 +1092,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
 
         notify_request_interaction_changed(request)
+        tell_waiting_target(request)
     return request
 
 
@@ -1459,6 +1465,27 @@ class ResistOnlyError(ValueError):
     """DENY on a request the target may resist but not refuse (#4418)."""
 
     user_message = "You can resist this, but not refuse it."
+
+
+def request_refusal_text(
+    exc: ValueError | ValidationError | MagicError | TreatmentError,
+) -> str:
+    """What a target reads when answering a request is refused, on the web and on telnet.
+
+    A ``ValidationError``, a refusal of the magic or of a treatment, and a resist-only refusal
+    (#4418) carry their own sentence. Any other ``ValueError`` is a request that cannot be
+    resolved, and its text is for programmers.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
+    from world.magic.exceptions import MagicError  # noqa: PLC0415
+
+    if isinstance(exc, ValidationError):
+        return "; ".join(exc.messages)
+    if isinstance(exc, (MagicError, ResistOnlyError, TreatmentError)):
+        return exc.user_message
+    return "Unable to process this action request."
 
 
 def npc_acts_on_pc(
@@ -2850,7 +2877,7 @@ def _route_delivery(
         explicit = list(action_request.delivery_receivers.all())
         return InteractionMode.MUTTER, None, explicit or receivers
     if delivery == ActionDelivery.TABLE_TALK:
-        place = _current_place_for(action_request.initiator_persona)
+        place = current_place_for(action_request.initiator_persona)
         if place is not None:
             # receivers=None (not []) → create_interaction auto-populates the
             # audience from PlacePresence. The distinction is load-bearing.

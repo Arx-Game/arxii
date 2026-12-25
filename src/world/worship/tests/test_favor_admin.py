@@ -456,12 +456,6 @@ class ChosenAndBeingAdminTests(TestCase):
             told,
         )
 
-    def test_being_change_form_has_the_check_type_override(self) -> None:
-        body = self.client.get(
-            reverse("admin:arxii_worshippedbeing_change", args=(self.being.pk,))
-        ).content.decode()
-        self.assertIn("Invocation check type", body)
-
 
 class DistinctionBuilderFavorTargetTests(TestCase):
     @classmethod

@@ -25,7 +25,7 @@ import { store } from '@/store/store';
 import { SceneDetailPage } from '../SceneDetailPage';
 import { createActionRequest, fetchPlaces } from '../../actionQueries';
 import { throwApiError } from '@/lib/errors';
-import type { ActionAttachmentInfo } from '../../actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '../../actionTypes';
 
 // ---------------------------------------------------------------------------
 // Mock scene queries
@@ -74,12 +74,14 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 // Mock action queries (used by ConsentPrompt + ActionPanel)
 // ---------------------------------------------------------------------------
 
-vi.mock('../../actionQueries', async () => {
+vi.mock('../../actionQueries', async (importOriginal) => {
   const { useQuery } = await import('@tanstack/react-query');
+  const { toastDispositionMessage } = await importOriginal<typeof import('../../actionQueries')>();
   const fetchAvailableActions = vi.fn(() =>
     Promise.resolve({ count: 0, next: null, previous: null, results: [] })
   );
   return {
+    toastDispositionMessage,
     fetchPendingRequests: vi.fn(() =>
       Promise.resolve({ count: 0, next: null, previous: null, results: [] })
     ),
@@ -327,7 +329,11 @@ let mockGameActive: string | null = null;
 // condition that triggered the bug: nothing on `/scenes/:id` ever connects a
 // socket, so `sessions` never gains an entry for the active character here).
 let mockAccountFlags: { is_staff?: boolean; is_gm?: boolean } = {};
-let mockGameSessions: Record<string, { isConnected: boolean }> | undefined = undefined;
+interface MockSession {
+  isConnected: boolean;
+  room?: { id: number; viewer_place_id: number | null };
+}
+let mockGameSessions: Record<string, MockSession> | undefined = undefined;
 
 vi.mock('@/store/hooks', () => ({
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) =>
@@ -1039,6 +1045,121 @@ describe('SceneDetailPage', () => {
     }
   });
 
+  // Regression for #5777.
+  it("shows the change in an NPC's regard from an action sent with a pose", async () => {
+    // This suite stubs useMutation; this case needs the real one to run the page's onSuccess.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => 'toast-id');
+    vi.mocked(createActionRequest).mockResolvedValue({
+      status: 'resolved',
+      result: { disposition_message: "Orrin's regard for you warms slightly." },
+    } as never);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1, name: 'Aria', character_id: 42, primary_persona_id: 7 }],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      act(() =>
+        props.onSubmitAction(
+          { actionKey: 'flirt', name: 'Flirt', requiresTarget: true, targetPersonaId: 9 },
+          'attempt-1'
+        )
+      );
+
+      await waitFor(() =>
+        expect(successSpy).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+      );
+    } finally {
+      successSpy.mockRestore();
+      vi.mocked(createActionRequest).mockReset();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
+  });
+
+  it('sends an attached action with the face it is done as (#5759)', async () => {
+    // Regression for #5759. The server refuses a request with no initiator persona, so the
+    // pose went out alone. This suite stubs useMutation; this case needs the real one.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    vi.mocked(createActionRequest).mockReset();
+    vi.mocked(createActionRequest).mockResolvedValue({} as never);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [
+        {
+          id: 1,
+          name: 'Aria',
+          character_id: 42,
+          profile_picture_url: null,
+          primary_persona_id: 7,
+          // She wears a mask: the action is the mask's, never the primary face's.
+          active_persona_id: 70,
+          unread_narrative_count: 0,
+          lifecycle_state: 'ALIVE',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (
+          action: ActionAttachmentInfo,
+          clientRequestId?: string,
+          context?: AttachedActionFields
+        ) => void;
+      };
+      act(() =>
+        props.onSubmitAction(
+          {
+            actionKey: 'intimidate',
+            name: 'Intimidate',
+            requiresTarget: true,
+            targetPersonaId: 9,
+            techniqueId: 5,
+          },
+          'attempt-1',
+          { effort_level: 'high' }
+        )
+      );
+
+      await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
+      expect(createActionRequest).toHaveBeenCalledWith('1', {
+        action_key: 'intimidate',
+        target_persona_id: 9,
+        technique_id: 5,
+        initiator_persona: 70,
+        effort_level: 'high',
+        interaction_request_id: 'attempt-1',
+      });
+    } finally {
+      vi.mocked(createActionRequest).mockReset();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
+  });
+
   it('omits speakingAs from CommandInput when there is no active roster entry (#3412 S4)', () => {
     mockGameActive = 'Aria';
     // Deliberately leave mockUseMyRosterEntriesQuery at its default empty
@@ -1106,6 +1227,30 @@ describe('SceneDetailPage', () => {
     );
 
     expect(mockCommandInput).toHaveBeenCalledWith(expect.objectContaining({ ready: true }));
+  });
+
+  // The list of places is empty in this suite, so only the room state can seat her.
+  it.each([
+    { when: 'she is seated in this room', room: 777, isConnected: true, seat: 4 },
+    { when: 'she stands in another room', room: 778, isConnected: true, seat: null },
+    { when: 'the connection is down', room: 777, isConnected: false, seat: null },
+  ])('Regression for #5778: the seat in the live room state, when $when', (live) => {
+    mockSceneData = { ...mockSceneData, location: { id: 777, name: 'The Hall' } };
+    mockGameActive = 'Aria';
+    mockGameSessions = {
+      Aria: { isConnected: live.isConnected, room: { id: live.room, viewer_place_id: 4 } },
+    };
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/scenes/:id" element={<SceneDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/scenes/1'] }
+    );
+
+    expect(mockCommandInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isAtPlace: live.seat !== null, currentPlaceId: live.seat })
+    );
   });
 
   // -------------------------------------------------------------------------

@@ -80,7 +80,7 @@ class SceneFilter(django_filters.FilterSet):
 
 
 class PersonaFilter(django_filters.FilterSet):
-    scene = django_filters.NumberFilter(field_name="interactions_written__scene__id", distinct=True)
+    scene = django_filters.NumberFilter(method="filter_scene")
     # Both filter the FK's own column. NOT ``character_sheet__id``: CharacterSheet's pk IS
     # its ``character`` OneToOne (``primary_key=True``), so the model has no ``id`` field
     # and Django parses the ``id`` segment as a *lookup* on the ForeignKey - "Unsupported
@@ -109,6 +109,16 @@ class PersonaFilter(django_filters.FilterSet):
         if self.request.parser_context["view"].action != _LIST_ACTION:
             return queryset
         return browsable_by(queryset, self.request.user)
+
+    def filter_scene(self, queryset: QuerySet[Persona], name: str, value: int) -> QuerySet[Persona]:
+        """Who spoke in a scene, told only to those who may read the scene (#5034).
+
+        A scene the viewer may not read lists nobody, as a number no scene has does.
+        """
+        user = self.request.user if self.request is not None else None
+        if not Scene.objects.viewable_by(user).filter(pk=value).exists():
+            return queryset.none()
+        return queryset.filter(interactions_written__scene_id=value).distinct()
 
     def filter_character_sheet(
         self, queryset: QuerySet[Persona], name: str, value: int

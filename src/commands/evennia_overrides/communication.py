@@ -346,8 +346,11 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         _flag_page_contact(sender_char, character)
 
 
-class CmdTabletalk(ArxCommand):
-    """Send a message to everyone at your current place (table, corner, etc.)."""
+class CmdTabletalk(_ScenePrefixed):
+    """Send a message to everyone at your current place (table, corner, etc.).
+
+    A leading ``@Nyx,@Bob`` directs the line to them.
+    """
 
     key = "tt"
     aliases: ClassVar[list[str]] = ["tabletalk"]
@@ -367,16 +370,15 @@ class CmdTabletalk(ArxCommand):
         return ref, {**kwargs, "place": place}
 
     def _get_current_place(self) -> Place | None:
-        """Get the place the character is currently at."""
-        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        """Get the place the character is currently at, under the face they wear (#5774)."""
+        from world.scenes.action_services import current_place_for  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         try:
-            sheet = self.caller.sheet_data
-            persona = sheet.primary_persona
+            persona = active_persona_for_sheet(self.caller.sheet_data)
         except (AttributeError, ObjectDoesNotExist):
             return None
-        presence = PlacePresence.objects.filter(persona=persona).first()
-        return presence.place if presence else None
+        return current_place_for(persona)
 
 
 class CmdPose(_ScenePrefixed):

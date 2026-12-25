@@ -92,7 +92,8 @@ active`), since its attention already surfaces on the conversation rail's
   activity on its own already-highlighted tab.
 - **`railRows.ts`**: The conversation rail's rows as pure data (#4129).
   `buildRailRows({threads, ambientInteractions, notes, roomName, viewerPersonaId,
-lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`: **Here** is the
+ownPersonaIds, people, lastSeenByThread, sceneBaselineId, channels})` returns
+  `{threads, here, pages, channels}` (`threads` is what the composer answers from): **Here** is the
   room row (always, once there is a room), then every scene thread and every
   quiet-room conversation (`groupThreads`, the hook's grouping run over
   `session.ambientInteractions`, a key held by both merged into one row), newest
@@ -114,18 +115,15 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   needle from `GameWindow` to `FormattedContent`, `ActorLine` and `EvenniaMessage`
   without a prop through every reader. History's search is a different thing.
 - **`composerLine.ts`**: How the composer reads a line's opening (#4346, ruled
-  2026-10-13). `readComposerLine(trimmed, {people, commandNames, addressing})`
+  2026-10-13). `readComposerLine(trimmed, {people, commandNames, addressing, neverHeld})`
   returns a `command` (sent as `line`), `prose` (`socketText` for after a parsing
   verb, `spoken` with every escape removed, and the leading `@` `targets`, each
   once) or `held` (`reason`, `hint`, `settled`). `people` is `null` until the room
-  is known and `addressing` is false outside pose and emit; either way nobody is
-  held for being absent. People are matched on the names the room list shows
-  (every word of each, so the first word of an autocompleted multi-word name
-  counts, or the whole name hyphenated), never on keys, which the client does not
-  have: on the web, `@RealName` for someone in a mask is held. `uniqueNames`
-  dedupes target names without case. The target-list pattern mirrors the
-  server's `_TARGET_PREFIX_RE` (`src/commands/parsing.py`) with Unicode name
-  characters, as Python's `\w` is. The ruling's table is in the module docstring.
+  is known, `addressing` is false outside pose, emit, say and table talk, and `neverHeld`
+  is a say or table talk; in all three nobody is held for being absent. People are matched
+  on the names the room list shows, never on keys, which the client does not have.
+  `uniqueNames` dedupes target names without case. Which name `@` reads is one rule for the
+  web and telnet, in `docs/systems/scenes.md`. The ruling's table is in the module docstring.
 - **`feedKinds.ts`**: The closed `FeedKind` union (#3856) every feed entry carries,
   the list the filter chips will offer. `classifyText(kwargs.type, kwargs.category)`
   maps a `text` frame's wire type (`look`, `item`, `error`, `move`, `arrive`;
@@ -492,9 +490,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (`Session.commandNames`), are commands sent as typed, whatever the mode; `@` with
   someone in the room addresses them, outside a scene through `pose @Nyx ...` and
   in a scene by sending the names as the pose endpoint's `target_names` while
-  **keeping them in the text** (the server matches names by key, which the room
-  list does not show, so a worn face or a multi-word name would otherwise vanish
-  from the pose); in pose or emit mode, once the room is known, `@` with anything
+  **keeping them in the text**; in pose or emit mode, once the room is known, `@` with anything
   else is **held**: nothing is sent, the line stays, and a `line-held` note in
   `tagRefusal`'s style says why (a lone `@word` at the end of the line waits for a
   send attempt, since it may be mid-word). A page, a whisper or a say never holds

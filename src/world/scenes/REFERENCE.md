@@ -237,6 +237,12 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
 
 ### `pending_actions.py` (#5381)
 
+### `request_prompts.py` (#5777)
+
+`tell_waiting_target(request)` is telnet's half of the web's consent prompt, called where a
+request starts to wait (`create_action_request`, a risk-gated hostile cast). `awaiting_note` is
+what the actor reads while it waits.
+
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,
   actor_name=None)`**: the one
@@ -447,7 +453,8 @@ Key service functions for scene round lifecycle:
   relationships-app label UI.
 
 ### `interaction_views.py`
-- **`InteractionViewSet`**: Interaction read + delete + mark_private
+- **`InteractionViewSet`**: Interaction read + delete + mark_private. The last two are for the player
+  the line belongs to (`written_by_player`, `of_party`), not a later player of the character (#5741).
 - **`InteractionFavoriteViewSet`**: Toggle favorites — routes through
   `world.scenes.reaction_toggle_services.toggle_interaction_favorite` (the sole mutator), the same
   seam telnet `CmdReact` reaches via `ToggleFavoriteAction` (#1341).

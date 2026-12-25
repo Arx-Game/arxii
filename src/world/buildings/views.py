@@ -64,7 +64,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
     rows = (
         LocationTenancy.objects.filter(room_profile__area_id=building.area_id)
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-        .select_related("tenant_persona")
+        .select_related("tenant_persona", "tenant_organization")
     )
     by_room: dict[int, list[LocationTenancy]] = {}
     for row in rows:
@@ -144,7 +144,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                         {
                             "id": t.pk,
                             "tenant_persona_id": t.tenant_persona_id,
-                            "tenant_name": str(t.tenant_persona),
+                            "tenant_name": (t.tenant_persona or t.tenant_organization).name,
                             "kind": t.kind,
                             "is_primary_home": t.is_primary_home,
                             "ends_at": t.ends_at,
@@ -292,9 +292,8 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["name", "description"]
 
     def get_queryset(self):
-        # to_attr prefetches are safe here: the catalog relations are stable
-        # admin-authored data, not per-request values (the leak class to avoid
-        # on SharedMemoryModel parents).
+        # The to_attr prefetch is safe here: the increments are stable admin-authored
+        # data, not per-request values (the leak class to avoid on SharedMemoryModel parents).
         return (
             ProjectTemplate.objects.filter(project_kind=ProjectKind.INTERIOR_DESIGN)
             .prefetch_related(
@@ -303,7 +302,8 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=ProjectTemplatePolishIncrement.objects.select_related("category"),
                     to_attr="prefetched_increments",
                 ),
-                Prefetch("tier_prerequisites", to_attr="prefetched_tier_prereqs"),
+                # A plain list: a row that two owners share goes to each of them (ADR-5789).
+                "tier_prerequisites",  # noqa: PREFETCH_STRING
             )
             .order_by("name")
         )

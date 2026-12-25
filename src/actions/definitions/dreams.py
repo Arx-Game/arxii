@@ -88,9 +88,6 @@ class DescendAction(Action):
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
         from world.dreams.models import DreamReflection  # noqa: PLC0415
-        from world.magic.services.resonance_environment import (  # noqa: PLC0415
-            refresh_resonance_alignment,
-        )
         from world.vitals.services import perceives_dreamside  # noqa: PLC0415
 
         try:
@@ -110,10 +107,7 @@ class DescendAction(Action):
                 message="There is no deeper dream to descend into from here.",
             )
 
-        actor.location = reflection.descent_target.objectdb
-        actor.save(update_fields=["db_location"])
-        # A direct location write runs no ``at_post_move`` (#3771).
-        refresh_resonance_alignment(character_sheet=sheet)
+        actor.place_directly_in(reflection.descent_target.objectdb)
         return ActionResult(
             success=True,
             message="You sink deeper into the dream...",
@@ -141,9 +135,6 @@ class AscendAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.dreams.models import DreamReflection  # noqa: PLC0415
-        from world.magic.services.resonance_environment import (  # noqa: PLC0415
-            refresh_resonance_alignment,
-        )
 
         # Find the reflection whose descent_target is the character's current room
         reflection = DreamReflection.objects.filter(
@@ -156,12 +147,7 @@ class AscendAction(Action):
                 message="You cannot find your way back from here.",
             )
 
-        actor.location = reflection.dream_room.objectdb
-        actor.save(update_fields=["db_location"])
-        # A direct location write runs no ``at_post_move`` (#3771).
-        sheet = actor.character_sheet
-        if sheet is not None:
-            refresh_resonance_alignment(character_sheet=sheet)
+        actor.place_directly_in(reflection.dream_room.objectdb)
         return ActionResult(
             success=True,
             message="You rise back toward the surface of the dream...",

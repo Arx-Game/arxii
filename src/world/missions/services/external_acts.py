@@ -12,7 +12,8 @@ Failure isolation lives in ``notify_external_act`` itself (log-and-continue); th
 module may assume it runs post-commit of the host act.
 
 Leak rule (approved spec): resolution feedback goes ONLY to the acting participant —
-mirrors ``play.py::resolve_beat_option``'s actor-only STORY message. No room emit.
+mirrors ``play.py::resolve_beat_option``'s actor-only STORY message. No room emit. When the
+act ends the mission, its closing text goes to everybody on it (``tell_party_the_ending``).
 """
 
 from __future__ import annotations
@@ -35,8 +36,13 @@ from world.missions.models import (
     MissionOption,
     MissionParticipant,
 )
+from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.play import _story_text_for
-from world.missions.services.resolution import resolve_option
+from world.missions.services.resolution import (
+    lock_run,
+    resolve_option,
+    tell_party_the_ending,
+)
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
@@ -84,6 +90,8 @@ def _send_actor_story(
         body=story_text,
         category=NarrativeCategory.STORY,
         ooc_note=f"Mission beat resolved via external act (instance #{instance.pk}).",
+        # The act happened on another screen: the web client re-reads its missions (#5746).
+        frame_tags={"missions_changed": True},
     )
 
 
@@ -113,9 +121,15 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
         ).first()
         if option is None:
             continue
-        deed = resolve_option(instance, node, option, participant)
+        with transaction.atomic():
+            # Two acts at the same moment: the second finds that the run has moved on (#5780).
+            if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
+                continue
+            activate_stakes_for_party(instance)
+            deed = resolve_option(instance, node, option, participant)
         deeds.append(deed)
         _send_actor_story(character_sheet, instance, option, deed)
+        tell_party_the_ending(instance)
     return deeds
 
 
@@ -170,8 +184,8 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
 
     Recursion: resolving the option can advance the run into a new node whose
     own durable act is ALSO already satisfied (e.g. two durable-gated nodes
-    authored back to back). Re-entering ``enter_node`` on that new node calls
-    this function again, so the fast-forward naturally walks the whole
+    authored back to back). This function then runs again on that new node, so the
+    fast-forward naturally walks the whole
     already-satisfied prefix of the chain (sending one acknowledging message
     per fast-forwarded node). Termination is guaranteed because authored
     chains are finite (graph authoring, not player input, bounds the depth)
@@ -190,6 +204,4 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
     deed = resolve_option(instance, node, option, holder)
     _send_actor_story(sheet, instance, option, deed)
     if instance.current_node is not None:
-        from world.missions.services.resolution import enter_node  # noqa: PLC0415
-
-        enter_node(instance, instance.current_node)
+        fast_forward_external_acts(instance, instance.current_node)

@@ -21,7 +21,8 @@ RP hubs over one crowded square; the description belongs to the player
   nullable) reserves the listing above the global refusal floor — requires
   the stall to have a `shopkeeper_persona`.
 - **`WareListing`** — a real crafted `ItemInstance` sold *unfinished*
-  (generic name/desc; finite stock); `open_style_slot`/`open_facet_slot`
+  (generic name/desc; finite stock); one-to-one with the item, so a piece is listed
+  once; `open_style_slot`/`open_facet_slot`
   flag what the buyer may attach.
 - **`FinishingPass`** — the buyer's one-shot right to name/describe the
   piece (stamps designer credit).
@@ -51,6 +52,30 @@ write the piece's `name` and `description` (only where it has none or they are i
 designer; they are credited as designer only when they write) and `dedicate_to` one
 other character, permanently (#4512, `docs/systems/items.md` "The commission loop").
 The fee counts for nothing as meaning.
+Work ordered in a shop is done in that shop, wherever the crafter is (#5757):
+`offer.shop_room` is the `room` of `prepare_craft`, so its station is the one required and
+worn, and a botch's effects on a place land there. The roll uses the crafter's own skill,
+threads and present condition, and the recipe's action points and anima come from the
+crafter, online or not. The materials come from the buyer, who holds the item. When nobody
+is playing the crafter, a result that goes wrong deals no lethal hit and applies no effect
+that lands on the crafter (`apply_resolution(spare_roller=True)`). The station still wears,
+the materials are still spent, and effects on the shop still land.
+
+**What is bought arrives (#5757).** `purchase_stock` puts the goods in the buyer's pack
+with their uses (`create_item_for_character`), and `purchase_ware` hands the piece over
+(`hand_item_over`): it leaves the seller's pack and body. See "One function creates an item"
+in `docs/systems/items.md`. A ware is sold only while its seller owns and carries it
+("They are no longer holding that piece."): `holding.can_hand_over` is asked with the item's
+row locked, as a trade locks it. Only the piece is sold. What the seller keeps in a bag stays
+with the seller (`holding.leave_contents`).
+
+**A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
+(ADR-0008), so every check comes before the first payment. `run_service_craft` calls
+`prepare_craft` (every check of the work), takes the fee and then calls `perform_craft`.
+`purchase_ware` asks `currency.services.require_funds` for the whole price before it pays
+the seller and the stall's host in two transfers. A buyer whose crafter is short of action
+points or anima reads a line about the crafter, without the crafter's numbers (#5775).
+
 `MarketServiceError.user_message` on refusals. `purchase_stock`/
 `run_service_craft` return `(result, charged_price)` — the amount actually
 charged, which the calling action reports to the player.
@@ -120,8 +145,10 @@ unchanged.
   `market_service_craft`.
 - REST (read-only): `/api/items/market-squares/` (stalls + live listings),
   `/api/items/service-offers/` (shop directory — advertises only; using a
-  service means visiting the shop).
-- Web: `/market` — `MarketPage` (browse/buy + directory + `FinishWareForm` +
+  service means visiting the shop), `/api/items/finishing-passes/` (the bought pieces that
+  still wait for a name from the face the request acts as, #5757).
+- Web: `/market` — `MarketPage` (browse/buy + directory + the bought pieces that
+  wait for a name, with `FinishWareForm`, which opens when one is bought, #5757 +
   `CommissionDialog`, the commission form with Name, Description, Dedicate to and an
   examine preview, #4512).
 - Telnet: `market` namespace (`market`, `/buy`, `/buyware`, `/list`,
@@ -148,6 +175,9 @@ the winning `AreaLaw` at the stall's area — so neighborhood law posture, and
 eventually turf control, decides how dangerous a given deal is. Fenced goods
 leave the world: the fence is where hot trails go cold (reclamation of
 already-fenced items is a noted deferral).
+
+A fence buys only from someone standing in the area of its own market square (#5757); elsewhere the
+action answers "Nobody here buys stolen goods."
 
 Surfaces: `market_sell_fence` action, telnet `market/fence <item>`, and
 `MarketStallAdmin` (staff place a fence by setting `stall_kind`).

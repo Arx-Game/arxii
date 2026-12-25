@@ -4,6 +4,8 @@ from datetime import datetime
 from http import HTTPMethod
 from typing import TYPE_CHECKING, Any, cast
 
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.db import models, transaction
 from django.db.models import Count, Manager, Prefetch, QuerySet
 from django.shortcuts import get_object_or_404
@@ -22,11 +24,11 @@ from rest_framework.views import APIView
 from evennia_extensions.models import PlayerData
 from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
+from world.gm.services import played_sheet_ids
 from world.narrative.permissions import IsStoryLeadGMOrStaff
 from world.roster.selectors import played_by
 from world.stories.constants import (
     AssistantClaimStatus,
-    BeatVisibility,
     SessionRequestStatus,
     StoryOwner,
 )
@@ -157,7 +159,12 @@ from world.stories.permissions import (
     IsStoryOwnerOrStaff,
     MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
+    beats_approved_for,
+    beats_seen_by,
     classify_story_log_viewer_role,
+    stories_of_characters,
+    stories_readable_by,
+    stories_run_by,
 )
 from world.stories.serializers import (
     AcceptOfferInputSerializer,
@@ -225,6 +232,7 @@ from world.stories.serializers import (
     StakeSerializer,
     StakesSummarySerializer,
     StakeTemplateSerializer,
+    StartStoryInputSerializer,
     StoryCreateSerializer,
     StoryDetailSerializer,
     StoryFeedbackCreateSerializer,
@@ -243,6 +251,8 @@ from world.stories.serializers import (
     UpdateBulletinPostInputSerializer,
     UpdateBulletinReplyInputSerializer,
     WithdrawOfferInputSerializer,
+    refuse_closed_contract,
+    refuse_if_played,
     stakes_summary_for_beat,
 )
 from world.stories.services.canon_review import clear_canon_review, request_changes
@@ -292,6 +302,39 @@ def _acting_sheet_ids(persona: "Persona | None") -> list[int]:
     plays no character.
     """
     return [] if persona is None else [persona.character_sheet_id]
+
+
+class StoryScopedMixin(ActingPersonaMixin):
+    """A viewset over one kind of story part: the rows of stories the caller may see (#5693).
+
+    ``story_path`` is the lookup from a row to its story. Parts a player reads follow the
+    story (``stories_readable_by``, as the character the request acts as); parts only a GM
+    works with set ``run_by_viewer_only`` (``stories_run_by``). Staff see every row. A
+    permission class cannot do this: DRF never asks one about the rows of a list.
+    """
+
+    story_path: str
+    run_by_viewer_only = False
+
+    def get_queryset(self) -> QuerySet[Any]:
+        rows = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return rows.none()
+        if user.is_staff:
+            return rows
+        stories = (
+            stories_run_by(user)
+            if self.run_by_viewer_only
+            else stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
+        )
+        return rows.filter(
+            models.Q(**{f"{self.story_path}__in": stories.values("pk")}) | self.rows_given_to(user)
+        )
+
+    def rows_given_to(self, user: AbstractBaseUser | AnonymousUser) -> models.Q:
+        """Rows the caller sees of a story they may not read. None, unless a view names some."""
+        return models.Q()
 
 
 class EraViewSet(viewsets.ModelViewSet):
@@ -376,7 +419,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     ]
     filterset_class = StoryFilter
     pagination_class = StandardResultsSetPagination
-    search_fields = ["title", "description"]
+    search_fields = ["title"]
     ordering_fields = ["created_at", "updated_at", "title", "status"]
     ordering = ["-updated_at"]
 
@@ -387,6 +430,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         - Staff: all stories.
         - GM (table owner): all stories at tables they own.
         - CHARACTER-owned: story.character_sheet is the character the user is acting as.
+        - GROUP-owned: that character holds a seat at the table that runs it.
         - Participant: active StoryParticipation of the character the user is acting as.
         - Story owner (M2M): user in story.owners.
         - GLOBAL owner: visible to all authenticated users (public metaplot).
@@ -413,19 +457,10 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         # Stories the user owns (by account M2M).
         owned_q = models.Q(owners=user)
 
-        # CHARACTER-owned: story belongs to the character the user is acting as, found
-        # through the selection and not through db_account (#5288).
-        acting_sheet_ids = _acting_sheet_ids(self.acting_persona)
-        character_sheet_q = models.Q(
-            owner=StoryOwner.CHARACTER,
-            character_sheet_id__in=acting_sheet_ids,
-        )
-
-        # Stories that character actively participates in.
-        participant_q = models.Q(
-            participants__character_id__in=acting_sheet_ids,
-            participants__is_active=True,
-        )
+        # The stories of the character the user is acting as, found through the selection and
+        # not through db_account (#5288): their own, their table's and those they take part in.
+        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
+        character_q = models.Q(pk__in=own.values("pk"))
 
         # GLOBAL-owned stories are publicly browsable by any authenticated user.
         global_q = models.Q(owner=StoryOwner.GLOBAL)
@@ -438,9 +473,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         public_privacy_q = models.Q(privacy=StoryPrivacy.PUBLIC)
 
-        return qs.filter(
-            gm_q | owned_q | character_sheet_q | participant_q | global_q | public_privacy_q
-        ).distinct()
+        return qs.filter(gm_q | owned_q | character_q | global_q | public_privacy_q).distinct()
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""
@@ -523,14 +556,6 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=[HTTPMethod.GET])
-    def participants(self, request: Request, pk: int | None = None) -> Response:
-        """Get all participants for a story"""
-        story = self.get_object()
-        participants = story.participants.filter(is_active=True)
-        serializer = StoryParticipationSerializer(participants, many=True)
-        return Response(serializer.data)
-
-    @action(detail=True, methods=[HTTPMethod.GET])
     def chapters(self, request: Request, pk: int | None = None) -> Response:
         """Get all chapters for a story"""
         story = self.get_object()
@@ -572,9 +597,10 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def assign_to_table(self, request: Request, pk: int | None = None) -> Response:
         """POST /api/stories/{id}/assign-to-table/ — assign a story to a GM's table.
 
-        Lead GM of the destination table (or staff) calls this to take ownership
-        of a story. The serializer validates that the caller owns the destination
-        table. Returns 200 with the updated Story on success.
+        A GM takes a story that has no table, or moves one between their own tables;
+        staff move any story (``IsLeadGMOfDestinationTableOrStaff``). The serializer
+        validates that the caller owns the destination table. Returns 200 with the
+        updated Story on success.
         """
         from world.stories.services.tables import assign_story_to_table  # noqa: PLC0415
 
@@ -813,6 +839,9 @@ class StoryParticipationViewSet(viewsets.ModelViewSet):
     """
     ViewSet for StoryParticipation model.
     Manages character participation in stories.
+
+    Lists the caller's own characters' rows and those of the stories the caller runs
+    (#5693); staff see every row.
     """
 
     queryset = StoryParticipation.objects.all()
@@ -824,13 +853,26 @@ class StoryParticipationViewSet(viewsets.ModelViewSet):
     ordering_fields = ["joined_at", "participation_level"]
     ordering = ["-joined_at"]
 
+    def get_queryset(self) -> QuerySet[StoryParticipation]:
+        rows = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return rows.none()
+        if user.is_staff:
+            return rows
+        return rows.filter(
+            models.Q(character_id__in=played_sheet_ids(user))
+            | models.Q(story__in=stories_run_by(user).values("pk"))
+        )
 
-class ChapterViewSet(viewsets.ModelViewSet):
+
+class ChapterViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """
     ViewSet for Chapter model.
     Manages story chapters with proper story ownership permissions.
     """
 
+    story_path = "story"
     queryset = Chapter.objects.all()
     permission_classes = [IsChapterStoryOwnerOrStaff]
     filter_backends = [
@@ -840,7 +882,7 @@ class ChapterViewSet(viewsets.ModelViewSet):
     ]
     filterset_class = ChapterFilter
     pagination_class = SmallResultsSetPagination
-    search_fields = ["title", "description", "summary"]
+    search_fields = ["title"]
     ordering_fields = ["created_at", "order", "title"]
     ordering = ["story", "order"]
 
@@ -851,6 +893,13 @@ class ChapterViewSet(viewsets.ModelViewSet):
         if self.action == "create":
             return ChapterCreateSerializer
         return ChapterDetailSerializer
+
+    def perform_destroy(self, instance: Chapter) -> None:
+        """A chapter with anything played in it stays, as ``BeatViewSet``'s."""
+        refuse_if_played(
+            Beat.objects.filter(episode__chapter=instance), Episode.objects.filter(chapter=instance)
+        )
+        super().perform_destroy(instance)
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def episodes(self, request: Request, pk: int | None = None) -> Response:
@@ -877,12 +926,13 @@ class ChapterViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class EpisodeViewSet(viewsets.ModelViewSet):
+class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """
     ViewSet for Episode model.
     Manages story episodes with narrative connection tracking.
     """
 
+    story_path = "chapter__story"
     queryset = Episode.objects.select_related("chapter__story__primary_table").annotate(
         scenes_count=Count("episode_scenes")
     )
@@ -894,7 +944,7 @@ class EpisodeViewSet(viewsets.ModelViewSet):
     ]
     filterset_class = EpisodeFilter
     pagination_class = SmallResultsSetPagination
-    search_fields = ["title", "description", "summary"]
+    search_fields = ["title"]
     ordering_fields = ["created_at", "order", "title"]
     ordering = ["chapter", "order"]
 
@@ -920,6 +970,13 @@ class EpisodeViewSet(viewsets.ModelViewSet):
         if page is not None:
             return self.get_paginated_response(serializer.data)
         return Response(serializer.data)
+
+    def perform_destroy(self, instance: Episode) -> None:
+        """An episode with anything played in it stays, as ``BeatViewSet``'s."""
+        refuse_if_played(
+            Beat.objects.filter(episode=instance), Episode.objects.filter(pk=instance.pk)
+        )
+        super().perform_destroy(instance)
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def scenes(self, request: Request, pk: int | None = None) -> Response:
@@ -978,6 +1035,29 @@ class EpisodeViewSet(viewsets.ModelViewSet):
             EpisodeResolutionSerializer(resolution).data, status=status.HTTP_201_CREATED
         )
 
+    @extend_schema(request=None, responses=EpisodeDetailSerializer)
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        url_path="start",
+        permission_classes=[IsLeadGMOnStoryOrStaff],
+    )
+    def start(self, request: Request, pk: int | None = None) -> Response:
+        """POST /api/episodes/{id}/start/ — place the story on this episode, its first (#5764).
+
+        Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
+        already on an episode is moved on by ``resolve``. No request body.
+        """
+        from world.stories.services.episodes import start_story  # noqa: PLC0415
+
+        episode = self.get_object()
+        ser = StartStoryInputSerializer(data={}, context={"episode": episode})
+        ser.is_valid(raise_exception=True)
+        start_story(episode)
+        return Response(
+            EpisodeDetailSerializer(episode, context=self.get_serializer_context()).data
+        )
+
     @action(
         detail=True,
         methods=[HTTPMethod.POST],
@@ -1007,12 +1087,13 @@ class EpisodeViewSet(viewsets.ModelViewSet):
         )
 
 
-class EpisodeSceneViewSet(viewsets.ModelViewSet):
+class EpisodeSceneViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """
     ViewSet for EpisodeScene model.
     Manages the connection between episodes and scenes.
     """
 
+    story_path = "episode__chapter__story"
     queryset = EpisodeScene.objects.all()
     serializer_class = EpisodeSceneSerializer
     permission_classes = [IsEpisodeStoryOwnerOrStaff]
@@ -1039,7 +1120,7 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
     ordering_fields = ["created_at", "is_positive", "is_gm_feedback"]
 
     def get_queryset(self) -> QuerySet[StoryFeedback]:
-        """The list holds all for staff, else what the account gave, got or owns the story of.
+        """The list holds all for staff, else what the account gave, got or runs the story of.
 
         The rows name both players, so the list holds only what the permission class lets
         the account open one at a time (#5403). A single row is the permission class's.
@@ -1049,8 +1130,10 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
         if self.action != "list" or user.is_staff:
             return queryset
         return queryset.filter(
-            models.Q(reviewer=user) | models.Q(reviewed_player=user) | models.Q(story__owners=user)
-        ).distinct()
+            models.Q(reviewer=user)
+            | models.Q(reviewed_player=user)
+            | models.Q(story__in=stories_run_by(user).values("pk"))
+        )
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""
@@ -1107,8 +1190,8 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
 class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-    Read access: active members of the GMTable.
-    Write access: Lead GM (GMTable.gm) and staff.
+    Read access: active members of the GMTable, and the story's Lead GM.
+    Write access: the story's Lead GM and staff.
     """
 
     queryset = GroupStoryProgress.objects.select_related(
@@ -1134,16 +1217,19 @@ class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             gm_profile = self.request.user.gm_profile
         except GMProfile.DoesNotExist:
             gm_profile = None
-        # Active members: the persona's sheet is the character the user is acting as.
+        # Active members: the persona's sheet is the character the user is acting as. The run of
+        # a covenant's story is there for its members only.
+        sheet_ids = _acting_sheet_ids(self.acting_persona)
         member_q = models.Q(
-            gm_table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
+            story__in=stories_of_characters(sheet_ids),
         )
-        # Lead GMs can also see records for their own tables.
-        lead_gm_q = models.Q(gm_table__gm=gm_profile) if gm_profile is not None else models.Q()
-        return qs.filter(member_q | lead_gm_q).distinct()
+        # Lead GMs also see the runs of the stories they lead.
+        # Who that is follows the story's table, which can change after the run began (#5764).
+        if gm_profile is not None:
+            member_q |= models.Q(story__primary_table__gm=gm_profile)
+        return qs.filter(member_q).distinct()
 
 
 class GlobalStoryProgressViewSet(viewsets.ModelViewSet):
@@ -1167,7 +1253,7 @@ class AggregateBeatContributionViewSet(ActingPersonaMixin, viewsets.ReadOnlyMode
     """Read-only ViewSet for AggregateBeatContribution.
 
     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-    Read access: the contributing character's account, story Lead GM (owner), or staff.
+    Read access: the contributing character's account, the people running the story, or staff.
     """
 
     queryset = AggregateBeatContribution.objects.select_related(
@@ -1188,11 +1274,13 @@ class AggregateBeatContributionViewSet(ActingPersonaMixin, viewsets.ReadOnlyMode
         qs = super().get_queryset()
         if self.request.user.is_staff:
             return qs
-        # Limit to contributions for characters this user owns, or stories they own
+        # Limit to contributions for characters this user owns, or stories they run
         return qs.filter(
             models.Q(character_sheet_id__in=_acting_sheet_ids(self.acting_persona))
-            | models.Q(beat__episode__chapter__story__owners=self.request.user)
-        ).distinct()
+            | models.Q(
+                beat__episode__chapter__story__in=stories_run_by(self.request.user).values("pk")
+            )
+        )
 
 
 class AssistantGMClaimViewSet(viewsets.ReadOnlyModelViewSet):
@@ -1206,7 +1294,7 @@ class AssistantGMClaimViewSet(viewsets.ReadOnlyModelViewSet):
       POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
       POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
 
-    Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+    Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
     """
 
     queryset = AssistantGMClaim.objects.select_related(
@@ -1223,19 +1311,14 @@ class AssistantGMClaimViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-requested_at"]
 
     def get_queryset(self) -> QuerySet[AssistantGMClaim]:
-        from world.gm.models import GMProfile  # noqa: PLC0415
-
         qs = super().get_queryset()
-        if self.request.user.is_staff:
+        user = self.request.user
+        if user.is_staff:
             return qs
-        try:
-            gm_profile = self.request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            gm_profile = None
-        filters_q = models.Q(beat__episode__chapter__story__owners=self.request.user)
-        if gm_profile is not None:
-            filters_q |= models.Q(assistant_gm=gm_profile)
-        return qs.filter(filters_q).distinct()
+        return qs.filter(
+            models.Q(beat__episode__chapter__story__in=stories_run_by(user).values("pk"))
+            | models.Q(assistant_gm__account=user)
+        )
 
     @action(
         detail=False,
@@ -1252,7 +1335,7 @@ class AssistantGMClaimViewSet(viewsets.ReadOnlyModelViewSet):
         """
         from world.stories.services.assistant_gm import request_claim  # noqa: PLC0415
 
-        ser = RequestClaimInputSerializer(data=request.data)
+        ser = RequestClaimInputSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
 
@@ -1374,7 +1457,8 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
       POST /api/session-requests/{id}/resolve/      — resolve_session_request
 
     Wave 7 auto-creates requests; manual creation is admin-only.
-    Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+    Read access: the players whose story it is (``stories_of_characters``), the people running
+    it now, the assigned GM, staff.
     """
 
     queryset = SessionRequest.objects.select_related(
@@ -1392,24 +1476,16 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     ordering = ["-created_at"]
 
     def get_queryset(self) -> QuerySet[SessionRequest]:
-        from world.gm.models import GMProfile  # noqa: PLC0415
-
         qs = super().get_queryset()
-        if self.request.user.is_staff:
+        user = self.request.user
+        if user.is_staff:
             return qs
-        try:
-            gm_profile = self.request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            gm_profile = None
-        filters_q = models.Q(
-            episode__chapter__story__participants__character_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
-            episode__chapter__story__participants__is_active=True,
-        ) | models.Q(episode__chapter__story__owners=self.request.user)
-        if gm_profile is not None:
-            filters_q |= models.Q(assigned_gm=gm_profile)
-        return qs.filter(filters_q).distinct()
+        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
+        return qs.filter(
+            models.Q(episode__chapter__story__in=own.values("pk"))
+            | models.Q(episode__chapter__story__in=stories_run_by(user).values("pk"))
+            | models.Q(assigned_gm__account=user)
+        )
 
     @action(
         detail=True,
@@ -1430,7 +1506,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
 
         session_request = self.get_object()
         ser = CreateEventFromSessionRequestInputSerializer(
-            data=request.data, context={"session_request": session_request}
+            data=request.data, context={"session_request": session_request, "request": request}
         )
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
@@ -1443,6 +1519,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             location_id=data["location_id"],
             description=data["description"],
             is_public=data["is_public"],
+            account=cast(AccountDB, request.user),
         )
         session_request.refresh_from_db()
         return Response(
@@ -1496,12 +1573,28 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         return Response(SessionRequestSerializer(updated).data, status=status.HTTP_200_OK)
 
 
-class BeatViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+def _open_due_session_request(episode: Episode, *, edited: bool = False) -> None:
+    """Ask for a session when what was just written makes the running episode need one (#5764).
+
+    An edit asks only for the episode's first one: a request the GM cancelled or closed is not
+    opened again by a corrected word.
+    """
+    from world.stories.services.scheduling import maybe_create_session_request  # noqa: PLC0415
+
+    if edited and episode.session_requests.exists():
+        return
+    progress = get_active_progress_for_story(episode.chapter.story)
+    if progress is not None and progress.current_episode_id == episode.pk:
+        maybe_create_session_request(progress)
+
+
+class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for Beat — includes all Phase 2 predicate config fields.
 
     Access delegated to episode story ownership (same as EpisodeViewSet).
     """
 
+    story_path = "episode__chapter__story"
     queryset = Beat.objects.select_related(
         "episode__chapter__story__primary_table",  # needed by BeatSerializer.get_can_mark
         "required_achievement",
@@ -1523,71 +1616,29 @@ class BeatViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     ordering = ["episode", "order"]
 
     def get_queryset(self) -> QuerySet[Beat]:
-        """Scope the Beat queryset by story read-visibility (#1923).
+        """A SECRET beat only for the people running its story and staff (``beats_seen_by``).
 
-        ``IsBeatStoryOwnerOrStaff.has_permission`` only checks authentication,
-        and DRF's ``list()`` never calls ``has_object_permission`` per row — so
-        without a queryset filter any authenticated user could enumerate every
-        beat of any episode, including SECRET beats. This mirrors the read
-        rule ``IsBeatStoryOwnerOrStaff.has_object_permission`` delegates to
-        (``IsStoryOwnerOrStaff._can_read_story``) at the queryset level:
-
-        - Staff: all beats.
-        - PUBLIC story: visible to all authenticated users.
-        - PRIVATE story: owners or active participants.
-        - INVITE_ONLY story: owners or active *trusted* participants.
-        - Non-staff viewers never see SECRET beats (matching the story-log
-          contract, where SECRET beats surface only on completion for the
-          player who completed them).
-
-        ``retrieve``/``update``/etc. still get the real per-object check via
-        ``has_object_permission``; this filter only narrows ``list()``.
+        A player learns of one from the story log, once it is completed. Which stories' beats
+        are listed is ``StoryScopedMixin``'s.
         """
-        from world.stories.types import StoryPrivacy  # noqa: PLC0415
+        return beats_seen_by(self.request.user, super().get_queryset())
 
-        qs = super().get_queryset()
-        user = self.request.user
+    def rows_given_to(self, user: AbstractBaseUser | AnonymousUser) -> models.Q:
+        """The beat an Assistant GM was approved to run, in a private story too (#5764)."""
+        return models.Q(pk__in=beats_approved_for(user).values("pk"))
 
-        if not user.is_authenticated:
-            return qs.none()
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        super().perform_create(serializer)
+        _open_due_session_request(serializer.instance.episode)
 
-        if user.is_staff:
-            return qs
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        super().perform_update(serializer)
+        _open_due_session_request(serializer.instance.episode, edited=True)
 
-        # Story FK chain: beat -> episode -> chapter -> story.
-        story__ = "episode__chapter__story__"
-
-        # PUBLIC stories are readable by any authenticated user.
-        public_q = models.Q(**{f"{story__}privacy": StoryPrivacy.PUBLIC})
-
-        # PRIVATE / INVITE_ONLY: owners ...
-        owned_q = models.Q(**{f"{story__}owners": user})
-
-        # ... or active participants. INVITE_ONLY additionally requires
-        # trusted_by_owner (mirrors _can_read_story's invite-only branch).
-        participant_q = models.Q(
-            **{f"{story__}participants__character_id__in": _acting_sheet_ids(self.acting_persona)},
-            **{f"{story__}participants__is_active": True},
-        )
-        trusted_participant_q = participant_q & models.Q(
-            **{f"{story__}participants__trusted_by_owner": True},
-        )
-
-        private_q = owned_q | participant_q
-        invite_only_q = owned_q | trusted_participant_q
-
-        visible_q = (
-            public_q
-            | (models.Q(**{f"{story__}privacy": StoryPrivacy.PRIVATE}) & private_q)
-            | (models.Q(**{f"{story__}privacy": StoryPrivacy.INVITE_ONLY}) & invite_only_q)
-        )
-
-        # SECRET beats are never surfaced to non-staff via the list endpoint
-        # (matching the story-log contract — they surface only on completion).
-        secret_q = models.Q(visibility=BeatVisibility.SECRET)
-        visible_q &= ~secret_q
-
-        return qs.filter(visible_q).distinct()
+    def perform_destroy(self, instance: Beat) -> None:
+        """A beat that was played stays: it is what happened to a player."""
+        refuse_if_played(Beat.objects.filter(pk=instance.pk))
+        super().perform_destroy(instance)
 
     @action(
         detail=True,
@@ -1641,7 +1692,7 @@ class BeatViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         Pillar 9 is visibility *at opt-in*, not global enumeration (beats can
         be SECRET; an open wager list leaks GM plans): readable by staff, the
-        beat's story owner, or a participant of a scene linked to the beat's
+        people running the beat's story, or a participant of a scene linked to the beat's
         episode. The payload leaks only player_summary/severity plus
         declared/effective risk and readiness; branch contents
         (StakeResolution rows) are never included.
@@ -1961,7 +2012,8 @@ class CrossoverInviteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
     """ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
     Read: ReadOnlyModelViewSet (list + retrieve).
-    Create: POST /api/crossover-invites/ — any GM may invite another story.
+    Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+      its scene, or staff) invites a story into it.
     State transitions: custom @action endpoints:
       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -1969,7 +2021,7 @@ class CrossoverInviteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
 
     Queryset scoping:
       - Staff: all invites.
-      - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+      - GM: invites they sent (from_gm.account == user) or received, for a story they run.
     """
 
     serializer_class = CrossoverInviteSerializer
@@ -1987,8 +2039,9 @@ class CrossoverInviteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
         if user.is_staff:
             return CrossoverInvite.objects.all()
         return CrossoverInvite.objects.filter(
-            models.Q(from_gm__account=user) | models.Q(to_story__owners=user)
-        ).distinct()
+            models.Q(from_gm__account=user)
+            | models.Q(to_story__in=stories_run_by(user).values("pk"))
+        )
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """POST /api/crossover-invites/ — create a PENDING crossover invite.
@@ -2109,16 +2162,17 @@ class CrossoverInviteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
 # ---------------------------------------------------------------------------
 
 
-class TransitionViewSet(viewsets.ModelViewSet):
+class TransitionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for Transition — guarded episode graph edges.
 
-    Read: any authenticated user (Lead GM, players, staff).
+    Read: whoever may read the source episode's story.
     Write (create/update/delete): Lead GM on the source episode's story, or staff.
 
     The source episode's story is resolved via source_episode -> chapter -> story ->
     primary_table.gm.
     """
 
+    story_path = "source_episode__chapter__story"
     queryset = Transition.objects.select_related(
         "source_episode__chapter__story__primary_table",
         "target_episode",
@@ -2136,6 +2190,10 @@ class TransitionViewSet(viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["order", "created_at"]
     ordering = ["source_episode", "order"]
+
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        super().perform_create(serializer)
+        _open_due_session_request(serializer.instance.source_episode)
 
     @action(
         detail=False,
@@ -2213,21 +2271,24 @@ class TransitionViewSet(viewsets.ModelViewSet):
             outcomes=outcome_inputs,
             existing_transition=existing,
         )
+        _open_due_session_request(source_episode, edited=existing is not None)
         out_ser = TransitionSerializer(transition, context={"request": request})
         http_status = status.HTTP_200_OK if existing is not None else status.HTTP_201_CREATED
         return Response(out_ser.data, status=http_status)
 
 
-class EpisodeProgressionRequirementViewSet(viewsets.ModelViewSet):
+class EpisodeProgressionRequirementViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for EpisodeProgressionRequirement.
 
     Records which beats (and required outcomes) must be satisfied before any
     outbound transition fires from an episode.
 
-    Read: any authenticated user.
+    Read: the people running the episode's story, and staff.
     Write: Lead GM on the episode's story, or staff.
     """
 
+    story_path = "episode__chapter__story"
+    run_by_viewer_only = True
     queryset = EpisodeProgressionRequirement.objects.select_related(
         "episode__chapter__story__primary_table",
         "beat",
@@ -2241,16 +2302,18 @@ class EpisodeProgressionRequirementViewSet(viewsets.ModelViewSet):
     ordering = ["episode", "id"]
 
 
-class TransitionRequiredOutcomeViewSet(viewsets.ModelViewSet):
+class TransitionRequiredOutcomeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for TransitionRequiredOutcome.
 
     Records which beat outcomes must be satisfied for a specific transition to
     be eligible when the source episode is resolved.
 
-    Read: any authenticated user.
-    Write: Lead GM on the transition's source episode's story, or staff.
+    Read: the people running the transition's source episode's story, and staff.
+    Write: Lead GM on that story, or staff.
     """
 
+    story_path = "transition__source_episode__chapter__story"
+    run_by_viewer_only = True
     queryset = TransitionRequiredOutcome.objects.select_related(
         "transition__source_episode__chapter__story__primary_table",
         "beat",
@@ -2262,32 +2325,6 @@ class TransitionRequiredOutcomeViewSet(viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["id"]
     ordering = ["transition", "id"]
-
-    def get_queryset(self) -> QuerySet[TransitionRequiredOutcome]:
-        """Scope raw routing rules to owners/leads/staff (#3563).
-
-        IsLeadGMOnTransitionStoryOrStaff returns True for every SAFE_METHOD
-        regardless of object - it also guards TransitionViewSet, whose reads
-        stay intentionally open (the gated required_outcomes field does the
-        actual GM-only filtering there). This queryset is the only scoping
-        for the raw rule rows themselves: unscoped, any authenticated player
-        could list every story's routing predicates. Staff see everything;
-        everyone else is scoped to stories they own or Lead-GM, mirroring
-        user_owns_or_leads_story.
-        """
-        qs = super().get_queryset()
-        user = self.request.user
-        if not user.is_authenticated:
-            return qs.none()
-        if user.is_staff:
-            return qs
-        gm_profile = user.gm_profile_or_none
-        filters_q = models.Q(transition__source_episode__chapter__story__owners=user)
-        if gm_profile is not None:
-            filters_q |= models.Q(
-                transition__source_episode__chapter__story__primary_table__gm=gm_profile
-            )
-        return qs.filter(filters_q).distinct()
 
     def perform_create(self, serializer: BaseSerializer) -> None:
         """Invalidate the writing transition's cached_required_outcomes (#3563).
@@ -2498,10 +2535,7 @@ class _GMQueueInputs:
     assigned_by_story: dict[int, list[SessionRequest]]
 
 
-def _build_gm_queue_inputs(
-    gm_profile: "GMProfile | None",
-    lead_stories: list[Story],
-) -> _GMQueueInputs:
+def _build_gm_queue_inputs(lead_stories: list[Story]) -> _GMQueueInputs:
     """Run the batched query pass for the GM's lead stories.
 
     Replaces the per-story lookups the old loop issued (eligibility inputs,
@@ -2562,10 +2596,13 @@ def _build_gm_queue_inputs(
     ).select_related("beat", "beat__episode__chapter", "assistant_gm__account"):
         claims_by_story[claim.beat.episode.chapter.story_id].append(claim)
 
+    # Every pending request of a story the GM leads now, whatever GM it names: nothing writes
+    # ``assigned_gm`` when a request opens, and a name would go stale with the table (#5764).
+    # Only for the episode a story stands on: one left without a session needs none.
+    current_episode_ids = {progress.current_episode_id for _, _, progress in progress_rows}
     assigned_by_story: dict[int, list[SessionRequest]] = defaultdict(list)
     for sr in SessionRequest.objects.filter(
-        episode__chapter__story_id__in=story_ids,
-        assigned_gm=gm_profile,
+        episode_id__in=current_episode_ids - {None},
         status__in=[SessionRequestStatus.OPEN, SessionRequestStatus.SCHEDULED],
     ).select_related("episode__chapter"):
         assigned_by_story[sr.episode.chapter.story_id].append(sr)
@@ -2727,7 +2764,7 @@ def _collect_gm_queue(gm_profile: "GMProfile | None") -> GMQueueBuckets:
     if not lead_stories:
         return buckets
 
-    inputs = _build_gm_queue_inputs(gm_profile, lead_stories)
+    inputs = _build_gm_queue_inputs(lead_stories)
     now = timezone.now()
 
     # Assemble buckets entirely from in-memory maps (zero queries).
@@ -2745,7 +2782,7 @@ class GMQueueView(APIView):
     """GET /api/stories/gm-queue/
 
     Aggregates episodes ready to run across all stories where the requester
-    is Lead GM, plus pending AGM claims and assigned SessionRequests.
+    is Lead GM, plus pending AGM claims and the stories' pending SessionRequests.
     """
 
     permission_classes = [IsGMProfile]
@@ -3257,33 +3294,18 @@ class StoryNoteViewSet(
 
         Defense-in-depth mirroring AggregateBeatContributionViewSet /
         TableBulletinPostViewSet: staff see all; everyone else is scoped to
-        stories they own, actively GM, or Lead-GM via the primary table.
+        stories they run or actively GM.
         The optional ``story`` filterset further-narrows this safe queryset.
         """
-        from world.gm.models import GMProfile  # noqa: PLC0415
-
         qs = super().get_queryset()
         user = self.request.user
         if user.is_staff:
             return qs
 
-        # Stories the user owns (account M2M) — mirrors StoryViewSet owned_q
-        # (views.py:294 ``models.Q(owners=user)``) with a story__ prefix.
-        access_q = models.Q(story__owners=user)
-
-        # Active GM / Lead GM of the story's primary table — mirrors
-        # AssistantGMClaimViewSet (views.py:923 ``models.Q(assistant_gm=gm_profile)``)
-        # and StoryViewSet gm_q (views.py:291 ``models.Q(primary_table__gm=gm_profile)``)
-        # with a story__ prefix.
-        try:
-            gm_profile = user.gm_profile
-            access_q |= models.Q(story__active_gms=gm_profile) | models.Q(
-                story__primary_table__gm=gm_profile
-            )
-        except GMProfile.DoesNotExist:
-            pass
-
-        return qs.filter(access_q).distinct()
+        return qs.filter(
+            models.Q(story__in=stories_run_by(user).values("pk"))
+            | models.Q(story__active_gms__account=user)
+        ).distinct()
 
 
 # ---------------------------------------------------------------------------
@@ -3553,13 +3575,15 @@ class StakeTemplateViewSet(viewsets.ModelViewSet):
     ordering = ["subject_kind", "severity", "name"]
 
 
-class StakeViewSet(viewsets.ModelViewSet):
+class StakeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for Stake (#1770 pillar 1).
 
     Access delegated to beat story ownership via obj.beat, same chain as
     BeatViewSet (beat -> episode -> chapter -> story).
     """
 
+    story_path = "beat__episode__chapter__story"
+    run_by_viewer_only = True
     queryset = Stake.objects.select_related(
         "beat",
         "template",
@@ -3579,14 +3603,21 @@ class StakeViewSet(viewsets.ModelViewSet):
     ordering_fields = ["severity", "created_at", "updated_at"]
     ordering = ["beat", "-severity", "pk"]
 
+    def perform_destroy(self, instance: Stake) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.beat)
+        super().perform_destroy(instance)
 
-class StakeResolutionViewSet(viewsets.ModelViewSet):
+
+class StakeResolutionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for StakeResolution (#1770 pillar 1).
 
     Access delegated to the parent stake's beat story ownership via
     obj.stake.beat.
     """
 
+    story_path = "stake__beat__episode__chapter__story"
+    run_by_viewer_only = True
     queryset = StakeResolution.objects.select_related(
         "stake__beat",
         "consequence_pool",
@@ -3601,8 +3632,13 @@ class StakeResolutionViewSet(viewsets.ModelViewSet):
     ordering_fields = ["column"]
     ordering = ["stake", "column"]
 
+    def perform_destroy(self, instance: StakeResolution) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.stake.beat)
+        super().perform_destroy(instance)
 
-class StakeRewardLineViewSet(viewsets.ModelViewSet):
+
+class StakeRewardLineViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for StakeRewardLine (#1770 PR3 — the contract's win side).
 
     Access delegated to the parent resolution's stake's beat story ownership
@@ -3611,6 +3647,8 @@ class StakeRewardLineViewSet(viewsets.ModelViewSet):
     the open-activation lock, and the sink/resonance shape.
     """
 
+    story_path = "resolution__stake__beat__episode__chapter__story"
+    run_by_viewer_only = True
     queryset = StakeRewardLine.objects.select_related(
         "resolution__stake__beat",
         "resonance",
@@ -3626,11 +3664,18 @@ class StakeRewardLineViewSet(viewsets.ModelViewSet):
     ordering_fields = ["amount"]
     ordering = ["resolution", "pk"]
 
+    def perform_destroy(self, instance: StakeRewardLine) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.resolution.stake.beat)
+        super().perform_destroy(instance)
 
-class StakeContractActivationViewSet(viewsets.ReadOnlyModelViewSet):
+
+class StakeContractActivationViewSet(StoryScopedMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for StakeContractActivation — the lock/audit surface
     (#1770 pillars 7-8)."""
 
+    story_path = "beat__episode__chapter__story"
+    run_by_viewer_only = True
     queryset = StakeContractActivation.objects.select_related("beat")
     serializer_class = StakeContractActivationSerializer
     permission_classes = [IsStakeBeatStoryOwnerOrStaff]
@@ -3714,7 +3759,7 @@ class TreasuredSignoffViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 
-class StoryProtectedSubjectViewSet(viewsets.ModelViewSet):
+class StoryProtectedSubjectViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for StoryProtectedSubject — GM-authored custody protection (#2001 Task 6).
 
     Owner-scoped, 404-not-filtered (mirrors ``world.boundaries``'s privacy
@@ -3731,6 +3776,8 @@ class StoryProtectedSubjectViewSet(viewsets.ModelViewSet):
     ``PATCH``/``PUT``, so a client may equally reactivate a protection.
     """
 
+    story_path = "story"
+    run_by_viewer_only = True
     queryset = StoryProtectedSubject.objects.select_related(
         "story",
         "subject_sheet",
@@ -3746,20 +3793,6 @@ class StoryProtectedSubjectViewSet(viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["created_at"]
     ordering = ["-created_at", "-pk"]
-
-    def get_queryset(self) -> QuerySet[StoryProtectedSubject]:
-        """Scope to stories the requester owns/leads (Lead GM); staff sees all."""
-        qs = super().get_queryset()
-        user = self.request.user
-        if not user.is_authenticated:
-            return qs.none()
-        if user.is_staff:
-            return qs
-        gm_profile = user.gm_profile_or_none
-        filters_q = models.Q(story__owners=user)
-        if gm_profile is not None:
-            filters_q |= models.Q(story__primary_table__gm=gm_profile)
-        return qs.filter(filters_q).distinct()
 
     @extend_schema(responses={204: None})
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -3856,12 +3889,10 @@ class CustodyClearanceViewSet(
             return qs.none()
         if user.is_staff:
             return qs
-        gm_profile = user.gm_profile_or_none
-        filters_q = models.Q(protected_subject__story__owners=user)
-        if gm_profile is not None:
-            filters_q |= models.Q(requested_by=gm_profile)
-            filters_q |= models.Q(protected_subject__story__primary_table__gm=gm_profile)
-        return qs.filter(filters_q).distinct()
+        return qs.filter(
+            models.Q(protected_subject__story__in=stories_run_by(user).values("pk"))
+            | models.Q(requested_by__account=user)
+        )
 
     @extend_schema(
         request=CustodyClearanceRequestSerializer, responses=CustodyClearanceSerializer(many=True)
@@ -4053,7 +4084,7 @@ class BeatStakeAvailabilityView(APIView):
     the given party — reuses ``stake_availability``. Never a reason, never
     which stake or player (ADR-0033): the response is exactly
     ``{available, blocked, needs_signoff}``. Access mirrors ``BeatViewSet``
-    (staff or the beat's story owner) since this is a GM planning tool.
+    (staff or the people running the beat's story) since this is a GM planning tool.
     """
 
     permission_classes = [permissions.IsAuthenticated, IsBeatStoryOwnerOrStaffForAvailability]
@@ -4061,7 +4092,7 @@ class BeatStakeAvailabilityView(APIView):
     def get(self, request: Request, beat_id: int) -> Response:
         from world.stories.services.boundaries import stake_availability  # noqa: PLC0415
 
-        beat = get_object_or_404(Beat, pk=beat_id)
+        beat = get_object_or_404(beats_seen_by(request.user, Beat.objects.all()), pk=beat_id)
         self.check_object_permissions(request, beat)
 
         sheet_ids = request.query_params.getlist("sheets")
@@ -4093,6 +4124,7 @@ class PlayerPendingTreasuredSignoffsView(APIView):
             return Response([])
         player_data = cast(PlayerData, request.user.player_data)
         beat_ids = [b for b in request.query_params.getlist("beats") if b.isdigit()]
+        # A Secret beat too: the answer names the caller's own subject and nothing of the beat.
         beats = list(Beat.objects.filter(pk__in=beat_ids))
         entries = player_pending_treasured_signoffs(player_data, beats)
         return Response(PendingTreasuredSignoffsSerializer(entries, many=True).data)

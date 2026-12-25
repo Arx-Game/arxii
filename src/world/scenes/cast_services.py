@@ -27,19 +27,26 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
+from actions.errors import NOT_ABLE_MESSAGE, InputRefused
 from actions.services import spend_or_defer_condition_uses, start_action_resolution
 from world.checks.types import ResolutionContext
 from world.combat.cast_seed import (
     encounter_requiring_risk_acknowledgement,
+    refuse_cast_into_a_duel,
     refuse_caster_removed_by_gm,
     seat_caster_for_benign_intervention,
     seed_or_feed_encounter_from_cast,
 )
 from world.combat.services import acknowledge_encounter_risk
 from world.conditions.sight import is_sight
-from world.magic.exceptions import TechniqueNotCastable
+from world.magic.exceptions import MagicError, TechniqueNotCastable
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
+from world.magic.services.capability_requirements import (
+    technique_performable,
+    unmet_requirements,
+)
 from world.magic.services.condition_application import (
     apply_technique_conditions,
     apply_technique_treatments,
@@ -54,6 +61,7 @@ from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.magic.services.targeting import (
     InvalidCastTarget,
     derive_target_relationship,
+    personas_out_of_view,
     resolve_targets,
     validate_cast_target,
 )
@@ -71,6 +79,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.narrator import get_or_create_narrator_persona
+from world.scenes.request_prompts import tell_waiting_target
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
@@ -90,6 +99,8 @@ if TYPE_CHECKING:
     from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.models import Interaction, Persona, Scene
     from world.vitals.models import Wound
+
+HOSTILE_AREA_MESSAGE = "A spell that harms everybody in a room can only be cast in a fight."
 
 
 def _supplied_or_single(
@@ -566,7 +577,6 @@ def _cast_targets_by_kind(
     technique: Technique,
     caster_persona: Persona,
     target_persona: Persona | None,
-    scene: Scene,
     supplied_personas: list[Persona] | None,
 ) -> dict[str, list]:
     """The characters a scene cast's conditions land on, keyed by the technique's relationship."""
@@ -584,7 +594,6 @@ def _cast_targets_by_kind(
     resolved_personas = resolve_targets(
         technique=technique,
         initiator_persona=caster_persona,
-        scene=scene,
         supplied_personas=_supplied_or_single(supplied_personas, target_persona),
     )
     return {relationship: [p.character_sheet.character for p in resolved_personas]}
@@ -843,7 +852,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         technique=technique,
         caster_persona=caster_persona,
         target_persona=target_persona,
-        scene=scene,
         supplied_personas=supplied_personas,
     )
     from world.covenants.added_effects import vow_added_effects_for_cast  # noqa: PLC0415
@@ -1212,7 +1220,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
     if is_technique_hostile(technique):
         if cast_pull is not None:
             msg = "Pulls cannot be declared on hostile casts."
-            raise ValidationError(msg)
+            raise InvalidCastTarget(msg)
         return _route_hostile_cast(
             scene=scene,
             initiator_persona=initiator_persona,
@@ -1239,6 +1247,18 @@ def _route_other_pc_cast(  # noqa: PLR0913
         check_context=check_context,
         chosen_wound=chosen_wound,
     )
+
+
+def _not_able_line(caster: CharacterSheet, technique: Technique) -> str:
+    """Why ``caster`` cannot perform ``technique``: the shared line, and the first capability
+    they lack ("Speaking needs a voice.")."""
+    from actions.inputs.requirements import lack_of  # noqa: PLC0415
+
+    missed = unmet_requirements(caster, [technique]).get(technique.pk)
+    if missed is None:
+        return NOT_ABLE_MESSAGE
+    reason, values = lack_of(missed.capability.name)
+    return InputRefused(NOT_ABLE_MESSAGE, reason, {"act": technique.name, **values}).user_message
 
 
 def request_technique_cast(  # noqa: PLR0913
@@ -1277,9 +1297,9 @@ def request_technique_cast(  # noqa: PLR0913
             and a reverie to spend on it (#5381). Opened as the cast rolls, on every
             route that resolves in the scene. A hostile cast that seeds or feeds a fight
             rolls nothing here, and its context is not carried into the fight.
-        supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
-            targets. When provided alongside a FILTERED_GROUP technique, they are
-            forwarded to ``resolve_targets`` for intersection with the eligible set.
+        supplied_personas: For FILTERED_GROUP techniques, the people the player picked. All
+            of them must be in the caster's view, or the cast is refused (#5774). Those who
+            meet the technique's ``target_prerequisites`` are reached (``resolve_targets``).
             Only the immediate (benign) path is supported; a hostile FILTERED_GROUP
             raises ``InvalidCastTarget``.
         confirm_soulfray_risk: When ``False`` and the caster has an active Soulfray
@@ -1316,14 +1336,14 @@ def request_technique_cast(  # noqa: PLR0913
         A CastResult whose populated payload depends on the routing branch taken.
 
     Raises:
-        ValidationError: If the caster does not know the technique, or a pull is
-            declared on a hostile cast.
+        ValidationError: If the caster does not know the technique.
+        MagicError: If the caster cannot perform the technique now, with what they lack.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
-            FILTERED_GROUP technique (a deferred path).
+            FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
+            with nobody picked, if somebody picked is not here for the caster to see, or if a
+            pull is declared on a hostile cast (#5774).
     """
-    from actions.constants import ActionTargetType  # noqa: PLC0415
-
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
         technique=technique,
@@ -1331,6 +1351,11 @@ def request_technique_cast(  # noqa: PLR0913
     if not knows_technique:
         msg = f"Character does not know technique '{technique}'."
         raise ValidationError(msg)
+
+    # The one question a fight asks before it lets her cast (ADR-0167), asked before any route
+    # so that a hostile cast seeds no fight and a refused one costs nothing (#5777).
+    if not technique_performable(initiator_persona.character_sheet, technique):
+        raise MagicError(_not_able_line(initiator_persona.character_sheet, technique))
 
     if preferred_resonance is not None:
         # #5231: refuse a resonance the Gift's thread does not hold before any route, so a
@@ -1343,6 +1368,12 @@ def request_technique_cast(  # noqa: PLR0913
 
     if not technique.action_template_id:
         raise TechniqueNotCastable
+
+    picked = _supplied_or_single(supplied_personas, target_persona)
+    if personas_out_of_view(initiator_persona, picked):
+        # Somebody picked has left or hidden since: refused before any anima is paid, and
+        # before anything is asked about the target, so the answer is always this one (#5774).
+        raise InvalidCastTarget(CANNOT_SEE_THEM_MESSAGE)
 
     validate_cast_target(
         technique=technique,
@@ -1392,6 +1423,10 @@ def request_technique_cast(  # noqa: PLR0913
             check_context=check_context,
             chosen_wound=chosen_wound,
         )
+
+    if technique.target_type == ActionTargetType.AREA and is_technique_hostile(technique):
+        # Harm to other people starts or joins a fight, and this route does neither (#5774).
+        raise InvalidCastTarget(HOSTILE_AREA_MESSAGE)
 
     return _route_immediate_cast(
         scene=scene,
@@ -1465,6 +1500,9 @@ def _route_hostile_cast(  # noqa: PLR0913 - cohesive hostile-cast routing params
     via the hostile branch of resolve_accepted_cast.
     """
     refuse_caster_removed_by_gm(scene, initiator_persona.character_sheet)
+    refuse_cast_into_a_duel(
+        scene, initiator_persona.character_sheet, target_persona.character_sheet
+    )
     gating_encounter = encounter_requiring_risk_acknowledgement(
         scene, target_persona.character_sheet
     )
@@ -1479,6 +1517,7 @@ def _route_hostile_cast(  # noqa: PLR0913 - cohesive hostile-cast routing params
             cast_openly=cast_openly,
             cast_resonance=preferred_resonance,
         )
+        tell_waiting_target(request)
         return CastResult(request=request)
     with transaction.atomic():
         request = _create_cast_request(
@@ -1521,7 +1560,8 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
     Enumerates the target sheets by targeting mode:
     - SINGLE: the single ``target_persona``.
     - FILTERED_GROUP: the ``supplied_personas`` list.
-    - AREA: ``resolve_targets`` (a pure query) to enumerate affected scene personas.
+    - AREA: the same list, which ``_route_immediate_cast`` reads before the cast resolves,
+      because what the cast does may hide or move the people it reached (#5774).
     """
     if result is None:
         return False
@@ -1539,18 +1579,6 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
         target_sheets = [p.character_sheet for p in supplied_personas]
     elif target_persona is not None:
         target_sheets = [target_persona.character_sheet]
-    else:
-        # AREA cast: enumerate affected personas via the pure query.
-        from actions.constants import ActionTargetType  # noqa: PLC0415
-
-        if technique.target_type == ActionTargetType.AREA:
-            resolved = resolve_targets(
-                technique=technique,
-                initiator_persona=initiator_persona,
-                scene=scene,
-                supplied_personas=[],
-            )
-            target_sheets = [p.character_sheet for p in resolved]
 
     if not target_sheets:
         return False
@@ -1611,6 +1639,16 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
         if warning is not None:
             return CastResult(soulfray_warning=warning)
 
+    reached = supplied_personas
+    if (
+        reached is None
+        and target_persona is None
+        and technique.target_type == ActionTargetType.AREA
+    ):
+        reached = resolve_targets(
+            technique=technique, initiator_persona=initiator_persona, supplied_personas=[]
+        )
+
     with transaction.atomic():
         request = _create_cast_request(
             scene=scene,
@@ -1654,7 +1692,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            supplied_personas=supplied_personas,
+            supplied_personas=reached,
             result=result,
         ),
     )

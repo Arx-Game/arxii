@@ -106,6 +106,7 @@ from world.quirks.models import (
     TaggedCheck,
 )
 from world.quirks.services import reveries_held
+from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -177,11 +178,6 @@ class _TheLanternWithEntries(JourneyCase):
         rows = data["results"] if isinstance(data, dict) else data
         (row,) = [row for row in rows if row["id"] == interaction_id]
         return row
-
-    def as_ysmay(self) -> Any:
-        client = self.api(self.account_of(self.ysmay))
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.ysmay.pk))
-        return client
 
 
 class ARollAboutAGoalAndALike(_TheLanternWithEntries):
@@ -381,9 +377,7 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         for onlooker in (self.hobb, self.wren):
             self.assertNotTold(onlooker, DISMAY_LANDS)
         # #5560: what she reads on looking Dismay up is its long description.
-        listed = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        listed = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(
             [row["description"] for row in listed.json() if row["name"] == "Dismay"],
             [ALL_ABOUT_DISMAY],
@@ -566,6 +560,7 @@ class ASceneActionWaitsForItsAnswer(_TheLanternWithEntries):
 
         self.assertEqual(asked.status_code, 400, asked.content)
         self.assertEqual(asked.json()["detail"], ["No such goal found."])
+        self.assertFalse(SceneActionRequest.objects.exists())
 
 
 class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
@@ -693,23 +688,24 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
 class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
     def test_she_tags_a_pose_reads_her_record_and_writes_a_note(self) -> None:
         self.roll("Success", tag_quirk_id=self.like.pk)
-        posed = self.as_ysmay().post(
+        posed = self.api_as(self.ysmay).post(
             "/api/interactions/submit-pose/",
             {
                 "client_request_id": str(uuid.uuid4()),
                 "persona_id": persona_of(self.ysmay).pk,
                 "scene_id": self.scene.pk,
                 "content": "Ysmay leans in, delighted to be contradicted.",
+                "tag_goal_id": self.goal.pk,
                 "tag_quirk_id": self.like.pk,
             },
             format="json",
         )
         self.assertEqual(posed.status_code, 201, posed.content)
         self.assertEqual(
-            [tag["name"] for tag in posed.json()["check_context"]["tags"]], [LIKE_NAME]
+            [tag["name"] for tag in posed.json()["check_context"]["tags"]], [GOAL_TITLE, LIKE_NAME]
         )
 
-        record = self.as_ysmay().get(
+        record = self.api_as(self.ysmay).get(
             "/api/quirks/tagged-checks/",
             {"quirk": self.like.pk, "character_sheet": self.ysmay.pk},
         )
@@ -721,10 +717,16 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         self.assertIsNone(newest["outcome_name"])
         self.assertEqual(oldest["outcome_name"], "Success")
         self.assertEqual(oldest["scene_id"], self.scene.pk)
+        # The pose alone was about the goal as well, so the goal's record holds it alone.
+        of_the_goal = self.as_ysmay().get(
+            "/api/quirks/tagged-checks/",
+            {"goal": self.goal.pk, "character_sheet": self.ysmay.pk},
+        )
+        self.assertEqual([row["id"] for row in of_the_goal.json()["results"]], [newest["id"]])
         # A tag with no roll earned nothing more: the roll's one reverie is all she holds.
         self.assertEqual(reveries_held(self.sheet), 1)
 
-        noted = self.as_ysmay().patch(
+        noted = self.api_as(self.ysmay).patch(
             f"/api/quirks/tagged-checks/{oldest['id']}/?character_sheet={self.ysmay.pk}",
             {"note": "The first time she enjoyed losing."},
             format="json",
@@ -732,6 +734,12 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
 
         self.assertEqual(noted.status_code, 200, noted.content)
         self.assertEqual(noted.json()["note"], "The first time she enjoyed losing.")
+        cleared = self.as_ysmay().patch(
+            f"/api/quirks/tagged-checks/{oldest['id']}/?character_sheet={self.ysmay.pk}",
+            {"note": ""},
+            format="json",
+        )
+        self.assertEqual((cleared.status_code, cleared.json()["note"]), (200, ""))
         # Hobb reads none of it, and cannot write on it.
         hobb = self.api(self.account_of(self.hobb))
         about_hobb = f"?character_sheet={self.hobb.pk}"

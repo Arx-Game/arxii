@@ -1,9 +1,9 @@
 """CG gender options: only CG-selectable rows reach the picker (#4022)."""
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.factories import CharacterDraftFactory
 from world.character_sheets.factories import GenderFactory
 from world.character_sheets.models import Gender
@@ -15,7 +15,7 @@ class GenderOptionsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.account = AccountDB.objects.create_user(username="gend", password="x")
+        cls.account = AccountFactory(username="gend")
         cls.female = GenderFactory(key="female", display_name="Female", is_cg_selectable=True)
         cls.hidden = GenderFactory(
             key="indeterminable", display_name="Indeterminable", is_cg_selectable=False

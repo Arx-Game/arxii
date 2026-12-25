@@ -75,6 +75,7 @@ from world.character_creation.offers import (
     reconcile_offer_picks,
     terms_for,
 )
+from world.character_creation.permissions import DraftNotUnderReview
 from world.character_creation.serializers import (
     BeatPoolEntrySerializer,
     BeginningsSerializer,
@@ -115,6 +116,8 @@ from world.character_creation.serializers import (
 from world.character_creation.services import (
     CharacterCreationError,
     DraftIncompleteError,
+    HouseClaimPendingError,
+    HouseNotBuiltError,
     add_application_comment,
     approve_application,
     can_create_character,
@@ -132,7 +135,14 @@ from world.character_creation.services import (
 )
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
-from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
+from world.codex.models import (
+    BeginningsCodexGrant,
+    CodexEntry,
+    PathCodexGrant,
+    TraditionCodexGrant,
+)
+from world.codex.services import readable_texts
+from world.codex.views import CodexLinksMixin
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
     COLOR_DESCRIBE_HINT_DEFAULT,
@@ -243,7 +253,7 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
         return get_accessible_starting_areas(self.request.user).select_related("realm")
 
 
-class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
+class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing Beginnings options.
 
@@ -321,10 +331,10 @@ class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
-class SpeciesViewSet(viewsets.ReadOnlyModelViewSet):
+class SpeciesViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing species.
 
@@ -388,7 +398,7 @@ class CGPointBudgetViewSet(viewsets.ReadOnlyModelViewSet):
         return CGPointBudget.objects.filter(is_active=True)
 
 
-class PathViewSet(viewsets.ReadOnlyModelViewSet):
+class PathViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing paths available in CG.
 
@@ -476,6 +486,22 @@ def _query_int(view: viewsets.GenericViewSet, name: str) -> int | None:
         return None
 
 
+def _perspectives_response(request: Request, entries: list[CodexEntry]) -> Response:
+    """Each entry in full, but a link to an entry this player cannot open hides its name (#5700)."""
+    account = cast("AccountDB", request.user)
+    summaries_then_lore = [(entry.summary, entry.subject) for entry in entries]
+    summaries_then_lore += [(entry.lore_content, entry.subject) for entry in entries]
+    texts = readable_texts(
+        summaries_then_lore, account.get_available_roster_entries(), is_staff=account.is_staff
+    )
+    pairs = zip(texts[: len(entries)], texts[len(entries) :], strict=True)
+    texts_by_entry = {entry.pk: pair for entry, pair in zip(entries, pairs, strict=True)}
+    serializer = PerspectiveEntrySerializer(
+        entries, many=True, context={"texts_by_entry": texts_by_entry}
+    )
+    return Response(serializer.data)
+
+
 def _beginning_from_query(view: viewsets.GenericViewSet) -> Beginnings | None:
     """The Beginnings named by ``?beginning_id=``, through the identity map.
 
@@ -494,7 +520,7 @@ def _beginning_from_query(view: viewsets.GenericViewSet) -> Beginnings | None:
         return None
 
 
-class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
+class TraditionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     Lists traditions available for a beginning during CG.
 
@@ -607,10 +633,10 @@ class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
-class CGGiftOptionViewSet(viewsets.ReadOnlyModelViewSet):
+class CGGiftOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     List gifts pickable for a draft's chosen tradition + path during CG (#2426).
 
@@ -735,7 +761,7 @@ class CGCombatStyleOptionViewSet(viewsets.ReadOnlyModelViewSet):
         return taught_styles(draft).select_related("hit_stat")
 
 
-class CGTechniqueOptionViewSet(viewsets.ReadOnlyModelViewSet):
+class CGTechniqueOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
     pick during CG (#2426).
@@ -1006,7 +1032,7 @@ class DraftMarkingViewSet(viewsets.ModelViewSet):
 
     pagination_class = None  # CG stage data — small bounded list (ADR-0138 pattern)
     serializer_class = DraftMarkingSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftMarkingFilter
 
@@ -1034,7 +1060,7 @@ class DraftStrikingFeatureViewSet(viewsets.ModelViewSet):
 
     pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
     serializer_class = DraftStrikingFeatureSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftStrikingFeatureFilter
 
@@ -1073,7 +1099,7 @@ class DraftColoringViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, views
 
     pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
     serializer_class = DraftColoringSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
     filter_backends = [DjangoFilterBackend]
     filterset_class = DraftColoringFilter
 
@@ -1096,7 +1122,7 @@ class DraftColoringViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, views
         return super().create(request, *args, **kwargs)
 
 
-class CharacterDraftViewSet(viewsets.ModelViewSet):
+class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for managing character drafts.
 
@@ -1108,6 +1134,24 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
 
     serializer_class = CharacterDraftSerializer
     permission_classes = [IsAuthenticated]
+    # The actions that edit the draft, refused while staff review it (#5034). The rest read
+    # it, move its application or, for a restart (#5203), withdraw it.
+    draft_edit_actions = frozenset(
+        {
+            "update",
+            "partial_update",
+            "select_tradition",
+            "load_default_life",
+            "clear_life",
+            "house_claim",
+        }
+    )
+
+    def get_permissions(self) -> list:
+        """Add the review lock to the actions that edit the draft."""
+        if self.action in self.draft_edit_actions:
+            return [*super().get_permissions(), DraftNotUnderReview()]
+        return list(super().get_permissions())
 
     def get_queryset(self) -> QuerySet[CharacterDraft]:
         """Return only the current user's drafts."""
@@ -1134,6 +1178,10 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
         draft = cast("CharacterDraft", serializer.instance)
+        if draft.is_under_review:
+            # Only a turn of the page reaches here (``DraftNotUnderReview``), and what
+            # staff are reading does not change with it (#5773).
+            return
         reconcile_offer_picks(draft)
         drop_unavailable_form_picks(draft)
         reconcile_colorings(draft)
@@ -1271,6 +1319,8 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
                     "message": "Character added to roster.",
                 }
             )
+        except (HouseClaimPendingError, HouseNotBuiltError) as exc:
+            return Response({"detail": exc.reason}, status=status.HTTP_400_BAD_REQUEST)
         except (CharacterCreationError, GiftResonanceUnresolvable):
             logger.exception("Character creation failed while adding to roster.")
             return Response(
@@ -1278,7 +1328,12 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    @action(detail=True, methods=[HTTPMethod.POST], url_path="finalize-gm")
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        url_path="finalize-gm",
+        permission_classes=[IsAuthenticated, DraftNotUnderReview],
+    )
     def finalize_gm(self, request: Request, pk: int | None = None) -> Response:
         """Finalize a player-GM's character onto the Available roster for their table (#1506).
 
@@ -1775,19 +1830,11 @@ class DraftApplicationViewSet(
         return DraftApplicationSerializer
 
     def get_queryset(self) -> QuerySet[DraftApplication]:
-        from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
-
-        return (
-            DraftApplication.objects.select_related("draft__account", "player_account", "reviewer")
-            .prefetch_related(
-                Prefetch(
-                    "comments",
-                    queryset=DraftApplicationComment.objects.select_related("author"),
-                    to_attr="cached_comments",
-                ),
-            )
-            .order_by("-submitted_at")
-        )
+        # No prefetch of comments: the detail serializer reads ``cached_comments``, and a
+        # prefetch is skipped for a list the shared instance already holds (#5746).
+        return DraftApplication.objects.select_related(
+            "draft__account", "player_account", "reviewer"
+        ).order_by("-submitted_at")
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def claim(self, request: Request, pk: int | None = None) -> Response:

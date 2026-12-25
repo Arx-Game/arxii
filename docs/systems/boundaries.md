@@ -273,7 +273,7 @@ stake or why.
 
 **API:** `GET /api/beats/{beat_id}/stake-availability/?sheets={id}&sheets={id}`
 (`BeatStakeAvailabilityView`, `world/stories/views.py`) — permission
-`IsBeatStoryOwnerOrStaffForAvailability` (staff or the beat's story owner, on every
+`IsBeatStoryOwnerOrStaffForAvailability` (staff or whoever runs the beat's story, on every
 method — this is a GM planning tool, never player-readable; it deliberately does
 **not** reuse `IsBeatStoryOwnerOrStaff`'s GET branch, which delegates to the far more
 permissive player-read rule).

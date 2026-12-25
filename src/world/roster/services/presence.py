@@ -1,5 +1,7 @@
 """A character's live presence, read from the sessions that puppet it (#4321).
 
+``players_away`` is what a fight or a battle that waits for a lost connection reads (#5770).
+
 Presence is a server fact. A browser tab knows only about the socket it opened
 itself, so a second tab, or a second computer, used to say "Not in the world"
 about a character standing in a room. These two functions are what the roster
@@ -17,8 +19,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from evennia.utils.utils import iter_to_str
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
 
 #: The close reason handed to every session a disconnect-everywhere closes. The
 #: web client reads it as leaving the world (``SERVER_QUIT_CLOSE_REASONS`` in
@@ -49,6 +57,41 @@ def room_name(character: ObjectDB) -> str | None:  # noqa: OBJECTDB_PARAM
         return None
     location = character.location
     return location.key if location is not None else None
+
+
+def players_away(seated: Iterable[CharacterSheet]) -> dict[int, list[CharacterSheet]]:
+    """Whom the fight these characters are seated in waits for (#5770).
+
+    The characters whose player is away and who could still act, by the player's account id.
+    A player is here while a session puppets any character of theirs in ``seated``: a second
+    tab or a telnet client beside the browser counts, and so does their other character in
+    the same fight. A session on a character outside the fight does not, since from there
+    nobody can act in it. A character who is down or dead is not waited for, nor is an NPC or
+    a character nobody plays.
+    """
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    here: set[int] = set()
+    away: dict[int, list[CharacterSheet]] = {}
+    for sheet in seated:
+        player = current_player_of(sheet)
+        if player is None:
+            continue
+        if sheet.character.sessions.all():
+            here.add(player.pk)
+        elif is_player_character(sheet) and can_act(sheet):
+            away.setdefault(player.pk, []).append(sheet)
+    return {player_id: sheets for player_id, sheets in away.items() if player_id not in here}
+
+
+def pause_line(what: str, names: list[str]) -> str:
+    """What telnet says: "The fight is paused. The fight waits for Wynn and Tobias."."""
+    line = f"The {what} is paused."
+    if not names:
+        return line
+    return f"{line} The {what} waits for {iter_to_str(names, endsep=', and')}."
 
 
 def disconnect_everywhere(character: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM

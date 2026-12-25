@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from world.progression.services.scene_rewards import on_scene_finished
 from world.scenes.clock_services import close_scene_clocks
@@ -192,8 +193,12 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
     10. ``release_won_over_npcs_in_room(scene.location)`` (Decision 19), when
         ``scene.location`` is set — a still-open charmed-nameless bind window
         closes at scene end (R3).
-    11. ``broadcast_scene_message(scene, SceneAction.END)`` - pushes the END
-        event over the scene's WebSocket channel.
+    11. ``broadcast_scene_message(scene, SceneAction.END)`` - tells the pages, when the
+        transaction commits, as ``create_scene_in_room`` does for the start (#5774).
+
+    Every way a room's scene ends comes here: the End Scene button, ``scene finish``, an
+    event that is completed and the last person leaving. A fight or a duel does not end the
+    scene it is in; a battle ends its own backing scene, which is never a room's scene.
 
     ``by_account`` is accepted for call-site symmetry (so both the web viewset
     and the upcoming ``FinishSceneAction`` can pass their actor without branching)
@@ -302,4 +307,4 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
 
         release_won_over_npcs_in_room(scene.room)
 
-    broadcast_scene_message(scene, SceneAction.END)
+    transaction.on_commit(lambda: broadcast_scene_message(scene, SceneAction.END))

@@ -13,12 +13,12 @@ look read it through ``world.forms.services.appearance``.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from evennia_extensions.cached_property import fill_cold_lists
 from world.forms.colors import (
     CLOSE_DISTANCE,
     band_of,
@@ -162,18 +162,18 @@ def load_natural_colors(values: Sequence[CharacterFormValue]) -> None:
     wanted = [
         value
         for value in values
-        if value.trait.trait_type == TraitType.COLOR
-        and value.natural_option_id == value.option_id
-        and "cached_natural_colors" not in value.__dict__  # noqa: STRING_LITERAL - the cached property's own name
+        if value.trait.trait_type == TraitType.COLOR and value.natural_option_id == value.option_id
     ]
-    if not wanted:
-        return
-    by_value: dict[int, list[NaturalColor]] = defaultdict(list)
-    rows = NaturalColor.objects.filter(value__in=wanted).select_related("option")
-    for row in rows.order_by("sort_order", "pk"):
-        by_value[row.value_id].append(row)
-    for value in wanted:
-        value.cached_natural_colors = by_value.get(value.pk, [])
+    fill_cold_lists(
+        wanted,
+        "cached_natural_colors",
+        lambda pks: (
+            (row.value_id, row)
+            for row in NaturalColor.objects.filter(value_id__in=pks)
+            .select_related("option")
+            .order_by("sort_order", "pk")
+        ),
+    )
 
 
 def natural_colors_showing(value: CharacterFormValue) -> list[NaturalColor]:

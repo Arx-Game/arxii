@@ -280,10 +280,10 @@ class StagedUseTests(TestCase):
             ItemNotAttuned.user_message
             in self.read(bound, frozenset({"use_target", "option_id"})).reasons
         )
-        with patch.object(Action, "_dead_gate_reason", return_value="dead"):
+        with patch("actions.base.dead_gate_reason", return_value="dead"):
             assert "dead" in self.read(bound, frozenset({"use_target", "option_id"})).reasons
         with (
-            patch.object(Action, "_dead_gate_reason", return_value=""),
+            patch("actions.base.dead_gate_reason", return_value=""),
             patch.object(Action, "_offscreen_gate_reason", return_value="offscreen"),
         ):
             assert "offscreen" in self.read(bound, frozenset({"use_target", "option_id"})).reasons

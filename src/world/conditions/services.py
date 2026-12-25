@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import F, Q, QuerySet, Sum
 from django.utils import timezone
 
+from evennia_extensions.cached_property import fill_cold_lists
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import (
@@ -65,6 +66,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
     TENTHS_PER_LEVEL,
+    UNCONSCIOUS_CONDITION_NAME,
     BreakFreeMode,
     BreakFreeOutcome,
     ConditionInteractionOutcome,
@@ -555,13 +557,14 @@ def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -
     ``detected_by`` (#5403). Rows not read since their last change are filled together in
     one query, so a repeat look reads nothing.
     """
-    cold = [row for row in rows if "cached_detections" not in row.__dict__]  # noqa: STRING_LITERAL - the cached property's own name
-    if cold:
-        found: dict[int, list[ConditionInstanceDetection]] = {row.pk: [] for row in cold}
-        for detection in ConditionInstanceDetection.objects.filter(conditioninstance__in=cold):
-            found[detection.conditioninstance_id].append(detection)
-        for row in cold:
-            row.cached_detections = found[row.pk]
+    fill_cold_lists(
+        rows,
+        "cached_detections",
+        lambda pks: (
+            (detection.conditioninstance_id, detection)
+            for detection in ConditionInstanceDetection.objects.filter(conditioninstance_id__in=pks)
+        ),
+    )
     return {
         row.pk
         for row in rows
@@ -618,6 +621,8 @@ def reveal_concealment_to(
 def has_unseen_presence(
     room: "ObjectDB",  # noqa: OBJECTDB_PARAM - a room has no narrower model here
     viewer: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever is looking, if anyone
+    *,
+    leaving: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - a person, an item or a companion
 ) -> bool:
     """Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).
 
@@ -626,10 +631,15 @@ def has_unseen_presence(
     read it. It means "someone here is hidden from you", never who, by the same
     ``concealed_from`` rule that decides who is listed: the hider is never hidden from
     himself, and a person he has let see him (``reveal_concealment_to``) is not told of him.
-    A viewer of ``None`` (an account with no character here) has detected nobody.
+    A viewer of ``None`` (an account with no character here) has detected nobody. ``leaving``
+    is somebody on the way out, still among the contents while the move runs (#5774).
     """
     sheet = viewer.character_sheet if viewer is not None else None
-    others = [occupant.pk for occupant in room.contents if occupant.pk and occupant != viewer]
+    others = [
+        occupant.pk
+        for occupant in room.contents
+        if occupant.pk and occupant != viewer and occupant is not leaving
+    ]
     return bool(others) and bool(concealed_from(sheet, others))
 
 
@@ -2465,6 +2475,21 @@ def _settle_into_wall_clock(
     instance.last_settled_tick_at = now
     instance.rounds_remaining = None
     instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+
+
+def last_for_rounds(instance: ConditionInstance, rounds: int, *, until: datetime | None) -> None:
+    """Let ``instance`` last this many more rounds, counted by whoever ticks them, and no
+    longer than ``until``."""
+    instance.rounds_remaining = max(0, rounds)
+    instance.expires_at = until
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
+
+
+def last_for_seconds(instance: ConditionInstance, seconds: int) -> None:
+    """Let ``instance`` last this many more seconds of real time."""
+    instance.rounds_remaining = None
+    instance.expires_at = timezone.now() + timedelta(seconds=seconds)
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
 
 
 def _start_sight_clock(instance: ConditionInstance) -> None:
@@ -4482,8 +4507,9 @@ def _process_duration_and_progression(
     entered: list[ConditionInstance] = []
 
     for instance in active_instances:
-        # Duration countdown
-        if instance.rounds_remaining is not None:
+        # Duration countdown. The rounds of a knockout are counted by the wake rule
+        # (``world.vitals.services.attempt_wake``, #5770), which skips the round of the blow.
+        if instance.rounds_remaining is not None and not _wake_rule_counts(instance):
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
                 if _lock_stays_after_expiry(instance):
@@ -4506,6 +4532,13 @@ def _process_duration_and_progression(
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _wake_rule_counts(instance: ConditionInstance) -> bool:
+    return (
+        instance.condition.name == UNCONSCIOUS_CONDITION_NAME
+        and instance.condition.default_duration_type != DurationType.ROUNDS
+    )
 
 
 def _lock_stays_after_expiry(instance: ConditionInstance) -> bool:

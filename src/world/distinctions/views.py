@@ -28,6 +28,7 @@ from world.character_creation.offers import (
     reconcile_offer_picks,
     visible_offers,
 )
+from world.character_creation.permissions import DraftNotUnderReview
 from world.codex.models import DistinctionCodexGrant
 from world.distinctions.filters import DistinctionCategoryFilter, DistinctionFilter
 from world.distinctions.models import (
@@ -113,11 +114,8 @@ class DistinctionViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=Distinction.objects.filter(is_active=True),
                     to_attr="cached_variants",
                 ),
-                Prefetch(
-                    "mutually_exclusive_with",
-                    queryset=Distinction.objects.all(),
-                    to_attr="prefetched_exclusive",
-                ),
+                # A plain list: a row that two owners share goes to each of them (ADR-5789).
+                "mutually_exclusive_with",  # noqa: PREFETCH_STRING
                 Prefetch(
                     "item_grants",
                     queryset=DistinctionItemGrant.objects.filter(
@@ -204,7 +202,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
     # Schema default read shape — drf-spectacular uses this for
     # introspection on viewsets.ViewSet; per-action decorators override.
     serializer_class = DraftDistinctionEntrySerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, DraftNotUnderReview]
 
     def _get_draft(self, draft_id: int) -> CharacterDraft:
         """

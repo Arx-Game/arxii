@@ -29,6 +29,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType, character_of
+from core.message_text import as_written
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
 from world.conditions.constants import FoundationalCapability
@@ -455,11 +456,13 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
     if obj.pk == actor.pk:
         # Speaker's own echo stays second-person, matching the
         # $You() $conj(say) voice of the shared room line (#2993 final-review M2).
-        send_message(obj_state, f'You say{tongue} "{rendered}"', echo_of=InteractionMode.SAY)
+        send_message(
+            obj_state, as_written(f'You say{tongue} "{rendered}"'), echo_of=InteractionMode.SAY
+        )
     else:
         send_message(
             obj_state,
-            f'{actor.get_display_name(obj)} says{tongue} "{rendered}"',
+            as_written(f'{actor.get_display_name(obj)} says{tongue} "{rendered}"'),
             echo_of=InteractionMode.SAY,
         )
 
@@ -518,7 +521,9 @@ def _deliver_say(
     tagged = language is not None and not language.is_universal
     audience = _say_audience(actor, location)
     if not tagged and audience.hears_in_full:
-        message_location(caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY)
+        message_location(
+            caller_state, f'$You() $conj(say) "{as_written(text)}"', echo_of=InteractionMode.SAY
+        )
         return
     _deliver_say_per_listener(actor, text, language if tagged else None, sdm, audience)
 
@@ -557,8 +562,34 @@ def _record_say_submission(  # noqa: PLR0913
     return None
 
 
-def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place | None) -> None:
-    """Render and broadcast a pose using the actor's currently visible name."""
+def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interaction | None:
+    """Record a line, telling the room only once the row is accepted (#5703).
+
+    A line addressed to someone it cannot reach is refused while it is recorded, so the room
+    must not have heard it by then. The room line still goes out before the row's own push,
+    which carries the "This happened to you." mark. A speaker with no persona leaves no row,
+    and the room hears them all the same.
+    """
+    heard: list[bool] = []
+
+    def _tell_room(_row: Interaction | None) -> None:
+        heard.append(True)
+        broadcast()
+
+    interaction = record_interaction(**row, on_before_push=_tell_room)
+    if not heard:
+        broadcast()
+    return interaction
+
+
+def broadcast_pose(
+    actor: ObjectDB, caller_state: Any, text: str, place: Place | None = None
+) -> None:
+    """Tell the room a pose, opened with the name each listener knows the actor by.
+
+    The ``pose`` action and the web's ``submit-pose`` both send it from here, so a pose reads
+    the same on telnet whichever way it was sent (#5759).
+    """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     sheet = actor.character_sheet
@@ -570,9 +601,10 @@ def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place 
         render_line(
             "{caller}",
             InteractionMode.POSE,
-            text,
-            place_name=place.name if place is not None else None,
-            actor_name=actor_name,
+            as_written(text),
+            place_name=as_written(place.name) if place is not None else None,
+            # Escaped as the text is, so a pose that opens with the name still matches it.
+            actor_name=as_written(actor_name),
         ),
         echo_of=InteractionMode.POSE if place is None else None,
     )
@@ -587,10 +619,14 @@ def _record_pose_submission(  # noqa: PLR0913
     reply_to: ReplyTarget | None,
     broadcast: Callable[[], None],
     client_request_id: object,
+    mode: InteractionMode = InteractionMode.POSE,
+    on_created: Callable[[Interaction], None] | None = None,
     after_first_acceptance: Callable[[Interaction | None], None] | None = None,
 ) -> ActionResult | None:
-    """Record an idempotent pose and broadcast only on first acceptance.
+    """Record an idempotent pose, or an emit by ``mode``, and broadcast on first acceptance only.
 
+    The row is written before the room hears anything, so an answer that is refused is heard by
+    nobody (#5778). ``on_created`` is ``record_interaction``'s own.
     ``after_first_acceptance`` runs with the recorded row (None in an ephemeral scene) on first
     acceptance only, never on a replay: a retried pose must not record its reflection twice.
     """
@@ -610,10 +646,11 @@ def _record_pose_submission(  # noqa: PLR0913
         },
         character=actor,
         content=text,
-        mode=InteractionMode.POSE,
+        mode=mode,
         target_personas=target_personas,
         place=place,
         reply_to=reply_to,
+        on_created=on_created,
     )
     if result.conflict:
         return ActionResult(
@@ -636,17 +673,19 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(
-                actor.get_display_name(receiver),
-                InteractionMode.MUTTER,
-                _heard_by_ear(receiver, text),
+            as_written(
+                render_line(
+                    actor.get_display_name(receiver),
+                    InteractionMode.MUTTER,
+                    _heard_by_ear(receiver, text),
+                )
             ),
             echo_of=InteractionMode.MUTTER,
         )
     listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
     send_message(
         sdm.initialize_state_for_object(actor),
-        f'You mutter to {listeners}, "{text}"',
+        f'You mutter to {as_written(listeners)}, "{as_written(text)}"',
         echo_of=InteractionMode.MUTTER,
     )
     location = actor.location
@@ -660,8 +699,12 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(
-                actor.get_display_name(obj), InteractionMode.MUTTER, _heard_by_ear(obj, fragment)
+            as_written(
+                render_line(
+                    actor.get_display_name(obj),
+                    InteractionMode.MUTTER,
+                    _heard_by_ear(obj, fragment),
+                )
             ),
             echo_of=InteractionMode.MUTTER,
         )
@@ -699,7 +742,7 @@ class SayAction(Action):
             return error
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
-        targets: list[ObjectDB] = kwargs.get("targets", [])
+        targets = _addressed(actor, kwargs)
         target_personas = _characters_to_active_personas(targets) if targets else None
 
         def _broadcast() -> None:
@@ -719,8 +762,8 @@ class SayAction(Action):
             if failure is not None:
                 return failure
         else:
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
                 character=actor,
                 content=text,
                 mode=InteractionMode.SAY,
@@ -894,7 +937,7 @@ class PoseAction(Action):
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:
             return reply_error
-        targets = _pose_targets(actor, kwargs)
+        targets = _addressed(actor, kwargs)
         place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
         if place_error is not None:
             return place_error
@@ -933,15 +976,15 @@ class PoseAction(Action):
                 place=place,
                 target_personas=target_personas,
                 reply_to=reply_to,
-                broadcast=lambda: _broadcast_pose(actor, caller_state, text, place),
+                broadcast=lambda: broadcast_pose(actor, caller_state, text, place),
                 client_request_id=client_request_id,
                 after_first_acceptance=_reflect,
             )
             if failure is not None:
                 return failure
         else:
-            _broadcast_pose(actor, caller_state, text, place)
-            interaction = record_interaction(
+            interaction = _record_and_broadcast(
+                lambda: broadcast_pose(actor, caller_state, text, place),
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
@@ -1004,16 +1047,18 @@ def _pose_result(
     return ActionResult(success=True, message="\n".join(lines), data=data)
 
 
-def _pose_targets(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
-    """The characters a pose is directed at: ``targets``, plus any ``target_names`` a
-    structured sender typed (the web composer's "@Name" targets), resolved the way the telnet
-    "@Name" parser and the REST pose resolve them (#5124)."""
+def _addressed(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
+    """The characters a pose, an emit or a say is directed at: ``targets``, plus any
+    ``target_names`` a structured sender typed (the web composer's "@Name" targets), resolved
+    the way the telnet "@Name" parser and the REST pose resolve them (#5124)."""
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
 
     targets: list[ObjectDB] = list(kwargs.get("targets", []))
-    target_names = kwargs.get("target_names")
-    if target_names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(target_names, actor.location, viewer=actor))
+    # A socket payload is unchecked: anything but a list of names addresses nobody.
+    sent = kwargs.get("target_names")
+    names = [name for name in sent if isinstance(name, str)] if isinstance(sent, list) else []
+    if names and actor.location is not None:
+        targets.extend(resolve_characters_by_name(names, actor.location, viewer=actor))
     return targets
 
 
@@ -1317,8 +1362,10 @@ class EmitAction(Action):
         prompt, prompt_error = _narration_prompt(actor, kwargs)
         if prompt_error is not None:
             return prompt_error
-        targets: list[ObjectDB] = kwargs.get("targets", [])
-        place = kwargs.get("place")
+        targets = _addressed(actor, kwargs)
+        place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
+        if place_error is not None:
+            return place_error
         if not text:
             return ActionResult(success=False, message="Emit what?")
 
@@ -1332,18 +1379,41 @@ class EmitAction(Action):
         # receivers from PlacePresence) while this room line is not, so the line
         # stays untagged there until room delivery is place-aware (#3933).
         linker = _prompt_linker(prompt)
-        message_location(
-            caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
-        )
-        record_interaction(
-            character=actor,
-            content=text,
-            mode=InteractionMode.EMIT,
-            target_personas=target_personas,
-            place=place,
-            reply_to=reply_to,
-            on_created=linker,
-        )
+
+        def tell_the_room() -> None:
+            message_location(
+                caller_state,
+                as_written(text),
+                echo_of=InteractionMode.EMIT if place is None else None,
+            )
+
+        client_request_id = kwargs.get("client_request_id")
+        if client_request_id is not None:
+            # The web composer sends an emit this way when it answers a line (#5778).
+            failure = _record_pose_submission(
+                actor,
+                text=text,
+                place=place,
+                target_personas=target_personas,
+                reply_to=reply_to,
+                broadcast=tell_the_room,
+                client_request_id=client_request_id,
+                mode=InteractionMode.EMIT,
+                on_created=linker,
+            )
+            if failure is not None:
+                return failure
+        else:
+            _record_and_broadcast(
+                tell_the_room,
+                character=actor,
+                content=text,
+                mode=InteractionMode.EMIT,
+                target_personas=target_personas,
+                place=place,
+                reply_to=reply_to,
+                on_created=linker,
+            )
 
         return linker.result() if linker is not None else ActionResult(success=True)
 
@@ -1474,13 +1544,13 @@ class PemitAction(Action):
         # Direct delivery to each receiver only — never the whole room.
         for receiver in receivers:
             receiver_state = sdm.initialize_state_for_object(receiver)
-            send_message(receiver_state, text, echo_of=InteractionMode.EMIT)
+            send_message(receiver_state, as_written(text), echo_of=InteractionMode.EMIT)
         # The narrator's own echo (#3657: telnet showed the GM nothing; the web
         # drops it as an echo of the receiver-scoped row it already has).
         names = ", ".join(persona.name for persona in receiver_personas)
         send_message(
             sdm.initialize_state_for_object(actor),
-            f"You narrate to {names}: {text}",
+            as_written(f"You narrate to {names}: {text}"),
             echo_of=InteractionMode.EMIT,
         )
 
@@ -1510,20 +1580,23 @@ def _deliver_whisper(
     language_name = None if language is None or language.is_universal else language.name
     send_message(
         target_state,
-        render_line(
-            caller_state.get_display_name(looker=target_state),
-            InteractionMode.WHISPER,
-            _heard_by_ear(target_state.obj, text),
-            language_name=language_name,
+        as_written(
+            render_line(
+                caller_state.get_display_name(looker=target_state),
+                InteractionMode.WHISPER,
+                _heard_by_ear(target_state.obj, text),
+                language_name=language_name,
+            )
         ),
         echo_of=InteractionMode.WHISPER,
     )
     # The whisperer's own echo (#3657: telnet showed them nothing; the web
     # drops it as an echo of the row it already has).
-    spoken_in = f" in {language_name}" if language_name else ""
+    spoken_in = f" in {as_written(language_name)}" if language_name else ""
+    heard_as = as_written(target_state.get_display_name(looker=caller_state))
     send_message(
         caller_state,
-        f'You whisper to {target_state.get_display_name(looker=caller_state)}{spoken_in}, "{text}"',
+        f'You whisper to {heard_as}{spoken_in}, "{as_written(text)}"',
         echo_of=InteractionMode.WHISPER,
     )
 

@@ -1,6 +1,6 @@
 """Tests for CombatEncounterViewSet."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status as http_status
 from rest_framework.test import APIClient
 
@@ -17,7 +17,9 @@ from world.combat.constants import (
     EncounterType,
     OpponentStatus,
     OpponentTier,
+    PaceMode,
     ParticipantStatus,
+    RiskLevel,
 )
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -42,6 +44,8 @@ from world.combat.scaling import compute_opponent_stat_block
 from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import RoleArchetype
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -545,6 +549,83 @@ class CreateEncounterTest(CombatEncounterViewSetTestBase):
         self.assertEqual(response.status_code, http_status.HTTP_403_FORBIDDEN)
 
 
+class EncounterRowWritesTest(CombatEncounterViewSetTestBase):
+    """An encounter's row is written by its own actions, never through the display payload."""
+
+    def setUp(self) -> None:
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.STARTING)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.gm_account)
+        self.url = f"/api/combat/{self.encounter.pk}/"
+
+    @tag("regression")
+    def test_a_gm_cannot_write_the_row_past_the_risk_cap(self) -> None:
+        """Regression for #5034. PATCH and PUT wrote the fields the settings action checks."""
+        before = CombatEncounter.objects.get(pk=self.encounter.pk).risk_level
+        body = {"risk_level": RiskLevel.LETHAL, "scene": self.scene.pk}
+        for write in (self.client.patch, self.client.put):
+            response = write(self.url, body, format="json")
+            self.assertEqual(
+                response.status_code, http_status.HTTP_405_METHOD_NOT_ALLOWED, response.data
+            )
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.risk_level, before)
+
+    @tag("regression")
+    def test_a_gm_cannot_delete_an_encounter(self) -> None:
+        """Regression for #5034. DELETE removed a fight and its history."""
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, http_status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertTrue(CombatEncounter.objects.filter(pk=self.encounter.pk).exists())
+
+    @tag("regression")
+    def test_a_new_encounter_is_held_to_the_risk_cap(self) -> None:
+        """Regression for #5034. The cap was read when the settings changed, never at the start."""
+        response = self.client.post(
+            "/api/combat/",
+            {"scene": self.scene.pk, "risk_level": RiskLevel.LETHAL},
+            format="json",
+        )
+        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST, response.data)
+        self.assertIn("risk_level", response.data)
+
+    @tag("regression")
+    def test_a_new_encounter_ignores_the_fields_the_fight_keeps(self) -> None:
+        """Regression for #5034. A new encounter could be given a round and a status."""
+        response = self.client.post(
+            "/api/combat/",
+            {
+                "scene": self.scene.pk,
+                "round_number": 9,
+                "status": RoundStatus.COMPLETED,
+                "is_paused": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, http_status.HTTP_201_CREATED, response.data)
+        created = CombatEncounter.objects.get(pk=response.data["id"])
+        self.assertEqual(created.round_number, 0)
+        self.assertNotEqual(created.status, RoundStatus.COMPLETED)
+        self.assertFalse(created.is_paused)
+
+    def test_a_gm_starts_an_encounter_with_the_choices_the_page_sends(self) -> None:
+        response = self.client.post(
+            "/api/combat/",
+            {
+                "scene": self.scene.pk,
+                "pace_mode": PaceMode.MANUAL,
+                "encounter_type": EncounterType.OPEN_ENCOUNTER,
+                "risk_level": RiskLevel.LOW,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, http_status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["pace_mode"], PaceMode.MANUAL)
+        self.assertEqual(response.data["encounter_type"], EncounterType.OPEN_ENCOUNTER)
+        self.assertEqual(response.data["risk_level"], RiskLevel.LOW)
+
+
 class ProposeLethalDuelTest(CombatEncounterViewSetTestBase):
     """Tests for POST /api/combat/duel-challenges/propose_lethal_duel/ (#3068).
 
@@ -572,7 +653,34 @@ class ProposeLethalDuelTest(CombatEncounterViewSetTestBase):
         room = ObjectDBFactory()
         self.lethal_scene = SceneFactory(room=room)
         SceneParticipationFactory(scene=self.lethal_scene, account=self.gm_account, is_gm=True)
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.SENIOR)
         self.threat_pool = ThreatPoolFactory()
+
+    @tag("regression")
+    def test_a_lethal_duel_needs_an_experienced_gm(self) -> None:
+        """Regression for #5729. A lethal duel is extreme danger; a GM's limit stops at high."""
+        for level, status in (
+            (GMLevel.STARTING, http_status.HTTP_400_BAD_REQUEST),
+            (GMLevel.JUNIOR, http_status.HTTP_400_BAD_REQUEST),
+            (GMLevel.GM, http_status.HTTP_400_BAD_REQUEST),
+            (GMLevel.EXPERIENCED, http_status.HTTP_201_CREATED),
+        ):
+            with self.subTest(level=level):
+                account = GMProfileFactory(level=level).account
+                SceneParticipationFactory(scene=self.lethal_scene, account=account, is_gm=True)
+                client = APIClient()
+                client.force_authenticate(user=account)
+                response = client.post(
+                    "/api/combat/duel-challenges/propose_lethal_duel/",
+                    self._payload(),
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status, response.data)
+                self.assertEqual(
+                    DuelChallenge.objects.filter(is_lethal=True).exists(),
+                    status == http_status.HTTP_201_CREATED,
+                )
 
     def test_gm_proposes_creates_pending_lethal_challenge_no_encounter(self) -> None:
         client = APIClient()

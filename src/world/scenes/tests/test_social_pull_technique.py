@@ -14,7 +14,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from actions.models import ActionEnhancement
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.checks.factories import create_consent_tagged_social_action_templates
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -34,7 +34,7 @@ from world.scenes import action_services
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionPullDeclaration
 from world.scenes.action_services import create_action_request, respond_to_action_request
-from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.services import set_active_persona
 from world.traits.factories import CheckSystemSetupFactory
 
@@ -54,15 +54,19 @@ class TechniqueSocialPullTests(APITestCase):
         cls.target = PersonaFactory()
         # A request reaches a character only through the face being worn.
         set_active_persona(cls.target.character_sheet, cls.target)
-        # Both sides are played by accounts, so the REST path can be driven as each.
+        # Both sides are played by accounts, so the REST path can be driven as each, and
+        # they stand in one room, since a request reaches only somebody who is there.
+        room = ObjectDBFactory(db_key="Shared Room", db_typeclass_path="typeclasses.rooms.Room")
         target_character = cls.target.character_sheet.character
         cls.target_account = AccountFactory()
         target_character.db_account = cls.target_account
-        target_character.save(update_fields=["db_account"])
+        target_character.db_location = room
+        target_character.save(update_fields=["db_account", "db_location"])
         cls.initiator_account = AccountFactory()
         initiator_character = cls.initiator.character_sheet.character
         initiator_character.db_account = cls.initiator_account
-        initiator_character.save(update_fields=["db_account"])
+        initiator_character.db_location = room
+        initiator_character.save(update_fields=["db_account", "db_location"])
         for account, persona in (
             (cls.initiator_account, cls.initiator),
             (cls.target_account, cls.target),
@@ -154,6 +158,7 @@ class TechniqueSocialPullTests(APITestCase):
 
     def test_pull_on_a_technique_flirt_through_the_rest_endpoints(self) -> None:
         """The player's path: POST the request with technique and pull, the target accepts."""
+        SceneParticipationFactory(scene=self.scene, account=self.initiator_account)
         self.client.force_authenticate(user=self.initiator_account)
         created = self.client.post(
             reverse("sceneactionrequest-list"),

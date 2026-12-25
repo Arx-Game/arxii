@@ -38,6 +38,7 @@ from django.db.models import Count
 from world.missions.constants import MissionStatus, NodeLocationMode
 from world.missions.models import MissionDeedRecord, MissionOption, MissionParticipant
 from world.missions.types import JournalDeed, JournalEntry, JournalInvite, JournalSummons
+from world.stories.constants import BeatVisibility
 
 # #2047 — statuses in which a run is narratable (tale can be written).
 _TERMINAL_STATUSES = frozenset(
@@ -179,7 +180,7 @@ def _participant_counts(instance_ids: list[int]) -> dict[int, int]:
     """Bulk count participants per instance (one query for the whole journal, #2049).
 
     Drives the frontend's solo-vs-group card routing — mirrors the telnet
-    ``_is_group_beat`` check (participants.count() > 1).
+    ``is_group_beat`` check (participants.count() > 1).
     """
     if not instance_ids:
         return {}
@@ -284,9 +285,9 @@ def _source_beat_story_title(instance: MissionInstance) -> str | None:
 
 
 def _source_beat_hint(instance: MissionInstance) -> str | None:
-    """The player_hint for the instance's source_beat, or None (#2048)."""
+    """The player_hint for the instance's source_beat, or None (#2048), as for a Secret beat."""
     beat = instance.source_beat
-    if beat is None:
+    if beat is None or beat.visibility == BeatVisibility.SECRET:
         return None
     return beat.player_hint or None
 
@@ -334,7 +335,7 @@ def _journal_entry_for(  # noqa: PLR0913
         is_contract_holder=part.is_contract_holder,
         deeds=tuple(node_deeds),
         summary=instance.template.summary,
-        epilogue=(instance.template.epilogue if instance.status == MissionStatus.COMPLETE else ""),
+        epilogue=instance.closing_text,
         current_node_flavor=current.flavor_text if current is not None else "",
         compass_rooms=compass_rooms,
         compass_anywhere=compass_anywhere,

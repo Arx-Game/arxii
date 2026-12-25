@@ -16,6 +16,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.contrib.auth.models import AnonymousUser
+
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.command_lines import CommandLinesAction
 from actions.inputs.kinds import Choice, Flag, InputKind, Number, Text
 from commands.exceptions import CommandError
@@ -157,6 +160,7 @@ class StoryBeatsAction(StoryCommandAction):
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
         from world.boundaries.models import TreasuredSubject  # noqa: PLC0415
         from world.stories.models import Beat  # noqa: PLC0415
+        from world.stories.permissions import beats_seen_by  # noqa: PLC0415
         from world.stories.services.boundaries import (  # noqa: PLC0415
             player_pending_treasured_signoffs,
         )
@@ -170,16 +174,22 @@ class StoryBeatsAction(StoryCommandAction):
         if episode_id not in my_episode_ids:
             msg = "That's not one of your active stories."
             raise CommandError(msg)
-        beats = list(Beat.objects.filter(episode_id=episode_id).order_by("order"))
-        if not beats:
-            return ["No beats yet for that episode."]
-
         account = _account(actor)
+        in_episode = Beat.objects.filter(episode_id=episode_id)
+        seen = set(
+            beats_seen_by(account or AnonymousUser(), in_episode).values_list("pk", flat=True)
+        )
+        beats = list(in_episode.order_by("order"))
         player_data = account.player_data if account else None
         pending_by_beat: dict[int, tuple[int, ...]] = {}
         if player_data is not None:
             for entry in player_pending_treasured_signoffs(player_data, beats):
                 pending_by_beat[entry.beat_id] = entry.treasured_subject_ids
+        # A Secret beat is listed only while it waits for the player's own subject (#1853), and
+        # tells them nothing else about itself.
+        beats = [beat for beat in beats if beat.pk in seen or beat.pk in pending_by_beat]
+        if not beats:
+            return ["No beats yet for that episode."]
         pending_subject_ids = {tid for ids in pending_by_beat.values() for tid in ids}
         label_by_id = dict(
             TreasuredSubject.objects.filter(pk__in=pending_subject_ids).values_list(
@@ -188,7 +198,9 @@ class StoryBeatsAction(StoryCommandAction):
         )
         lines = ["Beats:"]
         for beat in beats:
-            line = f"  [{beat.pk}] {_beat_title(beat)} ({beat.outcome or 'unsatisfied'})"
+            line = f"  [{beat.pk}] {_HIDDEN_BEAT_TITLE}"
+            if beat.pk in seen:
+                line = f"  [{beat.pk}] {_beat_title(beat)} ({beat.outcome or 'unsatisfied'})"
             for tid in pending_by_beat.get(beat.pk, ()):
                 line += f"\n      SIGN-OFF NEEDED: {label_by_id.get(tid, '(unknown)')}"
             lines.append(line)
@@ -220,6 +232,7 @@ class StorySignoffAction(StoryCommandAction):
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
         from world.boundaries.models import TreasuredSubject  # noqa: PLC0415
         from world.stories.models import Beat, TreasuredSignoff  # noqa: PLC0415
+        from world.stories.permissions import beat_is_hidden_from  # noqa: PLC0415
         from world.stories.services.boundaries import (  # noqa: PLC0415
             grant_treasured_signoff,
             player_pending_treasured_signoffs,
@@ -227,12 +240,14 @@ class StorySignoffAction(StoryCommandAction):
         )
 
         beat = Beat.objects.filter(pk=resolve_numeric_beat_id_or_error(str(kwargs["beat"]))).first()
-        if beat is None:
-            msg = "No beat with that ID exists."
-            raise CommandError(msg)
-        token = str(kwargs["subject"]).strip()
         account = _account(actor)
+        # A Secret beat is there for a player only through their own subject: one that waits
+        # for their sign-off, or one they signed off and take back.
+        hidden = beat is not None and beat_is_hidden_from(account, beat)
         player_data = account.player_data if account else None
+        if beat is None or (hidden and player_data is None):
+            raise CommandError(NO_SUCH_BEAT)
+        token = str(kwargs["subject"]).strip()
         if player_data is None:
             msg = "You have no player identity to sign off with."
             raise CommandError(msg)
@@ -243,12 +258,16 @@ class StorySignoffAction(StoryCommandAction):
             ).select_related("treasured_subject")
             signoff = _match_subject_token(token, [(s.treasured_subject, s) for s in active])
             if signoff is None:
+                if hidden:
+                    raise CommandError(NO_SUCH_BEAT)
                 msg = f"No active sign-off for '{token}' on beat {beat.pk}."
                 raise CommandError(msg)
             withdraw_treasured_signoff(signoff)
             return [f"Withdrawn: {signoff.treasured_subject.subject_label} on beat {beat.pk}."]
 
         entries = player_pending_treasured_signoffs(player_data, [beat])
+        if hidden and not entries:
+            raise CommandError(NO_SUCH_BEAT)
         pending_ids: tuple[int, ...] = entries[0].treasured_subject_ids if entries else ()
         candidates = list(TreasuredSubject.objects.filter(pk__in=pending_ids))
         subject = _match_subject_token(token, [(s, s) for s in candidates])
@@ -394,6 +413,7 @@ class StoryProtectAddAction(StoryCommandAction):
 
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
         from world.stories.models import Beat, StoryProtectedSubject  # noqa: PLC0415
+        from world.stories.permissions import beat_is_hidden_from  # noqa: PLC0415
 
         story = _led_story(actor, kwargs)
         subject_kind, typed_fields = _resolve_subject(
@@ -402,9 +422,8 @@ class StoryProtectAddAction(StoryCommandAction):
         beat = None
         if kwargs.get("beat") is not None:
             beat = Beat.objects.filter(pk=kwargs["beat"]).select_related("episode__chapter").first()
-            if beat is None:
-                msg = "No beat with that ID exists."
-                raise CommandError(msg)
+            if beat is None or beat_is_hidden_from(_account(actor), beat):
+                raise CommandError(NO_SUCH_BEAT)
             if beat.episode.chapter.story_id != story.pk:
                 msg = "That beat does not belong to this story."
                 raise CommandError(msg)
@@ -835,9 +854,9 @@ def _list_clearances(actor: ObjectDB | None, *, only_pending: bool) -> list[str]
     all. Mirrors ``CustodyClearanceViewSet.get_queryset``."""
     from django.db.models import Q  # noqa: PLC0415
 
-    from world.gm.models import GMProfile  # noqa: PLC0415
     from world.stories.constants import CustodyClearanceStatus  # noqa: PLC0415
     from world.stories.models import CustodyClearance  # noqa: PLC0415
+    from world.stories.permissions import stories_run_by  # noqa: PLC0415
     from world.stories.services.custody_clearance import subject_display_label  # noqa: PLC0415
 
     account = _account(actor)
@@ -845,15 +864,10 @@ def _list_clearances(actor: ObjectDB | None, *, only_pending: bool) -> list[str]
         "protected_subject__story__primary_table__gm__account", "requested_by__account"
     )
     if not (account and account.is_staff):
-        try:
-            gm_profile = account.gm_profile if account else None
-        except GMProfile.DoesNotExist:
-            gm_profile = None
-        visible = Q(protected_subject__story__owners=account) if account else Q(pk__in=[])
-        if gm_profile is not None:
-            visible |= Q(requested_by=gm_profile)
-            visible |= Q(protected_subject__story__primary_table__gm=gm_profile)
-        queryset = queryset.filter(visible).distinct()
+        run = stories_run_by(account or AnonymousUser())
+        queryset = queryset.filter(
+            Q(protected_subject__story__in=run.values("pk")) | Q(requested_by__account=account)
+        )
     if only_pending:
         queryset = queryset.filter(status=CustodyClearanceStatus.PENDING)
     clearances = list(queryset.order_by("-created_at", "-pk"))
@@ -1051,13 +1065,14 @@ def _list_crossovers(actor: ObjectDB | None, *, only_pending: bool) -> list[str]
 
     from world.stories.constants import CrossoverInviteStatus  # noqa: PLC0415
     from world.stories.models import CrossoverInvite  # noqa: PLC0415
+    from world.stories.permissions import stories_run_by  # noqa: PLC0415
 
     account = _account(actor)
     if account is None:
         raise CommandError(_NEEDS_GM_PROFILE)
     queryset = CrossoverInvite.objects.filter(
-        Q(from_gm__account=account) | Q(to_story__owners=account)
-    ).distinct()
+        Q(from_gm__account=account) | Q(to_story__in=stories_run_by(account).values("pk"))
+    )
     if only_pending:
         queryset = queryset.filter(status=CrossoverInviteStatus.PENDING)
     invites = list(

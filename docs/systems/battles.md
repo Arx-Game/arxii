@@ -38,7 +38,7 @@ All models use `SharedMemoryModel` from `evennia.utils.idmapper.models`.
 | `round_limit` | PositiveSmallIntegerField | Default 10; auto-concludes at expiry |
 | `outcome` | CharField | `BattleOutcome` choice; default UNRESOLVED |
 | `concluded_at` | DateTimeField (null) | Timestamp when concluded |
-| `is_paused` | BooleanField | Default False; set when a participant disconnects (#1899) - see `maybe_pause_battle_for_disconnect` |
+| `is_paused` | BooleanField | Default False; the battle waits for a participant who lost the connection (#1899) and goes on when everyone still fighting is back (#5770). `settle_battle_pause` runs when a character drops and when one connects; the rule is `players_away`, shared with `CombatEncounter`. With 10 or more participants only a character in the middle of an Audere Majora crossing is waited for. The payload's `waiting_for` holds the names |
 | `afk_peril_override` | BooleanField | Default False; when True, Surrounded peril escalates every round regardless of declaration (#1733, see ADR-0074) |
 | `risk_level` | CharField | `RiskLevel` choice; default LOW. Stakes axis for companion death-gating (#1873) - EXTREME/LETHAL make companion death possible on defeat. Mirrors `CombatEncounter.risk_level` |
 | `region` | FK → `arxii.Area` (null, `on_delete=SET_NULL`) | Optional region anchor for ambient weather resolution (#1715); battles are otherwise location-less (ADR-0081) - this is additive, not a return to room-graph coupling |
@@ -729,7 +729,7 @@ Multi-write operations use `@transaction.atomic`.
 | `enlist_participant` | `(*, battle, character_sheet, side, place=None) -> BattleParticipant` | Enlists a PC |
 | `begin_battle_round` | `(*, battle) -> BattleRound` | Closes prior round (→ COMPLETED) and opens a new DECLARING round. Raises `BattleConcludedError` if already concluded. |
 | `declare_battle_action` | `(*, participant, action_kind, technique, target_unit=None, target_ally=None, scope=BattleActionScope.UNIT, target_place=None, target_side=None, target_fortification=None) -> BattleActionDeclaration` | Records or updates the participant's action declaration for the current DECLARING round. `scope`/`target_place`/`target_side` gate army/unit-scale declarations against command tier (#1710); `target_fortification` gates BREACH/FORTIFY ownership (#1713). REPOSITION bypasses the command-tier gate entirely — gated instead on `target_place.vehicle.unit.commander` (#1714). A UNIT-scope STRIKE against a `target_unit` at a different, non-overlapping `place`, or a BREACH against a `target_fortification` whose vehicle hull sits at a non-overlapping `place`, is rejected via `places_overlap` regardless of command tier — this is the boarding gate (#1714). Raises `RoundNotOpenError` if no DECLARING round, `CharacterDoesNotKnowTechniqueError` if the character doesn't know `technique`, `TechniqueNotBattleReadyError` if `technique` has no `action_template`, `NoCommandHierarchyError`/`InsufficientCommandTierError`/`MissingScopeTargetError`/`CannotStrikeOwnSideError` for scope violations, `FortificationTargetRequiredError`/`FortificationAlreadyBreachedError`/`FortificationOwnershipMismatchError` for BREACH/FORTIFY violations, `NotVehicleCommanderError` for REPOSITION by a non-commander (#1714), `PlacesDoNotOverlapError` for the cross-place STRIKE/BREACH gate above (#1714). |
-| `open_champion_duel` | `(*, battle_place, challenger_participant, opponent_kwargs, tier=OpponentTier.BOSS) -> CombatEncounter` | Binds `battle_place` to a new lethal duel (reuses `create_lethal_duel` unmodified) if the challenger holds an engaged Champion role (#1710). Raises `NotAChampionError`/`NoCommandHierarchyError`/`PlaceAlreadyDuelingError`. |
+| `open_champion_duel` | `(*, battle_place, challenger_participant, opponent_name, threat_pool, tier=OpponentTier.BOSS) -> CombatEncounter` | Binds `battle_place` to a new lethal duel (reuses `create_lethal_duel` unmodified; the enemy's numbers come from `compute_opponent_stat_block`, #5729) if the challenger holds an engaged Champion role (#1710). Raises `NotAChampionError`/`NoCommandHierarchyError`/`PlaceAlreadyDuelingError`. |
 | `open_siege_engine_encounter` | `(*, battle_place, participant, opponent_kwargs, tier=OpponentTier.ELITE) -> CombatEncounter` | Binds `battle_place` to a discrete siege-engine skirmish — same bridge and `create_lethal_duel` call as `open_champion_duel`, no Champion-role requirement (#1713). Raises `PlaceAlreadyDuelingError`. |
 | `check_victory` | `(*, battle) -> BattleOutcome \| None` | Returns the graded outcome if any side has reached its threshold, else None. Decisive if margin ≥ `DECISIVE_MARGIN` (50). |
 | `conclude_battle` | `(*, battle, outcome) -> Battle` | Sets outcome + `concluded_at`; ends the backing scene (`is_active=False`); resolves the one story beat this battle grades, if any, via `resolve_battle_beats` (#1785, #3559). Does NOT call `complete_story` - a war arc spans multiple battles, so one battle's conclusion must not auto-close the whole campaign story. Idempotent. |
@@ -776,7 +776,7 @@ Key: `battle`. Registered in the default cmdset. No business logic in the comman
 | `battle declare rally <unit> with <technique>` | Declare RALLY on a unit on your own side (ACTIVE or ROUTED), restoring its `morale` (#1712) |
 | `battle declare repel place <name> with <technique>` | Declare REPEL at a front (PLACE-scope only), raising a same-round defense bonus there (#1712) |
 | `battle declare hold place <name> with <technique>` | Declare HOLD at a front (PLACE-scope only), capturing or sustaining `BattlePlace.controlled_by` (#1712) |
-| `battle duel <front> vs <boss name>` | Challenge a lethal Champion duel bound to a front (requires an engaged Champion role, #1710) |
+| `battle duel <front> vs <boss name> pool=<threat pool>` | Challenge a lethal Champion duel bound to a front (requires an engaged Champion role, #1710). Without a threat pool there is no duel, and the refusal lists the pools (#5729) |
 | `battle round` | GM: begin the next round |
 | `battle resolve` | GM: resolve the current round |
 | `battle conclude` | GM: force-conclude the battle |
@@ -1063,19 +1063,20 @@ by the `Situation.CHAMPION_DUEL` situational-perk evaluator
 
 **Web affordance (#3389).** `ChampionDuelSection` (`frontend/src/battles/components/
 PlaceDetailPanel.tsx`) is the map-side counterpart to telnet's `battle duel <front>
-vs <name>` (`src/commands/battle.py`) — a per-place form, not part of
+vs <name> pool=<threat pool>` (`src/commands/battle.py`) — a per-place form, not part of
 `BattleActionPanel`, matching the "View encounter" link's own placement. It renders
 when the selected place has no open `combat_encounter` and the viewer's own
 `BattleParticipant` row (the one the server marks `is_mine`) reads `is_champion: true`
 — `BattleParticipantSerializer.is_champion` (#3389 Phase 1) mirrors
 `open_champion_duel`'s `CharacterCovenantRole` gate verbatim as a read-only
 visibility hint; the server-side `NotAChampionError` check is unchanged and remains
-the actual authority. The form takes a boss name plus an optional `ThreatPool`
-picker (`useThreatPools`, the same hook `GMEncounterControls` uses) and dispatches
-`challenge_champion_duel` with `{battle_place_id, opponent_kwargs: {name,
-max_health: 300, threat_pool}}` — `max_health` matches `CmdBattle`'s own hardcoded
-value, so the web form stays telnet-parity-minimal rather than inventing a richer
-boss-authoring UI the action doesn't ask for. `ChallengeChampionDuelAction`'s result
+the actual authority. The form takes a boss name and a `ThreatPool`: there is no
+duel without one, because the enemy would have no attack (#5729). The pools come from
+`useThreatPools`, the same hook `GMEncounterControls` uses. The form dispatches
+`challenge_champion_duel` with `{battle_place_id, boss, threat_pool_id}`. The request
+carries no numbers: the enemy's health and other stats are the ones the game computes for
+its tier and the challenger's level (`compute_opponent_stat_block`, #5729), on the web and
+on telnet alike. `ChallengeChampionDuelAction`'s result
 only carries `encounter_id`, not a scene id, so a successful dispatch invalidates
 `battleKeys.detail`/`battleKeys.forScene` and an effect watches for the refetched
 place's `encounter_scene_id` to populate before navigating to `/scenes/<id>` — the
@@ -1344,7 +1345,9 @@ every other mutation in this system, so the "no bypass of Actions" invariant sti
   (`BattleParticipantSerializer` — persona id/name/thumbnail only, never
   account/username, matching the leak rule #1932 fixed). `encounter_scene_id`
   surfaces the bridged `CombatEncounter`'s scene (#1236) for the panel's "View
-  encounter" link. `vehicle`/`fortifications` are read through
+  encounter" link; it and `encounter_roster` are `null` when the reader may not see
+  that fight (see Visibility), and `has_encounter` tells every reader that the front is
+  taken, which hides the champion-duel form. `vehicle`/`fortifications` are read through
   `Battle.state_cache`/the view's `to_attr` prefetches — zero extra queries per
   place, never a bare related-manager query. `BattleParticipantSerializer` also
   carries three #3389 web-declaration-surface fields: `is_mine` (true only for the
@@ -1365,7 +1368,11 @@ exactly — staff see every battle unfiltered; everyone else is scoped to
 `scene__in=Scene.objects.viewable_by(user)`. A battle whose scene the caller
 can't view 404s on both list (simply absent) and detail (`test_non_participant_detail_is_404_not_403`)
 — no separate 403 branch, so a private battle's existence is never leaked to a
-non-viewer.
+non-viewer. A front's bridged encounter has a scene of its own, and
+`BattlePlaceSerializer` asks `Scene.is_viewable_by` about that scene before it
+names the encounter or its roster; telnet's `battle encounters` asks the same
+before it lists the front (#5700). The GM of the battle's own scene sees the fight at
+every front on both.
 
 ### WebSocket: `BATTLE_STATE` ping (`world.battles.services.notify_battle_state_changed`)
 

@@ -238,23 +238,15 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
                 technique=technique,
             )
             body["technique_id"] = technique.pk
-        created = self.api(self.account_of(orrin)).post(
-            reverse("sceneactionrequest-list"),
-            body,
-            format="json",
-            headers={"X-Character-ID": str(orrin.pk)},
-        )
+        created = self.api_as(orrin).post(reverse("sceneactionrequest-list"), body, format="json")
         self.assertEqual(created.status_code, 201, created.data)
         return created.data["id"]
 
     def accepted(self, request_id: int) -> dict:
         """Vesna accepts; the result she is answered with."""
         with self.captureOnCommitCallbacks(execute=True):
-            accepted = self.api(self.account_of(self.target)).post(
-                reverse(RESPOND_URL, args=[request_id]),
-                {"decision": "accept"},
-                format="json",
-                headers={"X-Character-ID": str(self.target.pk)},
+            accepted = self.api_as(self.target).post(
+                reverse(RESPOND_URL, args=[request_id]), {"decision": "accept"}, format="json"
             )
         self.assertEqual(accepted.status_code, 200, accepted.data)
         self.assertIsNone(accepted.json()["result"]["fizzle_note"])

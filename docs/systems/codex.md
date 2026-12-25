@@ -306,7 +306,8 @@ restored_ap = offer.cancel()
 **Query Parameters (entries):**
 - `subject` - Filter by subject ID
 - `category` - Filter by category ID (via subject)
-- `search` - Search name, summary, lore/mechanics content (min 2 chars)
+- `search` - Search name and summary, plus the lore/mechanics content the reader may read,
+  as it is sent to them (min 2 chars, #5700)
 - `character` - Scope knowledge to one of the account's roster entries
 
 **Visibility Rules (ADR-0221):**
@@ -319,12 +320,33 @@ restored_ap = offer.cancel()
   foreign/unknown id yields public-only (never another player's knowledge)
 - Entry serializers expose `known_by` (per-character name/status/progress) alongside
   best-of-union `knowledge_status` and max `research_progress`
+- **A row that links to an entry names it only when the reader may open it (#5689).**
+  The character creation reads (beginnings, traditions, paths, species, gifts, technique
+  options, resonances, the naming ritual, and the draft that nests them) and every other read
+  that nests a resonance (gifts, a character's gifts and resonances) send `codex_entry_ids` or
+  `codex_entry_id` through this same rule: the view takes `CodexLinksMixin` (`views.py`),
+  which puts the `_visible_entry_ids` set in the serializer context, and the serializer
+  uses `VisibleEntryIdField` or `visible_grant_entry_ids` (`serializers.py`). A hidden
+  entry's id is left out, so the client draws no link, and the link appears once the entry
+  is public or known. With no set in context every id is withheld
 - **Containers are hidden when their subtree holds no visible entry**: categories and
   subjects have no visibility of their own, so tree/list/retrieve/children all filter
   out any category/subject without at least one visible entry among its descendants.
   A subject description must not become the public face of a topic with no readable
   entries, and an all-secret branch must not leak its name
 - Detail view gates `lore_content` and `mechanics_content` behind KNOWN status or `is_public`
+  (`readable_entries` in `services.py` is the same rule as a queryset; staff read all)
+- **A link to an entry the reader cannot open never carries its name (#5700).** Wherever an
+  entry's text goes to a player, `[[Entry Name]]` is sent as `[[???]]` when that entry is not
+  readable to them. `readable_texts` does it, with one lookup for all the texts of a response:
+  `summary`, `quote`, `lore_content` and `mechanics_content`, the companion's stories, the
+  search, the shared-link preview (`web/link_previews.py`), the character creation perspectives
+  and the magic milestones. `resolve_codex_links` does it for the `match_text` of the link
+  lists. Staff are sent every name on all of them except the shared-link preview, which is the
+  text a visitor would get, whoever asks.
+  Link text that matches no entry is sent as typed. A link left unfinished at the end of a text,
+  such as a summary cut to its length, is sent to nobody (`CUT_LINK_RE`). A new surface that sends codex text uses
+  `readable_texts`
 - **The companion (#4198, ADR-4198):** `CodexEntryDetailSerializer.companion` is what the
   entry's owner shows beside the prose: `rail` (groups of `{text, entry_id, anchor, href}` lines
   (`href`, #4205, a site path outside the Codex such as a house page `/orgs/<id>`),

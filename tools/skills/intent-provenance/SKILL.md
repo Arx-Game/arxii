@@ -85,7 +85,7 @@ your change is the thing that is wrong. This is how #3463 nearly deleted
    |---|---|---|
    | **SUPERSEDED** | A later, identifiable change explicitly replaced it. | Cite the replacement (commit/PR/ADR). Safe to remove, or leave a comment naming what replaced it — don't leave it silently dead. |
    | **ABANDONED** | A recorded decision (ADR, issue closed won't-do, roadmap note) dropped it on purpose. | Cite the decision. Safe to remove. |
-   | **UNFINISHED** | A spec/plan/PR documents intent to wire it, but no code does. | Real, already-designed scope. Wire it now if it's cheap and you're already touching the area (CLAUDE.md "Fold In, Don't File"); otherwise file it as a scoped, ready-to-build issue — **not** `needs-design`, since the design already exists in the source you found. |
+   | **UNFINISHED** | A spec/plan/PR documents intent to wire it, but no code does. | Real, already-designed scope. Wire it now if it's cheap and the promise of your issue needs it (CLAUDE.md "Keep a change small"); otherwise file it as a scoped, ready-to-build issue — **not** `needs-design`, since the design already exists in the source you found. |
    | **UNDESIGNED** | No spec/roadmap/ADR/issue ties to it at all. | File a `needs-design` issue capturing the rediscovered rationale (mirrors `verify-against-code`'s deferral rule). Don't build on it and don't delete it — the idea may still be worth having, it just never got its own tracked discussion. |
 
 6. **Fix a stale doc at the source, in the same pass.** If a doc claimed the surface

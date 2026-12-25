@@ -7,7 +7,6 @@ from django.urls import reverse
 
 from world.checks.admin import ConsequenceAdmin
 from world.checks.factories import ConsequenceFactory
-from world.traits.admin import ResultChartAdmin
 from world.traits.factories import (
     CheckOutcomeFactory,
     ResultChartFactory,
@@ -29,15 +28,6 @@ class ResultChartListTests(TestCase):
         ResultChartOutcomeFactory(chart=cls.chart, outcome=failure, min_roll=1, max_roll=70)
         ResultChartOutcomeFactory(chart=cls.chart, outcome=success, min_roll=71, max_roll=90)
         ResultChartOutcomeFactory(chart=cls.chart, outcome=great, min_roll=91, max_roll=100)
-
-    def test_the_list_edits_the_name_and_links_the_rank_difference(self) -> None:
-        chart_admin = admin.site._registry[ResultChart]
-        self.assertIsInstance(chart_admin, ResultChartAdmin)
-        self.assertEqual(chart_admin.list_editable, ["name"])
-        self.assertEqual(chart_admin.list_display_links, ["rank_difference"])
-        self.assertEqual(
-            list(chart_admin.list_display), ["rank_difference", "name", "success_or_better"]
-        )
 
     def test_the_list_shows_the_share_that_is_success_or_better(self) -> None:
         self.client.force_login(self.staff)

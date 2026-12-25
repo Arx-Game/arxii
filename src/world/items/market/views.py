@@ -13,8 +13,9 @@ from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
-from world.items.market.models import CraftingServiceOffer, MarketSquare
+from world.items.market.models import CraftingServiceOffer, FinishingPass, MarketSquare
 from world.items.market.serializers import (
+    FinishingPassSerializer,
     MarketSquareSerializer,
     ServiceOfferSerializer,
 )
@@ -99,3 +100,37 @@ class ServiceOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         else:
             hidden_ids = list(qs.filter(min_regard__isnull=False).values_list("pk", flat=True))
         return qs.exclude(pk__in=hidden_ids) if hidden_ids else qs
+
+
+class FinishingPassFilterSet(django_filters.FilterSet):
+    class Meta:
+        model = FinishingPass
+        fields = ["listing"]
+
+
+class FinishingPassViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
+    """The bought pieces that still wait for a name from the face the request acts as (#5757).
+
+    A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+    refuses any other, so another face's pieces are not listed.
+    """
+
+    queryset = (
+        FinishingPass.objects.filter(
+            consumed_at__isnull=True, listing__item_instance__destroyed_at__isnull=True
+        )
+        .select_related("listing__item_instance__template")
+        .order_by("pk")
+    )
+    serializer_class = FinishingPassSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = FinishingPassFilterSet
+
+    def get_queryset(self) -> QuerySet[FinishingPass]:
+        viewer = self.acting_persona
+        return (
+            super().get_queryset().filter(buyer_persona=viewer)
+            if viewer
+            else (FinishingPass.objects.none())
+        )

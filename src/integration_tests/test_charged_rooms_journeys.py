@@ -777,9 +777,7 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
         return [line["text"] for line in row["cast_preview"]["surroundings"]]
 
     def conditions_listed(self, who) -> list[dict]:
-        response = self.api(self.account_of(who)).get(
-            CONDITIONS_URL, HTTP_X_CHARACTER_ID=str(who.pk)
-        )
+        response = self.api_as(who).get(CONDITIONS_URL)
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
@@ -2271,11 +2269,10 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.force(self.healer, "Success")
 
         with self.captureOnCommitCallbacks(execute=True):
-            accepted = self.api(self.account_of(sefa)).post(
+            accepted = self.api_as(sefa).post(
                 reverse("sceneactionrequest-respond", args=[offer.pk]),
                 {"decision": "accept"},
                 format="json",
-                headers={"X-Character-ID": str(sefa.pk)},
             )
 
         self.assertEqual(accepted.status_code, 200, accepted.data)
@@ -2611,21 +2608,25 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         )
 
         self.assertIn(
-            "You sense Resonance here: Dread (<Charge Step 4>), Ruin (<Charge Step 1>)",
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4), "
+            "Ruin ([PLACEHOLDER] charge step 1)",
             self.telnet(self.maren, "look"),
         )
 
     def test_a_character_who_holds_the_resonance_reads_a_band_word_and_no_number(self) -> None:
         block = self.charge_block(self.maren)
 
-        self.assertEqual(block["line"], "You sense Resonance here: Dread (<Charge Step 4>)")
+        self.assertEqual(
+            block["line"], "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)"
+        )
         (row,) = block["sensed"]
-        self.assertEqual(row["step_name"], "<Charge Step 4>")
+        self.assertEqual(row["step_name"], "[PLACEHOLDER] charge step 4")
         # The charge itself (100) is never shown. The resonance's id is a row id, which can
         # be 100 by chance on a fresh database, so it is left out of the check.
         self.assertNotIn("100", str({**block, "sensed": [{**row, "resonance_id": None}]}))
         self.assertIn(
-            "You sense Resonance here: Dread (<Charge Step 4>)", self.telnet(self.maren, "look")
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)",
+            self.telnet(self.maren, "look"),
         )
 
     def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
@@ -2639,7 +2640,7 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
 
         self.assertEqual(
             self.charge_block(self.tobias)["line"],
-            "You sense Resonance here: Dread (<Charge Step 4>)",
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)",
         )
         self.assertTrue(self.charge_block(self.tobias)["sensed"][0]["from_sighting"])
         # What Tobias's check showed him is his alone: Wick, in the same room, reads nothing.

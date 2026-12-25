@@ -66,8 +66,8 @@ class PathFactory(factory.django.DjangoModelFactory):
         if not create or extracted is None:
             return
         self.stats.set(extracted)
-        # cached_stats is a cached_property on an identity-mapped row.
-        self.__dict__.pop("cached_stats", None)
+        # cached_stats is kept on an identity-mapped row, and ``set`` calls no save().
+        del self.cached_stats
 
 
 class AspectFactory(factory.django.DjangoModelFactory):

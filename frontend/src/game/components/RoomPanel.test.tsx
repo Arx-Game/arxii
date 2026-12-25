@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, screen, act, within } from '@testing-library/react';
+import { fireEvent, screen, act, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -27,6 +27,18 @@ vi.mock('@/hooks/useGameSocket', () => ({
     requestRoomState: mockRequestRoomState,
     send: mockSend,
   }),
+}));
+
+const mockStartScene = vi.fn((..._args: unknown[]) => new Promise(() => {}));
+vi.mock('@/scenes/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/scenes/queries')>()),
+  startScene: (...args: unknown[]) => mockStartScene(...args),
+}));
+
+vi.mock('@/scenes/components/HighlightReel', () => ({
+  HighlightReel: ({ sceneId, canGm }: { sceneId: string; canGm?: boolean }) => (
+    <p>{`highlights of ${sceneId}, gm ${String(canGm)}`}</p>
+  ),
 }));
 
 const renderEmptyRoom = (character: string | null) =>
@@ -279,5 +291,39 @@ describe('RoomPanel Primum', () => {
 
     expect(screen.queryByText('Draw out')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+});
+
+describe('RoomPanel scene (#5778)', () => {
+  const room = {
+    id: 1,
+    name: 'The Lantern',
+    description: '',
+    thumbnail_url: null,
+    characters: [],
+    objects: [],
+    exits: [],
+    is_owner: false,
+    is_public: true,
+    hub: null,
+  };
+
+  // Regression for #5778: the name that was sent held the character's own name.
+  it('starts a scene without a name, so the server names it after the room', async () => {
+    renderWithProviders(<RoomPanel character="Aria" room={room} scene={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /start scene/i }));
+    await waitFor(() => expect(mockStartScene).toHaveBeenCalledWith(1));
+  });
+
+  it("shows the running scene's highlights, with the scene's own GM flag", () => {
+    const scene = {
+      id: 5,
+      name: 'Supper',
+      description: '',
+      viewer_can_gm: true,
+      has_unseen_observer: false,
+    };
+    renderWithProviders(<RoomPanel character="Aria" room={room} scene={scene} />);
+    expect(screen.getByText('highlights of 5, gm true')).toBeInTheDocument();
   });
 });

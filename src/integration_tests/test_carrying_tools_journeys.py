@@ -149,10 +149,8 @@ class _ATorchInHerPack(_OilOnTheLanding):
         ]
 
     def roll_card_labels(self, character) -> list[str]:
-        response = self.api(self.account_of(character)).get(
-            "/api/checks/consequence-outcomes/",
-            {"character": character.sheet_data.pk},
-            HTTP_X_CHARACTER_ID=str(character.pk),
+        response = self.api_as(character).get(
+            "/api/checks/consequence-outcomes/", {"character": character.sheet_data.pk}
         )
         self.assertEqual(response.status_code, 200, response.content)
         return [line["label"] for row in response.json()["results"] for line in row["modifiers"]]

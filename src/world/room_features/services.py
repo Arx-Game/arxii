@@ -666,16 +666,14 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     from datetime import timedelta  # noqa: PLC0415
 
     from django.db import transaction  # noqa: PLC0415
-    from django.utils import timezone as _tz  # noqa: PLC0415
 
     from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
     from world.mechanics.models import ObjectDamage  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
         ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.room_features.exceptions import NothingToRepair, RepairUnderWay  # noqa: PLC0415
     from world.room_features.models import StructureRepairDetails  # noqa: PLC0415
 
@@ -690,15 +688,11 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
         raise RepairUnderWay
 
     durability = thing_durability(thing)
-    now = _tz.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.STRUCTURE_REPAIR,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=durability.repair_days),
+            lasts=timedelta(days=durability.repair_days),
             threshold_target=durability.repair_threshold,
             description=f"Repair {thing.key}",
         )

@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from django.urls import reverse
 from django.utils import timezone
+from evennia.utils.ansi import strip_ansi
 from rest_framework import status
 
 from evennia_extensions.constants import RoomEnclosure
@@ -30,7 +31,13 @@ from world.events.constants import EventStatus
 from world.events.factories import EventFactory
 from world.events.services import complete_event
 from world.items.constants import BodyRegion, EquipmentLayer
-from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemSubstanceFactory
+from world.items.factories import (
+    EquippedItemFactory,
+    GarmentMitigationFactory,
+    ItemInstanceFactory,
+    ItemSubstanceFactory,
+    ItemTemplateFactory,
+)
 from world.items.models import EquippedItem
 from world.locations.constants import StatKey
 from world.locations.services import (
@@ -77,6 +84,7 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
 from world.traits.factories import CheckSystemSetupFactory
+from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.models import CharacterVitals
 from world.weather.factories import WeatherTypeExposureFactory, WeatherTypeFactory
 from world.weather.services import roll_region_weather
@@ -492,7 +500,7 @@ class TheGMMarksItPresent(_FireField):
 
         refused = self.web(self.tomas, "stage_substance", substance="fire")
 
-        self.assertIn("You are not able to do that.", refused.detail.message)
+        self.assertIn("Only the scene's GM or staff can do that.", refused.detail.message)
         self.assertEqual(self.scene_marks(), [])
 
     def test_the_stage_tab_marks_a_substance_by_its_number(self) -> None:
@@ -548,9 +556,9 @@ class NothingToReadAddsNoLine(_FireField):
 class WallsAndRoofsKeepTheWeatherOut(JourneyCase):
     """A moonless night with rain over a region: the street, a walled hall, a cellar.
 
-    Kept as a unit of the felt reading (U-keep): it walks the enclosure by source table
-    (weather row, the room's own row, open air, roof, walls) that no single player surface
-    enumerates.
+    Two tests walk the enclosure by source table (weather row, the room's own row, open air,
+    roof, walls) that no single player surface enumerates. The third stands Ysmay in the rain
+    and reads what ``comfort`` and the comfort panel tell her.
     """
 
     def setUp(self) -> None:
@@ -590,6 +598,81 @@ class WallsAndRoofsKeepTheWeatherOut(JourneyCase):
             self.assertEqual(
                 felt_readings(room, axes), {key: felt_reading(room, stat_key=key) for key in axes}
             )
+
+    def test_a_walker_is_told_how_the_rain_feels_and_what_a_cloak_does(self) -> None:
+        """#1522: a person's comfort is the room's exposure less their clothes, plus injury, as
+        a named band with its reasons. The room's own level "follows as context", and "a fur
+        coat doesn't warm the room, it warms you"."""
+        ysmay = self.make_player("Ysmay", room=self.street)
+        hobb = self.make_player("Hobb", room=self.street)
+        sheet = ysmay.sheet_data
+        vitals = CharacterVitalsFactory(
+            character_sheet=sheet, health=100, max_health=100, base_max_health=100
+        )
+
+        def told(*lines: str) -> None:
+            answer = strip_ansi(self.telnet(ysmay, "comfort"))
+            for line in lines:
+                self.assertIn(line, answer)
+
+        told("You feel moderately uncomfortable.", "(wet)", "Uncomfortable (4/10)")
+        cloak = ItemTemplateFactory(name="Oiled Cloak")
+        GarmentMitigationFactory(item_template=cloak, stat_key=StatKey.WET, value=30)
+        EquippedItemFactory(
+            character=sheet,
+            item_instance=ItemInstanceFactory(template=cloak),
+            body_region=BodyRegion.SHOULDERS,
+        )
+        told("You feel slightly uncomfortable.", "(wet)", "Uncomfortable (4/10)")
+        vitals.health = 50
+        vitals.save(update_fields=["health"])
+        told("You feel moderately uncomfortable.", "(wet, injured)", "Uncomfortable (4/10)")
+        for water, feels in ((60, "very"), (150, "extremely")):
+            set_room_stat_modifier(
+                self.street.room_profile, StatKey.WET, source="a broken gutter", value=water
+            )
+            told(f"You feel {feels} uncomfortable.", "(wet, injured)", "Uncomfortable (4/10)")
+        set_room_stat_modifier(
+            self.street.room_profile, StatKey.WET, source="a broken gutter", value=0
+        )
+        ysmay.location = self.cellar
+        told("You feel slightly uncomfortable.", "(injured)", "Fine (5/10)")
+
+        # The comfort panel says the same, and Hobb's says what he feels.
+        url = "/api/locations/comfort/"
+        panel = self.api(self.account_of(ysmay)).get(url)
+        self.assertEqual(panel.status_code, 200)
+        self.assertEqual(
+            panel.data,
+            {
+                "band": "Slightly uncomfortable",
+                "band_index": 1,
+                "discomfort": 20,
+                "reasons": ["injured"],
+                "injury": 20,
+                "felt": {},
+            },
+        )
+        self.assertEqual(self.api(self.account_of(hobb)).get(url).data["felt"], {"wet": 40})
+
+        hobb.location = self.cellar
+        self.assertEqual(
+            self.api(self.account_of(hobb)).get(url).data,
+            {
+                "band": "Comfortable",
+                "band_index": 0,
+                "discomfort": 0,
+                "reasons": [],
+                "injury": 0,
+                "felt": {},
+            },
+        )
+
+        # Nowhere is comfortable: with no room there is no weather and no readout of one.
+        ysmay.location = None
+        told("You must be in a room to do that.")
+        nowhere = self.api(self.account_of(ysmay)).get(url).data
+        self.assertEqual((nowhere["band"], nowhere["reasons"]), ("Comfortable", []))
 
 
 class ATechniqueThatNeedsOtherSurroundings(_FireField):

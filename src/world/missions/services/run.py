@@ -27,7 +27,7 @@ from world.missions.models import (
     MissionNode,
     MissionParticipant,
 )
-from world.missions.services.resolution import enter_node
+from world.missions.services.resolution import enter_node, tell_party_the_ending
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -47,6 +47,16 @@ def _entry_node(template: MissionTemplate) -> MissionNode:
     and surfaces here as ``MissionNode.DoesNotExist`` — loud, not silent.
     """
     return MissionNode.objects.get(template=template, is_entry=True)
+
+
+def begin_run(instance: MissionInstance) -> None:
+    """Put a new run on its mission's first node: how every way of starting one begins.
+
+    A player who has already done what the first steps ask for goes past them, and can reach
+    the end that way. Everybody on the run is then sent the closing text (#5686).
+    """
+    enter_node(instance, _entry_node(instance.template))
+    tell_party_the_ending(instance)
 
 
 def _template_has_project_lines(template: MissionTemplate) -> bool:
@@ -129,7 +139,7 @@ def staff_assign_mission(
         character=character.sheet_data,
         is_contract_holder=True,
     )
-    enter_node(instance, _entry_node(template))
+    begin_run(instance)
     return instance
 
 
@@ -170,7 +180,7 @@ def gm_assign_mission(
         character=character.sheet_data,
         is_contract_holder=True,
     )
-    enter_node(instance, _entry_node(template))
+    begin_run(instance)
     return instance
 
 
@@ -234,7 +244,7 @@ def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
         MissionParticipant.objects.create(
             instance=instance, character=sheet, is_contract_holder=index == 0
         )
-    enter_node(instance, _entry_node(template))
+    begin_run(instance)
     return instance
 
 
@@ -261,7 +271,7 @@ def grant_rescue_mission(
         character=character.sheet_data,
         is_contract_holder=True,
     )
-    enter_node(instance, _entry_node(template))
+    begin_run(instance)
     return instance
 
 
@@ -284,7 +294,7 @@ def grant_captive_mission(template: MissionTemplate, character: ObjectDB) -> Mis
         character=character.sheet_data,
         is_contract_holder=True,
     )
-    enter_node(instance, _entry_node(template))
+    begin_run(instance)
     return instance
 
 

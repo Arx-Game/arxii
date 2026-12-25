@@ -321,7 +321,7 @@ class AGmKindlingByHand(_KindledField):
     def test_only_the_scenes_gm_may_kindle(self) -> None:
         told = self.telnet(self.tomas, "stage kindle Mira=Fury")
 
-        self.assertIn("You are not able to do that.", told)
+        self.assertIn("Only the scene's GM or staff can do that.", told)
         self.assertFalse(Kindling.objects.exists())
 
     def test_a_resonance_the_character_does_not_hold_is_refused(self) -> None:

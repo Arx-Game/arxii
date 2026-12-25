@@ -1426,7 +1426,11 @@ class OneActionARound(_OilOnTheLanding):
         self.set_off(self.wren)
         self.assertEqual(self.health_of(self.hunter), 100, "Ysmay has not declared yet")
 
-        with force_every_check_outcome(self.success):
+        # The round is asked about once the set-off has committed (#5753).
+        with (
+            force_every_check_outcome(self.success),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             self.set_off(self.ysmay)
 
         self.assertEqual(

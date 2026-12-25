@@ -13,6 +13,7 @@ from world.gm.models import GMProfile, GMTable
 from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryOwner
 from world.stories.exceptions import GroupStoryRequestError, StoryGMOfferError
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
+from world.stories.services.progress import activate_running_story
 
 if TYPE_CHECKING:
     from world.covenants.models import Covenant
@@ -27,12 +28,30 @@ _KIND_DECLINED = "declined"
 def assign_story_to_table(*, story: Story, table: GMTable) -> Story:
     """Assign a story to a GM's table. Sets primary_table; clears any prior assignment.
 
+    The one place a story that exists gets its GM. A story already under way starts to run
+    here (``activate_running_story``); the GM it had loses it (``drop_former_gm``).
+
     Service trusts pre-validated inputs — permission gating happens in the
     serializer/view layer per canonical pattern.
     """
+    if story.primary_table_id is not None and story.primary_table.gm_id != table.gm_id:
+        drop_former_gm(story=story, gm=story.primary_table.gm)
     story.primary_table = table
     story.save(update_fields=["primary_table", "updated_at"])
+    activate_running_story(story)
     return story
+
+
+def drop_former_gm(*, story: Story, gm: GMProfile) -> None:
+    """Take a GM who no longer runs ``story`` off its ``owners`` and ``active_gms`` (#5764).
+
+    The GM's rights come from the table, so they end with it. A GM who made the story's
+    character for a table was also written into ``owners``, which would outlast the table.
+    Every other owner stays.
+    """
+    story.owners.remove(gm.account)
+    story.invalidate_owner_cache()
+    story.active_gms.remove(gm)
 
 
 @transaction.atomic
@@ -40,8 +59,11 @@ def detach_story_from_table(*, story: Story) -> Story:
     """Clear the primary_table; story enters 'seeking GM' state.
 
     Story history and participations are preserved. The story becomes orphaned
-    (no active oversight) until a GM accepts it via the Wave 3 offer flow.
+    (no active oversight) until a GM accepts it via the Wave 3 offer flow. The GM's own rights
+    end with it.
     """
+    if story.primary_table is not None:
+        drop_former_gm(story=story, gm=story.primary_table.gm)
     story.primary_table = None
     story.save(update_fields=["primary_table", "updated_at"])
     return story
@@ -75,8 +97,7 @@ def offer_story_to_gm(
         msg = "Only a story with a Personal owner can be offered to a GM."
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
-        msg = "Withdraw from the current GM's table before offering this story to another GM."
-        raise StoryGMOfferError(msg)
+        raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
 
     with transaction.atomic():
         offer = StoryGMOffer.objects.create(
@@ -92,12 +113,14 @@ def offer_story_to_gm(
 def accept_story_offer(*, offer: StoryGMOffer, response_note: str = "") -> StoryGMOffer:
     """GM accepts the offer; story is assigned to the GM's first ACTIVE table.
 
-    Raises StoryGMOfferError if the offer is not PENDING or the GM has no
-    ACTIVE table to receive the story.
+    Raises StoryGMOfferError if the offer is not PENDING, the story already has a
+    table, or the GM has no ACTIVE table to receive it.
     """
     if offer.status != StoryGMOfferStatus.PENDING:
         msg = "Offer is no longer pending and cannot be accepted."
         raise StoryGMOfferError(msg)
+    if offer.story.primary_table_id is not None:
+        raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
     table = offer.offered_to.tables.filter(status=GMTableStatus.ACTIVE).first()
     if table is None:
         msg = "The receiving GM has no active table to assign the story to."
@@ -107,8 +130,7 @@ def accept_story_offer(*, offer: StoryGMOffer, response_note: str = "") -> Story
         offer.response_note = response_note
         offer.responded_at = timezone.now()
         offer.save(update_fields=["status", "response_note", "responded_at", "updated_at"])
-        offer.story.primary_table = table
-        offer.story.save(update_fields=["primary_table", "updated_at"])
+        assign_story_to_table(story=offer.story, table=table)
         _send_offer_notification(offer, kind=_KIND_ACCEPTED)
     return offer
 
@@ -218,7 +240,8 @@ def request_gm_for_covenant(
 
     A DB-level partial unique constraint prevents a second PENDING request
     for the same covenant; IntegrityError will surface if violated — the
-    service does not pre-check it (mirrors offer_story_to_gm).
+    service does not pre-check it (mirrors offer_story_to_gm), and
+    ``RequestGMForCovenantAction`` answers it in words.
     """
     if covenant.dissolved_at is not None:
         msg = "A dissolved covenant cannot request a GM."
@@ -245,9 +268,6 @@ def claim_group_story_request(
     Raises GroupStoryRequestError if the request is not PENDING or the GM
     has no ACTIVE table to receive it (table defaults to the GM's first
     ACTIVE table, mirroring accept_story_offer).
-
-    Seating is best-effort: a TEMPORARY-persona rejection from join_table()
-    for one member does not fail the whole claim (Decision 4).
     """
     if request.status != GroupStoryRequestStatus.PENDING:
         msg = "This request is no longer pending and cannot be claimed."
@@ -292,30 +312,20 @@ def withdraw_group_story_request(*, request: GroupStoryRequest) -> GroupStoryReq
 
 
 def _seat_covenant_members(*, covenant: Covenant, table: GMTable) -> None:
-    """Best-effort seat every active covenant member's active persona at *table*.
+    """Seat every active covenant member at *table* under the face they swore under.
 
-    Walks active CharacterCovenantRole rows, resolves each to
-    active_persona_for_sheet(), and calls the existing join_table() per
-    persona (Decision 4 — no covenant field on GMTableMembership; per-persona
-    rows achieve "join as a unit"). join_table() already rejects TEMPORARY
-    personas via ValidationError; that rejection is swallowed per-member so
-    one member's mask doesn't fail the whole claim.
+    Calls join_table() per member (Decision 4 — no covenant field on
+    GMTableMembership; per-persona rows achieve "join as a unit"). Nobody swears
+    under a mask, so what a member wears at the time does not matter (#5794).
     """
-    from django.core.exceptions import ValidationError  # noqa: PLC0415
-
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
     from world.gm.services import join_table  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     active_roles = CharacterCovenantRole.objects.filter(
         covenant=covenant, left_at__isnull=True
-    ).select_related("character_sheet")
+    ).select_related("sworn_as")
     for role in active_roles:
-        persona = active_persona_for_sheet(role.character_sheet)
-        try:
-            join_table(table, persona)
-        except ValidationError:
-            continue
+        join_table(table, role.sworn_as)
 
 
 def _send_group_request_claimed_notification(request: GroupStoryRequest) -> None:

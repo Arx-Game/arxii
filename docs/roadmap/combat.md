@@ -43,6 +43,22 @@ engine. **Battles are now fully web-playable (#3389):** the round-action declara
 challenge issuance all shipped a web surface, alongside the pre-existing Battle staging
 `StagingPanel` (#2010) — `CmdBattle` is no longer required to fight a war from the browser; see
 `docs/systems/battles.md`'s [Web surface (#2009)](../systems/battles.md#web-surface-2009) section.
+**Fights go on to their end (#5753):** a duel between two players, and any fight in a scene
+with no GM (one a hostile cast began, or a mission's), is on Ready pace and opens its next
+round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
+choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
+act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
+a fight waits for a
+fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
+only yield and a mission party with a member away needs staff to end the fight. The owner has decided
+both: two duelists may simply end their duel, and an absent character in a mission fight does a
+plain default action; each gets its own issue.
+
+**Fights finish their rounds (#5770):** a fighter who was beaten, knocked out or killed, or who
+fled, takes no further turn in that round. A fight or battle that paused for a lost connection goes
+on when everybody still fighting is back, and says whom it waits for; a GM's own pause stays. In a
+fight a knockout counts the fight's rounds. A Timed round ends within about 30 seconds of its timer.
+
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by
 the 2026-08-08 combat audit — now has a real GM-initiated caller: a GM proposes a climactic
@@ -653,8 +669,9 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (PERCEIVED_ONLY, pushed only to that character) plus a telnet `character.msg`, built
   by `build_aftermath_digest` (`world/combat/aftermath.py`) purely from rows the
   completion seam already wrote (aftermath `ConsequenceOutcome`, conditions still held,
-  `LegendEntry`, `BeatCompletion`), never a new persisted row. ACTIVE and FLED
-  participants get one; REMOVED does not, but an ABANDONED (GM force-end) encounter
+  `LegendEntry`, `BeatCompletion`), never a new persisted row. ACTIVE, FLED
+  and beaten participants get one; any other REMOVED does not, but an ABANDONED
+  (GM force-end) encounter
   still delivers. Also on `ParticipantSerializer.aftermath` for the web client, gated
   to the owner, scene GM, or staff on a COMPLETED encounter, with a SECRET beat's line
   further gated to GM/staff. `SceneDetailPage`'s `lingeringEncounterId` keeps the combat
@@ -751,9 +768,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   hours, then self-expires), or `release_companion`. A death is narrated
   publicly in the scene and named in the owner's private aftermath digest
   (`AftermathDigest.companions_lost`). Proven by
-  `world/companions/tests/test_defeat_consequences.py`,
-  `world/companions/tests/test_combat_bridge_e2e.py`, and
-  `world/companions/tests/test_deployment.py`.
+  `integration_tests/test_a_companion_in_the_fight_journeys.py` (`WhatADefeatCosts`)
+  and `world/companions/tests/test_defeat_consequences.py`.
 
 - **Players can mark a target (#4603, first half of Part E of #4573):** `combat mark <opp>` and
   the web opponent menu's "Mark" lay a `CombatMark` for the round without using the round's

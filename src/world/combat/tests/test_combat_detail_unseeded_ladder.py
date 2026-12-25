@@ -6,6 +6,7 @@ from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.combat.factories import (
@@ -26,7 +27,7 @@ MISSING_ROW_LINE = "needs an authored row that is missing"
 
 
 @tag("regression")
-class ReadsOnAnUnseededLadderTests(TestCase):
+class ReadsOnAnUnseededLadderTests(ApiClientMixin, TestCase):
     """Regression for #5350.
 
     Awareness is a level on the check ladder. With the capability authored and the ladder
@@ -87,12 +88,9 @@ class ReadsOnAnUnseededLadderTests(TestCase):
             capability=CapabilityTypeFactory(name="sight"),
             level_tenths=10,
         )
-        self.client.force_authenticate(user=account)
 
         with self.assertLogs("world.checks.exceptions", level="ERROR") as logged:
-            response = self.client.get(
-                "/api/conditions/character/summary/", HTTP_X_CHARACTER_ID=str(sheet.character.pk)
-            )
+            response = self.api_as(sheet.character).get("/api/conditions/character/summary/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["capability_values"], {})

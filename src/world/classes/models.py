@@ -177,7 +177,7 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.stats.order_by("name"))
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_parent_paths(self) -> list["Path"]:
         """
         Get parent paths for this path.
@@ -241,7 +241,7 @@ class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
     def __str__(self):
         return f"{self.name} (min level {self.minimum_level})"
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_core_traits(self) -> list:
         """
         Get core traits for this class.
@@ -284,8 +284,8 @@ class CharacterClassLevel(RelatedCacheClearingMixin, SharedMemoryModel):
         help_text="Whether this is the character's primary class",
     )
 
-    # Clears the sheet's cached_character_class_levels (and current_level) on save and
-    # delete (ADR-0298), so a level change is read by the next check.
+    # Clears the sheet's cached_character_class_levels on save and delete (ADR-0298), so a
+    # level change is read by the next check.
     related_cache_fields: ClassVar[list[str]] = ["character"]
 
     class Meta:

@@ -383,6 +383,8 @@ class SoulTetherFormationError(SoulTetherError):
             "Both characters must consent to forming a Soul Tether.",
             "An active Soul Tether already exists between these characters.",
             "You cannot form a Soul Tether between two characters you play.",
+            "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
+            "Cancel this ritual and begin again with one that is.",
         },
     )
 
@@ -1137,6 +1139,34 @@ class CasterRemovedFromFight(MagicError):
     """
 
     user_message = "A GM removed you from this fight."
+
+
+class CasterBeaten(MagicError, ValueError):
+    """A hostile cast by a player who was beaten in the scene's fight (#5770).
+
+    Also a ``ValueError``, as ``DuelTakesNobodyElse`` is.
+    """
+
+    user_message = "You have been beaten in this fight."
+
+
+class DuelTakesNobodyElse(MagicError, ValueError):
+    """A hostile cast would bring a third body into a duel (#5753).
+
+    Also a ``ValueError``, which the answer to a consent request and a berserk's rampage
+    already handle.
+    """
+
+    user_message = "Only the two duelists can fight in this duel."
+
+
+class TargetOutOfFight(MagicError, ValueError):
+    """A hostile cast at somebody who fled, left or was beaten in the scene's fight (#5753).
+
+    Also a ``ValueError``, as ``DuelTakesNobodyElse`` is.
+    """
+
+    user_message = "That fighter is already out of this fight."
 
 
 class ManifestChoiceError(MagicError):

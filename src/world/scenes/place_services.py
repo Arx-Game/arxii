@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.db.models import QuerySet
 
-from world.scenes.constants import PlaceStatus, ScenePrivacyMode
+from world.scenes.constants import PlaceStatus, SceneAction, ScenePrivacyMode
 from world.scenes.models import Scene
 from world.scenes.place_models import Place, PlacePresence
 
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.events.models import Event
     from world.scenes.models import Persona
 
 
@@ -36,6 +37,32 @@ def active_places(*, room_id: int | None = None) -> QuerySet[Place]:
     if room_id is not None:
         places = places.filter(room_id=room_id)
     return places
+
+
+def create_scene_in_room(
+    room: ObjectDB,
+    *,
+    name: str,
+    privacy_mode: ScenePrivacyMode,
+    event: Event | None = None,
+) -> Scene:
+    """Create the active scene of a room, and announce it to the people there (#5753).
+
+    Every new scene that is held in a room is created here, so every one is announced. The
+    announcement goes out when the transaction commits: whoever creates the scene marks its
+    owners in the same transaction, and each page is told whether its player is one.
+    """
+    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+    from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
+
+    scene = Scene.objects.create(name=name, room=room, privacy_mode=privacy_mode, event=event)
+    # The room remembers its active scene (``get_active_scene``), "none" included:
+    # a line spoken here before the scene began left "none" cached, and until
+    # #3657's journey asked, the new scene went unseen by every lookup after it
+    # (lines not recorded in it, its GM refused the GM verbs) until a reload.
+    invalidate_active_scene_cache(room)
+    transaction.on_commit(lambda: broadcast_scene_message(scene, SceneAction.START))
+    return scene
 
 
 def ensure_scene_for_location(
@@ -70,19 +97,9 @@ def ensure_scene_for_location(
             ScenePrivacyMode.PUBLIC if room_is_publicly_listed(room) else ScenePrivacyMode.PRIVATE
         )
 
-    scene_name = name or f"Scene at {room.key}"
-    scene = Scene.objects.create(
-        name=scene_name,
-        room=room,
-        privacy_mode=privacy_mode,
+    scene = create_scene_in_room(
+        room, name=name or f"Scene at {room.key}", privacy_mode=privacy_mode
     )
-    # The room remembers its active scene (``get_active_scene``), "none" included:
-    # a line spoken here before the scene began left "none" cached, and until
-    # #3657's journey asked, the new scene went unseen by every lookup after it
-    # (lines not recorded in it, its GM refused the GM verbs) until a reload.
-    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
-
-    invalidate_active_scene_cache(room)
 
     # Auto-engage Durance covenant for room occupants when a new scene starts (Slice B §4.10)
     from world.covenants.services import evaluate_scene_engagement  # noqa: PLC0415
@@ -179,22 +196,40 @@ def join_place(
     return presence
 
 
-def clear_place_presence_for_character(character: ObjectDB) -> int:
-    """Remove all PlacePresence records for a character.
+def carry_seat_to_face(sheet: CharacterSheet, persona: Persona) -> None:
+    """Keep a character at their table when they change the face they wear (#5774).
 
-    Called when a character leaves a room or moves to a different room.
-    Returns the number of records deleted.
+    The room already shows them seated under the new face, because a seat is listed by
+    character. The seat moves to that face, so the table hears them and they hear it.
     """
-    from world.scenes.models import Persona as PersonaModel  # noqa: PLC0415
+    seats = list(sheet.cached_place_seats)
+    taken = {seat.place_id for seat in seats if seat.persona_id == persona.pk}
+    for seat in seats:
+        if seat.persona_id == persona.pk:
+            continue
+        if seat.place_id in taken:
+            seat.delete()
+            continue
+        taken.add(seat.place_id)
+        seat.persona = persona
+        seat.save(update_fields=["persona"])
 
-    persona_ids = PersonaModel.objects.filter(
-        character_sheet__character=character,
-    ).values_list("pk", flat=True)
 
-    count, _ = PlacePresence.objects.filter(
-        persona_id__in=persona_ids,
-    ).delete()
-    return count
+def leave_places_elsewhere(character: ObjectDB) -> None:
+    """Take a character off every place that is not in the room they stand in now (#5774).
+
+    ``Character.at_post_move`` calls it, so every way of moving from one room to another
+    passes here: an exit, an automatic walk, a portal, a voyage, being moved. The seats are
+    those of every face the character has. They are kept on the sheet once read, so a step
+    by somebody who sits nowhere costs no query.
+    """
+    sheet = character.character_sheet
+    if sheet is None:
+        return
+    here = character.db_location_id
+    left = [seat.pk for seat in sheet.cached_place_seats if seat.place.room_id != here]
+    if left:
+        PlacePresence.objects.filter(pk__in=left).delete()
 
 
 def leave_place(

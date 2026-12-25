@@ -39,16 +39,16 @@ from world.conditions.factories import (
 )
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import has_condition
-from world.fatigue.models import FatiguePool
-from world.fatigue.services import get_or_create_fatigue_pool
+from world.fatigue.models import FatigueConfig, FatiguePool
+from world.fatigue.services import get_fatigue_capacities, get_or_create_fatigue_pool
 from world.fatigue.tests import setup_stat
 from world.game_clock.factories import GameClockFactory
-from world.game_clock.models import ScheduledTaskRecord
+from world.game_clock.models import GameClock
 from world.game_clock.services import get_ic_now
-from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
-from world.game_clock.tasks import register_all_tasks
+from world.game_clock.task_registry import get_registered_tasks, run_due_tasks
 from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME
 from world.mechanics.test_helpers import lever_target
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.models import TraitCategory
 from world.vitals.constants import SLEEPING_CONDITION_NAME
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
@@ -78,6 +78,8 @@ class _YsmayAtHome(JourneyCase):
         self.purse = ActionPointPool.get_or_create_for_character(self.ysmay)
         self.purse.current = 60
         self.purse.save()
+        GameClock.objects.flush_singleton_cache()
+        self.addCleanup(GameClock.objects.flush_singleton_cache)
         self.clock = GameClockFactory(anchor_ic_time=MORNING, paused=True)
         self.watch(self.ysmay)
 
@@ -85,6 +87,11 @@ class _YsmayAtHome(JourneyCase):
         """The clock now reads ``ic_time``."""
         self.clock.anchor_ic_time = ic_time
         self.clock.save()
+
+    def stop_keeping_time(self) -> None:
+        """A game with no clock, so with no in-character date."""
+        self.clock.delete()
+        GameClock.objects.flush_singleton_cache()
 
     def tire(self, *, physical: int = 0, social: int = 0, mental: int = 0) -> None:
         pool = get_or_create_fatigue_pool(self.sheet)
@@ -134,27 +141,31 @@ class _YsmayAtHome(JourneyCase):
 class TheRegainEveryEightHours(_YsmayAtHome):
     def setUp(self) -> None:
         super().setUp()
-        clear_registry()
-        self.addCleanup(clear_registry)
-        register_all_tasks()
-        # The tick runs every task that is due; this journey is about one of them.
-        for task in get_registered_tasks():
-            ScheduledTaskRecord.objects.create(
-                task_key=task.task_key, enabled=task.task_key == REGAIN_TASK
-            )
+        self.only_task(REGAIN_TASK)
 
     def tick(self) -> list[str]:
         """One tick of the scheduler, as ``GameTickScript.at_repeat`` runs it."""
         return run_due_tasks(ic_now=get_ic_now())
 
     def test_thirty_percent_of_capacity_comes_back_every_eight_in_character_hours(self) -> None:
+        # The regain is the only task that touches fatigue: no wipe comes at dawn (ruling 55).
+        self.assertEqual(
+            [task.task_key for task in get_registered_tasks() if "fatigue" in task.task_key],
+            [REGAIN_TASK],
+        )
         # The task's first run, before she is tired, starts its 8 hours.
         self.assertEqual(self.tick(), [REGAIN_TASK])
         self.tire(physical=80, social=45, mental=20)
+        rested = self.make_player("Corin", room=self.lantern)
+        # Hobb is in a scene that is being played; the regain does not wait for it to end.
+        hobb = self.make_player("Hobb", room=self.lantern)
+        setup_stat(hobb, "stamina", 100, TraitCategory.PHYSICAL)
+        FatiguePool.objects.create(character_sheet=hobb.sheet_data, physical_current=50)
+        SceneParticipationFactory(scene=SceneFactory(is_active=True), account=self.account_of(hobb))
 
-        # No in-character time has passed, then seven hours: nothing yet.
+        # No in-character time has passed, then a minute short of eight hours: nothing yet.
         self.assertEqual(self.tick(), [])
-        self.at(MORNING + timedelta(hours=7))
+        self.at(MORNING + timedelta(hours=7, minutes=59))
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.fatigue(), (80, 45, 20))
 
@@ -162,14 +173,35 @@ class TheRegainEveryEightHours(_YsmayAtHome):
         self.at(MORNING + timedelta(hours=8))
         self.assertEqual(self.tick(), [REGAIN_TASK])
         self.assertEqual(self.fatigue(), (50, 15, 0))
+        self.assertEqual(FatiguePool.objects.get(pk=hobb.pk).physical_current, 20)
+        # Corin has never been tired, and the regain writes nothing for him.
+        self.assertFalse(FatiguePool.objects.filter(pk=rested.pk).exists())
 
-        # Seven hours more: nothing. Eight: another 30, and no wipe at any hour.
-        self.at(MORNING + timedelta(hours=15))
+        # A minute short of eight hours more: nothing. Eight: another 30.
+        self.at(MORNING + timedelta(hours=15, minutes=59))
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.fatigue(), (50, 15, 0))
         self.at(MORNING + timedelta(hours=16))
         self.assertEqual(self.tick(), [REGAIN_TASK])
         self.assertEqual(self.fatigue(), (20, 0, 0))
+
+    def test_a_month_that_passes_at_once_is_one_regain(self) -> None:
+        self.assertEqual(self.tick(), [REGAIN_TASK])
+        self.tire(physical=80)
+
+        self.at(MORNING + timedelta(days=30))
+
+        self.assertEqual(self.tick(), [REGAIN_TASK])
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(self.fatigue(), (50, 0, 0))
+
+    def test_with_no_clock_nothing_comes_back(self) -> None:
+        self.tire(physical=80)
+        self.stop_keeping_time()
+
+        self.assertEqual(self.tick(), [])
+
+        self.assertEqual(self.fatigue(), (80, 0, 0))
 
     def test_dismay_slows_the_mental_regain(self) -> None:
         self.assertEqual(self.tick(), [REGAIN_TASK])
@@ -236,6 +268,24 @@ class SleepOnceADay(_YsmayAtHome):
         self.sleep()
         self.assertEqual(self.fatigue(), (0, 0, 0))
 
+    def test_a_clock_staff_set_back_does_not_hold_the_next_days_wipe(self) -> None:
+        self.sleep()
+        self.wake()
+        self.tire(physical=30)
+
+        self.at(MORNING - timedelta(days=40))
+        self.sleep()
+
+        self.assertEqual(self.fatigue(), (0, 0, 0))
+
+    def test_with_no_clock_there_is_no_day_and_no_wipe(self) -> None:
+        self.stop_keeping_time()
+        self.tire(physical=80)
+
+        self.sleep()
+
+        self.assertEqual(self.fatigue(), (80, 0, 0))
+
     def test_with_woe_a_sleep_restores_no_mental_fatigue(self) -> None:
         self.dismay_at("Woe", 95)
         self.tire(physical=80, social=45, mental=20)
@@ -258,6 +308,10 @@ class RestAsOftenAsSheCanPay(_YsmayAtHome):
         self.assertEqual(first.message, "You rest and feel refreshed.")
         self.assertEqual(self.fatigue(), (0, 0, 0))
         self.assertEqual(self.action_points(), 35)
+        # A Rest "no longer gives a larger capacity the next day" (ruling 60).
+        self.assertEqual(
+            get_fatigue_capacities(self.sheet), {"physical": 100, "social": 100, "mental": 100}
+        )
 
         # No daily limit: tired again, she rests again at once.
         self.tire(physical=30, social=10, mental=5)
@@ -275,6 +329,26 @@ class RestAsOftenAsSheCanPay(_YsmayAtHome):
         self.assertEqual(third.message, "Not enough action points. Resting costs 25 AP.")
         self.assertEqual(self.fatigue(), (30, 0, 0))
         self.assertEqual(self.action_points(), 10)
+
+    def test_the_status_panels_rest_button_charges_the_cost_staff_set(self) -> None:
+        FatigueConfig.objects.update_or_create(pk=1, defaults={"rest_ap_cost": 40})
+        self.tire(physical=80, social=45, mental=20)
+        browser = self.api(self.account_of(self.ysmay))
+
+        first = browser.post("/api/fatigue/rest/")
+
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(first.data["detail"], "You rest and feel refreshed.")
+        self.assertEqual(self.fatigue(), (0, 0, 0))
+        self.assertEqual(self.action_points(), 20)
+
+        self.tire(physical=30)
+        second = browser.post("/api/fatigue/rest/")
+
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.data["detail"], "Not enough action points. Resting costs 40 AP.")
+        self.assertEqual(self.fatigue(), (30, 0, 0))
+        self.assertEqual(self.action_points(), 20)
 
     def test_a_rest_does_not_use_up_the_days_sleep(self) -> None:
         self.tire(physical=80)

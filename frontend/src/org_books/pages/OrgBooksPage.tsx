@@ -24,6 +24,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatCoppers } from '@/lib/currency';
+import { inventoryKeys } from '@/inventory/hooks/useInventory';
+import { readAgain } from '@/lib/readAgain';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { Button } from '@/components/ui/button';
 import { NPCInteractionDialog } from '@/npc_services/components/NPCInteractionDialog';
@@ -161,6 +163,8 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
           }}
           onConcluded={() => {
             queryClient.invalidateQueries({ queryKey: orgBooksKeys.books(orgId) });
+            // A collection puts the house's rare stones in the collector's pack (#5775).
+            readAgain(queryClient, inventoryKeys.all);
           }}
         />
       )}

@@ -162,8 +162,10 @@ def resolve_owned_gift(sheet: CharacterSheet, gift: Gift) -> Gift | None:
     return next((candidate for candidate in held if gift.pk in candidate.lineage_ids), None)
 
 
-def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
-    """Count CharacterTechnique + in-progress TechniqueProgress rows for ``gift``.
+def count_techniques_for_gift(
+    sheet: CharacterSheet, gift: Gift, *, finishing: Technique | None = None
+) -> int:
+    """Count the techniques of ``gift`` the character knows or has in training.
 
     Counts every technique drawing on ``gift``'s thread — its own and its
     ancestors' (#2891). One thread means one cap: an inherited Khati technique
@@ -177,7 +179,11 @@ def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
 
     In-progress TechniqueProgress meters also count against the cap (#2711) —
     a character training toward a technique has committed a slot even though
-    the CharacterTechnique row doesn't exist yet.
+    the CharacterTechnique row doesn't exist yet. A technique both known and still
+    in training (it arrived by another road) counts once.
+
+    ``finishing`` is the technique about to be learned: it holds its own place, so it
+    is left out of the count (#5765). Leave it unset when training is being started.
     """
     from world.magic.models import (  # noqa: PLC0415
         CharacterTechnique,
@@ -185,15 +191,19 @@ def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
     )
 
     lineage_ids = gift.lineage_ids
-    learned = CharacterTechnique.objects.filter(
-        character=sheet,
-        technique__gift_id__in=lineage_ids,
-    ).count()
-    in_progress = TechniqueProgress.objects.filter(
-        character_sheet=sheet,
-        technique__gift_id__in=lineage_ids,
-    ).count()
-    return learned + in_progress
+    taken = set(
+        CharacterTechnique.objects.filter(
+            character=sheet, technique__gift_id__in=lineage_ids
+        ).values_list("technique_id", flat=True)
+    )
+    taken.update(
+        TechniqueProgress.objects.filter(
+            character_sheet=sheet, technique__gift_id__in=lineage_ids
+        ).values_list("technique_id", flat=True)
+    )
+    if finishing is not None:
+        taken.discard(finishing.pk)
+    return len(taken)
 
 
 def _gift_thread_depth(sheet: CharacterSheet, gift: Gift) -> int:

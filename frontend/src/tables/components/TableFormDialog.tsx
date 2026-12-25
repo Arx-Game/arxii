@@ -1,8 +1,8 @@
 /**
  * TableFormDialog — create + edit table dialog.
  *
- * Create mode: triggered from TablesListPage (GM-only). GMProfile.id is passed
- * as the `gmProfileId` prop so the form can set gm=<id> on creation.
+ * Create mode: triggered from TablesListPage (GM-only). The server makes the caller
+ * the table's GM, and every refusal shows in the form.
  *
  * Edit mode: triggered from TableDetailPage "Edit" button.
  */
@@ -28,16 +28,11 @@ import { useCreateTable, useUpdateTable } from '../queries';
 import type { GMTable } from '../types';
 
 // ---------------------------------------------------------------------------
-// DRF error shapes
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
 interface CreateModeProps {
   mode: 'create';
-  gmProfileId: number;
   children: React.ReactNode;
 }
 
@@ -103,11 +98,7 @@ export function TableFormDialog(props: TableFormDialogProps) {
       );
     } else {
       createMutation.mutate(
-        {
-          gm: (props as CreateModeProps).gmProfileId,
-          name: name.trim(),
-          description: description.trim(),
-        },
+        { name: name.trim(), description: description.trim() },
         {
           onSuccess: () => {
             toast.success('Table created');
@@ -176,7 +167,7 @@ export function TableFormDialog(props: TableFormDialogProps) {
           </div>
 
           {/* Global errors */}
-          <FormErrors errors={fieldErrors} />
+          <FormErrors errors={fieldErrors} shownFields={['name', 'description']} />
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

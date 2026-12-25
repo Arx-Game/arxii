@@ -54,18 +54,11 @@ def _square_of(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> Any:
     """The market square the actor stands in, or None."""
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.items.market.models import MarketSquare  # noqa: PLC0415
+    from world.justice.services import area_for_room  # noqa: PLC0415
 
-    location = actor.location
-    profile = (
-        RoomProfile.objects.filter(objectdb=location).select_related("area").first()
-        if location
-        else None
-    )
-    if profile is None or profile.area_id is None:
-        return None
-    return MarketSquare.objects.filter(area=profile.area).first()
+    area = area_for_room(actor.location) if actor.location is not None else None
+    return None if area is None else MarketSquare.objects.filter(area=area).first()
 
 
 def _number_or_names(text: str) -> tuple[int | None, str]:
@@ -378,6 +371,7 @@ class BuyWareAction(_MarketAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
+        from world.items.exceptions import ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             purchase_ware,
@@ -389,7 +383,7 @@ class BuyWareAction(_MarketAction):
         listing = kwargs["listing"]
         try:
             finishing_pass = purchase_ware(listing=listing, buyer=persona)
-        except MarketServiceError as exc:
+        except (MarketServiceError, ItemError) as exc:
             return ActionResult(success=False, message=exc.user_message)
         except ValidationError as exc:
             return ActionResult(success=False, message=exc.messages[0])
@@ -572,7 +566,7 @@ class ServiceCraftAction(_MarketAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from world.items.exceptions import ItemError  # noqa: PLC0415
+        from world.items.exceptions import CraftingNotConfigured, ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             run_service_craft,
@@ -599,7 +593,7 @@ class ServiceCraftAction(_MarketAction):
                 description=(kwargs.get("description") or "").strip(),
                 dedicate_to=dedicate_to,
             )
-        except (MarketServiceError, ItemError) as exc:
+        except (MarketServiceError, ItemError, CraftingNotConfigured) as exc:
             return ActionResult(success=False, message=exc.user_message)
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
@@ -628,10 +622,11 @@ def _resolve_craft_target(recipe_kind: str, target_id: object) -> object | None:
 
 @dataclass
 class SellToFenceAction(_MarketAction):
-    """Sell a held item to a fence stall (#2862). Kwargs: ``stall_id``, ``item_name``.
+    """Sell a held item to the fence of the market square you stand in (#2862).
 
-    The fence pays a cut rate, asks nothing about provenance, and dealing
-    vice through it mints heat weighted by the local AreaLaw.
+    ``stall_id`` picks one fence when the square has several. The fence pays a cut rate,
+    asks nothing about provenance, and dealing vice through it mints heat weighted by the
+    local AreaLaw.
     """
 
     key: str = "market_sell_fence"
@@ -650,15 +645,21 @@ class SellToFenceAction(_MarketAction):
             MarketServiceError,
             sell_to_fence,
         )
+        from world.justice.services import area_for_room  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        stall = MarketStall.objects.filter(
-            pk=kwargs.get("stall_id"), stall_kind=MarketStall.StallKind.FENCE
-        ).first()
-        if stall is None:
-            stall = MarketStall.objects.filter(stall_kind=MarketStall.StallKind.FENCE).first()
+        area = area_for_room(actor.location) if actor.location is not None else None
+        if area is None:
+            return _cannot_now(RefusalReason.NO_FENCE)
+        # By area, since one area may hold several squares.
+        fences = MarketStall.objects.filter(
+            square__area=area, stall_kind=MarketStall.StallKind.FENCE
+        )
+        if kwargs.get("stall_id") is not None:
+            fences = fences.filter(pk=id_kwarg(kwargs["stall_id"]))
+        stall = fences.first()
         if stall is None:
             return _cannot_now(RefusalReason.NO_FENCE)
         instance = item_of(kwargs["item"])

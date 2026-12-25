@@ -588,9 +588,9 @@ sessions both, #4640):
 - **Held-back line** - fires in `resolve_round` immediately after
   `_resolve_actions`, before the combo post-pass. Names every ACTIVE PC in
   `resolution_order` with no `CombatRoundAction` and no `SustainedAction`
-  declared this round, under TIMED or MANUAL pace only (`PaceMode.READY`
-  cannot reach round resolution until every ACTIVE participant has readied a
-  `CombatRoundAction`, so a silent skip is impossible there).
+  declared this round, under TIMED or MANUAL pace only (on `PaceMode.READY`
+  a round resolves when every fighter who can act is ready or busy, so nobody is
+  skipped silently there).
 
 #### `ActionOutcomeDetailsView._build_outcome_detail` — derive from existing data
 
@@ -680,7 +680,14 @@ rows by:
 - `source_character = action.participant.character_sheet.character`
 - `source_technique = action.focused_action`
 - `applied_at` within the round's resolve window (e.g.
-  `action.encounter.round_started_at <= applied_at <= now()`)
+  `action.encounter.round_started_at <= applied_at <= now()`). Resolving a round clears
+  that start time, so afterwards the window opens at the last action an earlier round
+  recorded, or when the fight was made (`_RoundActionEffects._round_began`, #5700)
+- the fight roster's rule for a hidden condition: one with `is_visible_to_others=False` goes
+  to its bearer, the encounter's GM and staff only (#5700)
+
+A row names its bearer by the persona recorded on the action's interaction, never by the face
+worn when the page is read, and gives no name when none was recorded (#5700).
 
 Two casts of the same technique in the same round on the same target can
 still collide; for v1 we accept the correlation may over-attribute in that
@@ -1539,7 +1546,8 @@ deliberately left alone — out of scope, and it has no consumed-cost consequenc
 
 `complete_encounter`'s last step, after cleanup and the acute-peril scene-round
 hand-off, is `deliver_aftermath_digests(encounter)`. For every `CombatParticipant`
-whose status is ACTIVE or FLED (REMOVED gets nothing), it builds an
+whose status is ACTIVE or FLED, or whose body was beaten (#5770; any other REMOVED row
+gets nothing), it builds an
 `AftermathDigest` via `build_aftermath_digest`, renders it to text via
 `render_aftermath_digest`, then pushes it two ways: a private Narrator OUTCOME
 interaction (`InteractionVisibility.PERCEIVED_ONLY`, `receivers=[persona]`, sent
@@ -1939,3 +1947,135 @@ attacks, moves, batters a wall, holds a waiting strike or leaves. The only excep
 physically stuck (no route, no breakable wall, no hostile in reach, and a wait already spent
 or not available), whose slot says it strains against the wall. The property test is
 `src/integration_tests/fuzz/test_npc_progress_fuzz.py`.
+
+## Implementation addendum: how a fight goes from round to round (#5753)
+
+`begin_declaration_phase` opens every round of every fight, so each has a number and a start
+time. Callers reach it through `begin_round_or_break_standoff`. A creator makes its encounter
+between rounds, seats everybody, and opens round one last; no creator writes `DECLARING`.
+
+`fight_goes_on_by_itself` (`services/encounter/going_on.py`) is the one rule for who opens the
+rounds:
+
+| The fight | Who opens round one | Who opens the next | Pace |
+|---|---|---|---|
+| A duel between two players | accepting the challenge | the fight itself | Ready |
+| Any fight in a scene with no GM | whatever began it: a cast, a mission's choice, a lethal duel's acceptance, the end of a standoff | the fight itself | Ready |
+| A fight in a scene with a GM | the GM, a cast, a lethal duel's acceptance, or the end of a standoff | the GM, on every pace | the GM's choice, Timed by default |
+
+The pace is set once, when round one opens, and only in place of the default (Timed). If staff
+chose Manual before that, press Begin Round themselves (`opened_by_a_person`, which keeps Timed
+too), or change the pace later, that person has the fight in hand and opens its rounds.
+A pause stops every round (see the next section).
+
+```
+a player acts → dispatch_player_action → the action runs
+  → ask_after_a_choice (the one place that asks after an action; once the action has
+       committed, so whatever the round raises is logged and never reaches the player)
+  → maybe_resolve_on_ready: Ready pace only; locks the encounter, reads it again
+       waits for every fighter who has a choice to make, however long that takes
+       does not wait for: the ready, those who cannot act, those busy with a technique or
+       ritual declared in an earlier round
+       when nobody at all can act: ends the fight if that ends it (`end_fight_if_over`), else waits
+  → resolve_round … BETWEEN_ROUNDS
+  → on commit: _open_next_round, in a transaction of its own, only if the encounter is still
+       between rounds after that same round
+  → begin_declaration_phase asks once more on commit, for a round that opens with everybody
+       busy, or in which the last fighter fell as it opened
+```
+
+- **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. The player
+  whom the cast that began a fight struck has no seat to be ready from, so the round waits until
+  they join. A cast into a fight that was already running makes nobody wait.
+- **Two fighters ready at once** both ask. The lock lets one resolve the round; the other then
+  finds a round that is closed, or a new one in which nobody is ready.
+- **It cannot loop.** A round resolves with no choice made only while a longer technique runs,
+  and only a player's own choice starts one.
+- **A round that fails to resolve leaves nothing behind.** The database rolls back, the rows in
+  memory are put back (`FightInMemory` in `services/encounter/failed_try.py`), and its lines are
+  never sent (`core.outgoing.sent_on_commit` holds every `msg` until the commit). Every caller
+  of `resolve_round` in play goes through `resolve_or_put_back`: Ready pace, the timer and a GM
+  on either client. The encounter stays locked until memory is put back. Ready pace and the
+  timer try again only once a declaration or a seat has changed, or a crossing that held the
+  round is decided; a GM can always try.
+- **A duel has two fighters** (`duel_is_closed_to`). Nobody else can join, be added, or be
+  brought in by a hostile cast, and only the two whose bodies the duel holds decide it.
+- **A player who flees, leaves or is removed leaves as an opponent too**, if a hostile cast had
+  made them one, and is one again when they come back (`struck_body_follows_the_seat`). A cast
+  at them while they are out is refused (`TargetOutOfFight`).
+- **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
+  stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
+  same round), or when a lethal duel's foe alone leaves the fight.
+- Changes that are not a fighter's own dispatched action ask for themselves (`ask_on_commit`,
+  `ask_after_a_choice`): a GM removing a fighter or an opponent, a ritual performed on the web,
+  and a decided Audere Majora crossing.
+- If the next round could not open (an error, a restart between the two commits), the next
+  action of any of its fighters opens it (`reopen_if_stranded`).
+
+## Implementation addendum: fights finish their rounds (#5770)
+
+### A pause that waits for a lost connection
+
+A fight with `CombatEncounter.is_paused` set resolves no round, on any pace (`resolve_round`
+refuses), and asks again when it resumes. `paused_for_absence` says whose pause it is.
+`services/encounter/pause.py` is the only writer of both.
+
+| What happens | GM's pause (`paused_for_absence` clear) | Lost connection (set) |
+|---|---|---|
+| A fighter's last connection drops | stays as it is | the fight pauses, or goes on waiting |
+| A fighter is back | stays as it is | resumes once nobody is waited for |
+| A fighter is removed | stays as it is | resumes once nobody is waited for |
+| A GM presses the button | resumes | resumes |
+
+`players_away` (`world/roster/services/presence.py`) decides who is waited for, for fights and
+battles alike: a player character who is still seated, can act, and whose player has no session on
+any character seated in this fight. An NPC, or a character nobody plays, is never waited for. Only
+a drop starts a pause, so a GM who lets the fight go on without somebody is not overruled when
+another player reconnects. When such a pause ends, `timer_restarted_at` is set and the round has
+its full time again. `round_started_at` stays, because one Break Free a round, new debuffs and
+the wake rule go by it. The timer sweep also asks each waiting fight, for what no hook tells.
+
+The encounter payload carries `waiting_for`, the names. Telnet reads the same in a line when the
+pause changes and in `combat`.
+### A fighter who was stopped takes no turn
+
+The turn order and the attacks are read once, when the round begins. `_resolve_actions` therefore
+asks `is_stopped` at the start of every slot, before it looks at what fills the slot. That is one
+question for a declared action, a wind-up or longer technique that matured, and a companion's
+turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
+
+- `is_stopped` means defeated, fled, removed, dead or unable to act. Where players fight each
+  other, in a duel or after a hostile cast, the blows land on the player's body in the fight, a
+  `CombatOpponent` with the same `objectdb`. A fighter whose body is `DEFEATED` is stopped too,
+  although the seat is still `ACTIVE`. When the round ends, such a player's part in the fight
+  ends (`take_the_beaten_out`): nobody waits for them, and they cannot join it again. The same
+  holds for a bystander beaten before they took a seat (`is_beaten`). A hostile cast of theirs is
+  refused (`CasterBeaten`), a heal still lands, and they read the aftermath of the fight, in the
+  feed and on the page. It says Defeat when the fight had no foe but players (`_outcome_for`). The last
+  player left has nobody to fight in their own body, so the fight ends (`hostile_opponents_remain`).
+  A duel ends by its own rules.
+- What the fighter had declared is not resolved, so nothing is charged for it. An attack that
+  falls away is told with the waiting strike's line, "{name} is stopped before striking."
+  Nothing is told for anything else, nor for one who fled.
+- `drop_broken_combo` asks before a combo's slot whether a partner still to act was stopped. If
+  so, there is no combo rider.
+- The passes after the slots ask as well: a stopped fighter's clash contribution and object
+  action are dropped. A beaten opponent's attack opens no clash.
+- A lieutenant is an opponent of its own. It goes on when its boss falls.
+
+### A knockout counts the rounds of the fight
+
+`ConditionInstance.rounds_remaining` on Unconscious holds the rounds until the character surely
+wakes. Rounds may never come, so `expires_at` stands behind them as a time limit: the time that
+the rounds and one more take on the fight's timer (`pace_timer_minutes`). The hourly sweep or a
+typed `wake` ends the knockout after it. `attempt_wake` takes one off at the end of each round and
+rolls once. The round of the blow does not count: the row counts
+only when it is older than `round_started_at`. `count_wake_in_rounds` starts the count, and
+only for a knockout that the fight dealt: one while its round opens or resolves. Any other blow
+counts by the clock, although the character has a seat in a fight somewhere. `settle_wake_into_clock` turns what is left
+back into seconds when the fight ends or the fighter is removed.
+
+### The clock
+
+`GameTickScript` ticks every 30 seconds, so `combat.timer_check` ends a Timed round on the first
+tick after its timer.

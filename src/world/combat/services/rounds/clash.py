@@ -12,6 +12,7 @@ from world.combat.models import (
     CombatParticipant,
 )
 from world.combat.services.encounter.config import get_clash_config
+from world.combat.services.rounds.waiting_strikes import is_stopped
 from world.combat.types import ClashRoundResult, PreparedClashContribution
 
 
@@ -98,8 +99,13 @@ def _resolve_clashes(
             "technique__action_template",
         )
     )
+    # One who was stopped this round adds nothing and pays nothing (#5770).
+    fighters = {decl.participant_id: decl.participant for decl in declarations}
+    stopped = {pk for pk, fighter in fighters.items() if is_stopped(fighter)}
     decls_by_clash: dict[int, list[ClashContributionDeclaration]] = defaultdict(list)
     for decl in declarations:
+        if decl.participant_id in stopped:
+            continue
         decls_by_clash[decl.clash_id].append(decl)
 
     # 4. Load configs once (singleton reads; SharedMemoryModel caches them).

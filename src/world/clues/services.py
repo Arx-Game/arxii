@@ -68,12 +68,14 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) ->
     """Plant the investigable trail an accusation leaves behind (#1825). Idempotent.
 
     Creates (or reuses) a RESEARCH-resolution SECRET clue targeting ``secret`` and
-    places it in up to ``ACCUSATION_CLUE_HUB_CAP`` of the social hubs inside ``area``
+    places it in the social hubs inside ``area``
     (the rumor's reach, or the room's own area for a trail with no rumor, #4085) at
     ``detect_difficulty_level`` ``level``: how hard the trail is to unearth, which the caller
-    takes from the character who left it (#5405). Existing placements keep their original
-    difficulty (no silent re-difficulty on re-runs). Clue name/description are PLACEHOLDER
-    prose.
+    takes from the character who left it (#5405). One clue lies in at most
+    ``ACCUSATION_CLUE_HUB_CAP`` hubs however often it is planted: a rumor heard in several
+    areas is planted once for each, and hubs open later (#5710). Existing placements keep
+    their original difficulty (no silent re-difficulty on re-runs). Clue name/description are
+    PLACEHOLDER prose.
     """
     clue, _ = Clue.objects.get_or_create(
         target_kind=ClueTargetKind.SECRET,
@@ -87,11 +89,11 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) ->
             "resolution_mode": ClueResolution.RESEARCH,
         },
     )
-    for profile in _hub_profiles_in(area)[:ACCUSATION_CLUE_HUB_CAP]:
+    placed = set(RoomClue.objects.filter(clue=clue).values_list("room_profile_id", flat=True))
+    unused = [profile for profile in _hub_profiles_in(area) if profile.pk not in placed]
+    for profile in unused[: max(0, ACCUSATION_CLUE_HUB_CAP - len(placed))]:
         RoomClue.objects.get_or_create(
-            room_profile=profile,
-            clue=clue,
-            defaults={"detect_difficulty_level": level},
+            room_profile=profile, clue=clue, defaults={"detect_difficulty_level": level}
         )
     return clue
 
@@ -116,6 +118,8 @@ def target_already_known(clue: Clue, roster_entry: RosterEntry) -> bool:
     surfaces a known-target clue rather than hiding it. Dispatches on target kind.
     RESCUE, PERSONA_LINK, and ITEM (#2540) have no "already known" concept — an item
     pointer clue simply grants the pointer, so unhandled kinds fall through to False.
+    A mission counts for whoever held its contract, in any run, finished or not; a
+    character who came along on somebody else's has yet to have it (#5710).
     """
     if clue.target_kind == ClueTargetKind.CODEX:
         from world.codex.constants import CodexKnowledgeStatus  # noqa: PLC0415
@@ -135,6 +139,7 @@ def target_already_known(clue: Clue, roster_entry: RosterEntry) -> bool:
             return False
         return MissionParticipant.objects.filter(
             character_id=character.pk,
+            is_contract_holder=True,
             instance__template=clue.target_mission,
         ).exists()
 

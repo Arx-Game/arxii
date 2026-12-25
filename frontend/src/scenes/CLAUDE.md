@@ -24,11 +24,12 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   (`whitespace-pre-line`); the time is a hover-only `<time>` at the top right; no header
   row, role label or bubble, a hover tint instead. Left-click on the avatar, and on the
   name that opens the line (`[data-pose-actor]`, `data-testid="pose-actor"`, through
-  `ActorLine`'s `renderName`; #4791), is `PersonaMenu` with `poseActions` (Reply, Kudos)
-  first and `contextMenu={false}`, since the right button belongs to `FeedBlockFrame`'s
-  sorting menu, which both open at once; double-click on either is the add-target
-  affordance, which in a real browser never fires (#4793: the modal menu opens on the
-  first press and takes the second; the jsdom test does not see it); a read-only line
+  `ActorLine`'s `renderName`; #4791), is `PersonaMenu` with `poseActions` (Reply, Kudos,
+  "Add @Name") first and `contextMenu={false}`, since the right button belongs to
+  `FeedBlockFrame`'s sorting menu, which both open at once. "Add @Name" calls
+  `onAddTarget`, which puts `@Name` in the composer; it is left out of the viewer's own lines
+  and of a page with no composer, such as a finished scene's. It is a menu item and never a
+  double-click: the menu is modal, so it takes the second press (#4793). A read-only line
   renders both plain. A companion pose's name is the
   companion's and its menu is the owner's, as the avatar's is (a companion has no face or
   menu of its own, #3294); it keeps its "(via <owner>)" tell after the line. Action chips, the parent chip, reactions, badges,
@@ -109,13 +110,17 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Presentation only: the name is the one the server sent, never a second formatter. The
   optional `renderName` (#4791) wraps the found name in the caller's play menu; it is never
   called for a line that does not open with the name, which renders as sent.
-- **`ActionPanel.tsx`**: Scene action request panel. A challenge approach (`ref.backend ===
-'challenge'`, a wall's climb, a door's lock) resolves through the dispatch endpoint
-  (`useDispatchPlayerAction`), never a scene action request: it has no one to ask (#4606; before
-  it, the request was keyed by the button text and could never resolve).
+- **`actionRoute.ts`** (#5777): how an action leaves the page, read from `ref.backend` by the
+  action panel, the persona menu and the composer's list. A list shows only what its control can
+  send, and a request always names somebody: a control with no target yet opens `TargetPicker`.
+  Never test `ref.backend` in a list again, and take a list's React key from `actionListKey`.
+- **`ActionPanel.tsx`**: Scene action request panel. An action that asks nobody (a challenge
+  approach, a capability used on an object, an action with no `target_spec`) resolves through the
+  dispatch endpoint (`useDispatchPlayerAction`), never a scene action request (#4606, #5777).
   Since #4675 `ActionPanel` and `ActionAttachment` drop registry entries that `isMapOnlyAction`
   (`combat/roundActionHelpers.ts`) names: those carrying `position_id` or `feature_id` (moves, stunts, GM
-  place) and `gm_attach_feature`. They belong to the battle map and the combat panels, and their stable ids
+  place), `gm_attach_feature` and the four battle entries `StagingPanel` has forms for. They belong to
+  the battle map, the combat panels and the battle page, and their stable ids
   include the position and feature so two stunts never share a key. `fetchAvailableActions` asks for
   `page_size=100`. An action that carries a `check_card` shows it (`CheckCard`) before it rolls and
   rolls on the click after it (`Roll`); a targeted one passes the card to `TargetPicker`, which draws it
@@ -135,14 +140,14 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
   where it allows one.
-- **`ActionResult.tsx`**: the component that draws a structured action result. No screen mounts it today: the feed draws a roll as a check line (`CheckLine` in `frontend/src/checks/`, from the row's `check_lines`). What an action did to its performer besides the roll (the soulfray stage, the mishap, the anima a ritual recovered) is `ActionResultNotes.tsx`. The cast result panel draws it, `showActionResultNotes` toasts it after the action panel's and the persona menu's action results (held until a spinning wheel lands), and `ActionResult` draws it too.
+- **`ActionResult.tsx`**: the component that draws a structured action result. No screen mounts it today: the feed draws a roll as a check line (`CheckLine` in `frontend/src/checks/`, from the row's `check_lines`). What an action did to its performer besides the roll (the soulfray stage, the mishap, the anima a ritual recovered) is `ActionResultNotes.tsx`. The cast result panel draws it, `showActionResponse` toasts it after every control that sends an action, with the change in an NPC's regard (held until a spinning wheel lands), and `ActionResult` draws it too.
 - **`ContainmentPanel.tsx`** (#5347): what a cast's Abyss past safe did (power line, how far past safe, containment roll outcome, numbered lines for what landed). One component drawn by both the scene cast panel's result (`ActionPanel.tsx`, `cast-ledger-result`) and `ActionResult`'s structured path; it shows nothing when the cast has no `containment_lines`.
 - **`ConsentPrompt.tsx`**: Consent prompt for scene actions. An `anima_ritual` request reads "<Name> asks you to take part in their ritual." followed by the request's `ritual_partner_effect` (#5181). The persona menu's scene group offers "Anima ritual" against the chosen persona only when the menu payload's `anima_ritual_available` is true (the viewer has a ritual set up and has not performed it in the scene); a race still shows the server's own refusal sentence.
 - **`PersonaMenu.tsx`** (#4030): The one action menu for a persona — right-click
   (Radix `ContextMenu`) anywhere, plus an optional left-click `DropdownMenu`
   trigger (`leftClick` prop, today's name-click). Since #4128 `contextMenu={false}`
   turns the right-click trigger off (a pose line's right button is the sorting menu)
-  and `poseActions` lists Reply and Kudos as the first group when opened from a pose. Fed only a persona id; its
+  and `poseActions` lists Reply, Kudos and "Add @Name" as the first group when opened from a pose. Fed only a persona id; its
   content (Look, View sheet, and every other item/group) is composed entirely
   by `GET /api/actions/characters/<characterId>/personas/<personaId>/menu/`
   (`frontend/src/game/persona-menu/personaMenuApi.ts`) — no client-side `canX`
@@ -164,6 +169,9 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
 
 - **`queries.ts`**: React Query hooks for scene and interaction data
 - **`types.ts`**: TypeScript definitions for scene and interaction data structures
+- **`hooks/useThreading.ts`** (#5778): `getThreadKey` asks who could read a line before it asks
+  which thread the line is stored in. Keep that order: the composer takes its audience from the
+  key, and a private line under a thread's key would be answered to the whole room.
 - **`sceneFeedCache.ts`** (#4508): the one home of the scene feed's query keys
   (`sceneFeedAllKey`, `sceneFeedSceneKey`, `sceneFeedQueryKey`, scene id second) and
   `refreshSceneFeedRow`. Every feed read, write to the cache and invalidation goes through it;

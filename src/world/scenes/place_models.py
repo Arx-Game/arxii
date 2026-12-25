@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from django.db import models
 from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.scenes.constants import PlaceStatus
 
@@ -49,9 +50,23 @@ class Place(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.get_status_display()})"
 
+    @property
+    def listeners(self) -> models.QuerySet[PlacePresence]:
+        """The seats whose character stands in this place's room now (#5774).
 
-class PlacePresence(SharedMemoryModel):
+        A character who logged out keeps the seat and is in no room, so what is said there
+        meanwhile is not theirs to hear.
+        """
+        return self.presences.filter(
+            persona__character_sheet__character__db_location__isnull=False,
+            persona__character_sheet__character__db_location=self.room_id,
+        )
+
+
+class PlacePresence(PopsParentRowsMixin, SharedMemoryModel):
     """Tracks which persona is currently at a place."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_place_seats")]
 
     place = models.ForeignKey(
         Place,
@@ -75,6 +90,19 @@ class PlacePresence(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.persona.name} at {self.place.name}"
+
+    def _pop_parent_rows(self, ids: dict[str, Any]) -> None:
+        """Drop the seat list of the character behind the face (#5774).
+
+        The list is on the sheet and not on the face, because a character who gets up
+        leaves the seats of every face they have.
+        """
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.scenes.models import Persona  # noqa: PLC0415
+
+        persona = Persona.objects.filter(pk=ids["persona"]).first()
+        if persona is not None:
+            pop_cached_rows(CharacterSheet, persona.character_sheet_id, "cached_place_seats")
 
 
 class InteractionReceiver(RelatedCacheClearingMixin, SharedMemoryModel):

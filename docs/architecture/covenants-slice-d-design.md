@@ -438,7 +438,7 @@ Tests live in each app's `tests/` directory, focused on application logic (not D
 
 ### `world.checks.tests`
 
-- **`test_apply_pool_deterministically.py`** — fires every consequence in the pool regardless of weight; inheritance + exclusion honored; transactional rollback covers partial failure.
+- **`integration_tests/fuzz/test_consequence_pool_properties.py`** (a property since #5697) — fires every consequence in the pool regardless of weight; inheritance + exclusion honored.
 - **`test_legend_award_handler.py`** — `LEGEND_AWARD` effect creates `LegendEvent` with correct base_value + source_type; participants pulled from `ResolutionContext`; empty participants raises `LegendAwardParticipantMissingError`; GLOBAL-owned application raises `LegendAwardScopeError`.
 
 ### `world.stories.tests`

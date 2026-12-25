@@ -109,12 +109,6 @@ def _owned_building_with_persona():
         activation_cost_floor_coppers=100,
     )
     building = grant_property_house(persona, profile)
-    LocationOwnership.objects.create(
-        parent_type=LocationParentType.AREA,
-        area=building.area,
-        holder_type=HolderType.PERSONA,
-        holder_persona=persona,
-    )
     return persona, building
 
 

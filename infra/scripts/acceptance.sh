@@ -269,6 +269,20 @@ chkno "ARXII_SENTRY_DSN never appears inside the fail-closed secrets_map block" 
 chkno "ARXII_SENTRY_DSN is not in standup.sh's REQUIRED_ARXII (optional secret)" \
   "sed -n '/REQUIRED_ARXII=(/,/)/p' infra/scripts/standup.sh | grep -q ARXII_SENTRY_DSN"
 
+# (a2b) #5751: ARXII_STAFF_NOTIFICATION_EMAILS is optional the same way, and it
+# has to pass through every step from the gated Environment to settings.py. The
+# template quotes optional values because app_deploy sources the file in a shell.
+chk "ARXII_STAFF_NOTIFICATION_EMAILS reaches the ansible step from a secret" \
+  "has_code 'ARXII_STAFF_NOTIFICATION_EMAILS: .*secrets\.ARXII_STAFF_NOTIFICATION_EMAILS' .github/workflows/standup.yml"
+chk "ARXII_STAFF_NOTIFICATION_EMAILS lives in secrets_map_optional" \
+  "sed -n '/^secrets_map_optional:/,/^[^ ]/p' infra/ansible/roles/secrets_vault/defaults/main.yml | grep 'ARXII_STAFF_NOTIFICATION_EMAILS: STAFF_NOTIFICATION_EMAILS'"
+chkno "ARXII_STAFF_NOTIFICATION_EMAILS is not in standup.sh's REQUIRED_ARXII (optional secret)" \
+  "sed -n '/REQUIRED_ARXII=(/,/)/p' infra/scripts/standup.sh | grep ARXII_STAFF_NOTIFICATION_EMAILS"
+chk "arxii.env.j2 quotes the optional values" \
+  "has_code 'secrets_map_optional' infra/ansible/roles/secrets_vault/templates/arxii.env.j2 && has_code 'lookup\(.env., src\) \| quote' infra/ansible/roles/secrets_vault/templates/arxii.env.j2"
+chk "settings.py reads STAFF_NOTIFICATION_EMAILS from the environment" \
+  "has_code 'env\(.STAFF_NOTIFICATION_EMAILS.' src/server/conf/settings.py"
+
 # (a3) #3153: ARXII_CONTENT_REPO_TOKEN stays structurally EXCLUDED from
 # secrets_map (it's ansible-step-only, never written to the box's
 # EnvironmentFile; see secrets.env.example's new category comment) — that

@@ -12,7 +12,7 @@ from dataclasses import replace
 import logging
 from typing import TYPE_CHECKING
 
-from world.combat.constants import CombatAllegiance, OpponentStatus
+from world.combat.constants import CombatAllegiance, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant
 from world.combat.types import WonOverRow, WonOverSnapshot
 from world.conditions.constants import Allegiance, DurationType
@@ -40,10 +40,21 @@ def _active_stored_enemies(encounter: CombatEncounter) -> list[CombatOpponent]:
 
 
 def hostile_opponents_remain(encounter: CombatEncounter) -> bool:
-    """Any ACTIVE enemy not won over during THIS encounter (ruling R1). One query + one."""
+    """Any ACTIVE enemy not won over during THIS encounter (ruling R1). One query + one.
+
+    The last fighter in a seat has nobody left to fight in their own body, the row a hostile
+    cast made of them (#5770).
+    """
     from world.npc_services.allegiance import effective_allegiances  # noqa: PLC0415
 
     enemies = _active_stored_enemies(encounter)
+    seated = set(
+        CombatParticipant.objects.filter(
+            encounter=encounter, status=ParticipantStatus.ACTIVE
+        ).values_list("character_sheet_id", flat=True)
+    )
+    if len(seated) == 1:
+        enemies = [enemy for enemy in enemies if enemy.objectdb_id not in seated]
     if not enemies:
         return False
     allegiances = effective_allegiances(enemies, applied_since=encounter.created_at)

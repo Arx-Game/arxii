@@ -5,6 +5,7 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from world.companions.models import Companion, CompanionArchetype
+from world.scenes.interaction_serializers import ReplyTargetSerializer
 
 
 class CompanionArchetypeSerializer(serializers.ModelSerializer):
@@ -79,4 +80,9 @@ class EmoteActionSerializer(serializers.Serializer):
             "retry of the same content; a content change gets a new id. Optional for "
             "backward compatibility with callers that predate the idempotency contract."
         ),
+    )
+    reply_to = ReplyTargetSerializer(
+        required=False,
+        allow_null=True,
+        help_text="The line this pose answers (#5778), as submit-pose takes it.",
     )

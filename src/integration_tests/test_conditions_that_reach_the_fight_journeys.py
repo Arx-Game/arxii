@@ -327,9 +327,7 @@ class ConditionsThatReachTheFight(JourneyCase):
 
     def _strain_row(self) -> dict:
         """Mounting Strain as Brenna's own conditions list sends it to the web."""
-        response = self.api(self.account_of(self.brenna)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.brenna.pk)
-        )
+        response = self.api_as(self.brenna).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200)
         rows = [row for row in response.json() if row["name"] == "Mounting Strain"]
         self.assertEqual(len(rows), 1)

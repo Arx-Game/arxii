@@ -331,6 +331,9 @@ export function useOutcomeDetails(actionInteractionIds: number[]) {
 // Dispatch player action mutation hook
 // ---------------------------------------------------------------------------
 
+/** The registry actions that change the seat a character has. */
+const SEAT_ACTIONS: ReadonlySet<string> = new Set(['join_place', 'leave_place']);
+
 /**
  * Dispatch a player action — unified write path for focused, passive, and
  * clash-contribution actions.
@@ -353,6 +356,10 @@ export function useDispatchPlayerAction(characterId: number) {
       }
       if (accountId !== null && characterId > 0) {
         void markTargetMenusStale(queryClient, `account-${accountId}`, characterId);
+      }
+      // The scene page reads the player's seat from the list of places (#5778).
+      if (SEAT_ACTIONS.has(body.ref.registry_key ?? '')) {
+        void queryClient.invalidateQueries({ queryKey: ['scene-places'] });
       }
     },
   });

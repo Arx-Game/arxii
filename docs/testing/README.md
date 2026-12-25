@@ -6,8 +6,8 @@ The suite protects three things, in this order (#3657, ADR-3657):
    test that drives it on the seam they reach it by and asserts what the game
    told them. `src/integration_tests/harness.py` (`JourneyCase`) is the one
    harness: `telnet()` types a line through the real command handler, `web()`
-   runs a registry action through `dispatch_player_action`, `api()` is a
-   signed-in REST client, `watch()` / `assertTold()` read what each character
+   runs a registry action through `dispatch_player_action`, `api_as()` is a
+   REST client acting as a character, `watch()` / `assertTold()` read what each character
    was told, and `connect_session()` / `session_frames()` give an account a
    browser (`websocket`) or MUD (`telnet`) session and read what was pushed to
    it in the form the Server puts on the wire (channel frames and lines go to
@@ -37,6 +37,7 @@ repaired.
 | `journeys.md` | The curated list of stories the suite protects: seam, covering test, gaps | people, in tandem with the change (CLAUDE.md "Docs Are Directives") |
 | `journey-inventory.md` | Every surface the registries know (actions, commands, API routes, frontend routes) and the tests naming it | nobody: `uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md` |
 | `ledger/<app>.csv` | The confirmed ledger for an app, written in its removal tranche: the tool's columns plus `confirmed` (the grade a person settled on) and `note` (why, and which journey covers a removal). These files record the hand grades made before ADR-4248; a removal is now shown by naming the journey or property test that replaces it (ADR-5471). A package ruled on over several tranches (`commands.csv`, `actions.csv`) carries every module; a row with an empty `confirmed` is still the tool's proposal, not a ruling | the tranche's PR |
+| `ledger/removed-tests-<group>.csv` | The removed tests of one cleanup pull request (#5697) whose list is too long for a pull request body: each old test, the assertion that replaces it and the value both expect. Line numbers are those of the day it was written | that pull request |
 
 ## Where the browser specs run
 
@@ -47,9 +48,29 @@ The Playwright specs in `frontend/e2e/` fall into four groups, and each runs in 
 | Fixture-backed | The production build served by `vite preview`, with REST and the socket answered by each spec's own fixtures (`e2e/support/gameHarness.ts` for the play page) | CI's `frontend-e2e` job on every PR that changes `frontend/`, through `e2e.fixture.config.ts`; locally `pnpm build && pnpm test:e2e:fixtures` |
 | Live server | Specs that talk to a running server on :4001, listed one per line in `frontend/e2e/live-specs.txt` | `real-test.yml`, after it seeds a throwaway database; locally `--config e2e.backend.config.ts` |
 | Run by hand | Live-server specs whose seed the real-test workflow does not write, listed in `frontend/e2e/manual-specs.txt` | nowhere automatically |
-| Evidence | `frontend/e2e/evidence/`, one-off specs that take a PR's review screenshots | by the agent preparing that PR |
+| Evidence | `frontend/e2e/evidence/`, one-off specs that take the pictures of a changed screen, each answering the API with its own fixtures; the older ones that need a server are listed in `manual-specs.txt` | CI's `frontend-e2e` job runs the ones a PR adds or changes, through `e2e.evidence.config.ts`, and links one page with their pictures in the job summary (#5745, ADR-5745) |
+
+`tools/new-player-walk.sh <source-database>` runs one of the hand-run specs, the new player's whole road (`e2e/new-player-walk.spec.ts`). It copies a restored production database already on the dev Postgres, migrates the copy, presses every default row on it, starts the server and walks. The placeholder rooms and missions come from migration 0227 (#5747). The source is never written to, and the copy (`npwalk_<time>`) is left for you to drop. It is red until the road is whole: the failures listed at the end are what the game cannot do yet.
 
 A new spec is fixture-backed unless it is added to one of the two list files, so a spec that needs a server has to be listed or the fixture job will fail it. A fixture has to carry every field the serializer always sends: a missing list (`techniques` on a dodge plan, `harvest_offers` on an opponent, `carries` on an item) is read as `.length` or `.find` and takes the page down to the error screen. The play page's header widgets (the unread badge, the ritual inbox) do the same when their load fails, which is why the harness answers them.
+
+### Pictures of a changed screen
+
+A PR that changes a screen adds or changes a spec in `frontend/e2e/evidence/`. The spec
+answers the API with its own fixtures and saves each picture with
+`page.screenshot({ path: testInfo.outputPath('name.png') })`; `ci-pictures-5745.spec.ts`
+is the smallest example. A test that saves none gets one picture of its last screen. CI
+keeps the page for 30 days, and nobody uploads a picture. To see the page before a push:
+
+```bash
+pnpm --dir frontend build
+cd frontend && pnpm exec playwright test --config e2e.evidence.config.ts <name>
+# then open frontend/test-results/evidence-pictures.html
+```
+
+A spec there that needs a server goes in `live-specs.txt` or `manual-specs.txt` like any
+other. CI then takes no picture of it, and it does not satisfy the `frontend-screenshot`
+check.
 
 ## Recipes
 
@@ -244,6 +265,20 @@ them, and a test starts from that builder and changes only what it is about.
   somewhere else, and it breaks when that rule is tuned.
 - **A new area gets its builder when its second test file needs the same rows.** Put it
   in the package's `test_helpers.py` and name it here.
+- **A web request made as a character: `self.api_as(character)`**, from `ApiClientMixin` in
+  `web/api/test_helpers.py` (#5683). It returns a REST client signed in as the account
+  playing that character, and every request the client sends names the character, as a
+  browser tab's do: `self.api_as(self.character).get(url)`. `JourneyCase` has it already. Any
+  other test class lists the mixin first: `class MyTests(ApiClientMixin, APITestCase)`. The
+  character needs a current tenure (`RosterTenureFactory`), and `api_as` raises an error when
+  nobody plays them. When a test holds a sheet, it passes `sheet.character`. A class whose
+  tests all act as one character sets `self.client = self.api_as(self.character)` in `setUp`.
+  - `self.api(account)` is the same client with no character named, for a test of an account
+    that has none or of the saved selection. `self.api()` is signed out.
+  - Write the `X-Character-ID` header by hand only to test the header itself: one that names
+    a character the account does not play, an unknown id, or a signed-out request. Before
+    #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
+    105 test setups when it changed how a request names its character.
 
 Two kinds of test are not written. A test that pins a query count fails whenever a
 feature adds a query, and performance is tracked by audits instead. A test that only

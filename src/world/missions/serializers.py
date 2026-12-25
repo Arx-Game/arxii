@@ -8,7 +8,7 @@ land in D2; giver-library serializers in D3; predicate-tree in D5.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 from drf_spectacular.utils import extend_schema_field
@@ -17,6 +17,7 @@ from rest_framework import serializers
 from world.checks.serializers import CheckCardSerializer, CheckLineSerializer
 from world.missions.constants import (
     DeedRewardSink,
+    GroupAnswer,
     MissionStatus,
     MissionVisibility,
     NodeLocationMode,
@@ -44,6 +45,7 @@ from world.traits.models import CheckOutcome
 from world.worship.constants import FAVOR_INVOCATION_LINE_MAX_LENGTH
 
 if TYPE_CHECKING:
+    from world.missions.types import SupportMove
     from world.worship.types import InvocationChoice
 
 _ERR_TARGET_AREA_ONLY_AREA = "target_area is only valid when location_mode is AREA."
@@ -1183,6 +1185,47 @@ class GroupBallotStateSerializer(serializers.Serializer):
     voted_option_id = serializers.IntegerField(allow_null=True)
 
 
+class GroupMemberStateSerializer(serializers.Serializer):
+    """Read-only mirror of :class:`world.missions.types.GroupMemberState` (#5786)."""
+
+    participant_id = serializers.IntegerField()
+    character_name = serializers.CharField()
+    answer = serializers.ChoiceField(choices=GroupAnswer.choices)
+
+
+class SupportMoveSerializer(serializers.Serializer):
+    """One way to help at a group beat (#5786).
+
+    A move that is only a rumor to the reader is sent as its ``rumor_text`` and no other field:
+    they do not qualify for it, so what it is and what it rolls stay unknown. Any other move
+    has every field but ``rumor_text``.
+    """
+
+    source_kind = serializers.CharField(required=False)
+    source_id = serializers.IntegerField(required=False)
+    label = serializers.CharField(required=False)
+    flavor = serializers.CharField(required=False, allow_blank=True)
+    check_card = CheckCardSerializer(required=False)
+    casts = serializers.CharField(required=False, allow_blank=True)
+    rumor_text = serializers.CharField(required=False)
+
+    def to_representation(self, instance: SupportMove) -> dict[str, Any]:
+        if instance.rumored:
+            return {"rumor_text": instance.rumor_text}
+        data = super().to_representation(instance)
+        data.pop("rumor_text", None)
+        return data
+
+
+class SupportDeclarationSerializer(serializers.Serializer):
+    """Help given at this visit of the beat, as the whole group reads it (#5786)."""
+
+    participant_id = serializers.IntegerField()
+    character_name = serializers.CharField()
+    label = serializers.CharField()
+    outcome_name = serializers.CharField(allow_null=True)
+
+
 class GroupBeatViewSerializer(serializers.Serializer):
     """Read-only mirror of :class:`world.missions.types.GroupBeatView` (#1036)."""
 
@@ -1192,7 +1235,10 @@ class GroupBeatViewSerializer(serializers.Serializer):
     conflict_mode = serializers.CharField()
     phase = serializers.CharField()
     options = BeatOptionSerializer(many=True)
-    ballots = GroupBallotStateSerializer(many=True)
+    members = GroupMemberStateSerializer(many=True)
+    asks_reader = serializers.BooleanField()
+    support_moves = SupportMoveSerializer(many=True)
+    declared_supports = SupportDeclarationSerializer(many=True)
     expires_at = serializers.CharField(allow_null=True)
     is_paused = serializers.BooleanField()
     track = TrackViewSerializer(allow_null=True)

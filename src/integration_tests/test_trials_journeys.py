@@ -10,12 +10,14 @@ Names are invented. Staff-authored copy is left as bracketed slots.
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
+from world.achievements.constants import AccessChangeSource
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import (
     CheckTypeFactory,
@@ -33,6 +35,7 @@ from world.magic.constants import AcquisitionOrigin, GiftKind, PendingAlteration
 from world.magic.factories import (
     CharacterGiftFactory,
     CharacterResonanceFactory,
+    CharacterTechniqueFactory,
     GiftFactory,
     ResonanceFactory,
     TechniqueFactory,
@@ -310,6 +313,86 @@ class ATrialInTheCrypt(JourneyCase):
 
         self.assertIn(
             "Taught by: Hall of Lanterns. No player teacher offers it right now.", self._notices()
+        )
+
+    def _knows(self, *names: str) -> None:
+        for name in names:
+            CharacterTechniqueFactory(
+                character=self.sheet, technique=TechniqueFactory(name=name, gift=self.gift)
+            )
+
+    def _known(self) -> set[str]:
+        return set(
+            CharacterTechnique.objects.filter(character=self.sheet).values_list(
+                "technique__name", flat=True
+            )
+        )
+
+    @tag("regression")
+    def test_a_critical_success_grants_the_last_technique_the_gift_allows(self) -> None:
+        """Regression for #5765. The gift allows three. She knows two and has this one in
+        training: the grant takes the place that the training already held."""
+        self._hold_the_gift()
+        self._knows("Taste the Dark", "Smell the Lie")
+        self._take_the_trial("success")
+        self.assertTrue(TechniqueProgress.objects.filter(technique=self.technique).exists())
+        self._take_the_trial("crit")
+
+        self.assertEqual(
+            self._known(), {"Taste the Dark", "Smell the Lie", "Read the Cup"}, self._notices()
+        )
+        self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet))
+
+    @tag("regression")
+    def test_the_points_of_a_trial_finish_the_last_technique_the_gift_allows(self) -> None:
+        """Regression for #5765. The other road to the same place: each success adds 15 points,
+        and the third one fills the meter of 40."""
+        self._hold_the_gift()
+        self._knows("Taste the Dark", "Smell the Lie")
+        for _attempt in range(2):
+            self._take_the_trial("success")
+        self.assertEqual(self._known(), {"Taste the Dark", "Smell the Lie"})
+        self._take_the_trial("success")
+
+        self.assertEqual(
+            self._known(), {"Taste the Dark", "Smell the Lie", "Read the Cup"}, self._notices()
+        )
+        self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet))
+
+    @tag("regression")
+    def test_a_trial_gives_no_technique_past_what_the_gift_allows(self) -> None:
+        """Regression for #5765. The gift is full, so a trial neither grants a fourth technique
+        nor starts its training, and says why in the words a lesson uses."""
+        full = "Technique not granted: You have reached the maximum techniques for this gift"
+        self._hold_the_gift()
+        three = {"Taste the Dark", "Smell the Lie", "Hear the Rot"}
+        self._knows(*three)
+        for tier in ("crit", "success"):
+            with self.subTest(tier=tier):
+                before = self._notices().count(full)
+                self._take_the_trial(tier)
+                self.assertEqual(self._notices().count(full), before + 1, self._notices())
+                self.assertEqual(self._known(), three)
+                self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet))
+
+    @tag("regression")
+    def test_a_technique_in_training_holds_the_last_place_against_a_trial(self) -> None:
+        """Regression for #5765. Two known and another in training fill the gift as well."""
+        self._hold_the_gift()
+        self._knows("Taste the Dark", "Smell the Lie")
+        TechniqueProgress.objects.create(
+            character_sheet=self.sheet,
+            technique=TechniqueFactory(name="Hear the Rot", gift=self.gift),
+            total_required=40,
+            source=AccessChangeSource.TRIAL,
+        )
+        self._take_the_trial("crit")
+
+        self.assertIn("You have reached the maximum techniques for this gift", self._notices())
+        self.assertEqual(self._known(), {"Taste the Dark", "Smell the Lie"})
+        self.assertEqual(
+            TechniqueProgress.objects.get(character_sheet=self.sheet).technique.name,
+            "Hear the Rot",
         )
 
     def test_failure_costs_and_opens_nothing(self) -> None:

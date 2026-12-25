@@ -2,8 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from evennia.utils import funcparser
-
+from core.message_text import fill_template
 from core.wire_options import TextFrameOption
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
@@ -16,8 +15,6 @@ from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
-
-_PARSER = funcparser.FuncParser(funcparser.ACTOR_STANCE_CALLABLES)
 
 
 def _echo_text(text: str, echo_of: InteractionMode | None) -> str | tuple[str, dict[str, object]]:
@@ -44,7 +41,8 @@ def send_message(  # noqa: PLR0913 - all keyword, optional, and each independent
 
     Args:
         recipient: The target state to receive the message.
-        text: Message text.
+        text: Message template. Words a player wrote go through
+            ``core.message_text.as_written`` first, or in ``mapping`` (#5759).
         caller: Optional caller state for pronoun resolution.
         target: Optional target state for pronoun resolution.
         mapping: Optional mapping of additional variables to include in the
@@ -62,21 +60,7 @@ def send_message(  # noqa: PLR0913 - all keyword, optional, and each independent
     if target is not None:
         resolved_mapping.setdefault("target", target)
 
-    parsed = _PARSER.parse(
-        text,
-        caller=caller,
-        receiver=recipient,
-        mapping=resolved_mapping,
-        return_string=True,
-    )
-    parsed = parsed.format_map(
-        {
-            key: (
-                obj.get_display_name(looker=recipient) if isinstance(obj, BaseState) else str(obj)
-            )
-            for key, obj in resolved_mapping.items()
-        },
-    )
+    parsed = fill_template(text, caller=caller, receiver=recipient, mapping=resolved_mapping)
     recipient.msg(_echo_text(parsed, echo_of))
 
 
@@ -95,7 +79,9 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
 
     Args:
         caller: The message sender state.
-        text: Message template with optional ``{key}`` markers.
+        text: Message template with optional ``{key}`` markers. Words a player
+            wrote go through ``core.message_text.as_written`` first, or in
+            ``mapping`` (#5759).
         target: Optional secondary actor state for pronoun resolution.
         mapping: Additional mapping keys for formatting. Values should be
             BaseState instances or plain values.

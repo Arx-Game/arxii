@@ -46,6 +46,8 @@ class SessionRequestNotOpenError(StoryError):
 
 class StoryGMOfferError(StoryError):
     _SAFE_MESSAGE = "This story-GM offer cannot be processed in its current state."
+    #: A story with a table is neither offered nor taken by an old offer.
+    HAS_A_TABLE = "Withdraw from the current GM's table before offering this story to another GM."
 
 
 class GroupStoryRequestError(StoryError):
@@ -59,6 +61,24 @@ class StoryNotAssignedError(StoryError):
         "This story has no owner assigned yet and cannot be run. "
         "Assign it to a character, group, or global owner first."
     )
+
+
+class StoryNotStartableError(StoryError):
+    """Raised when a story cannot be started on an episode: no run to place, one under way, a
+    story that ended, or an episode it has already played."""
+
+    NO_PROGRESS = "No active progress record found for this story."
+    UNDER_WAY = "This story is already on an episode."
+    ENDED = "This story has ended."
+    PLAYED = "This episode has already been resolved."
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self._message = message
+
+    @property
+    def user_message(self) -> str:
+        return self._message
 
 
 class MaturityPromotionError(StoryError):
@@ -99,6 +119,12 @@ class CrossoverAuthorityError(CrossoverError):
     """Raised when the acting account lacks the required Lead-GM/sender authority."""
 
     _SAFE_MESSAGE = "You are not authorized to act on this crossover invite."
+
+
+class CrossoverEventAuthorityError(CrossoverAuthorityError):
+    """Raised when a GM invites a story to an event they do not run (#5034)."""
+
+    _SAFE_MESSAGE = "Only the event's host, a GM of its scene, or staff may invite a story to it."
 
 
 class CrossoverStateError(CrossoverError):

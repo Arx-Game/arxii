@@ -24,6 +24,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from world.companions.constants import CompanionOrderKind
 
 if TYPE_CHECKING:
@@ -657,6 +658,7 @@ class CompanionEmoteAction(Action):
             record_interaction,
         )
         from world.scenes.line_rendering import render_line  # noqa: PLC0415
+        from world.scenes.thread_services import coerce_reply_target  # noqa: PLC0415
 
         text = kwargs.get("text", "")
         if not text:
@@ -670,6 +672,8 @@ class CompanionEmoteAction(Action):
         if failure is not None:
             return failure
 
+        # A malformed reference raises, and ``run`` answers it with the shared refusal (#5778).
+        reply_to = coerce_reply_target(kwargs.get("reply_to"))
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
 
@@ -678,7 +682,7 @@ class CompanionEmoteAction(Action):
             # already opened with the companion's name is left alone.
             message_location(
                 caller_state,
-                render_line(companion.name, InteractionMode.POSE, text),
+                as_written(render_line(companion.name, InteractionMode.POSE, text)),
                 echo_of=InteractionMode.POSE,
             )
 
@@ -699,6 +703,7 @@ class CompanionEmoteAction(Action):
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
             if result.conflict:
                 return ActionResult(
@@ -719,6 +724,7 @@ class CompanionEmoteAction(Action):
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
 
         return ActionResult(success=True)

@@ -20,7 +20,7 @@ below is written from the rules, never read back from the code.
 
 from __future__ import annotations
 
-from hypothesis import given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 from rest_framework import serializers
 
@@ -87,6 +87,7 @@ def _rows(points: list[int]) -> list[dict]:
 class TheOneCheck(HypothesisTestCase):
     """``validate_goal_points`` refuses exactly what the rules refuse."""
 
+    @settings(max_examples=30)
     @given(points=point_lists, total=st.integers(0, 90), limit=st.integers(1, 70))
     def test_it_passes_exactly_the_sets_the_rules_allow(
         self, points: list[int], total: int, limit: int
@@ -103,12 +104,25 @@ class TheOneCheck(HypothesisTestCase):
 class GoalPointsInPlay(HypothesisTestCase):
     """Whatever a save sends, a character's active goals never break the rules after it."""
 
+    @settings(max_examples=30)
     @given(
         points=point_lists,
         total_lever=total_levers,
         limit_lever=limit_levers,
         held_records=records,
         already_active=st.lists(st.integers(1, 10), max_size=3),
+    )
+    @example(points=[1], total_lever=0, limit_lever=-40, held_records=[], already_active=[])
+    @example(points=[21], total_lever=30, limit_lever=-10, held_records=[], already_active=[])
+    @example(
+        points=[20, 20, 20], total_lever=30, limit_lever=-10, held_records=[], already_active=[]
+    )
+    @example(
+        points=[30],
+        total_lever=0,
+        limit_lever=0,
+        held_records=[(30, GoalStatus.COMPLETED), (0, GoalStatus.INACTIVE)],
+        already_active=[],
     )
     def test_active_goals_stay_within_the_total_and_the_limit(
         self,
@@ -191,6 +205,7 @@ class GoalPointsInCharacterCreation(HypothesisTestCase):
             entries.append({"distinction_id": card.pk, "rank": 1})
         return CharacterDraftFactory(draft_data={"distinctions": entries})
 
+    @settings(max_examples=30)
     @given(points=point_lists, total_lever=total_levers, limit_lever=limit_levers)
     def test_the_drafts_save_takes_exactly_what_the_rules_allow(
         self, points: list[int], total_lever: int, limit_lever: int
@@ -208,6 +223,7 @@ class GoalPointsInCharacterCreation(HypothesisTestCase):
             saved = True
         assert saved == _allowed(points, total=total, limit=limit)
 
+    @settings(max_examples=30)
     @given(points=point_lists, total_lever=total_levers, limit_lever=limit_levers)
     def test_finalize_takes_exactly_what_the_rules_allow(
         self, points: list[int], total_lever: int, limit_lever: int

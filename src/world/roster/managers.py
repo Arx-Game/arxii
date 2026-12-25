@@ -14,6 +14,7 @@ from django.utils import timezone
 from core.managers import ArxSharedMemoryQuerySet, GuardedSharedMemoryManager
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
@@ -86,6 +87,28 @@ class RosterEntryQuerySet(ArxSharedMemoryQuerySet):
     def currently_played(self, **tenure_lookups: object) -> RosterEntryQuerySet:
         """Entries somebody plays now; ``tenure_lookups`` narrow that open tenure."""
         return self.filter(open_tenure_q(**tenure_lookups))
+
+    def listed_for(self, user: AbstractBaseUser | AnonymousUser) -> RosterEntryQuerySet:
+        """Entries ``user`` may read about: all but other people's NPC-shelf entries (#3426).
+
+        Staff see every entry. Anyone else sees an NPC-shelf entry only when they hold an
+        active tenure on it, or own it (``created_by_account``: a GM's story NPC, a template
+        included, #4418). ``RosterViewSet`` hides the shelf itself
+        (``Roster.is_public=False``, #2728); this hides the rows on it, so an unrevealed
+        story's cast is not named.
+        """
+        from world.roster.models.choices import RosterType  # noqa: PLC0415
+        from world.roster.models.tenures import RosterTenure  # noqa: PLC0415
+
+        if user.is_staff:
+            return self
+        hidden = Q(roster__roster_type=RosterType.NPC)
+        if user.is_authenticated:
+            held = RosterTenure.objects.filter(
+                player_data__account=user, start_date__isnull=False, end_date__isnull=True
+            ).values("roster_entry_id")
+            hidden &= ~Q(pk__in=held) & ~Q(created_by_account=user)
+        return self.exclude(hidden)
 
     def playable_by(self, user: AccountDB) -> RosterEntryQuerySet:
         """Entries ``user`` may play: current tenures minus NPCs lent away, plus loans (#4418).
@@ -180,6 +203,9 @@ class RosterEntryManager(GuardedSharedMemoryManager):
 
     def currently_played(self, **tenure_lookups: object) -> RosterEntryQuerySet:
         return self.get_queryset().currently_played(**tenure_lookups)
+
+    def listed_for(self, user: AbstractBaseUser | AnonymousUser) -> RosterEntryQuerySet:
+        return self.get_queryset().listed_for(user)
 
     def playable_by(self, user: AccountDB) -> RosterEntryQuerySet:
         return self.get_queryset().playable_by(user)

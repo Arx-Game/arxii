@@ -33,6 +33,8 @@ export function TavernGameWidget({ roomId }: Props) {
   const { data: placesData } = useQuery({
     queryKey: placesQueryKey,
     queryFn: () => fetchPlaces(roomId),
+    // Walking out gives up the seat, so a kept answer may seat them where they no longer sit.
+    staleTime: 0,
   });
   const { data: gamesData } = useQuery({
     queryKey: ['tavern-games'],

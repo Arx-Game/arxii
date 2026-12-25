@@ -45,7 +45,6 @@ function mockOpenRequest(overrides: Partial<GroupStoryRequest> = {}) {
   const request: GroupStoryRequest = {
     id: 1,
     covenant: 7,
-    requested_by_account: 1,
     message: 'Seeking a GM for grand adventures!',
     status: 'pending',
     claimed_by: null,
@@ -161,6 +160,6 @@ describe('GroupStoryRequestPanel', () => {
     );
 
     fireEvent.click(screen.getByTestId('withdraw-gm-request-button'));
-    expect(withdrawMutate).toHaveBeenCalledWith(99);
+    expect(withdrawMutate).toHaveBeenCalledWith(99, expect.anything());
   });
 });

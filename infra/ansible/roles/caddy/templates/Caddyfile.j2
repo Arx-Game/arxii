@@ -129,7 +129,13 @@
 		# 302 is what sends a logged-out reader to the SPA login page.
 		forward_auth {{ caddy_backend }} {
 			uri /api/arx1-archive/authorize/
+			# handle_path has already cut the prefix off the address. The
+			# login page sends the reader back to the one they opened.
+			header_up X-Forwarded-Uri {http.request.orig_uri}
 			copy_headers Cookie
+			# Django checks an address ban here too (#5679), so it needs the reader's
+			# own address, as in the blocks that proxy to it directly.
+			header_up X-Real-IP {header.CF-Connecting-IP}
 		}
 		root * {{ caddy_archive_root }}
 		file_server

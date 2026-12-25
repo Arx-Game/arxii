@@ -210,11 +210,13 @@ class ResonanceGainPipelineTests(TestCase):
     def test_residence_trickle_end_to_end(self) -> None:
         """Tag room + set residence + run daily tick → a trickle waits, then a harvest pays it.
 
-        Pipeline: tag_room_resonance (matched + unmatched) → set_residence →
+        Pipeline: tag_room_resonance (matched + unmatched) → grant_tenancy →
         resonance_daily_tick → assert residence_grants_issued >= 1, a waiting accrual == cfg.rate
         and an untouched balance → harvest_trickles → balance == cfg.rate (#5308).
         """
         from evennia_extensions.factories import RoomProfileFactory
+        from world.locations.constants import LocationRole
+        from world.locations.services import grant_tenancy
         from world.magic.factories import (
             CharacterResonanceFactory,
             ResonanceFactory,
@@ -224,7 +226,6 @@ class ResonanceGainPipelineTests(TestCase):
         from world.magic.services.gain import (
             get_resonance_gain_config,
             resonance_daily_tick,
-            set_residence,
             tag_room_resonance,
             waiting_trickles,
         )
@@ -239,7 +240,9 @@ class ResonanceGainPipelineTests(TestCase):
         CharacterResonanceFactory(character_sheet=sheet, resonance=r_matched)
         tag_room_resonance(rp, r_matched)
         tag_room_resonance(rp, r_extra)
-        set_residence(sheet, rp)
+        grant_tenancy(
+            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=sheet.primary_persona
+        )
 
         cfg = get_resonance_gain_config()
         summary = resonance_daily_tick()
