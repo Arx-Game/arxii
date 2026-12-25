@@ -17,7 +17,7 @@ export function StandoffSummaryCard({ summary }: { summary: StandoffSummary }) {
       className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3"
       data-testid="standoff-summary-card"
     >
-      <h3 className="font-display text-sm font-bold">
+      <h3 className="font-serif text-sm font-bold">
         Standoff <span className="font-normal text-muted-foreground">at {summary.place}</span>
       </h3>
       <table className="w-full border-collapse text-xs">

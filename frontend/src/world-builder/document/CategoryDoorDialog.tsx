@@ -78,7 +78,7 @@ function SecretsDoor({
         </div>
       ))}
       {room.clues.length === 0 && room.clue_triggers.length === 0 && (
-        <p className="font-body text-sm italic text-muted-foreground">Nothing hidden here yet.</p>
+        <p className="font-serif text-sm italic text-muted-foreground">Nothing hidden here yet.</p>
       )}
       <Button
         size="sm"

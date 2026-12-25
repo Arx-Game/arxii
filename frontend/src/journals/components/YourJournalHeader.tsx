@@ -42,7 +42,7 @@ export function YourJournalHeader({ name, onWrite }: YourJournalHeaderProps) {
     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
       <div>
         <div className="section-label jr-sans">Journal</div>
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold">{name}</h1>
+        <h1 className="m-0 font-serif text-[1.6rem] font-semibold">{name}</h1>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">

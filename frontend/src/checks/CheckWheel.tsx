@@ -282,7 +282,7 @@ function LevelRows({
               ) : null}
             </span>
             <span
-              className="text-right font-mono text-xs text-muted-foreground"
+              className="text-right text-xs tabular-nums text-muted-foreground"
               data-testid="level-percent"
             >
               {`${level.percent}%`}
@@ -322,7 +322,7 @@ function OutcomeRows({ outcomes, slices, landedIndex, revealedLabel, landed }: O
             <span>
               <OutcomeChip outcome={outcome} revealed={hit ? revealedLabel : null} />
             </span>
-            <span className="text-right font-mono text-xs text-muted-foreground">
+            <span className="text-right text-xs tabular-nums text-muted-foreground">
               {`${outcome.percent}%`}
             </span>
           </div>

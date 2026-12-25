@@ -170,7 +170,7 @@ export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: C
       </PlateHead>
       {!placed && (
         <p
-          className="mb-2 font-body text-xs italic text-muted-foreground"
+          className="mb-2 font-serif text-xs italic text-muted-foreground"
           data-testid="compass-unplaced-note"
         >
           this room isn't placed on the grid yet: on its area's map, click a planned square and type
@@ -183,7 +183,7 @@ export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: C
             return (
               <div
                 key="here"
-                className="theme-heading flex min-h-12 items-center justify-center border bg-accent px-1 text-center text-[0.7rem] [font-variant:small-caps]"
+                className="theme-heading flex min-h-12 items-center justify-center border bg-accent px-1 text-center text-[0.8125rem]"
                 data-testid="compass-here"
                 aria-label="this room"
               >

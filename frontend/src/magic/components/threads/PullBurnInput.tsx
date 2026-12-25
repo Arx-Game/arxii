@@ -116,10 +116,7 @@ export function PullBurnInput({
       <div className="space-y-1.5 rounded-md border border-border/50 p-2">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-semibold">Burn resonance</span>
-          <span
-            className="font-mono text-[10px] text-muted-foreground"
-            data-testid="pull-burn-ceiling"
-          >
+          <span className="text-[10px] text-muted-foreground" data-testid="pull-burn-ceiling">
             {total} of {preview.ceiling} {ceilingLabel(preview, tier)}
           </span>
         </div>

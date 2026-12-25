@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { PlayPreferences } from '../playPreferences';
 import { usePlayPreferences } from '../playPreferences';
 import { Switch } from '@/components/ui/switch';
+import { SANS, SERIF } from '@/fonts';
 
 interface DisplaySettingsProps {
   accountId?: number | null;
@@ -19,9 +20,7 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
     );
     document.documentElement.style.setProperty(
       '--play-prose-family',
-      preferences.proseFamily === 'serif'
-        ? 'ui-serif, Georgia, serif'
-        : 'ui-sans-serif, system-ui, sans-serif'
+      (preferences.proseFamily === 'serif' ? SERIF : SANS).join(', ')
     );
     document.documentElement.dataset.playDensity = preferences.density;
     document.documentElement.style.setProperty(

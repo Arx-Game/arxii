@@ -200,9 +200,12 @@ async function setBurn(page: Page, seed: Seed, devotion: number, cruelty: number
 /** The numbers in the power preview's lines, signed as the page prints them, and its total. */
 async function powerNumbers(power: Locator): Promise<{ lines: number[]; total: number }> {
   const lines = await power
-    .locator('[data-testid^="cast-power-line-"] span.font-mono')
+    .locator('[data-testid^="cast-power-line-"] span.tabular-nums')
     .allInnerTexts();
-  const total = await power.getByTestId('cast-power-total').locator('span.font-mono').innerText();
+  const total = await power
+    .getByTestId('cast-power-total')
+    .locator('span.tabular-nums')
+    .innerText();
   return { lines: lines.map((text) => Number(text.replace('+', ''))), total: Number(total) };
 }
 

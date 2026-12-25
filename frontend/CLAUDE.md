@@ -21,6 +21,10 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
 
 - **Functional components only** with TypeScript interfaces
 - **React Query** for server state, **Redux** for global client state only
+- **Fonts are named in `src/fonts.ts` and nowhere else** (#5711). A component uses `font-serif`,
+  `font-sans` or `font-mono`; a stylesheet uses `theme('fontFamily.serif')`; code that draws
+  text on a canvas or in an SVG imports the stack. `font-mono` is for typed commands, codes and
+  raw output. A column of numbers takes `tabular-nums` in the font around it
 - **Custom hooks** for WebSocket management and game logic
 - **Error boundaries** for graceful error handling. Two: the root one in `main.tsx` sits
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered

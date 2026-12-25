@@ -134,10 +134,7 @@ function SurgeBeats({ encounter }: { encounter: EncounterDetail }) {
             </p>
           )}
           {beat.roll && (
-            <p
-              className="mt-0.5 font-mono text-[10px] text-muted-foreground"
-              data-testid="surge-beat-roll"
-            >
+            <p className="mt-0.5 text-[10px] text-muted-foreground" data-testid="surge-beat-roll">
               {beat.roll}
             </p>
           )}
@@ -280,7 +277,7 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
             data-testid="declarations-counter"
           >
             <span className="text-xs text-muted-foreground">Declarations ready</span>
-            <span className="font-mono text-xs font-semibold text-foreground">
+            <span className="text-xs font-semibold text-foreground">
               {actedCount} / {totalCount}
             </span>
           </div>

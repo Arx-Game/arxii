@@ -1,3 +1,5 @@
+import { MONO, SANS, SERIF } from './src/fonts.ts';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['class'],
@@ -26,8 +28,9 @@ export default {
         hall: '832px', // home page: Attention beside World (52rem at the default root size)
       },
       fontFamily: {
-        display: ['Cinzel', 'Georgia', 'serif'],
-        body: ['"EB Garamond"', 'Georgia', 'serif'],
+        serif: SERIF,
+        sans: SANS,
+        mono: MONO,
       },
       colors: {
         border: 'hsl(var(--border))',

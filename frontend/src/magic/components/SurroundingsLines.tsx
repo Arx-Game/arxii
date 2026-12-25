@@ -77,7 +77,7 @@ export function SurroundingsLines({ lines }: { lines: SurroundingsLine[] }) {
                 className={cn(
                   'text-right',
                   line.kind === 'power' || line.kind === 'source' ? 'shrink-0' : 'basis-1/2',
-                  (line.kind === 'power' || line.kind === 'source') && 'font-mono',
+                  (line.kind === 'power' || line.kind === 'source') && 'tabular-nums',
                   toneFor(line)
                 )}
               >

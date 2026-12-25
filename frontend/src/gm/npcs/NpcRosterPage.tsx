@@ -99,7 +99,7 @@ function NpcCard({ row }: { row: NpcRow }) {
             <AvatarFallback>{initials(row.name)}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <CardTitle className="font-display text-base">{row.name}</CardTitle>
+            <CardTitle className="font-serif text-base">{row.name}</CardTitle>
             <p className="text-xs text-muted-foreground">{lendingLine(row)}</p>
           </div>
         </div>
@@ -174,7 +174,7 @@ export function NpcRosterPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-4 px-4 py-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="grow font-display text-2xl">NPC roster</h1>
+        <h1 className="grow font-serif text-2xl">NPC roster</h1>
         <Input
           aria-label="Search NPCs"
           placeholder="Search names, factions, species"

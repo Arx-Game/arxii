@@ -266,10 +266,10 @@ export function SearchPanel({
                   {formatPostingDate(row.created_at)}
                 </td>
                 <td className={CELL_CLASS}>{row.author_name}</td>
-                <td className={cn(CELL_CLASS, 'font-body text-[1.05rem]')}>
+                <td className={cn(CELL_CLASS, 'font-serif text-[1.05rem]')}>
                   <button
                     type="button"
-                    className="cursor-pointer border-0 bg-transparent p-0 text-left font-body text-[1.05rem] text-inherit hover:underline"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-left font-serif text-[1.05rem] text-inherit hover:underline"
                     onClick={(event) => {
                       event.stopPropagation();
                       onOpenEntry(row.id);

@@ -164,7 +164,7 @@ function StatureCard({ stature }: { stature: HouseStature }) {
               <span>
                 {label} <span className="text-xs text-muted-foreground">{hint}</span>
               </span>
-              <span className="font-mono">{stature[key] as number}</span>
+              <span className="tabular-nums">{stature[key] as number}</span>
             </li>
           ))}
           {stature.crisis_penalty > 0 && (
@@ -172,7 +172,7 @@ function StatureCard({ stature }: { stature: HouseStature }) {
               <span>
                 Threat drag <span className="text-xs text-muted-foreground">Open troubles</span>
               </span>
-              <span className="font-mono text-destructive">-{stature.crisis_penalty}</span>
+              <span className="tabular-nums text-destructive">-{stature.crisis_penalty}</span>
             </li>
           )}
         </ul>

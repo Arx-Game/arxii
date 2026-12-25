@@ -40,8 +40,8 @@ export function NarrativeMessageReader({ messages }: NarrativeMessageReaderProps
       }}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       style={{
-        fontSize: 'var(--play-prose-size, 14px)',
-        fontFamily: 'var(--play-prose-family, ui-sans-serif)',
+        fontSize: 'var(--play-prose-size)',
+        fontFamily: 'var(--play-prose-family)',
       }}
       aria-label="World history"
     >

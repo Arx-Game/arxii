@@ -66,8 +66,8 @@ export function ExplorationReader({
       ref={stick.containerRef}
       className="play-feed-body min-h-0 shrink grow basis-40 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       style={{
-        fontFamily: 'var(--play-prose-family, ui-sans-serif)',
-        fontSize: 'var(--play-prose-size, 14px)',
+        fontFamily: 'var(--play-prose-family)',
+        fontSize: 'var(--play-prose-size)',
       }}
       aria-label="Exploration"
       data-testid="exploration-reader"
@@ -138,7 +138,7 @@ export function ExplorationReader({
                 <h2 id="exploration-description" className="sr-only">
                   Surroundings
                 </h2>
-                <p className="whitespace-pre-wrap text-[length:var(--play-prose-size,14px)] leading-relaxed">
+                <p className="whitespace-pre-wrap text-[length:var(--play-prose-size)] leading-relaxed">
                   {room.description}
                 </p>
               </section>

@@ -52,7 +52,7 @@ export function WriterPlate({
     <div data-writer-id={writerId}>
       <div className="jr-plate grid gap-2 p-[clamp(1.25rem,4vw,2.5rem)]">
         <div className="section-label jr-sans jr-plate-soft">Journal of</div>
-        <h1 className="jr-plate-strong m-0 font-display text-[clamp(1.6rem,4vw,2.4rem)] font-semibold">
+        <h1 className="jr-plate-strong m-0 font-serif text-[clamp(1.6rem,4vw,2.4rem)] font-semibold">
           {name ?? 'No entries yet'}
         </h1>
         <div className="jr-sans jr-plate-soft text-[.875rem]">

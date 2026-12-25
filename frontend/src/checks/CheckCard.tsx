@@ -66,7 +66,7 @@ export function CheckCard({
                   <span className="min-w-0">
                     {result.name}
                     {showChances && result.chance_percent !== null ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                      <span className="ml-1.5 text-xs text-muted-foreground">
                         {result.chance_percent}%
                       </span>
                     ) : null}

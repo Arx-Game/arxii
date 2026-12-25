@@ -71,7 +71,7 @@ function getInitials(name: string): string {
  *
  * Portrait-forward restyle (#3412 slice 2, Direction B "Commonplace Book" —
  * ratified 2026-08-28): the portrait is the load-bearing state signal, so it
- * grows to `h-11`; the name takes the Cinzel identity voice
+ * grows to `h-11`; the name takes the identity voice
  * (`.theme-heading`); a data-voice sub-line under the name spells out the
  * worn persona and presence state; the primary action is the folio's squared
  * button (no radius). All colors flow through realm tokens
@@ -122,7 +122,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
       </Avatar>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden leading-tight">
         <span className="theme-heading truncate text-sm font-semibold">{entry.name}</span>
-        <span className="truncate font-body text-xs text-muted-foreground">
+        <span className="truncate font-serif text-xs text-muted-foreground">
           as {wornName}
           {!onGamePage && (
             <>

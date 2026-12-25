@@ -1,18 +1,17 @@
+import { SERIF } from '@/fonts';
+
 /**
  * How each tier's name looks on the region map (owner ruling 2026-12-07): at a glance an
  * empire's name reads as an empire's and a county's as a county's. Empire and kingdom names
  * sprawl, in wide-set capitals and translucent ink, across the land they name; duchy, county
- * and barony names step down in size, weight and colour. Its own module, with no imports, so
- * both the pure placement (`mapViews`) and the drawing (`regionMapCanvas`) read it.
- *
- * The faces are the two `index.html` loads, at weights it loads: Cinzel (inscription
- * capitals) for the empire, kingdom and duchy, EB Garamond for the county and barony.
+ * and barony names step down in size, weight and colour. Its own module, free
+ * of React and the canvas, so both the pure placement (`mapViews`) and the drawing
+ * (`regionMapCanvas`) read it. Every tier is set in the client's reading face.
  */
 
 export type NameTier = 'empire' | 'kingdom' | 'duchy' | 'county' | 'barony';
 
 export interface NameStyle {
-  family: string;
   /** Font size in screen pixels, at every zoom. */
   px: number;
   weight: number;
@@ -32,12 +31,10 @@ export interface NameStyle {
   sprawl: boolean;
 }
 
-const CINZEL = '"Cinzel", Georgia, serif';
-const GARAMOND = '"EB Garamond", Georgia, serif';
+const FAMILY = SERIF.join(', ');
 
 export const NAME_STYLES: Record<NameTier, NameStyle> = {
   empire: {
-    family: CINZEL,
     px: 34,
     weight: 600,
     italic: false,
@@ -49,7 +46,6 @@ export const NAME_STYLES: Record<NameTier, NameStyle> = {
     sprawl: true,
   },
   kingdom: {
-    family: CINZEL,
     px: 24,
     weight: 600,
     italic: false,
@@ -61,7 +57,6 @@ export const NAME_STYLES: Record<NameTier, NameStyle> = {
     sprawl: true,
   },
   duchy: {
-    family: CINZEL,
     px: 18,
     weight: 700,
     italic: false,
@@ -73,7 +68,6 @@ export const NAME_STYLES: Record<NameTier, NameStyle> = {
     sprawl: false,
   },
   county: {
-    family: GARAMOND,
     px: 16,
     weight: 400,
     italic: true,
@@ -85,7 +79,6 @@ export const NAME_STYLES: Record<NameTier, NameStyle> = {
     sprawl: false,
   },
   barony: {
-    family: GARAMOND,
     px: 13,
     weight: 400,
     italic: false,
@@ -113,7 +106,7 @@ export function nameTierOfLevel(level: number): NameTier {
 /** The canvas `font` string for a tier. */
 export function nameFont(tier: NameTier): string {
   const style = NAME_STYLES[tier];
-  return `${style.italic ? 'italic ' : ''}${style.weight} ${style.px}px ${style.family}`;
+  return `${style.italic ? 'italic ' : ''}${style.weight} ${style.px}px ${FAMILY}`;
 }
 
 /** The text as a tier shows it: capitals for the sprawl names. */
