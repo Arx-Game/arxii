@@ -278,7 +278,7 @@ CONDITIONS = OwnedOutput(
         "world/magic/services/resonance_environment.py": 2,
         "world/magic/services/soul_tether.py": 3,
         "world/vitals/aging.py": 1,
-        "world/vitals/services.py": 2,
+        "world/vitals/services.py": 1,
     },
 )
 

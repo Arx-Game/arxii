@@ -66,6 +66,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
     TENTHS_PER_LEVEL,
+    UNCONSCIOUS_CONDITION_NAME,
     BreakFreeMode,
     BreakFreeOutcome,
     ConditionInteractionOutcome,
@@ -2476,6 +2477,21 @@ def _settle_into_wall_clock(
     instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
 
 
+def last_for_rounds(instance: ConditionInstance, rounds: int, *, until: datetime | None) -> None:
+    """Let ``instance`` last this many more rounds, counted by whoever ticks them, and no
+    longer than ``until``."""
+    instance.rounds_remaining = max(0, rounds)
+    instance.expires_at = until
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
+
+
+def last_for_seconds(instance: ConditionInstance, seconds: int) -> None:
+    """Let ``instance`` last this many more seconds of real time."""
+    instance.rounds_remaining = None
+    instance.expires_at = timezone.now() + timedelta(seconds=seconds)
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
+
+
 def _start_sight_clock(instance: ConditionInstance) -> None:
     """Start the real-time clock on a sight cast outside a fight (#5403, ADR-4120).
 
@@ -4491,8 +4507,9 @@ def _process_duration_and_progression(
     entered: list[ConditionInstance] = []
 
     for instance in active_instances:
-        # Duration countdown
-        if instance.rounds_remaining is not None:
+        # Duration countdown. The rounds of a knockout are counted by the wake rule
+        # (``world.vitals.services.attempt_wake``, #5770), which skips the round of the blow.
+        if instance.rounds_remaining is not None and not _wake_rule_counts(instance):
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
                 if _lock_stays_after_expiry(instance):
@@ -4515,6 +4532,13 @@ def _process_duration_and_progression(
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _wake_rule_counts(instance: ConditionInstance) -> bool:
+    return (
+        instance.condition.name == UNCONSCIOUS_CONDITION_NAME
+        and instance.condition.default_duration_type != DurationType.ROUNDS
+    )
 
 
 def _lock_stays_after_expiry(instance: ConditionInstance) -> bool:

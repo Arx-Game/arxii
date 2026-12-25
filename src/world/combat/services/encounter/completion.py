@@ -132,6 +132,11 @@ def cleanup_completed_encounter(encounter: CombatEncounter) -> None:
 
     settle_round_effects(participant_targets + opponent_targets)
 
+    # One still knocked out wakes by the rules for outside a fight from here on (#5770).
+    from world.vitals.services import settle_wakes_into_clock  # noqa: PLC0415
+
+    settle_wakes_into_clock(participant_targets + opponent_targets)
+
     # Certain-death backstop (#4098 fix round 1): a deferred certain death
     # normally resolves in conditions.services._resolve_deferred_death_on_expiry
     # when the LAST death_deferred condition (Audere/Audere Majora) is removed

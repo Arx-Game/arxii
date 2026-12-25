@@ -7,9 +7,11 @@ or any damage source.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 from functools import cache
 import logging
+import math
 from typing import TYPE_CHECKING, Literal, cast
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -28,6 +30,8 @@ from world.conditions.constants import ReactiveMoment, SpendNarration
 from world.conditions.reactive_narration import narrate_reactive_moment
 from world.conditions.services import (
     knockout_preventing_instance,
+    last_for_rounds,
+    last_for_seconds,
     spend_condition_use,
     spend_contributing_conditions,
 )
@@ -65,7 +69,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType as CheckTypeHint, ConsequenceEffect
     from world.checks.types import CheckResult, ModifierBreakdown, PendingResolution
-    from world.combat.models import CombatOpponent
+    from world.combat.models import CombatEncounter, CombatOpponent
     from world.conditions.models import (
         ConditionInstance,
         ConditionStage,
@@ -2028,27 +2032,136 @@ def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int, level: 
     return max(0, difficulty)
 
 
-def _stamp_unconscious_wake_deadline(character_sheet: CharacterSheet | None) -> None:
-    """Set the guaranteed-wake deadline on a freshly applied Unconscious instance.
+def _wake_rounds_left(instance: ConditionInstance, now: datetime) -> int:
+    """How many rounds until a knocked-out character surely wakes.
 
+    ``rounds_remaining`` while a fight counts them, else what is left of ``expires_at`` in
+    rounds of ``SECONDS_PER_ROUND``.
+    """
+    from world.conditions.services import SECONDS_PER_ROUND  # noqa: PLC0415
+
+    guaranteed = get_vitals_consequence_config().wake_guaranteed_rounds
+    if instance.rounds_remaining is not None:
+        return instance.rounds_remaining
+    if instance.expires_at is None:
+        return guaranteed
+    left = math.ceil((instance.expires_at - now).total_seconds() / SECONDS_PER_ROUND)
+    return max(0, min(guaranteed, left))
+
+
+def count_wake_in_rounds(character_sheet: CharacterSheet, fight: CombatEncounter) -> None:
+    """Count a knockout that ``fight`` dealt in its rounds, not in seconds (#5770).
+
+    ``rounds_remaining`` holds the rounds left until the character surely wakes. Rounds may
+    never come: the fight waits for somebody, or everybody in it is down. So ``expires_at``
+    stands behind them, at the time that the rounds and one more would take on the fight's own
+    timer. A count that is already running is kept. Does nothing for a character who is awake.
+    """
+    instance = unconscious_instance(character_sheet)
+    if instance is None or instance.rounds_remaining is not None:
+        return
+    now = timezone.now()
+    rounds = _wake_rounds_left(instance, now)
+    last_for_rounds(
+        instance, rounds, until=now + timedelta(minutes=(rounds + 1) * fight.pace_timer_minutes)
+    )
+
+
+def count_wakes_of_the_opening(
+    fight: CombatEncounter,
+    bodies: Iterable[ObjectDB],  # noqa: OBJECTDB_PARAM - a fight's opponents have no sheet
+) -> None:
+    """Count whom the opening of the round knocked out, a poison for example (#5770)."""
+    for body in bodies:
+        sheet = body.character_sheet
+        instance = unconscious_instance(sheet)
+        if instance is not None and instance.applied_at >= fight.round_started_at:
+            count_wake_in_rounds(sheet, fight)
+
+
+def _settle_into_clock(instance: ConditionInstance) -> None:
+    """The rounds still left of a knockout pass by the clock from here on."""
+    from world.conditions.services import SECONDS_PER_ROUND  # noqa: PLC0415
+
+    seconds = (instance.rounds_remaining or 0) * SECONDS_PER_ROUND
+    if instance.expires_at is not None:
+        left = math.ceil((instance.expires_at - timezone.now()).total_seconds())
+        seconds = max(0, min(seconds, left))
+    last_for_seconds(instance, seconds)
+
+
+def settle_wake_into_clock(character_sheet: CharacterSheet) -> None:
+    """Out of the fight, the rounds still left of a knockout pass by the clock (#5770)."""
+    from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
+
+    instance = unconscious_instance(character_sheet)
+    if instance is None or instance.rounds_remaining is None:
+        return
+    if running_fight_of(character_sheet) is None:
+        _settle_into_clock(instance)
+
+
+def settle_wakes_into_clock(
+    bodies: Iterable[ObjectDB | None],  # noqa: OBJECTDB_PARAM - a fight's opponents have no sheet
+) -> None:
+    """The same for everybody a fight that is over leaves knocked out.
+
+    Another fight that was left open with them in it does not hold the count.
+    """
+    from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+
+    for instance in ConditionInstance.objects.filter(
+        target_id__in=[body.pk for body in bodies if body is not None],
+        condition__name=UNCONSCIOUS_CONDITION_NAME,
+        rounds_remaining__isnull=False,
+    ):
+        _settle_into_clock(instance)
+
+
+def _stamp_unconscious_wake_deadline(character_sheet: CharacterSheet | None) -> None:
+    """Set the guaranteed wake on a freshly applied Unconscious instance.
+
+    A blow that a fight deals counts in the fight's rounds (``count_wake_in_rounds``). Any
+    other blow counts by the clock, though the character has a seat in a fight somewhere.
     ``expires_at`` doubles as the force-wake backstop: the hourly
     ``conditions.expiration_cleanup`` scheduler task deletes instances past
     their deadline, so an untended character can never be stuck dreamside.
     Only stamps when null (re-knockouts while already unconscious keep the
     earliest deadline).
     """
-    from datetime import timedelta  # noqa: PLC0415
-
     from world.conditions.services import SECONDS_PER_ROUND  # noqa: PLC0415
 
     instance = unconscious_instance(character_sheet)
-    if instance is None or instance.expires_at is not None:
+    if character_sheet is None or instance is None or instance.expires_at is not None:
+        return
+    fight = _resolving_fight_of(character_sheet)
+    if fight is not None:
+        count_wake_in_rounds(character_sheet, fight)
         return
     config = get_vitals_consequence_config()
-    instance.expires_at = timezone.now() + timedelta(
-        seconds=config.wake_guaranteed_rounds * SECONDS_PER_ROUND
-    )
-    instance.save(update_fields=["expires_at"])
+    last_for_seconds(instance, config.wake_guaranteed_rounds * SECONDS_PER_ROUND)
+
+
+def _resolving_fight_of(character_sheet: CharacterSheet) -> CombatEncounter | None:
+    """The character's fight while its round resolves, which is when a fight deals blows."""
+    from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    fight = running_fight_of(character_sheet)
+    return fight if fight is not None and fight.status == RoundStatus.RESOLVING else None
+
+
+def _count_round_of_fight(instance: ConditionInstance, fight: CombatEncounter) -> bool:
+    """Take the round that ends now off a knockout; whether it was one.
+
+    The round of the blow itself does not count: the first wake roll comes at the end of the
+    next one.
+    """
+    if fight.round_started_at is not None and instance.applied_at >= fight.round_started_at:
+        return False
+    last_for_rounds(instance, (instance.rounds_remaining or 0) - 1, until=instance.expires_at)
+    return True
 
 
 def _wake_roll_blocked(
@@ -2092,6 +2205,50 @@ def _maybe_move_to_destination(
         character.place_directly_in(destination_room)
 
 
+def _fight_wake_blocked(
+    instance: ConditionInstance, fight: CombatEncounter | None, *, in_combat_tick: bool
+) -> str | None:
+    """The gate of a wake roll a fight counts: None = roll; a message = blocked (#5770).
+
+    The roll comes with the end of each round of the fight, which is counted here, and there
+    is no other.
+    """
+    if not in_combat_tick:
+        return "You cannot wake yet. Your next chance comes with the end of the round."
+    if fight is not None and _count_round_of_fight(instance, fight):
+        return None
+    return ""
+
+
+def _wake_up(
+    instance: ConditionInstance,
+    character_sheet: CharacterSheet,
+    destination_room: ObjectDB | None,  # noqa: OBJECTDB_PARAM
+) -> WakeResult:
+    from world.conditions.services import remove_condition  # noqa: PLC0415
+
+    character = character_sheet.character
+    remove_condition(character, instance.condition)
+    _maybe_move_to_destination(character, destination_room)
+    return WakeResult(attempted=True, woke=True, message="You claw your way back to consciousness.")
+
+
+def _surely_wakes(instance: ConditionInstance, now: datetime) -> bool:
+    if instance.rounds_remaining == 0:
+        return True
+    return instance.expires_at is not None and now >= instance.expires_at
+
+
+def _rounds_out(instance: ConditionInstance, now: datetime) -> int:
+    """How many rounds the character has been out, which is what eases the wake roll."""
+    from world.conditions.services import SECONDS_PER_ROUND  # noqa: PLC0415
+
+    if instance.rounds_remaining is None and instance.expires_at is None:
+        return int((now - instance.applied_at).total_seconds() // SECONDS_PER_ROUND)
+    guaranteed = get_vitals_consequence_config().wake_guaranteed_rounds
+    return max(0, guaranteed - _wake_rounds_left(instance, now))
+
+
 def attempt_wake(
     character_sheet: CharacterSheet | None,
     *,
@@ -2104,7 +2261,8 @@ def attempt_wake(
     (``calculate_wake_difficulty``); past the guaranteed-wake deadline the
     character wakes without a roll. Out of combat the attempt is rate-limited
     to one per ``SECONDS_PER_ROUND`` wall-clock round-equivalent; round ticks
-    (``in_combat_tick=True``) get one free roll per round instead. A character
+    (``in_combat_tick=True``) get one free roll per round instead. For a knockout that a fight
+    dealt that is the only roll, and the rounds are the fight's own (#5770). A character
     who is actively Bleeding Out cannot wake — stabilising the dying comes
     first.
 
@@ -2113,12 +2271,21 @@ def attempt_wake(
     lever: a dreamwalker who reached a bonded dreamer's dreamspace can wake up
     at the target's location instead of their own body's location.
     """
-    from world.conditions.services import SECONDS_PER_ROUND, remove_condition  # noqa: PLC0415
     from world.vitals.peril_resolution import acute_peril_instances  # noqa: PLC0415
 
     instance = unconscious_instance(character_sheet)
     if character_sheet is None or instance is None:
         return WakeResult(attempted=False, woke=False, message="You are already awake.")
+    fight = _resolving_fight_of(character_sheet) if in_combat_tick else None
+    if fight is not None and instance.expires_at is None:
+        # Knocked out in this round some other way than by a blow, a spell for example.
+        count_wake_in_rounds(character_sheet, fight)
+    elif fight is None:
+        settle_wake_into_clock(character_sheet)
+    counted = instance.rounds_remaining is not None
+    fight_blocks = (
+        _fight_wake_blocked(instance, fight, in_combat_tick=in_combat_tick) if counted else None
+    )
     if acute_peril_instances(character_sheet).exists():
         return WakeResult(
             attempted=False,
@@ -2127,23 +2294,22 @@ def attempt_wake(
         )
     now = timezone.now()
     character = character_sheet.character
-    if instance.expires_at is not None and now >= instance.expires_at:
-        remove_condition(character, instance.condition)
-        _maybe_move_to_destination(character, destination_room)
-        return WakeResult(
-            attempted=True, woke=True, message="You claw your way back to consciousness."
-        )
-    blocked = _wake_roll_blocked(instance, now, in_combat_tick=in_combat_tick)
+    if _surely_wakes(instance, now):
+        return _wake_up(instance, character_sheet, destination_room)
+    blocked = (
+        fight_blocks
+        if counted
+        else _wake_roll_blocked(instance, now, in_combat_tick=in_combat_tick)
+    )
     if blocked is not None:
         return WakeResult(attempted=False, woke=False, message=blocked)
-    rounds_elapsed = int((now - instance.applied_at).total_seconds() // SECONDS_PER_ROUND)
     try:
         health_pct = character_sheet.vitals.health_percentage
     except (AttributeError, ObjectDoesNotExist):
         health_pct = 0.0
     difficulty = calculate_wake_difficulty(
         health_pct=health_pct,
-        rounds_elapsed=rounds_elapsed,
+        rounds_elapsed=_rounds_out(instance, now),
         level=level_for_character_scene(character),
     )
     # checks.CheckType is content-repo-owned (#2698) — degrades gracefully
@@ -2156,11 +2322,7 @@ def attempt_wake(
         )
     result = perform_check_with_modifiers(character, check_type, target_difficulty=difficulty)
     if int(result.success_level) >= 0:
-        remove_condition(character, instance.condition)
-        _maybe_move_to_destination(character, destination_room)
-        return WakeResult(
-            attempted=True, woke=True, message="You claw your way back to consciousness."
-        )
+        return _wake_up(instance, character_sheet, destination_room)
     return WakeResult(
         attempted=True, woke=False, message="Consciousness slips away from your grasp."
     )
@@ -2612,7 +2774,8 @@ def tick_round_for_targets(
     """
     from world.conditions.services import process_round_end, process_round_start  # noqa: PLC0415
 
-    target_list = [t for t in targets if t is not None]
+    # Once each: a player who fights another is there as a fighter and as a body to hit (#5770).
+    target_list = list({t.pk: t for t in targets if t is not None}.values())
     for target in target_list:
         if timing == ROUND_TICK_START:
             result = process_round_start(target)
