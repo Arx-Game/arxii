@@ -450,12 +450,14 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["post"])
     def respond(self, request: Request, pk: int | str | None = None) -> Response:
-        from world.npc_services.summons import respond_to_summons  # noqa: PLC0415
+        from world.npc_services.summons import (  # noqa: PLC0415
+            SUMMONS_NOT_FOUND_MSG,
+            respond_to_summons,
+        )
 
         summons = OfferSummons.objects.filter(pk=pk).first()
         if summons is None:
-            msg = "That summons was not found."
-            raise NotFound(msg)
+            raise NotFound(SUMMONS_NOT_FOUND_MSG)
 
         body = SummonsRespondSerializer(data=request.data)
         body.is_valid(raise_exception=True)
@@ -472,6 +474,8 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             accept=body.validated_data["accept"],
             acknowledge_risk=body.validated_data["acknowledge_risk"],
         )
+        if result.not_found:
+            raise NotFound(result.message)
 
         data: dict = {
             "success": result.success,
