@@ -563,7 +563,7 @@ def _record_say_submission(  # noqa: PLR0913
 
 
 def _record_and_broadcast[T](
-    broadcast: Callable[[], None], *, record_fn: Callable[..., T] = record_interaction, **row: Any
+    broadcast: Callable[[], None], *, record_fn: Callable[..., T], **row: Any
 ) -> T:
     """Record a line with ``record_fn``, telling the room only once the row is accepted (#5703).
 
@@ -766,6 +766,7 @@ class SayAction(Action):
         else:
             _record_and_broadcast(
                 _broadcast,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.SAY,
@@ -987,6 +988,7 @@ class PoseAction(Action):
         else:
             interaction = _record_and_broadcast(
                 lambda: broadcast_pose(actor, caller_state, text, place),
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
@@ -1408,6 +1410,7 @@ class EmitAction(Action):
         else:
             _record_and_broadcast(
                 tell_the_room,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.EMIT,
@@ -1561,6 +1564,7 @@ class PemitAction(Action):
 
         _record_and_broadcast(
             _tell_receivers,
+            record_fn=record_interaction,
             character=actor,
             content=text,
             mode=InteractionMode.EMIT,
