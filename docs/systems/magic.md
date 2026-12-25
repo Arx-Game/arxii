@@ -4931,9 +4931,8 @@ inductee's current Path). PC or academy NPC. Validated by `assert_can_officiate`
 **Testament.** The inductee's `participant_kwargs["testament"]` string is their player-composed
 oration. The service appends a citation of their qualifying `LegendEntry` deeds (up to 3,
 by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`.
-The pose is sent live to
-whoever may read the stored one, after the session commits, both here and at the registration
-rite (#5827). The registration rite (`register_durance_via_session`) refuses a character who
+The pose is sent live to whoever may read the stored one, after the session commits, both here
+and at the registration rite (#5827). The registration rite (`register_durance_via_session`) refuses a character who
 is registered already ("Corvin is already registered for the Durance."), and it sends the room
 no line of its own: no antiphon text has been written and there is no place to write one.
 **No `LegendEntry` is minted** for within-tier advances. No resonance plumbing is added
@@ -8273,9 +8272,9 @@ and the imbue form of `/rituals/perform/` both go through `perform_rite_and_fini
 (`actions/definitions/ritual.py`), which runs the rite with its own checks and costs (the weave
 takes components from what the character carries, as telnet does; imbuing takes the request's
 `components`) and then the finisher. A refused finisher undoes the rite, so nothing is pending
-or spent. A Rite of Weaving already waiting is finished without being performed again. A Rite
-of Imbuing already waiting still refuses the web request as "already in progress". A second live thread on one anchor is refused with
-"You already have a thread on that. Imbue it instead."
+or spent. A rite performed earlier and still waiting is finished without being performed again.
+A second live thread on one anchor is refused with "You already have a thread on that. Imbue it
+instead."
 
 **The answer to a ritual for one person** carries `message`, the line telnet prints, and the
 Rituals page shows it.

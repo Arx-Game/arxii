@@ -1522,7 +1522,7 @@ class ThreadSerializer(serializers.ModelSerializer):
         )
         from actions.definitions.threads import WeaveThreadAction  # noqa: PLC0415
         from world.magic.constants import WEAVING_RITUAL_NAME  # noqa: PLC0415
-        from world.magic.models import PendingRitualEffect, Ritual  # noqa: PLC0415
+        from world.magic.models import Ritual  # noqa: PLC0415
 
         character_sheet = _acting_sheet_of(self)
         target = validated_data.pop("_target")
@@ -1530,13 +1530,9 @@ class ThreadSerializer(serializers.ModelSerializer):
         validated_data.pop("target_persona_id", None)
 
         actor = character_sheet.character
-        rite = Ritual.objects.filter(name__iexact=WEAVING_RITUAL_NAME).first()
-        # A rite performed earlier and still waiting is not performed a second time.
-        if PendingRitualEffect.objects.filter(character=character_sheet, ritual=rite).exists():
-            rite = None
         result = perform_rite_and_finish(
             actor,
-            rite,
+            Ritual.objects.filter(name__iexact=WEAVING_RITUAL_NAME).first(),
             lambda: WeaveThreadAction().run(
                 actor=actor,
                 target_kind=validated_data["target_kind"],
