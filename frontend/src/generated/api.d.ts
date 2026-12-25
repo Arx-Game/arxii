@@ -9164,7 +9164,8 @@ export interface paths {
      * @description ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
      *
      *     Read: ReadOnlyModelViewSet (list + retrieve).
-     *     Create: POST /api/crossover-invites/ — any GM may invite another story.
+     *     Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+     *       its scene, or staff) invites a story into it.
      *     State transitions: custom @action endpoints:
      *       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
      *       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -9201,7 +9202,8 @@ export interface paths {
      * @description ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
      *
      *     Read: ReadOnlyModelViewSet (list + retrieve).
-     *     Create: POST /api/crossover-invites/ — any GM may invite another story.
+     *     Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+     *       its scene, or staff) invites a story into it.
      *     State transitions: custom @action endpoints:
      *       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
      *       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM

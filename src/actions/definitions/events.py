@@ -271,6 +271,7 @@ class CreateEventAction(Action):
                 is_public=kwargs.get("is_public", True),
                 scheduled_ic_time=kwargs.get("scheduled_ic_time"),
                 time_phase=kwargs.get("time_phase", TimePhase.DAY),
+                account=actor.active_account,
             )
         except EventError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -363,7 +364,7 @@ class StartEventAction(_HostLifecycleAction):
         if account is None or not (_is_host(account, event) or _is_staff(account)):
             return ActionResult(success=False, message=_MSG_HOST_OR_STAFF_ONLY)
         try:
-            start_event(event)
+            start_event(event, account=account)
         except EventError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
