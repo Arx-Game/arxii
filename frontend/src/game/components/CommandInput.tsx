@@ -10,7 +10,7 @@ import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload, RoomStateObject } from '@/hooks/types';
 import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
-import { readComposerLine, uniqueNames } from '@/game/composerLine';
+import { readComposerLine, uniqueNames, withTargetAdded } from '@/game/composerLine';
 import type { ComposerLine } from '@/game/composerLine';
 import { roomRowKwarg } from '@/lib/dbref';
 import { RichTextInput } from '@/components/RichTextInput';
@@ -888,19 +888,21 @@ export function CommandInput({
   // An unmodified resend is read in the mode it was first sent in, as it is dispatched.
   const lineMode =
     draft.status !== 'clean' && draft.mode ? draft.mode.command : composerMode?.command;
+  const peopleHere = useMemo(
+    () => (roomKnown ? [...roomCharacters.map((occupant) => occupant.name), character] : null),
+    [roomKnown, roomCharacters, character]
+  );
   const composerLine = useMemo(
     () =>
       isCommandsMode
         ? null
         : readComposerLine(draft.content.trim(), {
-            people: roomKnown
-              ? [...roomCharacters.map((occupant) => occupant.name), character]
-              : null,
+            people: peopleHere,
             commandNames,
             addressing: !lineMode || ADDRESSING_MODES.has(lineMode),
             neverHeld: Boolean(lineMode) && !HOLDING_MODES.has(lineMode ?? ''),
           }),
-    [isCommandsMode, draft.content, roomKnown, roomCharacters, character, commandNames, lineMode]
+    [isCommandsMode, draft.content, peopleHere, commandNames, lineMode]
   );
   // A lone `@wor` at the end of the line may still be mid-word, so its note waits
   // for a send; this is the text that send was refused for.
@@ -1585,12 +1587,9 @@ export function CommandInput({
     // The updater form (#3784) reads the CURRENT content inside the store's
     // own setState, so this effect never has to depend on `draft.content` —
     // which would re-run it on every keystroke.
-    setContent((previous) => {
-      const prefix = previous.trim() ? previous + ' ' : '';
-      return `${prefix}@${targetToAppend}`;
-    });
+    setContent((previous) => withTargetAdded(previous, targetToAppend, peopleHere ?? []));
     onTargetConsumed?.();
-  }, [targetToAppend, onTargetConsumed, setContent]);
+  }, [targetToAppend, onTargetConsumed, setContent, peopleHere]);
 
   // The scene's own controls at the right of the toolbar; in Commands mode the
   // console control stands alone there (#3857).

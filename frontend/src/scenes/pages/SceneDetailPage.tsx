@@ -564,7 +564,7 @@ export function SceneDetailPage() {
                 sceneId={id}
                 roomName={roomName}
                 onComposerModeChange={handleComposerModeChange}
-                onAddTarget={setPendingTarget}
+                onAddTarget={isActive && activeCharacter ? setPendingTarget : undefined}
                 onAttachAction={handleActionAttach}
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}
