@@ -13,7 +13,8 @@ The oracle below restates those rules and the mode table of ``ConsentMode``. It 
 the code under test to decide what is expected. Each example builds a fresh owner, root group
 and leaf group and writes the rows the example draws, so no example sees another's rows. The
 owner is made inside the example because a tenure caches its preference row, and the
-identity map would hand a later example that stale cache.
+identity map would hand a later example that stale cache. A rule is written as a row, not
+through the service: a row stored before #5709 may hold "Ask me" on a group that never asks.
 """
 
 from __future__ import annotations
@@ -25,13 +26,15 @@ from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.consent.constants import ConsentMode, ConsentOutcome
-from world.consent.factories import SocialConsentCategoryFactory
+from world.consent.factories import (
+    SocialConsentCategoryFactory,
+    SocialConsentCategoryRuleFactory,
+)
 from world.consent.services import (
     add_social_consent_blacklist,
     add_social_consent_whitelist,
     consent_blocks_targeting,
     consent_outcome,
-    set_social_consent_category_rule,
     set_social_consent_preference,
 )
 from world.roster.factories import RosterTenureFactory
@@ -75,6 +78,10 @@ class ConsentDecisionProperties(HypothesisTestCase):
         )
         return root, leaf
 
+    @staticmethod
+    def _store_rule(preference, category, mode: str) -> None:
+        SocialConsentCategoryRuleFactory(preference=preference, category=category, mode=mode)
+
     @given(
         root_default=modes,
         leaf_default=modes,
@@ -99,8 +106,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         pref = set_social_consent_preference(self.owner, True)
         if rule_place != "none":
-            set_social_consent_category_rule(
-                pref, leaf if rule_place == "leaf" else root, rule_mode
+            SocialConsentCategoryRuleFactory(
+                preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
             )
         add_social_consent_blacklist(
             self.owner, self.actor, leaf if blacklist_place == "leaf" else root
@@ -142,8 +149,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         if has_preference or rule_place != "none":
             pref = set_social_consent_preference(self.owner, True)
             if rule_place != "none":
-                set_social_consent_category_rule(
-                    pref, leaf if rule_place == "leaf" else root, rule_mode
+                SocialConsentCategoryRuleFactory(
+                    preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
                 )
         if whitelisted:
             add_social_consent_whitelist(self.owner, self.actor, leaf)
@@ -189,8 +196,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         """Regression for #5412. With a rule on both groups, the nearer one decides."""
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         pref = set_social_consent_preference(self.owner, True)
-        set_social_consent_category_rule(pref, root, root_rule)
-        set_social_consent_category_rule(pref, leaf, leaf_rule)
+        self._store_rule(pref, root, root_rule)
+        self._store_rule(pref, leaf, leaf_rule)
         if whitelisted:
             add_social_consent_whitelist(self.owner, self.actor, leaf)
         if friend:
@@ -222,8 +229,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         if rule_place != "none":
             pref = set_social_consent_preference(self.owner, True)
-            set_social_consent_category_rule(
-                pref, leaf if rule_place == "leaf" else root, rule_mode
+            SocialConsentCategoryRuleFactory(
+                preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
             )
         add_social_consent_blacklist(
             self.owner, self.actor, leaf if blacklist_place == "leaf" else root
