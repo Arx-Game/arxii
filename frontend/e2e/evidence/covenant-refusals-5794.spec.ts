@@ -189,6 +189,9 @@ const NOT_OPEN = 'This group story request cannot be processed in its current st
 const NO_TRANSFER = 'The covenant treasury transfer could not be completed.';
 const NO_AUTHORITY = 'Your rank does not carry the authority to spend from the covenant treasury.';
 
+const ONE_CHAMPION =
+  'Only one Champion can be engaged at a time. Ask the other one to disengage first.';
+
 const memberRow = (name: string) => (page: Page) =>
   page.getByTestId('member-row').filter({ hasText: name });
 const founderRank = (page: Page) => page.getByTestId('rank-row').first();
@@ -209,6 +212,17 @@ const moveCoppers = (button: string) => async (_page: Page, where: Locator) => {
 // Each sentence is what the real server sends for that request; the comment names its line.
 // Disengage is not here: the server has no refusal for it (`disengage`, covenants/views.py:182).
 const REFUSED: RefusedRequest[] = [
+  {
+    asks: 'engage a vow',
+    sends: `POST /api/covenants/character-roles/${OWN}/engage/`,
+    // covenants/views.py:174; `test_a_second_champion_is_told_that_the_seat_is_taken`.
+    answer: says(ONE_CHAMPION),
+    reads: ONE_CHAMPION,
+    where: memberRow('Ysmay'),
+    press: async (_page, where) => {
+      await where.getByRole('button', { name: 'Engage' }).click();
+    },
+  },
   {
     asks: 'remove a member',
     sends: `POST /api/covenants/character-roles/${HOBB}/kick/`,
