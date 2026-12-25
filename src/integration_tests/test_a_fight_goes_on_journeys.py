@@ -109,6 +109,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
     FleeConfig,
+    SustainedAction,
 )
 from world.combat.services import (
     add_participant,
@@ -123,8 +124,13 @@ from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME, CompulsionResult
+from world.conditions.factories import (
+    CompulsionFactory,
+    CompulsionForbiddenActionFactory,
+    CompulsionResistBandFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition, remove_condition
 from world.covenants.factories import CovenantRoleFactory
@@ -1126,9 +1132,11 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
 class AFightACastBegan(_TheYard):
     """Wynn casts a hostile technique at Tobias in a scene nobody runs."""
 
-    def begin_with_a_cast(self) -> None:
+    def begin_with_a_cast(self, windup_rounds: int = 0) -> None:
         SceneFactory(room=self.yard, is_active=True)
         technique = make_hostile_castable_technique()
+        technique.windup_rounds = windup_rounds
+        technique.save(update_fields=["windup_rounds"])
         CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
         CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
         # A scene cast is aimed at somebody who has taken part in the scene.
@@ -1166,6 +1174,45 @@ class AFightACastBegan(_TheYard):
         self.assertDeclaring(2)
         struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
         self.assertEqual(struck.health, struck.max_health)
+
+        self.flees(self.wynn, "Success")
+
+        self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
+    def test_a_compulsion_never_strikes_a_player_who_has_not_joined(self) -> None:
+        """Regression for a flight that a compulsion replaced with an attack on the target,
+        who had not joined the fight."""
+        self.begin_with_a_cast()
+        compulsion = CompulsionFactory()
+        CompulsionForbiddenActionFactory(compulsion=compulsion)
+        CompulsionResistBandFactory(
+            compulsion=compulsion,
+            outcome=ensure_canonical_check_outcome("Failure"),
+            result=CompulsionResult.COMPULSION_ACTS,
+        )
+        apply_condition(self.wynn, compulsion.condition)
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+
+        self.flees(self.wynn, "Failure")
+
+        self.assertDeclaring(2)
+        self.assertFalse(CombatRoundAction.objects.filter(focused_opponent_target=struck).exists())
+        struck.refresh_from_db()
+        self.assertEqual(struck.health, struck.max_health)
+
+    @tag("regression")
+    def test_a_caster_can_flee_while_the_opening_cast_winds_up(self) -> None:
+        """Regression for a flight that left the wind-up it replaced in place. The flight was
+        never rolled, and each later one made the round fail."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertTrue(SustainedAction.objects.exists())
+
+        self.flees(self.wynn, "Failure")
+        self.assertDeclaring(2)
+        self.assertFalse(SustainedAction.objects.exists())
 
         self.flees(self.wynn, "Success")
 

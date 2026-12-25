@@ -1987,7 +1987,8 @@ a player acts → dispatch_player_action → the action runs
 - **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. The player
   whom the cast that began a fight struck has no seat to be ready from, so the round waits until
   they join. It does not wait when everybody who can act flees: a flight strikes nobody, and
-  it is the only way out of a fight the target never joins. A cast into a fight that was
+  it is the only way out of a fight the target never joins. A compulsion does not aim at that
+  player either, and a flight drops the wind-up it replaces. A cast into a fight that was
   already running makes nobody wait.
 - **Two fighters ready at once** both ask. The lock lets one resolve the round; the other then
   finds a round that is closed, or a new one in which nobody is ready.

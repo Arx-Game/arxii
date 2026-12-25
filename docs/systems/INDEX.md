@@ -10218,7 +10218,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   roll, so a strained one costs nothing) or `COMPULSION_ACTS` (the
   declaration is replaced by the compulsion attack, `declared_by_compulsion`, with no Soulfray
   consent given for the player). `select_compelled_actions` auto-declares for an idle compelled
-  participant. NPCs never roll. Leave and revert-form roll at once through
+  participant. Neither aims at the player whom the opening cast struck and who has not joined
+  (`opponent_yet_to_join`). NPCs never roll. Leave and revert-form roll at once through
   `resist_compulsion_now` (no declaration to replace, no steadier); a failed roll waits for the
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
@@ -10533,7 +10534,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. It waits for a player whom
-    the opening cast struck and who has not joined, except when everybody else flees. A round that fails leaves
+    the opening cast struck and who has not joined, except when everybody else flees. A declared
+    flight drops the round's wind-up, as any new declaration does. A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
     Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.

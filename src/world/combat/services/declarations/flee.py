@@ -31,6 +31,9 @@ from world.combat.models import (
 from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
+from world.combat.services.declarations.sustained_declaration import (
+    _sync_sustained_technique_declaration,
+)
 from world.combat.services.encounter.config import get_flee_config
 from world.combat.services.encounter.participant import struck_body_follows_the_seat
 from world.combat.services.techniques.kindled_deed import award_rolled
@@ -95,6 +98,8 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
             "is_ready": True,
         },
     )
+    # The flight replaces this round's technique, so its wind-up goes with it.
+    _sync_sustained_technique_declaration(participant, action, None)
     return action
 
 

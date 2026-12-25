@@ -772,19 +772,27 @@ def _first_active_opponent(
 ) -> CombatOpponent | None:
     """The first active opponent in the participant's encounter, never the character.
 
+    Never the player whom the opening cast struck and who has not joined
+    (``opponent_yet_to_join``): a compulsion must not hurt somebody who is away (ADR-0004).
+
     A caller that already holds every opponent row of the encounter passes them as
-    ``loaded`` and no query is made.
+    ``loaded`` and they are not queried again.
     """
     from world.combat.constants import OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.combat.services.encounter.readiness import opponent_yet_to_join  # noqa: PLC0415
 
+    unjoined = opponent_yet_to_join(participant.encounter)
+    unjoined_pk = unjoined.pk if unjoined is not None else None
     if loaded is not None:
         own_pk = participant.character_sheet.character.pk
         return min(
             (
                 row
                 for row in loaded
-                if row.status == OpponentStatus.ACTIVE and row.objectdb_id != own_pk
+                if row.status == OpponentStatus.ACTIVE
+                and row.objectdb_id != own_pk
+                and row.pk != unjoined_pk
             ),
             key=lambda row: row.pk,
             default=None,
@@ -795,6 +803,7 @@ def _first_active_opponent(
             status=OpponentStatus.ACTIVE,
         )
         .exclude(objectdb=participant.character_sheet.character)
+        .exclude(pk=unjoined_pk)
         .order_by("pk")
         .first()
     )
