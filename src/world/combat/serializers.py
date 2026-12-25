@@ -2410,26 +2410,6 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         active.sort(key=lambda p: (ranks[(ENTITY_TYPE_PC, p.pk)], p.pk))
         return [p.pk for p in active]
 
-    def _get_viewer_character_ids(self, request: object) -> set[int] | frozenset[int]:
-        """Get character_sheet IDs for the requesting user.
-
-        Resolution order:
-        1. Serializer context (populated by ``_build_serializer_context``)
-        2. ``request.user.played_character_sheet_ids`` (cached on the
-           Account typeclass; invalidated by RosterTenure mutations)
-        Caches into context after fetching so subsequent fields in the
-        same serializer pass don't re-read.
-        """
-        cached = self.context.get("viewer_character_ids")
-        if cached is not None:
-            return cached
-        try:
-            character_ids = request.user.played_character_sheet_ids  # type: ignore[union-attr]
-        except AttributeError:
-            character_ids = frozenset()
-        self.context["viewer_character_ids"] = character_ids
-        return character_ids
-
     def get_is_gm(self, obj: CombatEncounter) -> bool:
         """Check whether the requesting user is GM of the linked scene."""
         cached = self.context.get("is_gm")

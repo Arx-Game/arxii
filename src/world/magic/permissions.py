@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet_ids
 from web.api.permissions import readable_sheet_ids
 from world.magic.constants import RitualExecutionKind
 from world.magic.models import AnimaRitualPerformance, Ritual, Thread
@@ -28,12 +28,6 @@ def _active_sheet_ids_for_user(user: object) -> set[int]:
     """
     account = cast(AccountDB, user)
     return set(RosterEntry.objects.for_account(account).character_ids())
-
-
-def acting_sheet_ids(view: object) -> set[int]:
-    """The acting character's sheet pk as a set, empty when the request acts as nobody."""
-    persona = cast(ActingPersonaMixin, view).acting_persona
-    return set() if persona is None else {persona.character_sheet_id}
 
 
 def known_ritual_ids_for_persona(user: object, persona: "Persona | None") -> set[int]:

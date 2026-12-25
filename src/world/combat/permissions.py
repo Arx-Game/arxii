@@ -1,16 +1,12 @@
 """Permission classes for combat API endpoints."""
 
-from typing import TYPE_CHECKING, cast
-
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+from web.api.mixins import acting_sheet_ids
 from web.api.permissions import readable_sheet_ids
 from world.combat.models import CombatEncounter
-
-if TYPE_CHECKING:
-    from web.api.mixins import ActingPersonaMixin
 
 _CREATE_ACTION = "create"
 # Actions with no CombatEncounter object yet, gated by the *named scene's*
@@ -57,16 +53,6 @@ def can_view_encounter_effects(user: object, encounter: CombatEncounter) -> bool
     return any(
         p.character_sheet.character_id in character_ids for p in encounter.participants.all()
     )
-
-
-def _acting_sheet_id(view: APIView) -> int | None:
-    """The sheet of the character the request acts as (``acting_persona``), or None.
-
-    Acting in a fight belongs to that character alone (#5593): the account's other
-    characters do not count, and a lent NPC is the borrower's while the loan runs.
-    """
-    persona = cast("ActingPersonaMixin", view).acting_persona
-    return None if persona is None else persona.character_sheet_id
 
 
 class IsEncounterGMOrStaff(BasePermission):
@@ -147,8 +133,8 @@ class IsEncounterParticipant(BasePermission):
         view: APIView,
         obj: CombatEncounter,
     ) -> bool:
-        sheet_id = _acting_sheet_id(view)
-        return any(p.character_sheet_id == sheet_id for p in obj.participants_cached)
+        sheet_ids = acting_sheet_ids(view)
+        return any(p.character_sheet_id in sheet_ids for p in obj.participants_cached)
 
 
 class IsInEncounterRoom(BasePermission):
@@ -166,5 +152,4 @@ class IsInEncounterRoom(BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        sheet_id = _acting_sheet_id(view)
-        return sheet_id is not None and obj.scene.has_character_present({sheet_id})
+        return obj.scene.has_character_present(acting_sheet_ids(view))

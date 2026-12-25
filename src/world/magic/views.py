@@ -42,7 +42,7 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
-from web.api.mixins import ActingPersonaMixin, acting_sheet
+from web.api.mixins import ActingPersonaMixin, acting_sheet, acting_sheet_ids
 from web.api.permissions import (
     PlaysCatalogSheet,
     named_sheet,
@@ -136,7 +136,6 @@ from world.magic.permissions import (
     IsStaffOrReadOnly,
     IsThreadOwner,
     PlaysTheRitualPartner,
-    acting_sheet_ids,
     known_ritual_ids_for_persona,
 )
 from world.magic.serializers import (
