@@ -104,7 +104,7 @@ export function RoomHeader({
               ⚠ OOC: an unseen observer is present
             </Badge>
           )}
-          {scene.is_owner && (
+          {scene.viewer_can_gm && (
             <Button
               variant="ghost"
               size="sm"

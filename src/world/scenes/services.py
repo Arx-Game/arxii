@@ -455,13 +455,15 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
 
 def _scene_payload(scene: Scene, action: ActionType, account: AccountDB) -> dict[str, Any]:
     """What a page is told of ``scene``, for the player ``account``."""
+    from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
+
     return {
         "action": action,
         "scene": {
             "id": scene.id,
             "name": scene.name,
             "description": scene.description,
-            "is_owner": scene.is_owner(account),
+            "viewer_can_gm": account_can_gm_scene(account, scene),
         },
     }
 

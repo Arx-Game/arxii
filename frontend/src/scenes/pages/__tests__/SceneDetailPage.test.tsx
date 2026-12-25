@@ -329,7 +329,11 @@ let mockGameActive: string | null = null;
 // condition that triggered the bug: nothing on `/scenes/:id` ever connects a
 // socket, so `sessions` never gains an entry for the active character here).
 let mockAccountFlags: { is_staff?: boolean; is_gm?: boolean } = {};
-let mockGameSessions: Record<string, { isConnected: boolean }> | undefined = undefined;
+interface MockSession {
+  isConnected: boolean;
+  room?: { id: number; viewer_place_id: number | null };
+}
+let mockGameSessions: Record<string, MockSession> | undefined = undefined;
 
 vi.mock('@/store/hooks', () => ({
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) =>
@@ -1223,6 +1227,30 @@ describe('SceneDetailPage', () => {
     );
 
     expect(mockCommandInput).toHaveBeenCalledWith(expect.objectContaining({ ready: true }));
+  });
+
+  // The list of places is empty in this suite, so only the room state can seat her.
+  it.each([
+    { when: 'she is seated in this room', room: 777, isConnected: true, seat: 4 },
+    { when: 'she stands in another room', room: 778, isConnected: true, seat: null },
+    { when: 'the connection is down', room: 777, isConnected: false, seat: null },
+  ])('Regression for #5778: the seat in the live room state, when $when', (live) => {
+    mockSceneData = { ...mockSceneData, location: { id: 777, name: 'The Hall' } };
+    mockGameActive = 'Aria';
+    mockGameSessions = {
+      Aria: { isConnected: live.isConnected, room: { id: live.room, viewer_place_id: 4 } },
+    };
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/scenes/:id" element={<SceneDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/scenes/1'] }
+    );
+
+    expect(mockCommandInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isAtPlace: live.seat !== null, currentPlaceId: live.seat })
+    );
   });
 
   // -------------------------------------------------------------------------

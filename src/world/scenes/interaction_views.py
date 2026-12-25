@@ -453,7 +453,7 @@ def _record_submitted_pose(  # noqa: PLR0913
 
 
 def _checked_pose_deeds(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[
     PendingReflection | None,
     PendingSineating | None,
@@ -468,7 +468,7 @@ def _checked_pose_deeds(
     of a pose that already landed is the replay it is, and its deeds were carried out the
     first time, so nothing is checked again.
     """
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None, None, None, None
     try:
         reflection = pending_reflection_from(persona.character_sheet, data)
@@ -489,11 +489,11 @@ def _checked_pose_deeds(
 
 
 def _checked_pose_mood(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[PendingMood | None, Response | None]:
     """Check a pose's declared mood before anything posts (#5614). A refused one costs the
     writer nothing; a retry of a pose that already landed asks for no check."""
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None
     try:
         return pending_mood_from(persona.character_sheet, data), None
@@ -537,8 +537,23 @@ def _bad_request(detail: str) -> Response:
     return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _spent_voice_refusal(persona: Persona, *, landed: bool) -> Response | None:
+    """The refusal the ``pose`` action gives a character who may not pose now (#5778).
+
+    A scene pose does not go through the action, so it asks the action's own check: a dead
+    character poses only while one of the ghost windows is open. A retry of a pose that already
+    landed is the replay it is.
+    """
+    from actions.definitions.communication import PoseAction  # noqa: PLC0415
+
+    if landed:
+        return None
+    availability = PoseAction().check_availability(persona.character_sheet.character)
+    return None if availability.available else _bad_request("; ".join(availability.reasons))
+
+
 def _pose_tag_or_refusal(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[CheckContext | None, Response | None]:
     """The goal and the like or struggle a pose with no roll says it is about (#5381 call 95).
 
@@ -546,7 +561,7 @@ def _pose_tag_or_refusal(
     writer's own, or is not active, is the refusal returned. A retry of a pose that already
     landed carried its tag the first time, so nothing is checked again.
     """
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None
     from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
     from world.quirks.types import QuirkError  # noqa: PLC0415
@@ -902,10 +917,15 @@ class InteractionViewSet(
         # the writer nothing.
         # A retry of a pose that already landed is the replay it is, and its reflection was
         # recorded the first time: it is not checked again (the deed it names is now taken).
-        reflection, sineating, reach, mark, refusal = _checked_pose_deeds(persona, data)
-        mood, mood_refusal = _checked_pose_mood(persona, data)
-        pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data)
-        refusal = refusal or mood_refusal or tag_refusal
+        landed = pose_already_submitted(persona, data["client_request_id"])
+        reflection, sineating, reach, mark, refusal = _checked_pose_deeds(
+            persona, data, landed=landed
+        )
+        mood, mood_refusal = _checked_pose_mood(persona, data, landed=landed)
+        pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data, landed=landed)
+        refusal = (
+            _spent_voice_refusal(persona, landed=landed) or refusal or mood_refusal or tag_refusal
+        )
         if refusal is not None:
             return refusal
 

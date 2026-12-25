@@ -291,10 +291,10 @@ export function SceneDetailPage() {
   );
   const personaId = actingPersonaId(activeEntry);
   const liveRoom = session?.room;
-  const hasUnseenPresence =
-    liveRoom != null && liveRoom.id === scene?.location?.id
-      ? Boolean(liveRoom.has_unseen_presence)
-      : Boolean(scene?.has_unseen_presence);
+  const isInSceneRoom = liveRoom != null && liveRoom.id === scene?.location?.id;
+  const hasUnseenPresence = isInSceneRoom
+    ? Boolean(liveRoom.has_unseen_presence)
+    : Boolean(scene?.has_unseen_presence);
   const characterSheetId = activeEntry?.character_id ?? 0;
   // The active character's own RosterEntry id (#2156 Task 7) — the FriendButton's
   // `viewerEntryId` inside the character-card drawer.
@@ -361,11 +361,16 @@ export function SceneDetailPage() {
     queryFn: () => fetchPlaces(placesRoomId!),
     enabled: !!placesRoomId,
   });
-  // #3760 Task 10 fix — `currentPlace` (not just the boolean) is threaded down to
+  // #3760 Task 10 fix — `currentPlaceId` (not just the boolean) is threaded down to
   // CommandInput so tt (tabletalk) can dispatch via executeAction with a real
   // place kwarg, mirroring GamePage.tsx's identical fix.
-  const currentPlace = placesData?.results?.find((place) => place.viewer_is_present);
-  const isAtPlace = !!currentPlace;
+  // While the character stands in the scene's room the live room state has the seat, so one
+  // taken by a typed command or in another client counts at once (#5778). The list of places
+  // is read again only when the seat is changed on this page.
+  const listedPlaceId = placesData?.results?.find((place) => place.viewer_is_present)?.id ?? null;
+  const currentPlaceId =
+    isInSceneRoom && isConnected ? (liveRoom.viewer_place_id ?? null) : listedPlaceId;
+  const isAtPlace = currentPlaceId !== null;
 
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.
@@ -546,7 +551,7 @@ export function SceneDetailPage() {
                         detachedActionIds={detachedActionIds}
                         onPoseSubmitted={handlePoseSubmitted}
                         isAtPlace={isAtPlace}
-                        currentPlaceId={currentPlace?.id ?? null}
+                        currentPlaceId={currentPlaceId}
                         speakingAs={
                           activeEntry
                             ? {

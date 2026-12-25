@@ -69,6 +69,8 @@ import { createActionRequest } from '@/scenes/actionQueries';
 import { useUnsavedNavigationGuard } from '../useUnsavedNavigationGuard';
 import { submitPose, fetchScene, sceneKeys, fetchPoseSubmission } from '@/scenes/queries';
 import type { SceneDetail, SubmitPoseResult } from '@/scenes/queries';
+import { isGameWritten } from '@/scenes/hooks/useThreading';
+import { replyFields } from '@/scenes/replyFields';
 import { replyReachability } from '@/scenes/replyReachability';
 import { tagReachability } from '@/scenes/tagReachability';
 import { excerptOf } from '@/lib/formatParser';
@@ -91,6 +93,8 @@ export interface ComposerMode {
    * there; without it nothing is sent.
    */
   channelId?: number;
+  /** #5778: the table a `tt` mode speaks at, when a conversation or an answer names one. */
+  placeId?: number;
 }
 
 // #3069 — `page` is a real OOC telnet command (CmdPage,
@@ -130,6 +134,11 @@ const EXECUTE_ACTION_SPEECH_MODES = new Set(['say', 'whisper', 'tt']);
 const WHISPER_TARGET_ABSENT = 'That person is not here to hear a whisper.';
 /** Said when table talk is sent from no table; the text stays in the composer. */
 const TABLE_TALK_NO_PLACE = 'You are not at a table. Take a seat first.';
+/** Said when table talk is written to a table the player is not at; the server's own words. */
+const TABLE_TALK_OTHER_PLACE = 'You are not at that place.';
+/** Said when a companion is chosen in a conversation the room does not hear; the text stays. */
+const COMPANION_NOT_PRIVATE =
+  "The whole room would see your companion's pose. Speak as yourself to send this line.";
 
 /** No command names yet (before the first `commands` frame): one stable empty list. */
 const NO_COMMAND_NAMES: readonly string[] = [];
@@ -158,6 +167,7 @@ function resolveSpeechMode(
       ? {
           command: composerMode.command,
           targets: composerMode.targets,
+          ...(composerMode.placeId !== undefined ? { placeId: composerMode.placeId } : {}),
           targetPersonaId: composerMode.targetPersonaId,
         }
       : null;
@@ -205,9 +215,19 @@ function typedTargetsOf(line: SendableLine): string[] {
   return line.kind === 'prose' ? line.targets : [];
 }
 
-/** A `/`, `+` or `@command` line, or a typed known verb, is a command whatever the mode. */
-function isExplicitCommand(firstWord: string, line: SendableLine): boolean {
-  return KNOWN_COMMANDS.has(firstWord) || line.kind === 'command';
+/** The modes the whole room does not hear. */
+const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt']);
+
+/**
+ * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
+ * In a whisper or table talk the verb must say who it is for (`page Bob=...`): "say nothing to
+ * her" is a sentence there, and as a command it would be spoken to the room (#5778).
+ */
+function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
+  if (line.kind === 'command') return true;
+  if (!KNOWN_COMMANDS.has(firstWord)) return false;
+  if (!mode || !PRIVATE_MODES.has(mode)) return true;
+  return (firstWord === 'page' || firstWord === 'whisper') && line.spoken.includes('=');
 }
 
 /** The mode the legacy socket line is built against, without its label. */
@@ -517,7 +537,40 @@ export function CommandInput({
   // The `client_request_id` of a socket-sent pose that declares a feeling, until its ack.
   const feltSendRef = useRef<string | null>(null);
   const submittingRef = useRef(false);
-  const { send, sendConsole, executeAction } = useGameSocket();
+  const { send, sendConsole, executeAction: runAction } = useGameSocket();
+  // #5778 — the line the last send answered, so its banner goes when that send is acknowledged
+  // and stays when it is refused.
+  const answeredRef = useRef<{ clientRequestId: string; lineId: number } | null>(null);
+  const markAnswer = useCallback(
+    (clientRequestId: string) => {
+      answeredRef.current = replyTarget ? { clientRequestId, lineId: replyTarget.id } : null;
+    },
+    [replyTarget]
+  );
+  // Read through a ref: a REST send settles from the render it was sent in, and the player may
+  // have picked another line to answer since. That one is still to be sent.
+  const bannerRef = useRef({ lineId: replyTarget?.id, drop: onCancelReply });
+  useEffect(() => {
+    bannerRef.current = { lineId: replyTarget?.id, drop: onCancelReply };
+  }, [replyTarget, onCancelReply]);
+  const settleAnswer = useCallback((clientRequestId: string) => {
+    const answered = answeredRef.current;
+    if (answered?.clientRequestId !== clientRequestId) return;
+    answeredRef.current = null;
+    if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
+  }, []);
+  // Every structured send of this composer goes out here, so each carries the line it answers.
+  const executeAction = useCallback(
+    (
+      name: string,
+      key: string,
+      kwargs: { client_request_id: string } & Record<string, unknown>
+    ) => {
+      markAnswer(kwargs.client_request_id);
+      runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) });
+    },
+    [markAnswer, runAction, replyTarget]
+  );
   const isCommandsMode = composerMode?.command === COMMANDS_MODE;
 
   const activeCharacter = useAppSelector((state) => state.game.active);
@@ -698,6 +751,7 @@ export function CommandInput({
         // "don't clobber a newer, unsent edit" rule is therefore the store's
         // own invariant, not a second check here that has to agree with it.
         acknowledge(clientRequestId);
+        settleAnswer(clientRequestId);
       } else if (!result.error) {
         toast.error('No record of that send — safe to retry.');
       } else {
@@ -706,7 +760,7 @@ export function CommandInput({
         );
       }
     });
-  }, [draft.clientRequestId, checkSubmissionStatus, acknowledge]);
+  }, [draft.clientRequestId, checkSubmissionStatus, acknowledge, settleAnswer]);
 
   // #3760 Task 10 — resolves the say/whisper dispatch tracked in
   // `pendingSpeechRef`: acknowledge/clear on success, reject + toast on
@@ -769,6 +823,7 @@ export function CommandInput({
         refreshFeeling();
       }
       acknowledge(pending.clientRequestId);
+      settleAnswer(pending.clientRequestId);
       // Recorded unconditionally: this text demonstrably went out, so
       // ArrowUp should recall it whether or not the player has since
       // started typing something else (#3784 — it used to ride the same
@@ -779,6 +834,7 @@ export function CommandInput({
     },
     [
       acknowledge,
+      settleAnswer,
       rejectDraft,
       refreshReflectionOptions,
       refreshFeeling,
@@ -835,6 +891,7 @@ export function CommandInput({
     if (readStoredDraft(draftKey).status === 'clean') {
       pendingSpeechRef.current = null;
       acknowledge(pending.clientRequestId);
+      settleAnswer(pending.clientRequestId);
       return;
     }
     // Demo-fidelity review Finding 1 (#3760) — deliberately do NOT null
@@ -850,7 +907,7 @@ export function CommandInput({
     // `discard()` on retry — the same paths that already clear it elsewhere.
     markUnknown(pending.clientRequestId);
     handleCheckStatus();
-  }, [ready, acknowledge, markUnknown, draftKey, handleCheckStatus]);
+  }, [ready, acknowledge, settleAnswer, markUnknown, draftKey, handleCheckStatus]);
 
   // #3787 Screen 3 -- the pre-emptive reply refusal: reachability is checked
   // against `replyTarget` as soon as Reply is clicked, before the player
@@ -1001,7 +1058,14 @@ export function CommandInput({
     const firstWord = trimmed.split(' ')[0].toLowerCase();
     // A `/`, `+` or `@command` line is a command (#3857, #4346): never a speech
     // dispatch, whatever the mode.
-    const hasExplicitCommandOverride = isExplicitCommand(firstWord, composerLine);
+    // The mode that drives this send: an unchanged retry keeps the mode it was written in, and
+    // anything else goes by the live one.
+    const dispatchMode = draft.status !== 'clean' && draft.mode ? draft.mode : composerMode;
+    const hasExplicitCommandOverride = isExplicitCommand(
+      firstWord,
+      composerLine,
+      dispatchMode?.command
+    );
     // What the line SAYS once the escape is read: `//`, `@@` and `++` leave one
     // literal character (#3857, #4346). The structured dispatches below carry
     // this; history and the in-flight record keep the line as typed.
@@ -1011,16 +1075,23 @@ export function CommandInput({
       draft,
       hasExplicitCommandOverride
     );
-    // The mode actually driving this send: prefer the resolved speech mode
-    // (say/whisper/tt, live or preserved); fall back to the live composerMode
-    // for a genuine pose/explicit-override send, where there is no stored
-    // override to defend against.
-    const dispatchMode = resolvedSpeechMode ?? composerMode;
 
     // I4: Whisper mode requires a target — don't send a malformed command.
     // Checked against the RESOLVED mode, not the live composerMode prop, for
     // the same reason as above.
     if (missingWhisperTarget(resolvedSpeechMode)) {
+      toast.error(WHISPER_TARGET_ABSENT);
+      return;
+    }
+    // Table talk written to one table is never spoken at another (#5778).
+    const tableId = resolvedSpeechMode?.placeId;
+    if (tableId !== undefined && currentPlaceId != null && tableId !== currentPlaceId) {
+      toast.error(TABLE_TALK_OTHER_PLACE);
+      return;
+    }
+    // A companion's pose is a pose to the room, so it never answers a private line (#5778).
+    if (asCompanion && resolvedSpeechMode && PRIVATE_MODES.has(resolvedSpeechMode.command)) {
+      toast.error(COMPANION_NOT_PRIVATE);
       return;
     }
 
@@ -1080,12 +1151,14 @@ export function CommandInput({
       if (asCompanion) {
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
-        companionEmote(asCompanion.id, spoken, clientRequestId)
+        markAnswer(clientRequestId);
+        companionEmote(asCompanion.id, spoken, clientRequestId, replyFields(replyTarget))
           .then(() => {
             // Finding 5 (#3760 final review) — a newer edit made while this
             // request was in flight survives, because `acknowledge` no-ops
             // once that edit nulled the dispatched id (#3784).
             acknowledge(clientRequestId);
+            settleAnswer(clientRequestId);
             setHistory((prev) => [...prev, trimmed]);
             setHistoryIndex(-1);
           })
@@ -1317,6 +1390,7 @@ export function CommandInput({
           });
         }
       }
+      markAnswer(clientRequestId);
       submitPose({
         persona_id: personaId,
         scene_id: Number(sceneId),
@@ -1329,15 +1403,7 @@ export function CommandInput({
               action_link_ids: (pendingActionIds ?? []).filter((id) => !detachedSet.has(id)),
             }
           : {}),
-        // #3787 -- `PoseSubmitSerializer.reply_to` already accepted this
-        // write-only field before this task; nothing on the web composer
-        // ever actually sent it, so a "Reply" click never anchored a thread
-        // at the answered row, which is what the reader's parent chip reads.
-        // Carries the replied-to row's own id/timestamp verbatim (never
-        // re-derived).
-        ...(replyTarget
-          ? { reply_to: { id: replyTarget.id, timestamp: replyTarget.timestamp } }
-          : {}),
+        ...replyFields(replyTarget),
         ...reflectionFields(reflection),
         ...sineatingFields(sineating),
         ...reachRequest,
@@ -1362,7 +1428,7 @@ export function CommandInput({
           // The reply is now recorded -- clear the composer's reply context
           // the same way "Cancel reply" does, so a second Enter doesn't
           // re-attach the same parent to an unrelated next pose.
-          if (replyTarget) onCancelReply?.();
+          settleAnswer(clientRequestId);
           // #3784's draft store now owns the stale-edit guard this branch
           // used to spell out here: `acknowledge` clears only while the
           // dispatched id is still the draft's, so a newer edit survives the
@@ -1421,6 +1487,26 @@ export function CommandInput({
       return false;
     }
     if (submitSceneLessPose()) return;
+
+    function submitEmitAnswer(): boolean {
+      // #5778 — an emit goes out as raw text, which cannot name the line it answers or say
+      // that it was refused. One that answers a line is a structured send like the others.
+      if (!replyTarget || hasExplicitCommandOverride || dispatchMode?.command !== 'emit') {
+        return false;
+      }
+      const clientRequestId = beginSend(liveSpeechMode);
+      pendingSpeechRef.current = { clientRequestId, text: trimmed };
+      holdAttachedAction(clientRequestId);
+      const names = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
+      executeAction(character, 'emit', {
+        text: spoken,
+        client_request_id: clientRequestId,
+        ...(names.length > 0 ? { target_names: names } : {}),
+      });
+      submittingRef.current = false;
+      return true;
+    }
+    if (submitEmitAnswer()) return;
 
     // WebSocket path: existing behavior. Server-side auto-link will attach
     // any pending ACTION interactions when the POSE is created.
@@ -1481,7 +1567,8 @@ export function CommandInput({
     entranceTechnique,
     ready,
     replyTarget,
-    onCancelReply,
+    markAnswer,
+    settleAnswer,
     replyRefusal,
     tagRefusal,
     composerLine,
@@ -1753,7 +1840,7 @@ export function CommandInput({
           </span>
         </div>
       )}
-      {replyTarget && (
+      {replyTarget && !isCommandsMode && (
         <div
           className="flex items-center gap-2 bg-accent/40 px-3 py-1.5 text-xs"
           data-testid="reply-context"
@@ -1764,7 +1851,7 @@ export function CommandInput({
                 happened; naming it here is the same leak the reader's
                 involvement mark had to avoid. Name the event, not the
                 author: show the excerpt alone for those two modes. */}
-            {replyTarget.mode === 'action' || replyTarget.mode === 'outcome' ? (
+            {isGameWritten(replyTarget) ? (
               <>Replying to: {excerptOf(replyTarget.content, 140)}</>
             ) : (
               <>

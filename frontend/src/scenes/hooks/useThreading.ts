@@ -19,6 +19,11 @@ export interface Thread {
    * Only those known by name; see `UseThreadingOpts.people`.
    */
   addressedPersonas?: ThreadPersona[];
+  /**
+   * Faces only the game has written as here: the Narrator of a fight, a fighter whose blow was
+   * recorded (#5778). They have said nothing, so nobody answers them.
+   */
+  voicelessPersonaIds?: ReadonlySet<number>;
   latestTimestamp: string;
   unreadCount: number;
 }
@@ -74,7 +79,33 @@ export interface ThreadingState {
   resetForNewScene: () => void;
 }
 
+/** A line the game wrote about what happened (a fight's blow, a roll), not anybody's words. */
+export function isGameWritten(interaction: Interaction): boolean {
+  return interaction.mode === 'action' || interaction.mode === 'outcome';
+}
+
+/**
+ * Words only the people they name could read: a whisper, the full words of a mutter, a GM's
+ * private emit. Only such a line names receivers; table talk does too, and is its table's.
+ */
+export function isPrivateParty(interaction: Interaction): boolean {
+  return (
+    interaction.receiver_persona_ids.length > 0 &&
+    (interaction.mode === 'whisper' || (interaction.place == null && !isGameWritten(interaction)))
+  );
+}
+
 export function getThreadKey(interaction: Interaction): string {
+  // #5778: who could read a line comes before what it answers. Private words and table talk stay in the conversation of the people who heard them, so a line that is
+  // stored as an answer never leaves that conversation for one the composer poses to the room
+  // from. Everything below was heard by the whole room, or was written by the game.
+  if (isPrivateParty(interaction)) {
+    const ids = [interaction.persona.id, ...interaction.receiver_persona_ids].sort((a, b) => a - b);
+    return `whisper:${ids.join(',')}`;
+  }
+  if (interaction.place != null) {
+    return `place:${interaction.place}`;
+  }
   // New play payloads carry explicit topology. Legacy rows continue through
   // the audience-based fallback below; proximity and names are never used to
   // infer a reply relationship.
@@ -84,22 +115,13 @@ export function getThreadKey(interaction: Interaction): string {
   // is the top of that tree, so preferring it keeps a nested exchange in ONE tab
   // rather than opening a fresh one per level. It is null on a root thread (and
   // on an unthreaded row), which is exactly when `thread_id` is already the top.
-  // Both stay AHEAD of the audience fallbacks and BEHIND nothing: an explicit
-  // server topology always wins, as it did before.
   const explicitTopology = interaction.root_thread_id || interaction.thread_id;
   if (explicitTopology) return explicitTopology;
-  if (interaction.mode === 'whisper' && interaction.receiver_persona_ids.length > 0) {
-    const ids = [interaction.persona.id, ...interaction.receiver_persona_ids].sort((a, b) => a - b);
-    return `whisper:${ids.join(',')}`;
-  }
-  if (interaction.place != null) {
-    return `place:${interaction.place}`;
-  }
   // #3787 decision 5: targeting drives the involvement mark and the direct badge
   // tier, never the grouping. Without this, giving combat rows targets (which they
   // gained so a player can be told a blow was theirs) would split one fight into a
   // separate group per victim.
-  if (interaction.mode === 'action' || interaction.mode === 'outcome') {
+  if (isGameWritten(interaction)) {
     return interaction.scene != null ? `scene:${interaction.scene}` : 'room';
   }
   if (interaction.target_persona_ids.length > 0) {
@@ -123,7 +145,18 @@ function getParticipantPersonas(interactions: Interaction[]): ThreadPersona[] {
   return [...seen.values()];
 }
 
-/** Who these lines were sent to, by the names in `known`; a face with no known name is left out. */
+/** The faces in a thread that carry only lines the game wrote (#5778). */
+function getVoicelessPersonaIds(interactions: Interaction[]): ReadonlySet<number> {
+  const voiced = new Set(
+    interactions.filter((i) => !isGameWritten(i)).map((interaction) => interaction.persona.id)
+  );
+  return new Set(interactions.map((i) => i.persona.id).filter((id) => !voiced.has(id)));
+}
+
+/**
+ * Who these lines were sent to, by the names in `known`; a face with no known name is left out.
+ * A blow names whom it struck, which is not somebody the player is talking to.
+ */
 function getAddressedPersonas(
   type: Thread['type'],
   interactions: Interaction[],
@@ -131,9 +164,9 @@ function getAddressedPersonas(
 ): ThreadPersona[] {
   if (type !== 'whisper' && type !== 'target') return [];
   const ids = new Set(
-    interactions.flatMap((i) =>
-      type === 'whisper' ? i.receiver_persona_ids : i.target_persona_ids
-    )
+    interactions
+      .filter((i) => type === 'whisper' || !isGameWritten(i))
+      .flatMap((i) => (type === 'whisper' ? i.receiver_persona_ids : i.target_persona_ids))
   );
   return [...ids].flatMap((id) => known.get(id) ?? []);
 }
@@ -147,7 +180,10 @@ function getAddressedPersonas(
  *   worn one: a player may have written under another face than the one worn now.
  */
 export function othersIn(thread: Thread, ownPersonaIds: ReadonlySet<number>): ThreadPersona[] {
-  const everyone = [...thread.participantPersonas, ...(thread.addressedPersonas ?? [])];
+  const speakers = thread.participantPersonas.filter(
+    (persona) => !thread.voicelessPersonaIds?.has(persona.id)
+  );
+  const everyone = [...speakers, ...(thread.addressedPersonas ?? [])];
   const others = everyone.filter((persona) => !ownPersonaIds.has(persona.id));
   return others.filter((persona, i) => others.findIndex((p) => p.id === persona.id) === i);
 }
@@ -276,6 +312,7 @@ export function groupThreads(
         label: getThreadLabel(key, type, threadInteractions, roomName),
         participantPersonas: getParticipantPersonas(threadInteractions),
         addressedPersonas: getAddressedPersonas(type, threadInteractions, known),
+        voicelessPersonaIds: getVoicelessPersonaIds(threadInteractions),
         latestTimestamp: threadInteractions[threadInteractions.length - 1]?.timestamp ?? '',
         unreadCount: countUnread(
           threadInteractions,
