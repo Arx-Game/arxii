@@ -3,7 +3,10 @@
 from django.contrib import admin
 
 from world.apartments.models import ApartmentSite, ApartmentTemplate
-from world.apartments.services import apply_template
+from world.apartments.services import apply_template, reapply_piece
+
+#: The template field whose change leaves the old piece's rooms to be read again.
+_PIECE = "piece"
 
 
 class ApartmentTemplateInline(admin.TabularInline):
@@ -24,5 +27,15 @@ class ApartmentSiteAdmin(admin.ModelAdmin):
         super().save_related(request, form, formsets, change)
         site = form.instance
         site.forget_templates()
-        for template in site.cached_templates.values():
-            apply_template(template)
+        for formset in formsets:
+            # A piece whose row was deleted, or moved to another piece, is read again.
+            left = [row.piece for row in formset.deleted_objects]
+            left += [
+                inline.initial[_PIECE]
+                for inline in formset.forms
+                if _PIECE in inline.changed_data and inline.initial.get(_PIECE)
+            ]
+            for piece in left:
+                reapply_piece(site, piece)
+            for template in [*formset.new_objects, *(row for row, _ in formset.changed_objects)]:
+                apply_template(template)

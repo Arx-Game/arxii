@@ -165,6 +165,24 @@ def _rename(objects: list, key: str) -> None:
     ObjectDB.objects.bulk_update(objects, ["db_key"])
 
 
+def reapply_piece(site: ApartmentSite, piece: str) -> None:
+    """Carry a piece's template to its rooms again, the placeholder where it has none."""
+    from world.apartments.models import ApartmentTemplate  # noqa: PLC0415
+
+    site.forget_templates()
+    template = site.cached_templates.get(piece) or ApartmentTemplate(
+        site=site,
+        piece=piece,
+        name=DEFAULT_NAMES[piece],
+        size=_template_size(site, piece),
+    )
+    apply_template(template)
+
+
+#: Why a template's write goes past ``save()``: the instances written are the kept ones.
+_TEMPLATE_WRITE = "One staff template edit, written to every room that uses it (#5819)."
+
+
 def apply_template(template: ApartmentTemplate) -> None:
     """Carry a written template to every room still using it.
 
@@ -190,7 +208,7 @@ def apply_template(template: ApartmentTemplate) -> None:
         profiles = list(RoomProfile.objects.filter(pk__in=Subquery(ids)))
         for profile in profiles:
             profile.size = template.size
-        RoomProfile.objects.bulk_update(profiles, ["size"])
+        RoomProfile.objects.bulk_update_with_reason(profiles, ["size"], reason=_TEMPLATE_WRITE)
 
 
 def _apply_building_name(site: ApartmentSite, name: str) -> None:
@@ -206,10 +224,12 @@ def _apply_building_name(site: ApartmentSite, name: str) -> None:
     )
     numbers_by_area = {area_id: number for number, area_id, _ in entrances}
     numbers_by_room = {room_id: number for number, _, room_id in entrances}
+    description = template_description(site, ApartmentPiece.BUILDING)
     areas = list(Area.objects.filter(pk__in=numbers_by_area))
     for area in areas:
         area.name = _building_name(name, numbers_by_area[area.pk])
-    Area.objects.bulk_update(areas, ["name"])
+        area.description = description
+    Area.objects.bulk_update_with_reason(areas, ["name", "description"], reason=_TEMPLATE_WRITE)
     exits = list(
         ObjectDB.objects.filter(
             db_location_id=site.circle_id, db_destination_id__in=numbers_by_room

@@ -8,24 +8,33 @@ its last line.
 
 from __future__ import annotations
 
+import contextlib
+import threading
 from unittest.mock import patch
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.models import QuerySet
+from django.test import TransactionTestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
+from evennia.utils import create
 from evennia.utils.idmapper.models import flush_cache
 
+from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.models import RoomProfile, RoomSizeTier
 from integration_tests.harness import JourneyCase, untouched_post
+from world.apartments import services as apartment_services
 from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE, ApartmentPiece, Wing
-from world.apartments.models import ApartmentRoom, ApartmentSite
+from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
 from world.apartments.services import discarding_rooms_on_failure, grant_apartment
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
 from world.character_creation.factories import BeginningsFactory
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
+from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet, Gender
 from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
@@ -37,6 +46,7 @@ from world.missions.factories import (
 )
 from world.missions.services.run import staff_assign_mission
 from world.roster.services.activity import mark_character_active
+from world.seeds.modifier_values import seed_location_stat_bounds
 
 BEDROOM = "[PLACEHOLDER] Bedroom"
 BEDROOM_TEXT = "[PLACEHOLDER] A bedroom."
@@ -239,23 +249,78 @@ class AbsentResidentTests(ApartmentScenario):
 
 
 class TemplateTests(ApartmentScenario):
-    def _write_bedroom_template(self, name: str, text: str) -> None:
-        self.sign_in_staff()
+    def _save_templates(
+        self,
+        written: dict[str, tuple[str, str]],
+        *,
+        delete: tuple[str, ...] = (),
+        size: RoomSizeTier | None = None,
+    ) -> None:
+        """Save the site's admin page with these pieces written and these rows deleted."""
         url = reverse("admin:arxii_apartmentsite_change", args=[self.site_pk])
         data = untouched_post(self.client.get(url))
-        data.update(
-            {
-                "templates-TOTAL_FORMS": "1",
-                "templates-0-piece": ApartmentPiece.BEDROOM,
-                "templates-0-name": name,
-                "templates-0-description": text,
-                "templates-0-site": str(self.site_pk),
-            }
-        )
+        total = int(data["templates-INITIAL_FORMS"])
+        rows = {data[f"templates-{index}-piece"]: index for index in range(total)}
+        for piece, (name, text) in written.items():
+            index = rows.setdefault(piece, len(rows))
+            data.update(
+                {
+                    f"templates-{index}-piece": piece,
+                    f"templates-{index}-name": name,
+                    f"templates-{index}-description": text,
+                    f"templates-{index}-site": str(self.site_pk),
+                    f"templates-{index}-size": str(size.pk) if size else "",
+                }
+            )
+        for piece in delete:
+            data[f"templates-{rows[piece]}-DELETE"] = "on"
+        data["templates-TOTAL_FORMS"] = str(len(rows))
         response = self.client.post(url, data)
         self.assertEqual(response.status_code, 302, response.status_code)
 
+    def test_building_and_hallway_templates_rename_and_a_deleted_one_goes_back(self) -> None:
+        self.sign_in_staff()
+        circle = ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+        wren = self.stand_in(self.wren_pk, circle)
+        self.assertEqual(self.walk(wren, "[PLACEHOLDER] Apartment building"), self.hall())
+
+        roomy = RoomSizeTier.objects.create(name="Roomy", units=40)
+        self._save_templates(
+            {
+                ApartmentPiece.BUILDING: ("Gannet House", "Weathered stone."),
+                ApartmentPiece.HALLWAY: ("Gannet Landing", "A long landing."),
+            },
+            size=roomy,
+        )
+        self.assertEqual(self.room_of(self.ysmay_pk).hall.room_profile.size, roomy)
+
+        wren = self.stand_in(self.wren_pk, circle)
+        told = self.telnet(wren, "look")
+        self.assertIn("Gannet House", told)
+        self.assertNotIn("[PLACEHOLDER] Apartment building", told)
+        self.assertEqual(self.walk(wren, "Gannet House"), self.hall())
+        told = self.telnet(wren, "look")
+        self.assertIn("Gannet Landing", told)
+        self.assertIn("A long landing.", told)
+        area = self.room_of(self.ysmay_pk).hall.area
+        self.assertEqual((area.name, area.description), ("Gannet House", "Weathered stone."))
+
+        # A save writes only the pieces it changed: a hall named by hand keeps its name
+        # while the bedrooms are renamed.
+        hall = self.hall()
+        hall.db_key = "The Long Landing"
+        hall.save(update_fields=["db_key"])
+        self._save_templates({ApartmentPiece.BEDROOM: ("Cell", "Bare boards.")})
+        self.assertEqual(self.hall().key, "The Long Landing")
+        self.assertEqual(self.bedroom(self.ysmay_pk).key, "Cell")
+
+        self._save_templates({}, delete=(ApartmentPiece.BEDROOM, ApartmentPiece.BUILDING))
+        self.assertEqual(self.bedroom(self.ysmay_pk).key, BEDROOM)
+        wren = self.stand_in(self.wren_pk, circle)
+        self.assertEqual(self.walk(wren, "[PLACEHOLDER] Apartment building"), self.hall())
+
     def test_a_template_edit_reaches_untouched_rooms_only(self) -> None:
+        self.sign_in_staff()
         ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
         told = self.telnet(ysmay, "look")
         self.assertIn(BEDROOM, told)
@@ -263,7 +328,9 @@ class TemplateTests(ApartmentScenario):
         hobb = self.stand_in(self.hobb_pk, self.bedroom(self.hobb_pk))
         self.telnet(hobb, "room/desc Nets hang from the rafters.")
 
-        self._write_bedroom_template("[PLACEHOLDER] Cell", "[PLACEHOLDER] Bare boards.")
+        self._save_templates(
+            {ApartmentPiece.BEDROOM: ("[PLACEHOLDER] Cell", "[PLACEHOLDER] Bare boards.")}
+        )
 
         told = self.telnet(self.who(self.ysmay_pk), "look")
         self.assertIn("[PLACEHOLDER] Cell", told)
@@ -425,3 +492,76 @@ class ColdHallTests(ApartmentScenario):
             grant_apartment(sheet, ApartmentSite.objects.get(pk=self.site_pk))
         at_twenty = self._cold_counts(hall_pk)
         self.assertEqual(at_two, at_twenty)
+
+
+@tag("postgres")
+class TwoGrantsAtOnceTests(TransactionTestCase):
+    """Two characters granted at one site at once take two slots of one hall (#5819).
+
+    Two real calls on two real Postgres connections, held between reading the hall and
+    filling the slot (the shape of ``world/buildings/tests/test_way_in_race.py``).
+    """
+
+    def setUp(self) -> None:
+        seed_location_stat_bounds()  # moving in reads the home's comfort
+        circle = create.create_object("typeclasses.rooms.Room", key="The Circle", nohome=True)
+        RoomProfile.objects.filter(objectdb=circle).delete()
+        ward = AreaFactory(level=AreaLevel.WARD)
+        RoomProfileFactory(objectdb=circle, area=ward, is_public=True)
+        site = ApartmentSite.objects.create(circle_id=circle.pk, beginnings=BeginningsFactory())
+        self.site_pk = site.pk
+        first, *self.racer_pks = [CharacterSheetFactory().pk for _ in range(3)]
+        grant_apartment(CharacterSheet.objects.get(pk=first), site)
+
+    def _race(self) -> list[tuple[int, int]]:
+        """Grant two characters at once; the (hall, slot) of each bedroom afterwards."""
+        rendezvous = threading.Barrier(2)
+        original = apartment_services._hall_with_a_free_slot
+        failures: list[BaseException] = []
+
+        def find_hall_then_wait(site: ApartmentSite) -> ApartmentHall:
+            # A broken barrier (the other call is waiting for the lock) lets this one go on.
+            hall = original(site)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                rendezvous.wait(timeout=1)
+            return hall
+
+        def call(sheet_pk: int) -> None:
+            try:
+                grant_apartment(
+                    CharacterSheet.objects.get(pk=sheet_pk),
+                    ApartmentSite.objects.get(pk=self.site_pk),
+                )
+            except BaseException as exc:  # noqa: BLE001 - re-raised on the test thread
+                failures.append(exc)
+            finally:
+                connection.close()
+
+        with patch.object(apartment_services, "_hall_with_a_free_slot", find_hall_then_wait):
+            threads = [threading.Thread(target=call, args=(pk,)) for pk in self.racer_pks]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=30)
+        if failures:
+            raise failures[0]
+        return sorted(
+            ApartmentRoom.objects.filter(site_id=self.site_pk).values_list("hall_id", "slot")
+        )
+
+    def test_two_grants_at_once_take_two_slots(self) -> None:
+        rooms = self._race()
+        self.assertEqual([slot for _hall, slot in rooms], [1, 2, 3])
+        self.assertEqual(len({hall for hall, _slot in rooms}), 1)
+
+    def test_the_race_is_real_without_the_lock(self) -> None:
+        """Control: with the site's lock taken out, the two calls want the same slot."""
+
+        def unlocked(*_args: object, **_kwargs: object) -> QuerySet[ApartmentSite]:
+            return ApartmentSite.objects.get_queryset()
+
+        with (
+            patch.object(ApartmentSite.objects, "select_for_update", unlocked),
+            self.assertRaises(IntegrityError),
+        ):
+            self._race()
