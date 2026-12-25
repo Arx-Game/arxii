@@ -5,7 +5,8 @@ import { mockRestRoutes } from '../support/gameHarness';
 /**
  * Review evidence for #5764: the form that opens a table shows a refusal about a field it has no
  * box for, a member has a button to leave the table, and a player with two characters there says
- * which one leaves.
+ * which one leaves. A guest, who has a story at the table and no seat, is not given the table by
+ * the server, so their page has no button to leave it.
  *
  * The answers are given here; that the server gives them is shown by
  * `src/integration_tests/test_minding_the_gm_desk_journeys.py`.
@@ -29,6 +30,9 @@ const TABLE = {
     { id: 42, persona_name: 'Wren' },
   ],
 };
+
+/** The server's answer to a guest: `test_a_guest_with_a_story_and_no_seat_is_not_shown_the_table`. */
+const GUEST_REFUSAL = { detail: 'No GMTable matches the given query.' };
 
 const pageOf = (results: unknown[]) => ({
   count: results.length,
@@ -103,6 +107,21 @@ for (const [name, size] of [
       await expect(dialog.getByRole('button', { name: 'Leave Table' })).toBeEnabled();
       await expect(dialog).toHaveCSS('opacity', '1');
       await page.screenshot({ path: testInfo.outputPath(`who-leaves-${name}.png`) });
+    });
+
+    test('a guest, with a story there and no seat, has no button', async ({ page }, testInfo) => {
+      await signIn(page, false);
+      const url = `**/api/gm/tables/${TABLE.id}/`;
+      await page.route(url, (route) => route.fulfill({ status: 404, json: GUEST_REFUSAL }));
+      await page.goto(`/tables/${TABLE.id}`);
+
+      // The page has its answer and has drawn it: the refusal is there and nothing still loads.
+      const main = page.getByRole('main');
+      await expect(main.getByText(GUEST_REFUSAL.detail)).toBeVisible({ timeout: 20_000 });
+      await expect(main.locator('.animate-pulse')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Leave Table' })).toHaveCount(0);
+      await expect(page.getByText(TABLE.name)).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`guest-table-${name}.png`) });
     });
   });
 }

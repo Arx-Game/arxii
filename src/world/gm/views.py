@@ -363,20 +363,20 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
     def get_queryset(self) -> QuerySet[GMTable]:
-        qs = super().get_queryset()
+        # Counted before the rows are narrowed: a count added after the filter on the
+        # viewer's seats counts those seats only.
+        qs = self._annotate_counts(super().get_queryset())
         user = self.request.user
         if user.is_staff:
-            return self._annotate_counts(qs)
+            return qs
         # GM owner of the table OR has an active membership via any persona.
-        return self._annotate_counts(
-            qs.filter(
-                Q(gm__account=user)
-                | Q(
-                    memberships__persona__character_sheet_id__in=played_sheet_ids(user),
-                    memberships__left_at__isnull=True,
-                )
-            ).distinct()
-        )
+        return qs.filter(
+            Q(gm__account=user)
+            | Q(
+                memberships__persona__character_sheet_id__in=played_sheet_ids(user),
+                memberships__left_at__isnull=True,
+            )
+        ).distinct()
 
     def _get_viewer_memberships(self) -> dict[int, list[GMTableMembership]]:
         """The requesting user's own active memberships, by GMTable id.

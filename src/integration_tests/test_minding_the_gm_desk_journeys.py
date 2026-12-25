@@ -46,6 +46,7 @@ from world.scenes.factories import (
 from world.scenes.models import Interaction
 from world.societies.constants import RenownRisk
 from world.societies.factories import OrganizationFactory, SocietyFactory
+from world.stories.factories import StoryFactory, StoryParticipationFactory
 
 NOT_HERE = "'{}' not found."
 
@@ -216,6 +217,46 @@ class KeepingATable(JourneyCase):
         left = ysmay.delete(f"/api/gm/table-memberships/{hers.pk}/")
         self.assertEqual(left.status_code, 204)
         self.assertEqual(ysmay.get(url).status_code, 404)
+
+    @tag("regression")
+    def test_a_member_and_the_gm_read_the_same_number_of_members(self) -> None:
+        """Regression for #5764. A member's page counted only the member's own seat, so a table
+        with two characters at it said "1 Member" to each of them and "2 Members" to its GM."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        join_table(table, self.ysmay.sheet_data.primary_persona)
+        join_table(table, self.bram.sheet_data.primary_persona)
+        for reader in (self.hobb, self.ysmay, self.bram, self.marrow):
+            api = self.api(self.account_of(reader))
+            with self.subTest(reader=reader.key):
+                self.assertEqual(api.get(f"/api/gm/tables/{table.pk}/").json()["member_count"], 2)
+                listed = api.get("/api/gm/tables/").json()["results"]
+                self.assertEqual([row["member_count"] for row in listed], [2])
+
+    def test_a_guest_with_a_story_and_no_seat_is_not_shown_the_table(self) -> None:
+        """Ysmay's story runs at Hobb's table and she has no seat there. The server gives her
+        neither the table nor its members, so her page has nothing to leave. The refusal here is
+        the answer ``frontend/e2e/evidence/first-table-and-leaving-5764.spec.ts`` gives."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        bram_seat = join_table(table, self.bram.sheet_data.primary_persona)
+        story = StoryFactory(title="The Lamp Oil", primary_table=table)
+        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        url = f"/api/gm/tables/{table.pk}/"
+        members = f"/api/gm/table-memberships/?table={table.pk}"
+
+        ysmay = self.api(self.account_of(self.ysmay))
+        page = ysmay.get(url)
+        self.assertEqual(page.status_code, 404)
+        self.assertEqual(page.json(), {"detail": "No GMTable matches the given query."})
+        self.assertEqual(ysmay.get("/api/gm/tables/").json()["results"], [])
+        self.assertEqual(ysmay.get(members).json()["results"], [])
+
+        # The table is there, with her story, for the one who has a seat.
+        bram = self.api(self.account_of(self.bram))
+        seen = bram.get(url).json()
+        self.assertEqual((seen["viewer_role"], seen["story_count"]), ("member", 1))
+        self.assertEqual(
+            [seat["id"] for seat in bram.get(members).json()["results"]], [bram_seat.pk]
+        )
 
 
 class TrustingAGM(JourneyCase):
