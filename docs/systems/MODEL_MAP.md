@@ -8592,10 +8592,10 @@
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`
 - `get_real_time_after_ic_delay(delay: datetime.timedelta) -> datetime.datetime - The real time at which an in-game ``delay`` that starts now is over.`
 - `get_visible_missive(sheet: 'CharacterSheet', missive_id: 'int') -> 'Missive' - One missive this character may see, else the same refusal whatever the reason.`
+- `hand_item_over(item: 'ItemInstance', to_sheet: 'CharacterSheet', *, event: 'OwnershipEvent | None') -> 'None' - Move ``item`` into the inventory of ``to_sheet`` (#5757).`
 - `is_natural_weapon(item: 'ItemInstance') -> 'bool' - Whether ``item`` is a natural weapon, and so can never be removed. No query.`
 - `listed_faces() -> 'QuerySet[Persona]' - The faces a list, a picker or a letter may reach: primary or established, no system one.`
 - `listed_faces_named(typed: 'str') -> 'list[Persona]' - The listed faces called ``typed`` (any case), whether worn or not.`
-- `materialize_item_game_object(instance: 'ItemInstance', holder_sheet: 'CharacterSheet') -> 'ObjectDB | None' - Create + link the physical ``ObjectDB`` for ``instance`` in the holder's inventory.`
 - `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `read_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'Missive' - Mark the missive read the first time its recipient reads it; a sender's read is a no-op.`
 - `refuse_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'list[MissiveAttachment]' - The recipient sends the coin and items back to the sender's character.`

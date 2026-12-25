@@ -17,6 +17,8 @@ from django.utils import timezone
 from world.items.exceptions import NotReachable
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -28,11 +30,12 @@ def hand_item_over(
 ) -> None:
     """Move ``item`` into the inventory of ``to_sheet`` (#5757).
 
-    A gift, a trade, a sale, a theft and a granted boon all go through here. An inheritance,
-    a reclaimed item and a pried or collected gem still change only the holder, through
-    ``set_item_holder``. The game object moves, the item comes out of its container
-    and off the body that wore it, both inventories are read afresh and ``set_item_holder``
-    records the new holder. An item that was only a row gets its game object here.
+    A gift, a trade, a sale, a theft, a granted boon, an inheritance, a reclaimed item and a
+    pried or collected gem all go through here. The game object moves, the item comes out of
+    its container and off the body that wore it, both inventories are read afresh and
+    ``set_item_holder`` records the new holder. What is inside a container stays in it. An
+    item that was only a row gets its game object here. One that ``to_sheet`` already carries
+    stays where it is, worn or in a bag, and only the record changes.
 
     ``event`` is the ledger row behind the move, as in ``set_item_holder``; None for a
     sale, which the ``MarketSale`` row records. Who may move the item is the caller's
@@ -46,9 +49,11 @@ def hand_item_over(
     carrier = carrier_of(item)
     if item.game_object is None:
         materialize_item_game_object(item, to_sheet)
-    elif not item.game_object.move_to(to_sheet.character, quiet=True):
-        raise NotReachable
-    leave_container_and_body(item)
+        leave_container_and_body(item)
+    elif carrier != to_sheet.character:
+        if not item.game_object.move_to(to_sheet.character, quiet=True):
+            raise NotReachable
+        leave_container_and_body(item)
     set_item_holder(item, to_sheet, event=event)
     refresh_carried_items(carrier)
     refresh_carried_items(to_sheet.character)
@@ -85,17 +90,24 @@ def can_hand_over(item: ItemInstance, giver: CharacterSheet, receiver: Character
 def leave_contents(
     bag: ItemInstance,
     place: ObjectDB,  # noqa: OBJECTDB_PARAM - the character or the room the bag was with
+    *,
+    stays: Callable[[ItemInstance], bool] = lambda _inner: True,
 ) -> None:
-    """Take what is in ``bag`` out and lay it at ``place``, when only the bag changes hands.
+    """Take out of ``bag`` what does not change hands with it, and lay it at ``place``.
 
-    Call it after ``hand_item_over``, with the ``carrier_of`` the bag had before. The holder
-    of each piece stays its holder, and what is in a pouch stays in the pouch. Raises
-    ``NotReachable`` when a piece will not move. The caller owns the transaction.
+    A sale, an inheritance and a reclaimed bag use it, after ``hand_item_over``, with the
+    ``carrier_of`` the bag had before. ``stays`` says which piece stays behind, every piece
+    unless one is given. One that stays keeps its holder and what is in it. One that goes
+    along is asked the same about its own contents. Raises ``NotReachable`` when a piece will
+    not move. The caller owns the transaction.
     """
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     # Locked, so that a piece a trade is moving at this moment stays where the trade puts it.
     for inner in ItemInstance.objects.in_play().select_for_update().filter(contained_in=bag):
+        if not stays(inner):
+            leave_contents(inner, place, stays=stays)
+            continue
         if inner.game_object is not None and not inner.game_object.move_to(place, quiet=True):
             raise NotReachable
         leave_container_and_body(inner)

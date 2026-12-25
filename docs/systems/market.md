@@ -73,7 +73,8 @@ with the seller (`holding.leave_contents`).
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls
 `prepare_craft` (every check of the work), takes the fee and then calls `perform_craft`.
 `purchase_ware` asks `currency.services.require_funds` for the whole price before it pays
-the seller and the stall's host in two transfers.
+the seller and the stall's host in two transfers. A buyer whose crafter is short of action
+points or anima reads a line about the crafter, without the crafter's numbers (#5775).
 
 `MarketServiceError.user_message` on refusals. `purchase_stock`/
 `run_service_craft` return `(result, charged_price)` — the amount actually

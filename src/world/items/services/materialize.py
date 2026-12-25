@@ -6,7 +6,7 @@ and stealing read the same place. So an item a character gets is created by
 
 A row-only ItemInstance (``game_object`` null) is in no inventory. That is right for
 something no character carries: a building permit, a stone still in a mine, an item in the
-custody of an org vault or a letter. A mined stone keeps no object when it is collected.
+custody of an org vault or a letter.
 """
 
 from __future__ import annotations

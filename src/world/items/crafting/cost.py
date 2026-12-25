@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 
 from world.items.crafting.constants import PARTIAL_FRACTION, CostConsumption
-from world.items.exceptions import CraftingCostUnaffordable, InsufficientMaterials
+from world.items.exceptions import CrafterSpent, CraftingCostUnaffordable, InsufficientMaterials
 from world.items.models import ItemInstance
 from world.items.services.materials import consume_materials, gather_consumable_pks
 
@@ -69,7 +69,8 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
 
     Checks AP, Anima, and material inventory in sequence. Raises
     ``CraftingCostUnaffordable`` on the *first* shortfall encountered so the
-    caller receives a specific message.
+    caller receives a specific message. A shortfall of AP or Anima, which are the crafter's
+    own even when a buyer ordered the work, raises its subclass ``CrafterSpent``.
 
     Material availability is validated via the shared ``gather_consumable_pks``
     helper (raises ``InsufficientMaterials``), which is caught and re-raised as
@@ -102,7 +103,7 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         pool = ActionPointPool.get_or_create_for_character(crafter_character)
         if pool.current < ap_cost:
             msg = f"You need {ap_cost} action points but only have {pool.current}."
-            raise CraftingCostUnaffordable(msg)
+            raise CrafterSpent(msg)
 
     # --- Anima check ---
     anima_cost = recipe.anima_cost * cost_multiplier
@@ -111,7 +112,7 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         current_anima = anima_row.current if anima_row is not None else 0
         if current_anima < anima_cost:
             msg = f"You need {anima_cost} anima but only have {current_anima}."
-            raise CraftingCostUnaffordable(msg)
+            raise CrafterSpent(msg)
 
     # --- Material check ---
     chosen_optional = set(optional_requirement_ids)

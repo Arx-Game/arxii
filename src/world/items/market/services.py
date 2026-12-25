@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.currency.models import CharacterPurse
-    from world.items.crafting.services import CraftRunResult
+    from world.items.crafting.services import CraftRunResult, PreparedCraft
     from world.items.models import ItemInstance, ItemTemplate, MaterialCategory
     from world.scenes.models import Persona
 
@@ -38,6 +38,9 @@ if TYPE_CHECKING:
 ITEM_NAME_MAX_LENGTH = 255
 
 _ALREADY_SOLD_MSG = "That piece has already sold."
+_CRAFTER_SPENT_MSG = (
+    "The crafter has too little energy left for this work. You have not been charged."
+)
 
 
 class MarketServiceError(Exception):
@@ -416,6 +419,37 @@ def _write_commission_words(
         sync_item_object_key(instance)
 
 
+def _prepare_order(
+    offer: CraftingServiceOffer,
+    buyer: Persona,
+    buyer_character: ObjectDB,
+    item_instance: ItemInstance,
+    target: object,
+) -> PreparedCraft:
+    """Check the ordered work, and refuse it in words meant for the buyer (#5775)."""
+    from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
+    from world.items.crafting.services import prepare_craft  # noqa: PLC0415
+    from world.items.exceptions import CrafterSpent  # noqa: PLC0415
+
+    crafter_sheet = offer.crafter_persona.character_sheet
+    try:
+        return prepare_craft(
+            # The column is a plain string once loaded from the database; the recipe registry
+            # is keyed by the enum (found by running a real commission, #4512).
+            kind=CraftingRecipeKind(offer.recipe_kind),
+            crafter_account=buyer_character.account,
+            crafter_character=crafter_sheet.character,
+            room=offer.shop_room.objectdb,
+            item_instance=item_instance,
+            target=target,
+        )
+    except CrafterSpent as exc:
+        if buyer.character_sheet_id == crafter_sheet.pk:
+            raise  # a crafter who orders from their own shop reads their own numbers
+        msg = f"crafter of offer {offer.pk} is short of action points or anima"
+        raise MarketServiceError(msg, user_message=_CRAFTER_SPENT_MSG) from exc
+
+
 @transaction.atomic
 def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedication ride along (#4512)
     *,
@@ -443,6 +477,8 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     playing: nobody is hurt because their player is away (#5664).
 
     A refused order costs nothing: every check of the work comes before the fee is paid.
+    When the crafter has too few action points or too little anima, the buyer reads that it
+    is the crafter who is short, and none of the crafter's numbers (#5775).
 
     The buyer may also write the piece's ``name`` and ``description`` and
     ``dedicate_to`` one other character (#4512). The buyer is credited as designer
@@ -454,8 +490,7 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     Returns ``(result, charged_fee)`` — the fee actually charged, after the
     crafter's regard band (#2995; a no-op when ``crafter_persona`` is a PC).
     """
-    from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
-    from world.items.crafting.services import perform_craft, prepare_craft  # noqa: PLC0415
+    from world.items.crafting.services import perform_craft  # noqa: PLC0415
     from world.roster.services.presence import session_count  # noqa: PLC0415
 
     if item_instance.destroyed_at is not None:
@@ -482,20 +517,11 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
         validate_dedication(item_instance, by_sheet=buyer.character_sheet, to=dedicate_to)
     fee = _regard_adjusted_price(offer.fee, _shopkeeper_regard(offer.crafter_persona, buyer))
 
-    crafter_sheet = offer.crafter_persona.character_sheet
-    prepared = prepare_craft(
-        # The column is a plain string once loaded from the database; the recipe registry
-        # is keyed by the enum (found by running a real commission, #4512).
-        kind=CraftingRecipeKind(offer.recipe_kind),
-        crafter_account=buyer_character.account,
-        crafter_character=crafter_sheet.character,
-        room=offer.shop_room.objectdb,
-        item_instance=item_instance,
-        target=target,
-    )
+    prepared = _prepare_order(offer, buyer, buyer_character, item_instance, target)
     if fee:
         _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
-    result = perform_craft(prepared, spare_crafter=session_count(crafter_sheet.character) == 0)
+    crafter = offer.crafter_persona.character_sheet.character
+    result = perform_craft(prepared, spare_crafter=session_count(crafter) == 0)
     _write_commission_words(item_instance, buyer, name=name, description=description)
     if dedicate_to is not None:
         from world.items.services.dedication import dedicate_item  # noqa: PLC0415

@@ -823,10 +823,21 @@ used from its own list), a stone in a mine (nobody holds it) and a GM's stage pr
 belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
 another character: the object moves, the item leaves its container and the body that wore it,
 both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
-a ware sale, a theft and a granted boon use it. `holding.leave_contents(bag, place)` then takes
-out what does not go along with a sold bag, and `holding.can_hand_over(item, giver, receiver)`
-says whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is
-the one way to take an item off whoever wears it.
+a ware sale, a theft, a granted boon, an inheritance, a reclaimed item, a pried gem, a stone
+from a house's collection and an item out of an org vault or a letter use it (#5775). An item
+the receiver already carries stays where it is, and only the record changes. An estate leaves
+an item that will not move with the deceased and settles the rest.
+`holding.leave_contents(bag, place, *, stays)` then takes out what does not go along with a bag
+that was sold, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
+whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is the
+one way to take an item off whoever wears it.
+
+**Taking a stolen item back (#5775).** `reclamation._return_item` moves the item to the
+claimant and ends the room decoration it was, if any. What its holder keeps in a reclaimed bag
+stays with that holder. An item in an org vault or in a letter is refused and the claim stays
+open. A claim is settled, and takes nothing, once the ledger shows that the item came back to
+the claimant after the theft, or that the claimant passed it on. The second covers an item taken
+out of a house vault, which writes no row. The owner may have sold it since.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
 object's key from `ItemInstance.display_name` once, and `look` and the room listing read the
@@ -1410,6 +1421,7 @@ Exposed as read-only `GET` actions on the facet and style ViewSets:
 |-----------|-----------|
 | `CraftingNotConfigured` | No recipe for kind, or `check_type` is null |
 | `CraftingCostUnaffordable` | AP / Anima / materials insufficient |
+| `CrafterSpent` | A `CraftingCostUnaffordable` for the crafter's own AP or anima. `run_service_craft` turns it into a line of its own for the buyer (#5775) |
 | `CraftingStationRequired` | `recipe.requires_station` is True and no active LAB station is installed in the crafter's room |
 | `CraftingStationBroken` | `recipe.requires_station` is True and the installed station is at 0 durability |
 

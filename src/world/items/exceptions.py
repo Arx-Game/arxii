@@ -523,6 +523,14 @@ class CraftingCostUnaffordable(ItemError):
         super().__init__(message or self.user_message)
 
 
+class CrafterSpent(CraftingCostUnaffordable):
+    """The crafter has too few action points or too little anima for the recipe.
+
+    The message names the crafter's own numbers, so it is for the crafter alone.
+    ``run_service_craft`` tells a buyer about it in a line of its own (#5775).
+    """
+
+
 class InsufficientMaterials(ItemError):
     """Raised when a material-consumption check finds an unsatisfied requirement.
 
