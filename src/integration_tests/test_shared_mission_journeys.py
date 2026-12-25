@@ -22,6 +22,7 @@ import contextlib
 from datetime import timedelta
 from importlib import import_module
 import threading
+import time
 from typing import Any
 from unittest.mock import patch
 
@@ -2101,6 +2102,79 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         self.assertEqual(run.participants.count(), 2)
 
     @tag("postgres", "regression")
+    def test_a_pick_sent_as_the_group_is_moved_on_is_refused(self) -> None:
+        """Regression for a pick that was written for a beat the group had just left."""
+        ferry = MissionOption.objects.get(pk=self.weir.pks["ferry"])
+        ferry.option_kind = OptionKind.EXTERNAL_ACT
+        ferry.required_act = ExternalAct.TECHNIQUE_CAST
+        ferry.save()
+        run = self.weir.start("hobb", beat=BeatFactory())
+
+        def acts_elsewhere() -> None:
+            notify_external_act(self.weir.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
+
+        def picks() -> Any:
+            time.sleep(0.5)  # the act is on its way first
+            return self.weir.post("hobb", run, "group-pick", option_id=self.weir.pks["wade"])
+
+        _, answer = self.together(
+            "world.missions.services.beat.activate_stakes_for_instance",
+            acts_elsewhere,
+            picks,
+            one_by_one=True,
+        )
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertEqual(MissionGroupBallot.objects.filter(instance=run).count(), 0)
+
+    @tag("postgres", "regression")
+    def test_the_last_vote_sent_twice_at_once_is_answered(self) -> None:
+        """Regression for a double click on the last vote that got a server error."""
+        run = self.weir.start("hobb", beat=BeatFactory())
+        for name in ("ysmay", "hobb"):
+            self.weir.pick(name, run, "wade")
+        self.weir.vote("ysmay", run, "wade")
+
+        def votes() -> Any:
+            return self.weir.post("hobb", run, "group-vote", option_id=self.weir.pks["wade"])
+
+        answers = self.together(
+            "world.missions.services.beat.activate_stakes_for_instance",
+            votes,
+            votes,
+            one_by_one=True,
+        )
+        for answer in answers:
+            self.assertIn(answer.status_code, (200, 400), answer.content)
+        self.weir.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.weir.purses(), [END_MONEY, END_MONEY, 0])
+
+    @tag("postgres", "regression")
+    def test_help_sent_as_the_vote_opens_keeps_the_pick(self) -> None:
+        """Regression for help that removed a pick the others could already vote for."""
+        run = self.weir.start("hobb", beat=BeatFactory())
+        self.weir.pick("hobb", run, "ferry")
+        rope = MissionNodeSupportOption.objects.get(node_id=self.weir.pks["weir"])
+
+        def picks() -> Any:
+            return self.weir.post("ysmay", run, "group-pick", option_id=self.weir.pks["wade"])
+
+        def helps() -> Any:
+            time.sleep(0.5)  # her pick, which opens the vote, is on its way first
+            with self.weir.rolled():
+                return self.weir.post("hobb", run, "support", source_kind="gem", source_id=rope.pk)
+
+        answers = self.together(
+            "world.missions.services.beat.activate_stakes_for_instance",
+            picks,
+            helps,
+            one_by_one=True,
+        )
+        self.assertEqual([answer.status_code for answer in answers], [200, 200])
+        hobb = self.weir.who("hobb").sheet_data
+        ballots = MissionGroupBallot.objects.filter(instance=run, participant__character=hobb)
+        self.assertEqual(ballots.count(), 1)
+
+    @tag("postgres", "regression")
     def test_help_sent_as_a_fight_starts_is_refused(self) -> None:
         """Regression for help that rolled for a beat which a fight had just taken."""
         seed_scaling_defaults()
@@ -2112,7 +2186,7 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         run = self.weir.start("hobb")
         self.weir.pick("ysmay", run, "wade")
         rope = MissionNodeSupportOption.objects.get(node_id=self.weir.pks["weir"])
-        seam = "world.missions.services.support._resolve_move_source"
+        seam = "world.missions.services.play._answering"
         module, _, name = seam.rpartition(".")
         real = getattr(import_module(module), name)
 

@@ -6734,8 +6734,10 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
-  an invitation read the run under `lock_run`, as a choice does. `move_to_node` drops the picks
-  and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
+  an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
+  are written through `play._answering`, which holds that lock, refuses a run that has left the
+  beat or that a fight holds, and has the phase of the vote read inside it. `move_to_node` drops
+  the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
   (help that was already on its way too) and
   an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
   the window runs out leaves the beat open. The party is told a roll and a call on favor under
