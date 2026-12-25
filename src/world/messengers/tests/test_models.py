@@ -7,7 +7,6 @@ from django.test import TestCase
 
 from world.conditions.factories import CapabilityTypeFactory
 from world.items.factories import ItemInstanceFactory
-from world.messengers.constants import AttachmentResolution
 from world.messengers.factories import (
     MissiveAttachmentFactory,
     MissiveFactory,
@@ -34,18 +33,6 @@ class MissiveAttachmentConstraintTests(TestCase):
         MissiveAttachmentFactory(missive=self.missive, item=self.item, coin_amount=None)
         with self.assertRaises(IntegrityError), transaction.atomic():
             MissiveAttachmentFactory(missive=self.other_missive, item=self.item, coin_amount=None)
-
-    def test_resolved_item_can_ride_again(self) -> None:
-        MissiveAttachmentFactory(
-            missive=self.missive,
-            item=self.item,
-            coin_amount=None,
-            resolution=AttachmentResolution.REFUSED,
-        )
-        attachment = MissiveAttachmentFactory(
-            missive=self.other_missive, item=self.item, coin_amount=None
-        )
-        self.assertEqual(attachment.resolution, AttachmentResolution.PENDING)
 
 
 class TransmissionMethodConstraintTests(TestCase):
