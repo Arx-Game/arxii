@@ -527,6 +527,13 @@ def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) 
     return name
 
 
+def _opponent_is_away(participant: object) -> bool:
+    from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
+
+    other = other_duelist(participant)
+    return other is not None and duelist_is_away(other)
+
+
 def duel_status_lines(actor: ObjectDB) -> list[str]:
     """The actor's pending challenges and current duel state, one line each."""
     lines = [_STATUS_HEADER]
@@ -552,6 +559,8 @@ def duel_status_lines(actor: ObjectDB) -> list[str]:
                 "You are in a lethal duel; duel risk to acknowledge the risk, "
                 "combat yield to concede."
             )
+        elif _opponent_is_away(participant):
+            lines.append("You are in a duel; combat yield ends it, and nobody wins.")
         else:
             lines.append("You are in a duel; combat yield to concede.")
     if incoming is None and outgoing is None and participant is None:

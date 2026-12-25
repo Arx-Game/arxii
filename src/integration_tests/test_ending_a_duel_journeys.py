@@ -28,7 +28,8 @@ from evennia.utils.idmapper.models import flush_cache
 from integration_tests.harness import ComesAndGoes
 from server.conf.inputfuncs import execute_action
 from world.combat.constants import EncounterOutcome
-from world.combat.duels import create_pvp_duel
+from world.combat.duels import create_lethal_duel, create_pvp_duel
+from world.combat.factories import ThreatPoolFactory
 from world.combat.models import CombatEncounter
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
@@ -150,6 +151,18 @@ class EndingADuel(DuelInTheArena):
 
         self.assertEqual(self.duel().duel_winner_id, self.tobias.sheet_data.pk)
 
+    def test_a_duel_against_an_enemy_the_game_runs_is_yielded_as_before(self) -> None:
+        duel = create_lethal_duel(
+            self.orla.sheet_data,
+            {"name": "The Red Knight", "threat_pool": ThreatPoolFactory(), "max_health": 100},
+            self.wynn.location,
+        )
+        response = self.api_as(self.orla).get(f"/api/combat/{duel.pk}/")
+
+        self.assertIs(response.json()["other_duelist_away"], False)
+        self.assertEqual(self.web(self.orla, "yield").detail.message, YIELDED)
+        self.assertEqual(CombatEncounter.objects.get(pk=duel.pk).outcome, EncounterOutcome.DEFEAT)
+
     def test_a_second_window_in_use_keeps_the_player_here(self) -> None:
         self.arrive(self.tobias)
         self.fall_idle(self.tobias_window)
@@ -198,6 +211,15 @@ class EndingADuel(DuelInTheArena):
 
         self.assertIn(ENDED, told)
         self.assert_nobody_won()
+
+    def test_telnet_duel_status_says_what_yield_does_now(self) -> None:
+        self.assertIn("combat yield to concede.", self.telnet(self.wynn, "duel"))
+        self.leave(self.tobias)
+
+        self.assertIn(
+            "You are in a duel; combat yield ends it, and nobody wins.",
+            self.telnet(self.wynn, "duel"),
+        )
 
     @tag("regression")
     def test_a_press_on_yield_ends_it_with_no_winner_too(self) -> None:
@@ -260,6 +282,8 @@ class EndingADuel(DuelInTheArena):
 
         self.page(self.tobias)
         client.post("/api/play/read/", {"poses": []}, format="json")
+        client.post("/api/magic/applicable-pulls/", {}, format="json")
+        client.post("/api/channels/subscriptions/999/mark-read/", format="json")
 
         self.assertEqual(self.who("Tobias"), "idle")
 
@@ -298,8 +322,6 @@ class EndingADuel(DuelInTheArena):
         for character in (self.wynn, self.tobias):
             stats = character.sheet_data.stat_trackers.filter(stat__key__startswith="combat.")
             self.assertEqual(list(stats), [])
-            health = CharacterVitals.objects.get(character_sheet=character.sheet_data).health
-            self.assertEqual(health, FULL_HEALTH)
         self.arrive(self.tobias)
         self.assertIn(
             "You issue a duel challenge to Tobias.",

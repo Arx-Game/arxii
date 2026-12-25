@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from evennia.objects.models import ObjectDB
+
 from web.api.mixins import ACTING_CHARACTER_HEADER
 
 if TYPE_CHECKING:
@@ -20,9 +22,9 @@ if TYPE_CHECKING:
 
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-#: Writes an open page sends by itself when news arrives, with nobody at the keyboard: the
-#: read marks of a channel and of poses on screen.
-_SENT_BY_THE_PAGE = frozenset({"channel-subscription-mark-read", "play-read"})
+#: POSTs an open page sends by itself when news arrives, with nobody at the keyboard: the
+#: read marks of a channel and of poses on screen, and the lookup of which pulls apply.
+_SENT_BY_THE_PAGE = frozenset({"channel-subscription-mark-read", "play-read", "applicable-pulls"})
 
 
 class WebInputMiddleware:
@@ -45,6 +47,11 @@ class WebInputMiddleware:
         # Only the named character's sessions: stamping the player's other characters too
         # would make their idle states move together on the Who list.
         character_id = request.headers.get(ACTING_CHARACTER_HEADER, "")
-        for session in request.user.sessions.all():
-            if session.puppet is not None and str(session.puppet.pk) == character_id:
-                session.update_session_counters()
+        if not (character_id.isascii() and character_id.isdigit()):
+            return
+        # A character somebody plays is in the identity map; one that is not has no session.
+        character = ObjectDB.get_cached_instance(int(character_id))
+        if character is None or character.db_account_id != request.user.pk:
+            return
+        for session in character.sessions.all():
+            session.update_session_counters()
