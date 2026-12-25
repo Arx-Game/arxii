@@ -537,5 +537,13 @@ describe('an automatic reconnect (#5844)', () => {
 
     expect(store.getState().game.sessions.Aster.room?.name).toBe("Aster's hall");
     expect(log).toContain('puppet Aster');
+
+    // The server may still list this socket under Bram and send it Bram's next room.
+    act(() => next.push('room_state', { ...room('Bram', "Bram's cellar"), state_sequence: 10 }));
+    expect(store.getState().game.sessions.Aster.room?.name).toBe("Aster's hall");
+
+    // A character renamed while played is not another of the account's characters.
+    act(() => next.push('room_state', { ...room('Astrid', 'The new hall'), state_sequence: 11 }));
+    expect(store.getState().game.sessions.Aster.room?.name).toBe('The new hall');
   });
 });

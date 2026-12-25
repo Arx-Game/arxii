@@ -740,29 +740,31 @@ function dispatchKnownMessage(
 }
 
 /**
- * Whether a frame of a socket that is still entering is about another of the account's
- * characters: a room, or a refusal to take the character up. Login puts a new socket on the
- * remembered character first, which may be the one in another window. Its room must not appear
- * in this one, where its snapshot number would also hide this character's own (the server
- * numbers snapshots per character), and its refusal must not end this one's asking (#5759).
+ * Whether a frame is about another of the account's characters: a room, or a refusal to take
+ * the character up. Login puts a new socket on the remembered character first, which may be the
+ * one in another window. Its room must not appear in this one, where its snapshot number would
+ * also hide this character's own (the server numbers snapshots per character), and its refusal
+ * must not end this one's asking (#5759).
  *
- * Only until this character's own room has come: a character renamed while playing goes on
- * reading rooms that carry the new name.
+ * Until this character's own room has come, any other name is another character. After that,
+ * only the name of another character the account has, and only while the account still lists
+ * this one by name: a character renamed while playing goes on reading rooms that carry the new
+ * name. The later case happens after a restart of the server, which can leave a socket listed
+ * under the character it first logged in as (#5844).
  */
 function isAnotherCharactersEntry(
   character: MyRosterEntry['name'],
   msgType: SocketMessageType,
-  kwargs: Record<string, unknown> | undefined
+  kwargs: Record<string, unknown> | undefined,
+  myNames: MyRosterEntry['name'][]
 ): boolean {
-  if (connectionReadiness[character]?.roomStateAccepted) return false;
   const isEntryFrame =
     msgType === WS_MESSAGE_TYPE.ROOM_STATE ||
     (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
-  return (
-    isEntryFrame &&
-    typeof kwargs?.character_name === 'string' &&
-    kwargs.character_name !== character
-  );
+  const named = kwargs?.character_name;
+  if (!isEntryFrame || typeof named !== 'string' || named === character) return false;
+  if (!connectionReadiness[character]?.roomStateAccepted) return true;
+  return myNames.includes(character) && myNames.includes(named);
 }
 
 function dispatchIncomingMessage(
@@ -771,6 +773,7 @@ function dispatchIncomingMessage(
   dispatch: AppDispatch,
   navigate: NavigateFunction,
   connect: IncomingMessageContext['connect'],
+  myNames: MyRosterEntry['name'][],
   generation: number,
   onPuppetConfirmed?: () => void,
   onRoomStateAccepted?: () => void,
@@ -778,7 +781,7 @@ function dispatchIncomingMessage(
 ): void {
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
-  if (isAnotherCharactersEntry(character, msgType, kwargs)) return;
+  if (isAnotherCharactersEntry(character, msgType, kwargs, myNames)) return;
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
@@ -1138,6 +1141,7 @@ export function useGameSocket() {
           dispatch,
           navigate,
           connect,
+          account?.available_characters.map((entry) => entry.name) ?? [],
           generation,
           () => markConnectionReady(character, generation, socket, 'puppetConfirmed', dispatch),
           () => {

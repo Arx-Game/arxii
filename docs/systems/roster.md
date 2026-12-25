@@ -818,7 +818,9 @@ the tab's own.
   page's arrival (a reload) saves unless an account read in the last 10 s already names
   it. Both give up on a save after 3 s and connect. Two tabs that reconnect together can
   still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
-  character's room off the page until the socket's own `puppet` lands. The game
+  character's room off the page. After a restart of the server a socket can stay listed
+  under the character it first logged in as, so the guard also drops that character's
+  rooms once the socket's own has arrived. Its text lines still arrive. The game
   page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
 - **A switch asks the server again (#5831).** Most query keys do not name the
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
