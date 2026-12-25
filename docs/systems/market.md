@@ -65,7 +65,7 @@ the materials are still spent, and effects on the shop still land.
 with their uses (`create_item_for_character`), and `purchase_ware` hands the piece over
 (`hand_item_over`): it leaves the seller's pack and body. See "One function creates an item"
 in `docs/systems/items.md`. A ware is sold only while its seller owns and carries it
-("They are no longer holding that piece."): `holding.can_hand_over` is asked with the item's
+("The seller no longer has that piece."): `holding.can_hand_over` is asked with the item's
 row locked, as a trade locks it. Only the piece is sold. What the seller keeps in a bag stays
 with the seller (`holding.leave_contents`).
 

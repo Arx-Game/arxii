@@ -6,9 +6,9 @@ that advance_class_level_via_session:
   - writes a ClassLevelAdvancement receipt with the correct fields, and
   - posts the testament oration as a POSE Interaction in the active scene.
 
-Legend-gate (check_requirements_for_unlock) reads a PG-only materialized view, so
-it is patched to return (True, []) throughout.  The real PG-tier legend-gate is
-tested in world.progression.tests.test_advancement (tagged @tag("postgres")).
+The legend gate (check_requirements_for_unlock) is patched to return (True, [])
+throughout. The rite with a real legend gate is
+integration_tests.test_walking_the_durance_journeys.
 
 Web-path confirmation: the Durance ritual is a standard INDUCTION SERVICE ritual
 and is fully dispatchable through the existing generic RitualSessionViewSet.
@@ -45,7 +45,7 @@ from world.scenes.models import Interaction
 
 # Patch target: the legend-gate function called inside advance_class_level_via_session.
 # It is imported lazily inside that function from world.progression.services.spends,
-# so we patch it at its definition module (matching the pattern in test_advancement.py).
+# so we patch it at its definition module.
 _CHECK_PATH = "world.progression.services.spends.check_requirements_for_unlock"
 
 _ORATION = "I have stood in the crucible and I am ready."

@@ -342,17 +342,13 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         )
 
     def test_the_sheet_and_the_treat_panel_read_the_same_rows(self) -> None:
-        sheet = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        sheet = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(sheet.status_code, 200, sheet.content)
         self.assertEqual([row["name"] for row in sheet.json()], ["Marsh Fever"])
 
         persona = self.ysmay.sheet_data.primary_persona
-        panel = self.api(self.account_of(self.hobb)).get(
-            "/api/conditions/treatments/",
-            {"target_persona_id": persona.pk},
-            HTTP_X_CHARACTER_ID=str(self.hobb.pk),
+        panel = self.api_as(self.hobb).get(
+            "/api/conditions/treatments/", {"target_persona_id": persona.pk}
         )
         self.assertEqual(panel.status_code, 200, panel.content)
         self.assertIn("Willow Poultice", panel.content.decode())
@@ -507,9 +503,7 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
 
     def the_wounds_she_carries(self) -> list[str]:
         """The conditions her player is shown, as the web client lists them."""
-        response = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        response = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200, response.content)
         return [row["name"] for row in response.json() if row["name"] == WOUND_CRIPPLING_NAME]
 
@@ -848,9 +842,7 @@ class OneCategoryHoldsAHelpAndAHarm(JourneyCase):
 
     def rows(self) -> dict[str, dict]:
         """Ysmay's own conditions as her conditions list sends them to the web, by name."""
-        response = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        response = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200, response.content)
         return {row["name"]: row for row in response.json()}
 
@@ -898,9 +890,7 @@ class StaffMarkAConditionHelpful(AdminJourneyCase):
 
     def listed_as_harmful(self) -> bool:
         """Whether Ysmay's own conditions list sends the ague to the web as harmful."""
-        response = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        response = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200, response.content)
         (row,) = [row for row in response.json() if row["name"] == "Ague"]
         return row["is_negative"]

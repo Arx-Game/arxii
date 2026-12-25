@@ -1148,8 +1148,9 @@ read it when working on a specific command. The traps that apply to every comman
   for a companion, archetype, gift, target or ally, and the generated usage lines. The hub, a
   real Bind Attempt forced each way, emote, mount/dismount, release, the fighting verbs'
   refusals outside any fight and the promotion of a summon are typed in
-  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); the fight,
-  deploy and order inside a fight stay with `world/companions/tests` and `world/combat/tests`.
+  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); fight,
+  deploy, order and the promotion of a charmed enemy inside a fight are in
+  `integration_tests/test_a_companion_in_the_fight_journeys.py`.
 - **`crafting_station.py`**: `CmdLabStation` (`lab`, #1234) — the Lab
   crafting-station namespace. One `DispatchCommand` routes a leading subverb
   (`lab install [level=<n>]` / `lab upgrade level=<n>` / `lab repair

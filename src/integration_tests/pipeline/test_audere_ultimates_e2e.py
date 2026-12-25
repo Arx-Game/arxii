@@ -53,6 +53,7 @@ from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactor
 from actions.player_interface import get_player_actions
 from commands.combat import CmdDeclareTechnique
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import make_check_result, recordable_check_double
@@ -150,7 +151,7 @@ def _cast(caller: ObjectDB, args: str, switches: tuple[str, ...] = ("soulfray",)
     cmd.func()
 
 
-class _AudereCombatFixture(APITestCase):
+class _AudereCombatFixture(ApiClientMixin, APITestCase):
     """An account-owned character, a Soulfray at the Audere gate stage, a mook to fight."""
 
     tier_suffix = "ult_e2e"
@@ -216,9 +217,7 @@ class _AudereCombatFixture(APITestCase):
         self.combat_outcome = CheckOutcomeFactory(name="Combat full success E2E", success_level=2)
 
         self.encounter, self.opponent = self._new_encounter()
-        self.client.force_authenticate(user=self.account)
-        # The tab plays this character; the endpoints read it from the header.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
+        self.client = self.api_as(self.character)
 
     # -- helpers --------------------------------------------------------------
 

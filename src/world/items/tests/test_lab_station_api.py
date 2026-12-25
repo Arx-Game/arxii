@@ -18,6 +18,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.items.crafting.models import LabStationDetails
 from world.locations.factories import LocationOwnershipFactory
@@ -27,7 +28,7 @@ from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatur
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 
 
-class LabStationApiTestCase(TestCase):
+class LabStationApiTestCase(ApiClientMixin, TestCase):
     """Base test-case: owner account/character/sheet with standing over a room."""
 
     def setUp(self) -> None:
@@ -49,10 +50,7 @@ class LabStationApiTestCase(TestCase):
             holder_persona=self.owner_sheet.primary_persona,
         )
 
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.owner)
-        # The tab's own character, as the web client's ``apiFetch`` sends it.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+        self.client = self.api_as(self.owner_char)
 
 
 class LabStationInstallTests(LabStationApiTestCase):
@@ -255,15 +253,12 @@ class LabStationActorResolutionTests(LabStationApiTestCase):
             "/api/items/lab-stations/install/",
             {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
     def test_install_as_the_non_standing_alt_returns_400(self) -> None:
         """A tab playing the non-standing alt → 400, not a guess."""
-        # The client's stored credentials win over a per-call header, so replace them.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.alt_sheet.pk))
-        response = self.client.post(
+        response = self.api_as(self.alt_char).post(
             "/api/items/lab-stations/install/",
             {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",

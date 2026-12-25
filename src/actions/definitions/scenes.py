@@ -589,7 +589,7 @@ class DecisiveStatusAction(Action):
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
         none_pending = ActionResult(
-            success=True, message="No pending decisive-check marker on this scene."
+            success=True, message="No decisive check is pending in this scene."
         )
         marker = get_pending_marker(scene)
         if marker is None:

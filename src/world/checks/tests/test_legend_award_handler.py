@@ -3,11 +3,10 @@
 The handler builds a claim from where the effect fired and the one Legend seam prices it
 (#4599); the authored ``legend_base_value`` is a ceiling, never a payout. An effect that
 fires with nothing to price it against (no open contract, no fight, no mission) mints
-nothing. The pricing rules themselves live in
-``integration_tests/fuzz/test_legend_settlement_properties.py``.
+nothing. The rest of the handler's rules live in
+``integration_tests/fuzz/test_legend_award_effect_properties.py`` and the pricing rules in
+``test_legend_settlement_properties.py`` beside it.
 """
-
-from unittest.mock import patch
 
 from django.test import TestCase, tag
 
@@ -19,13 +18,10 @@ from world.checks.types import ResolutionContext
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
 from world.covenants.factories import make_engaged_member
-from world.mechanics.effect_handlers import apply_all_effects, apply_effect
+from world.mechanics.effect_handlers import apply_effect
 from world.societies.exceptions import LegendAwardParticipantMissingError
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import CovenantLegendCredit, LegendEntry, LegendEvent
-from world.societies.services import create_legend_event
-from world.stories.factories import BeatFactory
-from world.traits.factories import CheckOutcomeFactory
 
 HERO_LEVEL = 5
 
@@ -76,23 +72,6 @@ class LegendAwardHandlerCreateEventTests(TestCase):
             **extra,
         )
 
-    def test_creates_legend_event_and_entries(self) -> None:
-        """Handler creates 1 LegendEvent and 1 LegendEntry per participant, under the ceiling."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="The battle was won.")
-        context = self._make_context(participants=[self.persona_a, self.persona_b])
-
-        result = apply_effect(effect, context)
-
-        assert result.applied is True
-        assert result.effect_type == EffectType.LEGEND_AWARD
-        assert isinstance(result.created_instance, LegendEvent)
-
-        event = result.created_instance
-        assert 0 < event.base_value <= 10
-        assert event.source_type == self.source_type
-        assert LegendEntry.objects.filter(event=event).count() == 2
-
     @tag("regression")
     def test_a_ceiling_is_never_a_floor(self) -> None:
         """Regression for #4599: a large authored value does not pay out flat.
@@ -106,60 +85,6 @@ class LegendAwardHandlerCreateEventTests(TestCase):
         result = apply_effect(effect, self._make_context(participants=[self.persona_a]))
 
         assert result.created_instance.base_value < 5000
-
-    def test_applied_effect_description_contains_participant_count(self) -> None:
-        """Applied description mentions participant count."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="Deed done.")
-
-        result = apply_effect(effect, self._make_context(participants=[self.persona_a]))
-
-        assert "1 participant" in result.description
-
-    def test_stealth_approach_threads_concealed_into_the_deed(self) -> None:
-        """#1824 — a Stealth mission approach is the 'do it sneakily' declaration."""
-        from world.checks.factories import CheckTypeFactory
-        from world.mechanics.factories import ChallengeApproachFactory
-
-        stealth_approach = ChallengeApproachFactory(check_type=CheckTypeFactory(name="Stealth"))
-        loud_approach = ChallengeApproachFactory(check_type=CheckTypeFactory(name="Oratory"))
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="Done quietly.")
-
-        for approach, expected in ((stealth_approach, True), (loud_approach, False), (None, False)):
-            with patch(
-                "world.societies.services.create_legend_event", wraps=create_legend_event
-            ) as spy:
-                apply_effect(
-                    effect,
-                    self._make_context(participants=[self.persona_a], chosen_approach=approach),
-                )
-            self.assertEqual(spy.call_args.kwargs.get("concealed"), expected)
-
-    def test_routes_via_apply_all_effects(self) -> None:
-        """apply_all_effects routes LEGEND_AWARD through the handler."""
-        consequence = ConsequenceFactory()
-        _make_legend_effect(consequence, self.source_type, template="Deed via pool.")
-
-        results = apply_all_effects(consequence, self._make_context(participants=[self.persona_a]))
-
-        assert len(results) == 1
-        assert results[0].applied is True
-        assert results[0].effect_type == EffectType.LEGEND_AWARD
-
-    def test_a_better_roll_never_pays_less(self) -> None:
-        """The outcome degree scales the deed up, never down."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, value=100000)
-        values = []
-        for level in (0, 1, 3, 6):
-            tier = CheckOutcomeFactory(name=f"Degree {level}", success_level=level)
-            result = apply_effect(
-                effect,
-                self._make_context(participants=[self.persona_a], outcome_tier=tier),
-            )
-            values.append(result.created_instance.base_value)
-        assert values == sorted(values)
 
 
 class LegendAwardNothingToPriceTests(TestCase):
@@ -185,16 +110,6 @@ class LegendAwardNothingToPriceTests(TestCase):
         assert result.applied is False
         assert result.skip_reason
         assert LegendEvent.objects.count() == events_before
-
-    def test_a_beat_with_no_contract_mints_nothing(self) -> None:
-        """A beat that never locked a stakes contract has nothing priced against it."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type)
-        context = ResolutionContext(
-            character=self.character, participants=[self.persona], beat=BeatFactory()
-        )
-
-        assert apply_effect(effect, context).applied is False
 
 
 class LegendAwardHandlerParticipantMissingTests(TestCase):
@@ -222,74 +137,6 @@ class LegendAwardHandlerParticipantMissingTests(TestCase):
 
         with self.assertRaises(LegendAwardParticipantMissingError):
             apply_effect(effect, context)
-
-
-class LegendAwardDescriptionFallbackTests(TestCase):
-    """Handler selects description via template → beat text → generic fallback chain."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.character = ObjectDBFactory(db_key="DescFallbackChar")
-        cls.source_type = LegendSourceTypeFactory()
-        cls.persona = _hero()
-        cls.encounter = _fight()
-
-    def _make_context(self, beat=None):
-        return ResolutionContext(
-            character=self.character,
-            participants=[self.persona],
-            beat=beat,
-            encounter=self.encounter,
-        )
-
-    def test_explicit_template_wins_over_beat(self) -> None:
-        """Non-blank legend_description_template is used as description."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(
-            consequence, self.source_type, template="She slew the dragon with one blow."
-        )
-        beat = BeatFactory(player_resolution_text="different text")
-
-        apply_effect(effect, self._make_context(beat=beat))
-
-        event = LegendEvent.objects.order_by("-pk").first()
-        assert event is not None
-        assert "She slew the dragon with one blow." in event.description
-
-    def test_description_falls_back_to_beat_player_resolution_text(self) -> None:
-        """Blank template → use beat.player_resolution_text."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="")
-        beat = BeatFactory(player_resolution_text="The hero strikes down the dragon.")
-
-        apply_effect(effect, self._make_context(beat=beat))
-
-        event = LegendEvent.objects.order_by("-pk").first()
-        assert event is not None
-        assert "The hero strikes down the dragon." in event.description
-
-    def test_description_falls_back_to_generic_when_no_beat(self) -> None:
-        """Blank template AND beat=None → description = 'Legendary deed'."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="")
-
-        apply_effect(effect, self._make_context(beat=None))
-
-        event = LegendEvent.objects.order_by("-pk").first()
-        assert event is not None
-        assert "Legendary deed" in event.description
-
-    def test_beat_with_blank_resolution_text_falls_back_to_generic(self) -> None:
-        """beat present but player_resolution_text is blank → 'Legendary deed'."""
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="")
-        beat = BeatFactory(player_resolution_text="")
-
-        apply_effect(effect, self._make_context(beat=beat))
-
-        event = LegendEvent.objects.order_by("-pk").first()
-        assert event is not None
-        assert "Legendary deed" in event.description
 
 
 @tag("postgres")
@@ -356,65 +203,6 @@ class LegendAwardHandlerWitnessWindowTests(TestCase):
         area = AreaFactory(level=AreaLevel.KINGDOM)
         profile = RoomProfileFactory(area=area, is_public=True)
         return SceneFactory(location=profile)
-
-    def test_interaction_is_forwarded_to_the_deed(self) -> None:
-        """context.interaction reaches the deed: an anchored, public deed carries it."""
-        from world.scenes.factories import InteractionFactory
-
-        scene = self._public_scene()
-        interaction = InteractionFactory(scene=scene, persona=self.persona)
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="Deed done.")
-        context = ResolutionContext(
-            character=self.character,
-            participants=[self.persona],
-            scene=scene,
-            interaction=interaction,
-            encounter=self.encounter,
-        )
-
-        result = apply_effect(effect, context)
-
-        assert result.applied is True
-        assert LegendEntry.objects.filter(event=result.created_instance).exists()
-
-    def test_public_crime_tagged_deed_opens_witness_window_through_the_pipeline(self) -> None:
-        """The real create_legend_event / _maybe_open_witness_window chain, unmocked,
-
-        opens a WITNESS window when the awarded deed is public, crime-tagged, and
-        interaction-anchored. The crime tag comes from the authored seam,
-        ConsequenceEffect.crime_kinds (#2987 Task 6): _legend_award passes the
-        effect's kinds through the seam, so the deed is born tagged.
-        """
-        from world.justice.factories import CrimeKindFactory
-        from world.justice.models import DeedCrimeTag, WitnessReactionTarget
-        from world.scenes.constants import ReactionWindowKind
-        from world.scenes.factories import InteractionFactory
-        from world.scenes.reaction_models import ReactionWindow
-
-        scene = self._public_scene()
-        interaction = InteractionFactory(scene=scene, persona=self.persona)
-        consequence = ConsequenceFactory()
-        effect = _make_legend_effect(consequence, self.source_type, template="A public crime.")
-        theft = CrimeKindFactory(slug="handler-theft", name="Theft")
-        effect.crime_kinds.add(theft)
-        context = ResolutionContext(
-            character=self.character,
-            participants=[self.persona],
-            scene=scene,
-            interaction=interaction,
-            encounter=self.encounter,
-        )
-
-        result = apply_effect(effect, context)
-
-        entry = LegendEntry.objects.get(event=result.created_instance)
-        self.assertTrue(DeedCrimeTag.objects.filter(deed=entry, crime_kind=theft).exists())
-        window = ReactionWindow.objects.get(
-            interaction=interaction, kind=ReactionWindowKind.WITNESS
-        )
-        target = WitnessReactionTarget.objects.get(window=window)
-        self.assertEqual(target.legend_entry_id, entry.pk)
 
     def test_no_interaction_opens_no_window(self) -> None:
         """Same public, crime-tagged award, but context.interaction=None: no window."""

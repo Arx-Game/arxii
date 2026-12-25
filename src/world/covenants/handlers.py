@@ -229,7 +229,7 @@ ENDED_MEMBERSHIP_REFUSAL = (
     "Only a member can engage this vow. You can return if the covenant inducts you again."
 )
 DORMANT_COVENANT_REFUSAL = (
-    "This battle covenant is dormant — it must be raised again before you can engage."
+    "This battle covenant is dormant. It must be raised again before you can engage."
 )
 
 

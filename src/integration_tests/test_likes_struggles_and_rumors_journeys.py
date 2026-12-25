@@ -342,6 +342,12 @@ class LikesStrugglesAndRumors(JourneyCase):
         fourth = GoalJournal.objects.get(character=self.kathryn.sheet_data, title="And again")
         self.assertEqual(fourth.xp_awarded, 0)
 
+        # The list of entries about quirks holds none about a goal.
+        everything = self._as_kathryn("get", QUIRK_JOURNALS)
+        self.assertEqual(
+            [row["title"] for row in everything.data["results"]],
+            ["And again", "Won over again", "A room that turned"],
+        )
         # She reads the entries under each quirk.
         about_struggle = self._as_kathryn("get", f"{QUIRK_JOURNALS}?quirk={struggle.pk}")
         self.assertEqual(
@@ -353,6 +359,9 @@ class LikesStrugglesAndRumors(JourneyCase):
 
         # Who else reads one is the entry's own: Hobb reads the public entry, which names
         # no quirk, and none of the private ones.
+        # His own public entry is not among hers.
+        self.telnet(self.hobb, "goal/public log title=His own content=A quiet day.")
+        self.assertTrue(GoalJournal.objects.get(title="His own").is_public)
         public = self.api(self.account_of(self.hobb)).get(
             f"/api/goals/journals/public/?character_id={self.kathryn.sheet_data.pk}"
         )
