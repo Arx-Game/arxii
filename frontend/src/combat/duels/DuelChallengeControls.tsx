@@ -28,7 +28,7 @@
  * Part of #568 — Duels feature, Task 14. Inbox wiring + challenge_id threading: #1180.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
@@ -61,7 +61,7 @@ export interface DuelYieldControlsProps {
    * && encounter.is_participant.
    */
   isActiveDuel: boolean;
-  /** The encounter, read again after a press. */
+  /** The encounter, read again after a refused press. */
   encounterId: number;
   /** The server's answer: the other duelist's player is away (#5840). */
   otherDuelistAway: boolean;
@@ -84,6 +84,11 @@ export function DuelYieldControls({
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // "… is back, so the duel goes on." stops being true when they drop out again.
+  useEffect(() => {
+    if (otherDuelistAway) setError(null);
+  }, [otherDuelistAway]);
+
   if (!isActiveDuel) return null;
 
   const label = otherDuelistAway ? 'End the duel' : 'Yield Duel';
@@ -97,9 +102,10 @@ export function DuelYieldControls({
       const result = await mutateAsync(
         registryRef('yield', otherDuelistAway ? { end_without_winner: true } : {})
       );
-      // Ended or refused, the fight is not as this page last read it.
-      void queryClient.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) });
       if (isDispatchFailure(result)) {
+        // Refused, so the fight is not as this page last read it. A success waits for the
+        // next regular read, which replaces these controls and the sentence with them.
+        void queryClient.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) });
         setError(result.message ?? 'Failed to yield');
         return;
       }

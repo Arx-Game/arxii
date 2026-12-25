@@ -196,6 +196,11 @@ describe('DuelYieldControls — yield button', () => {
     rerender(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: false })} />);
 
     expect(screen.getByRole('button', { name: 'Yield Duel' })).toBeEnabled();
+
+    // They drop out again: the old sentence is no longer true.
+    rerender(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: true })} />);
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('yield button is disabled while a dispatch is pending', () => {
