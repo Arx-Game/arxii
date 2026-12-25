@@ -1176,6 +1176,10 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
         draft = cast("CharacterDraft", serializer.instance)
+        if draft.is_under_review:
+            # Only a turn of the page reaches here (``DraftNotUnderReview``), and what
+            # staff are reading does not change with it (#5773).
+            return
         reconcile_offer_picks(draft)
         drop_unavailable_form_picks(draft)
         reconcile_colorings(draft)
@@ -1320,7 +1324,12 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    @action(detail=True, methods=[HTTPMethod.POST], url_path="finalize-gm")
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        url_path="finalize-gm",
+        permission_classes=[IsAuthenticated, DraftNotUnderReview],
+    )
     def finalize_gm(self, request: Request, pk: int | None = None) -> Response:
         """Finalize a player-GM's character onto the Available roster for their table (#1506).
 

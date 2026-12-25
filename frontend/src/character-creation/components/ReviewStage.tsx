@@ -6,7 +6,7 @@
  *   1. No application (building) - submit with notes
  *   2. Submitted / In Review (locked) - un-submit or withdraw
  *   3. Revisions Requested (editable) - resubmit or withdraw
- *   4. Denied / Withdrawn (read-only grace period)
+ *   4. Denied / Withdrawn
  */
 
 import { HelpWord } from '@/help/HelpWord';
@@ -52,6 +52,7 @@ import {
 import type { ApplicationStatus, CharacterDraft } from '../types';
 import { Stage, STAGE_LABELS } from '../types';
 import { draftFullName } from '../utils';
+import { extractErrorMessage } from '@/lib/errors';
 
 /** How one distinction entry arrived, for the record ledger (#3675 fix round 3):
  * a choice pick wins the label over a bundled/carried one when an entry
@@ -265,6 +266,27 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     </>
   );
   const firstIncomplete = incompleteStages[0];
+  // The first unfinished stage beside either submit door, as a door back to it.
+  const unfinished =
+    firstIncomplete !== undefined ? (
+      <>
+        Finish this stage before submitting:{' '}
+        <button
+          type="button"
+          className="quiet-link"
+          id="incomplete-link"
+          onClick={() => onStageSelect(firstIncomplete)}
+        >
+          {STAGE_LABELS[firstIncomplete]}
+        </button>
+        .
+      </>
+    ) : undefined;
+  // The answer to the last door pressed: an older refusal does not outlive it.
+  const lastAsked = [submitDraft, addToRoster, unsubmit, withdraw, resubmit].reduce(
+    (last, next) => (next.submittedAt > last.submittedAt ? next : last),
+    submitDraft
+  );
   const submitted = hasApplication && (appStatus === 'submitted' || appStatus === 'in_review');
 
   // Focus moves to the second night plate's title the moment the record
@@ -290,9 +312,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         className="review"
         aside={
           <Marginalia id="note-rite">
-            <Note lead="Nothing is final">
-              until staff approve the character. You can reopen any stage until then.
-            </Note>
+            <Note lead="Nothing is final">until staff approve the character.</Note>
           </Marginalia>
         }
       >
@@ -380,22 +400,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         {!hasApplication && (
           <NoApplicationActions
             canSubmit={canSubmit}
-            reason={
-              firstIncomplete !== undefined ? (
-                <>
-                  Finish this stage before submitting:{' '}
-                  <button
-                    type="button"
-                    className="quiet-link"
-                    id="incomplete-link"
-                    onClick={() => onStageSelect(firstIncomplete)}
-                  >
-                    {STAGE_LABELS[firstIncomplete]}
-                  </button>
-                  .
-                </>
-              ) : undefined
-            }
+            reason={unfinished}
             isStaff={isStaff}
             submissionNotes={submissionNotes}
             onNotesChange={setSubmissionNotes}
@@ -410,14 +415,13 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'revisions_requested' && (
           <>
-            <p className="ledger-line">
-              {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
-            </p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             {thread}
             <Link className="quiet-link" to="/characters/create/application">
               View Application
             </Link>
             <RevisionsActions
+              reason={unfinished}
               resubmitComment={resubmitComment}
               onCommentChange={setResubmitComment}
               onResubmit={handleResubmit}
@@ -430,9 +434,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'approved' && (
           <div className="plate-door">
-            <p className="ledger-line">
-              {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
-            </p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             <Link className="quiet-link" to="/characters/create/application">
               View Application
             </Link>
@@ -443,18 +445,16 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && (appStatus === 'denied' || appStatus === 'withdrawn') && (
           <>
-            <p className="ledger-line">
-              {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
-            </p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             <TerminalActions />
           </>
         )}
         {appStatus !== 'revisions_requested' && thread}
-        {(submitDraft.isError ||
-          addToRoster.isError ||
-          unsubmit.isError ||
-          withdraw.isError ||
-          resubmit.isError) && <p className="ledger-line">Something went wrong. Try again.</p>}
+        {lastAsked.isError && (
+          <p className="ledger-line" role="alert">
+            {extractErrorMessage(lastAsked.error, 'Something went wrong. Try again.')}
+          </p>
+        )}
         {!submitted && <p className="plate-imprint">As Arx endures, we remember</p>}
       </ChapterLeaf>
 
@@ -463,7 +463,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           id="after"
           titleId="after-title"
           titleAs="h2"
-          title={getBannerMessage(appStatus!, plateName, application.data!.expires_at)}
+          title={getBannerMessage(appStatus!, plateName)}
           imprint
           quiet={{
             label: 'Review it again',
@@ -529,15 +529,11 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
 // Application status message (the second night plate's title / a ledger line)
 // =============================================================================
 
-function getBannerMessage(
-  status: ApplicationStatus,
-  name: string,
-  expiresAt: string | null
-): string {
+function getBannerMessage(status: ApplicationStatus, name: string): string {
   // Short by ruling (#5206, owner 2026-11-25: "the brevity is stylistic"). The submitted
   // line no longer reads the `review_banner_submitted` copy key: a staff-authored sentence
   // cannot carry the character's name.
-  const expiry = expiresAt ? ` Draft expires on ${new Date(expiresAt).toLocaleDateString()}.` : '';
+  // No date (#5773): `expires_at` is set on a denial or withdrawal, and nothing is deleted on it.
   switch (status) {
     case 'submitted':
       return `${name} submitted and awaiting review.`;
@@ -548,10 +544,51 @@ function getBannerMessage(
     case 'approved':
       return `${name} approved.`;
     case 'denied':
-      return `${name} denied.${expiry}`;
+      return `${name} denied.`;
     case 'withdrawn':
-      return `${name} withdrawn.${expiry}`;
+      return `${name} withdrawn.`;
   }
+}
+
+// =============================================================================
+// The submit door, the first time and again after revisions
+// =============================================================================
+
+interface SubmitDoorProps {
+  /** The named reason beside the closed door; the door is open without one. */
+  reason?: ReactNode;
+  pending: boolean;
+  label: string;
+  pendingLabel: string;
+  onSubmit: () => void;
+}
+
+function SubmitDoor({ reason, pending, label, pendingLabel, onSubmit }: SubmitDoorProps) {
+  return (
+    <>
+      {reason && (
+        <span className="door-reason" id="door-reason">
+          {reason}
+        </span>
+      )}
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={reason ? 'true' : undefined}
+        aria-describedby={reason ? 'door-reason' : undefined}
+        disabled={pending}
+        onClick={() => {
+          if (reason) {
+            document.getElementById('incomplete-link')?.focus();
+            return;
+          }
+          onSubmit();
+        }}
+      >
+        {pending ? pendingLabel : label}
+      </button>
+    </>
+  );
 }
 
 // =============================================================================
@@ -606,27 +643,13 @@ function NoApplicationActions({
 
       {unspent}
       <div className="plate-door" id="door">
-        {reason && (
-          <span className="door-reason" id="door-reason">
-            {reason}
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn"
-          aria-disabled={!canSubmit ? 'true' : undefined}
-          aria-describedby={!canSubmit ? 'door-reason' : undefined}
-          disabled={submitPending}
-          onClick={() => {
-            if (!canSubmit) {
-              document.getElementById('incomplete-link')?.focus();
-              return;
-            }
-            onSubmit();
-          }}
-        >
-          {submitPending ? 'Submitting…' : 'Submit for Review'}
-        </button>
+        <SubmitDoor
+          reason={reason}
+          pending={submitPending}
+          label="Submit for Review"
+          pendingLabel="Submitting…"
+          onSubmit={onSubmit}
+        />
 
         {isStaff && (
           <button
@@ -692,6 +715,8 @@ function SubmittedActions({
 // =============================================================================
 
 interface RevisionsActionsProps {
+  /** The first unfinished stage, as `NoApplicationActions` names it (#5773). */
+  reason?: ReactNode;
   resubmitComment: string;
   onCommentChange: (comment: string) => void;
   onResubmit: () => void;
@@ -703,6 +728,7 @@ interface RevisionsActionsProps {
 }
 
 function RevisionsActions({
+  reason,
   resubmitComment,
   onCommentChange,
   onResubmit,
@@ -727,9 +753,13 @@ function RevisionsActions({
 
       {unspent}
       <div className="plate-door">
-        <button type="button" className="btn" disabled={resubmitPending} onClick={onResubmit}>
-          {resubmitPending ? 'Resubmitting…' : 'Resubmit for review'}
-        </button>
+        <SubmitDoor
+          reason={reason}
+          pending={resubmitPending}
+          label="Resubmit for review"
+          pendingLabel="Resubmitting…"
+          onSubmit={onResubmit}
+        />
         <Link className="quiet-link" to={WAITING_SHEET_PATH}>
           Review Sheet
         </Link>
