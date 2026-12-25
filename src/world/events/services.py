@@ -1,7 +1,6 @@
 """Service functions for event lifecycle, invitations, and visibility."""
 
 from datetime import datetime, timedelta
-from functools import partial
 import math
 from typing import TYPE_CHECKING
 
@@ -33,11 +32,9 @@ from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
 from world.game_clock.services import get_ic_date_for_real_time
-from world.progression.services.scene_rewards import on_scene_finished
-from world.scenes.constants import SceneAction, ScenePrivacyMode
+from world.scenes.constants import ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
-from world.scenes.services import broadcast_scene_message
 from world.societies.models import Organization, OrganizationMembership, Society
 
 # Minimum gap between events at the same location (real hours)
@@ -285,29 +282,15 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
 def _finish_event_scenes(event: Event) -> None:
     """Finish any active scenes linked to this event.
 
-    Uses Scene.finish_scene() rather than bulk .update() to properly
-    invalidate SharedMemoryModel's identity map cache. Awards scene
-    completion rewards (vote budget bonuses) to all participants.
-
-    Calls ``expire_scene_prompts`` (#4101 fix round 1) BEFORE ``finish_scene()``,
-    same ordering and rationale as ``scene_admin_services.finish_scene_full``: a
-    pending narration prompt's room-text release still needs the scene active to
-    broadcast into. This event-completion path is intentionally lighter than
-    ``finish_scene_full`` (no clock-close or hazard-teardown) and stays
-    that way -- expiring prompts is the one piece of that orchestration an event
-    scene must not skip, since skipping it would silently drop a GM's pending
-    Crossing vision or miracle outcome. ``finish_scene()`` itself ends the scene's
-    NPC loans (#4418), so a Guide's lent NPC goes back here too. The pages in the room are
-    told of the end when it commits, as they were of the start (#5753).
+    ``finish_scene_full`` is the one path a room's scene ends by (#5774), so an event's scene
+    pays its rewards, releases a waiting narration prompt, sends lent NPCs home and tells the
+    guests' pages, as End Scene does.
     """
-    from world.gm.prompt_services import expire_scene_prompts  # noqa: PLC0415
+    from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415
 
     # At most one active scene per event (enforced by unique_active_scene_per_event constraint)
     for scene in Scene.objects.filter(event=event, is_active=True):
-        expire_scene_prompts(scene)
-        scene.finish_scene()
-        on_scene_finished(scene)
-        transaction.on_commit(partial(broadcast_scene_message, scene, SceneAction.END))
+        finish_scene_full(scene)
 
 
 def complete_event(event: Event) -> Event:

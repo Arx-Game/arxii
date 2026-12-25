@@ -14,8 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.models import Persona
+from web.api.mixins import ActingPersonaMixin
 from world.scenes.place_filters import PlaceFilter
 from world.scenes.place_models import Place, PlacePresence
 from world.scenes.place_services import active_places
@@ -43,13 +42,12 @@ class PlaceSerializer(serializers.ModelSerializer):
         return PlacePresence.objects.filter(place=obj).count()
 
     def get_viewer_is_present(self, obj: Place) -> bool:
-        """Whether one of the requesting account's personas is present at this place (#2156)."""
-        request = self.context.get("request")
-        if request is None:
-            return False
-        owned = get_account_personas(request)
+        """Whether the character the tab plays sits here under the face worn now (#2156, #5774)."""
+        view: ActingPersonaMixin | None = self.context.get("view")
+        persona = view.acting_persona if view is not None else None
         return (
-            bool(owned) and PlacePresence.objects.filter(place=obj, persona_id__in=owned).exists()
+            persona is not None
+            and PlacePresence.objects.filter(place=obj, persona=persona).exists()
         )
 
 
@@ -66,8 +64,8 @@ class PlacePagination(PageNumberPagination):
     page_size = 20
 
 
-class PlaceViewSet(viewsets.ModelViewSet):
-    """ViewSet for managing places within rooms."""
+class PlaceViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+    """ViewSet for managing places within rooms, for the character the tab plays (#5774)."""
 
     serializer_class = PlaceSerializer
     permission_classes = [IsAuthenticated]
@@ -99,10 +97,7 @@ class PlaceViewSet(viewsets.ModelViewSet):
             place = Place.objects.get(pk=pk, status="active")
         except Place.DoesNotExist:
             return Response({"detail": "Place not found."}, status=status.HTTP_404_NOT_FOUND)
-        persona_ids = get_account_personas(request)
-        persona = (
-            Persona.objects.filter(pk__in=persona_ids).select_related("character_sheet").first()
-        )
+        persona = self.acting_persona
         if persona is None:
             return Response(
                 {"detail": "No personas found for your account."},
@@ -123,10 +118,7 @@ class PlaceViewSet(viewsets.ModelViewSet):
             place = Place.objects.get(pk=pk, status="active")
         except Place.DoesNotExist:
             return Response({"detail": "Place not found."}, status=status.HTTP_404_NOT_FOUND)
-        persona_ids = get_account_personas(request)
-        persona = (
-            Persona.objects.filter(pk__in=persona_ids).select_related("character_sheet").first()
-        )
+        persona = self.acting_persona
         if persona is None:
             return Response(
                 {"detail": "No personas found for your account."},

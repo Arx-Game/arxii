@@ -120,6 +120,7 @@ class PrecaptureConsentRequestViewSetTestCase(APITestCase):
             persona=absent_sheet.primary_persona,
             writer_account=self.absent_account,
             scene=None,
+            room=self.room.room_profile,
         )
         _backdate(self.pose, timezone.now() - timedelta(minutes=10))
 

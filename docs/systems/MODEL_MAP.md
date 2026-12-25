@@ -3743,7 +3743,7 @@
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
 - `has_condition_property(target: 'ObjectDB', property_name: str) -> bool - Whether an active condition on ``target`` carries the named ``Property`` (#5381).`
 - `has_death_deferred(character: 'ObjectDB') -> bool - Return True if the character has any active condition granting death_deferred.`
-- `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None') -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
+- `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None', *, leaving: 'ObjectDB | None' = None) -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
 - `held_breath_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active conditions that last only while she holds her breath.`
 - `held_step_points(instance: world.conditions.models.ConditionInstance, tenths: int) -> int - A condition's authored difficulty in tenths of a level, as points, on top of the caster.`
 - `is_concealed(target: 'ObjectDB') -> bool - True if *target* holds any active perception-concealing condition.`
@@ -4685,7 +4685,6 @@
 
 ### Service Functions
 - `add_host(event: world.events.models.Event, persona: world.scenes.models.Persona, *, is_primary: bool = False) -> world.events.models.EventHost - Add a host to an event.`
-- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
 - `cancel_event(event: world.events.models.Event) -> world.events.models.Event - Cancel an event from DRAFT or SCHEDULED status.`
 - `catering_event_for_container(container_instance: 'ItemInstance') -> world.events.models.Event | None - The open event this container is currently catering, if any (#2869).`
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`
@@ -4702,7 +4701,6 @@
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
-- `on_scene_finished(scene: world.scenes.models.Scene) -> None - Settle a finished scene's reaction windows.`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`
 - `set_room_description_overlay(event: world.events.models.Event, overlay_text: str) -> world.events.models.EventModification - Set or update the room description overlay for an event.`
@@ -11052,10 +11050,11 @@
 
 ### Service Functions
 - `active_persona_for_sheet(sheet: 'CharacterSheet') -> 'Persona' - The face a character is currently presenting as (#981).`
-- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
+- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to the characters in the scene's room, and to its watchers.`
 - `create_mask(sheet: 'CharacterSheet', *, name: 'str', disguise_form: 'CharacterForm | None' = None, disguise_kind: 'str | None' = None) -> 'Persona' - Create a TEMPORARY anonymous **mask** — the "put on a mask" path (#1127).`
 - `create_persona(sheet: 'CharacterSheet', *, name: 'str', persona_type: 'str', is_fake_name: 'bool' = False, bypass_cap: 'bool' = False) -> 'Persona' - Create a new ESTABLISHED or TEMPORARY persona for a character (#1127).`
 - `faces_known_as(viewer_sheet: 'CharacterSheet | None', persona: 'Persona') -> 'set[int]' - ``persona``'s id and the id of every face the viewer has linked to it (#5403).`
+- `get_active_scene(location: 'ObjectDB | None') -> 'Scene | None' - The location → active-scene resolver, with in-memory caching (#1370).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`

@@ -313,7 +313,7 @@ def resolve_delivery(*, requested: str, template: ActionTemplate | None) -> str:
     return ActionDelivery.POSE
 
 
-def _current_place_for(persona: Persona) -> Place | None:
+def current_place_for(persona: Persona) -> Place | None:
     """The place the persona is presently at, or None."""
     from world.scenes.place_models import PlacePresence  # noqa: PLC0415
 
@@ -525,7 +525,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         msg = "This ask needs a boon payload."
         raise ValidationError(msg)
 
-    if delivery == ActionDelivery.TABLE_TALK and _current_place_for(initiator_persona) is None:
+    if delivery == ActionDelivery.TABLE_TALK and current_place_for(initiator_persona) is None:
         msg = "Table-talk delivery requires you to be at a place."
         raise ValidationError(msg)
 
@@ -2850,7 +2850,7 @@ def _route_delivery(
         explicit = list(action_request.delivery_receivers.all())
         return InteractionMode.MUTTER, None, explicit or receivers
     if delivery == ActionDelivery.TABLE_TALK:
-        place = _current_place_for(action_request.initiator_persona)
+        place = current_place_for(action_request.initiator_persona)
         if place is not None:
             # receivers=None (not []) → create_interaction auto-populates the
             # audience from PlacePresence. The distinction is load-bearing.

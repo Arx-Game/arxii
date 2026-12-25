@@ -18,6 +18,9 @@ def move_object(
 ) -> None:
     """Move an object to ``destination``.
 
+    A character's seat is given up by ``Character.at_post_move``, which every move passes
+    (#5774).
+
     Args:
         obj: State of the object to move.
         destination: State of the destination.
@@ -30,13 +33,6 @@ def move_object(
     if not obj.can_move(obj, destination):
         msg = "Move not permitted."
         raise CommandError(msg)
-
-    # Clean up place presences before moving
-    from world.scenes.place_services import (  # noqa: PLC0415
-        clear_place_presence_for_character,
-    )
-
-    clear_place_presence_for_character(obj.obj)
 
     # #2051: capture origin before the move — move_to relocates obj.obj.location,
     # so the origin room is lost after the move. Needed to revalidate the

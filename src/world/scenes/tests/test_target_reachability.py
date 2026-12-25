@@ -340,7 +340,7 @@ class TestCreateInteractionRefusesUnreachableTargets(TestCase):
         reachability_queries = [
             q
             for q in ctx.captured_queries
-            if 'from "arxii_placepresence" where' in q["sql"].lower()
+            if q["sql"].lower().startswith('select "arxii_placepresence"."persona_id"')
         ]
         assert len(reachability_queries) == 1, ctx.captured_queries
 

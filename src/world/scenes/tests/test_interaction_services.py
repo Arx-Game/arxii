@@ -42,7 +42,7 @@ from world.scenes.models import (
     SceneParticipation,
     SceneSummaryRevision,
 )
-from world.scenes.place_models import InteractionReceiver, PlacePresence
+from world.scenes.place_models import InteractionReceiver
 from world.scenes.reachability import UnreachableError
 from world.scenes.tests.test_target_reachability import _persona_in_room
 
@@ -1285,44 +1285,6 @@ class TestPushInteractionWhisperPrivacy(TestCase):
         assert mock_a.call_count == 1
         assert mock_b.call_count == 1
         assert mock_c.call_count == 1
-
-
-class TestClearPlacePresenceForCharacter(TestCase):
-    """Tests for clear_place_presence_for_character."""
-
-    def test_clears_all_place_presences(self) -> None:
-        from world.scenes.place_services import clear_place_presence_for_character
-
-        identity = CharacterSheetFactory()
-        character = identity.character
-        persona = identity.primary_persona
-        place1 = PlaceFactory()
-        place2 = PlaceFactory()
-        PlacePresenceFactory(place=place1, persona=persona)
-        PlacePresenceFactory(place=place2, persona=persona)
-
-        count = clear_place_presence_for_character(character)
-        assert count == 2
-        assert PlacePresence.objects.filter(persona=persona).count() == 0
-
-    def test_returns_zero_when_no_presences(self) -> None:
-        from world.scenes.place_services import clear_place_presence_for_character
-
-        identity = CharacterSheetFactory()
-        count = clear_place_presence_for_character(identity.character)
-        assert count == 0
-
-    def test_does_not_affect_other_characters(self) -> None:
-        from world.scenes.place_services import clear_place_presence_for_character
-
-        identity_a = CharacterSheetFactory()
-        identity_b = CharacterSheetFactory()
-        place = PlaceFactory()
-        PlacePresenceFactory(place=place, persona=identity_a.primary_persona)
-        PlacePresenceFactory(place=place, persona=identity_b.primary_persona)
-
-        clear_place_presence_for_character(identity_a.character)
-        assert PlacePresence.objects.filter(persona=identity_b.primary_persona).exists()
 
 
 class TestRecordInteractionAutoJoinsScene(TestCase):

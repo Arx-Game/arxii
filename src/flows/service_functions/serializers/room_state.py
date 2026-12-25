@@ -207,7 +207,7 @@ class SceneDataSerializer(serializers.Serializer):
             # #5534: the presence marker for this viewer, so the badge follows whoever is
             # hidden from them here now and clears when they leave. Never stored per scene.
             "has_unseen_observer": instance.room is not None
-            and has_unseen_presence(instance.room, caller.obj),
+            and has_unseen_presence(instance.room, caller.obj, leaving=self.context.get("leaving")),
             # #3867 — the viewer's own threshold: False until their first line, which
             # the composer shows as the entrance state.
             "viewer_entered": has_entered(instance, caller.obj.pk),
@@ -373,7 +373,9 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         characters: list[SerializedObjectState] = []
         objects: list[SerializedObjectState] = []
         exits: list[SerializedObjectState] = []
-        content_states = list(room.contents)
+        # Whoever is on the way out is still in ``contents`` while the move runs (#5774).
+        leaving = self.context.get("leaving")
+        content_states = [state for state in room.contents if state.obj is not leaving]
         board_target_ids = frozenset(
             state.obj.pk
             for state in content_states
@@ -510,7 +512,9 @@ class RoomStatePayloadSerializer(serializers.Serializer):
 
         # Serialize scene data
         active_scene = self._get_active_scene(room)
-        scene_serializer = SceneDataSerializer(active_scene, context={"caller": caller})
+        scene_serializer = SceneDataSerializer(
+            active_scene, context={"caller": caller, "leaving": self.context.get("leaving")}
+        )
         scene_data = scene_serializer.to_representation(active_scene)
 
         return {
@@ -558,7 +562,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         """
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
 
-        return has_unseen_presence(room.obj, caller.obj)
+        return has_unseen_presence(room.obj, caller.obj, leaving=self.context.get("leaving"))
 
     def _get_decorations(self, room: BaseState) -> list[str]:
         """#2991 — placed decoration names, oldest first, so decor is legible in scenes.
@@ -650,7 +654,9 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         ]
 
 
-def build_room_state_payload(caller: BaseState, room: BaseState) -> dict[str, object]:
+def build_room_state_payload(
+    caller: BaseState, room: BaseState, *, leaving: ObjectDB | None = None
+) -> dict[str, object]:
     """Build a room state payload using Django serializers.
 
     This replaces the manual dict building in flows.helpers.payloads.
@@ -658,12 +664,14 @@ def build_room_state_payload(caller: BaseState, room: BaseState) -> dict[str, ob
     Args:
         caller: State of the requesting character.
         room: Room state to describe.
+        leaving: Somebody or something on its way out, still in the room's contents while
+            the move runs. The payload is built as if it had gone (#5774).
 
     Returns:
         Structured payload describing room, objects, exits, and scene.
     """
     serializer = RoomStatePayloadSerializer(
         None,  # No instance needed, we use context
-        context={"caller": caller, "room": room},
+        context={"caller": caller, "room": room, "leaving": leaving},
     )
     return serializer.to_representation(None)  # type: ignore[no-any-return]

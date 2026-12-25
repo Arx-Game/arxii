@@ -44,6 +44,7 @@ class PlaceViewerIsPresentTests(APITestCase):
         )
         self.character.location = self.room
         self.client.force_authenticate(user=self.account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
         self.url = reverse("place-list")
 
     def test_viewer_is_present_true_when_persona_has_presence(self) -> None:
@@ -79,32 +80,19 @@ class PlaceViewerIsPresentTests(APITestCase):
         }
 
     def test_list_page_reuses_owned_persona_lookup_across_rows(self) -> None:
-        """A list page's N rows share ONE owned-persona lookup, not N (#2156 review fold-in).
+        """A list page's N rows share ONE lookup of who the tab plays, not N (#2156, #5774).
 
-        Pinned to 15 queries for GET /api/places/?room=<room.id> with 3 places on the
-        page (observed via assertNumQueries's captured-query dump; composition below -
-        renumber this comment if the count ever legitimately changes):
-        1. session lookup (`force_authenticate`/session auth)
-        2-4. SAVEPOINT / INSERT / RELEASE SAVEPOINT (session-creation bookkeeping)
-        5. Place COUNT (pagination)
-        6. Place list SELECT (filtered/ordered/paginated)
-        7. PlacePresence COUNT for place 1 (`get_presence_count`)
-        8. PlacePresence.exists() for place 1 (`get_viewer_is_present`; persona ids come
-           from `Account.cached_persona_ids`, warmed above, so no roster/persona query)
-        9. PlacePresence COUNT for place 2
-        10. PlacePresence.exists() for place 2
-        11. PlacePresence COUNT for place 3
-        12. PlacePresence.exists() for place 3
-        13-15. SAVEPOINT / session UPDATE / RELEASE SAVEPOINT (session-teardown bookkeeping)
+        Pinned to 9 queries with 3 places on the page: the session, the page's COUNT and
+        SELECT, then for each place its presence COUNT and whether the viewer sits there.
         """
         for name in ("Bar", "Corner", "Hearth"):
             PlaceFactory(room=RoomProfileFactory(objectdb=self.room), name=name)
 
-        # Warm the Account caches (roster entries + persona ids) so the pin below
-        # measures the steady state and not whichever sibling test ran first.
-        self.account.cached_persona_ids  # noqa: B018
+        # One request first, which reads who the tab plays (roster entries, the face worn), so
+        # the pin below measures the steady state and not whichever sibling test ran first.
+        self.client.get(self.url, {"room": self.room.pk})
 
-        with self.assertNumQueries(15):
+        with self.assertNumQueries(9):
             response = self.client.get(self.url, {"room": self.room.pk})
 
         assert response.status_code == status.HTTP_200_OK

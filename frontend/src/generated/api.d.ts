@@ -21123,7 +21123,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for managing places within rooms. */
+    /** @description ViewSet for managing places within rooms, for the character the tab plays (#5774). */
     get: operations['places_list'];
     put?: never;
     /**
@@ -21148,7 +21148,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for managing places within rooms. */
+    /** @description ViewSet for managing places within rooms, for the character the tab plays (#5774). */
     get: operations['places_retrieve'];
     put?: never;
     post?: never;
@@ -51304,7 +51304,7 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
       readonly presence_count: number;
-      /** @description Whether one of the requesting account's personas is present at this place (#2156). */
+      /** @description Whether the character the tab plays sits here under the face worn now (#2156, #5774). */
       readonly viewer_is_present: boolean;
     };
     PlaceRequest: {

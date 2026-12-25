@@ -620,6 +620,8 @@ def reveal_concealment_to(
 def has_unseen_presence(
     room: "ObjectDB",  # noqa: OBJECTDB_PARAM - a room has no narrower model here
     viewer: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever is looking, if anyone
+    *,
+    leaving: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - a person, an item or a companion
 ) -> bool:
     """Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).
 
@@ -628,10 +630,15 @@ def has_unseen_presence(
     read it. It means "someone here is hidden from you", never who, by the same
     ``concealed_from`` rule that decides who is listed: the hider is never hidden from
     himself, and a person he has let see him (``reveal_concealment_to``) is not told of him.
-    A viewer of ``None`` (an account with no character here) has detected nobody.
+    A viewer of ``None`` (an account with no character here) has detected nobody. ``leaving``
+    is somebody on the way out, still among the contents while the move runs (#5774).
     """
     sheet = viewer.character_sheet if viewer is not None else None
-    others = [occupant.pk for occupant in room.contents if occupant.pk and occupant != viewer]
+    others = [
+        occupant.pk
+        for occupant in room.contents
+        if occupant.pk and occupant != viewer and occupant is not leaving
+    ]
     return bool(others) and bool(concealed_from(sheet, others))
 
 
