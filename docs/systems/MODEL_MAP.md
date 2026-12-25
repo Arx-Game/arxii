@@ -1747,6 +1747,7 @@
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
 - `draft_quirk_rows(draft: 'CharacterDraft') -> 'list[DraftQuirkRow]' - The draft's likes and struggles in the order the player listed them (#5381).`
+- `drop_unfitting_family_answers(draft: 'CharacterDraft') -> 'list[str]' - Drop every family pick the draft's path and Family Template do not ask for (#5773).`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
 - `finalize_character(draft: 'CharacterDraft', *, add_to_roster: 'bool' = False, created_by_account: 'AccountDB | None' = None) -> 'ObjectDB' - Create a Character from a completed CharacterDraft.`

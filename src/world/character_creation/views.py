@@ -116,6 +116,8 @@ from world.character_creation.serializers import (
 from world.character_creation.services import (
     CharacterCreationError,
     DraftIncompleteError,
+    HouseClaimPendingError,
+    HouseNotBuiltError,
     add_application_comment,
     approve_application,
     can_create_character,
@@ -1317,6 +1319,8 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
                     "message": "Character added to roster.",
                 }
             )
+        except (HouseClaimPendingError, HouseNotBuiltError) as exc:
+            return Response({"detail": exc.reason}, status=status.HTTP_400_BAD_REQUEST)
         except (CharacterCreationError, GiftResonanceUnresolvable):
             logger.exception("Character creation failed while adding to roster.")
             return Response(

@@ -198,7 +198,8 @@ character-creation/
     │                        #   the magic check rolls the Path's stat and skill and the
     │                        #   anima ritual is defined after creation (#5210)
     ├── AppearanceStage.tsx  # Stage 8: Appearance, in compact controls (#5241, owner
-    │                        #   rulings 2026-11-21). Age and the birthday share a line: the
+    │                        #   rulings 2026-11-21). A pick sends its own `draft_data` key
+    │                        #   and no other (#5773). Age and the birthday share a line: the
     │                        #   birthday is two numbers, month then day, saved once both are
     │                        #   typed and read back as "Day 14 of <the game's month name>".
     │                        #   Height band and build are dropdowns on one line with the
