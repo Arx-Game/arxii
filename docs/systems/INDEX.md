@@ -6344,7 +6344,9 @@ register as additional kinds.
 - **API:** `/api/npc-services/standings/`, `/api/npc-services/roles/`, `/api/npc-services/offers/`,
   `/api/npc-services/cooldowns/`, `/api/npc-services/permit-details/` — staff CRUD.
   `/api/npc-services/interactions/{start,resolve,end}/` — player-facing interaction state machine
-  (session-backed; one active interaction per Django session).
+  (session-backed; one conversation per character, and `start` replaces the one that character
+  left. `resolve` adds what a choice moved to `NPCStanding.affection` at once, and `end`
+  writes the conversation's total).
   `/api/npc-services/summons/` — directed-offer summonses (#2050): GM/staff create + list; players
   list their own + respond via `/api/npc-services/summons/{id}/respond/`.
 - **Cross-app dependencies:** `world.predicates` (engine), `world.scenes.Persona`,

@@ -204,6 +204,27 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
 
         self.assertEqual(again.data["current_rapport"], 1)
 
+    @tag("regression")
+    def test_two_requests_that_overlap_add_the_regard_once(self) -> None:
+        """Regression for #5593. Each of two ``start`` requests sent together added the
+        rapport of the conversation they replaced.
+
+        The second request is stood in for by giving the browser back the sign-in state it
+        held before the first one.
+        """
+        self.start("kestrel")
+        self.chat_as("kestrel")
+        held = dict(self.browser.session.items())
+
+        self.start("kestrel")
+        session = self.browser.session
+        session.update(held)
+        session.save()
+        self.start("kestrel")
+
+        standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
+        self.assertEqual(standing.affection, 3)
+
 
 class PagesOfTwoTabs(TwoTabs):
     @tag("regression")

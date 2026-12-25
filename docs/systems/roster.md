@@ -588,9 +588,9 @@ The board and journal feeds did that until #5585.
 
   Pages that act or keep state for the tab's character: an NPC conversation
   (`/api/npc-services/interactions/`) is one per character in `request.session`, and
-  `start` replaces the one that character left, ending it first when it had moved her
-  rapport; the room character picker lists her room; favorites, organization
-  applications, the crisis judgment and the speaker offered on joining a channel are
+  `start` replaces the one that character left, and writes no rapport when it does
+  (each `resolve` has already added what its choice moved); the room character picker
+  lists her room; favorites, organization applications, the crisis judgment and the speaker offered on joining a channel are
   hers. Item, outfit and purse reads and item writes ask `account_may_play`, so a
   lent NPC's things are its borrower's while the loan runs and not its owner's.
 

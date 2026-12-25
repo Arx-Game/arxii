@@ -9,8 +9,6 @@ Two surfaces:
    ephemeral interaction state in `request.session`.
 """
 
-from typing import TYPE_CHECKING
-
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -89,9 +87,6 @@ from world.npc_services.services import (
 )
 from world.roster.permissions import IsGMOrGuide
 from world.scenes.models import Persona
-
-if TYPE_CHECKING:
-    from typeclasses.characters import Character
 
 # Prefix of the request.session keys that hold the interactions in flight, one for each
 # character (#5593): every browser tab shares one session and names its own character.
@@ -206,10 +201,9 @@ class MissionOfferDetailsViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 
-def _stash(request: Request, session: InteractionSession, *, opening_rapport: int) -> None:
+def _stash(request: Request, session: InteractionSession) -> None:
     """Persist the small state slice we need to rehydrate this session."""
     request.session[_session_key(session.character.pk)] = {
-        "opening_rapport": opening_rapport,
         "role_id": session.role.pk,
         "persona_id": session.persona.pk,
         "npc_persona_id": session.npc_persona.pk if session.npc_persona else None,
@@ -250,28 +244,6 @@ def _rehydrate(request: Request, character_id: int) -> InteractionSession:
         character=character,
         current_rapport=state["current_rapport"],
     )
-
-
-def _close_left_behind(request: Request, character: "Character") -> None:
-    """End the conversation a new one of the same character replaces.
-
-    A reload of the page closes the dialog without ending it. The regard it moved was paid
-    for, so that much is added to what the NPC feels now. Ending the conversation would write
-    its own total instead, and undo whatever moved the regard since it was opened.
-    """
-    key = _session_key(character.pk)
-    state = request.session.get(key)
-    if state is None:
-        return
-    moved = state["current_rapport"] - state["opening_rapport"]
-    if moved:
-        try:
-            left = _rehydrate(request, character.pk)
-        except NotFound:
-            return
-        if left.npc_persona is not None:
-            adjust_npc_affection(left.persona, left.npc_persona, delta=moved)
-    request.session.pop(key, None)
 
 
 class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
@@ -318,7 +290,6 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
         body = InteractionStartRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         character = self._acting_character()
-        _close_left_behind(request, character)
 
         result = start_npc_interaction.run(
             actor=character,
@@ -333,7 +304,7 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
                 )
             raise NotFound(result.message)
         session = result.data["session"]
-        _stash(request, session, opening_rapport=session.current_rapport)
+        _stash(request, session)
         return Response(serialize_npc_session_state(session), status=status.HTTP_201_CREATED)
 
     @extend_schema(
@@ -355,8 +326,7 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
         body.is_valid(raise_exception=True)
         character = self._acting_character()
         session = _rehydrate(request, character.pk)
-        key = _session_key(character.pk)
-        opening_rapport = request.session[key]["opening_rapport"]
+        rapport_before = session.current_rapport
 
         result = resolve_npc_offer.run(
             actor=character,
@@ -370,9 +340,15 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
             raise ValidationError(result.message)
 
         if result.data["session"].closed:
-            request.session.pop(key, None)
+            request.session.pop(_session_key(character.pk), None)
         else:
-            _stash(request, result.data["session"], opening_rapport=opening_rapport)
+            # The regard a choice moves is kept by the request that made it, because a
+            # reload leaves the conversation without ending it. ``start`` then has nothing
+            # to add, so nothing can be added twice.
+            moved = result.data["session"].current_rapport - rapport_before
+            if moved and session.npc_persona is not None:
+                adjust_npc_affection(session.persona, session.npc_persona, delta=moved)
+            _stash(request, result.data["session"])
         return Response(
             serialize_npc_session_state(
                 result.data["session"],

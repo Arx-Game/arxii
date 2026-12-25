@@ -38,7 +38,8 @@ interface NPCInteractionDialogProps {
 /**
  * The generic summoned-NPC loop (#930): start an interaction with a role,
  * pick from its offer menu, watch results land, done. Backed by the
- * npc_services InteractionViewSet state machine (one in flight per session).
+ * npc_services InteractionViewSet state machine (one per character, and a new start
+ * replaces the one that character left).
  *
  * An anima ritual offer ends the conversation and opens the ritual form in its place.
  */
