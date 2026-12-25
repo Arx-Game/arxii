@@ -137,7 +137,12 @@ itself is a general scenes primitive, not magic-specific — any future feature 
 from #1341 — are a private bookmark and an account-keyed emoji reaction, not a claim of
 in-character presence. Being able to react to a scene your character wasn't present for
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
-`world/scenes/reaction_services.py`) is perception-gated.
+`world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
+read (#5695): `ReadableInteractionField` (`interaction_serializers.py`) runs the id through
+`Interaction.objects.visible_to` and answers a line it refuses and a missing one with the same
+words, "You can't react to that line or favorite it." It does
+not use `readable_by`, because a player who has been blocked must not learn of the block from a
+refusal (#2996).
 
 ### The actor in the line (#3858, ADR-0299)
 
@@ -949,8 +954,11 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 - `GET /api/scenes/` - List scenes (public + participant's private scenes)
 - `POST /api/scenes/` - Create scene (auto-creates owner participation, auto-generates unique name)
 - `GET /api/scenes/{id}/` - Scene detail with messages and personas
-- `PUT/PATCH /api/scenes/{id}/` - Update scene (owner/staff; a scene GM may also PATCH `level` alone, #5405)
-- `DELETE /api/scenes/{id}/` - Delete scene (owner/staff only)
+- `PUT/PATCH /api/scenes/{id}/` - Update a scene's `name`, `description` and `level` (owner/staff; a
+  scene GM may also PATCH `level` alone, #5405). Every other field is read-only in an edit
+  (`SceneUpdateSerializer`, #5695): the room or the event sets `privacy_mode` when the scene starts,
+  and no endpoint changes it, the location or whether the scene is over by an edit
+- `DELETE /api/scenes/{id}/` - Delete scene (staff only, #5695)
 - `POST /api/scenes/{id}/finish/` - Finish an active scene (owner/GM/staff)
 - `GET /api/scenes/spotlight/` - Active scenes + recently finished (last 7 days)
 - `GET /api/scenes/{id}/highlight-reel/` - Highlight reel (#1241, re-ranked #2161): one
@@ -1751,13 +1759,15 @@ candidate interactions; declining reveals nothing to the scene or its participan
 
 **Truncation** — the starter (or staff)'s cutoff control, gated by `actor_owns_scene`
 via the new `TruncatePrecaptureAction` (`key="truncate_precapture"`). "Pre-scene-captured" needs
-no separate flag: `list_precaptured(scene)` is simply `scene.interactions.filter(timestamp__lt=
+no separate flag: the captured lines are simply `scene.interactions.filter(timestamp__lt=
 scene.date_started)` — a live in-scene pose is always recorded with `scene` already set at write
 time, so its timestamp is always `>= date_started` by construction; only capture ever backdates a
 pose's `scene` FK below that line, and it never rewrites the original timestamp. Truncating
 ("start scene from here") detaches (`scene=None`, never deletes) every captured pose before the
 chosen one. Web: `POST /api/scenes/{id}/truncate-precapture/` (`{interaction_id}`) plus `GET
-/api/scenes/{id}/precapture/` for the listing, both `IsSceneOwnerOrStaff`-gated, surfaced by
+/api/scenes/{id}/precapture/` for the listing, both `IsSceneOwnerOrStaff`-gated. The listing
+(`list_precaptured`) holds only room-heard lines (`room_heard_q`), so table talk or a private line is
+never in it, and a line left out of it is not counted among the dropped (#5695). Surfaced by
 `frontend/src/scenes/components/PrecapturePanel.tsx` on `SceneDetailPage` (owner-only). Telnet:
 `scene capture` lists (1-indexed), `scene capture <n>` truncates before the nth pose
 (`commands/scene.py`) — `TruncatePrecaptureAction` resolves an explicit `scene_id` kwarg first
@@ -2037,12 +2047,14 @@ renders name + avatar + a "not on the public roster" notice with no sheet data a
 no `FriendButton`. Never resolve through `receiver_persona_ids`, scene
 participation, or any other non-public linkage.
 
-**Backend — pose co-location + place presence:** `PoseSubmitSerializer.validate`
-(`interaction_serializers.py`) rejects (400) a pose submitted with a `scene_id`
-whose scene has a room (`scene.location` set) that doesn't match the actor
-character's current location — a wrong-room pose is now a validation error instead
-of silently recording under the wrong scene. A scene with no location (`location`
-is `None`) skips the check. `PlaceSerializer.viewer_is_present`
+**Backend — which scene takes a pose, and place presence:** a pose makes its writer a
+participant, and a participant reads the whole log, so `submit_pose` (`interaction_views.py`)
+asks `scene_takes_pose_from` (`interaction_services.py`, #5695) about the `scene_id` it is given
+and refuses (400, `detail`) any other. The scene must be the one running
+in the character's room (`get_active_scene`). A running scene that resolver leaves out (a
+battle's, or one with no location) takes poses only from those already in it: for a battle, the
+characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
+that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
 requesting account's owned personas has a `PlacePresence` row at that place;
 reading the account's `cached_persona_ids` (one query per account per process, #3597)
@@ -2592,7 +2604,7 @@ closed-then-reopened tab. Key points:
 
 | Permission Class | Used For | Rule |
 |-----------------|----------|------|
-| `IsSceneOwnerOrStaff` | Scene edit/delete | Owner participation or staff |
+| `IsSceneOwnerOrStaff` | Scene edit | Owner participation or staff |
 | `IsSceneGMOrOwnerOrStaff` | Scene finish + set-round-mode | GM or owner participation, or staff |
 | `IsMessageSenderOrStaff` | Message edit/delete | Persona's account matches user AND scene is active |
 | `CanCreatePersonaInScene` | Persona creation | User must own the participation referenced |

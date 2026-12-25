@@ -49679,22 +49679,15 @@ export interface components {
       narrative_prose?: string;
       check_config?: components['schemas']['RitualCheckConfigPatchRequest'];
     };
-    /** @description Full scene representation with personas */
-    PatchedSceneDetailRequest: {
+    /**
+     * @description An edit of a scene: its name, its description and its level (#5695).
+     *
+     *     Who reads a scene, where it was held and whether it is over are never edited: the room or
+     *     the event sets the privacy when the scene starts, and finishing it is its own action.
+     */
+    PatchedSceneUpdateRequest: {
       name?: string;
       description?: string;
-      location_id?: number | null;
-      /** Format: date-time */
-      date_finished?: string | null;
-      is_active?: boolean;
-      /**
-       * @description Privacy floor for all interactions in this scene
-       *
-       *     * `public` - Public
-       *     * `private` - Private
-       *     * `ephemeral` - Ephemeral
-       */
-      privacy_mode?: components['schemas']['PrivacyModeEnum'];
       level?: number | null;
     };
     /** @description Serializer for consent antagonism-blacklist entries (#1698). */
@@ -54329,6 +54322,98 @@ export interface components {
        *     * `agree` - Agree
        */
       action: components['schemas']['SceneSummaryRevisionActionEnum'];
+    };
+    /**
+     * @description An edit of a scene: its name, its description and its level (#5695).
+     *
+     *     Who reads a scene, where it was held and whether it is over are never edited: the room or
+     *     the event sets the privacy when the scene starts, and finishing it is its own action.
+     */
+    SceneUpdate: {
+      readonly id: number;
+      name?: string;
+      description?: string;
+      /** Format: date-time */
+      readonly date_started: string;
+      readonly location: string;
+      readonly participants: string;
+      readonly is_owner: string;
+      readonly viewer_can_gm: boolean;
+      /**
+       * @description Whether the viewer may choose the resonance a dramatic-moment tag pays (#5327).
+       *
+       *     The scene's GM and staff only, by ``is_scene_gm_or_staff``: a scene owner who is not
+       *     the GM still sees ``viewer_can_gm`` and may tag, but with the moment type's resonance
+       *     or one the character already has, so the tag dialog offers her no picker.
+       */
+      readonly viewer_can_name_tag_resonance: boolean;
+      readonly running_beat: string;
+      /** Format: date-time */
+      readonly date_finished: string | null;
+      readonly is_active: boolean;
+      /**
+       * @description Privacy floor for all interactions in this scene
+       *
+       *     * `public` - Public
+       *     * `private` - Private
+       *     * `ephemeral` - Ephemeral
+       */
+      readonly privacy_mode: components['schemas']['PrivacyModeEnum'];
+      readonly is_ephemeral: boolean;
+      readonly personas: {
+        [key: string]: unknown;
+      }[];
+      readonly positions: components['schemas']['PositionSummary'][];
+      readonly position_adjacency: components['schemas']['PositionAdjacencyItem'][];
+      readonly position_nodes: components['schemas']['PositionNode'][];
+      readonly position_edges: components['schemas']['PositionEdge'][];
+      readonly persona_positions: components['schemas']['PersonaPosition'][];
+      readonly active_round: components['schemas']['SceneRound'] | null;
+      /**
+       * @description Player-visible declared risk tier for the scene header badge (#3433).
+       *
+       *     Precedence: ``scene.running_beat.risk`` (#3425) -> the active (not-yet-
+       *     completed) combat encounter's ``story_beat.risk`` -> the scene's PENDING
+       *     ``DecisiveCheckMarker``'s beat risk -> ``None``. Reads
+       *     ``story_beat.risk`` (``RenownRisk``, the narrative stakes tier) --
+       *     NEVER ``CombatEncounter.risk_level`` (the combat ``RiskLevel`` enum
+       *     that drives the acknowledgement gate; a different field one hop away).
+       *     Returns the tier string only -- never the beat's id/name/internals,
+       *     which stay on the GM/staff-gated ``running_beat`` field above.
+       *     ``RenownRisk.NONE`` renders nothing: undeclared risk is not "safe".
+       */
+      readonly declared_risk: string | null;
+      readonly clock: components['schemas']['SceneClock'] | null;
+      readonly art_url: string | null;
+      level?: number | null;
+      /**
+       * @description The running beat's target level, used while the scene has none of its own (#5405).
+       *
+       *     A beat internal, so only a viewer who may set the level reads it.
+       */
+      readonly beat_level: number | null;
+      /** @description Staff, or an account that GMs this scene and holds a GM rank (#5405). */
+      readonly viewer_can_set_level: boolean;
+      /**
+       * @description Whether someone in the scene's room is hidden from this viewer now (#5534).
+       *
+       *     The same marker the room panel and telnet show, never who, so the scene page never
+       *     lets anyone watch unannounced. The viewer is the account's own character in the
+       *     room when it has one (a hider is not told of himself); an account with no character
+       *     there has detected nobody. A finished scene has nobody watching it live.
+       */
+      readonly has_unseen_presence: boolean;
+    };
+    /**
+     * @description An edit of a scene: its name, its description and its level (#5695).
+     *
+     *     Who reads a scene, where it was held and whether it is over are never edited: the room or
+     *     the event sets the privacy when the scene starts, and finishing it is its own action.
+     */
+    SceneUpdateRequest: {
+      name?: string;
+      description?: string;
+      level?: number | null;
     };
     /** @description One standard schooling stance under a tradition that opens stances (#3675, #4457). */
     SchoolingLine: {
@@ -92989,7 +93074,7 @@ export interface operations {
     };
     requestBody?: {
       content: {
-        'application/json': components['schemas']['SceneDetailRequest'];
+        'application/json': components['schemas']['SceneUpdateRequest'];
       };
     };
     responses: {
@@ -92998,7 +93083,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SceneDetail'];
+          'application/json': components['schemas']['SceneUpdate'];
         };
       };
     };
@@ -93036,7 +93121,7 @@ export interface operations {
     };
     requestBody?: {
       content: {
-        'application/json': components['schemas']['PatchedSceneDetailRequest'];
+        'application/json': components['schemas']['PatchedSceneUpdateRequest'];
       };
     };
     responses: {
@@ -93045,7 +93130,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SceneDetail'];
+          'application/json': components['schemas']['SceneUpdate'];
         };
       };
     };

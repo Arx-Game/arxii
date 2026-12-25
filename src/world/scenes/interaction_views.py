@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from http import HTTPMethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from django.db.models import Prefetch, QuerySet
@@ -73,6 +73,7 @@ from world.scenes.interaction_services import (
     pose_already_submitted,
     resolve_characters_by_name,
     scene_entry_endorsements_for,
+    scene_takes_pose_from,
 )
 from world.scenes.models import (
     Interaction,
@@ -95,6 +96,8 @@ from world.scenes.services import active_persona_for_sheet
 from world.scenes.thread_services import InteractionThreadError, ReplyTarget
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+
     from world.magic.types.kindling import PendingReach
     from world.magic.types.marking import PendingMark
     from world.magic.types.moods import PendingMood
@@ -498,6 +501,29 @@ def _checked_pose_mood(
         return None, _bad_request(refusal.user_message)
 
 
+def _pose_scene_or_refusal(
+    persona: Persona, data: Mapping[str, Any], account: AccountDB
+) -> tuple[Scene | None, Response | None]:
+    """The scene the browser says a pose belongs to, once it may go there (#2156, #5695).
+
+    A scene that does not exist gets the same refusal as one the character may not pose in. A
+    retry of a pose that already landed is not checked again: the scene may have ended since,
+    and the retry records nothing.
+    """
+    if not data.get("scene_id"):
+        return None, None
+    scene = Scene.objects.filter(pk=data["scene_id"]).first()
+    if scene is not None and (
+        pose_already_submitted(persona, data["client_request_id"])
+        or scene_takes_pose_from(scene, sheet=persona.character_sheet, account=account)
+    ):
+        return scene, None
+    return None, _bad_request(
+        "A pose can only go to the scene running in the room your character is in "
+        "or to a battle your character has joined."
+    )
+
+
 def _bad_request(detail: str) -> Response:
     return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -866,9 +892,11 @@ class InteractionViewSet(
         # primary persona can never unmask a worn ESTABLISHED alt or mask.
         selected = Persona.objects.get(pk=data["persona_id"])
         persona = active_persona_for_sheet(selected.character_sheet)
-        scene: Scene | None = (
-            Scene.objects.get(pk=data["scene_id"]) if data.get("scene_id") else None
+        scene, scene_refusal = _pose_scene_or_refusal(
+            persona, data, cast("AccountDB", request.user)
         )
+        if scene_refusal is not None:
+            return scene_refusal
         character = persona.character_sheet.character
         pose_kind = data.get("pose_kind", PoseKind.STANDARD)
         content = data["content"]
