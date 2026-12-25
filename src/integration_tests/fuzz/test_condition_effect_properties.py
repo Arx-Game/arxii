@@ -31,6 +31,7 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.models import CheckType
+from world.checks.modifier_models import ModifierTaper
 from world.checks.test_helpers import (
     DOUBLING_LADDER,
     force_check_outcome,
@@ -187,6 +188,10 @@ class WhatTheyAddToACheck(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_doubling_ladder()
+        # A ratio of 1 counts every condition in full, so a pile reads as a plain sum.
+        for taper in ModifierTaper.objects.all():
+            taper.ratio = Decimal(1)
+            taper.save()
 
     def _check(self) -> CheckType:
         forget_rolled_back_rows()

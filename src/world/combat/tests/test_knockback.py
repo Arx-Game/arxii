@@ -183,7 +183,10 @@ class OnHitPoolKnockbackIntoTrapTest(FightSetup, TestCase):
                 )
 
         self.assertEqual(position_of(self.defender).pk, self.spike_pos.pk)
-        self.assertEqual(self._health(), 60)  # 100 - 10 (hit) - 30 (trap)
+        # The hit's 10 is what the blow came to. The trap's 30 is a flat amount: it reads as damage
+        # level 3.14, and a gap of 2.64 to a level 1 defender's toughness (0.5) takes 8.6 percent
+        # off, so 30 x 0.914 is 27.4.
+        self.assertEqual(self._health(), 100 - 10 - 27)
 
 
 class ResolveNpcAttackPassesOnHitPoolTest(FightSetup, TestCase):

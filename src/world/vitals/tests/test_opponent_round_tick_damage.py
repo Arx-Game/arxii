@@ -22,6 +22,10 @@ from world.conditions.types import RoundTickResult
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import _apply_round_tick_damage, tick_round_for_targets
 
+#: What a tick of 6 does to a level 1 opponent: any amount below 12.5 reads as damage level 1, and
+#: level 1 against its level 1 toughness loses 40 percent, so 6 x 0.6 is 3.6 (#5424).
+BURN_LANDS = 4
+
 
 class OpponentRoundTickDamageTests(TestCase):
     """A bleed/burn/poison on an opponent debits the CombatOpponent's health."""
@@ -57,19 +61,20 @@ class OpponentRoundTickDamageTests(TestCase):
         self.body = self.opponent.objectdb
 
     def test_dot_condition_hurts_opponent_at_round_end(self) -> None:
-        """A burning opponent loses the DoT's base damage through the round tick."""
+        """A burning opponent loses what the DoT's base damage comes to through the round tick."""
         apply_condition(self.body, self.burning)
         tick_round_for_targets([self.body])
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 44)
+        self.assertEqual(self.opponent.health, 50 - BURN_LANDS)
 
-    def test_dot_tick_ignores_armor_soak(self) -> None:
-        """DoT skips armor soak, as PC DoT does."""
+    def test_soak_does_not_stop_a_fire_tick(self) -> None:
+        """An ordinary opponent's soak stops Physical damage only (#5026), so 100 of it takes
+        nothing off a fire tick."""
         self.opponent.soak_value = 100
         self.opponent.save(update_fields=["soak_value"])
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 44)
+        self.assertEqual(self.opponent.health, 50 - BURN_LANDS)
 
     def test_dot_tick_does_not_probe(self) -> None:
         """A bleed is not a probing blow; it adds no probing progress."""
@@ -77,26 +82,26 @@ class OpponentRoundTickDamageTests(TestCase):
         self.opponent.refresh_from_db()
         self.assertEqual(self.opponent.probing_current, 0)
 
-    def test_resistance_condition_does_not_reduce_dot(self) -> None:
-        """A fire-resistance condition is part of the opponent's toughness (#5424), which
-        mitigates a blow's damage level; a tick is a flat amount with no level, so it lands
-        whole: 6 off 50."""
+    def test_a_resistance_condition_lowers_the_tick(self) -> None:
+        """A fire-resistance condition is part of the opponent's toughness, and a tick meets
+        toughness like any flat amount (#5424). The ward's 4 points are half of level 1's 8, so
+        the toughness is 1.5: a gap of -0.5 takes 50 percent off, and 6 becomes 3."""
         apply_condition(self.body, self.ward)
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 44)
+        self.assertEqual(self.opponent.health, 50 - 3)
 
     def test_multiple_damage_types_each_apply(self) -> None:
-        """Every (damage_type, amount) pair in the tick lands."""
+        """Every (damage_type, amount) pair in the tick lands: the acid's 3 x 0.6 is 1.8, so 2."""
         acid = DamageTypeFactory(name="Opponent Tick Acid")
         result = RoundTickResult(damage_dealt=[(self.fire, 6), (acid, 3), (None, 0)])
         _apply_round_tick_damage(self.body, result)
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 41)
+        self.assertEqual(self.opponent.health, 50 - BURN_LANDS - 2)
 
     def test_dot_that_reaches_zero_defeats_opponent(self) -> None:
         """Lethal DoT follows the hit path: the opponent is defeated."""
-        self.opponent.health = 5
+        self.opponent.health = BURN_LANDS
         self.opponent.save(update_fields=["health"])
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
@@ -129,7 +134,7 @@ class OpponentRoundTickDamageTests(TestCase):
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
         vitals.refresh_from_db()
-        self.assertEqual(self.opponent.health, 44)
+        self.assertEqual(self.opponent.health, 50 - BURN_LANDS)
         self.assertEqual(vitals.health, 100)
 
     def test_a_blow_runs_condition_damage_interactions_on_the_opponent(self) -> None:
@@ -148,7 +153,7 @@ class OpponentRoundTickDamageTests(TestCase):
         apply_condition(self.body, self.brittle)
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 44)
+        self.assertEqual(self.opponent.health, 50 - BURN_LANDS)
         self.assertTrue(
             ConditionInstance.objects.filter(target=self.body, condition=self.brittle).exists()
         )

@@ -213,4 +213,6 @@ class SearchThenDisarmJourneyTest(TestCase):
         assert self.trap.name in disarm_result.message
         self.trap.refresh_from_db()
         assert self.trap.is_armed is True
-        assert self._health() == 75
+        # 25 reads as damage level 2.68, and a gap of 2.18 to a level 1 disarmer's toughness (0.5)
+        # takes 13.2 percent off: 25 x 0.868 is 21.7.
+        assert self._health() == 100 - 22

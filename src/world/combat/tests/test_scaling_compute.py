@@ -86,6 +86,7 @@ class GetEncounterScalingConfigSelfSeedTest(TestCase):
         """
         from world.combat.models import OpponentTierTemplate, RiskScalingModifier
 
+        OpponentTierTemplate.objects.all().delete()
         self.assertEqual(OpponentTierTemplate.objects.count(), 0)
         self.assertEqual(RiskScalingModifier.objects.count(), 0)
         get_encounter_scaling_config()

@@ -101,6 +101,7 @@ class BreakBarConfigTests(TestCase):
 
 class OpponentTierTemplateActionsPerRoundTests(TestCase):
     def test_default_is_1(self):
+        OpponentTierTemplate.objects.filter(tier=OpponentTier.MOOK).delete()
         tpl = OpponentTierTemplate.objects.create(
             tier=OpponentTier.MOOK,
             base_health=10,

@@ -136,6 +136,14 @@ describe('BrowseStoriesPage', () => {
     expect(screen.getByText('No stories right now.')).toBeInTheDocument();
   });
 
+  // Regression for #5788. A story with no owner yet has no section, and the page stayed blank.
+  it('says that there are no stories when only unassigned ones come back', () => {
+    const unassigned = makeStory({ id: 4, title: 'A draft', owner: 'unassigned' });
+    setupMock({ ...emptyResponse, count: 1, results: [unassigned] });
+    render(<BrowseStoriesPage />, { wrapper: createWrapper() });
+    expect(screen.getByText('No stories right now.')).toBeInTheDocument();
+  });
+
   it('renders filter chips', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });

@@ -30,6 +30,13 @@ spec, the docstring or a ruling, and then the unit test goes (#5471, ADR-5471).
 A stale unit test that a journey or property already covers is deleted, not
 repaired.
 
+## Rows every test database already has
+
+Every test database is created with the level, modifier, damage and anima rows, the opponent
+tier templates, the effort modifiers and the location stat limits already in it
+(`seed_test_database()` in `src/core/testing.py`), so a test changes the existing row instead
+of creating a second one, and deletes rows only when it is about a missing one.
+
 ## The files here
 
 | File | What it is | Who edits it |

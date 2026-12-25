@@ -80,6 +80,8 @@ class ALevelIsItsBaselineAndTheTiersItHasReached(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
+        # Each test writes the tier rows it is about, and several start from none.
+        LevelTier.objects.all().delete()
 
     @staticmethod
     def _tiers(tiers: dict[int, int]) -> None:
@@ -228,6 +230,9 @@ class ALevelIsItsBaselineAndTheTiersItHasReached(HypothesisTestCase):
             ):
                 read(level)
         # A lane with one row, and one with none.
+        ModifierLevelBaseline.objects.filter(
+            lane__in=(ModifierLane.STAT, ModifierLane.DAMAGE)
+        ).delete()
         ModifierLevelBaseline.objects.create(lane=ModifierLane.STAT, level=1, baseline=5)
         with self.assertRaises(ModifierConfigError):
             level_width(1, ModifierLane.STAT)
@@ -315,6 +320,11 @@ class ALevelIsItsBaselineAndTheTiersItHasReached(HypothesisTestCase):
 
 
 class WithNoLadderNothingScales(HypothesisTestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
+        LevelTier.objects.all().delete()
+
     @settings(max_examples=30)
     @given(level=st.integers(min_value=0, max_value=60), points=st.integers(0, 500))
     @example(level=5, points=50)
