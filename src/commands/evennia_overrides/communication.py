@@ -346,8 +346,11 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         _flag_page_contact(sender_char, character)
 
 
-class CmdTabletalk(ArxCommand):
-    """Send a message to everyone at your current place (table, corner, etc.)."""
+class CmdTabletalk(_ScenePrefixed):
+    """Send a message to everyone at your current place (table, corner, etc.).
+
+    A leading ``@Nyx,@Bob`` directs the line to them.
+    """
 
     key = "tt"
     aliases: ClassVar[list[str]] = ["tabletalk"]

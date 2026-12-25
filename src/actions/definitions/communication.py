@@ -557,6 +557,26 @@ def _record_say_submission(  # noqa: PLR0913
     return None
 
 
+def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interaction | None:
+    """Record a line, telling the room only once the row is accepted (#5703).
+
+    A line addressed to someone it cannot reach is refused while it is recorded, so the room
+    must not have heard it by then. The room line still goes out before the row's own push,
+    which carries the "This happened to you." mark. A speaker with no persona leaves no row,
+    and the room hears them all the same.
+    """
+    heard: list[bool] = []
+
+    def _tell_room(_row: Interaction | None) -> None:
+        heard.append(True)
+        broadcast()
+
+    interaction = record_interaction(**row, on_before_push=_tell_room)
+    if not heard:
+        broadcast()
+    return interaction
+
+
 def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place | None) -> None:
     """Render and broadcast a pose using the actor's currently visible name."""
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -699,7 +719,7 @@ class SayAction(Action):
             return error
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
-        targets: list[ObjectDB] = kwargs.get("targets", [])
+        targets = _addressed(actor, kwargs)
         target_personas = _characters_to_active_personas(targets) if targets else None
 
         def _broadcast() -> None:
@@ -719,8 +739,8 @@ class SayAction(Action):
             if failure is not None:
                 return failure
         else:
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
                 character=actor,
                 content=text,
                 mode=InteractionMode.SAY,
@@ -894,7 +914,7 @@ class PoseAction(Action):
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:
             return reply_error
-        targets = _pose_targets(actor, kwargs)
+        targets = _addressed(actor, kwargs)
         place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
         if place_error is not None:
             return place_error
@@ -940,8 +960,8 @@ class PoseAction(Action):
             if failure is not None:
                 return failure
         else:
-            _broadcast_pose(actor, caller_state, text, place)
-            interaction = record_interaction(
+            interaction = _record_and_broadcast(
+                lambda: _broadcast_pose(actor, caller_state, text, place),
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
@@ -1004,16 +1024,18 @@ def _pose_result(
     return ActionResult(success=True, message="\n".join(lines), data=data)
 
 
-def _pose_targets(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
-    """The characters a pose is directed at: ``targets``, plus any ``target_names`` a
+def _addressed(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
+    """The characters a pose or a say is directed at: ``targets``, plus any ``target_names`` a
     structured sender typed (the web composer's "@Name" targets), resolved the way the telnet
     "@Name" parser and the REST pose resolve them (#5124)."""
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
 
     targets: list[ObjectDB] = list(kwargs.get("targets", []))
-    target_names = kwargs.get("target_names")
-    if target_names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(target_names, actor.location, viewer=actor))
+    # A socket payload is unchecked: anything but a list of names addresses nobody.
+    sent = kwargs.get("target_names")
+    names = [name for name in sent if isinstance(name, str)] if isinstance(sent, list) else []
+    if names and actor.location is not None:
+        targets.extend(resolve_characters_by_name(names, actor.location, viewer=actor))
     return targets
 
 
@@ -1332,10 +1354,10 @@ class EmitAction(Action):
         # receivers from PlacePresence) while this room line is not, so the line
         # stays untagged there until room delivery is place-aware (#3933).
         linker = _prompt_linker(prompt)
-        message_location(
-            caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
-        )
-        record_interaction(
+        _record_and_broadcast(
+            lambda: message_location(
+                caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
+            ),
             character=actor,
             content=text,
             mode=InteractionMode.EMIT,
