@@ -770,6 +770,20 @@ PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     "personalize_summary_none",
 )
 
+#: What the make-it-yours panel reads for a key staff have not written yet (#5858).
+#: A key left out here reads as nothing and the panel hides that line.
+PERSONALIZATION_COPY_DEFAULTS: dict[str, str] = {
+    "personalize_heading": "Personalize",
+    "personalize_name_title": "Name and description",
+    "personalize_flourish_title": "Perk",
+    "personalize_form_title": "Specialized form",
+    "personalize_price_title": "Price",
+    "personalize_name_label": "Name",
+    "personalize_description_label": "Description",
+    "personalize_needs_resonance": "Choose a Gift resonance first.",
+    "personalize_summary_none": "None",
+}
+
 #: ``draft_data`` key for creation-time technique personalization picks (#4099).
 #: Maps a technique id (string key, JSON has no int keys) to its picks — name,
 #: description, flourish/form/price ids. Entries for a technique no longer in

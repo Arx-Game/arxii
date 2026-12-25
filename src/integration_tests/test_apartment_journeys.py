@@ -66,8 +66,8 @@ from world.scenes.services import active_persona_for_sheet
 from world.seeds.modifier_values import seed_location_stat_bounds
 from world.stories.constants import BeatOutcome
 
-BEDROOM = "[PLACEHOLDER] Bedroom"
-BEDROOM_TEXT = "[PLACEHOLDER] A bedroom."
+BEDROOM = "Bedroom"
+BEDROOM_TEXT = "A bedroom."
 
 
 def _circle(case: JourneyCase) -> int:
@@ -317,7 +317,7 @@ class TemplateTests(ApartmentScenario):
         self.sign_in_staff()
         circle = ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
         wren = self.stand_in(self.wren_pk, circle)
-        self.assertEqual(self.walk(wren, "[PLACEHOLDER] Apartment building"), self.hall())
+        self.assertEqual(self.walk(wren, "Apartment building"), self.hall())
 
         roomy = RoomSizeTier.objects.create(name="Roomy", units=40)
         self._save_templates(
@@ -332,7 +332,7 @@ class TemplateTests(ApartmentScenario):
         wren = self.stand_in(self.wren_pk, circle)
         told = self.telnet(wren, "look")
         self.assertIn("Gannet House", told)
-        self.assertNotIn("[PLACEHOLDER] Apartment building", told)
+        self.assertNotIn("Apartment building", told)
         self.assertEqual(self.walk(wren, "Gannet House"), self.hall())
         told = self.telnet(wren, "look")
         self.assertIn("Gannet Landing", told)
@@ -352,7 +352,7 @@ class TemplateTests(ApartmentScenario):
         self._save_templates({}, delete=(ApartmentPiece.BEDROOM, ApartmentPiece.BUILDING))
         self.assertEqual(self.bedroom(self.ysmay_pk).key, BEDROOM)
         wren = self.stand_in(self.wren_pk, circle)
-        self.assertEqual(self.walk(wren, "[PLACEHOLDER] Apartment building"), self.hall())
+        self.assertEqual(self.walk(wren, "Apartment building"), self.hall())
 
     def test_a_template_edit_reaches_untouched_rooms_only(self) -> None:
         self.sign_in_staff()
@@ -363,13 +363,11 @@ class TemplateTests(ApartmentScenario):
         hobb = self.stand_in(self.hobb_pk, self.bedroom(self.hobb_pk))
         self.telnet(hobb, "room/desc Nets hang from the rafters.")
 
-        self._save_templates(
-            {ApartmentPiece.BEDROOM: ("[PLACEHOLDER] Cell", "[PLACEHOLDER] Bare boards.")}
-        )
+        self._save_templates({ApartmentPiece.BEDROOM: ("Cell", "Bare boards.")})
 
         told = self.telnet(self.who(self.ysmay_pk), "look")
-        self.assertIn("[PLACEHOLDER] Cell", told)
-        self.assertIn("[PLACEHOLDER] Bare boards.", told)
+        self.assertIn("Cell", told)
+        self.assertIn("Bare boards.", told)
         hobb = self.who(self.hobb_pk)
         told = self.telnet(hobb, "look")
         self.assertIn(BEDROOM, told)
@@ -377,8 +375,8 @@ class TemplateTests(ApartmentScenario):
 
         self.telnet(hobb, "room/restore")
         told = self.telnet(hobb, "look")
-        self.assertIn("[PLACEHOLDER] Cell", told)
-        self.assertIn("[PLACEHOLDER] Bare boards.", told)
+        self.assertIn("Cell", told)
+        self.assertIn("Bare boards.", told)
 
 
 class MissionTests(ApartmentScenario):
@@ -576,7 +574,7 @@ class ManyResidentsTests(JourneyCase):
         )
         self.assertNotEqual(room.hall.area_id, first.area_id)
         visitor = self.make_player("Visitor", room=self.circle)
-        self.telnet(visitor, "[PLACEHOLDER] Apartment building 2")
+        self.telnet(visitor, "Apartment building 2")
         told = self.telnet(visitor, "look")
         self.assertIn("Lodger3601", told)
         self.assertNotIn("Lodger1,", told)

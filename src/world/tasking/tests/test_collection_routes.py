@@ -86,8 +86,8 @@ class CollectionRouteTests(CollectionRouteTestBase):
         mocked_check.assert_not_called()
         self.assertGreater(self._treasury_balance(), 0)
         self.assertEqual(OrgIncomeStream.objects.get(organization=self.org).uncollected_pool, 0)
-        self.assertIn("coppers home", fulfillment.report)
-        self.assertNotIn("surplus stores", fulfillment.report)
+        self.assertIn("The levy run brought in", fulfillment.report)
+        self.assertNotIn("Surplus stores", fulfillment.report)
 
     def test_route_without_level_lands_nothing(self):
         self._stream(1000)
@@ -120,16 +120,16 @@ class CollectionRouteTests(CollectionRouteTestBase):
             fulfillment = resolve_task(task)
         debt.refresh_from_db()
         self.assertLess(debt.principal, 500)
-        self.assertIn("coppers home", fulfillment.report)
+        self.assertIn("The levy run brought in", fulfillment.report)
         self.assertIn("went to the house's creditors", fulfillment.report)
-        self.assertIn("allowances went out to 1 members", fulfillment.report)
+        self.assertIn("Allowances went out to 1 members", fulfillment.report)
         purse = get_or_create_purse(self.handler.character_sheet)
         purse.refresh_from_db()
         self.assertGreater(purse.balance, 0)
 
     def test_route_landing_shares_out_materials_and_reports_it(self):
         """#2540 slice 2: a route-graded landing also shares out any materials collected
-        alongside the coin, with one PLACEHOLDER line only when materials went out."""
+        alongside the coin, with one line only when materials went out."""
         stream = self._stream(1000)
         category = MaterialCategoryFactory(name="Semiprecious")
         StreamMaterialPool.objects.create(
@@ -143,7 +143,7 @@ class CollectionRouteTests(CollectionRouteTestBase):
             force_check_outcome(self.win),
         ):
             fulfillment = resolve_task(task)
-        self.assertIn("raw materials were shared out to 1 members", fulfillment.report)
+        self.assertIn("Raw materials went out to 1 members", fulfillment.report)
         self.assertGreater(material_value(self.handler.character_sheet, category), 0)
 
     def test_route_landing_auto_sells_excess_materials_and_reports_it(self):
@@ -162,7 +162,7 @@ class CollectionRouteTests(CollectionRouteTestBase):
             force_check_outcome(self.win),
         ):
             fulfillment = resolve_task(task)
-        self.assertIn("surplus stores were sold off for", fulfillment.report)
+        self.assertIn("Extra stores were sold off for", fulfillment.report)
         self.assertGreater(self._treasury_balance(), 0)
 
     def test_catastrophe_route_pays_nothing_and_message_unchanged(self):

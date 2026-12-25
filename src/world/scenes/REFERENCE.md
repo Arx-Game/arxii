@@ -185,7 +185,7 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   never reaches their queue). `SceneActionRequestViewSet.create` maps `BoonUnavailable` to a
   **200** `{"boon_refused": true, "detail": ...}` rather than a 400 — a deliberate non-error-UX
   choice over the payload-less-boon guard's 400 (that path has no visible client error surface
-  today; a 200 keeps the diegetic refusal (`BOON_MATERIAL_REFUSAL_TEXT`, PLACEHOLDER copy) in the
+  today; a 200 keeps the diegetic refusal (`BOON_MATERIAL_REFUSAL_TEXT`) in the
   mutation's success flow). `_fulfill_material` computes the granted amount fresh AT FULFILLMENT
   (tier pct of the target's *current* bucket, min 1 when non-empty — never frozen at ask time
   like money's `amount`), then `spend_materials` (target) → `credit_materials` (asker)

@@ -152,12 +152,9 @@ _TERMINAL_STATUSES = frozenset(
     }
 )
 
-# PLACEHOLDER fallback when the author wrote no route outcome_text. Greppable
-# for the voice-rewrite pass; never shown when authored prose exists.
-_PLACEHOLDER_STORY_TEXT = (
-    "PLACEHOLDER — {template}: you commit to '{label}'."
-    "{outcome_clause} The thread of the story moves on."
-)
+# Fallback when the author wrote no route outcome_text; never shown when
+# authored prose exists.
+_PLACEHOLDER_STORY_TEXT = "{template}: you chose '{label}'.{outcome_clause}"
 
 
 def _party_name(instance: MissionInstance, participant: MissionParticipant) -> str:

@@ -117,7 +117,7 @@ read it when working on a specific command. The traps that apply to every comman
   opened at a real Lab are typed in
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SearchingTheRoom`,
   #3657 tranche 18; the hand-built `tests/test_investigation.py`, which mocked the
-  action, is gone). The actions' lines still carry their PLACEHOLDER marker.
+  action, is gone).
 - **`outfit.py`**: `CmdOutfit` (`outfit`, #1866) — the outfit CRUD + wear/present
   namespace. One `ArxCommand` routes a leading subverb (`save`/`rename`/`delete`/
   `addslot`/`removeslot`/`wear`/`undress`/`present`) to `SaveOutfitAction`/

@@ -35,6 +35,7 @@ from world.character_creation.constants import (
     OFFICIALLY_DEAD_KEY,
     OPTIONAL_STAGES,
     ORGANIZATIONS_KEY,
+    PERSONALIZATION_COPY_DEFAULTS,
     PERSONALIZATION_COPY_KEYS,
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
@@ -3543,20 +3544,12 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
 class CGExplanationsSerializer:
     """Serializes all CG explanatory text as a flat dict: {key: text, ...}."""
 
-    #: Mirrors `web.admin.tuning.required_content._PLACEHOLDER_MARK` /
-    #: `core_management.content_fixtures.PLACEHOLDER_MARK` - the same visible marker
-    #: convention, kept as its own copy here rather than importing across the
-    #: world -> web.admin layering boundary (#4099). Controller ruling: no seed-data
-    #: migration for `PERSONALIZATION_COPY_KEYS` - authored content lives in the
-    #: database only, so a key with no row is filled at read time instead.
-    _PLACEHOLDER_MARK = "PLACEHOLDER"
-
     @staticmethod
     def to_dict() -> dict[str, str]:
         explanations = {obj.key: obj.text for obj in CGExplanation.objects.all()}
         for key in PERSONALIZATION_COPY_KEYS:
             if key not in explanations or not explanations[key].strip():
-                explanations[key] = f"{CGExplanationsSerializer._PLACEHOLDER_MARK}: {key}"
+                explanations[key] = PERSONALIZATION_COPY_DEFAULTS.get(key, "")
         return explanations
 
 

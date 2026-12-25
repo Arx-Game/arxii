@@ -110,7 +110,7 @@ the distribution-wiring slice below now ships:
   `collection.landed_by_category`; `DistributionResult` gains
   `material_allowance: MaterialAllowanceResult`. Both live call sites
   (`npc_services.effects.run_collection`, `tasking._land_route_collection`) append one
-  PLACEHOLDER report line ("raw materials were shared out to N members") only when
+  report line ("Raw materials went out to N members") only when
   materials actually went out.
 - The minister seam (#2239) remains the only unbuilt domain-cron sub-slice.
 

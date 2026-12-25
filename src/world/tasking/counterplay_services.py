@@ -60,7 +60,7 @@ class NotColocatedError(CounterplayError):
 
 
 class NoCheckSeededError(CounterplayError):
-    user_message = "PLACEHOLDER: the needed check type is not seeded on this shard."
+    user_message = "That spy move is not available."
 
 
 def _tenure_for(persona: Persona):
@@ -258,10 +258,7 @@ def plant_red_herring(
         target_secret=secret,
         defaults={
             "name": "An Agent's Whisper",
-            "description": (
-                "PLACEHOLDER Your listener leans close: something happened here, "
-                "and they caught the shape of it."
-            ),
+            "description": ("Your listener heard about something that happened here."),
             "resolution_mode": ClueResolution.AUTOMATIC,
         },
     )

@@ -722,7 +722,7 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
         if officiant_cut > 0:
             _mint_ceremony_deed(
                 officiant_sheet,
-                f"Officiated a {ceremony.ceremony_type.name.lower()} PLACEHOLDER",
+                f"Officiated a {ceremony.ceremony_type.name.lower()}",
                 persona=ceremony.officiant,
             )
     officiant_bump = _pay_officiant_favor(officiant_sheet, ceremony.being, rites_outcome)
@@ -1185,7 +1185,7 @@ def _award_honoree(  # noqa: PLR0913 — keyword-only; each arg is a distinct ta
     conversion wasn't confirmed (declined/still-pending offer) — the caller skips
     them entirely, no deed minted, no worship repoint.
     """
-    title = f"Honored at a {ceremony.ceremony_type.name.lower()} PLACEHOLDER"
+    title = f"Honored at a {ceremony.ceremony_type.name.lower()}"
     archetypes = None
     deed_scene = None
     if ceremony.ceremony_type.key == CeremonyTypeKey.CONVERSION:
@@ -1231,7 +1231,7 @@ def _convert_honoree_if_confirmed(
     convert_public_worship(
         honoree.honoree_sheet, ceremony.presented_being, is_sincere=honoree_is_sincere
     )
-    title = f"Converted to {ceremony.presented_being.name} PLACEHOLDER"
+    title = f"Converted to {ceremony.presented_being.name}"
     return title, archetypes, ceremony.scene
 
 
@@ -1313,7 +1313,7 @@ def _mint_ceremony_deed(
         title,
         source_type,
         0,
-        description="PLACEHOLDER — ceremony deed prose pending Apostate rewrite.",
+        description="A deed from a ceremony.",
         archetypes=archetypes,
         scene=scene,
     )

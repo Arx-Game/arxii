@@ -17,11 +17,7 @@ from world.justice.models import AccusationCrimeClaim, AccusationNullification
 if TYPE_CHECKING:
     from world.secrets.models import Secret
 
-# Authored-by-agent prose — PLACEHOLDER for Apostate's rewrite.
-_AUTHORSHIP_CONTENT = (
-    "PLACEHOLDER The scandal was manufactured — stitched together and fed to the "
-    "rumor mill by {framer}."
-)
+_AUTHORSHIP_CONTENT = "{framer} made up this scandal and spread it."
 
 
 def nullify_accusation(secret: Secret) -> AccusationNullification:

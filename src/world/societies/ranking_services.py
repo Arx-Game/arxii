@@ -272,10 +272,7 @@ def viewer_is_member_of_society(viewer_persona, society) -> bool:
 
 
 _EMPTY_NARRATION = "The display shows no names worth recording."
-_CLOAKED_NARRATION = (
-    "PLACEHOLDER: The herald glances past you. Whatever names are on the scroll "
-    "are meant for ears that belong to this society — you would know none of them."
-)
+_CLOAKED_NARRATION = "The herald only reads these names to members of this society."
 
 
 def render_ranking_display(display: RankingDisplay, viewer_persona) -> str:
@@ -286,9 +283,6 @@ def render_ranking_display(display: RankingDisplay, viewer_persona) -> str:
       the scoped society to see anything. Non-members get a cloaked
       message (they see that there IS a ranking, but no names).
     * ``ACADEMY_LEGEND`` is public — anyone can read it.
-
-    All prose is tagged ``PLACEHOLDER`` so the user can grep + rewrite
-    in their own voice.
     """
     if display.ranking_type == RankingDisplay.RankingType.SOCIETY_PRESTIGE:
         return _render_society_prestige(display, viewer_persona)
@@ -309,7 +303,7 @@ def _render_society_prestige(display: RankingDisplay, viewer_persona) -> str:
         return _EMPTY_NARRATION
     society_name = display.scope_society.name
     return _format_rows(
-        header=f"PLACEHOLDER: The herald reads aloud — '{society_name}' top {len(rows)}:",
+        header=f"The herald reads the top {len(rows)} of '{society_name}':",
         rows=rows,
     )
 
@@ -324,9 +318,7 @@ def _render_society_fashion(display: RankingDisplay, viewer_persona) -> str:
         return _EMPTY_NARRATION
     society_name = display.scope_society.name
     return _format_rows(
-        header=(
-            f"PLACEHOLDER: The herald reads aloud — '{society_name}' best-dressed top {len(rows)}:"
-        ),
+        header=(f"The herald reads the {len(rows)} best dressed of '{society_name}':"),
         rows=rows,
     )
 
@@ -336,7 +328,7 @@ def _render_academy_legend(display: RankingDisplay) -> str:
     if not rows:
         return _EMPTY_NARRATION
     return _format_rows(
-        header=f"PLACEHOLDER: Engraved tablets shimmer — the {len(rows)} most-legendary:",
+        header=f"The engraved tablets list the {len(rows)} most legendary:",
         rows=rows,
     )
 

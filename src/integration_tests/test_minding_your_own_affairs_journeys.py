@@ -628,7 +628,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertIn("'first' not found.", self.telnet(self.ysmay, "search start first"))
         self.assertIn("'4' not found.", self.telnet(self.ysmay, "search start 4"))
         self.assertIn(
-            "You need a research lab to run an investigation from.",
+            "You need to be in a research lab to start an investigation.",
             self.telnet(self.ysmay, "search start 1"),
         )
 
@@ -775,14 +775,12 @@ class GatheringTheLeavings(JourneyCase):
         with self.roll("Fumbled", -1) as capture:
             told = self.telnet(self.ysmay, "evidence gather")
         self.assertEqual(capture.check_type.name, "Gather Evidence")
-        self.assertIn(
-            "PLACEHOLDER You paw through the scene but come away with nothing usable.", told
-        )
+        self.assertIn("You search but find no evidence you can use.", told)
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.AT_SCENE)
         self.assertEqual(self.held_objects(), [])
         with self.roll("Pocketed", 1):
             told = self.telnet(self.ysmay, "evidence gather")
-        self.assertIn("PLACEHOLDER You quietly pocket what the crime left behind.", told)
+        self.assertIn("You quietly take the evidence.", told)
         evidence = CrimeEvidence.objects.get(pk=evidence.pk)
         self.assertEqual(evidence.state, EvidenceState.GATHERED)
         self.assertEqual(evidence.item_instance.holder_character_sheet_id, self.ysmay.sheet_data.pk)
@@ -813,14 +811,12 @@ class GatheringTheLeavings(JourneyCase):
         self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence dispose 999999"))
         with self.roll("Shaken", -1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
-        self.assertIn(
-            "PLACEHOLDER You can't quite bring yourself to make it disappear cleanly.", told
-        )
+        self.assertIn("You fail to destroy the evidence.", told)
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         item_pk = evidence.item_instance_id
         with self.roll("Burned", 1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
-        self.assertIn("PLACEHOLDER The evidence is gone, as far as anyone can prove.", told)
+        self.assertIn("You destroy the evidence.", told)
         evidence = CrimeEvidence.objects.get(pk=evidence.pk)
         self.assertEqual(
             (evidence.state, evidence.item_instance_id), (EvidenceState.DISPOSED, None)
@@ -849,9 +845,7 @@ class GatheringTheLeavings(JourneyCase):
         )
         with self.roll("Pocketed", 1):
             result = self.web(self.ysmay, "gather_evidence", evidence_id=evidence.pk)
-        self.assertEqual(
-            result.detail.message, "PLACEHOLDER You quietly pocket what the crime left behind."
-        )
+        self.assertEqual(result.detail.message, "You quietly take the evidence.")
         self.assertEqual(result.detail.data, {"evidence_id": evidence.pk})
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         self.assertEqual(
@@ -864,8 +858,6 @@ class GatheringTheLeavings(JourneyCase):
         )
         with self.roll("Burned", 1):
             result = self.web(self.ysmay, "dispose_evidence", evidence_id=evidence.pk)
-        self.assertEqual(
-            result.detail.message, "PLACEHOLDER The evidence is gone, as far as anyone can prove."
-        )
+        self.assertEqual(result.detail.message, "You destroy the evidence.")
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.DISPOSED)
         self.assertEqual(self.held_objects(), [])

@@ -224,7 +224,7 @@ def _resolve_one_transit(
     if VaultHolding.objects.filter(vault=vault, item_instance=item).exists():
         return VaultTransitResolution.DEPOSITED
     if item.holder_character_sheet_id != carrier_persona.character_sheet_id:
-        msg = "PLACEHOLDER: you no longer carry all of the take."
+        msg = "You must still be carrying all of the take to deliver it."
         raise ValidationError(msg)
     _take_into_custody(item)
     VaultHolding.objects.create(vault=vault, item_instance=item, deposited_by=carrier_persona)
@@ -279,7 +279,7 @@ def resolve_vault_transit(
     )
     open_item_ids = {transit.item_instance_id for transit in transits}
     if keep_ids - open_item_ids:
-        msg = "PLACEHOLDER: you cannot keep what you are not carrying for this house."
+        msg = "You can keep only items that you carry for this house."
         raise ValidationError(msg)
     if keep_ids and not can_embezzle_from(organization, carrier_persona):
         msg = "Skimming this house's collection is not on the table."

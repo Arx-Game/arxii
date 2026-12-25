@@ -285,7 +285,7 @@ here when the scar system exposes a minting API) atop a TEMPORARY reputational
 layer that fades at `HUMILIATION_TERM_DAYS` — the prestige hit (restored by
 `sentence_sweep_tick`'s restore leg, below) plus a persona-scoped examine/profile
 explanation, `active_humiliation_mark`, surfaced as `PersonaSerializer
-.humiliation_mark` (`world/scenes/serializers.py`) with neutral PLACEHOLDER copy
+.humiliation_mark` (`world/scenes/serializers.py`) with neutral copy
 (`constants.HUMILIATION_MARK_EXPLANATION` — never what the humiliation was, same
 rule as `apply_humiliation`). BRIG_TERM holds until `JusticeCase.sentence_ends_at`
 with a best-effort brig-visitation advert (`notifications.notify_brig_visitation`, OOC
