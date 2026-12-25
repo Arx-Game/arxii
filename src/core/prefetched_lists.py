@@ -38,13 +38,15 @@ from collections.abc import Iterable
 from functools import cache
 from itertools import count
 from operator import attrgetter
+import sys
 from threading import RLock, get_ident, local
 from typing import Any, NamedTuple
 from weakref import WeakValueDictionary
 
 from django.apps import apps
-from django.db import transaction
+from django.db import models, transaction
 from django.db.models.fields.related_descriptors import ManyToManyDescriptor
+from django.db.models.query import prefetch_related_objects
 from evennia.utils.idmapper.models import SharedMemoryModel
 
 from evennia_extensions.cached_property import CommitHook, pop_cached_rows
@@ -138,7 +140,7 @@ class PrefetchedLists(_Dated):
                 self._store(name, rows)
 
     def _is_fresh(self, name: Any) -> bool:
-        if not self._is_current(name) or (rows := self.get(name)) is None:
+        if not self._is_current(name) or (rows := super().get(name)) is None:
             return False
         # One look at each row, on every read of the list, so by the quickest way there is.
         first = next(iter(rows), None)
@@ -150,8 +152,17 @@ class PrefetchedLists(_Dated):
         # Django asks this of every parent right before its query (``get_prefetcher``).
         if self._is_fresh(name):
             return True
+        # When every parent had its list, the walk itself asks again, to go on to the next level.
+        # A list dropped since that first look still serves this walk, and no later reader.
+        if sys._getframe(1).f_code is prefetch_related_objects.__code__:  # noqa: SLF001
+            return super().__contains__(name)
         _ASKED.at[name] = next(_TICKS)
         return False
+
+    def get(self, name: Any, default: Any = None) -> Any:
+        """The rows the walk goes on with, without one deleted since it first looked."""
+        rows = super().get(name)
+        return default if rows is None else [row for row in rows if row.pk is not None]
 
     def __getitem__(self, name: str) -> Any:
         if not self._is_fresh(name):
@@ -224,17 +235,21 @@ def _date_singles(row: Any) -> None:
         state.fields_cache = _Singles((model, row.pk), state.fields_cache)
 
 
-class KeepsPrefetchedLists:
+class KeepsPrefetchedLists(models.Model):
     """A model whose prefetched lists follow the writes to the rows in them, on both ends: a
     parent keeps its lists here, and a row tells its parents when it is written or deleted.
 
     ``ArxSharedMemoryModel`` has this. A model that is not shared itself names it where its
-    parents are (``ConditionOrStageEffect``).
+    parents are (``ConditionOrStageEffect``). It is an abstract model, and not a plain class,
+    so that Django leaves it out of the ``bases`` in a migration.
     """
 
     #: The parents this row pointed at when it was loaded or last written, so that a row that
     #: moves leaves the lists of the parent it was with. None on a row that was never saved.
     _keys_saved: tuple[Any, ...] | None = None
+
+    class Meta:
+        abstract = True
 
     @property
     def _prefetched_objects_cache(self) -> PrefetchedLists:
@@ -249,23 +264,23 @@ class KeepsPrefetchedLists:
         # Changed in place, so a thread that is about to put a list in still finds it.
         kept = self.__dict__.get(_LISTS)
         if kept is None:
-            if self.pk is None:  # type: ignore[attr-defined]
+            if self.pk is None:
                 return  # a row that is not saved has no lists, and no pk to know them by
-            row = (self._meta.concrete_model, self.pk)  # type: ignore[attr-defined]
+            row = (self._meta.concrete_model, self.pk)
             kept = self.__dict__.setdefault(_LISTS, PrefetchedLists(row))
         kept.start_over(lists)
 
     @classmethod
     def from_db(cls, *args: Any, **kwargs: Any) -> Any:
-        row = super().from_db(*args, **kwargs)  # type: ignore[misc]
+        row = super().from_db(*args, **kwargs)
         if row._keys_saved is None:  # noqa: SLF001 - else the identity map had it already
             row._keys_saved = keys_of(row)  # noqa: SLF001
             _date_singles(row)
         return row
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        super().save(*args, **kwargs)  # type: ignore[misc]
-        if self.pk is not None:  # type: ignore[attr-defined]
+        super().save(*args, **kwargs)
+        if self.pk is not None:
             _date_singles(self)
             rows_written([self])
 
