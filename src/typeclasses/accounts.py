@@ -529,6 +529,8 @@ class Account(DefaultAccount):
                     {
                         "type": TextFrameType.LIFECYCLE.value,
                         "event": LifecycleEvent.SWITCH.value,
+                        # This session alone is told whom it now plays (#5844).
+                        "character_name": character.key,
                     },
                 )
             )

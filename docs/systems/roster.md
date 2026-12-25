@@ -821,7 +821,9 @@ the tab's own.
   still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
   character's room off the page. After a restart of the server a socket can stay listed
   under the character it first logged in as, so the guard also drops that character's
-  rooms once the socket's own has arrived. Its text lines still arrive. The game
+  rooms once the socket's own has arrived. Its text lines still arrive. A typed `ic`
+  is not dropped: the switch line names the new character to that session alone, and
+  its rooms are shown. The game
   page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
 - **A switch asks the server again (#5831).** Most query keys do not name the
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by

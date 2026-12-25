@@ -119,6 +119,8 @@ type ConnectionReadiness = {
   generation: number;
   puppetConfirmed: boolean;
   roomStateAccepted: boolean;
+  /** The character the server last said this socket switched to. */
+  switchedTo?: string;
   reconciliationComplete: boolean;
   ready: boolean;
 };
@@ -758,7 +760,8 @@ function dispatchKnownMessage(
  * only the name of another character the account has, and only while the account still lists
  * this one by name: a character renamed while playing goes on reading rooms that carry the new
  * name. The later case happens after a restart of the server, which can leave a socket listed
- * under the character it first logged in as (#5844).
+ * under the character it first logged in as (#5844). The character the server last said this
+ * socket switched to (a typed `ic`) is not another: its typed lines act as that one.
  */
 function isAnotherCharactersEntry(
   character: MyRosterEntry['name'],
@@ -771,8 +774,27 @@ function isAnotherCharactersEntry(
     (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
   const named = kwargs?.character_name;
   if (!isEntryFrame || typeof named !== 'string' || named === character) return false;
+  if (named === connectionReadiness[character]?.switchedTo) return false;
   if (!connectionReadiness[character]?.roomStateAccepted) return true;
   return myNames.includes(character) && myNames.includes(named);
+}
+
+/**
+ * The server tells one session, and no other, that it now plays a different character. The
+ * room that follows is numbered for that character, so the ordering starts again.
+ */
+function noteSessionSwitch(
+  character: MyRosterEntry['name'],
+  msgType: SocketMessageType,
+  kwargs: Record<string, unknown> | undefined,
+  dispatch: AppDispatch
+): void {
+  const readiness = connectionReadiness[character];
+  const named = kwargs?.character_name;
+  if (msgType !== WS_MESSAGE_TYPE.TEXT || kwargs?.event !== 'switch') return;
+  if (!readiness || typeof named !== 'string') return;
+  readiness.switchedTo = named;
+  dispatch(resetSessionRoomRevision({ character }));
 }
 
 function dispatchIncomingMessage(
@@ -790,6 +812,7 @@ function dispatchIncomingMessage(
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
   if (isAnotherCharactersEntry(character, msgType, kwargs, myNames)) return;
+  noteSessionSwitch(character, msgType, kwargs, dispatch);
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
