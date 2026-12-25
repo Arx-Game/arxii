@@ -23,6 +23,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import DuelChallengeStatus, OpponentTier
 from world.combat.factories import OpponentTierTemplateFactory, ThreatPoolFactory
 from world.combat.models import CombatEncounter, DuelChallenge
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
@@ -52,6 +54,8 @@ class ProposeLethalDuelActionGMGateTests(django.test.TestCase):
         )
         self.scene = SceneFactory(room=self.room)
         SceneParticipationFactory(scene=self.scene, account=self.gm_account, is_gm=True)
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.SENIOR)
         self.threat_pool = ThreatPoolFactory()
 
     def _run(self, actor: object, **kwargs: object):
@@ -125,6 +129,8 @@ class ProposeLethalDuelAcceptDeclineLoopTests(django.test.TestCase):
         )
         self.scene = SceneFactory(room=self.room)
         SceneParticipationFactory(scene=self.scene, account=self.gm_account, is_gm=True)
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.SENIOR)
         self.threat_pool = ThreatPoolFactory()
         # accept_challenge's opponent_kwargs carries no max_health — auto-scale
         # mode — which needs an authored OpponentTierTemplate row for ELITE.

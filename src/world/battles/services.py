@@ -84,7 +84,7 @@ if TYPE_CHECKING:
 
     from world.buildings.models import Building
     from world.character_sheets.models import CharacterSheet
-    from world.combat.models import CombatEncounter
+    from world.combat.models import CombatEncounter, ThreatPool
     from world.conditions.models import DamageType
     from world.covenants.models import Covenant
     from world.magic.models import Technique
@@ -1171,7 +1171,8 @@ def open_champion_duel(
     *,
     battle_place: BattlePlace,
     challenger_participant: BattleParticipant,
-    opponent_kwargs: dict,
+    opponent_name: str,
+    threat_pool: ThreatPool,
     tier: str = OpponentTier.BOSS,
 ) -> CombatEncounter:
     """Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).
@@ -1187,8 +1188,9 @@ def open_champion_duel(
         challenger_participant: The Champion's ``BattleParticipant``. Must
             hold an engaged ``is_champion_role`` ``CovenantRole`` for the
             side's covenant.
-        opponent_kwargs: Forwarded to ``add_opponent`` via
-            ``create_lethal_duel`` (name, max_health, threat_pool, ...).
+        opponent_name: The enemy's name. Its health and other numbers are never the
+            caller's: ``add_opponent`` computes them (``compute_opponent_stat_block``, #5729).
+        threat_pool: What the enemy does each round. Without one it would never strike.
         tier: Opponent tier; forwarded to ``create_lethal_duel`` (defaults to
             BOSS — a Champion duel is definitionally against a significant
             enemy, not a mook).
@@ -1227,7 +1229,7 @@ def open_champion_duel(
     room = battle_place.battle.scene.room
     enc = create_lethal_duel(
         challenger_participant.character_sheet,
-        opponent_kwargs,
+        {"name": opponent_name, "threat_pool": threat_pool},
         room,
         tier=tier,
     )
