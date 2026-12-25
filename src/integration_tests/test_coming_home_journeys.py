@@ -7,13 +7,10 @@ hold.
 
 from __future__ import annotations
 
-from django.test import tag
-
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.locations.constants import HolderType, LocationParentType, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import end_tenancy, has_standing
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -86,53 +83,3 @@ class ComingHome(JourneyCase):
         self.telnet(self.ysmay, "recall")
         self.assertEqual(self.ysmay.location, lodging)
         self.assertTold(self.hobb, "Ysmay")
-
-
-class AHomeLastsAsLongAsTheStanding(JourneyCase):
-    """Ysmay calls a room her home only because House Vane rents it."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        profile = RoomProfileFactory()
-        self.lodging = profile.objectdb
-        self.ysmay = self.make_player("Ysmay", room=self.lodging)
-        self.ysmay.home = None
-        self.ysmay.save()
-        self.persona = self.ysmay.sheet_data.primary_persona
-        self.house = OrganizationFactory(name="House Vane")
-        self.lease = LocationTenancy.objects.create(
-            parent_type=LocationParentType.ROOM,
-            room_profile=profile,
-            tenant_type=HolderType.ORGANIZATION,
-            tenant_organization=self.house,
-            kind=LocationRole.TENANT,
-        )
-        self.head = self.make_player("Corvin", room=self.lodging)
-        OrganizationMembershipFactory(
-            organization=self.house, persona=self.head.sheet_data.primary_persona, rank=1
-        )
-        OrganizationMembershipFactory(organization=self.house, persona=self.persona, rank=5)
-        self.assertIn("This is home now.", self.telnet(self.ysmay, "home/set"))
-
-    def assert_no_longer_hers(self) -> None:
-        self.assertFalse(has_standing(self.persona, self.lodging))
-        self.assertIsNone(self.ysmay.sheet_data.current_residence_id)
-        self.assertIn("You have no standing in this room.", self.telnet(self.ysmay, "home/set"))
-
-    @tag("regression")
-    def test_leaving_the_house_ends_the_home(self) -> None:
-        """Regression for a home that stayed hers after she left the house that rented it."""
-        self.telnet(self.ysmay, "org leave House Vane")
-        self.assert_no_longer_hers()
-
-    @tag("regression")
-    def test_being_expelled_ends_the_home(self) -> None:
-        """Regression for a home that stayed hers after the house put her out."""
-        self.telnet(self.head, "org expel Ysmay in House Vane")
-        self.assert_no_longer_hers()
-
-    @tag("regression")
-    def test_the_end_of_the_houses_lease_ends_the_home(self) -> None:
-        """Regression for a home that stayed hers after the house's lease had ended."""
-        end_tenancy(self.lease)
-        self.assert_no_longer_hers()

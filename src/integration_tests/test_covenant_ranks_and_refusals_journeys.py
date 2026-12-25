@@ -321,22 +321,27 @@ class LeadingTheLanternOath(JourneyCase):
                 location=room,
                 destination=destination,
             )
-        others = [self.who(name) for name in ("Corvin", "Wren", "Dunmore")]
-        for who in others:
-            who.move_to(road, quiet=True, move_hooks=False)
+        # Dunmore left the covenant. He stays, so that the scene in the hall goes on.
+        for name in ("Corvin", "Wren"):
+            self.who(name).move_to(road, quiet=True, move_hooks=False)
         hobb, ysmay = self.who("Hobb"), self.who("Ysmay")
         self.telnet(hobb, "road")
         self.telnet(hobb, "hall")
         self.assertTrue(self.vow("Hobb").engaged, "walking in lights the vow")
-        self.telnet(ysmay, "road")
-        self.telnet(ysmay, "hall")
-        self.assertTrue(self.vow("Ysmay").engaged)
+        self.assertTrue(self.vow("Ysmay").engaged, "and the vow of the one who was there")
 
         self.watch(ysmay)
         self.telnet(hobb, "road")
         self.assertEqual(hobb.location, road)
         self.assertFalse(self.vow("Ysmay").engaged, "her covenant walked out")
         self.assertTold(ysmay, "Your vow dims")
+
+        self.telnet(ysmay, "road")
+        self.telnet(ysmay, "hall")
+        self.assertFalse(self.vow("Ysmay").engaged, "she is the first of the party back")
+        self.telnet(hobb, "hall")
+        self.assertTrue(self.vow("Hobb").engaged)
+        self.assertTrue(self.vow("Ysmay").engaged)
 
     @tag("regression")
     def test_a_guest_who_holds_the_same_role_twice_still_speaks(self) -> None:

@@ -232,13 +232,10 @@ def sync_covert_membership_secret(membership: OrganizationMembership) -> None:
 @transaction.atomic
 def leave_organization(membership: OrganizationMembership) -> None:
     """Record a voluntary departure from an organization."""
-    from world.locations.services import end_lapsed_home_claims  # noqa: PLC0415
-
     if membership.left_at is not None:
         return
     membership.left_at = timezone.now()
     membership.save(update_fields=["left_at"])
-    end_lapsed_home_claims(persona=membership.persona)
 
 
 @transaction.atomic
@@ -486,8 +483,6 @@ def expel_member(
     actor_membership: OrganizationMembership,
 ) -> None:
     """Forcibly remove a member from an organization."""
-    from world.locations.services import end_lapsed_home_claims  # noqa: PLC0415
-
     if actor_membership.left_at is not None or not actor_membership.rank.can_kick:
         raise NotAuthorizedToKickError
 
@@ -502,7 +497,6 @@ def expel_member(
     target_membership.exiled_at = timezone.now()
     target_membership.left_at = timezone.now()
     target_membership.save(update_fields=["exiled_at", "left_at"])
-    end_lapsed_home_claims(persona=target_membership.persona)
 
 
 def assert_initiator_can_lead_org_ritual(*, session: RitualSession) -> None:

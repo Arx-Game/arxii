@@ -912,9 +912,11 @@ Wired into two seams:
 - **`settle_vows(character, source_location)`** (`services.py`): every change of room
   takes it, by walking through an exit, recall, a portal, a voyage or waking elsewhere,
   because `Character.settle_into_room` calls it. It runs `evaluate_scene_engagement` and
-  `revalidate_engagements` for the mover where they are now, then revalidates each
-  occupant of the room they left who has an engaged covenant role (an occupant with no
-  engaged role costs no query).
+  `revalidate_engagements` for the mover where they are now. It then runs
+  `evaluate_scene_engagement` for each occupant who has a dark vow of the mover's covenant,
+  so a party that walks in one by one is lit when the second arrives. Last it revalidates
+  each occupant of the room they left who has an engaged covenant role. An occupant with
+  neither costs no query.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.

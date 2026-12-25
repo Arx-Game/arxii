@@ -1601,13 +1601,23 @@ def revalidate_engagements(
 def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
     """Light and dim vows after ``character`` has changed rooms (#2051).
 
-    Hers may light or dim where she stands now, and those she left behind may dim.
+    Hers may light or dim where she stands now. Those of her covenant who were there
+    first may light, and those she left behind may dim. The cached handler answers who
+    that is, so an occupant with no such vow costs no query.
     """
     sheet = character.character_sheet
     room = character.location
     if sheet is not None and room is not None:
         evaluate_scene_engagement(character_sheet=sheet, room=room)
         revalidate_engagements(character_sheet=sheet, room=room)
+        hers = {m.covenant_id for m in character.covenant_roles.active_memberships}
+        for other in room.contents if hers else ():
+            other_sheet = other.character_sheet
+            if other_sheet is None or other_sheet == sheet:
+                continue
+            vows = other_sheet.character.covenant_roles.active_memberships
+            if any(m.covenant_id in hers and not m.engaged for m in vows):
+                evaluate_scene_engagement(character_sheet=other_sheet, room=room)
 
     if source_location is None or source_location == room:
         return
@@ -1615,9 +1625,7 @@ def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
         remaining_sheet = remaining.character_sheet
         if remaining_sheet is None:
             continue
-        # The cached handler: an occupant with no engaged vow costs no query.
-        roles = remaining_sheet.character.covenant_roles
-        if any(m.engaged for m in roles.active_memberships):
+        if any(m.engaged for m in remaining_sheet.character.covenant_roles.active_memberships):
             revalidate_engagements(character_sheet=remaining_sheet, room=source_location)
 
 
