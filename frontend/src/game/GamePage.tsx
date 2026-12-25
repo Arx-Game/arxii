@@ -96,6 +96,7 @@ import { PendingActionAttachments } from '@/scenes/components/PendingActionAttac
 import { fetchPlaces } from '@/scenes/actionQueries';
 import { useAttachedAction } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
+import { loginAddress } from '@/lib/siteAddress';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
 import { newestId } from '@/scenes/arrivalOrder';
@@ -1213,7 +1214,7 @@ export function GamePage() {
       <div className="mx-auto max-w-sm text-center">
         <p className="mb-4">You must be logged in to access the game.</p>
         <div className="flex justify-center gap-4">
-          <Link to="/login" className="text-blue-500 hover:underline">
+          <Link to={loginAddress('/game')} className="text-blue-500 hover:underline">
             Log in
           </Link>
           <Link to="/register" className="text-blue-500 hover:underline">

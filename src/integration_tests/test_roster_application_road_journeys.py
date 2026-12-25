@@ -27,7 +27,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMRosterInviteFactory, GMTableFactory
 from world.gm.models import GMProfile, GMRosterInvite
 from world.registration.services import issue_invite
-from world.roster.email_service import RosterEmailService
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterFactory
 from world.roster.models import ApplicationStatus, RosterApplication, RosterEntry, RosterTenure
 from world.roster.models.choices import ActivityRequirement, RosterType
@@ -254,8 +253,6 @@ class TheRoadToARosterCharacter(JourneyCase):
             )
         read["🎉 Application Approved!"] = self._mail_to(self.corin.email)
         read["Application Update"] = self._mail_to(self.hobb.email)
-        RosterEmailService.send_password_reset_email(self.corin)
-        read["🔐 Password Reset Request"] = self._mail_to(self.corin.email)
         issue_invite("newcomer@example.com", self.staff)
         read["Arx II - You Are Invited"] = self._mail_to("newcomer@example.com")
 

@@ -152,7 +152,9 @@ with **Also pull the static Arx I archive export** checked:
 
 - the caddy role mounts `/arxmush-archive/*` on the web vhost behind a
   `forward_auth` subrequest to `/api/arx1-archive/authorize/`, plus an ungated
-  `/arxmush-archive/static/*` for assets;
+  `/arxmush-archive/static/*` for assets. The subrequest sends the page the reader
+  opened as `X-Forwarded-Uri`. The template takes it from Caddy's `orig_uri`, because
+  `handle_path` removes the `/arxmush-archive` prefix first (#5788);
 - the `arx1_archive` role pulls the export from the bucket, verifies its
   checksum, re-points its root-relative links under the prefix, and installs it
   at `/srv/arx1-archive`;

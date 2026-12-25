@@ -214,6 +214,32 @@ describe('Header', () => {
     // My Stories and Books are auth-only — not logged in, so absent
   });
 
+  // Regression for #5788. A player had no link to the tables, and a GM has it under GMing.
+  it.each([
+    ['a player', makeAccount(), 'Story'],
+    ['staff without a GM profile', makeAccount({ is_staff: true }), 'Story'],
+    ['a GM', makeAccount({ is_gm: true }), 'GMing'],
+    ['a GM on staff', makeAccount({ is_gm: true, is_staff: true }), 'GMing'],
+    ['a signed-out visitor', null, null],
+  ])('gives %s one link to the tables', async (_who, account, home) => {
+    const found: string[] = [];
+    for (const menu of ['Story', 'GMing']) {
+      const { user } = setupUser();
+      const { unmount } = render(
+        <Wrapper store={storeFor(account)}>
+          <Header />
+        </Wrapper>
+      );
+      const trigger = screen.queryByRole('button', { name: new RegExp(`^${menu}`) });
+      if (trigger) await user.click(trigger);
+      for (const link of screen.queryAllByRole('link', { name: 'Tables' })) {
+        found.push(`${menu}: ${link.getAttribute('href')}`);
+      }
+      unmount();
+    }
+    expect(found).toEqual(home ? [`${home}: /tables`] : []);
+  });
+
   it('renders World dropdown links when opened', async () => {
     const { user } = setupUser();
     render(

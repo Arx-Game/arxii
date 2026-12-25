@@ -27,6 +27,12 @@ logger = logging.getLogger(__name__)
 class ArxAccountAdapter(DefaultAccountAdapter):
     """Custom account adapter for Arx II that creates PlayerData on signup."""
 
+    #: The sign-in page sends a username and an email address in one field (#5788).
+    error_messages = {
+        **DefaultAccountAdapter.error_messages,
+        "username_password_mismatch": "The username, email address or password is wrong.",
+    }
+
     def pre_login(self, request, user, **kwargs):
         """Refuse a banned account, then discard allauth's signup email cache.
 

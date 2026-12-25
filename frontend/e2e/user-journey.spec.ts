@@ -218,7 +218,7 @@ test.describe('Login flow', () => {
 
     // Should show an error message (not crash)
     await expect(
-      page.getByRole('alert').filter({ hasText: /username and\/or password.*not correct/i })
+      page.getByRole('alert').filter({ hasText: /username, email address or password is wrong/i })
     ).toBeVisible({ timeout: 10000 });
   });
 

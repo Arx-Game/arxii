@@ -6,7 +6,7 @@
 # the regexes defined in lint_noqa_ratchet.py's PATTERNS map.
 GETATTR_LITERAL 42
 pattern:BARE_OBJECTDB_CREATE 2
-pattern:BROAD_EXCEPT 121
+pattern:BROAD_EXCEPT 120
 pattern:PREFETCH_TO_ATTR 308
 IDMAPPER_ONLY 0
 VIEW_MEMO 0

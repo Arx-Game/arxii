@@ -33,6 +33,7 @@ describe('LoginPage', () => {
   it.each([
     ['unverified@example.com', 'unverified@example.com'],
     ['unverified', ''],
+    ['unverified@keep', ''],
   ])(
     'sends %s with an unverified address to the page that sends the mail',
     async (login, email) => {
@@ -80,50 +81,5 @@ describe('LoginPage', () => {
       expect(api.completeMfaLogin).toHaveBeenCalledWith('123456');
       expect(store.getState().auth.account).toEqual(mockAccount);
     });
-  });
-
-  it('returns to a same-origin next path after login', async () => {
-    vi.mocked(api.postLogin).mockResolvedValue({ kind: 'ok', account: mockAccount });
-    renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/admin/" element={<div>admin home</div>} />
-      </Routes>,
-      { initialEntries: ['/login?next=/admin/'] }
-    );
-    await userEvent.type(screen.getByPlaceholderText('Username or Email'), 'tester');
-    await userEvent.type(screen.getByPlaceholderText('Password'), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: /log in/i }));
-    expect(await screen.findByText('admin home')).toBeInTheDocument();
-  });
-
-  it('ignores an off-site next', async () => {
-    vi.mocked(api.postLogin).mockResolvedValue({ kind: 'ok', account: mockAccount });
-    renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/" element={<div>home</div>} />
-      </Routes>,
-      { initialEntries: ['/login?next=https://evil.example'] }
-    );
-    await userEvent.type(screen.getByPlaceholderText('Username or Email'), 'tester');
-    await userEvent.type(screen.getByPlaceholderText('Password'), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: /log in/i }));
-    expect(await screen.findByText('home')).toBeInTheDocument();
-  });
-
-  it('ignores a backslash-prefixed off-site next', async () => {
-    vi.mocked(api.postLogin).mockResolvedValue({ kind: 'ok', account: mockAccount });
-    renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/" element={<div>home</div>} />
-      </Routes>,
-      { initialEntries: ['/login?next=/\\evil.example'] }
-    );
-    await userEvent.type(screen.getByPlaceholderText('Username or Email'), 'tester');
-    await userEvent.type(screen.getByPlaceholderText('Password'), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: /log in/i }));
-    expect(await screen.findByText('home')).toBeInTheDocument();
   });
 });

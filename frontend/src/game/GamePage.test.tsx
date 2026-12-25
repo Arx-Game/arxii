@@ -511,7 +511,10 @@ describe('GamePage', () => {
   it('prompts to log in when not authenticated', () => {
     renderWithProviders(<GamePage />);
     expect(screen.getByText(/you must be logged in/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /log in/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /log in/i })).toHaveAttribute(
+      'href',
+      '/login?next=%2Fgame'
+    );
     expect(screen.getByRole('link', { name: /register/i })).toHaveAttribute('href', '/register');
   });
 

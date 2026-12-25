@@ -11,8 +11,8 @@ Resend provides transactional email delivery. We use it for:
 - Roster application confirmations and notifications
 - Application approval/denial emails to players
 - Staff notifications for new applications
-- Account invites and password reset emails
-- allauth's account-verification mail
+- Account invites
+- allauth's account-verification and password-reset mail
 
 ## Configuration
 
@@ -97,8 +97,7 @@ caller in this codebase sends one today.
 - **Class**: `EmailServiceBase` (shared `_send_email`/`_get_staff_emails`
   primitives), subclassed by `RosterEmailService`
   (`send_application_confirmation()`, `send_application_approved()`,
-  `send_application_denied()`, `send_staff_application_notification()`,
-  `send_password_reset_email()`)
+  `send_application_denied()`, `send_staff_application_notification()`)
 - **Sibling domain services**: `world.registration.email_service.RegistrationEmailService`
   (account invites) and `world.character_creation.email_service.CGEmailService`
   (application review) both subclass `EmailServiceBase` directly rather than
@@ -108,7 +107,6 @@ caller in this codebase sends one today.
 - **Backend**: `world.roster.email_backend.ResendAPIEmailBackend`, configured in
   `settings.py`
 - **Templates**: HTML and plain text versions in `src/world/templates/roster/email/`
-- **Security**: Uses Django's built-in token system for password resets
 
 ### Email Templates
 Templates are located in `src/world/templates/roster/email/`:
@@ -116,7 +114,6 @@ Templates are located in `src/world/templates/roster/email/`:
 - `application_approved.html` - Approval notification
 - `application_denied.html` - Rejection notification
 - `staff_notification.html` - Staff alert for new applications
-- `password_reset.html` - Secure password reset link
 
 Registration invites use `src/world/templates/registration/email/account_invite.html`;
 allauth's verification / password-reset bodies come from
@@ -131,7 +128,7 @@ ADR-0009):
 
 ## Security Features
 
-- **Token-based Password Resets**: Uses Django's secure token generator
+- **Token-based Password Resets**: allauth makes the key and sends the mail
 - **Template Escaping**: All user content is properly escaped
 - **Error Handling**: Failed emails don't block application processing
 - **Privacy Protection**: No sensitive game data in email content

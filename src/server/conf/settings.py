@@ -481,7 +481,7 @@ HEADLESS_FRONTEND_URLS = {
     + "/verify-email/{key}",  # Go to frontend, which will call API
     "account_reset_password": FRONTEND_URL + "/reset-password",
     "account_reset_password_from_key": FRONTEND_URL + "/reset-password/{key}",
-    "account_signup": FRONTEND_URL + "/signup",
+    "account_signup": FRONTEND_URL + "/register",
 }
 
 # Social auth providers
