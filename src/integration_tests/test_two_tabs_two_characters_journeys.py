@@ -310,6 +310,14 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
             ).exists()
         )
 
+        # The fight page reads what the fighter carries, and fails whole when that is refused.
+        carried = self.api(borrower).get(
+            "/api/items/inventory/",
+            {"character": self.marlow_pk},
+            headers={"X-Character-ID": str(self.marlow_pk)},
+        )
+        self.assertEqual(carried.status_code, status.HTTP_200_OK)
+
         for character_id in (self.kestrel_pk, self.marlow_pk):
             with self.subTest(owner_tab=character_id):
                 refused = self.post(self.owner(), character_id, f"/api/combat/{fight}/flee/")
