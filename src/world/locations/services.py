@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -1584,6 +1584,39 @@ def set_residence(*, character: DefaultObject, room: DefaultObject) -> None:
 
     character.home = room
     recompute_comfort_regen_modifier(character)  # home comfort → AP-regen modifier (#1514)
+
+
+def leave_starting_city(character: DefaultObject) -> None:
+    """Move ``home`` out of a city the character started in and has now left (ADR-5747).
+
+    A Beginning may start its characters in a room of its own
+    (``Beginnings.starting_room_override``), and that room is their ``home`` from approval.
+    Once they stand in another area, ``home`` becomes the room everybody else starts in, so
+    that neither the command nor a rescue takes them back. A home they live in by choice
+    (their ``current_residence``) stays.
+    """
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.character_creation.models import Beginnings  # noqa: PLC0415
+    from world.character_creation.services import (  # noqa: PLC0415
+        resolve_fallback_starting_room,
+    )
+
+    home, room = character.home, character.location
+    if home is None or room is None or home == room:
+        return
+    try:
+        home_area, area = home.room_profile.area_id, room.room_profile.area_id
+        residence = character.sheet_data.current_residence_id
+    except (AttributeError, ObjectDoesNotExist):
+        return
+    if (home_area is not None and home_area == area) or residence == home.pk:
+        return
+    if not Beginnings.objects.filter(starting_room_override=home.pk).exists():
+        return
+    city_center = resolve_fallback_starting_room()
+    if city_center is not None:
+        set_residence(character=character, room=cast("DefaultObject", city_center))
 
 
 def _has_chosen_residence(character: DefaultObject) -> bool:

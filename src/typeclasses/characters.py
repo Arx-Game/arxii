@@ -1162,9 +1162,11 @@ class Character(ObjectParent, DefaultCharacter):
 
         The one step every arrival shares (#5774): ``at_post_move`` calls it for each
         ``move_to``, and ``place_directly_in`` for a room written directly. It lays the
-        room's resonance conditions and gives up a seat in another room. A failure to give up
-        the seat is reported and never undoes the move.
+        room's resonance conditions, gives up a seat in another room, and moves ``home`` out of
+        a starting city she has left. A failure in the last two is reported and never undoes
+        the move.
         """
+        from world.locations.services import leave_starting_city
         from world.player_submissions.services import run_safely
         from world.scenes.place_services import leave_places_elsewhere
 
@@ -1172,6 +1174,7 @@ class Character(ObjectParent, DefaultCharacter):
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
             refresh_resonance_alignment(character_sheet=self.sheet_data)
         run_safely("leave_places_on_move", lambda: leave_places_elsewhere(self), actor=self)
+        run_safely("leave_starting_city", lambda: leave_starting_city(self), actor=self)
 
     def place_directly_in(self, destination) -> None:
         """Put her in ``destination`` with no walk: waking elsewhere, or going deeper into a
