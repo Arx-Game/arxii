@@ -900,12 +900,12 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.status_code == status.HTTP_201_CREATED
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     def test_submit_pose_broadcasts_via_message_location(self, mock_message_location) -> None:
         """REST poses reach telnet clients too (#2156) — the same message_location
 
-        call PoseAction.execute makes, so a room-wide raw-text broadcast fires
-        regardless of which surface (web/telnet) submitted the pose.
+        call PoseAction.execute makes, so the room reads the named line (#5759)
+        whichever surface (web/telnet) submitted the pose.
         """
         response = self.client.post(
             self.url,
@@ -919,9 +919,9 @@ class PoseSubmitViewTests(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert mock_message_location.call_count == 1
         _caller_state, text = mock_message_location.call_args.args
-        assert text == "waves at the room."
+        assert text == "{caller} waves at the room."
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     def test_submit_pose_retry_broadcasts_via_message_location_only_once(
         self, mock_message_location
     ) -> None:
@@ -991,7 +991,7 @@ class PoseSubmitViewTests(APITestCase):
         assert not Interaction.objects.filter(scene=scene).exists()
         assert mock_broadcast.call_count == 1
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     @patch("world.scenes.interaction_services._broadcast_to_location")
     def test_submit_pose_retry_in_ephemeral_scene_replays_not_conflicts(
         self, mock_broadcast, mock_message_location

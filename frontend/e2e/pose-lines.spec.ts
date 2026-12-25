@@ -323,7 +323,7 @@ test.describe('a pose is a prose line (#4128)', () => {
   // needs commas, so the pose reached only the first.
   test('a second person added from the menu is addressed too (#4793)', async ({ page }) => {
     const aldric = { ...NYX, persona_id: 98, name: 'Ser Aldric' };
-    const [connection] = await reachReadySession(page, { people: [NYX, aldric] });
+    const [connection] = await reachReadySession(page, { characters: [NYX, aldric] });
     const posed: Array<Record<string, unknown>> = [];
     await page.route('**/api/interactions/submit-pose/', async (route) => {
       posed.push(route.request().postDataJSON() as Record<string, unknown>);

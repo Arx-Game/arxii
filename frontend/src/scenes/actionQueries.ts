@@ -138,7 +138,8 @@ export async function createActionRequest(
     /** Multi-target dispatch (#572) — mutually exclusive with target_persona_id. */
     target_persona_ids?: number[];
     technique_id?: number;
-    initiator_persona?: number;
+    /** The face the action is done as (`actingPersonaId`); null while it is not loaded. */
+    initiator_persona?: number | null;
     /** Audience routing override (#903); omit to use the template default. */
     delivery?: string;
     /** Explicit WHISPER audience as persona ids (#907); empty/omitted = target alone. */
@@ -204,7 +205,7 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'target_persona', body.target_persona_id);
   copyDefinedNonEmptyArray(requestBody, 'target_persona_ids', body.target_persona_ids);
   copyDefinedField(requestBody, 'technique_id', body.technique_id);
-  copyDefinedField(requestBody, 'initiator_persona', body.initiator_persona);
+  copyDefinedField(requestBody, 'initiator_persona', body.initiator_persona ?? undefined);
   copyDefinedField(requestBody, 'delivery', body.delivery);
   copyDefinedNonEmptyArray(requestBody, 'delivery_receiver_ids', body.delivery_receiver_ids);
   copyDefinedField(requestBody, 'effort_level', body.effort_level);

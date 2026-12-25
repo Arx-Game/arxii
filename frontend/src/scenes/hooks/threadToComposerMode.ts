@@ -1,5 +1,20 @@
-import type { Thread } from './useThreading';
+import { formatPersonaNames, othersIn, type Thread } from './useThreading';
 import type { ComposerMode } from '@/game/components/CommandInput';
+
+/**
+ * A private or targeted thread as the player answers it: the others in it, and named by them. A
+ * thread of poses with nobody else known in it has only the room to pose to, and says so.
+ */
+function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thread {
+  if (thread.type !== 'whisper' && thread.type !== 'target') return thread;
+  const others = othersIn(thread, ownPersonaIds);
+  if (others.length === 0) {
+    return thread.type === 'target'
+      ? { ...thread, type: 'room' }
+      : { ...thread, participantPersonas: [] };
+  }
+  return { ...thread, participantPersonas: others, label: formatPersonaNames(others) };
+}
 
 /**
  * Translates a scene thread into the CommandInput composer mode that targets
@@ -10,8 +25,16 @@ import type { ComposerMode } from '@/game/components/CommandInput';
  * Extracted from `SceneInteractionPanel` (#2156) so `GamePage` — the new
  * composition root for `/game` — can reuse the same thread→composer
  * translation without duplicating it.
+ *
+ * The player is never a target (#5759): `ownPersonaIds` holds every face of the played
+ * character.
  */
-export function threadToComposerMode(thread: Thread, roomName: string): ComposerMode {
+export function threadToComposerMode(
+  wholeThread: Thread,
+  roomName: string,
+  ownPersonaIds: ReadonlySet<number>
+): ComposerMode {
+  const thread = answeredThread(wholeThread, ownPersonaIds);
   switch (thread.type) {
     case 'room':
       return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
@@ -21,12 +44,14 @@ export function threadToComposerMode(thread: Thread, roomName: string): Composer
       return {
         command: 'whisper',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Whisper → ${thread.label.replace('Whisper: ', '')}`,
       };
     case 'target':
       return {
         command: 'pose',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Pose → ${thread.label}`,
       };
   }
@@ -45,6 +70,7 @@ export function tabKeyToComposerMode(
   key: string,
   threads: Thread[],
   roomName: string,
+  ownPersonaIds: ReadonlySet<number>,
   pageCorrespondent?: string
 ): ComposerMode {
   if (key.startsWith('page:')) {
@@ -58,7 +84,7 @@ export function tabKeyToComposerMode(
       : { command: 'page', targets: [], label: 'Page', locked: true };
   }
   const thread = threads.find((t) => t.key === key);
-  if (thread) return { ...threadToComposerMode(thread, roomName), locked: true };
+  if (thread) return { ...threadToComposerMode(thread, roomName, ownPersonaIds), locked: true };
   if (key.startsWith('place:')) {
     return { command: 'tt', targets: [], label: 'Tabletalk', locked: true };
   }

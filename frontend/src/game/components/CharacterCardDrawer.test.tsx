@@ -160,7 +160,7 @@ describe('CharacterCardDrawer', () => {
       expect(screen.getByRole('button', { name: /\+ friend alice/i })).toBeInTheDocument();
     });
 
-    it('fires onWhisper with the persona name and closes the drawer', () => {
+    it('fires onWhisper with the persona and closes the drawer', () => {
       const onWhisper = vi.fn();
       const onClose = vi.fn();
       renderWithProviders(
@@ -172,7 +172,7 @@ describe('CharacterCardDrawer', () => {
         />
       );
       fireEvent.click(screen.getByRole('button', { name: /whisper/i }));
-      expect(onWhisper).toHaveBeenCalledWith('Alice');
+      expect(onWhisper).toHaveBeenCalledWith(PERSONA);
       expect(onClose).toHaveBeenCalled();
     });
 

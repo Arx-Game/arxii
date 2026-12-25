@@ -24,6 +24,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from world.companions.constants import CompanionOrderKind
 
 if TYPE_CHECKING:
@@ -678,7 +679,7 @@ class CompanionEmoteAction(Action):
             # already opened with the companion's name is left alone.
             message_location(
                 caller_state,
-                render_line(companion.name, InteractionMode.POSE, text),
+                as_written(render_line(companion.name, InteractionMode.POSE, text)),
                 echo_of=InteractionMode.POSE,
             )
 

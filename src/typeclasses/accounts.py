@@ -700,7 +700,14 @@ class Account(DefaultAccount):
             # A refusal (retired, locked, a lock failure) is the reason login
             # stopped, so it goes out as the error frame the web client surfaces;
             # a lifecycle frame is dropped there as a milestone note (#3933).
-            session.msg(command_error={"error": message, "command": "puppet"})
+            # Named, because a window opened for another character is still asking for it (#5759).
+            session.msg(
+                command_error={
+                    "error": message,
+                    "command": "puppet",
+                    "character_name": character.key,
+                }
+            )
             return
         session.msg(
             (

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useSceneInteractions } from '../hooks/useSceneInteractions';
-import { useThreading } from '../hooks/useThreading';
+import { useRoomPeople } from '../hooks/useRoomPeople';
+import { threadNameFor, useThreading } from '../hooks/useThreading';
 import { threadToComposerMode } from '../hooks/threadToComposerMode';
 import { ThreadSidebar } from './ThreadSidebar';
 import { ThreadFilterModal } from './ThreadFilterModal';
@@ -46,8 +47,9 @@ export function SceneInteractionPanel({
     () => visibleRolls(loadedInteractions, preferences.showOthersRolls, viewerPersonaIds),
     [loadedInteractions, preferences.showOthersRolls, viewerPersonaIds]
   );
+  const people = useRoomPeople();
   const {
-    threads,
+    threads: unnamedThreads,
     filteredInteractions,
     selectedThreadKey,
     enabledThreadKeys,
@@ -55,7 +57,12 @@ export function SceneInteractionPanel({
     showAll,
     getHiddenPersonaIds,
     togglePersonaHidden,
-  } = useThreading(allInteractions, roomName);
+  } = useThreading(allInteractions, roomName, { people });
+  // Named for the player, as the box and the game page's rail name them (#5759).
+  const threads = useMemo(
+    () => unnamedThreads.map((t) => ({ ...t, label: threadNameFor(t, viewerPersonaIds) })),
+    [unnamedThreads, viewerPersonaIds]
+  );
   const [filterThreadKey, setFilterThreadKey] = useState<string | null>(null);
 
   // Destructured callbacks from useThreading are already stable (useCallback internally),
@@ -66,11 +73,11 @@ export function SceneInteractionPanel({
       if (onComposerModeChange) {
         const thread = threads.find((t) => t.key === key);
         if (thread) {
-          onComposerModeChange(threadToComposerMode(thread, roomName));
+          onComposerModeChange(threadToComposerMode(thread, roomName, viewerPersonaIds));
         }
       }
     },
-    [toggleThreadVisibility, threads, roomName, onComposerModeChange]
+    [toggleThreadVisibility, threads, roomName, viewerPersonaIds, onComposerModeChange]
   );
 
   const handleShowAll = useCallback(() => {
