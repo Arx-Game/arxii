@@ -35,12 +35,13 @@ from world.magic.constants import AcquisitionOrigin
 from world.magic.exceptions import (
     GiftNotOwned,
     MagicError,
-    TechniqueAlreadyInTraining,
     TechniqueCapExceeded,
     TechniqueGrantRefused,
 )
 from world.magic.services.gift_acquisition import (
     count_techniques_for_gift,
+    enforce_not_known,
+    enforce_not_known_or_in_training,
     enforce_not_ultimate,
     enforce_technique_prerequisites,
     get_technique_cap_for_gift,
@@ -110,8 +111,6 @@ def enforce_can_learn(
         TechniqueAlreadyInTraining: ``starting``, and a meter for it is already open.
         ValueError: Learner already knows this technique.
     """
-    from world.magic.models import CharacterTechnique, TechniqueProgress  # noqa: PLC0415
-
     # An ultimate is never learned through an ordinary route (#4098). Checked first, even
     # ahead of GM fiat: ultimates are reserved for the Audere reveal.
     enforce_not_ultimate(technique)
@@ -123,14 +122,10 @@ def enforce_can_learn(
     if owned_gift is None:
         raise GiftNotOwned
 
-    if CharacterTechnique.objects.filter(character=learner, technique=technique).exists():
-        msg = f"{learner} already knows {technique.name}."
-        raise ValueError(msg)
-    if (
-        starting
-        and TechniqueProgress.objects.filter(character_sheet=learner, technique=technique).exists()
-    ):
-        raise TechniqueAlreadyInTraining(technique.name)
+    if starting:
+        enforce_not_known_or_in_training(learner, technique)
+    else:
+        enforce_not_known(learner, technique)
 
     # Prerequisites (#4097 fix round 2): the same gate charge_and_learn runs.
     if check_prerequisites:

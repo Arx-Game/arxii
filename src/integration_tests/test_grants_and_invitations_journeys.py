@@ -14,6 +14,7 @@ from django.test import tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
+from actions.constants import TargetKind as UseTargetKind
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -292,6 +293,15 @@ class ABookOrARiteThatTeaches(JourneyCase):
         self.assertTrue(
             CharacterTechnique.objects.filter(character=self.sheet, technique=self.lance).exists()
         )
+        self.assertEqual(self._glows(), ["Primer 0 glow"])
+
+    def test_the_use_button_uses_on_her_what_could_be_used_on_somebody_else(self) -> None:
+        """Regression for a web Use button that refused a potion meant for any character."""
+        potion = self._book(self.lance)
+        potion.template.on_use_target_kind = UseTargetKind.CHARACTER
+        potion.template.save()
+        response = self._use_button(potion)
+        self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self._glows(), ["Primer 0 glow"])
 
     def test_a_book_that_cannot_teach_her_is_not_used_up(self) -> None:

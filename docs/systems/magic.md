@@ -2638,9 +2638,8 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
 - **Contribute view:** `RitualSessionViewSet.contribute` (`{kind, amount?, victim_sheet_id?,
   lethal?}`; initiator or ACCEPTED participant; NPC-only PLACEHOLDER consent rail on sacrifice
   victims). It has no route in `world/magic/urls.py` and no telnet command, so no player reaches
-  it. It still picks the payer from all of the account's characters, so a route must come with
-  `self.acting_persona` in the view (ADR-5593). Session detail carries
-  `anima_requirement` + `anima_pool_total`.
+  it. It picks the payer from the acting character only (`acting_sheet_ids`, ADR-5593).
+  Session detail carries `anima_requirement` + `anima_pool_total`.
 
 ### Sustained rituals — conducting a ritual under fire (#2705, ADR-0190)
 

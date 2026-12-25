@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from actions.constants import TargetKind
 from core_management.permissions import PlayerOrStaffPermission
 from web.api.mixins import ActingPersonaMixin, acting_sheet
 from web.api.permissions import acting_entry
@@ -678,7 +679,9 @@ class ItemInstanceViewSet(viewsets.ViewSet):
 
         Owner-or-staff gated. The use is ``UseItemAction``, the one the ``use`` command runs,
         so the holder is refused here in the same words; a refusal is HTTP 400. The REST
-        surface does NOT accept a target: on-use effects apply to the holder only by design.
+        surface does NOT accept a target: an item for a character is used on the holder, and one
+        for a place on the room they stand in. One for another item is refused, as there is no
+        way to name it here.
         """
         user = cast(AccountDB, request.user)
         item_pk = _parse_int_param(pk)
@@ -711,6 +714,11 @@ class ItemInstanceViewSet(viewsets.ViewSet):
         option_id = input_serializer.validated_data.get("option_id")
         blend = input_serializer.validated_data.get("blend", False)
         kwargs: dict[str, Any] = {"item": item.game_object, "blend": blend}
+        # What the button means where the item could also be used on somebody or something else.
+        own_target = {TargetKind.CHARACTER: actor, TargetKind.ROOM: actor.location}
+        target = own_target.get(item.template.on_use_target_kind)
+        if target is not None:
+            kwargs["target"] = target
         if descriptor is not None:
             kwargs["descriptor"] = descriptor
         if option_id is not None:
