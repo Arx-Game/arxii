@@ -346,8 +346,8 @@ describe('Character Creation Query Hooks', () => {
       expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
 
-    it('a save that leaves the Glimpse alone does not refetch the offers (#5292)', async () => {
-      // A stat click saves the draft too; it must not ask for every chapter's offers.
+    it('every save marks the offers to be read again, whatever it sent (#5292)', async () => {
+      // Which answers open cards is the server's rule, so the page keeps no list of them.
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
       });
@@ -367,7 +367,7 @@ describe('Character Creation Query Hooks', () => {
       });
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(false);
+      expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
   });
 

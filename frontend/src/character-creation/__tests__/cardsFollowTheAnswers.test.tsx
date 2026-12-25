@@ -1,6 +1,7 @@
 /**
  * The cards follow the answers that open them: an answer about the family, a part of the
- * life left unremembered, a changed Tradition, the reason an enemy has.
+ * life left unremembered, a changed Tradition, the reason an enemy has, the life before
+ * undeath, a restarted life, and a save the server refused.
  *
  * Real components, hooks and query client; only the server is a stand-in. It keeps the two
  * rules of the real one: an offer is listed while its opener holds (`visible_offers`), and a
@@ -13,6 +14,8 @@ import { vi } from 'vitest';
 import { queryClient } from '@/queryClient';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
 import { FinalTouchesStage } from '../components/FinalTouchesStage';
+import { HeritageStage } from '../components/HeritageStage';
+import { LineagePageTurn } from '../components/lineage/LineagePageTurn';
 import { LifeGrids } from '../components/lineage/LifeGrids';
 import { UpbringingPrompts } from '../components/lineage/UpbringingPrompts';
 import { TraditionPicker } from '../components/TraditionPicker';
@@ -26,7 +29,14 @@ import type {
   Tradition,
   VisibleOffer,
 } from '../types';
-import { createMockDraft, mockBeginnings, mockTradition } from './fixtures';
+import {
+  createMockDraft,
+  mockBeginnings,
+  mockSpeciesElf,
+  mockSpeciesHuman,
+  mockStartingArea,
+  mockTradition,
+} from './fixtures';
 import { renderWithCharacterCreationProviders } from './testUtils';
 
 interface Card {
@@ -60,6 +70,21 @@ const CARDS: Card[] = [
     chapter: 'enemy',
     openerKey: 'reason:1',
     open: (draft) => draft.draft_data.enemy?.reason_id === 1,
+  },
+  {
+    id: 42,
+    name: 'Old Debts',
+    chapter: 'enemy',
+    openerKey: 'reason:1',
+    // A Final Touches line opened by a card held in the life.
+    open: (draft) => (draft.draft_data.distinctions ?? []).some((e) => e.distinction_id === 21),
+  },
+  {
+    id: 51,
+    name: 'Night Eyes',
+    chapter: 'backgrounds',
+    openerKey: 'beat:1',
+    open: (draft) => draft.selected_base_species?.id === mockSpeciesHuman.id,
   },
 ];
 
@@ -119,13 +144,21 @@ const BEATS: BeatPoolEntry[] = [1, 2].map((id) => ({
   taken: false,
   unknown: false,
   line: '',
-  answer_offer_ids: [20 + id],
+  answer_offer_ids: id === 1 ? [21, 51] : [22],
   allowance: null,
   allowance_is_points: false,
 }));
 
 let draft: CharacterDraft;
 let refused: string[];
+
+const VAMPIRE = { ...mockSpeciesElf, id: 90, name: 'Vampire', is_layered: true };
+const SPECIES = [mockSpeciesHuman, mockSpeciesElf, VAMPIRE];
+const PEERAGE = {
+  ...mockBeginnings,
+  allowed_species_ids: [VAMPIRE.id],
+  allowed_base_species_ids: [mockSpeciesHuman.id, mockSpeciesElf.id],
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -176,10 +209,23 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (path === '/api/character-creation/drafts/1/' && init?.method === 'PATCH') {
     const { draft_data: sent = {}, ...rest } = body;
     draft = { ...draft, ...rest };
+    if ('selected_base_species_id' in rest) {
+      const base = SPECIES.find((species) => species.id === rest.selected_base_species_id);
+      draft = { ...draft, selected_base_species: base ?? null };
+    }
     reconcile({ ...draft.draft_data, ...sent, distinctions: draft.draft_data.distinctions });
     return json(draft);
   }
+  if (path.endsWith('/clear-life/')) {
+    const kept = (draft.draft_data.distinctions ?? []).filter(
+      (entry) => cardOf(entry.distinction_id).chapter !== 'backgrounds'
+    );
+    reconcile({ ...draft.draft_data, beats: {}, distinctions: kept });
+    return json(draft);
+  }
   if (path === '/api/character-creation/drafts/') return json([draft]);
+  if (path === '/api/character-creation/species/') return json(SPECIES);
+  if (path === '/api/character-creation/beginnings/') return json([PEERAGE]);
   if (path.endsWith('/traditions/')) return json(TRADITIONS);
   if (path.endsWith('/explanations/') || path.endsWith('/cg-points/')) return json({});
   return json([]);
@@ -391,5 +437,98 @@ describe('the cards follow the answers', () => {
     await leave!();
 
     expect(await card('Light Sleeper')).toBeInTheDocument();
+  });
+
+  it('another life before undeath lets its card go, and a card can still be picked', async () => {
+    // Regression for a species pick the page did not count as moving cards.
+    const user = userEvent.setup();
+    draft = createMockDraft({
+      selected_area: mockStartingArea,
+      selected_beginnings: PEERAGE,
+      selected_species: VAMPIRE,
+      selected_base_species: mockSpeciesHuman,
+      draft_data: { life_loaded_for: PEERAGE.id, distinctions: [held(51)] },
+    });
+    show((shown) => (
+      <>
+        <HeritageStage draft={shown} onStageSelect={vi.fn()} />
+        <LifeGrids draft={shown} copy={undefined} />
+      </>
+    ));
+    expect(await card('Night Eyes')).toHaveAttribute('aria-pressed', 'true');
+    await settled();
+
+    await user.click((await screen.findAllByRole('button', { name: 'Select Elf' }))[0]);
+    await settled();
+    await user.click(await card('Bookish'));
+    await settled();
+
+    expect(refused).toEqual([]);
+    expect(heldIds()).toEqual([22]);
+    expect(screen.queryByRole('button', { name: 'Night Eyes' })).not.toBeInTheDocument();
+  });
+
+  it('a restarted life takes back the lines its cards had opened', async () => {
+    // Regression for a restart that read only the life's cards again.
+    const user = userEvent.setup();
+    draft = createMockDraft({
+      selected_beginnings: mockBeginnings,
+      final_touches_prompts: ['enemy'],
+      final_touches_cards: [
+        { distinction_id: 5, name: 'Hunted', prompt: 'enemy', detail: '', choices: [] },
+      ],
+      enemy_reasons: [{ id: 1, name: 'A debt', player_line: '', fits: 'either' }],
+      draft_data: {
+        distinctions: [held(21)],
+        enemy: {
+          kind: 'person',
+          organization_id: null,
+          name: 'Rouault',
+          power_tier: '',
+          degree: 'annoyed',
+          why: '',
+          public_line: '',
+          reason_id: 1,
+        },
+      },
+    } as Partial<CharacterDraft>);
+    show((shown) => (
+      <>
+        <LineagePageTurn draft={shown} copy={undefined} />
+        <FinalTouchesStage draft={shown} onRegisterBeforeLeave={() => {}} />
+      </>
+    ));
+    await card('Old Debts');
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Restart: Clear All Choices' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear all choices' }));
+    await settled();
+
+    expect(screen.queryByRole('button', { name: 'Old Debts' })).not.toBeInTheDocument();
+  });
+
+  it('a pick refused for a card another tab let go goes through the next time', async () => {
+    // Regression for the refused list being kept and sent again with every later pick.
+    const user = userEvent.setup();
+    draft = createMockDraft({
+      selected_beginnings: mockBeginnings,
+      draft_data: { life_loaded_for: mockBeginnings.id, distinctions: [held(21)] },
+    });
+    show((shown) => <LifeGrids draft={shown} copy={undefined} />);
+    await card('Bookish');
+    await settled();
+
+    // Another tab leaves the early part unremembered: this page has not heard.
+    reconcile({ ...draft.draft_data, beats: { '1': { unknown: true } } });
+    await user.click(await card('Bookish'));
+    await settled();
+    expect(refused).toEqual(['Patient is not offered to you here.']);
+
+    await user.click(await card('Bookish'));
+    await settled();
+
+    expect(refused).toHaveLength(1);
+    expect(heldIds()).toEqual([22]);
   });
 });

@@ -658,16 +658,15 @@ Details: `docs/systems/help.md`.
 ## The cards follow the answers that open them (#5292)
 
 An answer opens and closes cards on the server with the draft save, not through a card
-pick, and the draft lets go of a card whose answer is gone. `useUpdateDraft` therefore
-reads both lists again (the held cards, `distinctionKeys.draftDistinctions`, and every
-chapter's offers) when a save carries an answer that can do it: the Glimpse's answers and
-memory state, an answer about the family (`origin_choices`), what the parts of a life hold
-(`beats`), a changed reason or degree of an enemy, or a pick in `CARD_MOVING_PICKS`.
-`useSelectTradition` does the same. A card kept on the page after the draft let it go is
-sent along with the next pick, and the server refuses that whole save, so a new kind of
-opener in `offers.py` needs its key here. A refused save of the picks reads both lists again
-too. An enemy's reason is saved when a field is left or the stage changes, so its cards show
-from then. The Gift stage's side
+pick, and the draft lets go of a card whose answer is gone. Which answers do that is the
+server's rule (`offers.py`), so the page keeps no list of them: `useUpdateDraft` reads the
+held cards (`distinctionKeys.draftDistinctions`, taken from the save's answer when it can
+be) and every chapter's offers again after every draft save. `useSelectTradition` does the
+same, and restarting the life or loading the suggested one reads every chapter's offers
+again too. A card kept on the page after the draft let it go is sent along with the next
+pick, and the server refuses that whole save. A refused save of the picks reads both lists
+again. An enemy's reason is saved when a field is left or the stage changes, so its cards
+show from then. The Gift stage's side
 panel (`glimpseRailRows` in `GiftStage.tsx`) lists one row for each part that gives a card
 (the card's name, "no card", the panel's "not yet chosen", or "not asked") and one for a
 marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; while that

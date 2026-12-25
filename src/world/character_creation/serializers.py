@@ -87,6 +87,7 @@ from world.character_creation.offers import (
     career_minimum_age,
     career_points_unspent,
     draft_max_age,
+    offers_by_choice,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -1363,6 +1364,10 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
         count grows with the number of group questions. ``questionnaire.
         resolve_groups`` stays the draft-time resolver (SAME_AS / SERVED_HOUSE /
         OWN_FAMILY, and other single-slot callers) and is not used here.
+
+        The cards each answer opens come from the list view's ``offers_by_choice``. The
+        draft's own copy of its template has no such view, so it is read here: the Lineage
+        page draws an answer's cards from that copy.
         """
         from world.character_creation.questionnaire import is_general_write_in  # noqa: PLC0415
 
@@ -1400,6 +1405,11 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
             "choices_by_slot": choices_by_slot,
             "branch_ids_by_slot": branch_ids_by_slot,
             "groups_by_slot": groups_by_slot,
+            "offers_by_choice": (
+                self.context["offers_by_choice"]
+                if "offers_by_choice" in self.context
+                else offers_by_choice([obj])
+            ),
         }
         return OriginTemplateSlotSerializer(slots, many=True, context=nested_context).data
 

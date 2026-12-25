@@ -44,6 +44,7 @@ from world.character_creation.models import (
     LifeBeat,
     LifeBeatExclusion,
     OfferFirstLook,
+    OriginTemplate,
     SchoolingLine,
     TraditionStateLine,
 )
@@ -1092,6 +1093,25 @@ def personality_group_order(cost_per_rank: int) -> int:
     if cost_per_rank > 0:
         return 0
     return 1 if cost_per_rank == 0 else 2
+
+
+def offers_by_choice(templates: list[OriginTemplate]) -> dict[int, list[DistinctionOffer]]:
+    """One flat query for every Lineage ``DistinctionOffer`` across ``templates`` (#3675).
+
+    Grouped by ``OriginTemplateSlotChoice`` id. Read by ``CGOriginTemplateViewSet.list()``
+    for every template it lists, and by ``CGOriginTemplateSerializer.get_slots`` for the
+    one template a draft carries, which the Lineage page draws its answers' cards from.
+    """
+    grouping: dict[int, list[DistinctionOffer]] = defaultdict(list)
+    if not templates:
+        return grouping
+    rows = DistinctionOffer.objects.filter(
+        origin_choice__slot__template__in=[t.pk for t in templates],
+        is_active=True,
+    ).select_related("distinction")
+    for offer in rows:
+        grouping[offer.origin_choice_id].append(offer)
+    return grouping
 
 
 def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffer]:
