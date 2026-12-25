@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from evennia_extensions.models import RoomProfile
+from world.apartments.doors import without_apartments
 from world.conditions.services import can_perceive
 from world.missions.constants import GiverKind
 from world.missions.target_queries import environmental_detail_candidates
@@ -107,7 +108,7 @@ class MissionGiverTargetSearchAPIView(APIView):
         if target_id is not None:
             qs = qs.filter(objectdb_id=target_id)
         elif term:
-            qs = qs.filter(objectdb__db_key__icontains=term)
+            qs = without_apartments(qs.filter(objectdb__db_key__icontains=term))
         qs = qs.order_by("objectdb__db_key")[: self.RESULT_CAP]
         return [
             {

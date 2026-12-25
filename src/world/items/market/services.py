@@ -241,7 +241,7 @@ def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
         listing.item_instance, listing.seller_persona.character_sheet, buyer.character_sheet
     ):
         msg = f"seller of ware listing {listing.pk} no longer has the piece"
-        raise MarketServiceError(msg, user_message="They are no longer holding that piece.")
+        raise MarketServiceError(msg, user_message="The seller no longer has that piece.")
 
 
 @transaction.atomic

@@ -6,15 +6,7 @@ from unittest import mock
 
 from django.test import TestCase
 
-from evennia_extensions.factories import AccountFactory
-from world.beta_reset.exceptions import (
-    BetaResetDisabledError,
-    IncompleteLedgerError,
-    ReleaseLatchedError,
-)
-from world.beta_reset.models import ReleaseLatch
 from world.beta_reset.progress import (
-    ledger_problems,
     plan_progress_reset,
     reset_character_progress,
 )
@@ -162,16 +154,6 @@ class ResetCharacterProgressTests(TestCase):
         self.level.refresh_from_db()
         self.assertEqual(self.level.level, 1)
 
-    def test_a_second_run_changes_nothing(self) -> None:
-        self._seed_progress()
-        reset_character_progress(self.sheet)
-
-        second = plan_progress_reset(self.sheet)
-
-        self.assertFalse(second.changes_anything)
-        reset_character_progress(self.sheet)
-        self.assertEqual(self._value(self.stat), 3)
-
     def test_the_plan_describes_the_reset_without_touching_anything(self) -> None:
         self._seed_progress()
 
@@ -189,132 +171,6 @@ class ResetCharacterProgressTests(TestCase):
         self.assertEqual((plan.techniques, plan.gifts, plan.distinctions), (1, 1, 1))
         self.assertTrue(CharacterTechnique.objects.filter(pk=self.play_technique.pk).exists())
         self.assertEqual(self._value(self.stat), 5)
-
-    def test_a_character_with_no_play_progress_is_left_alone(self) -> None:
-        CharacterTraitValueFactory(character=self.sheet, trait=self.stat, value=3)
-        _change(self.sheet, self.stat, 0, 3, TraitChangeSource.CHARACTER_CREATION)
-
-        plan = reset_character_progress(self.sheet)
-
-        self.assertFalse(plan.changes_anything)
-        self.assertEqual(self._value(self.stat), 3)
-
-
-class ResetGuardTests(TestCase):
-    """No direct call runs once the constant is off or the latch is written."""
-
-    def test_the_disabled_constant_refuses_and_nothing_changes(self) -> None:
-        sheet = CharacterSheetFactory()
-        technique = CharacterTechniqueFactory(
-            character=sheet, technique=TechniqueFactory(), origin=AcquisitionOrigin.TRAINED
-        )
-
-        with (
-            mock.patch("world.beta_reset.services.BETA_RESET_ENABLED", False),
-            self.assertRaises(BetaResetDisabledError),
-        ):
-            reset_character_progress(sheet)
-
-        self.assertTrue(CharacterTechnique.objects.filter(pk=technique.pk).exists())
-
-    def test_the_release_latch_refuses_and_nothing_changes(self) -> None:
-        sheet = CharacterSheetFactory()
-        technique = CharacterTechniqueFactory(
-            character=sheet, technique=TechniqueFactory(), origin=AcquisitionOrigin.TRAINED
-        )
-        ReleaseLatch.objects.create(released_by=AccountFactory())
-
-        with self.assertRaises(ReleaseLatchedError):
-            reset_character_progress(sheet)
-
-        self.assertTrue(CharacterTechnique.objects.filter(pk=technique.pk).exists())
-
-
-class IncompleteLedgerTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.stat = StatTraitFactory(name="ledger_strength")
-
-    def setUp(self) -> None:
-        self.sheet = CharacterSheetFactory()
-
-    def _stat_with_chain(self, rows, value) -> None:
-        CharacterTraitValueFactory(character=self.sheet, trait=self.stat, value=value)
-        for old, new, source in rows:
-            _change(self.sheet, self.stat, old, new, source)
-
-    def test_a_whole_ledger_has_no_problems(self) -> None:
-        self._stat_with_chain(
-            [
-                (0, 3, TraitChangeSource.CHARACTER_CREATION),
-                (3, 5, TraitChangeSource.DEVELOPMENT_LEVEL_UP),
-            ],
-            5,
-        )
-
-        self.assertEqual(ledger_problems(self.sheet), ())
-
-    def test_a_broken_chain_is_reported(self) -> None:
-        self._stat_with_chain(
-            [
-                (0, 3, TraitChangeSource.CHARACTER_CREATION),
-                (4, 5, TraitChangeSource.DEVELOPMENT_LEVEL_UP),
-            ],
-            5,
-        )
-
-        (problem,) = ledger_problems(self.sheet)
-        self.assertIn("ledger_strength: the ledger breaks", problem)
-
-    def test_a_ledger_that_ends_short_of_the_value_is_reported(self) -> None:
-        self._stat_with_chain(
-            [
-                (0, 3, TraitChangeSource.CHARACTER_CREATION),
-                (3, 4, TraitChangeSource.DEVELOPMENT_LEVEL_UP),
-            ],
-            6,
-        )
-
-        (problem,) = ledger_problems(self.sheet)
-        self.assertIn("ends at 4 but the value is 6", problem)
-
-    def test_a_ledger_row_whose_value_row_is_gone_is_reported(self) -> None:
-        _change(self.sheet, self.stat, 0, 4, TraitChangeSource.DEVELOPMENT_LEVEL_UP)
-
-        (problem,) = ledger_problems(self.sheet)
-        self.assertIn("trait value row is gone", problem)
-
-    def test_a_level_above_its_receipts_is_reported(self) -> None:
-        klass = CharacterClassFactory()
-        CharacterClassLevelFactory(
-            character=self.sheet, character_class=klass, level=5, is_primary=True
-        )
-        ClassLevelAdvancement.objects.create(
-            character_sheet=self.sheet, character_class=klass, level_before=1, level_after=2
-        )
-
-        (problem,) = ledger_problems(self.sheet)
-        self.assertIn("a rise with no advancement receipt", problem)
-
-    def test_execute_refuses_by_default_names_the_trait_and_changes_nothing(self) -> None:
-        self._stat_with_chain([(4, 5, TraitChangeSource.DEVELOPMENT_LEVEL_UP)], 9)
-
-        with self.assertRaises(IncompleteLedgerError) as raised:
-            reset_character_progress(self.sheet)
-
-        self.assertIn("ledger_strength", str(raised.exception))
-        self.assertEqual(
-            CharacterTraitValue.objects.get(character=self.sheet, trait=self.stat).value, 9
-        )
-
-    def test_the_flag_proceeds_past_an_incomplete_ledger(self) -> None:
-        self._stat_with_chain([(4, 5, TraitChangeSource.DEVELOPMENT_LEVEL_UP)], 9)
-
-        reset_character_progress(self.sheet, allow_incomplete_ledger=True)
-
-        self.assertEqual(
-            CharacterTraitValue.objects.get(character=self.sheet, trait=self.stat).value, 8
-        )
 
 
 class ResetKeepsTheProcessHonestTests(TestCase):

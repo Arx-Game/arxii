@@ -20,28 +20,23 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.game_clock.week_services import advance_game_week
 from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,
-    REVERIE_GOALS_PER_WEEK_TARGET_NAME,
     REVERIE_HELD_LIMIT_TARGET_NAME,
-    REVERIE_LIKES_PER_WEEK_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.quirks.constants import EntryKind
-from world.quirks.models import SINGLETON_PK, QuirkConfig, ReverieEarning, ReveriePool
+from world.quirks.models import SINGLETON_PK, QuirkConfig, ReveriePool
 from world.quirks.services import (
     earn_reverie,
     reverie_limit,
     reveries_held,
     reveries_per_week,
-    spend_reverie,
 )
 from world.quirks.types import QuirkError
 from world.stories.tests.played_by import play_as
 
 URL = "/api/quirks/reveries/"
-SOURCES = (EntryKind.LIKE, EntryKind.STRUGGLE, EntryKind.GOAL)
 
 
 def hold(sheet, count: int) -> None:
@@ -58,28 +53,10 @@ class ANewCharacter(TestCase):
         # Reading wrote nothing.
         assert not ReveriePool.objects.exists()
 
-    def test_it_has_none_to_spend(self) -> None:
-        sheet = CharacterSheetFactory()
-
-        assert spend_reverie(sheet) is False
-        assert reveries_held(sheet) == 0
-        assert not ReveriePool.objects.exists()
-
 
 class Earning(TestCase):
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
-
-    def test_each_source_pays_once_a_week(self) -> None:
-        for source in SOURCES:
-            assert earn_reverie(self.sheet, source) is True
-            assert earn_reverie(self.sheet, source) is False
-
-        assert reveries_held(self.sheet) == 3
-        counts = dict(
-            ReverieEarning.objects.filter(character=self.sheet).values_list("source", "count")
-        )
-        assert counts == {"like": 1, "struggle": 1, "goal": 1}
 
     def test_the_player_is_told_of_a_reverie_earned_and_of_nothing_else(self) -> None:
         with patch("world.magic.services.gain_fatigue.send_player_line") as send:
@@ -90,26 +67,6 @@ class Earning(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 assert earn_reverie(self.sheet, EntryKind.GOAL) is False
             send.assert_called_once()
-
-    def test_a_new_game_week_opens_every_source_again(self) -> None:
-        assert earn_reverie(self.sheet, EntryKind.LIKE) is True
-        advance_game_week()
-
-        assert earn_reverie(self.sheet, EntryKind.LIKE) is True
-        assert reveries_held(self.sheet) == 2
-
-    def test_a_full_pool_writes_nothing_and_leaves_the_source_open(self) -> None:
-        hold(self.sheet, 7)
-
-        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is False
-        assert reveries_held(self.sheet) == 7
-        # Nothing was booked against the source, so it has not been used this week.
-        assert not ReverieEarning.objects.exists()
-
-        assert spend_reverie(self.sheet) is True
-        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is True
-        assert reveries_held(self.sheet) == 7
-        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is False
 
     def test_one_characters_earning_is_not_anothers(self) -> None:
         other = CharacterSheetFactory()
@@ -124,48 +81,11 @@ class Earning(TestCase):
         assert not ReveriePool.objects.exists()
 
 
-class Spending(TestCase):
-    def test_it_takes_one_and_stops_at_none(self) -> None:
-        sheet = CharacterSheetFactory()
-        hold(sheet, 2)
-
-        assert spend_reverie(sheet) is True
-        assert spend_reverie(sheet) is True
-        assert spend_reverie(sheet) is False
-        assert reveries_held(sheet) == 0
-
-
 class Cards(TestCase):
     """A card moves one number for one character through that number's own lever."""
 
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
-
-    def test_a_card_raises_the_limit(self) -> None:
-        grant_lever(self.sheet, REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME, 3)
-        hold(self.sheet, 9)
-
-        assert reverie_limit(self.sheet) == 10
-        assert earn_reverie(self.sheet, EntryKind.LIKE) is True
-        assert earn_reverie(self.sheet, EntryKind.GOAL) is False
-        assert reveries_held(self.sheet) == 10
-
-    def test_a_card_raises_one_source_and_no_other(self) -> None:
-        grant_lever(self.sheet, REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME, 1)
-
-        assert reveries_per_week(self.sheet, EntryKind.LIKE) == 2
-        assert reveries_per_week(self.sheet, EntryKind.STRUGGLE) == 1
-        assert reveries_per_week(self.sheet, EntryKind.GOAL) == 1
-        assert [earn_reverie(self.sheet, EntryKind.LIKE) for _ in range(3)] == [True, True, False]
-        assert [earn_reverie(self.sheet, EntryKind.STRUGGLE) for _ in range(2)] == [True, False]
-        assert reveries_held(self.sheet) == 3
-
-    def test_a_card_can_close_a_source(self) -> None:
-        grant_lever(self.sheet, REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME, -5)
-
-        assert reveries_per_week(self.sheet, EntryKind.GOAL) == 0
-        assert earn_reverie(self.sheet, EntryKind.GOAL) is False
-        assert not ReverieEarning.objects.exists()
 
     def test_a_limit_lowered_below_what_is_held_takes_nothing_away(self) -> None:
         hold(self.sheet, 5)

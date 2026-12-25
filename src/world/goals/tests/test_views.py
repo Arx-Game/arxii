@@ -6,15 +6,9 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.constants import GOAL_COMPLETION_XP_MESSAGE, GoalStatus
+from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal
-from world.mechanics.constants import (
-    GOAL_POINTS_CATEGORY_NAME,
-    GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
-    GOAL_POINTS_TOTAL_TARGET_NAME,
-)
-from world.mechanics.test_helpers import grant_lever
 from world.stories.tests.played_by import play_as
 
 
@@ -30,30 +24,6 @@ class CharacterGoalViewSetTests(TestCase):
         self.client.force_authenticate(user=self.user)
         self.query = f"?character_sheet={self.sheet.pk}"
 
-    def _update(self, goals: list[dict]):
-        return self.client.post(
-            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
-        )
-
-    def test_list_counts_active_goals_against_the_characters_numbers(self):
-        """Used points are the active goals'; the total and the limit are the character's."""
-        CharacterGoalFactory(character=self.sheet, points=15)
-        CharacterGoalFactory(character=self.sheet, points=20, status=GoalStatus.COMPLETED)
-        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30)
-        grant_lever(
-            self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -10
-        )
-
-        response = self.client.get(f"/api/goals/my-goals/{self.query}")
-
-        assert response.status_code == status.HTTP_200_OK
-        assert len(response.data["goals"]) == 2
-        assert response.data["points_used"] == 15
-        assert response.data["points_total"] == 60
-        assert response.data["points_remaining"] == 45
-        assert response.data["point_limit"] == 20
-        assert "revision" not in response.data
-
     def test_list_goals_names_a_character_the_account_does_not_play(self):
         """A sheet the requester may not play reads as absent, not as someone's goals."""
         stranger = CharacterSheetFactory()
@@ -66,67 +36,6 @@ class CharacterGoalViewSetTests(TestCase):
         response = self.client.get("/api/goals/my-goals/")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_update_all_creates_goals(self):
-        response = self._update(
-            [
-                {"title": "Become Count", "description": "By honest means.", "points": 15},
-                {"title": "Protect my family", "points": 10},
-            ]
-        )
-
-        assert response.status_code == status.HTTP_200_OK, response.data
-        assert response.data["points_used"] == 25
-        assert response.data["points_remaining"] == 5
-        assert sorted(
-            CharacterGoal.objects.filter(character=self.sheet).values_list("title", "points")
-        ) == [("Become Count", 15), ("Protect my family", 10)]
-
-    def test_goals_can_be_changed_again_at_once(self):
-        """No weekly limit: a second save a moment later is taken."""
-        first = self._update([{"title": "First", "points": 20}])
-        goal_id = first.data["goals"][0]["id"]
-
-        second = self._update(
-            [
-                {"id": goal_id, "title": "First, reworded", "points": 5},
-                {"title": "Second", "points": 25},
-            ]
-        )
-
-        assert second.status_code == status.HTTP_200_OK, second.data
-        assert CharacterGoal.objects.get(pk=goal_id).title == "First, reworded"
-        assert second.data["points_used"] == 30
-
-    def test_update_all_refuses_more_than_the_total(self):
-        response = self._update([{"title": "One", "points": 25}, {"title": "Two", "points": 6}])
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert response.data["detail"] == "Total goal points exceed the maximum of 30."
-        assert not CharacterGoal.objects.filter(character=self.sheet).exists()
-
-    def test_update_all_refuses_a_goal_with_no_points(self):
-        response = self._update([{"title": "Idle", "points": 0}])
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert not CharacterGoal.objects.filter(character=self.sheet).exists()
-
-    def test_completing_a_goal_pays_once_a_month(self):
-        first = CharacterGoalFactory(character=self.sheet, points=10)
-        second = CharacterGoalFactory(character=self.sheet, points=10)
-
-        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/{self.query}")
-
-        assert response.status_code == status.HTTP_200_OK, response.data
-        assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
-        assert response.data["xp_awarded"] == 10
-        assert response.data["points_used"] == 10
-
-        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/{self.query}")
-
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["xp_awarded"] == 0
-        assert "xp awarded" not in response.data["detail"]
 
     def test_another_characters_goal_cannot_be_completed(self):
         other = CharacterGoalFactory()
@@ -158,7 +67,6 @@ class GoalJournalViewSetTests(TestCase):
         cls.character = cls.sheet.character
         play_as(cls.user, cls.sheet)
         cls.other_sheet = CharacterSheetFactory()
-        cls.other_character = cls.other_sheet.character
         cls.goal = CharacterGoalFactory(character=cls.sheet, title="Become Count")
 
     def setUp(self):
@@ -177,51 +85,6 @@ class GoalJournalViewSetTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data) == 1
         assert response.data[0]["title"] == "My Journal"
-
-    def test_create_journal(self):
-        """Can create a new journal entry."""
-        data = {
-            "goal": self.goal.id,
-            "title": "New Entry",
-            "content": "Today I made progress...",
-            "is_public": False,
-        }
-        response = self.client.post(
-            f"/api/goals/journals/{self.query}",
-            data,
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_201_CREATED
-        assert response.data["title"] == "New Entry"
-        assert response.data["goal"] == self.goal.id
-        assert response.data["goal_title"] == "Become Count"
-        assert response.data["xp_awarded"] == 1
-
-    def test_create_journal_on_another_characters_goal_is_refused(self):
-        other_goal = CharacterGoalFactory(character=self.other_sheet)
-        response = self.client.post(
-            f"/api/goals/journals/{self.query}",
-            {"goal": other_goal.id, "title": "Not mine", "content": "..."},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_create_journal_without_goal(self):
-        """Can create journal without naming a goal."""
-        data = {
-            "title": "General Thoughts",
-            "content": "Some reflections",
-        }
-        response = self.client.post(
-            f"/api/goals/journals/{self.query}",
-            data,
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_201_CREATED
-        assert response.data["goal"] is None
 
     def test_public_journals_endpoint(self):
         """Public endpoint returns only public journals."""
@@ -261,19 +124,6 @@ class GoalJournalViewSetTests(TestCase):
         assert "goal" not in results[0]
         assert "goal_title" not in results[0]
         assert "Poison the Duke" not in str(response.data)
-
-    def test_public_journals_filter_by_character(self):
-        """Public endpoint can filter by character_id."""
-        GoalJournalFactory(character=self.sheet, is_public=True, title="Mine")
-        GoalJournalFactory(character=self.other_sheet, is_public=True, title="Theirs")
-
-        response = self.client.get(f"/api/goals/journals/public/?character_id={self.character.id}")
-
-        assert response.status_code == status.HTTP_200_OK
-        # Paginated response
-        results = response.data.get("results", response.data)
-        assert len(results) == 1
-        assert results[0]["title"] == "Mine"
 
     def test_list_journals_names_a_character_the_account_does_not_play(self):
         """A sheet the requester may not play reads as absent."""

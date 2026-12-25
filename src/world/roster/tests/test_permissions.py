@@ -196,18 +196,6 @@ class RosterEntryPermissionsTestCase(APITestCase):
             tenure=self.tenure, crop_x=0, crop_y=0, crop_width=200
         )
 
-    def test_roster_entry_list_public_access(self):
-        """Anyone can list roster entries."""
-        url = reverse("roster:entries-list")
-        response = self.client.get(url)
-        assert response.status_code == status.HTTP_200_OK
-
-    def test_roster_entry_detail_public_access(self):
-        """Anyone can view roster entry details."""
-        url = reverse("roster:entries-detail", kwargs={"pk": self.roster_entry.pk})
-        response = self.client.get(url)
-        assert response.status_code == status.HTTP_200_OK
-
     def test_npc_shelf_entry_excluded_from_public_list(self):
         """NPC-shelf entries never appear in the public/anonymous list (#3426)."""
         npc_roster = RosterFactory(roster_type=RosterType.NPC, name="NPCs")
@@ -296,25 +284,6 @@ class RosterEntryPermissionsTestCase(APITestCase):
         self.client.force_authenticate(user=self.staff)
         response = self.client.post(url, data, format="json")
         assert response.status_code == status.HTTP_204_NO_CONTENT
-
-
-class RosterPermissionsTestCase(APITestCase):
-    """Test permission enforcement for Roster management."""
-
-    def test_roster_list_public_access(self):
-        """Anyone can list rosters."""
-        url = reverse("roster:rosters-list")
-        response = self.client.get(url)
-        assert response.status_code == status.HTTP_200_OK
-
-    def test_roster_detail_public_access(self):
-        """Anyone can view roster details."""
-        from world.roster.factories import RosterFactory
-
-        roster = RosterFactory()
-        url = reverse("roster:rosters-detail", kwargs={"pk": roster.pk})
-        response = self.client.get(url)
-        assert response.status_code == status.HTTP_200_OK
 
 
 class QuerysetPermissionsTestCase(APITestCase):

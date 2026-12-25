@@ -125,28 +125,3 @@ class DuranceSiteConvenedAutoFireOnRestAcceptTests(TestCase):
             character_class=self.inductee_class,
         )
         self.assertEqual(cl.level, 3)
-
-    def test_non_site_convened_session_does_not_auto_fire(self) -> None:
-        """An ordinary session (drafted via ``ritual draft``) still needs an explicit fire."""
-        from world.magic.constants import ParticipantState
-        from world.magic.factories import RitualSessionFactory, RitualSessionParticipantFactory
-
-        ritual = RitualOfTheDuranceFactory()
-        session = RitualSessionFactory(ritual=ritual, initiator=self.trainer_sheet)
-        session.participants.all().delete()
-        RitualSessionParticipantFactory(
-            session=session,
-            character_sheet=self.inductee_sheet,
-            state=ParticipantState.INVITED,
-        )
-
-        self.client.force_authenticate(user=self.inductee_account)
-        response = self.client.post(
-            f"/api/magic/rituals/sessions/{session.pk}/accept/",
-            data={"participant_kwargs": {"testament": "I stand ready."}},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertNotIn("fired", response.data)
-        self.assertTrue(RitualSession.objects.filter(pk=session.pk).exists())

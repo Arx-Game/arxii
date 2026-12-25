@@ -78,7 +78,7 @@ hazards, wards) with class-level properties and special methods.
 new `target_object` kwarg:
 - `world/mechanics/tests/test_pipeline_integration.py`
 - `world/mechanics/tests/test_challenge_resolution.py`
-- `world/checks/tests/test_consequence_resolution.py`
+- `integration_tests/fuzz/test_consequence_pool_properties.py`
 - `world/mechanics/tests/test_challenge_models.py`
 - `actions/tests/test_actions.py`
 - `world/mechanics/tests/test_action_generation.py`

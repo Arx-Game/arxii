@@ -229,7 +229,8 @@ its own savepoint and puts the identity-mapped `sheet.family` back on a refusal;
 `bind_vacancy(sheet, vacancy, *, created_by)` takes an opening (kin position, then
 membership); `set_organization_reputation(sheet, organization, value)` sets an opinion
 within the clamp through `bump_organization_reputation`. Refusals are `SheetWriteError`.
-Finalize's `_grant_cg_residence_tenancy`, `_grant_property_house_if_eligible`,
+Finalize's apartment grant (`world.apartments.services.grant_for_beginnings`, #5819, see
+[apartments.md](apartments.md)), `_grant_property_house_if_eligible`,
 `_found_defined_house` stops the finalize when the house is refused (#5773), and `_bind_vacancy` keeps its best-effort logging; the
 draft-bound kin claim (pools, adoption, invented parents) and the questionnaire reputation
 seed stay in finalize.

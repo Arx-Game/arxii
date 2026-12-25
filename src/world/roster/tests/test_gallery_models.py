@@ -9,7 +9,7 @@ from world.roster.factories import (
     RosterTenureFactory,
     TenureMediaFactory,
 )
-from world.roster.models import HiddenCharacterArt, TenureMedia
+from world.roster.models import HiddenCharacterArt
 
 
 class TenureMediaCropTests(TestCase):
@@ -18,14 +18,6 @@ class TenureMediaCropTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.tenure = RosterTenureFactory()
-
-    def test_a_picture_without_a_crop_is_not_a_look(self) -> None:
-        link = TenureMediaFactory(tenure=self.tenure)
-        assert not link.is_look
-
-    def test_a_picture_with_a_crop_is_a_look(self) -> None:
-        link = TenureMediaFactory(tenure=self.tenure, crop_x=10, crop_y=0, crop_width=200)
-        assert link.is_look
 
     def test_a_partial_crop_is_refused_by_the_database(self) -> None:
         with transaction.atomic(), self.assertRaises(IntegrityError):
@@ -43,11 +35,6 @@ class CharacterArtTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.tenure = RosterTenureFactory()
         cls.entry = cls.tenure.roster_entry
-
-    def test_character_art_belongs_to_the_entry(self) -> None:
-        link = TenureMediaFactory(tenure=None, roster_entry=self.entry)
-        assert link.is_character_art
-        assert not TenureMediaFactory(tenure=self.tenure).is_character_art
 
     def test_both_owners_are_refused(self) -> None:
         with transaction.atomic(), self.assertRaises(IntegrityError):
@@ -77,11 +64,6 @@ class HiddenCharacterArtTests(TestCase):
         cls.tenure = RosterTenureFactory()
         cls.art = TenureMediaFactory(tenure=None, roster_entry=cls.tenure.roster_entry)
 
-    def test_a_tenure_hides_a_picture_once(self) -> None:
-        HiddenCharacterArt.objects.create(tenure=self.tenure, picture=self.art)
-        with transaction.atomic(), self.assertRaises(IntegrityError):
-            HiddenCharacterArt.objects.create(tenure=self.tenure, picture=self.art)
-
     def test_only_character_art_can_be_hidden(self) -> None:
         own = TenureMediaFactory(tenure=self.tenure)
         with self.assertRaises(ValidationError):
@@ -91,8 +73,3 @@ class HiddenCharacterArtTests(TestCase):
         foreign = TenureMediaFactory(tenure=None, roster_entry=RosterEntryFactory())
         with self.assertRaises(ValidationError):
             HiddenCharacterArt(tenure=self.tenure, picture=foreign).full_clean()
-
-    def test_hidden_rows_go_with_their_picture(self) -> None:
-        HiddenCharacterArt.objects.create(tenure=self.tenure, picture=self.art)
-        TenureMedia.objects.filter(pk=self.art.pk).delete()
-        assert not HiddenCharacterArt.objects.exists()

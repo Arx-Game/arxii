@@ -39,6 +39,7 @@ import { HolySiteBlock } from './room-panel/HolySiteBlock';
 import { ObjectsList } from './room-panel/ObjectsList';
 import { NpcGiversBlock } from './room-panel/NpcGiversBlock';
 import { RoomEditorPanel } from './room-panel/RoomEditorPanel';
+import { ApartmentBlock } from './room-panel/ApartmentBlock';
 import { HubTidingsPanel } from './room-panel/HubTidingsPanel';
 import { BoardPanel } from '@/boards/components/BoardPanel';
 import { useBoardForRoomQuery } from '@/boards/queries';
@@ -371,6 +372,18 @@ export function RoomPanel({
           isPrimaryHome={forRoom.data?.is_primary_home_here}
           setHomePending={setHome.isPending}
           onSetHome={() => setHome.mutate()}
+        />
+      )}
+
+      {characterId != null && forRoom.data && (
+        <ApartmentBlock
+          characterId={characterId}
+          entries={forRoom.data.visitor_entries}
+          residentRoom={forRoom.data.resident_room}
+          onDone={() => {
+            queryClient.invalidateQueries({ queryKey: buildingKeys.forRoom(room.id) });
+            send(character, 'look');
+          }}
         />
       )}
 

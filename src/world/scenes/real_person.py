@@ -126,7 +126,9 @@ def sheet_by_any_name(typed: str) -> CharacterSheet | None:
 
 def objects_for_page(typed: str) -> list[ObjectDB]:
     """What ``page <typed>`` may mean: the real name or an alias, whatever is worn."""
-    return list(search.object_search(typed, exact=True))
+    from world.apartments.doors import without_apartment_doors  # noqa: PLC0415
+
+    return without_apartment_doors(list(search.object_search(typed, exact=True)))
 
 
 def player_tenure_behind(persona: Persona | None) -> RosterTenure | None:

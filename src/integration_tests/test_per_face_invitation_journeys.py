@@ -62,12 +62,10 @@ class _TheLantern(JourneyCase):
         self.alice_face = self.alice.sheet_data.primary_persona
 
     def get(self, who: ObjectDB, url: str) -> Any:
-        client = self.api(self.account_of(who))
-        return client.get(url, HTTP_X_CHARACTER_ID=str(who.pk))
+        return self.api_as(who).get(url)
 
     def post(self, who: ObjectDB, url: str, body: dict[str, Any] | None = None) -> Any:
-        client = self.api(self.account_of(who))
-        return client.post(url, body or {}, format="json", HTTP_X_CHARACTER_ID=str(who.pk))
+        return self.api_as(who).post(url, body or {}, format="json")
 
 
 @tag("regression")

@@ -315,7 +315,7 @@ three independent, stackable conditions make one count.
   dialog; `GET /api/worship/owed-favor/` lists what a character owes (owner and staff only).
 - `send_vision(*, recipient, being, body, sent_by=None, reveal_source=False,
   prayer=None, clue=None, episode=None)` → `Vision`. Validates the attachments
-  (`VisionPrayerMismatch`, `VisionClueNotCodex`, `VisionEpisodeNotShared`,
+  (`VisionPrayerMismatch`, `VisionClueNotFact`, `VisionEpisodeNotShared`,
   `VisionRecipientUnrostered`), then in one transaction spends
   `VISION_RESONANCE_POOL_COST` from the being's pool through `spend_worship_pool`
   (`VisionPoolInsufficient`), records the `Vision` and hands a clue over through
