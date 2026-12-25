@@ -709,6 +709,12 @@ class SwearingACovenant(_SeededRituals):
         for member in CharacterCovenantRole.objects.filter(covenant=covenant):
             member.covenant_role = supreme
             member.save()
+        CharacterCovenantRoleFactory(
+            character_sheet=self.wren.sheet_data,
+            covenant=covenant,
+            covenant_role=CovenantRoleFactory(covenant_type=CovenantType.BATTLE),
+            rank=covenant.ranks.get(tier=2),
+        )
         session = self.ysmay_page.begin(
             "Call the Banners",
             self.corvin,

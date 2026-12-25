@@ -2628,8 +2628,9 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   A one-person pick (`RitualChoice`) lists only what the service would take from this character:
   `affinities_open_to_fall`, `summonable_traditions`, `attunable_items` and
   `rescuable_sinners`. A Sinner is listed only at corruption stage 3 or higher and only under a
-  face the Sineater knows (`knows_who_wears`), by the name the Sineater sees. The scene and the
-  resonance cost are left to the rescue to refuse. The perform view takes only a row the form
+  face the Sineater knows (`knows_who_wears`), by the name the Sineater sees. The rescue itself
+  still refuses for the scene, the cost, an earlier rescue in the scene, an engagement or a
+  fallen Sineater. It reads none of the ritual row's anima or component requirements. The perform view takes only a row the form
   offers (the affinity goes to `perform_fall`, which refuses a shut path), and
   `PerformRitualAction` refuses a missing pick. The rescue is performed by
   `RescueSinnerAction`, and `bond_resonance` finds the resonance it draws down.

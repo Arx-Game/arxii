@@ -1793,7 +1793,8 @@ class RitualPerformView(APIView):
         """Turn the picked row's id into the row, in place, for a ritual whose form offers one.
 
         Only a row the form offers this character is taken. One that is missing or not offered
-        is left out, and the action refuses the ritual in words (#5765).
+        is left out, and the action refuses the ritual in words (#5765). An affinity is
+        resolved before this, and ``perform_fall`` refuses one whose path is shut.
         """
         from world.magic.services.ritual_form import chosen_row, ritual_choice  # noqa: PLC0415
 
