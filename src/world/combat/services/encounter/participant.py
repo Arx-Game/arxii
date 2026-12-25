@@ -13,6 +13,7 @@ from world.combat.constants import (
     ParticipantStatus,
 )
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
@@ -29,6 +30,8 @@ REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
 BEATEN_MESSAGE = CasterBeaten.user_message
 CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
+ALREADY_LEFT_MESSAGE = "You have already left this fight."
+NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE = "You are not in an encounter you can leave right now."
 _SIDES_OF_A_DUEL = 2
 
 
@@ -312,6 +315,33 @@ def leave_encounter(participant: CombatParticipant) -> None:
     _leave_encounter(participant)
 
 
+def _already_gone_sentence(status: str) -> str:
+    """What someone whose seat is no longer active reads on leaving again (#5848)."""
+    if status == ParticipantStatus.REMOVED_BY_GM:
+        return REMOVED_BY_GM_MESSAGE
+    return ALREADY_LEFT_MESSAGE
+
+
+def leave_refusal(character_sheet: CharacterSheet) -> str:
+    """Why this character has no seat to leave from right now (#5848).
+
+    Reads the newest unfinished fight they are still in, then the newest one they are out
+    of. An active seat means the moment is wrong; any other means they have gone already.
+    """
+    seats = list(
+        CombatParticipant.objects.filter(character_sheet=character_sheet)
+        .exclude(encounter__status=RoundStatus.COMPLETED)
+        .select_related("encounter")
+        .order_by("-encounter__created_at")
+    )
+    for seat in seats:
+        if seat.status == ParticipantStatus.ACTIVE:
+            return fight_moment_sentence(seat.encounter.status)
+    if seats:
+        return _already_gone_sentence(seats[0].status)
+    return NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE
+
+
 def _can_leave_now(participant: CombatParticipant) -> bool:
     """Whether the encounter and the participant allow a leave right now (a plain read)."""
     return (
@@ -331,22 +361,15 @@ def _leave_encounter(participant: CombatParticipant) -> None:
     """The validated leave itself: lock, check, remove, complete when nobody is left."""
     enc = CombatEncounter.objects.select_for_update().get(pk=participant.encounter_id)
     if enc.status != RoundStatus.BETWEEN_ROUNDS:
-        msg = (
-            f"Cannot leave: encounter status is "
-            f"'{enc.get_status_display()}', expected 'Between Rounds'."
-        )
+        msg = fight_moment_sentence(enc.status)
         raise ValueError(msg)
     if enc.encounter_type != EncounterType.OPEN_ENCOUNTER:
-        msg = (
-            f"Cannot leave: encounter type is "
-            f"'{enc.get_encounter_type_display()}', expected 'Open Encounter'."
-        )
+        msg = "This fight is not one you can leave."
         raise ValueError(msg)
     # Re-read participant under the same transaction lock to avoid stale status reads.
     participant = CombatParticipant.objects.select_for_update().get(pk=participant.pk)
     if participant.status != ParticipantStatus.ACTIVE:
-        msg = f"Cannot leave: participant status is '{participant.status}'."
-        raise ValueError(msg)
+        raise ValueError(_already_gone_sentence(participant.status))
 
     remove_participant(participant)
 

@@ -984,14 +984,17 @@ class LeaveEncounterAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.combat.services import leave_encounter  # noqa: PLC0415
+        from world.combat.services.encounter.participant import (  # noqa: PLC0415
+            NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE,
+            leave_refusal,
+        )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
         participant = _active_combat_participant(actor, {RoundStatus.BETWEEN_ROUNDS})
         if participant is None:
-            return ActionResult(
-                success=False,
-                message="You are not in an encounter you can leave right now.",
-            )
+            sheet = _sheet(actor)
+            message = NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE if sheet is None else leave_refusal(sheet)
+            return ActionResult(success=False, message=message)
         try:
             leave_encounter(participant)
         except ValueError as err:

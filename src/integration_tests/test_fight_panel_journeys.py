@@ -436,11 +436,10 @@ class ARefusalSaysWhy(_AtTheWeir):
         """Regression for #5838. The answer read that the status was wrong, not which."""
         self.assertRefused(
             self.gm().post(f"/api/combat/{self.encounter_pk}/begin_round/"),
-            "Cannot begin declaration phase: encounter status is 'Declaring', "
-            "expected 'Between Rounds'.",
+            "The fight is taking declarations right now.",
         )
         self.set_status(RoundStatus.BETWEEN_ROUNDS)
         self.assertRefused(
             self.gm().post(f"/api/combat/{self.encounter_pk}/resolve_round/"),
-            "Cannot resolve round: encounter status is 'Between Rounds', expected 'Declaring'.",
+            "The fight is between rounds.",
         )

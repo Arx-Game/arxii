@@ -314,7 +314,7 @@ class DeclareActionTest(FightSetup, TestCase):
             condition=condition, capability=awareness, level_tenths=-100
         )
         apply_condition(target=self.participant.character_sheet.character, condition=condition)
-        with self.assertRaisesRegex(ValueError, "dead or incapacitated"):
+        with self.assertRaisesRegex(ValueError, "You are in no state to act"):
             declare_action(
                 self.participant,
                 focused_action=self.technique,
@@ -416,7 +416,7 @@ class LeaveEncounterTest(TestCase):
         _encounter, participant = self._make_between_rounds_encounter()
         participant.status = ParticipantStatus.REMOVED
         participant.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="participant status"):
+        with pytest.raises(ValueError, match="already left this fight"):
             leave_encounter(participant)
 
     def test_leave_blocked_when_party_combat(self) -> None:
@@ -451,7 +451,7 @@ class DeclareFleeTest(TestCase):
 
     def test_cannot_flee_outside_declaring(self) -> None:
         participant = self._make_participant(status=RoundStatus.BETWEEN_ROUNDS)
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_flee(participant)
 
     def test_cannot_flee_when_dead(self) -> None:
@@ -545,7 +545,7 @@ class DeclareCoverTest(FightSetup, TestCase):
         """Cannot cover outside DECLARING status."""
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_cover(self.participant, self.ally)
 
     def test_cannot_cover_when_already_fled(self) -> None:

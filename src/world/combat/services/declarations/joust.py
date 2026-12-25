@@ -17,6 +17,10 @@ from world.combat.constants import (
     EncounterType,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
@@ -65,13 +69,10 @@ def declare_joust(
 
     encounter = participant.encounter
     if not can_act(participant.character_sheet):
-        msg = "Cannot joust: character is dead or incapacitated."
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot joust: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     if encounter.encounter_type != EncounterType.DUEL:
         msg = "Cannot joust: only valid in a duel."
