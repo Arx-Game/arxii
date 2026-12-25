@@ -64,10 +64,8 @@ describe('handleTradeStatePayload', () => {
     expect(options?.id).toBe('trade-3');
     (options?.action as unknown as { onClick: () => void }).onClick();
     expect(readTabIdentity()).toMatchObject({ entryId: 5, characterId: 100 });
-    expect(dispatch.mock.calls.slice(1)).toEqual([
-      [setBrowsingIdentity(5)],
-      [setActiveSession('Hobb')],
-    ]);
+    const actions = dispatch.mock.calls.filter(([action]) => typeof action !== 'function');
+    expect(actions).toEqual([[setBrowsingIdentity(5)], [setActiveSession('Hobb')]]);
     expect(navigate).toHaveBeenCalledWith('/game');
   });
 });

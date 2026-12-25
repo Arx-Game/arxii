@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import type { NavigateFunction } from 'react-router-dom';
 import type { MyRosterEntry } from '@/roster/types';
 import type { AppDispatch } from '@/store/store';
-import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
+import { switchToSession } from '@/store/switchTabCharacter';
 import { readAgain } from '@/lib/readAgain';
 import { queryClient } from '@/queryClient';
 import { readSwapAgain, tradeKeys } from '@/trade/queries';
@@ -45,8 +45,7 @@ export function handleTradeStatePayload(
     action: {
       label: 'View',
       onClick: () => {
-        const entry = myRosterEntry((each) => each.name === character);
-        if (entry) void dispatch(switchTabCharacter(entry, connect));
+        dispatch(switchToSession(character, connect));
         if (window.location.pathname !== '/game') navigate('/game');
       },
     },

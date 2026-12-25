@@ -850,6 +850,7 @@ export function GameWindow({
     // A session whose character the roster no longer lists under that name.
     if (!entry) {
       dispatch(setActiveSession(name));
+      if (!sessions[name].isConnected) connect(name);
       return;
     }
     await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
@@ -878,7 +879,8 @@ export function GameWindow({
               if (session.isConnected) {
                 requestRoomState(active);
               } else {
-                connect(active).catch(() => {});
+                // Takes the tab up again: the saved choice goes before the socket (#5844).
+                void handleTabClick(active);
               }
             }}
             attentionOptionsFor={attentionOptionsFor}
@@ -935,7 +937,7 @@ export function GameWindow({
             notes={visibleNoteList}
             effectiveLifecycle={effectiveLifecycle}
             active={active}
-            connect={connect}
+            connect={handleTabClick}
             onAvatarClick={onAvatarClick}
             onAddTarget={onAddTarget}
             onAttachAction={onAttachAction}

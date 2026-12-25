@@ -1044,8 +1044,10 @@ export function useGameSocket() {
               dispatch(endSession(other));
             });
           }
-          // Only reset game state if this was the last active connection.
-          const remainingConnections = Object.keys(sockets).length;
+          // Only reset game state if this was the last active connection. One still on
+          // its way back (waiting to retry, or saving before its socket) keeps its session.
+          const remainingConnections =
+            Object.keys(sockets).length + Object.keys(reconnectTimers).length + connecting.size;
           if (remainingConnections === 0) {
             dispatch(resetGame());
           }

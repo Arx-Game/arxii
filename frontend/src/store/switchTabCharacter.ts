@@ -72,6 +72,22 @@ export function switchTabCharacter(
 }
 
 /**
+ * The notices that know a character only by the name its session is kept under. A session
+ * keeps that name when the character is renamed while played, so a name the roster no
+ * longer lists only brings up the session already open under it.
+ */
+export function switchToSession(
+  name: MyRosterEntry['name'],
+  connect: (name: MyRosterEntry['name']) => unknown
+) {
+  return (dispatch: AppDispatch): void => {
+    const entry = myRosterEntry((each) => each.name === name);
+    if (entry) void dispatch(switchTabCharacter(entry, connect));
+    else dispatch(setActiveSession(name));
+  };
+}
+
+/**
  * For a socket that opens by itself (a reload, a reconnect): saves `entryId` first. Says
  * nothing when it fails, and gives up on a save that hangs.
  */

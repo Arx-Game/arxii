@@ -352,6 +352,20 @@ describe('a notice meant for the other character (#5844)', () => {
     expect(store.getState().game.sessions.Bram).toBeDefined();
   });
 
+  it('brings up the open window of a character renamed while played', async () => {
+    await playAster();
+    await offerBramATrade();
+    await screen.findByRole('button', { name: 'View' });
+    roster = [ASTER, { ...BRAM, name: 'Brann' }];
+    await act(() => queryClient.refetchQueries({ queryKey: ['my-roster-entries'] }));
+    fromHere();
+
+    await pressNotice('View');
+
+    expect(store.getState().game.active).toBe('Bram');
+    expect(log).toEqual([]);
+  });
+
   it('leaves alone a character the player no longer has', async () => {
     consent = { id: noticeId };
     await playAster();
@@ -417,6 +431,27 @@ describe('a reload of a tab whose character is not the saved one (#5844)', () =>
   });
 });
 
+describe('the Reconnect buttons of the game page (#5844)', () => {
+  it.each([0, 1])('saves the choice before the socket (button %i)', async (index) => {
+    writeTabIdentity(ASTER);
+    unread = 'pending';
+    renderPage(<GamePage />);
+    await waitFor(() => expect(log).toContain('socket'), { timeout: 3000 });
+    const first = FakeSocket.instances[0];
+    act(() => first.open());
+    act(() => first.drop());
+    saved = BRAM;
+    fromHere();
+
+    const buttons = await screen.findAllByRole('button', { name: 'Reconnect' });
+    expect(buttons).toHaveLength(2);
+    await userEvent.click(buttons[index]);
+    await waitFor(() => expect(log).toContain('socket'));
+
+    expect(log).toEqual(['save 1', 'saved 1', 'socket']);
+  });
+});
+
 describe('an automatic reconnect (#5844)', () => {
   afterEach(async () => {
     // Let the save land and the account be read again.
@@ -454,6 +489,23 @@ describe('an automatic reconnect (#5844)', () => {
     expect(log).toEqual(['save 1']);
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(log).toEqual(['save 1', 'socket']);
+  });
+
+  it('keeps the session of a character still saving when another one leaves', async () => {
+    renderPage(null);
+    const bram = await enter('Bram');
+    await enter('Aster');
+    saved = ASTER;
+    selectAnswer = 'hangs';
+    fromHere();
+    vi.useFakeTimers();
+    act(() => bram.drop());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    act(() => socket.disconnect('Aster'));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    expect(log).toEqual(['save 2', 'socket']);
+    expect(store.getState().game.sessions.Bram).toBeDefined();
   });
 
   it('opens no socket for a character who left while the save was out', async () => {

@@ -4,7 +4,7 @@ import type { InteractionWsPayload } from './types';
 import type { AppDispatch } from '@/store/store';
 import { store } from '@/store/store';
 import { addAmbientInteraction, addSceneInteraction, setActiveThreadTab } from '@/store/gameSlice';
-import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
+import { switchToSession } from '@/store/switchTabCharacter';
 import { actingPersonaId } from '@/roster/persona';
 import type { MyRosterEntry } from '@/roster/types';
 import { queryClient } from '@/queryClient';
@@ -147,11 +147,8 @@ function maybeToastWhisperAttention(
     action: {
       label: 'Switch',
       onClick: () => {
-        const entry = myRosterEntry((each) => each.name === character);
-        if (entry) {
-          void dispatch(switchTabCharacter(entry, connect));
-          dispatch(setActiveThreadTab({ character, threadKey }));
-        }
+        dispatch(switchToSession(character, connect));
+        dispatch(setActiveThreadTab({ character, threadKey }));
         if (window.location.pathname !== '/game') {
           navigate('/game');
         }

@@ -810,14 +810,16 @@ the tab's own.
   open connection, saves the column and waits for that before it connects (login puppets
   the column, ADR-0294). A failed save still connects. A notice reads the roster and the
   sessions when it is pressed: an ended session is started again, and a character the
-  roster no longer lists is left alone.
+  player no longer has is left alone. The whisper and trade notices know a character by
+  its session's name, so for a name the roster no longer lists (a rename while played)
+  they only bring up the session already open under it.
 - **A socket that opens by itself saves first (#5844).** The automatic reconnect (the
   wake resume included) always saves the socket's character before it opens. The game
   page's arrival (a reload) saves unless an account read in the last 10 s already names
   it. Both give up on a save after 3 s and connect. Two tabs that reconnect together can
   still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
-  character's room off the page until the socket's own `puppet` lands. The manual
-  Reconnect and Retry buttons connect without a save.
+  character's room off the page until the socket's own `puppet` lands. The game
+  page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
 - **A switch asks the server again (#5831).** Most query keys do not name the
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
   `AuthProvider`) marks every kept answer but `['account']` old when this tab's
