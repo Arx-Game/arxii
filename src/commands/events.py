@@ -6,8 +6,8 @@ use. Each verb is a form of its own action (``actions/definitions/events.py``):
 
 - ``event create`` -> ``CreateEventAction``; ``event schedule`` / ``start`` / ``complete`` /
   ``cancel`` -> the lifecycle actions; ``event invite`` -> ``InviteToEventAction``
-- ``event rsvp <invitation> answer=accept|decline`` -> ``RespondInvitationAction`` (the invitee acts
-  as their own active persona)
+- ``event rsvp <invitation> answer=accept|decline`` -> ``RespondInvitationAction`` (the invitee's
+  character answers, under any face)
 - ``event grandeur`` -> ``ContributeGrandeurAction`` (#2357, spend on a once-in-a-lifetime
   event's grandeur budget; ``org=`` sources a treasury spend, checked for spend authority in
   the action)
@@ -47,20 +47,19 @@ from commands.syntax.forms import Form
 class CmdEvent(ArxCommand):
     """Schedule and manage RP gatherings, and RSVP to invitations.
 
-    Bare `event` lists the events visible to you, and `show` details one with its hosts and
-    invitations. `create` makes a draft with you as host; `visibility=` is public or private
-    (public when left off) and `phase=` is dawn, day, dusk or night (day when left off).
-    `when=` accepts ISO 8601 or `YYYY-MM-DD HH:MM`. `room=` is a room's name or number.
-    Persona and society targets resolve by name or number, an organization too.
+    `event` on its own lists the events to come and running now, and your drafts. `show` details
+    one event with its hosts and invitations. `create` makes a draft with you as host;
+    `visibility=` is public or private (public when left off) and `phase=` is dawn, day, dusk or
+    night (day when left off). `when=` accepts ISO 8601 or `YYYY-MM-DD HH:MM`. `room=` is a room's
+    name or number. Persona and society targets resolve by name or number, an organization too.
     `schedule` moves a draft to scheduled, `start` makes it active and spawns the scene,
     `complete` ends an active event (host, scene GM or staff), and `cancel` ends a draft or
-    scheduled one (host or staff). The lifecycle verbs are account-authorized: staff and scene
-    GMs can manage an event with no character. `rsvp` takes `answer=accept` or
-    `answer=decline`, acts as your active persona, and only works on a persona-targeted
-    invitation addressed to you. `grandeur` spends on the event's
-    grandeur budget: `category=` is venue, entertainment, favors or decor, and `org=` pays
-    from an organization's treasury where you may spend. `cater` flags a vessel for the event
-    in your room.
+    scheduled one (host or staff). The lifecycle verbs are account-authorized: staff and scene GMs
+    can manage an event with no character. `rsvp` takes `answer=accept` or `answer=decline`, and
+    works on an invitation sent to your character under any face. `grandeur` spends on the event's
+    grandeur budget: `category=` is venue, entertainment, favors or decor, and `org=` pays from an
+    organization's treasury where you may spend. `cater` flags a vessel for the event in your
+    room.
     """
 
     key = "event"

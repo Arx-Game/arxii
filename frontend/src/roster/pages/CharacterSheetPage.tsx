@@ -10,8 +10,8 @@
  * fetches once feeds the plate, the front and Physical.
  */
 
-import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useRosterEntryQuery, useMyRosterEntriesQuery, useWearLook } from '../queries';
 import { useBrowsingIdentity } from '../useBrowsingIdentity';
@@ -54,11 +54,17 @@ export function CharacterSheetPage() {
   const { data: entry, isLoading } = useRosterEntryQuery(entryId);
   const { data: myEntries } = useMyRosterEntriesQuery();
   const account = useAccount();
-  // "Choose picks" after an imbue opens the Ties section, where the vow picks are (#4929).
+  // "Choose picks" after an imbue opens the Ties section, where the vow picks are (#4929),
+  // and the story message counts open Growth, where the Messages are (#5796).
   const [searchParams] = useSearchParams();
-  const [section, setSection] = useState<SheetSection>(
-    searchParams.get('section') === 'ties' ? 'ties' : 'sheet'
-  );
+  const named = searchParams.get('section');
+  const requested = named === 'ties' || named === 'growth' ? named : null;
+  const [section, setSection] = useState<SheetSection>(requested ?? 'sheet');
+  // A link followed while this page is already open names its section again.
+  const { key: visit } = useLocation();
+  useEffect(() => {
+    if (requested) setSection(requested);
+  }, [requested, visit]);
   const [addingLook, setAddingLook] = useState(false);
 
   const isMyCharacter = myEntries?.some((e) => e.id === entryId) ?? false;
@@ -72,6 +78,7 @@ export function CharacterSheetPage() {
   // See the previous revision of this file for why each of these is resolved the way it
   // is — the reasons are unchanged by the redesign.
   const { entryId: viewerEntryId, entry: viewerEntry } = useBrowsingIdentity();
+  const messagesVisit = useRef<string | null>(null);
   const viewerPersonaId = actingPersonaId(viewerEntry);
   const viewedMyEntry = myEntries?.find((e) => e.id === entryId);
   const viewedPersonaId = viewedMyEntry?.primary_persona_id ?? null;
@@ -281,7 +288,7 @@ export function CharacterSheetPage() {
                 it is the player's own correspondence about the character, which is a
                 Growth concern, not something a reader of the sheet came for. */}
               <div id="messages">
-                <MessagesSection />
+                <MessagesSection characterId={sheetId} shownVisit={messagesVisit} />
               </div>
             </Stack>
           )}

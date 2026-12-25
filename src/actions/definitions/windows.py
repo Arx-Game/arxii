@@ -52,7 +52,7 @@ class OpenWindowAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [IsExitRoomOwnerPrerequisite()]
+        return [IsExitRoomOwnerPrerequisite(door=False)]
 
     def execute(
         self,
@@ -82,7 +82,7 @@ class CloseWindowAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [IsExitRoomOwnerPrerequisite()]
+        return [IsExitRoomOwnerPrerequisite(door=False)]
 
     def execute(
         self,

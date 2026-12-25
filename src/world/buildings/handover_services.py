@@ -40,11 +40,19 @@ def hand_over_building(building: Building, persona: Persona, *, notes: str) -> N
     ``Building.owner_persona`` is what upkeep and prestige read, so the two move together. Any
     earlier owner's deed ends.
     """
+    from world.buildings.polish_services import (  # noqa: PLC0415
+        recompute_persona_prestige_from_dwellings,
+    )
     from world.locations.services import transfer_ownership  # noqa: PLC0415
 
+    seller = building.owner_persona
     transfer_ownership(area=building.area, to_persona=persona, notes=notes)
     building.owner_persona = persona
     building.save(update_fields=["owner_persona"])
+    # The building's own prestige goes with the deed (#5829).
+    for owner in (seller, persona):
+        if owner is not None:
+            recompute_persona_prestige_from_dwellings(owner)
     open_way_in(building)
 
 

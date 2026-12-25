@@ -22,6 +22,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from flows.constants import EventName
@@ -421,6 +422,63 @@ def _weave_sineater_thread(
             "Softens the corruption a Sineater takes on."
         ),
     )
+
+
+def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet) -> Resonance:
+    """The resonance the Sinner's half of this tether runs on, which a rescue draws down.
+
+    Raises ``RescueValidationError`` in words when the bond is not whole.
+    """
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    bond = CharacterRelationship.objects.filter(
+        source=sinner_sheet,
+        target=sineater_sheet,
+        is_soul_tether=True,
+        soul_tether_role=SoulTetherRole.SINNER,
+    ).first()
+    capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
+    if capstone is None:
+        msg = "Soul Tether bond is not fully formed."
+        raise RescueValidationError(msg)
+    thread = Thread.objects.filter(
+        owner=sinner_sheet,
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        target_capstone=capstone,
+        retired_at__isnull=True,
+    ).first()
+    if thread is None:
+        msg = "Soul Tether bond is missing its resonance thread."
+        raise RescueValidationError(msg)
+    return thread.resonance
+
+
+def rescuable_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
+    """The Sinners this Sineater could be asked to pull back now (#5765).
+
+    A tether binds the people, so a Sinner is here whatever face they wear (ADR-5403-D).
+    """
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    # The live thread of the Sinner's half of each whole bond, as ``bond_resonance`` reads one.
+    threads = Thread.objects.filter(
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        retired_at__isnull=True,
+        owner=F("target_capstone__relationship__source"),
+        target_capstone__is_ritual_capstone=True,
+        target_capstone__relationship__target=sineater_sheet,
+        target_capstone__relationship__is_soul_tether=True,
+        target_capstone__relationship__soul_tether_role=SoulTetherRole.SINNER,
+    ).select_related("owner__character")
+    bound = {thread.owner: thread.resonance_id for thread in threads}
+    far_gone = set(
+        ConditionInstance.objects.filter(
+            target_id__in=[sinner.pk for sinner in bound],
+            current_stage__stage_order__gte=_RESCUE_MIN_STAGE,
+        ).values_list("target_id", "condition__corruption_resonance_id")
+    )
+    return [sinner for sinner, resonance in bound.items() if (sinner.pk, resonance) in far_gone]
 
 
 def ensure_sineater_thread(
@@ -934,8 +992,9 @@ def perform_soul_tether_rescue(
     Tether bond.
 
     Gates (in order, each raises RescueValidationError on failure):
-    1. Sinner has Corruption stage >= 3 in the given resonance.
-    2. Active Soul Tether exists between Sineater and Sinner.
+    1. Active Soul Tether exists between Sineater and Sinner. This comes first, so a refusal
+       tells nobody the corruption of a character they have no tether with.
+    2. Sinner has Corruption stage >= 3 in the given resonance.
     3. Both characters are in the same scene (scene must not be None).
     4. Sineater is not in an active CharacterEngagement.
     5. No prior rescue this scene for this (sineater, sinner) pair.
@@ -983,13 +1042,7 @@ def perform_soul_tether_rescue(
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
     with transaction.atomic():
-        # 1. Gate: Sinner must be at corruption stage 3+
-        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
-        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
-            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
-            raise RescueValidationError(msg)
-
-        # 2. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
+        # 1. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
         #    target is Sinner). The Sineater-side relationship has soul_tether_role=SINEATER.
         relationship: CharacterRelationship | None = CharacterRelationship.objects.filter(
             source=sineater_sheet,
@@ -999,6 +1052,12 @@ def perform_soul_tether_rescue(
         ).first()
         if relationship is None:
             msg = "No active Soul Tether exists between these characters."
+            raise RescueValidationError(msg)
+
+        # 2. Gate: Sinner must be at corruption stage 3+
+        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
+        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
+            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
             raise RescueValidationError(msg)
 
         # 2b. Gate: a fallen Sineater carries no one's sins (#5177).

@@ -90,6 +90,16 @@ class TechniqueCapExceeded(MagicError):
     )
 
 
+class TechniqueAlreadyInTraining(MagicError):
+    """A second offer for a technique whose training is already open (#5828)."""
+
+    user_message = "You are already training that technique."
+
+    def __init__(self, name: str) -> None:
+        self.user_message = f"You are already training {name}."
+        super().__init__(self.user_message)
+
+
 class TechniqueRequirementsNotMet(MagicError):
     """Raised when a technique-acquisition route finds an unmet active requirement
     (``charge_and_learn``, ``learn_technique`` — #4097).
@@ -421,6 +431,8 @@ class RescueValidationError(SoulTetherError):
         {
             "Soul Tether rescue ritual failed validation.",
             "Sinner must be at corruption stage 3 or higher to be rescued.",
+            "Soul Tether bond is not fully formed.",
+            "Soul Tether bond is missing its resonance thread.",
             "Both characters must be in the same scene for the rescue ritual.",
             "Rescue ritual already performed for this Sinner this scene.",
             "Sineater has insufficient resonance for the ritual cost.",
@@ -479,6 +491,11 @@ class RitualSessionError(Exception):
 
 class SessionNotInPendingError(RitualSessionError):
     user_message = "This ritual session is no longer accepting responses."
+    SAFE_MESSAGES = frozenset({user_message})
+
+
+class SessionExpiredError(RitualSessionError):
+    user_message = "This ritual invitation has run out."
     SAFE_MESSAGES = frozenset({user_message})
 
 

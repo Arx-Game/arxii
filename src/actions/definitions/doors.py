@@ -39,7 +39,7 @@ from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
 from core.message_text import as_written
 from evennia_extensions.models import ExitProfile
-from evennia_extensions.services.exits import is_locked, profile_of, set_locked
+from evennia_extensions.services.exits import is_locked, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from flows.service_functions.perception_registry import resolve_broadcast_exclusions
@@ -50,6 +50,8 @@ from world.apartments.doors import (
     door_is_withheld,
     forcing_refused,
     hidden_door_ids,
+    holding_halves,
+    room_the_lock_guards,
 )
 
 
@@ -212,9 +214,12 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+        from world.apartments.doors import exits_a_lock_moves  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        set_locked(exit_a_lock_moves(exit_obj), True)
+        persona = active_persona_for_sheet(actor.sheet_data)
+        for half in exits_a_lock_moves(exit_obj, persona):
+            set_locked(half, True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
@@ -240,9 +245,12 @@ class UnlockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+        from world.apartments.doors import rooms_the_door_opens_to  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        set_locked(exit_a_lock_moves(exit_obj), False)
+        persona = active_persona_for_sheet(actor.sheet_data)
+        for half, _ in rooms_the_door_opens_to(exit_obj, persona):
+            set_locked(half, False)
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
 
@@ -349,9 +357,11 @@ class PickLockAction(Action):
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
 
-        if forcing_refused(exit_obj):
+        # The lock may be on either side of the door (#5829).
+        locked = [each for each in holding_halves(exit_obj) if is_locked(each)]
+        if any(forcing_refused(each) for each in [exit_obj, *locked]):
             return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
-        if not is_locked(exit_obj):
+        if not locked:
             return _not_locked(actor, exit_obj)
 
         from world.checks.models import CheckType  # noqa: PLC0415
@@ -361,7 +371,7 @@ class PickLockAction(Action):
         if check_type is None:
             return ActionResult(success=False, message="Lockpicking isn't available right now.")
 
-        lock_level = ExitProfile.get_or_create_for_exit(exit_obj).lock_level
+        lock_level = max(ExitProfile.get_or_create_for_exit(each).lock_level for each in locked)
         check_result = perform_check(
             actor, check_type, target_difficulty=difficulty_points(lock_level)
         )
@@ -370,7 +380,8 @@ class PickLockAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
 
         if check_result.outcome and check_result.outcome.success_level > 0:
-            set_locked(exit_obj, False)
+            for each in locked:
+                set_locked(each, False)
             message_location(
                 actor_state,
                 "$You() $conj(pick) the lock on {target}.",
@@ -434,17 +445,12 @@ class BreakExitAction(Action):
             StrikeNotSetUp,
             strike_thing,
         )
-        from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        if forcing_refused(exit_obj):
+        held = holding_halves(exit_obj)
+        if any(forcing_refused(each) for each in [exit_obj, *held]):
             return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
-        exit_profile = profile_of(exit_obj)
-        barred = (
-            exit_profile is not None
-            and ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().exists()
-        )
-        if not is_locked(exit_obj) and not barred:
+        if not held:
             return _not_locked(actor, exit_obj)
 
         # The bars' level, the dissolving of the bars and the breaking of the lock are
@@ -474,7 +480,8 @@ class BreakExitAction(Action):
         from world.buildings.room_services import building_for_room  # noqa: PLC0415
         from world.buildings.upkeep_services import set_condition_tier  # noqa: PLC0415
 
-        building = building_for_room(exit_obj.location)
+        # From outside, the exit struck stands in no building: ask the room it guards.
+        building = building_for_room(room_the_lock_guards(exit_obj))
         if building is not None:
             new_tier = max(ConditionTier.DECAYED, building.condition_tier - 1)
             set_condition_tier(building, new_tier)

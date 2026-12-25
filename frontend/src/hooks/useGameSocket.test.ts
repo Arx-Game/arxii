@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `react-router-dom` mocks) and adds a minimal mock WebSocket to drive the
 // connect/close/message lifecycle useGameSocket.ts actually listens for.
 
-const { mockDispatch, mockNavigate } = vi.hoisted(() => ({
+const { mockDispatch, mockNavigate, myCharacters } = vi.hoisted(() => ({
   mockDispatch: vi.fn(),
   mockNavigate: vi.fn(),
+  myCharacters: [{ id: 42, name: 'Reconcile-One' }],
 }));
 
 vi.mock('@/store/hooks', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/store/hooks', () => ({
         account: {
           id: 1,
           username: 'tester',
-          available_characters: [{ id: 42, name: 'Reconcile-One' }],
+          available_characters: myCharacters,
         },
       },
     }),
@@ -968,6 +969,29 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
   });
 
+  // Regression for #5796: nothing on a page refreshed the number or the list.
+  it('refreshes the story messages and their numbers when the server says one was sent', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['story_messages_changed', [], {}]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['narrative'] });
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['my-roster-entries'],
+    });
+  });
+
+  // Regression for #5796.
+  it('refreshes the gemits when one arrives', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['text', ['|G[GEMIT]|n Snow.'], { type: 'gemit' }]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['narrative', 'gemits'],
+    });
+  });
+
   it('refreshes nothing for an ordinary narrative line', async () => {
     (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
 
@@ -1611,6 +1635,27 @@ describe('useGameSocket asks for its character until the server confirms it (#57
     receive(socket, ['puppet_changed', [], { character_name: character }]);
     receive(socket, roomState('A-New-Name', 2));
     expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+  });
+
+  // Regression for #5844: after `/ic` this socket plays the other character, and the page
+  // goes on showing where its typed lines land.
+  it('follows an `ic` typed in this window, and still drops a room nobody asked for', async () => {
+    myCharacters.push({ id: 43, name: character }, { id: 44, name: 'First-Window' });
+    const socket = await open();
+    receive(socket, roomState(character, 7));
+    receive(socket, roomState('First-Window', 8));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(1);
+
+    receive(socket, [
+      'text',
+      ['Switching from Second-Window to First-Window.'],
+      { type: 'lifecycle', event: 'switch', character_name: 'First-Window' },
+    ]);
+    // Snapshots are numbered per character, so the count starts again.
+    expect(dispatched('game/resetSessionRoomRevision').at(-1)).toEqual({ character });
+    receive(socket, roomState('First-Window', 1));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+    myCharacters.splice(1);
   });
 
   it('stops asking when the server refuses the character, and when the socket closes', async () => {

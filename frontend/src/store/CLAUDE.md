@@ -50,6 +50,14 @@ Redux Toolkit store for global client state management. Minimal use of Redux - o
   `browsingEntryId` (`{ entryId, tabId }`; reads and writes in try/catch, so a page
   renders correctly with no stored value). Per tab by the browser's own contract:
   a reload keeps it, a new tab starts without one. Never keyed by name.
+- **Changing the tab's character** (#5831): call `writeTabIdentity` (or
+  `clearTabIdentity`) BEFORE you dispatch the change, and ask nothing again yourself:
+  `useRefetchOnCharacterSwitch` does it for every React Query answer. State a component
+  copied out of an answer, or fetched outside React Query, is yours to reset.
+- **`switchTabCharacter.ts`** (#5844): a control that takes the tab to a character in
+  the world dispatches `switchTabCharacter(entry, connect)`, never `setActiveSession` or
+  `startSession` by hand. A control that only selects (the Hall card) does not: it
+  would bring the character into the world.
 
 ## Key Features
 

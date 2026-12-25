@@ -33,6 +33,17 @@ class DeclarationRefusedError(ValueError):
         self.user_message = user_message
 
 
+class RoundStepRefusedError(ValueError):
+    """A round that cannot be opened or resolved as things stand (#5838).
+
+    ``user_message`` is the sentence the GM reads, on the web as at the command line.
+    """
+
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
 def _validate_no_pending_sustained(
     participant: CombatParticipant, encounter: CombatEncounter
 ) -> None:

@@ -450,6 +450,7 @@ class StartDefenseInstallationAction(Action):
         persona: Any, target_level: int, kwargs: dict
     ) -> tuple[Any, str | None]:
         """Resolve the exit bars target; returns ``(target_exit_profile, rejection)``."""
+        from world.apartments.doors import exits_bars_go_on  # noqa: PLC0415
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.room_features.services import can_modify_room_features  # noqa: PLC0415
 
@@ -460,8 +461,11 @@ class StartDefenseInstallationAction(Action):
             return None, _MSG_NOT_STANDING
 
         target_exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
-        existing = ExitBarsDetails.objects.filter(exit_profile=target_exit_profile).active().first()
-        if existing is not None and target_level <= existing.level:
+        halves = exits_bars_go_on(exit_obj, persona)
+        raised = ExitBarsDetails.objects.filter(
+            exit_profile_id__in=[each.pk for each in halves], level__gte=target_level
+        ).active()
+        if raised.count() == len(halves):
             return None, _MSG_NOT_AN_UPGRADE
         return target_exit_profile, None
 

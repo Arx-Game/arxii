@@ -172,6 +172,22 @@ class TrainingAtTheAcademy(JourneyCase):
             ActionPointPool.get_or_create_for_character(self.hobb).current, STARTING_AP
         )
 
+    @tag("regression")
+    def test_asking_again_while_training_takes_nothing_more(self) -> None:
+        """Regression for #5828. The second asking took the coin and the Hare again."""
+        self._ask_to_be_taught(self.hobb)
+        mint_favor_token(self.academy, self.hobb.sheet_data, provenance_note="another deed")
+
+        told = self._ask_to_be_taught(self.hobb)
+
+        self.assertIn(f"You are already training {self.technique.name}.", told)
+        self.assertEqual(get_or_create_purse(self.hobb.sheet_data).balance, 400 - PRICE)
+        self.assertEqual(get_or_create_treasury(self.academy).balance, PRICE)
+        self.assertEqual(FavorTokenDetails.objects.filter(redeemed_at__isnull=False).count(), 1)
+        self.assertEqual(
+            ActionPointPool.get_or_create_for_character(self.hobb).current, STARTING_AP
+        )
+
     def test_she_can_return_once_she_has_the_coin(self) -> None:
         self._ask_to_be_taught(self.ysmay)
         transfer(
@@ -334,7 +350,7 @@ class TrainingAtTheAcademy(JourneyCase):
             banked_ap=0,
         )
         told = strip_ansi(self.telnet(self.ysmay, f"learn technique {teaching.pk}"))
-        self.assertIn(f"You learn {self.technique.name}.", told)
+        self.assertIn(f"You begin training {self.technique.name}:", told)
         wren.move_to(self.make_room("The Road"), quiet=True)
 
         academy_roll, _ = self._train_once(self.hobb, by="telnet")

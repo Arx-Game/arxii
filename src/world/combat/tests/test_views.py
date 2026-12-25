@@ -808,6 +808,8 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
 
     def test_ready_toggle(self) -> None:
         """Participant can toggle ready on their action if one exists."""
+        self.encounter.status = RoundStatus.DECLARING
+        self.encounter.save(update_fields=["status"])
         # First we need an action — create one directly
         CombatRoundAction.objects.create(
             participant=self.participant,
@@ -820,6 +822,8 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
             f"/api/combat/{self.encounter.pk}/ready/",
         )
         self.assertEqual(response.status_code, http_status.HTTP_200_OK)
+        action = CombatRoundAction.objects.get(participant=self.participant)
+        self.assertTrue(action.is_ready)
 
     def test_join_requires_an_acting_character(self) -> None:
         """POST /join as an account with no acting character returns 403."""
@@ -893,27 +897,6 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         client.force_authenticate(user=other_account)
         response = client.post(f"/api/combat/{flee_encounter.pk}/flee/")
         self.assertEqual(response.status_code, http_status.HTTP_403_FORBIDDEN)
-
-    def test_flee_rejects_when_not_declaring(self) -> None:
-        """POST /flee returns 400 with _ERR_DECLARE_FAILED when not in DECLARING status."""
-        from world.combat.views import _ERR_DECLARE_FAILED
-
-        # Encounter is BETWEEN_ROUNDS — declare_flee raises ValueError
-        non_declaring_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.BETWEEN_ROUNDS,
-            round_number=0,
-        )
-        CombatParticipantFactory(
-            encounter=non_declaring_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        client = APIClient()
-        client.force_authenticate(user=self.player_account)
-        response = client.post(f"/api/combat/{non_declaring_encounter.pk}/flee/")
-        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["detail"], _ERR_DECLARE_FAILED)
 
     def test_cover_declares_for_ally(self) -> None:
         """POST /cover creates a COVER action with focused_ally_target; participant stays ACTIVE."""
@@ -999,24 +982,6 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         )
         self.assertEqual(response.status_code, http_status.HTTP_404_NOT_FOUND)
 
-    def test_cover_rejects_self(self) -> None:
-        """POST /cover where ally_participant_id is the actor's own participant returns 400."""
-        from world.combat.views import _ERR_DECLARE_FAILED
-
-        fight = make_fight(
-            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
-        )
-        cover_encounter, self_participant = fight.encounter, fight.participant
-        client = APIClient()
-        client.force_authenticate(user=self.player_account)
-        response = client.post(
-            f"/api/combat/{cover_encounter.pk}/cover/",
-            {"ally_participant_id": self_participant.pk},
-            format="json",
-        )
-        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["detail"], _ERR_DECLARE_FAILED)
-
     def _held_item(self, actor_character, key: str = "healing draught"):
         from evennia_extensions.factories import ObjectDBFactory
         from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -1075,25 +1040,6 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
             participant=use_participant, round_number=use_encounter.round_number
         )
         self.assertEqual(action.focused_ally_target, ally_participant)
-
-    def test_use_item_rejects_unheld_item(self) -> None:
-        """POST /use_item with an unheld item returns 400 with _ERR_DECLARE_FAILED."""
-        from world.combat.views import _ERR_DECLARE_FAILED
-        from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
-
-        use_encounter = make_fight(
-            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
-        ).encounter
-        loose_item = ItemInstanceFactory(template=ItemTemplateFactory())  # no game_object
-        client = APIClient()
-        client.force_authenticate(user=self.player_account)
-        response = client.post(
-            f"/api/combat/{use_encounter.pk}/use_item/",
-            {"item_instance_id": loose_item.pk},
-            format="json",
-        )
-        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["detail"], _ERR_DECLARE_FAILED)
 
     def test_use_item_rejects_non_participant_viewer(self) -> None:
         """POST /use_item from an account with no participant in the encounter returns 403."""

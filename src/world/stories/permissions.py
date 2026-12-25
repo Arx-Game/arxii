@@ -3,16 +3,17 @@ from typing import Any, cast
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Model, Q, QuerySet
+from django.db.models import F, Model, Q, QuerySet
 from evennia.objects.models import ObjectDB
 from rest_framework import permissions
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
+from world.covenants.constants import BattleBinding
 from world.covenants.models import CharacterCovenantRole
 from world.gm.models import GMProfile, GMTable
-from world.gm.services import played_sheet_ids
+from world.gm.services import played_sheet_ids, tables_seating
 from world.roster.models import RosterEntry
 from world.roster.services.selection import SelectionError
 from world.stories.constants import AssistantClaimStatus, BeatVisibility, StoryOwner
@@ -1345,9 +1346,25 @@ class CanReplyToBulletinPost(permissions.BasePermission):
 # ---------------------------------------------------------------------------
 
 
-def user_is_staff_or_story_gm(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
+def active_gm_accounts(story_ids: Collection[int]) -> set[tuple[int, int]]:
+    """The (story, account) pairs of the stories' active GMs, in one query."""
+    return set(
+        GMProfile.objects.filter(active_stories__in=story_ids).values_list(
+            "active_stories__pk", "account_id"
+        )
+    )
+
+
+def user_is_staff_or_story_gm(
+    user: AbstractBaseUser | AnonymousUser,
+    story: Story,
+    *,
+    active_gms: set[tuple[int, int]] | None = None,
+) -> bool:
     """Whether ``user`` is staff or one of the story's GMs: an active GM of it, or the Lead
-    GM of its primary table. Owning the story is not running it."""
+    GM of its primary table. Owning the story is not running it.
+
+    A list that asks for each row passes ``active_gm_accounts`` of its stories."""
     if not user.is_authenticated:
         return False
     if user.is_staff:
@@ -1355,7 +1372,9 @@ def user_is_staff_or_story_gm(user: AbstractBaseUser | AnonymousUser, story: Sto
     gm_profile = user.gm_profile_or_none
     if gm_profile is None:
         return False
-    if story.active_gms.filter(pk=gm_profile.pk).exists():
+    if active_gms is None:
+        active_gms = active_gm_accounts({story.pk})
+    if (story.pk, user.pk) in active_gms:
         return True
     return story.primary_table_id is not None and story.primary_table.gm_id == gm_profile.pk
 
@@ -1469,6 +1488,11 @@ def user_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bo
     return gm_profile is not None and story.primary_table.gm_id == gm_profile.pk
 
 
+def user_may_send_story_ooc(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
+    """Who may send a story's OOC notice: its Lead GM and staff."""
+    return user.is_authenticated and (user.is_staff or user_leads_story(user, story))
+
+
 def user_owns_or_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
     """Whether ``user`` runs ``story``: owns it (``story.owners``) or leads it.
 
@@ -1554,17 +1578,27 @@ def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Bea
 
 def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
     """A Personal story of one of the characters, and a Group story whose table seats one,
-    ended or not. A covenant's story is held only while one is in that covenant too."""
-    seated = GroupStoryProgress.objects.filter(
-        gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
-        gm_table__memberships__left_at__isnull=True,
-    )
+    ended or not. A covenant's story is held only while one is in that covenant too, or was
+    when the story ended and the covenant was dissolved: a war covenant is dissolved by its
+    story's end, which ends every membership (#5833)."""
+    seated = GroupStoryProgress.objects.filter(gm_table__in=tables_seating(sheet_ids))
     in_covenant = CharacterCovenantRole.objects.filter(
         character_sheet_id__in=sheet_ids, left_at__isnull=True
     )
+    sworn_at_the_end = Story.objects.filter(
+        covenant__battle_binding=BattleBinding.CAMPAIGN,
+        covenant__campaign_story_id=F("pk"),
+        covenant__dissolved_at__isnull=False,
+        covenant__memberships__character_sheet_id__in=sheet_ids,
+        covenant__memberships__left_at__gte=F("completed_at"),
+    )
     return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | (
         Q(owner=StoryOwner.GROUP, pk__in=seated.values("story_id"))
-        & (Q(covenant__isnull=True) | Q(covenant_id__in=in_covenant.values("covenant_id")))
+        & (
+            Q(covenant__isnull=True)
+            | Q(covenant_id__in=in_covenant.values("covenant_id"))
+            | Q(pk__in=sworn_at_the_end.values("pk"))
+        )
     )
 
 

@@ -257,7 +257,7 @@ class BearingTheMasksBurdenJourneyTests(_StagCase):
         self.told("tether bear Rook resonance=Hunger")
         pk = RitualSession.objects.latest("pk").pk
         self.telnet(self.rook, f"ritual join {pk} role=sinner")
-        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
+        self.assertIn("is complete.", self.told(f"ritual fire {pk}"))
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
 
         PendingStageAdvanceOffer.objects.create(

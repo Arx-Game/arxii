@@ -55,6 +55,12 @@ it, open the model and read the field's comment and help text. A field written f
 (notes, who approved, a storage path) belongs in the admin or in a serializer that only a staff
 view returns, as `NarrativeMessageWithOOCSerializer` does. A field that no page reads is left out.
 
+An account number or account name is the same class. `sender_account` on a story message and
+`author_account` on a GM note went to the page as bare numbers, and the page printed "Account
+#12" (#5833). A `ModelSerializer` sends an account foreign key just by listing it. Send what the
+reader is meant to know instead (a person or the game; a GM's account name), and when a name is
+sent, check that every author it can name is one the reader may know, a player owner included.
+
 ## How to check
 
 1. List every key of the sheet payload the diff adds or touches, and the helper that

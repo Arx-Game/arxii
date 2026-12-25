@@ -102,16 +102,16 @@ describe('CharactersBand', () => {
     expect(screen.getByText('Characters')).toBeInTheDocument();
   });
 
-  it('shows the tidings CountChip with the correct accessible title', () => {
+  it('counts the unread story messages of a character', () => {
     renderWithProviders(<CharactersBand characters={[aria]} />);
-    const chip = screen.getByTitle('4 tidings waiting');
+    const chip = screen.getByTitle('4 unread story messages');
     expect(chip).toBeInTheDocument();
-    expect(chip).toHaveAttribute('aria-label', '4 tidings waiting');
+    expect(chip).toHaveAttribute('aria-label', '4 unread story messages');
   });
 
-  it('renders no CountChip for a character with zero unread tidings', () => {
+  it('renders no CountChip for a character with no unread story message', () => {
     renderWithProviders(<CharactersBand characters={[bianca]} />);
-    expect(screen.queryByTitle(/tidings waiting/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/story message/)).not.toBeInTheDocument();
   });
 
   it('marks the docked card distinct and shows the presence meta line', () => {

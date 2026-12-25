@@ -54,6 +54,11 @@ class PublicFeedItem:
     occurred_at: datetime
     category: str | None = None
 
+    @property
+    def label(self) -> str:
+        """What a reader is shown the row is: its category, else its kind's words (#5796)."""
+        return self.category or FeedItemKind(self.kind).label
+
 
 # Which way a stature shift reads in the public feed.
 _STATURE_RISES = "rises"

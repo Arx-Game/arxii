@@ -403,9 +403,31 @@ account is staff or the GM who owns the story area or scene room (`may_hold_even
 `create_event` and `start_event` both ask, because standing can end in between. When a GM
 schedules a session, the host's own tenancy counts only if the GM plays the host. The host
 may start that session in a room that is the story GM's.
-`start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while another scene is
-active in a room that is not publicly listed, or while any scene that is not public is
-active in the room: the event's scene would take over the room's lines.
+`start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while any scene is active
+in the room, public or not: a room has one scene at a time, as with Start Scene, and the
+event needs a scene of its own, which completing the event finishes.
+
+**Who owns an event's scene (#5795):** in the transaction that creates it, `start_event`
+makes every present character's account a co-owner and flags present table GMs, with the
+functions `StartSceneAction` uses. A host elsewhere gets no `SceneParticipation` row, because
+the weekly random scene and death kudos read one as having shared the scene. Such a host
+finishes the scene by completing the event.
+
+**Which character an event request acts as (#5795):** creating one uses the character the
+tab plays (`ActingPersonaMixin`), with the face they wear. Hosting and being invited count
+every face of the account's characters (`Account.cached_persona_ids`,
+`is_event_host`). An answer to an invitation is given by the character it names, under
+whichever face (`respond_to_invitation` compares character sheets).
+
+**Invitations (#5795):** `invited_by` is always recorded: the `by=` face, which must be one
+of the sender's own (staff may name any), else the sender's own host face, else (a staff
+sender) the primary host. Only the invitee is told who asked (`invited_by_name`). An invitee who blocked or
+muted that sender's account gets no notice and does not see the invitation or a private
+event through it (`invitations_not_hidden`, `invited_event_ids`); the sender is not told.
+`GET /api/events/invitations/?answerable=true` lists the pending invitations the account
+can answer now, which the Hall shows. `viewer_character_id` is filled only on the viewer's
+own invitations. The typed `event` list holds scheduled and active events, soonest first,
+and the viewer's own drafts.
 
 **Out of scope:**
 

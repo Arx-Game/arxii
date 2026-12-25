@@ -1,6 +1,6 @@
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.narrative.constants import NarrativeCategory
@@ -52,6 +52,29 @@ class OnlinePushTests(TestCase):
         self.assertEqual(
             options, {"type": "narrative", "category": "system", "earned_resonance": True}
         )
+
+    @tag("regression")
+    def test_the_web_is_told_to_read_again_only_once_the_message_is_committed(self) -> None:
+        """Regression for #5796.
+
+        A sender inside its own transaction (a combat round) reaches the browser before
+        anyone else can read the row, so the refetch waits for the commit. The line itself
+        does not, and keeps its place among the round's other lines.
+        """
+        sheet = CharacterSheetFactory()
+        character = sheet.character
+        with (
+            mock.patch.object(character.sessions, "all", return_value=[mock.Mock()]),
+            mock.patch.object(character, "msg") as msg_mock,
+        ):
+            with self.captureOnCommitCallbacks(execute=True):
+                send_narrative_message(
+                    recipients=[sheet],
+                    body="A bell tolls.",
+                    category=NarrativeCategory.STORY,
+                )
+                self.assertEqual(msg_mock.call_count, 1)
+            self.assertEqual(msg_mock.call_args, mock.call(story_messages_changed=((), {})))
 
     def test_every_other_category_keeps_the_narrative_tag(self) -> None:
         sheet = CharacterSheetFactory()

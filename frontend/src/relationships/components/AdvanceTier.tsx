@@ -8,8 +8,8 @@
  * Absent entirely at the top tier — `next_tier_threshold` null means there is nothing
  * left to claim, and a disabled button would be the page apologising for that.
  *
- * The XP cost is not on the tie payload (it comes from the growth config singleton), so
- * the hover repeats the rule the one line under the door states: ten per tier level.
+ * The XP cost is the tie payload's `next_tier_cost`, from the function the claim charges by
+ * (#5839). The page holds no formula of its own.
  */
 
 import { useState } from 'react';
@@ -18,11 +18,6 @@ import { useJournalEntries } from '@/journals/queries';
 import { Eyebrow, Ledger, QuietDoor } from '@/character_sheets/components/sheet/primitives';
 import { useAdvanceTier } from '@/relationships/queries';
 import { tieTargetRef, type Tie } from '../api';
-
-/** The placeholder ladder's cost: ten XP times the tier being claimed. */
-function xpCost(tie: Tie): number {
-  return 10 * ((tie.breakdown?.tier ?? 0) + 1);
-}
 
 export interface AdvanceTierProps {
   tie: Tie;
@@ -106,7 +101,9 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
         <QuietDoor onClick={submit} disabled={!reached || !picked || advance.isPending}>
           Advance
         </QuietDoor>
-        <span className="refsheet-note">Cost: {xpCost(tie)} XP</span>
+        {tie.next_tier_cost != null && (
+          <span className="refsheet-note">Cost: {tie.next_tier_cost} XP</span>
+        )}
       </div>
     </div>
   );

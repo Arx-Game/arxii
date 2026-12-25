@@ -1036,12 +1036,17 @@ class NamedRow(Shape):
             value = getattr(value, part)
         return [str(value)]
 
-    def label(self, value: object) -> str:
-        return self._names(value)[0] if isinstance(value, self.model) else label_of(value)
+    def _is_row(self, value: Any) -> bool:
+        """Whether ``value`` is a row of the model's table. A row of a proxy model may be held
+        in memory as its base class (a ``Skill`` as its ``Trait``), so that class is asked for."""
+        return isinstance(value, self.model._meta.concrete_model)  # noqa: SLF001
 
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+    def label(self, value: object) -> str:
+        return self._names(value)[0] if self._is_row(value) else label_of(value)
+
+    def admits(self, actor: ObjectDB, value: Any, bound: dict[str, Any]) -> bool:
         return (
-            isinstance(value, self.model)
+            self._is_row(value)
             and value.pk is not None
             and self.scope(actor).filter(pk=value.pk).exists()
         )

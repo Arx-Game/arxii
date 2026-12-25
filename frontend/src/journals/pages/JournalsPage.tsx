@@ -321,8 +321,15 @@ export function JournalsPage() {
       return <MineBody viewer={viewer} openId={openId} onOpenRow={setOpenId} />;
     }
     if (writerId !== null && !Number.isNaN(writerId)) {
+      // Keyed by writer: another writer's journal starts on all their entries, page one.
       return (
-        <WriterBody writerId={writerId} viewer={viewer} openId={openId} onOpenRow={setOpenId} />
+        <WriterBody
+          key={writerId}
+          writerId={writerId}
+          viewer={viewer}
+          openId={openId}
+          onOpenRow={setOpenId}
+        />
       );
     }
     return (

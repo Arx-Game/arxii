@@ -1,7 +1,8 @@
-"""The rules of an apartment's door: who opens it, who sees it, who may force it (#5819).
+"""The rules of a door: which room its lock guards, and an apartment's own rules (#5819).
 
-A bedroom's door stands in its hall, so the rules that ask about "the exit's room" ask
-about the bedroom instead. Every other exit is left as it was.
+A door is two exits, one each way. A lock or bars on either of them guard one of the two
+rooms (``room_the_lock_guards``): they stop a stranger going in and never stop anyone
+coming out (#5829). An apartment's door stands in its hall and always guards the bedroom.
 """
 
 from __future__ import annotations
@@ -47,15 +48,148 @@ def apartment_left_by(exit_obj: ObjectDB) -> ApartmentRoom | None:
 
 
 def room_the_lock_guards(exit_obj: ObjectDB):
-    """The room whose standing opens ``exit_obj``: the bedroom for its door."""
-    room = apartment_behind(exit_obj)
-    return exit_obj.location if room is None else room.room_profile.objectdb
+    """The room that a lock or bars on ``exit_obj`` guard, and whose standing opens them.
+
+    At an apartment, the bedroom. Within one building, the room this door cuts off from
+    the building's entry. Else, of the two rooms: the one in a building, then the one let
+    to someone other than its owner, then the one that has an owner, then the one the exit
+    leads into (#5829).
+    """
+    apartment = apartment_behind(exit_obj)
+    if apartment is not None:
+        return apartment.room_profile.objectdb
+    here, there = exit_obj.location, exit_obj.destination
+    if apartment_left_by(exit_obj) is not None or here is None or there is None:
+        return here
+    inner = _room_cut_off(exit_obj)
+    if inner is not None:
+        return inner
+    return here if _claim(here) > _claim(there) else there
 
 
-def exit_a_lock_moves(exit_obj: ObjectDB) -> ObjectDB:
-    """What locking ``exit_obj`` locks: from inside a bedroom, its door."""
+def _claim(room: ObjectDB) -> tuple[bool, bool, bool]:  # noqa: OBJECTDB_PARAM - any room
+    """In a building, let, owned: compared to tell which side of a door is held closer."""
+    from world.buildings.room_services import building_for_room  # noqa: PLC0415
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.services import effective_owner, is_owner  # noqa: PLC0415
+
+    profile = room.room_profile_or_none
+    if profile is None:
+        return False, False, False
+    now = timezone.now()
+    tenancies = (
+        row
+        for row in profile.cached_location_tenancies
+        if row.kind == LocationRole.TENANT and (row.ends_at is None or row.ends_at > now)
+    )
+    # An owner's own tenancy (their home) sets no room of theirs apart from the rest.
+    let = any(
+        row.tenant_persona is None or not is_owner(row.tenant_persona, room) for row in tenancies
+    ) or any(row.ended_at is None for row in profile.cached_location_ownerships)
+    return building_for_room(room) is not None, let, effective_owner(room) is not None
+
+
+def _room_cut_off(exit_obj: ObjectDB):
+    """Which of the door's rooms cannot reach the building's entry without it, else None."""
+    cut = _cut_without(exit_obj)
+    if cut is None:
+        return None
+    here, there = exit_obj.location, exit_obj.destination
+    if (here.pk in cut) == (there.pk in cut):
+        return None
+    return here if here.pk in cut else there
+
+
+def _cut_without(exit_obj: ObjectDB) -> set[int] | None:
+    """The rooms that cannot reach the building's entry without this door.
+
+    None when the door does not join two rooms of one building that has an entry.
+    """
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from world.areas.grid_services import stranded_rooms  # noqa: PLC0415
+    from world.buildings.room_services import building_for_room, exit_pair  # noqa: PLC0415
+
+    here, there = exit_obj.location, exit_obj.destination
+    building = building_for_room(here)
+    if building is None or building.entry_room is None or building_for_room(there) != building:
+        return None
+    return stranded_rooms(
+        anchor_room_id=building.entry_room.objectdb_id,
+        room_ids=set(
+            RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
+        ),
+        drop_exit_ids=frozenset(each.pk for each in exit_pair(exit_obj)),
+    )
+
+
+def holding_halves(exit_obj: ObjectDB) -> list[ObjectDB]:
+    """The exits of this door that are locked or barred, ``exit_obj`` or the way back.
+
+    At an apartment only ``exit_obj`` itself is asked, as before (#5819).
+    """
+    from evennia_extensions.services.exits import is_locked  # noqa: PLC0415
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+    from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+
+    halves = exit_pair(exit_obj)
+    # An exit with no profile has no lock and no bars, and is asked nothing more.
+    profiled = [each.pk for each in halves if profile_of(each) is not None]
+    if not profiled:
+        return []
+    barred = set(
+        ExitBarsDetails.objects.filter(exit_profile_id__in=profiled)
+        .active()
+        .values_list("exit_profile_id", flat=True)
+    )
+    held = [each for each in halves if each.pk in barred or is_locked(each)]
+    if held and (apartment_behind(exit_obj) or apartment_left_by(exit_obj)):
+        return [each for each in held if each.pk == exit_obj.pk]
+    return held
+
+
+def rooms_the_door_opens_to(exit_obj: ObjectDB, persona: Persona) -> list[tuple]:
+    """Each exit of this door whose guarded room ``persona`` may lock, with that room."""
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.services import has_standing  # noqa: PLC0415
+
+    found = []
+    for half in exit_pair(exit_obj):
+        room = room_the_lock_guards(half)
+        # TENANT (#3902): locking a door is access control, which a guest key is not.
+        if room is not None and has_standing(persona, room, at_least=LocationRole.TENANT):
+            found.append((half, room))
+    return found
+
+
+def exits_a_lock_moves(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
+    """What locking ``exit_obj`` locks: itself, or the way back where only that one guards
+    a room of ``persona``'s, or both (``_both_ways``). From inside a bedroom, its door.
+    """
     room = apartment_left_by(exit_obj)
-    return exit_obj if room is None else room.door.objectdb
+    if room is not None:
+        return [room.door.objectdb]
+    return _both_ways(exit_obj, persona) or [rooms_the_door_opens_to(exit_obj, persona)[0][0]]
+
+
+def exits_bars_go_on(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
+    """The exits that bars ordered at ``exit_obj`` go on: itself, or both (``_both_ways``)."""
+    return _both_ways(exit_obj, persona) or [exit_obj]
+
+
+def _both_ways(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
+    """Both exits of a door that is shut in both directions at once, else none.
+
+    That is a door whose exits guard different rooms, both ``persona``'s, with another way
+    round: each room keeps a way out, so nobody is shut in.
+    """
+    opens = rooms_the_door_opens_to(exit_obj, persona)
+    if len(opens) < 2 or opens[0][1] == opens[1][1]:  # noqa: PLR2004 - a door's two exits
+        return []
+    cut = _cut_without(exit_obj)
+    if cut is None or any(room.pk in cut for _, room in opens):
+        return []
+    return [half for half, _ in opens]
 
 
 def forcing_refused(exit_obj: ObjectDB) -> bool:

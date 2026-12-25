@@ -111,7 +111,7 @@ def _open_activation_project(building: Building) -> Project | None:
 def start_building_activation(*, persona: Persona, building: Building) -> Project:
     """Open a BUILDING_ACTIVATION project bringing *building* to its profile's target tier.
 
-    Owner-gated. Refuses when the building was never granted, is already
+    For the owner or a trustee. Refuses when the building was never granted, is already
     activated, its grant profile has no activation arc configured, or it
     already has an open activation project.
     """

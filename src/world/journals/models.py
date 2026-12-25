@@ -8,6 +8,7 @@ from django.db import models
 from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.character_sheets.models import CharacterSheet
 from world.journals.constants import JournalKind, PosthumousOverride, ResponseType
@@ -16,12 +17,14 @@ if TYPE_CHECKING:
     from world.game_clock.models import GameWeek
 
 
-class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
+class JournalEntry(PopsParentRowsMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """A single journal entry written by a character."""
 
     #: Saving or deleting an entry clears the author's cached handlers
     #: (``CharacterSheet.introductions``, ADR-0278).
     related_cache_fields: ClassVar[list[str]] = ["author"]
+    #: A response written, moved or removed drops the list kept on the entry it answers (#5796).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("parent", "cached_responses")]
 
     author = models.ForeignKey(
         CharacterSheet,
@@ -180,7 +183,7 @@ class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
         """Tags for this entry. Supports Prefetch(to_attr=)."""
         return list(self.tags.all())
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_responses(self) -> list:
         """Responses to this entry. Supports Prefetch(to_attr=)."""
         return list(self.responses.all())

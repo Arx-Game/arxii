@@ -4,6 +4,7 @@
  */
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -41,7 +42,7 @@ export function MessageRow({ delivery }: MessageRowProps) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <CategoryBadge category={message.category} />
         <span className="text-sm text-muted-foreground">
-          {message.sender_account !== null ? `Account #${message.sender_account}` : 'System'}
+          {message.sent_by_person ? 'GM' : 'System'}
         </span>
         <span className="ml-auto text-xs text-muted-foreground">
           {formatRelativeTime(message.sent_at)}
@@ -64,13 +65,13 @@ export function MessageRow({ delivery }: MessageRowProps) {
       </button>
 
       <div className="mt-2 flex items-center gap-2">
-        {message.related_story !== null && (
-          <span
-            className="cursor-not-allowed text-xs text-muted-foreground underline"
-            title="Not available yet"
+        {delivery.can_open_story && (
+          <Link
+            to={`/stories/${message.related_story}`}
+            className="text-xs text-muted-foreground underline hover:text-foreground"
           >
             View story
-          </span>
+          </Link>
         )}
         {isUnread && (
           <Button

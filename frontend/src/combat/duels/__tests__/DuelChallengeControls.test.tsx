@@ -78,6 +78,8 @@ describe('DuelYieldControls — yield button', () => {
     return {
       characterId: 10,
       isActiveDuel: true,
+      encounterId: 3,
+      otherDuelistAway: false,
       ...overrides,
     };
   }
@@ -151,6 +153,54 @@ describe('DuelYieldControls — yield button', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Not your turn.');
     expect(screen.queryByTestId('duel-yield-confirmed')).not.toBeInTheDocument();
+  });
+
+  it('reads "End the duel" while the other duelist is away, and says so (#5840)', async () => {
+    setupMocks();
+    mockMutateAsync.mockResolvedValueOnce({
+      success: true,
+      message: 'You end the duel. Nobody wins it.',
+    });
+
+    render(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: true })} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.queryByRole('button', { name: /yield/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'End the duel' }));
+
+    expect(mockMutateAsync).toHaveBeenCalledWith({
+      ref: { backend: 'registry', registry_key: 'yield' },
+      kwargs: { end_without_winner: true },
+    });
+    expect(await screen.findByTestId('duel-yield-confirmed')).toHaveTextContent(
+      'You end the duel. Nobody wins it.'
+    );
+  });
+
+  it('goes back to Yield when the other duelist returns (#5840)', async () => {
+    setupMocks();
+    mockMutateAsync.mockResolvedValueOnce({
+      success: false,
+      message: 'The duel goes on because Sable is back.',
+    });
+    const wrapper = createWrapper();
+
+    const { rerender } = render(
+      <DuelYieldControls {...defaultYieldProps({ otherDuelistAway: true })} />,
+      { wrapper }
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'End the duel' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The duel goes on because Sable is back.'
+    );
+    rerender(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: false })} />);
+
+    expect(screen.getByRole('button', { name: 'Yield Duel' })).toBeEnabled();
+
+    // They drop out again: the old sentence is no longer true.
+    rerender(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: true })} />);
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('yield button is disabled while a dispatch is pending', () => {

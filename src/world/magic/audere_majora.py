@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import partial
 import logging
 from typing import TYPE_CHECKING
 
@@ -30,6 +31,7 @@ from world.societies.renown_config import RenownAwardConfig
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Interaction
 
 
 logger = logging.getLogger(__name__)
@@ -736,8 +738,24 @@ def _primary_class_level(character: ObjectDB):
     return primary_class_level(character)
 
 
+def _speak_to_the_room(interaction: Interaction) -> None:
+    """Send a spoken row to the room: a browser shows whose it is, a telnet line must say it."""
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        outcome_recipients,
+        push_interaction,
+        send_text_to_non_web,
+    )
+
+    push_interaction(interaction)
+    line = f"{interaction.persona.name}: {interaction.content}"
+    for listener in outcome_recipients(interaction, location=None):
+        send_text_to_non_web(listener, line)
+
+
 def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     """Create a POSE interaction for a declaration, posed by the face worn (#5403).
+
+    The room gets it live once the transaction commits.
 
     ``as_self`` poses it under the PRIMARY persona instead, for a rite that records the act
     under the character's own name (an honor, a Durance testament): a mask posing text that
@@ -768,14 +786,13 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     except (AttributeError, Persona.DoesNotExist):
         return scene, None
 
-    # #3807: returned to cross_threshold, which pushes this row via push_interaction
-    # once the rest of the crossing (level write, path history, receipt) has landed.
-    interaction = create_interaction(  # noqa: UNDELIVERED - caller delivers it, see above
+    interaction = create_interaction(  # noqa: UNDELIVERED - _speak_to_the_room delivers it
         persona=persona,
         content=text,
         mode=InteractionMode.POSE,
         scene=scene,
     )
+    transaction.on_commit(partial(_speak_to_the_room, interaction))
     return scene, interaction
 
 
@@ -823,7 +840,6 @@ def cross_threshold(
         apply_class_level_advance,
         cross_into_path,
     )
-    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
     character = sheet.character
 
@@ -898,16 +914,6 @@ def cross_threshold(
     if interaction is not None:
         # An ephemeral scene's row is never stored: it has no id to report.
         declaration_id = interaction.stored.pk if interaction.stored is not None else None
-
-        def _push():
-            push_interaction(
-                interaction,
-                receiver_persona_ids=[],
-                target_persona_ids=[],
-                receiver_characters=[],
-            )
-
-        transaction.on_commit(_push)
     else:
         declaration_id = None
 

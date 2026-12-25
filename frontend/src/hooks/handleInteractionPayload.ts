@@ -3,12 +3,8 @@ import type { NavigateFunction } from 'react-router-dom';
 import type { InteractionWsPayload } from './types';
 import type { AppDispatch } from '@/store/store';
 import { store } from '@/store/store';
-import {
-  addAmbientInteraction,
-  addSceneInteraction,
-  setActiveThreadTab,
-  setActiveSession,
-} from '@/store/gameSlice';
+import { addAmbientInteraction, addSceneInteraction, setActiveThreadTab } from '@/store/gameSlice';
+import { switchToSession } from '@/store/switchTabCharacter';
 import { actingPersonaId } from '@/roster/persona';
 import type { MyRosterEntry } from '@/roster/types';
 import { queryClient } from '@/queryClient';
@@ -23,7 +19,8 @@ export function handleInteractionPayload(
   character: MyRosterEntry['name'],
   payload: InteractionWsPayload,
   dispatch: AppDispatch,
-  navigate: NavigateFunction
+  navigate: NavigateFunction,
+  connect: (name: MyRosterEntry['name']) => unknown
 ) {
   // Redux keeps bounded metadata only; body text lives in the normalized LRU.
   narrativeBodyCache.put(payload);
@@ -48,7 +45,7 @@ export function handleInteractionPayload(
       }).catch((error) => console.error('Failed to refresh a live entrance', error));
     }
   }
-  maybeToastWhisperAttention(character, payload, dispatch, navigate);
+  maybeToastWhisperAttention(character, payload, dispatch, navigate, connect);
   refreshEncounterOnOutcome(payload);
 }
 
@@ -128,7 +125,8 @@ function maybeToastWhisperAttention(
   character: MyRosterEntry['name'],
   payload: InteractionWsPayload,
   dispatch: AppDispatch,
-  navigate: NavigateFunction
+  navigate: NavigateFunction,
+  connect: (name: MyRosterEntry['name']) => unknown
 ) {
   if (payload.mode !== 'whisper') return;
 
@@ -149,7 +147,7 @@ function maybeToastWhisperAttention(
     action: {
       label: 'Switch',
       onClick: () => {
-        dispatch(setActiveSession(character));
+        dispatch(switchToSession(character, connect));
         dispatch(setActiveThreadTab({ character, threadKey }));
         if (window.location.pathname !== '/game') {
           navigate('/game');

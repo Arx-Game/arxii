@@ -523,7 +523,7 @@ function JournalActionBar({
 }) {
   return (
     <div className="jr-sans flex flex-wrap items-center gap-[1.1rem] text-[.8125rem]">
-      {isOwn ? (
+      {isOwn && !entry.response_type ? (
         <button type="button" className={ACTION_CLASS} onClick={onEdit}>
           Edit
         </button>

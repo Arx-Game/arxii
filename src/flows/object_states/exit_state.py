@@ -6,7 +6,7 @@ from django.db.models import prefetch_related_objects
 
 from evennia_extensions.cached_property import fill_cold_lists
 from evennia_extensions.constants import ExitKind
-from evennia_extensions.models import ExitProfile, ObjectDisplayData
+from evennia_extensions.models import ObjectDisplayData
 from evennia_extensions.services.exits import profile_of
 from flows.object_states.base_state import BaseState
 
@@ -122,7 +122,7 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
         return False
     if actor_obj is None:
         return True
-    if _standing_gate_refuses(exit_obj, actor_obj, profile):
+    if _standing_gate_refuses(exit_obj, actor_obj):
         return False
     from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
 
@@ -138,34 +138,20 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
     return destination_profile is None or destination_profile.published_at is not None
 
 
-def _standing_gate_refuses(
-    exit_obj: "ObjectDB", actor_obj: "ObjectDB", profile: ExitProfile | None
-) -> bool:
-    """Retain lock-before-bars evaluation and each gate's current room lookup."""
-    from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+def _standing_gate_refuses(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:
+    """Whether a lock or bars on either side of the door stop this actor going through.
 
-    if profile is not None and profile.is_locked and _lacks_guarded_standing(exit_obj, actor_obj):
-        return True
-    if profile is None:
-        return False
-    bars = ExitBarsDetails.objects.filter(exit_profile=profile).active().first()
-    if bars is None:
-        return False
-    return _lacks_guarded_standing(exit_obj, actor_obj)
-
-
-def _lacks_guarded_standing(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:
-    """Whether a lock or bars on ``exit_obj`` stop this actor.
-
-    The room asked about is the one the exit leaves, except at an apartment (#5819): its
-    door in the hall asks about the bedroom, and nothing stops anyone leaving the bedroom.
+    They stop a stranger going into the room they guard, never out of it (#5829).
     """
-    from world.apartments.doors import apartment_left_by, room_the_lock_guards  # noqa: PLC0415
+    from world.apartments.doors import holding_halves, room_the_lock_guards  # noqa: PLC0415
 
-    if apartment_left_by(exit_obj) is not None:
-        return False
-    room = room_the_lock_guards(exit_obj)
-    return room is not None and _actor_lacks_room_standing(actor_obj, room)
+    for half in holding_halves(exit_obj):
+        room = room_the_lock_guards(half)
+        if room is None or room == exit_obj.location:
+            continue
+        if _actor_lacks_room_standing(actor_obj, room):
+            return True
+    return False
 
 
 class ExitState(BaseState):

@@ -221,8 +221,8 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `cached_selected_entry` (the durable selection with its sheet and character, #4413; what
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
-(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older `cached_primary_persona_ids`
-and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
+(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older
+`played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
 `RosterTenure` save clears them all; `CharacterCodexKnowledge` and `Persona`
 each walk `... -> current_tenure -> player_data -> account` on
 save/delete. "Available" (active roster, not retired) stays one definition:
@@ -296,7 +296,8 @@ them. The beta cutover relies on this to leave original characters on the Availa
 (#3055, ADR-3055).
 
 **Freeing a slot.** An original character is *frozen* (`freeze_character`, 30-day thaw
-cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A roster
+cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A thaw refused
+during the cooldown counts the wait in whole days, rounded up (#5839). A roster
 character is *given up* (`release_tenure`): the tenure ends and the entry returns to
 the Available shelf, refused while the character is puppeted. Both are player actions
 on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}/freeze/`,
@@ -800,10 +801,39 @@ the tab's own.
   of the account's; later refetches leave it alone, so one tab's switch never moves
   another's. `active`/`sessions` stay the live-session fields (ADR-0247's Gatefold
   redirect and every in-game component read those). Writers: the Hall picker
-  (`CharactersBand`) writes the tab identity and the column; the in-game switches
-  (`GameTopBar` avatars, `GameWindow` puppet tabs) write the tab identity always and
-  the column only when the switch opens a socket, just before the connect (login
-  puppets the column, ADR-0294).
+  (`CharactersBand`) and the end of an NPC loan (`useLoanEndFallback`) write the tab
+  identity and the column without connecting; every switch of a tab that brings the
+  character into the world goes through `switchTabCharacter`.
+- **One function switches a tab (#5844).** `switchTabCharacter`
+  (`frontend/src/store/switchTabCharacter.ts`) is called by the header avatars, the
+  puppet tabs and the trade, whisper and consent notices. It writes the tab identity,
+  sets it in the store, brings up or starts the session and, when the character has no
+  open connection, saves the column and waits for that before it connects (login puppets
+  the column, ADR-0294). A failed save still connects. A notice reads the roster and the
+  sessions when it is pressed: an ended session is started again, and a character the
+  player no longer has is left alone. The whisper and trade notices know a character by
+  its session's name, so for a name the roster no longer lists (a rename while played)
+  they only bring up the session already open under it.
+- **A socket that opens by itself saves first (#5844).** The automatic reconnect (the
+  wake resume included) always saves the socket's character before it opens. The game
+  page's arrival (a reload) saves unless an account read in the last 10 s already names
+  it. Both give up on a save after 3 s and connect. Two tabs that reconnect together can
+  still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
+  character's room off the page. After a restart of the server a socket can stay listed
+  under the character it first logged in as, so the guard also drops that character's
+  rooms once the socket's own has arrived. Its text lines still arrive. A typed `ic`
+  is not dropped: the switch line names the new character to that session alone, and
+  its rooms are shown. The game
+  page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
+- **A switch asks the server again (#5831).** Most query keys do not name the
+  character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
+  `AuthProvider`) marks every kept answer but `['account']` old when this tab's
+  character changes, cancels the requests still out, and refetches what is on the
+  screen. The first character of a fresh tab is no switch, and neither is leaving the
+  world, which keeps the tab's stored character. After "Clear Active
+  Character", a list that already shows something is refetched once the account
+  says that none is saved, because a request with no header is answered for the
+  saved one.
 - **`gameSlice`** (`frontend/src/store/gameSlice.ts`) mirrors
   `PlayerData.selected_entry_id`/`selected_entry` as `active`/`activeEntryId`
   beside `browsingEntryId`. **Known wart:** the slice keys sessions by character

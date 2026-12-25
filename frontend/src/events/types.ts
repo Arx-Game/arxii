@@ -42,6 +42,13 @@ export interface EventInvitation {
   target_organization: number | null;
   target_society: number | null;
   target_name: string | null;
+  event: number;
+  event_name: string;
+  event_scheduled_real_time: string;
+  /** The face that asked; null on invitations sent before senders were recorded. */
+  invited_by_name: string | null;
+  /** The viewer's own character this was sent to; null on everyone else's. */
+  viewer_character_id: number | null;
   can_bring_guests: boolean;
   /**
    * The invitee's RSVP (#3069). Only meaningful for `target_type: 'persona'` —

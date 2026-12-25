@@ -219,7 +219,10 @@ class PuppetCharacterInSessionTests(LoginEntryTestCase):
 
         sent = [call.args[0] for call in self.session.msg.call_args_list if call.args]
         self.assertIn(
-            ("Switching from Aria to Bianca.", {"type": "lifecycle", "event": "switch"}),
+            (
+                "Switching from Aria to Bianca.",
+                {"type": "lifecycle", "event": "switch", "character_name": "Bianca"},
+            ),
             sent,
         )
 

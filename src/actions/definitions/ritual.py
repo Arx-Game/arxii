@@ -20,7 +20,7 @@ very early; magic/combat models pull in much of the world graph).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -35,6 +35,7 @@ from actions.definitions.ritual_inputs import (
     HonoredFace,
 )
 from actions.definitions.row_inputs import RowByNumber
+from actions.definitions.soul_tether import RescueSinnerAction
 from actions.definitions.state_refusals import cannot_now
 from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
@@ -112,7 +113,7 @@ class PerformRitualAction(Action):
         if not ritual_visible_to(sheet, ritual):
             return ActionResult(success=False, message=HedgeInaccessibleError.user_message)
 
-        answered = self._refused_alone(sheet, ritual)
+        answered = self._answered_elsewhere(actor, context, ritual, kwargs)
         if answered is not None:
             return answered
 
@@ -216,17 +217,44 @@ class PerformRitualAction(Action):
             return ActionResult(success=False, message=NoRitualConfigured.user_message)
         return ActionResult(success=False, message=_NEEDS_PARTNER)
 
-    def _refused_alone(self, sheet: Any, ritual: Any) -> ActionResult | None:
-        """The answer for a ritual nobody performs alone, or None (#5280, #5765)."""
-        from world.magic.constants import (  # noqa: PLC0415
-            ParticipationRule,
-            RitualExecutionKind,
+    def _answered_elsewhere(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None,
+        ritual: Any,
+        kwargs: dict[str, Any],
+    ) -> ActionResult | None:
+        """The answer for a ritual this action does not dispatch itself, or None."""
+        from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
+        from world.magic.services.ritual_form import (  # noqa: PLC0415
+            SOUL_TETHER_RESCUE_SERVICE_PATH,
         )
 
         if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
-            return self._perform_anima_ritual(sheet, ritual)
+            return self._perform_anima_ritual(actor.sheet_data, ritual)
+        refusal = self._refused_alone(ritual, kwargs)
+        if refusal is not None:
+            return refusal
+        if ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
+            # The rescue has its own action, which finds the scene and the bond's resonance.
+            return RescueSinnerAction().execute(actor, context, sinner=kwargs["sinner"])
+        return None
+
+    @staticmethod
+    def _refused_alone(ritual: Any, kwargs: dict[str, Any]) -> ActionResult | None:
+        """The refusal of ``ritual`` performed by one person with these kwargs, or None (#5765).
+
+        Its rule asks for others, or its service cannot do without a pick that was not made.
+        """
+        from world.magic.constants import ParticipationRule  # noqa: PLC0415
+        from world.magic.exceptions import RequiredReferenceMissingError  # noqa: PLC0415
+        from world.magic.services.ritual_form import ritual_choice  # noqa: PLC0415
+
         if ritual.participation_rule != ParticipationRule.SINGLE_ACTOR:
             return cannot_now(RefusalReason.NEEDS_OTHERS)
+        choice = ritual_choice(ritual)
+        if choice is not None and kwargs.get(choice.kwarg) is None:
+            return ActionResult(success=False, message=RequiredReferenceMissingError.user_message)
         return None
 
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
@@ -300,6 +328,60 @@ class PerformRitualAction(Action):
         return resolve_pool_gate(
             ritual=ritual, performer_sheet=performer_sheet, pool=contribution.amount
         )
+
+
+class _FinisherRefused(Exception):
+    """Carries a refusal out of the transaction so the rite before it is undone."""
+
+    def __init__(self, result: ActionResult) -> None:
+        super().__init__(result.message)
+        self.result = result
+
+
+def perform_rite_and_finish(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ritual: Any,
+    finisher: Callable[[], ActionResult],
+    *,
+    components: list[Any],
+    **rite_kwargs: Any,
+) -> ActionResult:
+    """Perform a ceremony and its finisher as one act, for a web request that sends one POST.
+
+    The rite runs with its own checks and costs, and a rite that refuses is answered as it
+    would be alone. A finisher that refuses undoes the rite, so nothing is left pending and
+    nothing is spent. The finisher runs alone when ``ritual`` is None or was performed
+    earlier and still waits.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.magic.models import PendingRitualEffect  # noqa: PLC0415
+
+    sheet = actor.sheet_data
+    waiting = PendingRitualEffect.objects.filter(character=sheet, ritual=ritual)
+    if ritual is None or waiting.exists():
+        return finisher()
+    channelled = sheet.anima_or_none if ritual.anima_requirement > 0 else None
+    try:
+        with _spend_restored_on_raise(components, channelled), transaction.atomic():
+            rite = PerformRitualAction().run(
+                actor=actor, ritual=ritual, components_provided=components, **rite_kwargs
+            )
+            if not rite.success:
+                return rite
+            result = finisher()
+            if not result.success:
+                raise _FinisherRefused(result)
+    except _FinisherRefused as refused:
+        return refused.result
+    return result
+
+
+def carried_components(actor: ObjectDB) -> list[Any]:  # noqa: OBJECTDB_PARAM - the actor
+    """The items ``actor`` carries: what a rite performed alone may take its components from."""
+    return [
+        instance for obj in actor.contents if (instance := obj.item_instance_or_none) is not None
+    ]
 
 
 @contextmanager
@@ -414,13 +496,13 @@ class PerformNamedRitualAction(PerformRitualAction):
             fields = self._service_fields(ritual, kwargs)
         if isinstance(fields, ActionResult):
             return fields
-        components = [
-            instance
-            for obj in actor.contents
-            if (instance := obj.item_instance_or_none) is not None
-        ]
         return PerformRitualAction.execute(
-            self, actor, context, ritual=ritual, components_provided=components, **fields
+            self,
+            actor,
+            context,
+            ritual=ritual,
+            components_provided=carried_components(actor),
+            **fields,
         )
 
     # -- the Rite of Honors ----------------------------------------------------------------

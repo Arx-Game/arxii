@@ -7,7 +7,7 @@ rows now hold."""
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
@@ -384,6 +384,29 @@ class AwardingADistinction(JourneyCase):
             self.telnet(self.ysmay, f"sheet/request cancel {approved}"),
         )
         self.assertEqual(xp_spent(self, self.ysmay), 10)
+
+    @tag("regression")
+    def test_a_request_ruled_out_while_it_waited_costs_nothing(self) -> None:
+        """Regression for #5828. The approval used to take the XP and then fail."""
+        self.web(
+            self.ysmay,
+            "submit_sheet_update",
+            request_type="distinction_add",
+            distinction_slug="silver-tongue",
+            justification="She talked the siege down",
+        )
+        waiting = SheetUpdateRequest.objects.latest("pk")
+        self.silver_tongue.mutually_exclusive_with.add(self.cursed)
+        self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
+
+        told = self.telnet(self.marrow, f"sheet/request approve {waiting.pk}")
+
+        self.assertIn("Unavailable because mutually exclusive with Cursed.", told)
+        # Read as the game reads it, from the row it holds, and not refreshed from the table.
+        held_row = ExperiencePointsData.objects.get(account=self.account_of(self.ysmay))
+        self.assertEqual(held_row.total_spent, 0)
+        self.assertIsNone(self.held(self.ysmay, self.silver_tongue))
+        self.assertIn(f"#{waiting.pk} [Pending]", self.telnet(self.ysmay, "sheet/request"))
 
 
 class InvitingToAMission(JourneyCase):
