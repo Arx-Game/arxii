@@ -30,9 +30,7 @@ class EventInvitationSerializer(serializers.ModelSerializer):
     event_scheduled_real_time = serializers.DateTimeField(
         source="event.scheduled_real_time", read_only=True
     )
-    invited_by_name = serializers.CharField(
-        source="invited_by.name", read_only=True, default=None, allow_null=True
-    )
+    invited_by_name = serializers.SerializerMethodField()
     viewer_character_id = serializers.SerializerMethodField()
 
     class Meta:
@@ -59,6 +57,15 @@ class EventInvitationSerializer(serializers.ModelSerializer):
     def get_target_name(self, obj: EventInvitation) -> str | None:
         target = obj.get_active_target()
         return target.name if target else None
+
+    def get_invited_by_name(self, obj: EventInvitation) -> str | None:
+        """The face that asked, told to the invitee only.
+
+        On a guest list others read, it could tie a mask to the host face beside it.
+        """
+        if obj.invited_by is None or self.get_viewer_character_id(obj) is None:
+            return None
+        return obj.invited_by.name
 
     def get_viewer_character_id(self, obj: EventInvitation) -> int | None:
         """The viewer's own character this invitation was sent to, else None.

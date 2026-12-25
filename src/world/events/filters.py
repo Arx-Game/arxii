@@ -9,6 +9,7 @@ from world.events.constants import (
     InvitationTargetType,
 )
 from world.events.models import Event, EventInvitation
+from world.events.services import invitations_not_hidden
 from world.societies.models import Organization, Society
 
 
@@ -48,7 +49,7 @@ class EventInvitationFilter(django_filters.FilterSet):
         """The invitations the requester can accept or decline now."""
         if not value:
             return queryset
-        return queryset.filter(
+        answerable = queryset.filter(
             target_type=InvitationTargetType.PERSONA,
             target_persona__character_sheet_id__in=[
                 entry.character_sheet_id for entry in acting_entries(self.request.user)
@@ -56,6 +57,9 @@ class EventInvitationFilter(django_filters.FilterSet):
             response=InvitationResponse.PENDING,
             event__status__in=RSVP_OPEN_STATUSES,
         )
+        # Here as well as in the view, which shows staff every row.
+        shown = invitations_not_hidden(answerable, self.request.user.player_data)
+        return queryset.filter(pk__in=[invitation.pk for invitation in shown])
 
 
 class OrganizationSearchFilter(django_filters.FilterSet):

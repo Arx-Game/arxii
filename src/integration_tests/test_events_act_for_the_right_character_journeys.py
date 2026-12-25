@@ -20,7 +20,7 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.events.constants import EventStatus, InvitationResponse
 from world.events.factories import EventFactory, EventHostFactory, EventInvitationFactory
-from world.events.models import Event, EventInvitation
+from world.events.models import Event, EventHost, EventInvitation
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Persona, Scene, SceneParticipation
@@ -235,6 +235,12 @@ class TheHallsInvitations(EventsOfTwoCharacters):
         self.assertEqual(row["invited_by_name"], "Mistress Quill")
         self.assertIn("event_scheduled_real_time", row)
         self.assertEqual(row["viewer_character_id"], self.who("bea").pk)
+        # Only the invitee is told who asked: a guest must not tie a mask to the hosting face.
+        host = EventHost.objects.get(event=event)
+        host.persona = self.first_face("hana")
+        host.save(update_fields=["persona"])
+        guest = self.api_as(self.who("gil")).get(f"{EVENTS}{event.pk}/").json()
+        self.assertEqual([entry["invited_by_name"] for entry in guest["invitations"]], [None])
 
     @tag("regression")
     def test_a_blocked_players_invitation_and_notice_do_not_arrive(self) -> None:
@@ -266,7 +272,35 @@ class TheHallsInvitations(EventsOfTwoCharacters):
         )
 
         self.assertEqual(sent.status_code, 400, sent.content)
+        unknown = self.invite("hana", event, self.first_face("gil"), invited_by_persona=999999)
+        self.assertEqual(unknown.status_code, 400, unknown.content)
         self.assertFalse(EventInvitation.objects.exists())
+
+    @tag("regression")
+    def test_a_co_hosts_invitation_is_on_record_as_their_own(self) -> None:
+        """Regression for #5795. The sender on record decides whose block hides it."""
+        event = self.event(self.first_face("gil"))
+        EventHostFactory(event=event, persona=self.first_face("hana"), is_primary=False)
+        cass = self.who("cass")
+        self.watch(cass)
+
+        sent = self.invite("hana", event, self.first_face("cass"))
+
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertNotTold(cass, "invites you")
+
+    @tag("regression")
+    def test_a_staff_players_hall_leaves_out_a_blocked_sender(self) -> None:
+        """Regression for #5795. Staff read every row, the Hall's included."""
+        account = self.who("cass").db_account
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+        event = self.event(self.first_face("hana"))
+        self.assertEqual(self.invite("hana", event, self.first_face("cass")).status_code, 201)
+
+        listed = self.api_as(self.who("cass")).get(f"{INVITATIONS}?answerable=true").json()
+
+        self.assertEqual(listed["results"], [])
 
 
 class TheRefusalSaysWhy(EventsOfTwoCharacters):

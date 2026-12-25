@@ -522,11 +522,12 @@ class InviteToEventAction(Action):
         if invited_by_id is not None:
             # A block is read against this face, so it is one of the sender's own.
             invited_by = known_persona(invited_by_id)
-            if not (_is_staff(account) or invited_by.pk in account.cached_persona_ids):
+            if invited_by is None or not (
+                _is_staff(account) or invited_by.pk in account.cached_persona_ids
+            ):
                 return ActionResult(success=False, message=EventError.INVITE_NOT_YOUR_FACE)
         else:
-            host = event.hosts.filter(is_primary=True).select_related("persona").first()
-            invited_by = host.persona if host is not None else None
+            invited_by = _sending_host_face(event, account)
 
         invite_fn = {
             InvitationTargetType.PERSONA: invite_persona,
@@ -545,6 +546,18 @@ class InviteToEventAction(Action):
             message=f"You invite {target_name} to '{event.name}'.",
             data={"invitation_id": invitation.pk},
         )
+
+
+def _sending_host_face(event: Event, account: Any) -> Persona | None:
+    """The host face an invitation is sent from when none is named: the sender's own, else
+    (a staff sender) the primary host's."""
+    hosts = list(
+        event.hosts.filter(persona__isnull=False).select_related("persona").order_by("-is_primary")
+    )
+    for host in hosts:
+        if host.persona_id in account.cached_persona_ids:
+            return host.persona
+    return next((host.persona for host in hosts if host.is_primary), None)
 
 
 def _tell_invitee(event: Event, invitation: EventInvitation, target: Persona) -> None:

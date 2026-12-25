@@ -419,7 +419,8 @@ every face of the account's characters (`Account.cached_persona_ids`,
 whichever face (`respond_to_invitation` compares character sheets).
 
 **Invitations (#5795):** `invited_by` is always recorded: the `by=` face, which must be one
-of the sender's own (staff may name any), else the primary host. An invitee who blocked or
+of the sender's own (staff may name any), else the sender's own host face, else (a staff
+sender) the primary host. Only the invitee is told who asked (`invited_by_name`). An invitee who blocked or
 muted that sender's account gets no notice and does not see the invitation or a private
 event through it (`invitations_not_hidden`, `invited_event_ids`); the sender is not told.
 `GET /api/events/invitations/?answerable=true` lists the pending invitations the account

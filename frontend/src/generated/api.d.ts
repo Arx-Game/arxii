@@ -36929,7 +36929,12 @@ export interface components {
       readonly event_name: string;
       /** Format: date-time */
       readonly event_scheduled_real_time: string;
-      readonly invited_by_name: string;
+      /**
+       * @description The face that asked, told to the invitee only.
+       *
+       *     On a guest list others read, it could tie a mask to the host face beside it.
+       */
+      readonly invited_by_name: string | null;
       /**
        * @description The viewer's own character this invitation was sent to, else None.
        *

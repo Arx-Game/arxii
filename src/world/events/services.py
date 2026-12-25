@@ -281,9 +281,6 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         scene = create_scene_in_room(
             event.location.objectdb, name=event.name, privacy_mode=privacy, event=event
         )
-        # In this transaction: the scene is announced when it commits, and each page is
-        # told then whether its player is an owner.
-        _make_scene_owners(scene, event)
         # Link any accepted crossover invites to this freshly-spawned scene —
         # creates the EpisodeScene row for each invited story's accepted episode
         # and enrolls the invited Lead GM as a scene GM (#2002).
@@ -292,6 +289,10 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         )
 
         link_accepted_invites_for_scene(scene, event)
+        # In this transaction: the scene is announced when it commits, and each page is
+        # told then whether its player is an owner. After the crossover link, which only
+        # makes a GM of an account that has no row yet.
+        _make_scene_owners(scene, event)
 
         _apply_room_overlay(event)
 

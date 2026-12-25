@@ -63927,6 +63927,11 @@ components:
           readOnly: true
         invited_by_name:
           type: string
+          nullable: true
+          description: |-
+            The face that asked, told to the invitee only.
+
+            On a guest list others read, it could tie a mask to the host face beside it.
           readOnly: true
         viewer_character_id:
           type: integer
