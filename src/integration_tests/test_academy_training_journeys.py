@@ -334,7 +334,7 @@ class TrainingAtTheAcademy(JourneyCase):
             banked_ap=0,
         )
         told = strip_ansi(self.telnet(self.ysmay, f"learn technique {teaching.pk}"))
-        self.assertIn(f"You learn {self.technique.name}.", told)
+        self.assertIn(f"You begin training {self.technique.name}:", told)
         wren.move_to(self.make_room("The Road"), quiet=True)
 
         academy_roll, _ = self._train_once(self.hobb, by="telnet")

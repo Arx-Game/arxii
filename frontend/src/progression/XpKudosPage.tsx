@@ -4,10 +4,15 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAccountProgressionQuery, useClaimKudosMutation } from './queries';
+import {
+  useAccountProgressionQuery,
+  useCharacterXpLedgerQuery,
+  useClaimKudosMutation,
+} from './queries';
 import { NominationsPanel } from './components/NominationsPanel';
 import { RandomScenePanel } from './components/RandomScenePanel';
 import { GoalsPanel } from '@/goals/components/GoalsPanel';
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { usePendingAlterations } from '@/magic/queries';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -85,6 +90,7 @@ function BalanceCard({
   earned,
   spent,
   spentLabel = 'Spent',
+  locked = 0,
   action,
 }: {
   title: string;
@@ -92,6 +98,8 @@ function BalanceCard({
   earned: number;
   spent: number;
   spentLabel?: string;
+  /** The part of `available` locked to the character being played (#5828). */
+  locked?: number;
   action?: React.ReactNode;
 }) {
   return (
@@ -105,6 +113,7 @@ function BalanceCard({
       <CardContent>
         <div className="text-4xl font-bold">{available}</div>
         <CardDescription>Available</CardDescription>
+        {locked > 0 && <CardDescription>Locked from creation: {locked}</CardDescription>}
         <div className="mt-2 flex gap-4 text-sm text-muted-foreground">
           <div>Earned: {earned}</div>
           <div>
@@ -300,6 +309,8 @@ function LoadingSkeleton() {
 
 export function XpKudosPage() {
   const { data, isLoading, error } = useAccountProgressionQuery();
+  const { entry } = useBrowsingIdentity();
+  const { data: ledger } = useCharacterXpLedgerQuery(entry?.character_id ?? 0);
 
   if (isLoading) {
     return (
@@ -326,6 +337,7 @@ export function XpKudosPage() {
   }
 
   const xp = data?.xp;
+  const lockedXp = ledger?.locked ?? 0;
   const kudos = data?.kudos;
   const xpTransactions = data?.xp_transactions || [];
   const kudosTransactions = data?.kudos_transactions || [];
@@ -342,7 +354,8 @@ export function XpKudosPage() {
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <BalanceCard
           title="Experience Points"
-          available={xp?.current_available || 0}
+          available={(xp?.current_available || 0) + lockedXp}
+          locked={lockedXp}
           earned={xp?.total_earned || 0}
           spent={xp?.total_spent || 0}
         />

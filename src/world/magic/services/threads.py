@@ -600,9 +600,13 @@ def cross_thread_xp_lock(
     Raises:
         InvalidImbueAmount: If ownership fails, boundary <= thread.level, or no price row.
         AnchorCapExceeded: If boundary_level > effective cap.
-        XPInsufficient: If the account lacks sufficient XP.
+        XPInsufficient: If the character's locked XP and the account's cannot cover it.
     """
-    from world.progression.services.awards import get_or_create_xp_tracker  # noqa: PLC0415
+    from world.progression.exceptions import (  # noqa: PLC0415
+        InsufficientXPError,
+        NoAccountForCharacterError,
+    )
+    from world.progression.services.xp_ledger import spend_xp_for_character  # noqa: PLC0415
 
     if thread.owner_id != character_sheet.pk:
         msg = "Character does not own thread."
@@ -631,21 +635,16 @@ def cross_thread_xp_lock(
 
     enforce_advancement_gate(character_sheet)
 
-    # Spend XP.
-    # The playing account comes from the current tenure: ``character.account`` is None
-    # whenever nobody is logged in as the character (#5288).
-    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
-
-    account = account_for_sheet(character_sheet)
-    if account is None:
+    try:
+        spend_xp_for_character(
+            character_sheet, locked.xp_cost, f"Unlocked thread level {boundary_level}"
+        )
+    except NoAccountForCharacterError as exc:
         msg = "Need " + str(locked.xp_cost) + " XP, but no player holds this character."
-        raise XPInsufficient(msg)
-    xp_tracker = get_or_create_xp_tracker(account)
-    if xp_tracker.current_available < locked.xp_cost:
-        msg = "Need " + str(locked.xp_cost) + " XP, have " + str(xp_tracker.current_available) + "."
-        raise XPInsufficient(msg)
-    xp_tracker.total_spent += locked.xp_cost
-    xp_tracker.save(update_fields=["total_spent"])
+        raise XPInsufficient(msg) from exc
+    except InsufficientXPError as exc:
+        msg = "Need " + str(locked.xp_cost) + " XP, have " + str(exc.available) + "."
+        raise XPInsufficient(msg) from exc
 
     return ThreadLevelUnlock.objects.create(
         thread=thread,
@@ -1270,7 +1269,8 @@ def accept_thread_weaving_unlock(
     Mirrors ``CodexTeachingOffer.accept`` but implemented as a module-level
     service function (Spec A §3.6).  Steps (in order inside the atomic txn):
 
-    1. Compute XP cost via ``compute_thread_weaving_xp_cost``.
+    1. Refuse an unlock the learner holds (``ValueError``), then compute the XP cost via
+       ``compute_thread_weaving_xp_cost``.
     2. Verify learner has enough XP; raise ``XPInsufficient`` if not.
     3. Deduct learner XP and record an ``XPTransaction``.
     4. Consume teacher's banked AP.
@@ -1296,6 +1296,9 @@ def accept_thread_weaving_unlock(
     from world.progression.services.xp_ledger import spend_xp_for_character  # noqa: PLC0415
 
     unlock = offer.unlock
+    if CharacterThreadWeavingUnlock.objects.filter(character=learner, unlock=unlock).exists():
+        msg = f"You have already learned to weave {unlock.display_name}."
+        raise ValueError(msg)
     xp_cost = compute_thread_weaving_xp_cost(unlock, learner)
 
     # Debits the account pool and credits the learner's lifetime spend (#3748).

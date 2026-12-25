@@ -90,6 +90,16 @@ class TechniqueCapExceeded(MagicError):
     )
 
 
+class TechniqueAlreadyInTraining(MagicError):
+    """A second offer for a technique whose training is already open (#5828)."""
+
+    user_message = "You are already training that technique."
+
+    def __init__(self, name: str) -> None:
+        self.user_message = f"You are already training {name}."
+        super().__init__(self.user_message)
+
+
 class TechniqueRequirementsNotMet(MagicError):
     """Raised when a technique-acquisition route finds an unmet active requirement
     (``charge_and_learn``, ``learn_technique`` — #4097).

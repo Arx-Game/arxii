@@ -815,7 +815,10 @@ class ListTrainingAction(Action):
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from world.action_points.models import ActionPointConfig  # noqa: PLC0415
-        from world.skills.services import skills_at_boundary  # noqa: PLC0415
+        from world.skills.services import (  # noqa: PLC0415
+            remaining_weekly_training_ap,
+            skills_at_boundary,
+        )
 
         allocations = list(
             TrainingAllocation.objects.filter(character_id=actor.pk).select_related(
@@ -823,10 +826,10 @@ class ListTrainingAction(Action):
             )
         )
         gated_skill_ids = {prospect.skill.pk for prospect in skills_at_boundary(actor)}
-        total_ap = sum(allocation.ap_amount for allocation in allocations)
         weekly_budget = ActionPointConfig.get_weekly_regen()
-        remaining = max(0, weekly_budget - total_ap)
-        lines = [f"Weekly training budget: {total_ap}/{weekly_budget} AP used ({remaining} left)"]
+        remaining = remaining_weekly_training_ap(actor.pk)
+        used = weekly_budget - remaining
+        lines = [f"Weekly training budget: {used}/{weekly_budget} AP used ({remaining} left)"]
         if not allocations:
             lines.append("No training allocations set.")
         else:
@@ -1076,6 +1079,7 @@ def _render_xp_balance(character: Any) -> list[str]:
         ExperiencePointsData,
         XPTransaction,
     )
+    from world.progression.selectors import character_xp_ledger  # noqa: PLC0415
     from world.roster.selectors import get_account_for_character  # noqa: PLC0415
 
     account = get_account_for_character(character)
@@ -1083,8 +1087,10 @@ def _render_xp_balance(character: Any) -> list[str]:
         return ["XP available: 0 (no active character on the roster)", ""]
 
     points = ExperiencePointsData.objects.filter(account=account).first()
-    available = points.current_available if points else 0
-    lines = [f"XP available: {available}"]
+    locked = character_xp_ledger(character.sheet_data).locked
+    available = locked + (points.current_available if points else 0)
+    suffix = f" ({locked} locked from creation)" if locked else ""
+    lines = [f"XP available: {available}{suffix}"]
 
     recent = XPTransaction.objects.filter(account=account)[:_RECENT_XP_TRANSACTION_COUNT]
     if recent:

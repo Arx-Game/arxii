@@ -84,8 +84,8 @@ def weekly_rollover_task() -> None:
     7. Turns ties' weekly AP allocations into depth (#3957)
     8. Applies weekly AP regeneration
 
-    Individual weekly tasks are kept registered as fallbacks but this
-    orchestrator is the primary entry point.
+    Some weekly tasks are also registered on their own and are safe to repeat. The AP
+    regeneration is not: it is paid here only (#5828).
     """
     from world.game_clock.week_services import advance_game_week
 
@@ -379,8 +379,8 @@ def batch_ap_daily_regen() -> None:
 def batch_ap_weekly_regen() -> None:
     """Apply weekly AP regen to all character pools.
 
-    Weekly timing is tracked by the scheduler's ``ScheduledTaskRecord``;
-    there is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
+    Paid by ``weekly_rollover_task`` alone: a second job of its own paid it twice
+    (#5828). There is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
     exists for admin display of daily regen history).
     """
     from world.action_points.models import ActionPointConfig
@@ -636,14 +636,6 @@ def register_all_tasks() -> None:
             callable=batch_ap_daily_regen,
             interval=timedelta(hours=24),
             description="Apply daily AP regeneration.",
-        )
-    )
-    register_task(
-        CronDefinition(
-            task_key="ap.weekly_regen",
-            callable=batch_ap_weekly_regen,
-            interval=timedelta(days=7),
-            description="Apply weekly AP regeneration.",
         )
     )
     register_task(
