@@ -1250,7 +1250,10 @@ def _apply_pending_results(
             if landed.instance is not None:
                 result.applied_conditions.append(landed.instance)
         # Nothing in the game may claim a result that did not take hold.
-        if interaction_results.consumed_because and (landed is None or not landed.success):
+        # A result that merged on again did take hold, as what it then became.
+        if interaction_results.consumed_because and (
+            landed is None or not (landed.success or landed.applied_conditions)
+        ):
             result.message = f"{pending.template.name} did not take hold in its place"
     result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
     if result.instance is not None and result.instance.pk is None:
@@ -2183,6 +2186,7 @@ def _disown_taken_later(
         for template in result.removed_conditions
     }
     for app, result in zip(applications, results, strict=True):
+        result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
         if (
             result.instance is not None
             and result.instance.pk is None

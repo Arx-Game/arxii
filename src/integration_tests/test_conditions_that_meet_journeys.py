@@ -20,6 +20,8 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.models import ConditionConditionInteraction, ConditionInstance
+from world.conditions.services import bulk_apply_conditions
+from world.conditions.types import BulkConditionApplication
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
@@ -135,6 +137,48 @@ class TwoConditionsMeet(JourneyCase):
             ),
             [STEADIED],
         )
+
+
+    def test_a_result_that_goes_on_to_merge_again_is_not_said_to_have_failed(self) -> None:
+        """Regression for #5854."""
+        rallied = ConditionTemplateFactory(name="Rallied")
+        kindled = ConditionTemplateFactory(name="Kindled")
+        self.author(Outcome.MERGE, Trigger.ON_OTHER_APPLIED)
+        ConditionConditionInteractionFactory(
+            condition=rallied,
+            other_condition=self.steadied,
+            outcome=Outcome.MERGE,
+            trigger=Trigger.ON_OTHER_APPLIED,
+            result_condition=kindled,
+        )
+        self.mark(EMPOWERED)
+        self.mark("Rallied")
+        told = self.mark(WEAKENED)
+        self.assertEqual(set(self.she_reads()), {"Kindled"})
+        self.assertIn("Weakened was not applied (it became part of Steadied).", told)
+
+    def test_a_later_part_of_one_batch_may_take_a_result_away(self) -> None:
+        """Regression for #5854.
+
+        A cast lands its rows in one batch, so the batch is driven as the cast drives it.
+        """
+        fading = ConditionTemplateFactory(name="Fading")
+        self.author(Outcome.MERGE, Trigger.ON_OTHER_APPLIED)
+        ConditionConditionInteractionFactory(
+            condition=fading,
+            other_condition=self.steadied,
+            outcome=Outcome.REMOVE_OTHER,
+            trigger=Trigger.ON_SELF_APPLIED,
+        )
+        self.mark(EMPOWERED)
+        results = bulk_apply_conditions(
+            [
+                BulkConditionApplication(target=self.ysmay, template=self.weakened),
+                BulkConditionApplication(target=self.ysmay, template=fading),
+            ]
+        )
+        self.assertEqual(set(self.she_reads()), {"Fading"})
+        self.assertEqual(results[0].applied_conditions, [])
 
 
 @tag("regression")
