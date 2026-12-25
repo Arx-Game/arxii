@@ -2173,7 +2173,10 @@ def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
 def _disown_taken_later(
     applications: list[BulkConditionApplication], results: list[ApplyConditionResult]
 ) -> None:
-    """Report no instance for one a later item of the same batch removed (#5854)."""
+    """Hand back no instance for one a later item of the same batch removed (#5854).
+
+    It did land, so ``success`` stays; a caller must not read or save the deleted row.
+    """
     removed = {
         (app.target.pk, template.pk)
         for app, result in zip(applications, results, strict=True)
@@ -2185,7 +2188,7 @@ def _disown_taken_later(
             and result.instance.pk is None
             and (app.target.pk, app.template.pk) in removed
         ):
-            result.success, result.instance = False, None
+            result.instance = None
             result.message = "removed again by a later one"
 
 

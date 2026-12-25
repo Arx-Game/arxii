@@ -288,6 +288,40 @@ without being listed (with justification) in that test's `ACKNOWLEDGED_START_OF_
 | `ConditionDamageInteraction` | What happens when a conditioned target takes damage | `condition`, `damage_type`, `damage_modifier_percent`, `removes_condition`, `applies_condition`, `applied_condition_severity` |
 | `ConditionConditionInteraction` | How two conditions interact | `condition`, `other_condition`, `trigger`, `outcome`, `result_condition`, `priority` |
 
+#### When two conditions meet (#5854) [BUILT & WIRED]
+
+A row belongs to `condition` and names `other_condition`. The trigger says which arrival fires it:
+
+| Trigger | Fires when |
+|---------|------------|
+| `ON_SELF_APPLIED` | `condition` arrives on a bearer of `other_condition` |
+| `ON_OTHER_APPLIED` | `other_condition` arrives on a bearer of `condition` |
+| `WHILE_BOTH_PRESENT` | the second of the two arrives, whichever it is |
+
+| Outcome | What the bearer is left with |
+|---------|------------------------------|
+| `PREVENT_OTHER` / `PREVENT_SELF` | the named condition does not arrive; checked before the other outcomes |
+| `REMOVE_SELF` / `REMOVE_OTHER` | the named one goes. Under the two "applied" triggers only the one already there goes; under "while both" either can |
+| `REMOVE_BOTH` | neither |
+| `TRANSFORM_SELF` | `result_condition` in place of `condition`; `other_condition` stays |
+| `MERGE` | `result_condition` only |
+
+`_process_interactions_from_context` decides it for `apply_condition` and `bulk_apply_conditions`
+alike, highest `priority` first. A row that takes the arriving condition ends the pass: the result
+has `success=False`, no instance, and a `message` saying why. The arrival has passed its
+pre-apply event and resist roll by then.
+
+A result condition is applied by `apply_condition` after the arrival is finished, so it has its
+own pre-apply event, resist roll, duration, triggers and player lines, and it is listed in
+`applied_conditions`. It takes the highest severity of what it replaces and that row's source
+(the arriving one on a tie). The build rate does not scale that severity again, though a rate
+that takes the condition to nothing keeps it off. Each row fires at most once for one
+application, its result chain included. A technique cast holds a behaviour-changing result for
+the bearer's consent like any condition it lands.
+
+A transform or merge row with no `result_condition` does nothing, and the admin refuses to save
+one. An interaction removal deletes the instance without `CONDITION_REMOVED`.
+
 ### Gear conditions (#5074) [BUILT & WIRED]
 
 A condition an item gives its wearer (`ItemWornCondition`, see items.md "Worn conditions") is
