@@ -75,7 +75,7 @@ import {
 } from './api';
 import type { FinalizeForTablePayload } from './api';
 import { leadResonanceId } from './resonanceWeights';
-import type { CharacterDraft, CharacterDraftUpdate, OfferChapter } from './types';
+import type { CharacterDraft, CharacterDraftUpdate, DraftEnemy, OfferChapter } from './types';
 
 export const characterCreationKeys = {
   all: ['character-creation'] as const,
@@ -313,8 +313,17 @@ function optimisticPicks(data: CharacterDraftUpdate): Partial<CharacterDraft> {
   return picks;
 }
 
-/** The draft_data keys whose save can give or take a Glimpse card (#5292). */
-const GLIMPSE_CARD_KEYS = ['glimpse_tag_ids', 'glimpse_memory'] as const;
+/**
+ * The draft_data answers whose save can open or close cards: the Glimpse's (#5292), those
+ * about the family, and what the parts of a life hold (a part left unremembered closes its
+ * cards). An enemy's reason and degree do too (`enemyOpener`).
+ */
+const CARD_MOVING_ANSWERS = [
+  'glimpse_tag_ids',
+  'glimpse_memory',
+  'origin_choices',
+  'beats',
+] as const;
 
 /**
  * The draft's own picks that can do the same from another stage (#5292): a beginning can
@@ -327,15 +336,28 @@ const CARD_MOVING_PICKS = [
   'selected_origin_template_id',
   'selected_species_id',
   'selected_path_id',
+  'family_path',
 ] as const;
 
-/** Whether a draft save can have given or taken a card that came with an answer. */
-function movesBundledCards(sent: CharacterDraftUpdate): boolean {
+/** The two parts of an enemy that open cards. */
+const enemyOpener = (enemy: DraftEnemy | null | undefined) =>
+  `${enemy?.reason_id ?? ''}:${enemy?.degree ?? ''}`;
+
+/** Whether a draft save can have opened or closed cards, or given or taken one. */
+function movesCards(sent: CharacterDraftUpdate, before: CharacterDraft | undefined): boolean {
+  const enemy = sent.draft_data?.enemy;
   return (
-    GLIMPSE_CARD_KEYS.some((key) => sent.draft_data?.[key] !== undefined) ||
-    CARD_MOVING_PICKS.some((key) => sent[key] !== undefined)
+    CARD_MOVING_ANSWERS.some((key) => sent.draft_data?.[key] !== undefined) ||
+    CARD_MOVING_PICKS.some((key) => sent[key] !== undefined) ||
+    // Final Touches sends the enemy with every save, changed or not.
+    (enemy !== undefined && enemyOpener(enemy) !== enemyOpener(before?.draft_data.enemy))
   );
 }
+
+const heldCardsKey = (draftId: number) => distinctionKeys.draftDistinctions(draftId);
+/** Every chapter's cached offers for one draft. */
+const draftOffersPrefix = (draftId: number) =>
+  [...characterCreationKeys.all, 'draft-offers', draftId] as const;
 
 export function useUpdateDraft() {
   const queryClient = useQueryClient();
@@ -358,14 +380,19 @@ export function useUpdateDraft() {
           draft_data: { ...previous.draft_data, ...(data.draft_data ?? {}) },
         } as CharacterDraft);
       }
-      return { previous };
+      const moves = movesCards(data, previous);
+      const heldAt =
+        moves && previous
+          ? queryClient.getQueryState(heldCardsKey(previous.id))?.dataUpdatedAt
+          : undefined;
+      return { previous, moves, heldAt };
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
       }
     },
-    onSuccess: (data, { data: sent }) => {
+    onSuccess: (data, _vars, context) => {
       // Apply the server echo only when this is the LAST in-flight draft
       // mutation — an out-of-order response otherwise snaps newer optimistic
       // values back to older server state.
@@ -373,21 +400,21 @@ export function useUpdateDraft() {
       if (isLast) {
         queryClient.setQueryData(characterCreationKeys.draft(), data);
       }
-      // A Glimpse answer or memory state gives and takes cards with the save (#5292),
-      // and so can a change of beginning, route, species or path. The held cards are
-      // in the answer, so they are written as they stand; the draft's offers (the
-      // Glimpse's own list of what it gave among them) are asked for again. Without
-      // this a card showed only after a reload.
-      if (movesBundledCards(sent)) {
-        if (isLast && data.draft_data.distinctions) {
-          queryClient.setQueryData(
-            distinctionKeys.draftDistinctions(data.id),
-            data.draft_data.distinctions
-          );
+      // An answer opens and closes cards with the save (#5292), and the draft lets go of a
+      // card whose answer is gone. Both lists are read again: a card kept here after the
+      // draft let it go would ride along with the next pick, and that save is refused.
+      if (context.moves) {
+        const heldKey = heldCardsKey(data.id);
+        // A save of the cards that is out brings the list itself, and one that answered
+        // meanwhile knows more than this answer does.
+        const saving = queryClient.isMutating({ mutationKey: distinctionKeys.sync(data.id) }) > 0;
+        const untouched = queryClient.getQueryState(heldKey)?.dataUpdatedAt === context.heldAt;
+        if (isLast && !saving && untouched && data.draft_data.distinctions) {
+          queryClient.setQueryData(heldKey, data.draft_data.distinctions);
+        } else if (!saving) {
+          void queryClient.invalidateQueries({ queryKey: heldKey });
         }
-        void queryClient.invalidateQueries({
-          queryKey: [...characterCreationKeys.all, 'draft-offers', data.id],
-        });
+        void queryClient.invalidateQueries({ queryKey: draftOffersPrefix(data.id) });
       }
       // Spends recorded in draft_data (species/beginnings/etc.) move the CG
       // point budget — keep the Review page's numbers honest.
@@ -911,6 +938,10 @@ export function useSelectTradition() {
       // Selecting a tradition may auto-add a required distinction, affecting CG points
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draftCGPoints(draftId) });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.waitingSheet(draftId) });
+      // The Tradition opens its own schooling and carries its own drawback; the draft let go
+      // of the last one's.
+      queryClient.invalidateQueries({ queryKey: heldCardsKey(draftId) });
+      queryClient.invalidateQueries({ queryKey: draftOffersPrefix(draftId) });
       // The gift (and downstream technique) catalog is scoped per-tradition — refetch
       // immediately so GiftSelector's stale-pick reset (and the funnel UI generally)
       // sees the new tradition's options right away instead of on the next unrelated

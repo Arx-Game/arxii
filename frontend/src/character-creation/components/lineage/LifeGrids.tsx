@@ -206,9 +206,6 @@ export function LifeGrids({ draft, copy }: Props) {
   const save = async (next: Record<string, DraftBeatState>) => {
     await updateDraft.mutateAsync({ draftId: draft.id, data: { draft_data: { beats: next } } });
     await queryClient.invalidateQueries({ queryKey: characterCreationKeys.draftBeats(draft.id) });
-    await queryClient.invalidateQueries({
-      queryKey: characterCreationKeys.draftOffers(draft.id, 'backgrounds'),
-    });
   };
   const patchBeats = (changes: Map<number, DraftBeatState>) => {
     const next: Record<string, DraftBeatState> = { ...states };
