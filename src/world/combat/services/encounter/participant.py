@@ -31,6 +31,7 @@ BEATEN_MESSAGE = CasterBeaten.user_message
 CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 ALREADY_LEFT_MESSAGE = "You have already left this fight."
+NOT_A_LEAVABLE_FIGHT_MESSAGE = "This fight is not one you can leave."
 NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE = "You are not in an encounter you can leave right now."
 _SIDES_OF_A_DUEL = 2
 
@@ -325,8 +326,9 @@ def _already_gone_sentence(status: str) -> str:
 def leave_refusal(character_sheet: CharacterSheet) -> str:
     """Why this character has no seat to leave from right now (#5848).
 
-    Reads the newest unfinished fight they are still in, then the newest one they are out
-    of. An active seat means the moment is wrong; any other means they have gone already.
+    Reads the newest unfinished fight they are still in, then one here that they are out
+    of. An active seat means the fight's kind or its moment is wrong; any other means they
+    have gone already. A fight left in another room is not the one they are leaving.
     """
     seats = list(
         CombatParticipant.objects.filter(character_sheet=character_sheet)
@@ -336,9 +338,13 @@ def leave_refusal(character_sheet: CharacterSheet) -> str:
     )
     for seat in seats:
         if seat.status == ParticipantStatus.ACTIVE:
+            if seat.encounter.encounter_type != EncounterType.OPEN_ENCOUNTER:
+                return NOT_A_LEAVABLE_FIGHT_MESSAGE
             return fight_moment_sentence(seat.encounter.status)
-    if seats:
-        return _already_gone_sentence(seats[0].status)
+    here = character_sheet.character.location
+    for seat in seats:
+        if seat.encounter.room is None or seat.encounter.room == here:
+            return _already_gone_sentence(seat.status)
     return NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE
 
 
@@ -364,8 +370,7 @@ def _leave_encounter(participant: CombatParticipant) -> None:
         msg = fight_moment_sentence(enc.status)
         raise ValueError(msg)
     if enc.encounter_type != EncounterType.OPEN_ENCOUNTER:
-        msg = "This fight is not one you can leave."
-        raise ValueError(msg)
+        raise ValueError(NOT_A_LEAVABLE_FIGHT_MESSAGE)
     # Re-read participant under the same transaction lock to avoid stale status reads.
     participant = CombatParticipant.objects.select_for_update().get(pk=participant.pk)
     if participant.status != ParticipantStatus.ACTIVE:

@@ -396,7 +396,7 @@ class ARefusalSaysWhy(_AtTheWeir):
         for verb in ("flee", "ready", "revert_combo"):
             with self.subTest(verb=verb):
                 self.assertRefused(
-                    self.post(self.mira(), verb), "You are not in an active combat round."
+                    self.post(self.mira(), verb), "The round is being resolved right now."
                 )
 
     @tag("regression")

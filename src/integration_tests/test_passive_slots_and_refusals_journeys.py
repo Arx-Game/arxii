@@ -225,6 +225,40 @@ class ARefusalSaysWhatTheFightIsDoing(_Weir):
         self.assertEqual(str(caught.exception), BEING_RESOLVED)
 
 
+class WhatAFighterReadsAtTheDoor(_Weir):
+    @tag("regression")
+    def test_a_typed_maneuver_between_rounds_names_the_moment(self) -> None:
+        """Regression for #5848. It read "You are not in an active combat round."."""
+        self.set_status(RoundStatus.BETWEEN_ROUNDS)
+
+        for line in ("combat flee", "combat digdeep", "taunt Bandit"):
+            with self.subTest(line=line):
+                self.assertIn(BETWEEN_ROUNDS, self.telnet(self.mira(), line))
+
+    @tag("regression")
+    def test_a_cast_from_the_page_while_the_round_resolves_names_the_moment(self) -> None:
+        """Regression for #5848. It read "That action is no longer available."."""
+        self.set_status(RoundStatus.RESOLVING)
+
+        response = self.request(self.strike_pk, "focused")
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["detail"], BEING_RESOLVED)
+
+    @tag("regression")
+    def test_a_gm_resolve_action_between_rounds_names_the_moment(self) -> None:
+        """Regression for #5848. It read "The encounter is not gathering declarations."."""
+        self.set_status(RoundStatus.BETWEEN_ROUNDS)
+        gm = self.make_player("Orsolo", room=self.mira().location)
+        account = self.account_of(gm)
+        account.is_staff = True
+        account.save()
+
+        result = self.web(gm, "resolve_encounter_round")
+
+        self.assertEqual(result.detail.message, BETWEEN_ROUNDS)
+
+
 class AFighterWhoHasLeftAlready(_Weir):
     def flee(self) -> None:
         seat = self.mira_seat()
@@ -261,6 +295,20 @@ class AFighterWhoHasLeftAlready(_Weir):
         with self.assertRaises(ValueError) as caught:
             leave_encounter(self.mira_seat())
         self.assertEqual(str(caught.exception), GM_REMOVED)
+
+    @tag("regression")
+    def test_a_fight_left_in_another_room_is_not_spoken_of(self) -> None:
+        """Regression for #5848. A fight elsewhere is not the one being left."""
+        self.set_status(RoundStatus.BETWEEN_ROUNDS)
+        self.flee()
+        mira = self.mira()
+        mira.location = self.make_room("The Ford")
+        mira.save()
+
+        self.assertIn(
+            "You are not in an encounter you can leave right now.",
+            self.telnet(mira, "combat leave"),
+        )
 
     def test_a_fled_player_s_typed_rally_brings_them_back(self) -> None:
         self.flee()
