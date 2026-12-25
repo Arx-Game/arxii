@@ -141,6 +141,29 @@ const rows = [
 // M8 fallback test can hand `useClaimableTitles` a title with templates
 // without a second mock factory; every other test keeps the empty default.
 let mockTitles: unknown[] = [];
+afterEach(() => {
+  mockTitles = [];
+});
+
+const fervorTitle = {
+  id: 1,
+  name: 'Fervor',
+  tier: 'duchy',
+  realm_name: 'Inferna',
+  seat_domain_name: '',
+  templates: [
+    {
+      id: 99,
+      name: 'Ducal Charter',
+      kind: 1,
+      charter_questions: [],
+      features: [],
+      holdings: [],
+      default_succession_law: null,
+      starting_kin_slots: 3,
+    },
+  ],
+};
 
 // Fervor before Candela took it, for the drafts below that hold it as their seat.
 const fervorOpen = rows.map((row) =>
@@ -174,6 +197,7 @@ vi.mock('../queries', () => ({
     data: { rows: realmId === 1 ? ladderRows : [], unclaimed_by_tier: { duchy: 0, county: 1 } },
   }),
   useCharter: () => ({ data: undefined }),
+  useLandShapes: () => ({ data: { results: [] } }),
 }));
 
 test('the contents rail renders three .mv groups in plate order, not merged by label', () => {
@@ -205,6 +229,7 @@ test('selecting a rung whose parent is held shows the immediate liege ahead of t
 
 test('the Land rail entry nests the granted rungs in chain-then-extras order, .cur on the currently open one', async () => {
   ladderRows = fervorOpen;
+  mockTitles = [fervorTitle];
   const draft = createMockDraft({ id: 503 });
   // A claim on Fervor already on record — `useDefinerDraft` reads this
   // straight out of localStorage, so the rail's nested list (gated on
@@ -244,42 +269,18 @@ test('the Land rail entry nests the granted rungs in chain-then-extras order, .c
 });
 
 test(`a stored template_id: null falls back to the title's first template instead of "Loading…" forever (M8)`, () => {
-  mockTitles = [
-    {
-      id: 1,
-      name: 'Fervor',
-      tier: 'duchy',
-      realm_name: 'Inferna',
-      seat_domain_name: '',
-      templates: [
-        {
-          id: 99,
-          name: 'Ducal Charter',
-          kind: 1,
-          charter_questions: [],
-          features: [],
-          holdings: [],
-          default_succession_law: null,
-          starting_kin_slots: 3,
-        },
-      ],
-    },
-  ];
-  try {
-    ladderRows = fervorOpen;
-    const draft = createMockDraft({ id: 504 });
-    window.localStorage.setItem(
-      'almanach-founder-504',
-      JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
-    );
+  mockTitles = [fervorTitle];
+  ladderRows = fervorOpen;
+  const draft = createMockDraft({ id: 504 });
+  window.localStorage.setItem(
+    'almanach-founder-504',
+    JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
+  );
 
-    renderWithProviders(<DefinerAlmanach draft={draft} />);
+  renderWithProviders(<DefinerAlmanach draft={draft} />);
 
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('name')).toBeInTheDocument();
-  } finally {
-    mockTitles = [];
-  }
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('name')).toBeInTheDocument();
 });
 
 test('claiming a rung persists the title, the realm and the template together', async () => {
@@ -377,10 +378,6 @@ describe('a seat the character may take (#5773)', () => {
       },
     ];
   });
-  afterEach(() => {
-    mockTitles = [];
-  });
-
   test('the page lists the realm of the starting area and no other', () => {
     show(601, { ...written, title_id: null, realm_id: 9 });
     expect(claimSolfatara()).toBeInTheDocument();
@@ -400,6 +397,15 @@ describe('a seat the character may take (#5773)', () => {
 
   test('a kind of family the upbringing does not offer has no Claim button', () => {
     show(602, null, [3]);
+    expect(screen.getByRole('button', { name: /select solfatara/i })).toBeInTheDocument();
+    expect(claimSolfatara()).not.toBeInTheDocument();
+  });
+
+  test('a title with no charter to found a house on has no Claim button', () => {
+    // Regression for a claim that left the page on "Loading…" for good.
+    mockTitles = [{ id: 2, name: 'Solfatara', tier: 'county', templates: [] }];
+    show(607, { ...written, template_id: null });
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /select solfatara/i })).toBeInTheDocument();
     expect(claimSolfatara()).not.toBeInTheDocument();
   });

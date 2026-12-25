@@ -271,14 +271,16 @@ class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["starting_area"]
 
     def get_serializer_context(self) -> dict[str, Any]:
-        """Add the ids of the Beginnings that have an active route (#5197).
+        """Add the ids of the Beginnings a character can be finished in (#5197).
 
-        A Beginning with none cannot pass the Lineage stage yet; the serializer marks it
-        ``not_yet_implemented``. One query for the whole list.
+        One has an active route, for the Lineage stage, and allows a species. The serializer
+        marks the others ``not_yet_implemented``. One query for the whole list.
         """
         context = super().get_serializer_context()
-        context["routed_beginning_ids"] = frozenset(
-            OriginTemplate.objects.filter(is_active=True).values_list("beginning_id", flat=True)
+        context["finishable_beginning_ids"] = frozenset(
+            OriginTemplate.objects.filter(
+                is_active=True, beginning__allowed_species__isnull=False
+            ).values_list("beginning_id", flat=True)
         )
         return context
 
