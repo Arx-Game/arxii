@@ -73,6 +73,11 @@ def _resident_is_active() -> Q:
     )
 
 
+def door_is_withheld(exit_obj: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - any exit
+    """Whether ``exit_obj`` is a door strangers are not shown: its resident is away."""
+    return ApartmentRoom.objects.filter(door_id=exit_obj.pk).exclude(_resident_is_active()).exists()
+
+
 def unstrikable_door_ids(object_ids: Iterable[int]) -> set[int]:
     """Which of these are doors no blow may land on, in one query.
 

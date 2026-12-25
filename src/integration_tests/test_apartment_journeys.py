@@ -565,3 +565,67 @@ class TwoGrantsAtOnceTests(TransactionTestCase):
             self.assertRaises(IntegrityError),
         ):
             self._race()
+
+
+class KnockTests(ApartmentScenario):
+    def heard(self, character: ObjectDB, act) -> str:
+        """What ``character`` is told while ``act`` runs."""
+        box = self.mailbox(character)
+        start = len(box.lines)
+        act()
+        return " ".join(str(line) for line in box.lines[start:])
+
+    def test_the_room_behind_hears_a_knock_and_not_who_made_it(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.hall())
+        hobb = self.stand_in(self.hobb_pk, self.hall())
+        self.mailbox(hobb)
+        told_empty: list[str] = []
+        by_wren = self.heard(hobb, lambda: told_empty.append(self.telnet(wren, "knock Ysmay")))
+
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        told_full: list[str] = []
+        inside = self.heard(ysmay, lambda: told_full.append(self.telnet(wren, "knock Ysmay")))
+
+        self.assertEqual(told_empty, told_full)
+        self.assertIn("You knock at the door (Ysmay).", told_full[0])
+        self.assertIn("Wren knocks at the door (Ysmay).", by_wren)
+        self.assertIn("Someone knocks at the door (out).", inside)
+        self.assertNotIn("Wren", inside)
+
+        # From inside, the hall hears, by the door's own name.
+        from_inside = self.heard(wren, lambda: self.telnet(ysmay, "knock out"))
+        self.assertIn("Someone knocks at the door (Ysmay).", from_inside)
+        self.assertNotIn("Ysmay knocks", from_inside)
+
+    def test_the_web_knocks_from_the_exit_menu_and_by_the_exit(self) -> None:
+        wren = self.stand_in(self.wren_pk, self.hall())
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        door = self.room_of(self.ysmay_pk).door.objectdb
+        by_exit = {"exit_id": door.pk}
+        by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
+        for kwargs in (by_exit, by_menu):
+            result, inside = self.knock_on_the_web(wren, ysmay, kwargs)
+            self.assertIn("Someone knocks at the door (out).", inside)
+            self.assertNotIn("Wren", inside)
+            self.assertTrue(result.detail.success)
+            self.assertFalse(result.detail.data)
+
+    def knock_on_the_web(self, knocker: ObjectDB, listener: ObjectDB, kwargs: dict):
+        results = []
+        heard = self.heard(listener, lambda: results.append(self.web(knocker, "knock", **kwargs)))
+        return results[0], heard
+
+    def test_a_stranger_cannot_knock_on_an_absent_residents_door(self) -> None:
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.activity_state = ActivityState.INACTIVE
+        sheet.save()
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        wren = self.stand_in(self.wren_pk, self.hall())
+        door = self.room_of(self.ysmay_pk).door.objectdb
+
+        inside = self.heard(ysmay, lambda: self.telnet(wren, "knock Ysmay"))
+        inside += self.heard(
+            ysmay,
+            lambda: self.web(wren, "knock", menu_target={"kind": "exits", "target_id": door.pk}),
+        )
+        self.assertNotIn("knocks", inside)

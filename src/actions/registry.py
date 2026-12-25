@@ -283,7 +283,13 @@ from actions.definitions.domains import (
     TransferFoodAction,
     VacateDomainOfficeAction,
 )
-from actions.definitions.doors import BreakExitAction, LockAction, PickLockAction, UnlockAction
+from actions.definitions.doors import (
+    BreakExitAction,
+    KnockAction,
+    LockAction,
+    PickLockAction,
+    UnlockAction,
+)
 from actions.definitions.dramatic_moments import (
     ConfirmDramaticMomentSuggestionAction,
     DismissDramaticMomentSuggestionAction,
@@ -1705,6 +1711,7 @@ _ALL_ACTIONS: list[Action] = [
     UnlockAction(),
     PickLockAction(),
     BreakExitAction(),
+    KnockAction(),
     # #5819 - what a resident decides about their apartment.
     AllowDoorForcingAction(),
     ForbidDoorForcingAction(),

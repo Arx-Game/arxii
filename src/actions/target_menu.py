@@ -414,9 +414,10 @@ def _ordinary_menu_entries(
             if entry is not None:
                 entries.append(entry)
     elif request.kind is MenuTargetKind.EXITS:
-        entry = _ordinary_entry(actor, "traverse_exit", "Go", "movement", values)
-        if entry is not None:
-            entries.append(entry)
+        for key, label in (("traverse_exit", "Go"), ("knock", "Knock")):
+            entry = _ordinary_entry(actor, key, label, "movement", values)
+            if entry is not None:
+                entries.append(entry)
     return entries
 
 
