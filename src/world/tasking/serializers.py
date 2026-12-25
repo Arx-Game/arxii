@@ -46,6 +46,7 @@ class TaskOutcomeRouteSerializer(serializers.ModelSerializer):
             "outcome_tier",
             "money_reward",
             "clue_pool",
+            "collection_success_level",
             "report_template",
             # Spy Job Kit payouts (#2833).
             "movements_report",
@@ -59,6 +60,10 @@ class TaskOutcomeRouteSerializer(serializers.ModelSerializer):
             "domain_unrest_delta",
             "organization_report",
             "military_report",
+            "whisper_stature_delta",
+            # Predator payouts (#3093).
+            "scout_predator",
+            "sabotage_predator",
             # Threat-loop payouts (#2837).
             "reveal_schemes",
             "crisis_severity_delta",
@@ -216,6 +221,7 @@ class OrgTaskCreateSerializer(serializers.ModelSerializer):
             "target_domain",
             "target_persona",
             "target_crisis",
+            "target_band",
         ]
 
 

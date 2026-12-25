@@ -264,7 +264,8 @@ Sun vulnerability is a graded continuum, not a boolean:
 - **`services.reconcile_sunlight_exposure(character, room)`** — syncs the
   staged Sunlight Exposure condition (Sun-Struck / Burning / Searing;
   impairment below Burning, stage-level fixed radiant DoT at Burning+) to the
-  computed severity, with an IC-age escalation bonus for sustained exposure.
+  computed severity, with an escalation bonus for sustained exposure: the in-game time the
+  clock ran since the condition began (`game_clock.services.get_ic_elapsed`).
   Triggers: movement (typeclass hook), the `species.sun_reconcile` cron
   (5-min, DRAIN — stationary dawn pickup), and equip/position-change hooks via
   `reconcile_sun_exposure_safely`.

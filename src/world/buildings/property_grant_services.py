@@ -51,12 +51,14 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     Creates a BUILDING-level Area under the profile's ward (or the shared
     placeholder ward if unset), a Building at ``profile.initial_condition_tier``,
     and one entry room — the same minimal shape ``complete_building_construction``
-    produces, minus the permit/project. Stamps ``property_granted_at`` always;
+    produces, minus the permit/project — and gives *persona* the deed and a way in
+    from the ward (``hand_over_building``, #5766). Stamps ``property_granted_at`` always;
     stamps ``property_activated_at`` immediately too when the profile carries
     no activation arc (``activation_target_tier is None``).
     """
     from world.areas.constants import AreaLevel  # noqa: PLC0415
     from world.areas.models import Area  # noqa: PLC0415
+    from world.buildings.handover_services import hand_over_building  # noqa: PLC0415
     from world.buildings.models import Building, BuildingSizeTier  # noqa: PLC0415
     from world.buildings.services import create_entry_room  # noqa: PLC0415
 
@@ -64,7 +66,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     now = timezone.now()
     with transaction.atomic():
         area = Area.objects.create(
-            name=f"{profile.name} grant for {persona}",
+            name=f"{profile.building_kind.name} at {ward.name}",
             level=AreaLevel.BUILDING,
             parent=ward,
         )
@@ -75,7 +77,6 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
             target_size=1,
             target_grandeur=1,
             space_budget=BuildingSizeTier.objects.get(tier=1).space_budget,
-            owner_persona=persona,
             granted_via_profile=profile,
             property_granted_at=now,
             property_activated_at=(now if profile.activation_target_tier is None else None),
@@ -83,6 +84,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
         room = create_entry_room(building, "Entry Hall")
         building.entry_room = room
         building.save(update_fields=["entry_room"])
+        hand_over_building(building, persona, notes=f"granted by {profile.name}")
     return building
 
 
@@ -116,8 +118,8 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
     from world.buildings.models import BuildingActivationDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.constants import ProjectKind  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -142,15 +144,11 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
 
     cost = profile.activation_cost_floor_coppers * building.target_size
     threshold = max(1, cost // COPPERS_PER_PROGRESS_POINT)
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_ACTIVATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=threshold,
             description=f"Bring {building} to life",
         )

@@ -1430,7 +1430,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
 
         session_request = self.get_object()
         ser = CreateEventFromSessionRequestInputSerializer(
-            data=request.data, context={"session_request": session_request}
+            data=request.data, context={"session_request": session_request, "request": request}
         )
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
@@ -1443,6 +1443,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             location_id=data["location_id"],
             description=data["description"],
             is_public=data["is_public"],
+            account=cast(AccountDB, request.user),
         )
         session_request.refresh_from_db()
         return Response(
@@ -1961,7 +1962,8 @@ class CrossoverInviteViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
     """ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
     Read: ReadOnlyModelViewSet (list + retrieve).
-    Create: POST /api/crossover-invites/ — any GM may invite another story.
+    Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+      its scene, or staff) invites a story into it.
     State transitions: custom @action endpoints:
       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM

@@ -167,7 +167,7 @@ export async function mockRestRoutes(
  */
 export async function reachReadySession(
   page: Page,
-  { scene = true }: { scene?: boolean } = {}
+  { scene = true, people = [NYX] }: { scene?: boolean; people?: Array<typeof NYX> } = {}
 ): Promise<Connection[]> {
   const connections: Connection[] = [];
   // #3760 demo-fidelity review Finding 3 — the real backend's
@@ -222,7 +222,7 @@ export async function reachReadySession(
     [],
     {
       room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
-      characters: [NYX],
+      characters: people,
       objects: [],
       exits: [],
       scene: scene
@@ -268,6 +268,12 @@ export function pushForeignPose(
     /** A companion pose (#3294): the companion Nyx posed as, named in the line. */
     attributedCompanionId: number;
     attributedCompanionName: string;
+    /** `action` is an action's own row; a line without one is a pose. */
+    mode: string;
+    /** Who posed; Nyx unless it is the player's own line (`CHARACTER`). */
+    persona: { id: number; name: string };
+    /** The personas the pose is addressed to (#5703); the viewer's own is 7. */
+    targetPersonaIds: number[];
   }> = {}
 ): void {
   connection.route.send(
@@ -276,10 +282,10 @@ export function pushForeignPose(
       [],
       {
         id: overrides.id ?? 902,
-        persona: { id: 99, name: NYX.name, thumbnail_url: '' },
+        persona: { ...(overrides.persona ?? { id: 99, name: NYX.name }), thumbnail_url: '' },
         content: overrides.content ?? 'Nyx glances toward the noise, unhurried.',
         line: overrides.line,
-        mode: 'pose',
+        mode: overrides.mode ?? 'pose',
         timestamp: new Date().toISOString(),
         scene_id: overrides.sceneId === undefined ? 1 : overrides.sceneId,
         attributed_companion_id: overrides.attributedCompanionId ?? null,
@@ -287,7 +293,7 @@ export function pushForeignPose(
         place_id: null,
         place_name: null,
         receiver_persona_ids: [],
-        target_persona_ids: [],
+        target_persona_ids: overrides.targetPersonaIds ?? [],
       },
     ])
   );

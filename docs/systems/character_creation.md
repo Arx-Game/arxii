@@ -245,11 +245,11 @@ from world.character_creation.services import (
     submit_draft_for_review,      # Create DraftApplication in SUBMITTED
     unsubmit_draft,               # Return to REVISIONS_REQUESTED
     resubmit_draft,               # Re-submit after revisions
-    withdraw_draft,               # Withdraw with soft-delete expiry
+    withdraw_draft,               # Withdraw; stamps expires_at, on which nothing is deleted
     claim_application,            # Staff: claim for IN_REVIEW
     approve_application,          # Staff: approve and finalize (atomic)
     request_revisions,            # Staff: send back with feedback
-    deny_application,             # Staff: deny with 14-day soft-delete
+    deny_application,             # Staff: deny; stamps expires_at, on which nothing is deleted
     add_application_comment,      # Add message to thread
     finalize_magic_data,          # Link the draft's chosen catalog Gift/Techniques to the character
     age_bounds,                   # AgeBounds(minimum, maximum, heritage_first_year) for a
@@ -821,6 +821,14 @@ stage clamps to the payload and, when the year is present, adds the sentence "Th
 Misbegotten were born in 980 AS." after the range; nothing else is said at the cap. Existing
 characters keep their recorded age; only the CG ceiling moves.
 
+**A submitted draft is read-only (#5773).** `CharacterDraft.is_under_review` is true while
+its application is submitted or in review. Every endpoint that writes the draft, its rows or
+its distinctions then answers 403 (`permissions.DraftNotUnderReview`), `finalize-gm`
+included. A PATCH of `current_stage` alone passes, so the player still reads the stages, and
+that save changes nothing else. The page draws each stage inside a disabled `fieldset` under
+one line that says why. Un-submit, withdraw, restart and comments stay open, and the admin is
+not affected.
+
 **Finalize records where play began (#3775, ADR-0303).** Alongside `_set_heritage`
 and `_set_origin_realm`, `_set_beginnings` writes a `ProfileBeginnings` row
 (`source=ProfileBeginningsSource.CHARACTER_CREATION`) linking the sheet's
@@ -1000,9 +1008,13 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
-- `send_application_denied` — called from `deny_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's
+  comment if there is one, because approval deletes the draft and the player reaches the
+  thread only through the draft (#5687)
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
+- `send_application_denied` — called from `deny_application`; names the application page, which
+  still lists the reviewer's comment because a denial keeps the draft
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`
 itself) — `EmailServiceBase` was split out of `RosterEmailService` in the same change so sibling
@@ -1062,6 +1074,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/form-options/{species_id}/` - Form traits for a species; each
   option carries `color_hex`, the colour the page draws for a colour option (#5241)
 - `GET /api/character-creation/can-create/` - Eligibility check
+- `codex_entry_ids` (beginnings, traditions, paths) and `codex_entry_id` (species, gifts,
+  technique options, naming ritual, and the resonances of `/api/magic/`), here and nested in a draft, hold only entries the
+  reader may open through `/api/codex/` (#5689; the rule is in `codex.md`, Visibility Rules)
 - `GET /api/character-creation/beginnings/{id}/perspectives/` - That beginning's
   `is_perspective=True` codex grants, ungated by codex knowledge (CG shop window,
   ADR-0224, #3281)
@@ -1153,7 +1168,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   `draft_summary`, which names the Path, tradition, gift, techniques, stats, skills and cards as
   `build_waiting_sheet` builds them (#5746)
 - `POST /api/character-creation/applications/{id}/claim/` - Claim for review
-- `POST /api/character-creation/applications/{id}/approve/` - Approve
+- `POST /api/character-creation/applications/{id}/approve/` - Approve; 400 with the reason in
+  `detail`, which the staff page prints, while a stage is unfinished (#5773)
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions
 - `POST /api/character-creation/applications/{id}/deny/` - Deny
 - `POST /api/character-creation/applications/{id}/comments/` - Staff comment

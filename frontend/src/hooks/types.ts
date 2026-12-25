@@ -65,6 +65,8 @@ export const WS_MESSAGE_TYPE = {
   GM_PROMPT: 'gm_prompt',
   /** Inbound: a pose's endorsements, tags or reactions changed; refetch it (#4508). */
   INTERACTION_CHANGED: 'interaction_changed',
+  /** Inbound: the Server is about to end this session, kwargs `{message}` (#5679). */
+  SESSION_ENDED: 'session_ended',
 } as const;
 
 export type SocketMessageType = (typeof WS_MESSAGE_TYPE)[keyof typeof WS_MESSAGE_TYPE];
@@ -91,12 +93,22 @@ export const EVENNIA_CONTROL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The close reasons the server gives when the player typed `quit`: Evennia's
- * `CmdQuit` passes them to the disconnect, and the Portal sends them on the
- * close frame. `src/web/tests/test_quit_close_reason_parity.py` runs that
- * command and fails when it stops giving exactly these.
+ * The close reasons that mean the server ended the session on purpose, so the
+ * client leaves the game and does not reconnect: the player typed `quit`, or
+ * staff typed `boot` or `ban` (#5679). The Portal sends the reason on the close
+ * frame. `src/web/tests/test_quit_close_reason_parity.py` reads the server's
+ * reasons and fails when they are not exactly these.
  */
-export const SERVER_QUIT_CLOSE_REASONS: ReadonlySet<string> = new Set(['quit', 'quit/all']);
+export const SERVER_QUIT_CLOSE_REASONS: ReadonlySet<string> = new Set([
+  'quit',
+  'quit/all',
+  'boot',
+  'boot/sid',
+  'ban',
+]);
+
+/** The ones that end a single session. The others end every session of the account. */
+export const ONE_SESSION_CLOSE_REASONS: ReadonlySet<string> = new Set(['quit', 'boot/sid']);
 
 export interface GameMessage {
   content: string;

@@ -223,11 +223,11 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
   const removeParticipant = useRemoveParticipant(encounter.id);
   const removeOpponent = useRemoveOpponent(encounter.id);
 
-  // Manual round control is only meaningful in MANUAL pace — TIMED resolves on
-  // its own timer, READY resolves once every participant readies up.
-  const isManual = encounter.pace_mode === 'manual';
-  const canBegin = isManual && encounter.status === 'between_rounds';
-  const canResolve = isManual && encounter.status === 'declaring';
+  // A fight with a GM waits between rounds on every pace until the GM opens the next
+  // one (#5753). Resolving by hand is for MANUAL pace: TIMED resolves on its own timer,
+  // READY once everyone who can act is ready.
+  const canBegin = encounter.status === 'between_rounds';
+  const canResolve = encounter.pace_mode === 'manual' && encounter.status === 'declaring';
 
   // Unlike encounter.participants (prefetch-scoped to ACTIVE server-side),
   // encounter.opponents carries every status (defeated/fled/removed included) —
@@ -300,7 +300,7 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       <EncounterSettingsRow encounter={encounter} />
 
-      {isManual && (canBegin || canResolve) && (
+      {(canBegin || canResolve) && (
         <div className="flex gap-2">
           {canBegin && (
             <Button

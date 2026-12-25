@@ -12,8 +12,9 @@ from world.roster.models import RosterTenure
 class RosterTenureSerializer(serializers.ModelSerializer):
     """Serialize roster tenure information.
 
-    No nested media (#4151): this is served to anyone by the roster list, and art is
-    shown only to accounts. A character's pictures come from its Gallery endpoint.
+    This is served to anyone by the roster list. So it has no nested media (#4151): art is
+    shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+    has nothing that staff keep about a tenure (#5792); staff read that in the admin.
     """
 
     class Meta:
@@ -25,9 +26,6 @@ class RosterTenureSerializer(serializers.ModelSerializer):
             "end_date",
             "applied_date",
             "approved_date",
-            "approved_by",
-            "tenure_notes",
-            "photo_folder",
         )
         read_only_fields: ClassVar[tuple[str, ...]] = fields
 

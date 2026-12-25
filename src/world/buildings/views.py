@@ -64,7 +64,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
     rows = (
         LocationTenancy.objects.filter(room_profile__area_id=building.area_id)
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-        .select_related("tenant_persona")
+        .select_related("tenant_persona", "tenant_organization")
     )
     by_room: dict[int, list[LocationTenancy]] = {}
     for row in rows:
@@ -144,7 +144,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                         {
                             "id": t.pk,
                             "tenant_persona_id": t.tenant_persona_id,
-                            "tenant_name": str(t.tenant_persona),
+                            "tenant_name": (t.tenant_persona or t.tenant_organization).name,
                             "kind": t.kind,
                             "is_primary_home": t.is_primary_home,
                             "ends_at": t.ends_at,

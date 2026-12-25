@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
+    from world.character_sheets.models import CharacterSheet
     from world.companions.models import Companion
     from world.magic.models import FuryTier, SceneEntryEndorsement
     from world.scenes.models import SceneRound
@@ -362,7 +363,7 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     # AFTER the write would re-query the DB (which now includes the rows
     # just inserted below) and then append them again -- doubling the list,
     # which sticks for every later read of this identity-mapped instance. A
-    # cold cache is simply left alone.
+    # cold cache is dropped instead, in case a reader filled it during the write.
     existing = interaction.__dict__.get("cached_target_personas")
     InteractionTargetPersona.objects.bulk_create(
         [
@@ -376,8 +377,10 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     )
     if existing is not None:
         interaction.cached_target_personas = [*existing, *personas]
+    else:
+        del interaction.cached_target_personas
     # bulk_create calls no save(), so the rows list the feed reads is dropped here.
-    interaction.__dict__.pop("cached_interaction_targets", None)
+    del interaction.cached_interaction_targets
 
 
 def add_interaction_receivers(interaction: Interaction, personas: list[Persona]) -> None:
@@ -1765,6 +1768,31 @@ def _get_account_for_character(character_id: int) -> int | None:
     return playing_accounts_for_sheets([character_id]).get(character_id)
 
 
+def scene_takes_pose_from(scene: Scene, *, sheet: CharacterSheet, account: AccountDB) -> bool:
+    """Whether ``sheet``'s character, played by ``account``, may pose in ``scene`` now (#5695).
+
+    A pose makes its writer a participant, and a participant reads the whole log, so the scene
+    must be the one running in the character's room. A scene no room answers with (a battle's,
+    or one held nowhere) takes poses only from those already in it. For a battle those are the
+    characters who enlisted in it, the fallen included, and the GM's account, wherever they
+    stand: a player who joined as one character does not bring another. For any other scene
+    they are its participants.
+    """
+    room = sheet.character.location
+    if get_active_scene(room) == scene:
+        return True
+    if not scene.is_active:
+        return False
+    from world.battles.models import Battle  # noqa: PLC0415 - battles imports scenes
+
+    battle = Battle.objects.filter(scene=scene).first()
+    if battle is not None:
+        return scene.is_gm(account) or battle.participants.filter(character_sheet=sheet).exists()
+    if scene.location_id is not None and (room is None or room.pk != scene.location_id):
+        return False
+    return any(part.account_id == account.pk for part in scene.participations_cached)
+
+
 def ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:
     """Add a character's account as a SceneParticipation if not already present.
 
@@ -1888,7 +1916,10 @@ def resolve_characters_by_name(
     """Resolve bare character names against a room's contents (case-insensitive exact match).
 
     A name is matched as ``viewer`` knows it (``matches_typed_name``, #5403): the face worn
-    now, and a real name only where the viewer may know who is under that face.
+    now, and a real name only where the viewer may know who is under that face. Only the
+    ``people_here`` are asked, so the name of someone concealed from the viewer resolves to
+    nobody, as the name of someone in another room does (#5703). Two names of one person
+    resolve to that person once.
 
     Shared target-resolution semantics for directed communication: the telnet/WS
     ``@Name``-prefix parser (``commands.parsing.parse_targets_from_text``) and the
@@ -1896,13 +1927,15 @@ def resolve_characters_by_name(
     directed pose behaves identically regardless of which surface sent it.
     Unresolvable names are silently skipped (not an error).
     """
-    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name, people_here  # noqa: PLC0415
 
+    people = people_here(viewer, location)
     targets: list[ObjectDB] = []
     for name in names:
-        for obj in location.contents:
-            if matches_typed_name(viewer, obj, name):
-                targets.append(obj)
+        for character in people:
+            if matches_typed_name(viewer, character, name):
+                if character not in targets:
+                    targets.append(character)
                 break
     return targets
 

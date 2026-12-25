@@ -96,6 +96,7 @@ const OPEN_PLACE: BattlePlace = {
   footprint_radius: 1,
   controlled_by_id: null,
   encounter_scene_id: null,
+  has_encounter: false,
   encounter_roster: null,
   vehicle: null,
   fortifications: [],
@@ -114,8 +115,8 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     } as unknown as ReturnType<typeof useThreatPools>);
   });
 
-  it('renders nothing when the place already has an open encounter', () => {
-    const place: BattlePlace = { ...OPEN_PLACE, encounter_scene_id: 42 };
+  it('renders nothing when the front is taken by a duel this reader may not see (#5700)', () => {
+    const place: BattlePlace = { ...OPEN_PLACE, has_encounter: true };
     render(
       <PlaceDetailPanel
         place={place}

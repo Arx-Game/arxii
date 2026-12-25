@@ -135,7 +135,7 @@ validate the `SignupInput` form) — but `is_open_for_signup(request)` only rece
 `request`, not that parsed input. Django's `HttpRequest.body` is a cached property
 (read once, stashed on `request._body`); re-reading it inside the adapter is a free
 re-read of the same bytes, not a second consumption of the request stream. The
-adapter re-parses the JSON body itself (`_invite_fields_from_request`) to read
+adapter re-parses the JSON body itself (`_signup_fields_from_request`) to read
 `email`/`invite_token`. Proven against the real endpoint (not just the adapter in
 isolation) by `world/registration/tests/test_signup_journey.py`, which posts to
 `/api/auth/browser/v1/auth/signup` exactly as the React signup form does.
@@ -163,6 +163,8 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
 | `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
+| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692) |
+| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address |
 | `/api/auth/browser/v1/auth/signup` | POST | Public (gated) | allauth headless signup — the frontend posts `{username, email, password, invite_token?}` here; `invite_token` is omitted entirely when the signup form's Invite Code field is empty |
 
 ---
@@ -175,6 +177,11 @@ retries the send, and staff can hand over a verification link directly (below).
   the form only on an explicit `open: false` with no invite param present (never
   while the status fetch is still loading — a slow/failed check doesn't block
   signup).
+  The form asks whether a username is taken once typing pauses (`useUsernameAvailable`),
+  and a lookup that fails or is refused never stops a sign-up: the signup endpoint makes
+  the same check. An address already in use reaches the "Check Your Email" page like any
+  other, and allauth mails its owner that the account exists (at most one mail to an address
+  every three minutes).
 - `frontend/src/staff/pages/StaffInvitesPage.tsx` (routed at `/staff/invites`,
   linked from the Staff Hub) — issue form (email + optional note), status-filter
   tabs, per-invite resend-email/copy-link/revoke actions. Mirrors
@@ -218,6 +225,9 @@ exists for invites. See ADR-0216 for why this is an HTTPS API call and not SMTP.
 - `NEW_ACCOUNT_REGISTRATION_ENABLED = False` (`src/server/conf/settings.py`) closes
   Evennia's telnet `create` command — the only other account-creation door besides
   the web signup form, which the adapter gates separately.
+- `ACCOUNT_LOOKUP_RATE = "10/min"` (`src/server/conf/settings.py`) is what one caller
+  address may ask of the two lookups above together (`web.api.throttles.AccountLookupThrottle`,
+  #5692).
 - The telnet connect screen (`src/server/conf/connection_screens.py`) points a
   telnet-only visitor at the website and reminds a newly-created account to run
   `account email <address>` to satisfy the mandatory email-verification gate.
@@ -318,6 +328,58 @@ two-factor authentication is on. Sign in through the web client." Enforced in
 `super().authenticate(...)` first and only substitutes the refusal after the
 parent has already matched the password; the React web client and the game
 socket authenticate by Django session and never pass through this method.
+
+### Bans and boot (#5679)
+
+Staff type `ban` and `unban`, which keep one list for the whole game, and `boot`,
+which ends a session. Nothing on the web has a control for them; that is a design
+question on #4119.
+
+- **One check.** `evennia_extensions/ban_list.py:is_banned(username, address)` is
+  the only reader of the list. The list is Evennia's own `server_bans` setting, held
+  in memory and read again when `ban` or `unban` writes it, so `unban` needs no
+  restart. `ban` takes the name of an account, and only `ban/ip` takes an address. If no
+  account has the name, `ban` says so and adds it only on a typed `yes`: that keeps the
+  name from being signed up. An address is an IPv4 pattern, where `*` stands for one whole
+  number, and is matched whole. `unban` takes its one ban off the list as it is when staff
+  answer the question, so a ban typed in the meantime stays. The command cannot express an IPv6 address, so ban those players by account name.
+- **Web sign-in.** `ArxAccountAdapter.pre_login` answers 403 once the password is
+  accepted, with "This account is not allowed to sign in." The line gives no reason,
+  and does not say whether a name or an address was banned. A sign-in through Google,
+  Discord or Facebook comes back to `/auth/callback` with the code `sign_in_refused`, and
+  that page shows the same line. Nobody can sign up from a banned address or with a banned
+  name: `is_open_for_signup` gives its usual refusal before an account is made.
+- **Every other web request.** `web/banned_account.py:BannedAccountMiddleware` sets
+  `request.user` to an anonymous user. The browser's session is kept, so it works
+  again after `unban`.
+- **The game websocket and telnet.** `server/conf/sessionhandler.py:login` refuses
+  the sign-in, shows the line and closes. `Account.authenticate` asks the same check
+  before it reads a telnet password.
+- **Open sessions.** Every `ban` ends the sessions it covers, also on an account that was
+  banned before, except those of the staff member who typed it, who has to be able to
+  type `unban`. A session whose sign-out steps fail is closed all the same, and the error is
+  logged. The kept sessions carry a mark (`KEPT_KEY` in `server_data`), and the staff
+  member's web requests go on working while one is open (`kept_through_ban`). `unban` takes
+  the mark off, and so does a ban on the same account by somebody else.
+- **A restart of the Server.** The Portal keeps the connections and hands them to the new
+  Server, which restores them without a sign-in. `portal_sessions_sync` then checks each
+  one as `login` does. The Portal hands the mark back too, so a restart changes nothing for
+  the staff member.
+- **`boot`** ends the sessions and shows "Staff ended this session." with the reason,
+  or nothing with `boot/quiet`. The player may sign in again. `boot/sid` ends one session
+  and has its own close reason, so the player's other characters stay in the game.
+- **One game connection for browsers.** Evennia also mounts a long-polling client at
+  `/webclientdata`. Ours never used it, and `AJAX_CLIENT_CLASS` now answers 404 there
+  (`server/portal/no_ajax_client.py`).
+- **The player's address.** `X-Real-IP`, set by the proxy, on web requests, on the
+  websocket and on the sign-in check for the Arx I archive
+  (`server/portal/client_address.py`, `infra/ansible/roles/caddy/templates/`). Telnet
+  connects directly.
+- **allauth's app URLs** (`/api/auth/app/`) are not mounted: `HEADLESS_CLIENTS` holds
+  only `browser`. They take a token in a header and load its account after the
+  middleware has run, so mounting them again needs a ban check of their own.
+
+Tests: `integration_tests/test_ban_and_boot_journeys.py`.
 
 ### Admin
 

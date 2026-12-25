@@ -27,6 +27,9 @@ queue.
    account blocks). The channels spec signs in as its own account because its play-page
    test enters the world, which would change the character `e2e_test_account` acts as
    in the specs that follow.
+   The second-player spec (#5766) uses `e2e_first_player` and `e2e_second_player` and
+   `seed_second_player_spec`: a level 3 character of 30 years whom the first gave up and the
+   second plays now; its identifiers go to `/tmp/second-player-seed.json`.
    The missives spec (#3289) uses its own `e2e_missives_account` and
    `seed_missive_spec`, which prepares a waiting letter, coin and an item and writes
    its identifiers to `/tmp/missive-seed.json`.
@@ -45,6 +48,10 @@ queue.
    authored for them, a finished character with striking features (one of them a marking
    under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
    her; its identifiers go to `/tmp/striking-seed.json`.
+   The own-character spec (#5690) uses `e2e_own_player`, `e2e_own_other` and the staff account
+   `e2e_own_staff`, which `seed_own_character_spec` makes itself: Ysmay, Isolde, Orla and
+   Perrin for one player and Hobb for the other, a running scene, an NPC summons, a deed,
+   an open case and two wills; its identifiers go to `/tmp/own-character-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -63,10 +70,21 @@ queue.
    open and no text box, and the Background written on Final Touches is sent on leaving
    the stage, held by the server, quoted on Review and shown again after a reload,
    #5160 and #5178).
+   `e2e/second-player.spec.ts` (#5766) spends a stat point and a maturation point as the
+   character's second player, reads the XP ledger, and is refused the same pages as the
+   player who left.
    `e2e/striking-features.spec.ts` (#5283) adds and removes striking features on the
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the
    finished character's Physical page as its player and as a stranger.
+   `e2e/own-character-refusals.spec.ts` (#5690) has an NPC summons and a
+   tale refused for the wrong player, stands a trial, and then has staff end tenures in the
+   admin and reads what a tab left open on such a character is told, an executor and a first
+   will included.
+   `e2e/username-lookups.spec.ts` (#5692) reads what the sign-up form asks the server, then
+   spends the server's limit of 10 lookups a minute and signs up while it answers 429. It
+   needs no seed, and it runs after `e2e/user-journey.spec.ts`, whose test of a taken name
+   needs a lookup to be answered.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

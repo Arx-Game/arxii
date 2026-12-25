@@ -333,11 +333,17 @@ def _exit_pair(exit_obj: DefaultObject) -> list[DefaultObject]:
 
 
 def unlink_rooms(*, persona: Persona, exit_obj: DefaultObject) -> None:
-    """Remove an exit (and its reverse sibling), refusing to strand rooms."""
+    """Remove an exit (and its reverse sibling), refusing to strand rooms.
+
+    The building's last way in from outside counts too (#5766): its owner cannot make
+    another, because ``link_rooms`` joins rooms of one building only.
+    """
     source = exit_obj.db_location
     building = _require_building_trustee(persona, source)
     pair = _exit_pair(exit_obj)
-    stranded = _stranded_rooms(building, drop_exit_ids=frozenset(e.pk for e in pair))
+    dropped = frozenset(e.pk for e in pair)
+    stranded = _stranded_rooms(building, drop_exit_ids=dropped)
+    stranded += _shut_off(building, drop_exit_ids=dropped)
     if stranded:
         names = ", ".join(sorted(stranded))
         msg = f"Removing that exit would cut off: {names}. Link them another way first."
@@ -379,6 +385,22 @@ def place_room(
     return profile
 
 
+def _shut_off(
+    building: Building,
+    *,
+    drop_room_id: int | None = None,
+    drop_exit_ids: frozenset[int] = frozenset(),
+) -> list[str]:
+    """The entry room's name when the removal takes the last way in from outside (#5766)."""
+    from world.buildings.handover_services import ways_in  # noqa: PLC0415
+
+    entries = set(ways_in(building.area_id).values_list("pk", "db_destination_id"))
+    left = {pk for pk, room_id in entries if pk not in drop_exit_ids and room_id != drop_room_id}
+    if building.entry_room is None or not entries or left:
+        return []
+    return [building.entry_room.objectdb.db_key]
+
+
 def _room_removal_guards(building: Building, room: DefaultObject) -> None:
     """Raise RoomBuildError when the room can't be removed."""
     profile = room.room_profile
@@ -401,6 +423,7 @@ def _room_removal_guards(building: Building, room: DefaultObject) -> None:
         msg = "A decoration project is underway in this room; it must finish or be cancelled."
         raise RoomBuildError(msg)
     stranded = _stranded_rooms(building, drop_room_id=room.pk)
+    stranded += _shut_off(building, drop_room_id=room.pk)
     if stranded:
         names = ", ".join(sorted(stranded))
         msg = f"Removing this room would cut off: {names}. Re-link them first."
@@ -464,18 +487,14 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
     """
     from datetime import timedelta  # noqa: PLC0415
 
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.buildings.models import BuildingExtensionDetails  # noqa: PLC0415
     from world.buildings.room_constants import EXTENSION_THRESHOLD_PER_UNIT  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -488,15 +507,11 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
         msg = "The extension must add at least one unit of space."
         raise RoomBuildError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_EXTENSION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=added_budget * EXTENSION_THRESHOLD_PER_UNIT,
             description=f"Extend {building} by {added_budget} units",
         )
@@ -579,17 +594,13 @@ def commission_decoration(
     """
     from datetime import timedelta  # noqa: PLC0415
 
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.buildings.models import InteriorDesignDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -610,15 +621,11 @@ def commission_decoration(
             raise RoomBuildError(msg)
     _check_template_prerequisites(building, template)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.INTERIOR_DESIGN,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=max(1, template.base_cost),
             description=f"Commission '{template.name}'",
         )

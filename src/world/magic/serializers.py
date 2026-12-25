@@ -21,6 +21,7 @@ from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
+from world.codex.serializers import VisibleEntryIdField
 
 if TYPE_CHECKING:
     from web.api.mixins import ActingPersonaMixin
@@ -195,7 +196,7 @@ class ResonanceSerializer(serializers.ModelSerializer):
     """Serializer for Resonance records."""
 
     affinity_name = serializers.CharField(source="affinity.name", read_only=True)
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
 
     class Meta:
         model = Resonance
@@ -530,7 +531,7 @@ class GiftSerializer(serializers.ModelSerializer):
 
     def get_resonances(self, obj) -> list[dict]:
         """Get resonances using cached property."""
-        return ResonanceSerializer(obj.cached_resonances, many=True).data
+        return ResonanceSerializer(obj.cached_resonances, many=True, context=self.context).data
 
     def get_techniques(self, obj) -> list[dict]:
         """Get techniques using cached property."""

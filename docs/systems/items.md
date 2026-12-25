@@ -39,7 +39,7 @@ from world.items.constants import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `Keepsake` (#4530) | An item a player declared stands for a tie, a deed, a being, an organization, a person or a place, in their own words | `item_instance`, `character_sheet`, `subject_kind` + the one matching `subject_*` field, `text`, `shown_on_examine`, `created_at`; unique per (item, character); see "Keepsakes, trophies and the items a being asks for" |
-| `DistinctionItemGrant` (#4398) | A keepsake a distinction mints into its holder's inventory at finalize, materialized as a physical object on the character like minted coin (a row-only grant is invisible to the inventory API); sidecar on the items side (ADR-0010), sibling of `currency.DistinctionStartingGrant`; see `docs/systems/distinctions.md` | `distinction` (FK), `item_template` (FK, PROTECT); unique `(distinction, item_template)`; natural key the same; a kit is several rows; a retired template (`is_active=False`) is neither minted nor advertised |
+| `DistinctionItemGrant` (#4398) | A keepsake a distinction mints into its holder's inventory at finalize, as every new item a character gets (`create_item_for_character`); sidecar on the items side (ADR-0010), sibling of `currency.DistinctionStartingGrant`; see `docs/systems/distinctions.md` | `distinction` (FK), `item_template` (FK, PROTECT); unique `(distinction, item_template)`; natural key the same; a kit is several rows; a retired template (`is_active=False`) is neither minted nor advertised |
 | `ItemTemplate` | Archetype definition for an item type | `name`, `description`, `weight`, `size`, `value`, `is_active`, `is_revealing` (#2846 — a garment whose covered regions still expose skin: contributes no sun coverage in `world.species.sun_exposure` and does not conceal body markings, #2985 — both read the shared `covered_regions` predicate), container fields, stacking fields, consumable fields, crafting fields, `interactions` (M2M to InteractionType), `minimum_quality_tier` (FK), `tied_resonance` (FK to `magic.Resonance`, nullable — marks a template as a *touchstone*) + `resonance_tier` (FK to `magic.ResonanceTier`, nullable — potency floor; `CheckConstraint` requires both set together or both null, #707), `weapon_class` (FK to `WeaponClass`, `PROTECT`, nullable — #2879; null falls back to the coarser `gear_archetype` stat map; see `world.combat.stat_mapping.weapon_stat_override`), `requires_attunement` (BooleanField, default `False` — #3430; gates `ItemCheckModifier`/on-use eligibility on `ItemInstance.attuned_to_character_sheet`, see "Enchantment authoring" below), `can_be_thrown` (#5026; a one-handed melee weapon its wielder may also throw, picking per Strike; CheckConstraint `items_thrown_requires_one_handed_melee`), `also_protects_against` (#5026; M2M to `DamageType`: the types besides Physical this armor's soak stands against; empty is ordinary armor, which stops Physical only, see `docs/systems/COMBAT_DEFENSES.md`) |
 | `WeaponTemplate`, `ArmorTemplate`, `ShieldTemplate`, `WornTemplate` (#5041) | Proxy models on `ItemTemplate` (no table): one item template family each, for its own admin authoring page | `family_kinds` (the family's gear archetypes, from `world/items/constants.py`); `objects` is an `ItemTemplateFamilyManager` filtering `gear_archetype__in` them. Every FK still points at `ItemTemplate` |
 | `TemplateSlot` | Body region + layer an item occupies | `template` (FK), `body_region`, `equipment_layer` |
@@ -452,8 +452,8 @@ design; see the cleanup section below for what the purge spares.
   Legend-points deed links when it is minted, `MissionDeedRewardLine.granted_item` remembering
   the item); a won stake does the same after the completion's settlement mints its deeds
   (`stake_resolution` collects the items its WIN lines minted; `beats._create_completion_and_fire_pool`
-  links them). Partial Success or worse links nothing. Linking makes the row-only reward a
-  physical object in the holder's inventory. This is **not** the crafting fame path:
+  links them). Partial Success or worse links nothing. The reward is
+  in the holder's inventory from the grant on (#5757). This is **not** the crafting fame path:
   `award_crafting_fame` returns early on purpose (an ordinary masterwork risks nothing, and
   Legend is for risk, #3463), so crafting still mints no deed to link. Examine reads
   "Trophy of <deed title>." for each active linked deed.
@@ -808,13 +808,25 @@ copies a template's `default_properties` onto an instance's `game_object` as
 `ObjectProperty` rows via `update_or_create` (idempotent — re-materializing never
 duplicates). It runs from the shared internal chokepoint where an `ItemInstance` gains a
 physical `ObjectDB` (`materialize._create_item_object_db`), reached through either of two
-public entry points: `materialize_item_game_object` (holder-inventory placement — called
-by the coin mint, crafted-item creation, and evidence/case-file materialization paths) or
-`materialize_item_game_object_in_room` (direct room placement, no holder). Row-only
-`ItemInstance`s (narrative grants — see `narrative_grants.py`) never materialize a
-`game_object`, so they never carry template-default `ObjectProperty` rows either;
-per-instance overrides still layer on top via `ObjectProperty.objects.update_or_create`
+public entry points: `materialize_item_game_object` (holder-inventory placement) or
+`materialize_item_game_object_in_room` (direct room placement, no holder). A row-only
+`ItemInstance` (a building permit, a stone still in a mine) has no `game_object`, so it
+carries no template-default `ObjectProperty` rows either; per-instance overrides still layer on top via `ObjectProperty.objects.update_or_create`
 directly.
+
+**One function creates an item for a character, and one hands an item over (#5757).**
+`materialize.create_item_for_character(template, sheet, **fields)` makes the row and its
+game object together and sets `charges` from the template's `max_charges`; stall stock,
+crafting, salvage, grants and rewards, Primum, coins and evidence come from it. A natural
+weapon makes its row and its object itself. Three more callers of `ItemInstance.objects.create` stay outside: a building permit (read and
+used from its own list), a stone in a mine (nobody holds it) and a GM's stage prop (it
+belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
+another character: the object moves, the item leaves its container and the body that wore it,
+both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
+a ware sale, a theft and a granted boon use it. `holding.leave_contents(bag, place)` then takes
+out what does not go along with a sold bag, and `holding.can_hand_over(item, giver, receiver)`
+says whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is
+the one way to take an item off whoever wears it.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
 object's key from `ItemInstance.display_name` once, and `look` and the room listing read the
@@ -835,7 +847,8 @@ lets a GM tag an *existing* object with a curated `Property` directly (mirrors
 `actions.effects.effect_handlers._add_property`'s upsert convention). Both are exposed as
 REGISTRY actions (`StagePropAction`/`StagePropertyAction`,
 `actions/definitions/gm_props.py`, keys `stage_prop`/`stage_property`), gated to the
-room's active scene GM/owner or staff, resolving the template/property by exact
+GM of the room's active scene or staff (`IsSceneGMPrerequisite`, as the trap verbs are; never
+a scene owner, since every player present at a scene's start is a co-owner, #5034), resolving the template/property by exact
 pk-or-name (curated gate — no freeform creation); shared by telnet `CmdStage` (`stage
 prop <template>` / `stage property <property> [=<target>]`,
 `commands/gm_props.py`) and — since #3431, which closed the gap a 2026-08-28 audit

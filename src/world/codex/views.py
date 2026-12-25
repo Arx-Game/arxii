@@ -23,7 +23,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from world.codex.filters import CodexEntryFilter
+from world.codex.filters import CodexEntryFilter, selected_roster_entries
 from world.codex.models import (
     BeginningsCodexGrant,
     CodexCategory,
@@ -97,19 +97,8 @@ class CodexVisibilityMixin:
     """
 
     def _selected_roster_entries(self) -> list[RosterEntry]:
-        """The account's playable roster entries, narrowed by ``?character=``."""
-        request = self.request
-        if not request.user.is_authenticated:
-            return []
-        entries = request.user.get_available_roster_entries()
-        raw = request.query_params.get("character")  # noqa: USE_FILTERSET - knowledge scope, not a queryset filter
-        if raw is None:
-            return entries
-        try:
-            wanted = int(raw)
-        except (TypeError, ValueError):
-            return []
-        return [entry for entry in entries if entry.pk == wanted]
+        """The characters whose knowledge counts for this view."""
+        return selected_roster_entries(self.request)
 
     def _knowledge_by_entry(self) -> dict[int, list[CharacterKnowledge]]:
         """Map entry id -> selected characters' knowledge rows, from the Account cache."""
@@ -142,6 +131,27 @@ class CodexVisibilityMixin:
             return set(CodexEntry.objects.values_list("id", flat=True))
         public_ids = set(CodexEntry.objects.filter(is_public=True).values_list("id", flat=True))
         return public_ids | set(self._knowledge_by_entry())
+
+
+class CodexLinksMixin(CodexVisibilityMixin):
+    """A view whose rows link to codex entries, such as a character creation list (#5689).
+
+    Puts the ids this reader may open in the serializer context, where
+    ``VisibleEntryIdField`` and ``visible_grant_entry_ids`` read them, so a row names an
+    entry only when the link to it would open.
+    """
+
+    def _selected_roster_entries(self) -> list[RosterEntry]:
+        """Every character on the account: the link opens for the player if any of them knows
+        the entry. ``?character=`` is the view's own filter here and may name a sheet."""
+        if not self.request.user.is_authenticated:
+            return []
+        return self.request.user.get_available_roster_entries()
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["visible_entry_ids"] = self._visible_entry_ids()
+        return context
 
 
 class CodexCategoryViewSet(CodexVisibilityMixin, viewsets.ReadOnlyModelViewSet):

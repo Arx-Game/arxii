@@ -522,7 +522,7 @@ class TypedGiveTests(TestCase):
                 assert self.item.contained_in == bag
                 if success:
                     assert replacement.game_object.location == self.receiver
-                    assert replacement.contained_in == bag  # Current Give does not clear it.
+                    assert replacement.contained_in is None  # It left the bag (#5757).
                 else:
                     assert result["message"] == "That isn't available."
                     assert outside.game_object.location == self.actor

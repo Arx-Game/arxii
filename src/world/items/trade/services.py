@@ -3,9 +3,8 @@
 ``execute_trade`` uses a two-phase ``select_for_update`` shape: re-lock the session row and
 every staked item before committing to the swap, so an item that moved (given away, destroyed,
 vaulted) or a purse that emptied between staging and execute is caught atomically — the whole
-trade aborts rather than partially completing. Item relocation mirrors
-``flows.service_functions.inventory.give()``'s shape (unequip if worn, ``move_to``,
-reassign ``holder_character_sheet``, write an ``OwnershipEvent``); coin movement routes
+trade aborts rather than partially completing. Items move through
+``world.items.services.holding.hand_item_over``, as a gift does; coin movement routes
 through ``world.currency.services.transfer`` (the single mutation point for all money).
 
 Barter falls out for free: both sides can stake items *and* coin in the same session —
@@ -21,7 +20,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from world.items.constants import OwnershipEventType
-from world.items.exceptions import NotInPossession, RecipientNotAdjacent
+from world.items.exceptions import NotInPossession, NotReachable, RecipientNotAdjacent
 from world.items.models import ItemInstance, OwnershipEvent
 from world.items.trade.exceptions import (
     NotATradeParty,
@@ -285,17 +284,10 @@ def confirm(session: TradeSession, party_sheet: CharacterSheet) -> TradeSession:
 def _relocate_staked_item(
     item: ItemInstance, *, to_sheet: CharacterSheet, session: TradeSession
 ) -> None:
-    """Move one staked item to the other party — mirrors ``give()``'s shape."""
-    from world.items.services.equip import unequip_item  # noqa: PLC0415
-    from world.items.services.holding import set_item_holder  # noqa: PLC0415
+    """Hand one staked item to the other party and record the trade on it."""
+    from world.items.services.holding import hand_item_over  # noqa: PLC0415
 
     previous_holder_sheet = item.holder_character_sheet
-    for equipped in list(item.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
-
-    if item.game_object is None or not item.game_object.move_to(to_sheet.character, quiet=True):
-        raise TradeItemUnavailable
-
     # The faces the two traded as (#5403), so the item's history names who each side saw.
     giver_persona = (
         session.face_of(previous_holder_sheet.pk) if previous_holder_sheet is not None else None
@@ -309,10 +301,10 @@ def _relocate_staked_item(
         to_persona_display=session.face_of(to_sheet.pk),
         notes=f"trade #{session.pk}",
     )
-    set_item_holder(item, to_sheet, event=event)
-    if previous_holder_sheet is not None:
-        previous_holder_sheet.character.carried_items.invalidate()
-    to_sheet.character.carried_items.invalidate()
+    try:
+        hand_item_over(item, to_sheet, event=event)
+    except NotReachable as exc:
+        raise TradeItemUnavailable from exc
 
 
 def _lock_and_verify_stakes(

@@ -3259,8 +3259,8 @@ def withdraw_draft(application: DraftApplication) -> None:
     """
     Withdraw a draft application.
 
-    Sets the application to WITHDRAWN status and schedules soft-delete
-    expiry after SOFT_DELETE_DAYS.
+    Sets the application to WITHDRAWN status and stamps ``expires_at``. Nothing is
+    deleted on that date.
 
     Args:
         application: The DraftApplication to withdraw.
@@ -3433,7 +3433,7 @@ def approve_application(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_application_approved(application)
+        CGEmailService.send_application_approved(application, comment=comment)
     except Exception:
         logger.exception("Failed to send CG approval email for application %s", application.pk)
 
@@ -3486,7 +3486,7 @@ def request_revisions(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_revisions_requested(application)
+        CGEmailService.send_revisions_requested(application, comment=comment)
     except Exception:
         logger.exception(
             "Failed to send CG revisions-requested email for application %s", application.pk
@@ -3500,7 +3500,8 @@ def deny_application(
     Deny an application.
 
     Creates a staff message comment with the denial reason, then sets status
-    to DENIED with reviewer, timestamp, and a 14-day soft-delete expiry.
+    to DENIED with reviewer, timestamp, and an ``expires_at`` on which
+    nothing is deleted.
 
     Args:
         application: The DraftApplication to deny.

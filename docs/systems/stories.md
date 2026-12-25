@@ -1188,6 +1188,8 @@ A `CrossoverInvite` records a GM's invitation to link another GM's story episode
 a shared event. The lifecycle mirrors `StoryGMOffer` (PENDING → ACCEPTED/DECLINED/WITHDRAWN),
 with a partial unique on PENDING per `(event, to_story)`.
 
+- Only a GM who runs the event (its host, a GM of its active scene, or staff) may send
+  an invite for it (`is_event_host_gm_or_staff`, #5034).
 - **Accepting** creates the `EpisodeScene` link when the scene spawns (or immediately
   if the event already has an active scene) and marks the invited story's Lead GM as
   a scene GM (`SceneParticipation.is_gm=True`).
@@ -1212,7 +1214,7 @@ override it with the resolving table. Read-only; no behavior change.
 
 | Subcommand | Purpose |
 |---|---|
-| `story crossover invite <event-id> story=<id> [episode=<id>] [message=<text>]` | Invite another GM's story into a shared event. |
+| `story crossover invite <event-id> story=<id> [episode=<id>] [message=<text>]` | Invite another GM's story into a shared event you run. |
 | `story crossover accept <invite-id> [episode=<id>] [note=<text>]` | Accept (invited story's Lead GM only). |
 | `story crossover decline <invite-id> [note=<text>]` | Decline (invited story's Lead GM only). |
 | `story crossover withdraw <invite-id>` | Rescind an invite you sent. |

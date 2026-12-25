@@ -1,6 +1,7 @@
 """Service functions for event lifecycle, invitations, and visibility."""
 
 from datetime import datetime, timedelta
+from functools import partial
 import math
 from typing import TYPE_CHECKING
 
@@ -8,7 +9,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet, Sum
 from django.utils import timezone
 
-from evennia_extensions.models import ObjectDisplayData
+from evennia_extensions.models import ObjectDisplayData, RoomProfile, room_is_publicly_listed
 from world.events.constants import EventStatus, InvitationTargetType
 from world.events.models import (
     CateringRole,
@@ -23,6 +24,7 @@ from world.events.models import (
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
 
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.currency.models import CharacterPurse, OrganizationTreasury
@@ -32,9 +34,10 @@ from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
 from world.game_clock.models import GameClock
 from world.progression.services.scene_rewards import on_scene_finished
-from world.scenes.constants import ScenePrivacyMode
+from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
+from world.scenes.services import broadcast_scene_message
 from world.societies.models import Organization, Society
 
 # Minimum gap between events at the same location (real hours)
@@ -76,6 +79,36 @@ def validate_location_gap(
     return not qs.exists()
 
 
+def may_hold_event_in(
+    location: RoomProfile, persona: Persona | None, *, account: "AccountDB | None" = None
+) -> bool:
+    """Whether ``persona``, played by ``account``, may hold an event in this room (#5034).
+
+    Anyone may hold one in a publicly listed room. An event opens any other room to its
+    guests, and a public event opens its scene to every reader, so there it takes the
+    standing that changing the room takes (TENANT or better, never a guest key). A GM also
+    holds events in their own story area and their own scene room, and staff anywhere.
+    """
+    from world.gm.models import StoryArea  # noqa: PLC0415
+    from world.instances.constants import InstanceStatus  # noqa: PLC0415
+    from world.instances.models import InstancedRoom  # noqa: PLC0415
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.services import has_standing  # noqa: PLC0415
+
+    room = location.objectdb
+    if room_is_publicly_listed(room) or has_standing(persona, room, at_least=LocationRole.TENANT):
+        return True
+    if account is None:
+        return False
+    return (
+        account.is_staff
+        or StoryArea.objects.filter(area_id=location.area_id, gm__account=account).exists()
+        or InstancedRoom.objects.filter(
+            room=location, gm_owner__account=account, status=InstanceStatus.ACTIVE
+        ).exists()
+    )
+
+
 def create_event(  # noqa: PLR0913 - event creation requires all scheduling fields
     *,
     name: str,
@@ -87,15 +120,21 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
     scheduled_ic_time: datetime | None = None,
     time_phase: str = TimePhase.DAY,
     status: str = EventStatus.DRAFT,
+    account: "AccountDB | None" = None,
 ) -> Event:
     """Create an event with a primary host.
 
     If scheduled_ic_time is not provided, it is derived from the game clock.
-    Validates the location gap constraint before creating.
+    Validates the location gap constraint before creating. ``account`` is who creates it,
+    for the rooms staff and GMs may use (``may_hold_event_in``).
 
     Raises:
-        EventError: If the location time slot is unavailable.
+        EventError: If the host may not hold an event in the room, or the location time
+            slot is unavailable.
     """
+    location = RoomProfile.objects.filter(pk=location_id).first()
+    if location is None or not may_hold_event_in(location, host_persona, account=account):
+        raise EventError(EventError.ROOM_NOT_YOURS)
     if not validate_location_gap(location_id, scheduled_real_time):
         raise EventError(EventError.LOCATION_GAP)
 
@@ -161,7 +200,46 @@ def _revert_room_overlay(event: Event) -> None:
         display_data.save(update_fields=["temporary_description", "updated_date"])
 
 
-def start_event(event: Event) -> Event:
+def _session_gm_may_hold_it(event: Event) -> bool:
+    """Whether a GM of the story this event is a session of has a right to its room (#5034).
+
+    The GM schedules the session in a room of theirs, and the host may be somebody else's
+    character, who has none. The GM's right is asked for now, because it can end too.
+    """
+    from world.stories.constants import SessionRequestStatus  # noqa: PLC0415
+
+    sessions = event.session_requests.filter(status=SessionRequestStatus.SCHEDULED)
+    return any(
+        may_hold_event_in(event.location, None, account=gm)
+        for session in sessions.select_related("episode__chapter__story")
+        for gm in session.story.owners.all()
+    )
+
+
+def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
+    """Refuse a start in a room the host has no right to, or over the people in a scene there.
+
+    The host's right is asked for again here because it can end after the event is made. A
+    session of a story also runs in a room that is its GM's. A
+    running scene is never replaced in a room that is not publicly listed, nor is a scene
+    that is not public anywhere: what the people in it say would land in the event's scene.
+    """
+    host = event.hosts.filter(is_primary=True).select_related("persona").first()
+    persona = host.persona if host is not None else None
+    if not (
+        may_hold_event_in(event.location, persona, account=account)
+        or _session_gm_may_hold_it(event)
+    ):
+        raise EventError(EventError.ROOM_NOT_YOURS)
+    room = event.location.objectdb
+    running = Scene.objects.active_for_room(room)
+    if room_is_publicly_listed(room):
+        running = running.exclude(privacy_mode=ScenePrivacyMode.PUBLIC)
+    if running.exists():
+        raise EventError(EventError.SCENE_ALREADY_ACTIVE)
+
+
+def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
     """Transition an event from SCHEDULED to ACTIVE and create a linked Scene.
 
     The Scene is created at the event's location with the event's name.
@@ -175,9 +253,12 @@ def start_event(event: Event) -> Event:
     Wraps scene creation + status update in a transaction. Uses
     select_for_update to prevent duplicate scenes from concurrent requests.
 
+    ``account`` is who starts it, for the rooms staff and GMs may use.
+
     Raises:
-        EventError: If the event is not SCHEDULED, or if a private event is
-            attempted in a publicly-listed room.
+        EventError: If the event is not SCHEDULED, if a private event is
+            attempted in a publicly-listed room, if the host may not hold an
+            event in the room, or if a scene is already running there.
     """
     with transaction.atomic():
         event = Event.objects.select_for_update().get(pk=event.pk)
@@ -187,19 +268,12 @@ def start_event(event: Event) -> Event:
         privacy = ScenePrivacyMode.PUBLIC if event.is_public else ScenePrivacyMode.PRIVATE
         if privacy != ScenePrivacyMode.PUBLIC and event.location.is_public:
             raise EventError(EventError.PRIVATE_IN_PUBLIC_ROOM)
-        scene = Scene.objects.create(
-            name=event.name,
-            location=event.location,
-            privacy_mode=privacy,
-            event=event,
-        )
-        # The room caches its active scene, "none" included (#3657): clear it so
-        # the lines spoken from here on land in the event's scene.
-        from world.scenes.interaction_services import (  # noqa: PLC0415
-            invalidate_active_scene_cache,
-        )
+        _check_room_is_open_to(event, account)
+        from world.scenes.place_services import create_scene_in_room  # noqa: PLC0415
 
-        invalidate_active_scene_cache(scene.room)
+        scene = create_scene_in_room(
+            event.location.objectdb, name=event.name, privacy_mode=privacy, event=event
+        )
         # Link any accepted crossover invites to this freshly-spawned scene —
         # creates the EpisodeScene row for each invited story's accepted episode
         # and enrolls the invited Lead GM as a scene GM (#2002).
@@ -228,11 +302,12 @@ def _finish_event_scenes(event: Event) -> None:
     same ordering and rationale as ``scene_admin_services.finish_scene_full``: a
     pending narration prompt's room-text release still needs the scene active to
     broadcast into. This event-completion path is intentionally lighter than
-    ``finish_scene_full`` (no clock-close/hazard-teardown/broadcast) and stays
+    ``finish_scene_full`` (no clock-close or hazard-teardown) and stays
     that way -- expiring prompts is the one piece of that orchestration an event
     scene must not skip, since skipping it would silently drop a GM's pending
     Crossing vision or miracle outcome. ``finish_scene()`` itself ends the scene's
-    NPC loans (#4418), so a Guide's lent NPC goes back here too.
+    NPC loans (#4418), so a Guide's lent NPC goes back here too. The pages in the room are
+    told of the end when it commits, as they were of the start (#5753).
     """
     from world.gm.prompt_services import expire_scene_prompts  # noqa: PLC0415
 
@@ -241,6 +316,7 @@ def _finish_event_scenes(event: Event) -> None:
         expire_scene_prompts(scene)
         scene.finish_scene()
         on_scene_finished(scene)
+        transaction.on_commit(partial(broadcast_scene_message, scene, SceneAction.END))
 
 
 def complete_event(event: Event) -> Event:

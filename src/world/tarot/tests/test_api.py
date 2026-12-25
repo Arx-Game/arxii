@@ -4,6 +4,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.tarot.constants import ArcanaType, TarotSuit
 from world.tarot.models import NamingRitualConfig, TarotCard
 
@@ -66,7 +67,7 @@ class NamingRitualConfigAPITest(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.account = AccountDB.objects.create(username="testuser2")
+        cls.account = AccountFactory(username="testuser2")
 
     def setUp(self):
         self.client = APIClient()

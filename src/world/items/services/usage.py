@@ -63,9 +63,9 @@ def hard_delete_item_instance(item_instance: ItemInstance) -> None:
         item_instance.delete()
 
 
-def _unequip_everywhere(item_instance: ItemInstance) -> None:
-    """An item leaving play is no longer worn: unequip through the canonical service,
-    which also invalidates the wearer's equipped_items handler."""
+def unequip_everywhere(item_instance: ItemInstance) -> None:
+    """Take an item off whoever wears it, from every slot: unequip through the canonical
+    service, which also invalidates the wearer's equipped_items handler."""
     from world.items.services.equip import unequip_item  # noqa: PLC0415
 
     for equipped in EquippedItem.objects.filter(item_instance=item_instance).select_related(
@@ -84,7 +84,7 @@ def release_item_for_custody(item_instance: ItemInstance) -> None:
     weapon (#4898), worn or not.
     """
     require_removable(item_instance)
-    _unequip_everywhere(item_instance)
+    unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)
@@ -154,7 +154,7 @@ def destroy_consumed_item_instance(
     require_removable(item_instance)
     if preserve is None:
         preserve = item_instance.differs_from_template
-    _unequip_everywhere(item_instance)
+    unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)

@@ -259,6 +259,7 @@ def apply_resolution(
     context: ResolutionContext,
     *,
     deals_lethal_hit: bool = True,
+    spare_roller: bool = False,
 ) -> list[AppliedEffect]:
     """Apply all effects from the selected consequence.
 
@@ -271,6 +272,8 @@ def apply_resolution(
     A result ticked "Can kill" then deals its lethal hit (``deal_outcome_lethal_hit``).
     ``deals_lethal_hit=False`` is for a caller that already settles a death itself:
     Soulfray, the death check and a character who is bleeding out or abandoned.
+    ``spare_roller=True`` is for a roll made for a character nobody is playing: no effect that
+    lands on the roller is applied and no lethal hit is dealt (#5757).
     """
     from actions.types import WeightedConsequence  # noqa: PLC0415
     from world.mechanics.effect_handlers import apply_all_effects  # noqa: PLC0415
@@ -279,8 +282,8 @@ def apply_resolution(
     if isinstance(consequence, WeightedConsequence):
         consequence = consequence.consequence
 
-    applied = apply_all_effects(consequence, context)
-    if deals_lethal_hit:
+    applied = apply_all_effects(consequence, context, spare_roller=spare_roller)
+    if deals_lethal_hit and not spare_roller:
         deal_outcome_lethal_hit(consequence, context)
     return applied
 
