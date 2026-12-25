@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
+    from world.character_sheets.models import CharacterSheet
     from world.companions.models import Companion
     from world.magic.models import FuryTier, SceneEntryEndorsement
     from world.scenes.models import SceneRound
@@ -1765,6 +1766,31 @@ def playing_accounts_for_sheets(sheet_ids: Iterable[int]) -> dict[int, int]:
 def _get_account_for_character(character_id: int) -> int | None:
     """Get the account ID playing a character (see ``playing_accounts_for_sheets``)."""
     return playing_accounts_for_sheets([character_id]).get(character_id)
+
+
+def scene_takes_pose_from(scene: Scene, *, sheet: CharacterSheet, account: AccountDB) -> bool:
+    """Whether ``sheet``'s character, played by ``account``, may pose in ``scene`` now (#5695).
+
+    A pose makes its writer a participant, and a participant reads the whole log, so the scene
+    must be the one running in the character's room. A scene no room answers with (a battle's,
+    or one held nowhere) takes poses only from those already in it. For a battle those are the
+    characters who enlisted in it, the fallen included, and the GM's account, wherever they
+    stand: a player who joined as one character does not bring another. For any other scene
+    they are its participants.
+    """
+    room = sheet.character.location
+    if get_active_scene(room) == scene:
+        return True
+    if not scene.is_active:
+        return False
+    from world.battles.models import Battle  # noqa: PLC0415 - battles imports scenes
+
+    battle = Battle.objects.filter(scene=scene).first()
+    if battle is not None:
+        return scene.is_gm(account) or battle.participants.filter(character_sheet=sheet).exists()
+    if scene.location_id is not None and (room is None or room.pk != scene.location_id):
+        return False
+    return any(part.account_id == account.pk for part in scene.participations_cached)
 
 
 def ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:

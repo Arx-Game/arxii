@@ -39134,7 +39134,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SceneDetailRequest'
+              $ref: '#/components/schemas/SceneUpdateRequest'
       security:
       - cookieAuth: []
       responses:
@@ -39142,7 +39142,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SceneDetail'
+                $ref: '#/components/schemas/SceneUpdate'
           description: ''
     patch:
       operationId: scenes_partial_update
@@ -39160,7 +39160,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedSceneDetailRequest'
+              $ref: '#/components/schemas/PatchedSceneUpdateRequest'
       security:
       - cookieAuth: []
       responses:
@@ -39168,7 +39168,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SceneDetail'
+                $ref: '#/components/schemas/SceneUpdate'
           description: ''
     delete:
       operationId: scenes_destroy
@@ -88194,9 +88194,13 @@ components:
           minLength: 1
         check_config:
           $ref: '#/components/schemas/RitualCheckConfigPatchRequest'
-    PatchedSceneDetailRequest:
+    PatchedSceneUpdateRequest:
       type: object
-      description: Full scene representation with personas
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
       properties:
         name:
           type: string
@@ -88204,25 +88208,6 @@ components:
           maxLength: 255
         description:
           type: string
-        location_id:
-          type: integer
-          writeOnly: true
-          nullable: true
-        date_finished:
-          type: string
-          format: date-time
-          nullable: true
-        is_active:
-          type: boolean
-        privacy_mode:
-          allOf:
-          - $ref: '#/components/schemas/PrivacyModeEnum'
-          description: |-
-            Privacy floor for all interactions in this scene
-
-            * `public` - Public
-            * `private` - Private
-            * `ephemeral` - Ephemeral
         level:
           type: integer
           maximum: 30
@@ -97688,6 +97673,205 @@ components:
       - content
       - persona
       - scene
+    SceneUpdate:
+      type: object
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+        date_started:
+          type: string
+          format: date-time
+          readOnly: true
+        location:
+          type: string
+          readOnly: true
+        participants:
+          type: string
+          readOnly: true
+        is_owner:
+          type: string
+          readOnly: true
+        viewer_can_gm:
+          type: boolean
+          readOnly: true
+        viewer_can_name_tag_resonance:
+          type: boolean
+          description: |-
+            Whether the viewer may choose the resonance a dramatic-moment tag pays (#5327).
+
+            The scene's GM and staff only, by ``is_scene_gm_or_staff``: a scene owner who is not
+            the GM still sees ``viewer_can_gm`` and may tag, but with the moment type's resonance
+            or one the character already has, so the tag dialog offers her no picker.
+          readOnly: true
+        running_beat:
+          type: string
+          readOnly: true
+        date_finished:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        privacy_mode:
+          allOf:
+          - $ref: '#/components/schemas/PrivacyModeEnum'
+          readOnly: true
+          description: |-
+            Privacy floor for all interactions in this scene
+
+            * `public` - Public
+            * `private` - Private
+            * `ephemeral` - Ephemeral
+        is_ephemeral:
+          type: boolean
+          readOnly: true
+        personas:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionSummary'
+          readOnly: true
+        position_adjacency:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionAdjacencyItem'
+          readOnly: true
+        position_nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionNode'
+          readOnly: true
+        position_edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionEdge'
+          readOnly: true
+        persona_positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonaPosition'
+          readOnly: true
+        active_round:
+          allOf:
+          - $ref: '#/components/schemas/SceneRound'
+          nullable: true
+          readOnly: true
+        declared_risk:
+          type: string
+          nullable: true
+          description: |-
+            Player-visible declared risk tier for the scene header badge (#3433).
+
+            Precedence: ``scene.running_beat.risk`` (#3425) -> the active (not-yet-
+            completed) combat encounter's ``story_beat.risk`` -> the scene's PENDING
+            ``DecisiveCheckMarker``'s beat risk -> ``None``. Reads
+            ``story_beat.risk`` (``RenownRisk``, the narrative stakes tier) --
+            NEVER ``CombatEncounter.risk_level`` (the combat ``RiskLevel`` enum
+            that drives the acknowledgement gate; a different field one hop away).
+            Returns the tier string only -- never the beat's id/name/internals,
+            which stay on the GM/staff-gated ``running_beat`` field above.
+            ``RenownRisk.NONE`` renders nothing: undeclared risk is not "safe".
+          readOnly: true
+        clock:
+          allOf:
+          - $ref: '#/components/schemas/SceneClock'
+          nullable: true
+          readOnly: true
+        art_url:
+          type: string
+          nullable: true
+          readOnly: true
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
+        beat_level:
+          type: integer
+          nullable: true
+          description: |-
+            The running beat's target level, used while the scene has none of its own (#5405).
+
+            A beat internal, so only a viewer who may set the level reads it.
+          readOnly: true
+        viewer_can_set_level:
+          type: boolean
+          description: Staff, or an account that GMs this scene and holds a GM rank
+            (#5405).
+          readOnly: true
+        has_unseen_presence:
+          type: boolean
+          description: |-
+            Whether someone in the scene's room is hidden from this viewer now (#5534).
+
+            The same marker the room panel and telnet show, never who, so the scene page never
+            lets anyone watch unannounced. The viewer is the account's own character in the
+            room when it has one (a hider is not told of himself); an account with no character
+            there has detected nobody. A finished scene has nobody watching it live.
+          readOnly: true
+      required:
+      - active_round
+      - art_url
+      - beat_level
+      - clock
+      - date_finished
+      - date_started
+      - declared_risk
+      - has_unseen_presence
+      - id
+      - is_active
+      - is_ephemeral
+      - is_owner
+      - location
+      - participants
+      - persona_positions
+      - personas
+      - position_adjacency
+      - position_edges
+      - position_nodes
+      - positions
+      - privacy_mode
+      - running_beat
+      - viewer_can_gm
+      - viewer_can_name_tag_resonance
+      - viewer_can_set_level
+    SceneUpdateRequest:
+      type: object
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
     SchoolingLine:
       type: object
       description: 'One standard schooling stance under a tradition that opens stances

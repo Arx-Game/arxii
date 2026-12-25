@@ -580,7 +580,7 @@ class PoseSubmitViewTests(APITestCase):
 
     def test_submit_pose_creates_interaction_in_scene(self) -> None:
         """Providing scene_id attaches the pose to that scene."""
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         response = self.client.post(
             self.url,
             {
@@ -612,7 +612,7 @@ class PoseSubmitViewTests(APITestCase):
             format="json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "not present" in str(response.data["scene_id"][0])
+        assert "scene running in the room" in response.data["detail"]
 
     def test_submit_pose_accepts_when_actor_in_scenes_room(self) -> None:
         """A located scene accepts a pose when the actor's character is co-located (#2156)."""
@@ -629,9 +629,9 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.status_code == status.HTTP_201_CREATED
 
-    def test_submit_pose_skips_colocation_check_for_locationless_scene(self) -> None:
-        """A scene with no location (e.g. scene-less RP) never gates on co-location (#2156)."""
-        scene = SceneFactory(location=None)
+    def test_submit_pose_in_a_locationless_scene_needs_participation_only(self) -> None:
+        """A scene with no location takes a pose from anyone already in it (#2156, #5695)."""
+        scene = SceneFactory(location=None, participants=[self.account])
         response = self.client.post(
             self.url,
             {
@@ -650,7 +650,7 @@ class PoseSubmitViewTests(APITestCase):
         from world.scenes.models import Interaction
         from world.scenes.reaction_models import ReactionWindow
 
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         response = self.client.post(
             self.url,
             {
@@ -682,7 +682,7 @@ class PoseSubmitViewTests(APITestCase):
         from world.scenes.models import Interaction
         from world.scenes.reaction_models import ReactionWindow
 
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         response = self.client.post(
             self.url,
             {
@@ -704,7 +704,7 @@ class PoseSubmitViewTests(APITestCase):
     def test_a_second_entrance_is_refused(self) -> None:
         from world.scenes.constants import PoseKind
 
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         InteractionFactory(persona=self.persona, scene=scene, content="is here.")
         response = self.client.post(
             self.url,
@@ -723,7 +723,7 @@ class PoseSubmitViewTests(APITestCase):
     def test_submit_standard_pose_opens_no_window(self) -> None:
         from world.scenes.reaction_models import ReactionWindow
 
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         # Already in the scene (#3867): only the first line is an entrance.
         InteractionFactory(persona=self.persona, scene=scene, content="is here.")
         response = self.client.post(
@@ -796,7 +796,7 @@ class PoseSubmitViewTests(APITestCase):
     @patch("world.scenes.interaction_services._broadcast_to_location")
     def test_submit_pose_broadcasts_to_scene_clients(self, mock_broadcast) -> None:
         """REST-submitted poses push the same InteractionPayload the WS path sends."""
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         resp = self.client.post(
             self.url,
             {
@@ -953,7 +953,7 @@ class PoseSubmitViewTests(APITestCase):
         enrolls them (#2156) — parity with the WS pose path's
         ``_ensure_scene_participation`` call.
         """
-        scene = SceneFactory()
+        scene = SceneFactory(room=self.room)
         assert not SceneParticipation.objects.filter(scene=scene, account=self.account).exists()
 
         response = self.client.post(
@@ -973,7 +973,7 @@ class PoseSubmitViewTests(APITestCase):
     @patch("world.scenes.interaction_services._broadcast_to_location")
     def test_submit_pose_in_ephemeral_scene_is_not_persisted(self, mock_broadcast) -> None:
         """EPHEMERAL scenes push in real-time but never persist a POSE row (#2156)."""
-        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL, participants=[self.account])
 
         response = self.client.post(
             self.url,
@@ -1003,7 +1003,7 @@ class PoseSubmitViewTests(APITestCase):
         persisted) - it must treat the retry as `replayed=True`, never a conflict,
         and the telnet/WS broadcasts must not repeat on the retry.
         """
-        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL, participants=[self.account])
         payload = {
             "client_request_id": str(uuid.uuid4()),
             "persona_id": self.persona.pk,
@@ -1207,7 +1207,7 @@ class PoseSubmitViewTests(APITestCase):
         `record_interaction`'s `get_active_scene` fallback) so the two really
         do target two distinct Scene rows.
         """
-        scene_a = SceneFactory(room=self.room)
+        scene_a = SceneFactory(room=self.room, participants=[self.account])
         scene_b = SceneFactory(room=self.room)
         base = {
             "persona_id": self.persona.pk,
