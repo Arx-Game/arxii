@@ -355,7 +355,7 @@ def invite_to_mission(
     from world.missions.services.multiplayer import contract_holder  # noqa: PLC0415
     from world.missions.services.renown_emission import run_face  # noqa: PLC0415
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
 
     if instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_NOT_ACTIVE)
@@ -373,8 +373,8 @@ def invite_to_mission(
         raise InviteError(_ERR_ALREADY_PARTICIPANT)
     if MissionInvite.objects.filter(instance=instance, target_persona=invitee_persona).exists():
         raise InviteError(_ERR_ALREADY_INVITED)
-    if closed_request_targets(
-        sender_sheet=holder_persona.character_sheet, target_sheets=[invitee], flag=True
+    if closed_request_faces(
+        sender_sheet=holder_persona.character_sheet, faces=[invitee_persona], flag=True
     ):
         raise InviteError(NOT_RECEPTIVE_REFUSAL.format(target=invitee_persona.name))
     return MissionInvite.objects.create(

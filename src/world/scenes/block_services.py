@@ -15,7 +15,7 @@ job remain follow-up slices.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -464,35 +464,85 @@ def closed_request_targets(
     target_sheets: Iterable[CharacterSheet],
     flag: bool = False,
     scene: Any = None,
+    unless: Callable[[CharacterSheet], bool] | None = None,
 ) -> list[CharacterSheet]:
     """The targets a block or an IC mute closes a request from ``sender_sheet`` to (#5846).
 
     Read from the faces the characters wear, never a face the caller names, so the answer
     cannot say who is under a mask. The requests that are not social actions ask it: trades,
-    treatment, anima rituals, ritual sessions, casts and invitations. Social actions ask
-    through ``social_actions_closed_to_sender``. The closed sheets come back in the order
-    given, and one block and mute read serves all of them. The caller words the refusal with
+    treatment, anima rituals and casts. An invitation is kept under the face it names, so it
+    asks ``closed_request_faces`` about that face. Social actions ask through
+    ``social_actions_closed_to_sender``. The closed sheets come back in the order given, and
+    one block and mute read serves all of them. The caller words the refusal with
     ``NOT_RECEPTIVE_REFUSAL`` under the name the sender is shown for the first.
-
-    ``flag`` writes the staff flag when that first target blocked the sender. A refusal
-    passes it; a menu that only reads which rows to offer does not.
     """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    sheets = list(target_sheets)
-    if not sheets:
+    faces = [active_persona_for_sheet(sheet) for sheet in target_sheets]
+    closed = closed_request_faces(
+        sender_sheet=sender_sheet, faces=faces, flag=flag, scene=scene, unless=unless
+    )
+    return [face.character_sheet for face in closed]
+
+
+def closed_request_faces(
+    *,
+    sender_sheet: CharacterSheet,
+    faces: Iterable[Persona],
+    flag: bool = False,
+    scene: Any = None,
+    unless: Callable[[CharacterSheet], bool] | None = None,
+) -> list[Persona]:
+    """The ``faces`` a block or an IC mute closes a request from ``sender_sheet`` to (#5846).
+
+    An invitation names a face its character may not wear now, and is judged by that face, as
+    ``closed_waiting_ids`` judges it in the invited player's lists. Judged by the worn face,
+    a refusal under the one named would say that the two are one person.
+
+    ``flag`` tells staff of every player asked who has blocked the sender, refused or not: a
+    block on one face lets a request through between two others, and only staff may know
+    (``flag_blocked_contact_attempt``). A request passes it; a menu that only reads which rows
+    to offer does not. ``unless`` exempts a sheet, and is asked only about one that would be
+    closed or flagged.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    faces = list(faces)
+    if not faces:
         return []
     sender = active_persona_for_sheet(sender_sheet)
-    faces = [active_persona_for_sheet(sheet) for sheet in sheets]
     excluded = social_control_excluded_target_ids(initiator_persona=sender, target_personas=faces)
-    closed = [
-        (sheet, face) for sheet, face in zip(sheets, faces, strict=True) if face.pk in excluded
-    ]
-    if closed and flag:
-        flag_blocked_contact_attempt(
-            initiator_persona=sender, target_persona=closed[0][1], scene=scene
+    blockers = _sheets_that_blocked(sender_sheet, faces) if flag else set()
+    if unless is not None:
+        faces = [
+            face
+            for face in faces
+            if not (
+                (face.pk in excluded or face.character_sheet_id in blockers)
+                and unless(face.character_sheet)
+            )
+        ]
+    for face in faces:
+        if face.character_sheet_id in blockers:
+            flag_blocked_contact_attempt(initiator_persona=sender, target_persona=face, scene=scene)
+    return [face for face in faces if face.pk in excluded]
+
+
+def _sheets_that_blocked(sender_sheet: CharacterSheet, faces: list[Persona]) -> set[int]:
+    """Sheets behind ``faces`` whose player blocked the sender's player, whatever the faces."""
+    sender_player = _sheet_player(sender_sheet)
+    if sender_player is None:
+        return set()
+    asked = {face.character_sheet_id for face in faces}
+    return set(
+        _active_blocks()
+        .filter(
+            blocked_player=sender_player,
+            owner__tenures__end_date__isnull=True,
+            owner__tenures__roster_entry__character_sheet_id__in=asked,
         )
-    return [sheet for sheet, _face in closed]
+        .values_list("owner__tenures__roster_entry__character_sheet_id", flat=True)
+    )
 
 
 def closed_waiting_ids(rows: Iterable[tuple[int, Persona | None, Persona]]) -> set[int]:

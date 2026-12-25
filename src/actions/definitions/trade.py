@@ -139,6 +139,8 @@ def _wears_the_face_of(session: TradeSession, sheet: CharacterSheet) -> bool:
 def _propose_refusal(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``Action.run`` takes it
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - whoever the client named
+    *,
+    flag: bool,
 ) -> str | None:
     """Why ``actor`` can't propose a trade to ``target``, or None when they can."""
     if target is None:
@@ -150,7 +152,7 @@ def _propose_refusal(
     if target_sheet is None:
         return _CANNOT_TRADE_MESSAGE
     try:
-        require_can_propose(actor_sheet, target_sheet)
+        require_can_propose(actor_sheet, target_sheet, flag=flag)
     except TradeNotReceptive:
         return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     except (TradeError, RecipientNotAdjacent) as exc:
@@ -191,10 +193,11 @@ class TradePartnerPrerequisite(Prerequisite):
         del target  # the action's own kwarg names the partner
         kwargs = (context or {}).get("kwargs", {})
         partner = _resolve_target(kwargs)
-        if partner is None:
+        offered = partner is not None
+        if not offered:
             # The persona menu names the face under ``target_persona_id``.
             partner = resolve_persona_pk_to_character(kwargs.get("target_persona_id"))
-        refusal = _propose_refusal(actor, partner)
+        refusal = _propose_refusal(actor, partner, flag=offered)
         return refusal is None, refusal or ""
 
 

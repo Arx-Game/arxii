@@ -68,7 +68,7 @@ from world.scenes.action_models import SceneActionRequest, SceneActionTarget
 from world.scenes.block_services import create_block
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory
-from world.scenes.models import BlockContactFlag, Mute, Persona, Scene
+from world.scenes.models import Block, BlockContactFlag, Mute, Persona, Scene
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
@@ -343,6 +343,32 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.assert_all_refused(mask, "Figure", shown="a person wearing a Figure")
         self.assert_menu_closed(mask)
 
+    def test_an_invitation_is_answered_for_the_face_it_names(self) -> None:
+        """Regression for an invitation judged by the face Tobin wore that day. The refusal
+        of one face for a block on another tied the two together."""
+        template = MissionTemplateFactory(name="<a job>")
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        job = staff_assign_mission(template, self.maren)
+        own, mask = persona_of(self.tobin), create_mask(self.tobin.sheet_data, name="Figure")
+
+        def invite(face: Persona) -> list[int]:
+            return [
+                self.web_request("ritual invitation", self.tobin, face).status_code,
+                self.post(
+                    f"/api/missions/journal/{job.pk}/invite/", invitee_persona_id=face.pk
+                ).status_code,
+            ]
+
+        for closed, still_open in ((mask, own), (own, mask)):
+            with self.subTest(blocked_from=closed.name, worn="Figure"):
+                Block.objects.all().delete()
+                MissionInvite.objects.all().delete()
+                BlockContactFlag.objects.all().delete()
+                self.tobin_blocks_maren(his=closed, account_level=False)
+                self.assertEqual(invite(still_open), [201, 201])
+                self.assertTrue(BlockContactFlag.objects.exists())
+                self.assertEqual(invite(closed), [400, 400])
+
     def test_an_area_technique_aimed_at_him_names_him(self) -> None:
         """Regression for #5846. An area technique may be aimed at one person."""
         self.tobin_blocks_maren()
@@ -396,16 +422,21 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
 
     def test_a_block_on_one_face_leaves_a_trade_between_the_others(self) -> None:
         """Regression for #5846. Tobin blocked her under a second name only, and she trades
-        with the one he wears, whom that block does not name."""
+        with the one he wears, whom that block does not name. Staff are told."""
         other = PersonaFactory(
             character_sheet=self.tobin.sheet_data,
             name="Ferryman",
             persona_type=PersonaType.ESTABLISHED,
         )
         self.tobin_blocks_maren(his=other, account_level=False)
+        self.assertTrue(self.menu(persona_of(self.tobin))["items"])
+        self.assertFalse(BlockContactFlag.objects.exists())
         result = self.trade(persona_of(self.tobin))
         self.assertTrue(result.success, result.message)
         self.assertEqual(TradeSession.objects.count(), 1)
+        self.assertEqual(
+            BlockContactFlag.objects.get().blocked_account_id, self.account_of(self.maren).pk
+        )
 
     def test_a_character_that_does_not_answer_for_itself_takes_them(self) -> None:
         """Regression for #5846. Tobin is a story character no staff member plays, so a

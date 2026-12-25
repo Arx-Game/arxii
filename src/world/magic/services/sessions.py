@@ -58,21 +58,15 @@ _FORMATION_MIN_PARTICIPANTS = 2
 
 
 def _refuse_closed_invitations(
-    initiator: CharacterSheet, faces: Collection[Persona], scene: Scene | None
+    initiator: CharacterSheet, faces: Collection[Persona], scene: Scene | None, *, flag: bool
 ) -> None:
     """A block or mute with anybody invited refuses the whole draft, before any row (#5846)."""
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
 
-    closed = closed_request_targets(
-        sender_sheet=initiator,
-        target_sheets=[face.character_sheet for face in faces],
-        flag=True,
-        scene=scene,
-    )
+    closed = closed_request_faces(sender_sheet=initiator, faces=faces, flag=flag, scene=scene)
     if closed:
-        face = next(face for face in faces if face.character_sheet == closed[0])
-        raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=face.name))
+        raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=closed[0].name))
 
 
 def draft_session(  # noqa: PLR0913
@@ -87,6 +81,7 @@ def draft_session(  # noqa: PLR0913
     initiator_references: Sequence[RitualSessionReferenceSpec],
     expires_at: datetime,
     invitee_faces: Sequence[Persona] = (),
+    initiator_asked: bool = True,
 ) -> RitualSession:
     """Create a session, all participant rows, and any pre-existing references.
 
@@ -99,6 +94,9 @@ def draft_session(  # noqa: PLR0913
 
     ``scene`` is server-derived from the initiator's active scene (if any) via
     ``get_active_scene`` — never client-supplied.
+
+    ``initiator_asked`` is False when a training site drafts in its trainer's name. The trainer
+    contacted nobody, so no staff flag is written about them (#5846).
 
     Raises ParticipantCountError if the total participant count (initiator + invitees)
     breaks the ritual's min/max_participants bounds or what its participation rule needs.
@@ -133,7 +131,7 @@ def draft_session(  # noqa: PLR0913
         raise ParticipantCountError
 
     scene = get_active_scene(initiator.character.location)
-    _refuse_closed_invitations(initiator, faces.values(), scene)
+    _refuse_closed_invitations(initiator, faces.values(), scene, flag=initiator_asked)
 
     with transaction.atomic():
         session = RitualSession.objects.create(

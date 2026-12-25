@@ -372,25 +372,31 @@ A block or an IC mute also closes a trade, an offer of treatment, an anima ritua
 partner, an invitation to a ritual session, a voyage or a mission, and a cast that names
 another player's character. None of these reads a consent setting.
 
-One function answers for everybody a request names, beside the block reading social actions
+Two functions answer for everybody a request names, beside the block reading social actions
 use (`world/scenes/block_services.py`):
 
 ```python
-closed_request_targets(*, sender_sheet, target_sheets, flag=False, scene=None) -> list
+closed_request_targets(*, sender_sheet, target_sheets, flag=False, scene=None, unless=None) -> list
+closed_request_faces(*, sender_sheet, faces, flag=False, scene=None, unless=None) -> list
 ```
 
-It reads the faces the characters are **wearing** and returns the closed targets, in the order
-given, from one block and mute read. `flag=True` writes the staff flag when the first of them
-blocked the sender. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
+The first reads the faces the characters are **wearing**, for a request to somebody who is
+present. The second reads the faces it is given, for an invitation, which is kept under the
+face it names whether that is worn or not. The invited player's lists read the same face
+(`closed_waiting_ids`). Both return what is closed, in the order given, from one block and mute
+read. `flag=True` writes the staff flag for every player asked who has blocked the sender. It
+is written for a request that goes through as well, since a block on one face does not close a
+request between two others. `unless` exempts a target and is asked only about one that would be
+closed or flagged. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
 shown, before anything is paid, rolled or written.
 
 | Request | Where it is asked |
 |---------|-------------------|
 | Trade | `require_can_propose` (`world/items/trade/services.py`); the menu's `trade_is_closed` |
 | Treatment, anima ritual | `_refuse_closed_requests` in `create_action_request` (any request with no social template). The persona menu leaves out Treat and the ritual item |
-| Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`). A training site whose trainer it refuses is passed over |
+| Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`), by the face named. A training site whose trainer it refuses is passed over |
 | Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |
-| Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission` |
+| Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission`, by the face named |
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
