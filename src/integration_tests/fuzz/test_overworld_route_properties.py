@@ -3,8 +3,8 @@
 From ``docs/systems/travel.md``: the route search "returns ordered list of route edges, or
 None if unreachable within ``OVERWORLD_MAX_HOPS``", over the routes of one travel mode;
 ``is_bidirectional`` means "travel works both directions" and an inactive route is one staff
-have closed; and ``ap_cost = ceil(time * AP_PER_IC_HOUR)``, at least 1. Every hub here is a
-transit stop: the search ignores ``is_transit_stop``, which is a bug and not a rule.
+have closed; a hub with ``is_transit_stop`` off may begin or end a route and is never passed
+through; and ``ap_cost = ceil(time * AP_PER_IC_HOUR)``, at least 1.
 """
 
 from __future__ import annotations
@@ -34,13 +34,18 @@ roads = st.lists(
 )
 
 
-def fewest_legs(steps: set[tuple[int, int]], start: int, goal: int) -> int | None:
-    """How many steps join the two hubs, by widening the reached set one leg at a time."""
+def fewest_legs(
+    steps: set[tuple[int, int]], start: int, goal: int, transit: list[bool]
+) -> int | None:
+    """How many steps join the two hubs, by widening the reached set one leg at a time.
+
+    The route widens only from where it starts and from hubs that are transit stops.
+    """
     reached = {start}
     for legs in range(HUBS):
         if goal in reached:
             return legs
-        reached |= {b for a, b in steps if a in reached}
+        reached |= {b for a, b in steps if a in reached and (a == start or transit[a])}
     return None
 
 
@@ -50,20 +55,37 @@ class OverworldRouteProperties(HypothesisTestCase):
         cls.hub_ids = [TravelHubFactory(name=f"Hub {n}").pk for n in range(HUBS)]
 
     @settings(max_examples=30)
-    @given(roads=roads, start=hub_numbers, goal=hub_numbers)
-    @example(roads=[], start=0, goal=0)
-    @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=0, goal=1)
-    @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=1, goal=0)
-    @example(roads=[(0, 1, TravelMode.LAND, True, True)], start=1, goal=0)
-    @example(roads=[(0, 1, TravelMode.LAND, True, False)], start=0, goal=1)
-    @example(roads=[(0, 1, TravelMode.SEA, True, True)], start=0, goal=1)
+    @given(
+        roads=roads,
+        start=hub_numbers,
+        goal=hub_numbers,
+        transit=st.lists(st.booleans(), min_size=HUBS, max_size=HUBS),
+    )
+    @example(roads=[], start=0, goal=0, transit=[True] * HUBS)
+    @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=0, goal=1, transit=[True] * HUBS)
+    @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=1, goal=0, transit=[True] * HUBS)
+    @example(roads=[(0, 1, TravelMode.LAND, True, True)], start=1, goal=0, transit=[True] * HUBS)
+    @example(roads=[(0, 1, TravelMode.LAND, True, False)], start=0, goal=1, transit=[True] * HUBS)
+    @example(roads=[(0, 1, TravelMode.SEA, True, True)], start=0, goal=1, transit=[True] * HUBS)
     @example(
         roads=[(0, 1, TravelMode.LAND, False, True), (1, 2, TravelMode.LAND, False, True)],
         start=0,
         goal=2,
+        transit=[True] * HUBS,
     )
-    def test_the_route_is_the_fewest_open_roads_of_its_mode(self, roads, start, goal) -> None:
+    @example(
+        roads=[(0, 1, TravelMode.LAND, False, True), (1, 2, TravelMode.LAND, False, True)],
+        start=0,
+        goal=2,
+        transit=[True, False, True, True],
+    )
+    def test_the_route_is_the_fewest_open_roads_of_its_mode(
+        self, roads, start, goal, transit
+    ) -> None:
         hubs = [TravelHub.objects.get(pk=pk) for pk in self.hub_ids]
+        for hub, is_stop in zip(hubs, transit, strict=True):
+            hub.is_transit_stop = is_stop
+            hub.save(update_fields=["is_transit_stop"])
         steps = set()
         for origin, destination, mode, both_ways, is_open in roads:
             TravelRouteFactory(
@@ -80,7 +102,7 @@ class OverworldRouteProperties(HypothesisTestCase):
 
         route = find_overworld_route(hubs[start], hubs[goal], TravelMode.LAND)
 
-        legs = fewest_legs(steps, start, goal)
+        legs = fewest_legs(steps, start, goal, transit)
         if legs is None:
             self.assertIsNone(route)
             return

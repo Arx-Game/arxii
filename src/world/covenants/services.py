@@ -1571,6 +1571,7 @@ def revalidate_engagements(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,  # noqa: ARG001  # documents the revalidation context; can_engage_membership reads location from the character
+    unseen_by: frozenset[int] = frozenset(),
 ) -> None:
     """Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.
 
@@ -1584,7 +1585,7 @@ def revalidate_engagements(
     only. Auto-engage on next qualifying arrival already exists, so power
     relights the moment the covenant reunites — dark/light tracks presence,
     no new state, thrash is self-limiting (engage and dim both track the same
-    co-presence fact).
+    co-presence fact). ``unseen_by`` is passed on to the notice.
     """
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
@@ -1595,29 +1596,31 @@ def revalidate_engagements(
         if can_engage_membership(membership):
             continue
         clear_engaged_membership(membership=membership)
-        _emit_vow_dim_notice(membership)
+        _emit_vow_dim_notice(membership, unseen_by)
 
 
-def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
+def settle_vows(
+    character: Character,
+    source_location: ObjectDB | None,
+    *,
+    carried: Character | None = None,
+    unseen_by: frozenset[int] = frozenset(),
+) -> None:
     """Light and dim vows after ``character`` has changed rooms (#2051).
 
-    Hers may light or dim where she stands now. Those of her covenant who were there
-    first may light, and those she left behind may dim. The cached handler answers who
-    that is, so an occupant with no such vow costs no query.
+    Call it once, after a body she carries has arrived. Hers and the body's dim and then
+    light where they stand now, so a vow that no longer holds frees its lane first. Those
+    of their covenants who were there first may light, and those they left behind may dim.
+    ``unseen_by`` holds those left behind who could not see her leave: their vows dim with
+    no message. The cached handler answers who has a vow, so an occupant with none costs
+    no query.
     """
-    sheet = character.character_sheet
     room = character.location
-    if sheet is not None and room is not None:
-        evaluate_scene_engagement(character_sheet=sheet, room=room)
-        revalidate_engagements(character_sheet=sheet, room=room)
-        hers = {m.covenant_id for m in character.covenant_roles.active_memberships}
-        for other in room.contents if hers else ():
-            other_sheet = other.character_sheet
-            if other_sheet is None or other_sheet == sheet:
-                continue
-            vows = other_sheet.character.covenant_roles.active_memberships
-            if any(m.covenant_id in hers and not m.engaged for m in vows):
-                evaluate_scene_engagement(character_sheet=other_sheet, room=room)
+    if room is not None:
+        movers = [character]
+        if carried is not None and carried.location == room:
+            movers.append(carried)
+        _settle_where_they_arrived(movers, room)
 
     if source_location is None or source_location == room:
         return
@@ -1626,15 +1629,40 @@ def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
         if remaining_sheet is None:
             continue
         if any(m.engaged for m in remaining_sheet.character.covenant_roles.active_memberships):
-            revalidate_engagements(character_sheet=remaining_sheet, room=source_location)
+            revalidate_engagements(
+                character_sheet=remaining_sheet, room=source_location, unseen_by=unseen_by
+            )
 
 
-def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
+def _settle_where_they_arrived(movers: list[Character], room: ObjectDB) -> None:
+    """Dim then light each mover's vows, then light those of their covenants already there."""
+    theirs: set[int] = set()
+    for mover in movers:
+        sheet = mover.character_sheet
+        if sheet is None:
+            continue
+        revalidate_engagements(character_sheet=sheet, room=room)
+        evaluate_scene_engagement(character_sheet=sheet, room=room)
+        theirs.update(m.covenant_id for m in mover.covenant_roles.active_memberships)
+    for other in room.contents if theirs else ():
+        other_sheet = other.character_sheet
+        if other_sheet is None or other in movers:
+            continue
+        vows = other_sheet.character.covenant_roles.active_memberships
+        if any(m.covenant_id in theirs and not m.engaged for m in vows):
+            evaluate_scene_engagement(character_sheet=other_sheet, room=room)
+
+
+def _emit_vow_dim_notice(membership: CharacterCovenantRole, unseen_by: frozenset[int]) -> None:
     """Emit a notice to a character that their vow has dimmed (#2051).
 
-    Goes to the affected character only; the room sees at most ambient flavor.
+    Goes to the affected character only; the room sees at most ambient flavor. One who
+    could not see the leaver (their pk is in ``unseen_by``) is told nothing, so the dim
+    does not say who left or when.
     """
     character = membership.character_sheet.character
+    if character.pk in unseen_by:
+        return
     character.msg("Your vow dims — the covenant is not with you.")
 
 

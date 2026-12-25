@@ -40,6 +40,8 @@ _DREAMSPACE_UNAVAILABLE = "dreamspace_unavailable"
 # quiet move; a caller that sends its own named arrival line (portal travel) passes
 # ARRIVAL_ANNOUNCED_KWARG.
 QUIET_MOVE_KWARG = "quiet_move"
+# Set on the move of a carried body: the carrier's arrival settles the vows of both.
+WITH_CARRIER_KWARG = "with_carrier"
 ARRIVAL_ANNOUNCED_KWARG = "arrival_announced"
 _STATE_UNAVAILABLE = "state_unavailable"
 # Process epoch distinguishes revision counters after a server restart.
@@ -883,6 +885,8 @@ class Character(ObjectParent, DefaultCharacter):
         """
         from world.conditions.services import is_concealed
 
+        # Read before the arrival roll can strip a sneak; ``at_post_move`` takes it.
+        self.ndb.unseen_leaving = self._who_cannot_see_me()
         if kwargs.pop(QUIET_MOVE_KWARG, False) or is_concealed(self):
             return
         super().announce_move_from(destination, msg=msg, mapping=mapping, **kwargs)
@@ -1022,6 +1026,10 @@ class Character(ObjectParent, DefaultCharacter):
         ``test_move_look`` pins.
         """
         super(DefaultCharacter, self).at_post_move(source_location, move_type=move_type, **kwargs)
+        # Taken now, so a move made while arriving cannot overwrite it.
+        unseen_by = self.ndb.unseen_leaving or frozenset()
+        self.ndb.unseen_leaving = None
+        carried = None
         self._send_arrival_look()
 
         # Send room state to frontend
@@ -1038,7 +1046,7 @@ class Character(ObjectParent, DefaultCharacter):
         # pressure (event-driven; never offline, never in private rooms).
         self._maybe_justice_room_arrival()
 
-        self.settle_into_room(source_location)
+        self.settle_into_room()
 
         # #5018: what she conjured of her gift's substance lasts while she stays.
         self._clear_conjured_substance(keep_room=self.location)
@@ -1123,7 +1131,8 @@ class Character(ObjectParent, DefaultCharacter):
             def _carried_body_on_move() -> None:
                 from world.vitals.carry_services import carried_body_follow
 
-                carried_body_follow(self)
+                nonlocal carried
+                carried = carried_body_follow(self)
 
             run_safely("carried_body_on_move", _carried_body_on_move, actor=self)
 
@@ -1157,16 +1166,48 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
 
-    def settle_into_room(self, source_location=None) -> None:
+        # Last, once the carried body and the companions have arrived.
+        if not kwargs.get(WITH_CARRIER_KWARG):
+            self._settle_vows(source_location, carried=carried, unseen_by=unseen_by)
+
+    def _who_cannot_see_me(self) -> frozenset[int]:
+        """The pks of those in her room who have not seen through what hides her."""
+        from world.conditions.services import is_concealed, passes_concealment_check
+
+        if self.location is None or not is_concealed(self):
+            return frozenset()
+        return frozenset(
+            other.pk
+            for other in self.location.contents
+            if other != self and not passes_concealment_check(other, self)
+        )
+
+    def _settle_vows(
+        self,
+        source_location,
+        *,
+        carried: "Character | None" = None,
+        unseen_by: frozenset[int] = frozenset(),
+    ) -> None:
+        """Light and dim covenant vows after a change of room. A failure is reported."""
+        from world.covenants.services import settle_vows
+        from world.player_submissions.services import run_safely
+
+        run_safely(
+            "vows_on_move",
+            lambda: settle_vows(self, source_location, carried=carried, unseen_by=unseen_by),
+            actor=self,
+        )
+
+    def settle_into_room(self) -> None:
         """Bring what depends on the room she stands in up to date, after any change of room.
 
         The one step every arrival shares (#5774): ``at_post_move`` calls it for each
         ``move_to``, and ``place_directly_in`` for a room written directly. It lays the
-        room's resonance conditions, gives up a seat in another room, and lights or dims the
-        covenant vows of those in both rooms. A failure to give up the seat or to settle the
-        vows is reported and never undoes the move.
+        room's resonance conditions and gives up a seat in another room. A failure to give
+        up the seat is reported and never undoes the move. Covenant vows are settled by the
+        caller, once everyone who travels with her has arrived.
         """
-        from world.covenants.services import settle_vows
         from world.player_submissions.services import run_safely
         from world.scenes.place_services import leave_places_elsewhere
 
@@ -1174,7 +1215,6 @@ class Character(ObjectParent, DefaultCharacter):
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
             refresh_resonance_alignment(character_sheet=self.sheet_data)
         run_safely("leave_places_on_move", lambda: leave_places_elsewhere(self), actor=self)
-        run_safely("vows_on_move", lambda: settle_vows(self, source_location), actor=self)
 
     def place_directly_in(self, destination) -> None:
         """Put her in ``destination`` with no walk: waking elsewhere, or going deeper into a
@@ -1183,9 +1223,11 @@ class Character(ObjectParent, DefaultCharacter):
         sent the list as it is now (#3771, #5774).
         """
         source_location = self.location
+        unseen_by = self._who_cannot_see_me()
         self.location = destination
         self.save(update_fields=["db_location"])
-        self.settle_into_room(source_location)
+        self.settle_into_room()
+        self._settle_vows(source_location, unseen_by=unseen_by)
         if source_location is not None:
             self._refresh_room_for_others(source_location)
         self._refresh_room_for_others()

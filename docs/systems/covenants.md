@@ -911,12 +911,17 @@ dormancy only.
 Wired into two seams:
 - **`settle_vows(character, source_location)`** (`services.py`): every change of room
   takes it, by walking through an exit, recall, a portal, a voyage or waking elsewhere,
-  because `Character.settle_into_room` calls it. It runs `evaluate_scene_engagement` and
-  `revalidate_engagements` for the mover where they are now. It then runs
+  because `Character.at_post_move` calls it once a carried body and the companions have
+  arrived, and `place_directly_in` calls it for a room written directly. It runs
+  `revalidate_engagements` and then `evaluate_scene_engagement` for the mover where they are
+  now, so a vow that no longer holds frees its lane before another is lit. It then runs
   `evaluate_scene_engagement` for each occupant who has a dark vow of the mover's covenant,
   so a party that walks in one by one is lit when the second arrives. Last it revalidates
   each occupant of the room they left who has an engaged covenant role. An occupant with
-  neither costs no query.
+  neither costs no query. A body being carried settles with its carrier and not on its own
+  move. A character in the room left behind who could not see the one leaving, by
+  `passes_concealment_check` as they left, has the vow dimmed with no message. That holds
+  when the arrival roll then spots a sneak.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.
