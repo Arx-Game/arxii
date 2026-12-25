@@ -2144,6 +2144,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     # Duel fields — derived / FK; no additional queries when the viewset queryset
     # uses select_related("duel_winner__character").
     waiting_for = serializers.SerializerMethodField()
+    other_duelist_away = serializers.SerializerMethodField()
     is_lethal = serializers.BooleanField(read_only=True)
     duel_winner = DuelWinnerSerializer(read_only=True, allow_null=True)
 
@@ -2164,6 +2165,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "pace_timer_minutes",
             "is_paused",
             "waiting_for",
+            "other_duelist_away",
             "round_started_at",
             "created_at",
             "participants",
@@ -2216,6 +2218,23 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     def get_waiting_for(self, obj: CombatEncounter) -> list[str]:
         """The names of the fighters a paused fight waits for (#5770)."""
         return waiting_for(obj)
+
+    def get_other_duelist_away(self, obj: CombatEncounter) -> bool:
+        """For a duelist: whether the other duelist is away (#5840). False for anyone else."""
+        from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if obj.encounter_type != EncounterType.DUEL or obj.status == RoundStatus.COMPLETED:
+            return False
+        if not request or not request.user.is_authenticated:
+            return False
+        viewer_ids = self._get_viewer_character_ids(request)
+        for participant in obj.participants_cached:
+            if participant.character_sheet.character_id not in viewer_ids:
+                continue
+            other = other_duelist(participant)
+            return other is not None and duelist_is_away(other)
+        return False
 
     def get_is_participant(self, obj: CombatEncounter) -> bool:
         """Check whether the requesting user has a character in this encounter."""

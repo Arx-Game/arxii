@@ -580,11 +580,13 @@ class DuelStatusAction(Action):
 
 @dataclass
 class YieldAction(Action):
-    """Concede an active DUEL — the yielding PC loses immediately.
+    """Concede an active DUEL, or end it when the other player is away (#5840).
 
-    Finds the actor's active CombatParticipant in a non-COMPLETED DUEL encounter
-    and calls ``yield_duel``, which records the other duelist as winner and
-    completes the encounter via the shared seam.
+    With the other duelist present, ``yield_duel`` records them as winner. With their player
+    away (``duelist_is_away``), the duel ends ``ABANDONED`` and nobody wins it. The web sends
+    ``end_without_winner`` when its button read "End the duel"; if the other player is back by
+    then, the press is refused and nothing changes. Telnet sends nothing and gets whichever
+    applies.
     """
 
     key: str = "yield"
@@ -614,13 +616,27 @@ class YieldAction(Action):
                 message="You are not in a duel.",
             )
 
-        from world.combat.duels import yield_duel  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            duelist_is_away,
+            end_duel_without_winner,
+            other_duelist,
+            yield_duel,
+        )
 
-        encounter = yield_duel(participant)
+        other = other_duelist(participant)
+        if other is not None and duelist_is_away(other):
+            encounter = end_duel_without_winner(participant.encounter)
+            message = "You end the duel. Nobody wins it."
+        elif kwargs.get("end_without_winner") and other is not None:
+            name = _duellist_name(actor, other.character_sheet, None)
+            return ActionResult(success=False, message=f"{name} is back, so the duel goes on.")
+        else:
+            encounter = yield_duel(participant)
+            message = "You yield the duel."
 
         return ActionResult(
             success=True,
-            message="You yield the duel.",
+            message=message,
             data={"encounter_id": encounter.pk},
         )
 
