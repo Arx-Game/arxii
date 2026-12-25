@@ -18,7 +18,7 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
-from world.consent.models import SocialConsentPreference
+from world.consent.models import SocialConsentCategory, SocialConsentPreference
 from world.items.crafting.models import CraftingRecipe, CraftingSkillCap
 from world.items.factories import install_full_lab_station, wire_enchanting_crafting
 from world.items.models import ItemInstance, ItemTemplate, QualityTier
@@ -94,6 +94,28 @@ class ANewPlayerBarsSomebody(JourneyCase):
         self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.content)
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST, second.content)
         self.assertEqual(SocialConsentPreference.objects.filter(tenure=self.tenure).count(), 1)
+
+    @tag("regression")
+    def test_a_category_that_has_a_setting_takes_another(self) -> None:
+        """Regression for #5839. The Privacy page sends every choice to the same address."""
+        client = self.api_as(self.ysmay)
+        saved = client.post(
+            "/api/consent/preferences/", {"tenure": self.tenure.pk}, format="json"
+        ).json()
+        romantic = SocialConsentCategory.objects.get(key="romantic")
+        for mode, told in (("everyone", "everyone"), ("allowlist", "whitelist")):
+            with self.subTest(mode=mode):
+                chosen = client.post(
+                    "/api/consent/category-rules/",
+                    {"preference": saved["id"], "category": romantic.pk, "mode": mode},
+                    format="json",
+                )
+
+                self.assertEqual(chosen.status_code, status.HTTP_201_CREATED, chosen.content)
+                self.assertEqual(chosen.json()["mode"], mode)
+                self.assertIn(f"Romantic: {told}", self.telnet(self.ysmay, "consent"))
+        listed = client.get(f"/api/consent/category-rules/?preference={saved['id']}").json()
+        self.assertEqual([row["mode"] for row in listed["results"]], ["allowlist"])
 
 
 @tag("regression")
