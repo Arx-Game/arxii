@@ -46,6 +46,8 @@ export const WS_MESSAGE_TYPE = {
   CHANNEL_MESSAGE: 'channel_message',
   /** Inbound: staff deleted a channel message; drop the row (#3299). */
   CHANNEL_MESSAGE_REMOVED: 'channel_message_removed',
+  /** Inbound: slim ping: a trade of this character's changed; refetch it (#5758). */
+  TRADE_STATE: 'trade_state',
   /** Inbound: an environmental hazard entered a damaging stage; show the response card (#2846). */
   HAZARD_PROMPT: 'hazard_prompt',
   REQUEST_ROOM_STATE: 'request_room_state',

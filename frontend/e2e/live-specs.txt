@@ -20,3 +20,4 @@ e2e/wanted-board-evidence.spec.ts
 e2e/striking-features.spec.ts
 e2e/own-character-refusals.spec.ts
 e2e/username-lookups.spec.ts
+e2e/trade-window.spec.ts

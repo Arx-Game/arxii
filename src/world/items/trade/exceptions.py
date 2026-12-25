@@ -118,3 +118,15 @@ class TradeItemUnavailable(TradeError):
     def __init__(self, stake_id: int | None = None) -> None:
         self.stake_id = stake_id
         super().__init__(self.user_message)
+
+
+class TradeCoinShort(TradeError):
+    """A side no longer has the coin it offered when the swap runs.
+
+    Names that side by the face it trades as and gives no sum: either side may read this.
+    The trade stays ACTIVE and both confirms are taken back.
+    """
+
+    def __init__(self, face_name: str) -> None:
+        self.user_message = f"{face_name} can't pay the coin they offered."
+        super().__init__(self.user_message)

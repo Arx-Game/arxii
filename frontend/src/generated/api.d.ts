@@ -58351,6 +58351,13 @@ export interface components {
       readonly initiator_name: string;
       /** @description The face the invited party trades as (#5403). */
       readonly counterparty_name: string;
+      /**
+       * @description The face the other side trades as, which the room list names them by (#5758).
+       *
+       *     The page looks for it among the people in the room. A mask's own number, never the
+       *     character's, and none once that face is gone.
+       */
+      readonly partner_persona_id: number | null;
       readonly status: components['schemas']['TradeSessionStatusEnum'];
       readonly initiator_confirmed: boolean;
       readonly counterparty_confirmed: boolean;
@@ -78836,7 +78843,7 @@ export interface operations {
          *     * `completed` - Completed
          *     * `cancelled` - Cancelled
          */
-        status?: 'active' | 'cancelled' | 'completed' | 'proposed';
+        status?: ('active' | 'cancelled' | 'completed' | 'proposed')[];
       };
       header?: never;
       path?: never;

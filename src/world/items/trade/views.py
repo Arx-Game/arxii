@@ -6,19 +6,20 @@ Read-only — every mutation dispatches through the trade actions
 
 from __future__ import annotations
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
-from world.items.trade.models import TradeSession
+from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.serializers import TradeSessionSerializer
 
 
 class TradeSessionFilterSet(django_filters.FilterSet):
-    status = django_filters.ChoiceFilter(choices=TradeSession.Status.choices)
+    # Several may be named (``?status=proposed&status=active``: the open trades, #5758).
+    status = django_filters.MultipleChoiceFilter(choices=TradeSession.Status.choices)
 
     class Meta:
         model = TradeSession
@@ -52,6 +53,10 @@ class TradeSessionViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             )
             .select_related("initiator_persona", "counterparty_persona")
             .prefetch_related(
-                "item_stakes__item_instance",  # noqa: PREFETCH_STRING — no to_attr (leak)
+                Prefetch(
+                    "item_stakes",
+                    queryset=TradeItemStake.objects.select_related("item_instance"),
+                    to_attr="cached_item_stakes",
+                ),
             )
         )
