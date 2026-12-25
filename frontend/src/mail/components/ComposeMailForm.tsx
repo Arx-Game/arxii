@@ -163,12 +163,14 @@ function LetterForm({
         queryClient.invalidateQueries({ queryKey: ['mail'] });
         discard();
         if (!replyTo) writeStoredDraft(addressedKey, EMPTY_DRAFT);
-        // Restore to the fixed pre-fill (if any) rather than blanking it —
-        // a reused mounted form (dialog stays mounted while closed, see
-        // JournalComposerDialog) must stay valid to send again.
-        setRecipient(initialRecipientTenureId ?? null);
-        setRecipientName('');
-        setSenderTenure(fixedSenderTenureId ?? null);
+        // The letter that waited while a reply was written comes back. Without one, restore
+        // to the fixed pre-fill (if any) rather than blanking it: a reused mounted form
+        // (dialog stays mounted while closed, see JournalComposerDialog) must stay valid to
+        // send again.
+        const waiting = readStoredDraft(addressedKey).addressed;
+        setRecipient(initialRecipientTenureId ?? waiting?.recipient ?? null);
+        setRecipientName(waiting?.display ?? '');
+        setSenderTenure(fixedSenderTenureId ?? waiting?.sender ?? null);
         onSent?.();
       })
       .catch((err: Error) => toast.error(err.message));

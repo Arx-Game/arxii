@@ -430,17 +430,19 @@ describe('an unsent letter', () => {
     expect(value(/^Message/)).toBe('For Bea alone.');
   });
 
-  // Regression for a reply to Cal that stood under Bea's name.
-  it('does not show the recipient of an unsent letter over a reply', async () => {
-    sessionStorage.clear();
-    serveLetters((url) =>
-      url.searchParams.has('search')
+  // Regression for a reply to Cal that stood under Bea's name, and for the letter to Bea that
+  // was gone from the page once the reply was sent.
+  it('puts the unsent letter away while a reply is written, and brings it back', async () => {
+    serveLetters((url, init) => {
+      if (init?.method === 'POST') return { id: 1 };
+      return url.searchParams.has('search')
         ? { ...emptyPage(), results: [{ id: 5, display_name: 'Bea' }] }
-        : undefined
-    );
+        : undefined;
+    });
     const form = renderWithProviders(<ComposeMailForm />);
     await userEvent.type(screen.getByPlaceholderText('Search character'), 'Be');
     await userEvent.click(await screen.findByRole('button', { name: 'Bea' }));
+    await write('The quay', 'For Bea.');
     form.unmount();
 
     const fromCal = {
@@ -454,7 +456,7 @@ describe('an unsent letter', () => {
       const [replyTo, setReplyTo] = useState(null);
       return (
         <>
-          <ComposeMailForm replyTo={replyTo} />
+          <ComposeMailForm replyTo={replyTo} onSent={() => setReplyTo(null)} />
           <button onClick={() => setReplyTo(fromCal)}>Reply to Cal</button>
         </>
       );
@@ -465,5 +467,9 @@ describe('an unsent letter', () => {
 
     expect(value(/^Subject/)).toBe('Re: The mill');
     expect(value(/^Search character/)).toBe('');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(value(/^Message/)).toBe('For Bea.'));
+    expect(value(/^Search character/)).toBe('Bea');
   });
 });
