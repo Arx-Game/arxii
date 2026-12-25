@@ -278,8 +278,9 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
 
     A covenant's story counts only the seated members who are in the covenant.
 
-    ``fought`` is the faces of those who fought the fight that ends the beat; when the
-    completion awards legend and nobody is named, they stand in ahead of the members.
+    ``fought`` is the faces of those who fought the fight that ends the beat, None when no
+    fight ends it; when the completion awards legend and nobody is named, they are credited
+    and no member is, even when the list is empty.
 
     A completion that awards no legend keeps what was named, so its stakes and effects
     reach nobody new. So does a beat under a stakes contract: the contract has its own list
@@ -294,7 +295,7 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
         return participants
     if _legend_pool(beat, outcome, outcome_key) is None:
         return participants
-    return fought or _seated_members(progress, owner)
+    return _seated_members(progress, owner) if fought is None else fought
 
 
 def _seated_members(progress: AnyStoryProgress, owner: str) -> list[Persona]:

@@ -8,6 +8,8 @@ beat reads and whose sheet holds the legend."""
 from __future__ import annotations
 
 from django.test import override_settings, tag
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from integration_tests.harness import JourneyCase
@@ -35,6 +37,7 @@ from world.combat.test_helpers import make_fight
 from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
+from world.gm.models import GMTable
 from world.gm.services import join_table
 from world.missions.constants import MissionStatus
 from world.missions.factories import (
@@ -48,6 +51,7 @@ from world.missions.services.run import gm_assign_mission
 from world.npc_services.models import NpcRegard
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.social_actions import ensure_social_action_templates
 from world.societies.constants import RenownRisk
@@ -77,9 +81,11 @@ from world.stories.factories import (
 from world.stories.models import (
     Beat,
     BeatCompletion,
+    Episode,
     Stake,
     StakeContractActivation,
     StakeOutcome,
+    Story,
 )
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
@@ -106,45 +112,106 @@ def _legend_pool(tier):
 class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
     """Regression for #5849. What ends in play ends, and the right characters get the legend."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    hall_pk: int
+    ysmay_pk: int
+    hobb_pk: int
+    wick_pk: int
+    ravenna_pk: int
+    table_pk: int
+    story_pk: int
+    episode_pk: int
+    won_pk: int
+    scene_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         CheckSystemSetupFactory.create()
         seed_check_resolution_tables()
         seed_default_risk_calibrations()
         seed_default_gm_level_caps()
         with override_settings(SEED_SAMPLE_CONTENT=True):
             wire_encounter_beat_triggers()
-        self.hall = self.make_room("The Gatehouse")
-        self.ysmay = self.make_player("Ysmay", room=self.hall)
-        self.hobb = self.make_player("Hobb", room=self.hall)
-        self.wick = self.make_player("Wick", room=self.hall)
-        self.ravenna = self.make_player("Ravenna", room=self.hall)
-        for player in (self.ysmay, self.hobb, self.wick):
+        hall = cls.make_room("The Gatehouse")
+        ysmay = cls.make_player("Ysmay", room=hall)
+        hobb = cls.make_player("Hobb", room=hall)
+        wick = cls.make_player("Wick", room=hall)
+        ravenna = cls.make_player("Ravenna", room=hall)
+        for player in (ysmay, hobb, wick):
             CharacterClassLevelFactory(
                 character=player.sheet_data, character_class=CharacterClassFactory(), level=5
             )
             player.sheet_data.invalidate_class_level_cache()
-        gm = GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.SENIOR)
-        self.table = GMTableFactory(gm=gm, name="Ravenna's Table")
+        gm = GMProfileFactory(account=ravenna.db_account, level=GMLevel.SENIOR)
+        table = GMTableFactory(gm=gm, name="Ravenna's Table")
         covenant = CovenantFactory()
-        for member in (self.ysmay, self.hobb):
-            join_table(self.table, member.sheet_data.primary_persona)
+        for member in (ysmay, hobb):
+            join_table(table, member.sheet_data.primary_persona)
             CharacterCovenantRoleFactory(character_sheet=member.sheet_data, covenant=covenant)
-        self.story = StoryFactory(
+        story = StoryFactory(
             title="The Ashfall Gate",
             owner=StoryOwner.GROUP,
             covenant=covenant,
-            primary_table=self.table,
+            primary_table=table,
         )
-        self.episode = EpisodeFactory(chapter=ChapterFactory(story=self.story, order=1), order=1)
-        GroupStoryProgressFactory(
-            story=self.story, gm_table=self.table, current_episode=self.episode
-        )
-        self.won = CheckOutcome.objects.filter(success_level__gt=0).order_by("success_level").last()
-        self.scene = SceneFactory(room=self.hall, is_active=True)
-        SceneParticipationFactory(
-            scene=self.scene, account=self.account_of(self.ravenna), is_gm=True
-        )
+        episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=1), order=1)
+        GroupStoryProgressFactory(story=story, gm_table=table, current_episode=episode)
+        won = CheckOutcome.objects.filter(success_level__gt=0).order_by("success_level").last()
+        scene = SceneFactory(room=hall, is_active=True)
+        SceneParticipationFactory(scene=scene, account=cls.account_of(ravenna), is_gm=True)
+
+        cls.hall_pk = hall.pk
+        cls.ysmay_pk, cls.hobb_pk = ysmay.pk, hobb.pk
+        cls.wick_pk, cls.ravenna_pk = wick.pk, ravenna.pk
+        cls.table_pk = table.pk
+        cls.story_pk = story.pk
+        cls.episode_pk = episode.pk
+        cls.won_pk = won.pk
+        cls.scene_pk = scene.pk
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
+
+    # -- re-fetching by key: the class holds no model instance -------------
+
+    @property
+    def hall(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.hall_pk)
+
+    @property
+    def ysmay(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.ysmay_pk)
+
+    @property
+    def hobb(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.hobb_pk)
+
+    @property
+    def wick(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.wick_pk)
+
+    @property
+    def ravenna(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.ravenna_pk)
+
+    @property
+    def table(self) -> GMTable:
+        return GMTable.objects.get(pk=self.table_pk)
+
+    @property
+    def story(self) -> Story:
+        return Story.objects.get(pk=self.story_pk)
+
+    @property
+    def episode(self) -> Episode:
+        return Episode.objects.get(pk=self.episode_pk)
+
+    @property
+    def won(self) -> CheckOutcome:
+        return CheckOutcome.objects.get(pk=self.won_pk)
+
+    @property
+    def scene(self) -> Scene:
+        return Scene.objects.get(pk=self.scene_pk)
 
     # -- the beats --------------------------------------------------------
 
@@ -223,6 +290,19 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
 
         self.assert_ended(beat)
         self.assert_legend("Ysmay", "Wick")
+
+    def test_a_fight_won_after_its_last_fighter_fled_pays_nobody(self) -> None:
+        """The members stayed at home, so the fight's danger is not theirs."""
+        beat = self._beat()
+        fight_pk = self._fight(beat, self.wick)
+        for seat in CombatParticipant.objects.filter(encounter_id=fight_pk):
+            seat.status = ParticipantStatus.FLED
+            seat.save(update_fields=["status"])
+
+        self._last_round(fight_pk)
+
+        self.assert_ended(beat)
+        self.assert_legend()
 
     def test_a_characters_own_story_pays_its_legend_when_the_fight_is_won(self) -> None:
         story = StoryFactory(
@@ -321,15 +401,15 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
 
         self.assert_ended(beat)
 
-    def test_a_decisive_check_credits_the_members_at_the_table(self) -> None:
-        """A check names nobody. Hobb is fighting elsewhere, which prices the legend."""
+    def test_a_decisive_check_pays_only_the_member_whose_fight_prices_it(self) -> None:
+        """A check names nobody. Hobb is in an unrelated fight, and Ysmay is not in it."""
         beat = self._beat(tier=self.won)
         make_fight(pcs=[self.hobb.sheet_data], opponent_fields={"level": 5})
 
         self._decisive_check(beat)
 
         self.assert_ended(beat)
-        self.assert_legend("Ysmay", "Hobb")
+        self.assert_legend("Hobb")
 
     def test_a_decisive_check_settles_a_world_storys_beat(self) -> None:
         beat = self._beat(episode=self._world_episode(), tier=self.won)

@@ -801,8 +801,8 @@ branch):
 | A fight | the faces of the characters who fought |
 | A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one entry for each character; on a covenant's story only those still in the covenant |
 
-"Those who fought" are the characters still in the fight when it ends; when there are none, the
-members stand in. A character with two faces seated is listed once: standing, regard and reward
+"Those who fought" are the characters still in the fight when it ends; when there are none, nobody
+is credited and no member stands in. A character with two faces seated is listed once: standing, regard and reward
 writers use the face seated first, and a legend deed goes to the face the character is wearing.
 
 A completion that awards no legend keeps what was named, so its effects reach nobody new.
@@ -811,7 +811,7 @@ A fight is already marked complete when its beat is graded, so it is passed to t
 `ResolutionContext.encounter`, which prices that pool's legend (a stake branch's legend is not
 passed it). A character's own story pays that character. Legend still needs a price. With no contract, no passed fight
 and no declared danger, the pool pays only when a credited character is in a fight that is still
-running, and at that fight's danger. A mission run does not price the beat's pool.
+running, at that fight's danger, and only the credited characters enlisted in that fight. A mission run does not price the beat's pool.
 
 When nobody can be credited (a world story, or an empty table), a GM's mark is refused before
 anything is written. Every other way completes the beat instead: `_create_completion_and_fire_pool`

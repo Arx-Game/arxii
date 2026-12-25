@@ -5,7 +5,7 @@ The rules, from #5849:
 - A fight, battle, check or mission always ends, whoever owns the story: the beat completes.
 - Legend goes to people who can be credited. A world story's beat completes without it.
 - Nobody holds two deeds of one beat.
-- A covenant's members get the beat's legend when something prices it.
+- A running fight that prices a group's legend pays only the members enlisted in it.
 """
 
 from __future__ import annotations
@@ -181,4 +181,4 @@ class ABeatWithLegendEndedByPlay(HypothesisTestCase):
         if owner == StoryOwner.GLOBAL:
             self.assertEqual(paid, [])
         if owner == StoryOwner.GROUP and seated and fighting and not on_a_stake:
-            self.assertEqual(set(paid), {sheet.pk for sheet in seated})
+            self.assertEqual(set(paid), {seated[0].pk})
