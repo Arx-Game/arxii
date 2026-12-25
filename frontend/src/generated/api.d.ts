@@ -33495,6 +33495,7 @@ export interface components {
     };
     /** @description One of a character's homes. */
     CharacterHome: {
+      id: number;
       name: string;
       where: string;
       is_house: boolean;

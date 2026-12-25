@@ -56209,6 +56209,8 @@ components:
       type: object
       description: One of a character's homes.
       properties:
+        id:
+          type: integer
         name:
           type: string
         where:
@@ -56216,6 +56218,7 @@ components:
         is_house:
           type: boolean
       required:
+      - id
       - is_house
       - name
       - where

@@ -120,8 +120,8 @@ acting character's current residence, and in the node's listed rooms for a chara
 A character's search of the whole game by name (`sheet/homes Ysmay` and the other commands
 that find a person anywhere) never finds an apartment door, which bears its resident's name
 (`doors.without_apartment_doors`). Near the searcher, a door answers to the name only when
-nobody else does. The Atlas shows a building's rooms one floor at a time through its floors
-rail. The Atlas room search, the staff room pickers and the public room list leave out apartment
+nobody else does. The Atlas shows a building's hallways one floor at a time through its
+floors rail; a hallway's page lists its bedrooms as exits. The Atlas room search, the staff room pickers and the public room list leave out apartment
 halls and bedrooms (`doors.without_apartments`); the Room profiles admin page still lists them.
 
 ## Query cost

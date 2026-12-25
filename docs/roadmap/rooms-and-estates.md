@@ -159,9 +159,9 @@
 - **Apartment rooms (#5819):** every approved character gets a bedroom of their own in
   their Beginning's apartment building, which becomes their home; nobody is a tenant of the
   starting room. Built: the grant, mission grants, door rules and absent residents' doors.
-  Knocking, the Visitor's Entry, the Homes list on the sheet and a mission step that
-  leads home are built. Still to come: leaving apartment halls and bedrooms out of room
-  searches and pickers.
+  Knocking, the Visitor's Entry, the Homes list on the sheet, a mission step that leads
+  home, and leaving apartment halls and bedrooms out of room searches and pickers are
+  built.
 - See `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the full
   declare→tag→tick mechanism, including the intentional emergent synergy where a
   Sanctum's Ritual of Homecoming writes the same `LocationValueModifier` row shape onto

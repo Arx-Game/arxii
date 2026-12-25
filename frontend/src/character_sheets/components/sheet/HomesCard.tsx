@@ -25,8 +25,8 @@ export function HomesCard({ sheetId, name }: { sheetId: number; name: string }) 
     <Stack>
       <Heading>{name}&apos;s Homes</Heading>
       <ul className="space-y-1">
-        {homes.map((home, index) => (
-          <li key={index}>
+        {homes.map((home) => (
+          <li key={`${home.is_house} ${home.id}`}>
             {home.name}
             {home.where && <span className="refsheet-note"> {home.where}</span>}
           </li>

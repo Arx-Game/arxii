@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from evennia_extensions.services.exits import profile_of
 from world.apartments.models import ApartmentHall, ApartmentRoom
+from world.apartments.types import ResidentRoomControls
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -84,7 +85,7 @@ def visitor_rooms(circle_id: int, persona: Persona) -> list[ApartmentRoom]:
     )
 
 
-def resident_room_controls(room_id: int, sheet_id: int) -> dict[str, object] | None:
+def resident_room_controls(room_id: int, sheet_id: int) -> ResidentRoomControls | None:
     """What the room panel needs when a resident stands in their own apartment room.
 
     None anywhere else. ``exit_id`` is the way out, which the door actions are aimed at.
@@ -95,14 +96,14 @@ def resident_room_controls(room_id: int, sheet_id: int) -> dict[str, object] | N
     room = room.select_related("hall").first()
     if room is None:
         return None
-    way_out = ObjectDB.objects.filter(
-        db_location_id=room_id, db_destination_id=room.hall.room_profile_id
-    ).values_list("pk", flat=True)
-    return {
-        "exit_id": way_out[0],
-        "allows_forcing": room.allows_forcing,
-        "has_own_text": room.has_own_text,
-    }
+    way_out = (
+        ObjectDB.objects.filter(db_location_id=room_id, db_destination_id=room.hall.room_profile_id)
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if way_out is None:
+        return None
+    return ResidentRoomControls(way_out, room.allows_forcing, room.has_own_text)
 
 
 def _resident_is_active() -> Q:

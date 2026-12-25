@@ -140,8 +140,9 @@ test('the Homes list on another sheet', async ({ page }, testInfo) => {
     if (path === '/api/character-sheets/20/homes/') {
       return route.fulfill({
         json: [
-          { name: 'Example House', where: 'Example City - Example Ward', is_house: true },
+          { id: 1, name: 'Example House', where: 'Example City - Example Ward', is_house: true },
           {
+            id: 1,
             name: 'Example Bedroom',
             where: 'Example City - Example Ward - Example Building',
             is_house: false,

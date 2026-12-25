@@ -391,6 +391,12 @@ def _candidate_position(
     return after, after_pk
 
 
+_MOVEMENT_BY_KIND: dict[MenuTargetKind, tuple[tuple[str, str], ...]] = {
+    MenuTargetKind.PLACES: (("join_place", "Join"), ("leave_place", "Leave")),
+    MenuTargetKind.EXITS: (("traverse_exit", "Go"), ("knock", "Knock")),
+}
+
+
 def _ordinary_menu_entries(
     actor: Any,
     resolved: Any,
@@ -408,16 +414,10 @@ def _ordinary_menu_entries(
         entry = _ordinary_entry(actor, "look", "Look", "perception", values)
         if entry is not None:
             entries.append(entry)
-    if request.kind is MenuTargetKind.PLACES:
-        for key, label in (("join_place", "Join"), ("leave_place", "Leave")):
-            entry = _ordinary_entry(actor, key, label, "movement", values)
-            if entry is not None:
-                entries.append(entry)
-    elif request.kind is MenuTargetKind.EXITS:
-        for key, label in (("traverse_exit", "Go"), ("knock", "Knock")):
-            entry = _ordinary_entry(actor, key, label, "movement", values)
-            if entry is not None:
-                entries.append(entry)
+    for key, label in _MOVEMENT_BY_KIND.get(request.kind, ()):
+        entry = _ordinary_entry(actor, key, label, "movement", values)
+        if entry is not None:
+            entries.append(entry)
     return entries
 
 

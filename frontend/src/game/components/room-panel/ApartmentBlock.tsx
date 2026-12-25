@@ -66,7 +66,7 @@ export function ApartmentBlock({
         </section>
       )}
       {residentRoom && (
-        <section className="flex flex-wrap gap-2 border-b p-2" aria-label="Your apartment room">
+        <section className="flex flex-wrap gap-2 border-b p-2" aria-label="Apartment room">
           <Button
             variant="outline"
             size="sm"

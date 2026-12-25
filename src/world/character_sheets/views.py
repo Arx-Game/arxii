@@ -83,6 +83,7 @@ def _spendable_stat_rows(sheet: CharacterSheet, cap: int | None) -> list[dict]:
 class CharacterHomeSerializer(serializers.Serializer):
     """One of a character's homes."""
 
+    id = serializers.IntegerField()
     name = serializers.CharField()
     where = serializers.CharField()
     is_house = serializers.BooleanField()

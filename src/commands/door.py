@@ -57,7 +57,7 @@ class CmdKnock(ArxCommand):
 
 
 class CmdVisit(ArxCommand):
-    """Use the Visitor's Entry in a Circle to go to a room you hold a key to."""
+    """Go into an apartment room you have a key to, from outside its building."""
 
     key = "visit"
     locks = _CMD_ALL

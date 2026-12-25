@@ -533,8 +533,13 @@ _AREA_CHAIN = "__".join(["parent"] * 9)
 
 
 class Home(NamedTuple):
-    """One home of a character: its name, where it is, and whether it is a house or a room."""
+    """One home of a character: its name, where it is, and whether it is a house or a room.
 
+    ``id`` is the deed's for a house and the tenancy's for a room, so it is unique only
+    among homes of one kind.
+    """
+
+    id: int
     name: str
     where: str
     is_house: bool
@@ -575,9 +580,10 @@ def homes_of(persona: Persona) -> list[Home]:
         )
         .order_by("pk")
     )
-    houses = [Home(row.area.name, _path(row.area.parent), True) for row in owned]
+    houses = [Home(row.pk, row.area.name, _path(row.area.parent), True) for row in owned]
     rooms = [
         Home(
+            row.pk,
             _room_display_name(row.room_profile.objectdb),
             _path(row.room_profile.area),
             False,
