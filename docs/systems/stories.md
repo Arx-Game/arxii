@@ -166,7 +166,7 @@ Top-level campaign container.
 | `maturity` | StoryMaturity | PITCH (default) / OUTLINE / PLOT — authoring completeness |
 | `character_sheet` | FK → character_sheets.CharacterSheet (nullable) | For CHARACTER-owned stories |
 | `created_in_era` | FK → stories.Era (nullable) | |
-| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-owned stories; informational, not a credit gate |
+| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-owned stories; when a legend completion names nobody, only members of this covenant who sit at the table are credited |
 | `owners` | M2M → accounts.AccountDB | Accounts that run the story besides the GM of its table. A GM who gives the story up is taken off |
 | `active_gms` | M2M → gm.GMProfile | |
 | `primary_table` | FK → gm.GMTable (nullable) | Lead GM's table; used for AGM claim permission check |
