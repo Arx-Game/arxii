@@ -67,10 +67,21 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
 from world.checks.models import CheckType, Consequence
-from world.checks.modifier_models import ModifierLevelBaseline, ModifierTaper
+from world.checks.modifier_models import (
+    LevelTier,
+    ModifierLevelBaseline,
+    ModifierSizeFraction,
+    ModifierTaper,
+)
 from world.classes.factories import PathFactory
 from world.classes.models import Path
-from world.combat.models import FleeConfig, OpponentTierTemplate, SurgeTuning
+from world.combat.models import (
+    FleeConfig,
+    ImpactGradeShare,
+    MitigationByGap,
+    OpponentTierTemplate,
+    SurgeTuning,
+)
 from world.companions.factories_combat import COMPANION_DEFEAT_POOL_NAME
 from world.conditions.constants import CompulsionWant, ControlLossFiresOn, DurationType
 from world.conditions.factories import (
@@ -118,6 +129,7 @@ from world.distinctions.models import Distinction, DistinctionEffect, Distinctio
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
 from world.dreams.models import DreamPerilConfig
+from world.fatigue.models import FatigueConfig
 from world.items.constants import GearArchetype
 from world.items.exceptions import NaturalWeaponNotRemovable
 from world.items.models import ItemInstance, ItemTemplate
@@ -177,7 +189,9 @@ from world.magic.models import (
     TechniqueStyle,
     Tradition,
 )
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.models.appetites import AppetiteUpkeep
+from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
@@ -354,6 +368,22 @@ class BeforeAnyPress(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # The button is about rows a database lacks, and the issue's counts start from these
+        # tables empty, so take out the rows every test database starts with.
+        for model in (
+            AnimaCostMultiplier,
+            CastOutcomeLevelShift,
+            CastPowerLevel,
+            FatigueConfig,
+            ImpactGradeShare,
+            LevelTier,
+            MitigationByGap,
+            ModifierLevelBaseline,
+            ModifierSizeFraction,
+            ModifierTaper,
+            OpponentTierTemplate,
+        ):
+            model.objects.all().delete()
         abyssal = AffinityFactory(name=AFFINITY_ABYSSAL)
         cls.abyssal_pk = abyssal.pk
         celestial = AffinityFactory(name=AFFINITY_CELESTIAL)

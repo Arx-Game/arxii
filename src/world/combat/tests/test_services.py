@@ -796,7 +796,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
         mock_check.assert_called_once()
         extra_modifiers = mock_check.call_args.args[3]
-        assert extra_modifiers == 2 * self.COVER_ESCAPE
+        # The seeded taper counts the second bonus at seven eighths: 7 + 6.125 = 13.
+        assert extra_modifiers == 13
 
         fleer.refresh_from_db()
         assert fleer.status == ParticipantStatus.FLED
