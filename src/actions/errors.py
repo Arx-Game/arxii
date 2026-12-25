@@ -80,6 +80,7 @@ class RefusalReason(StrEnum):
     NO_DOMAIN = "no_domain"
     REPAIR_UNDER_WAY = "repair_under_way"
     NOT_SET_UP = "not_set_up"
+    MISSION_ALREADY_HELD = "mission_already_held"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -127,6 +128,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_DOMAIN: "You don't run any domains.",
     RefusalReason.REPAIR_UNDER_WAY: "{target} is already being repaired.",
     RefusalReason.NOT_SET_UP: "Staff have not finished setting this up.",
+    RefusalReason.MISSION_ALREADY_HELD: "You have already been on {mission}.",
 }
 
 
