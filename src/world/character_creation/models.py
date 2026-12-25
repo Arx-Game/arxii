@@ -2465,8 +2465,14 @@ class CharacterDraft(SharedMemoryModel):
         return not self.get_stage_validation_errors().get(self.Stage.PATH, [])
 
     def _check_allocation_ceiling(self, values: Iterable[int], maximum: int, noun: str) -> None:
-        """No single allocation may exceed the character-generation ceiling."""
+        """No single allocation may exceed the character-generation ceiling or be below 0.
+
+        The budget sums the values, so one below 0 would pay for the others (#5034).
+        """
         for value in values:
+            if value < 0:
+                msg = f"{noun} value ({value}) is below 0."
+                raise serializers.ValidationError(msg)
             if value > maximum:
                 msg = f"{noun} value ({value}) exceeds maximum allowed ({maximum})."
                 raise serializers.ValidationError(msg)

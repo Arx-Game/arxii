@@ -146,8 +146,8 @@
   Spec C) alongside the #1514 Evennia `home`, and accepts org-derived owner/tenant
   standing — not only a direct `LocationTenancy` row — by minting a personal tenancy
   first (`grant_tenancy`) when the persona's only standing comes from a shared
-  family/org/Academy grant. `end_tenancy` clears `current_residence` when the ended
-  tenancy was the declared residence. `CmdHome`'s `home/set` switch was consolidated
+  family/org/Academy grant. `end_tenancy` clears `current_residence` when none of the
+  character's personas may live in that room any more (#5677). `CmdHome`'s `home/set` switch was consolidated
   onto the same `SetPrimaryHomeAction` seam `room/home` and the web "Set as Home" button
   use (previously a duplicated, drifted hand-rolled check).
 - **Room aura tagging (a room's declared magical character):** `room/aura <resonance>` /
@@ -483,6 +483,11 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   verified as a non-gap in the #2989 spec's anti-reinvention ledger.
   Servant-carried message-carrying stays out of scope: player-to-player messaging is
   the built IC missive system (#3289, #2989 ratified amendment).
+- **Deed and way in for every new building — BUILT (#5766).** A house granted at creation,
+  built on a permit or bought gives its owner the deed and an exit pair to a street of its
+  ward (`handover_services.hand_over_building`); in a ward with no street it waits for staff
+  to publish one. **Not built:** the exit goes to a street of the ward, not to the very site
+  where the permit was used, because the construction project does not keep the site.
 - **Property purchase / construction economy — BUILT-MVP (#2991).** `BuildingListing` +
   `purchase_building()` is the coin front door onto the existing `LocationOwnership`
   cascade: staff/content-curated sale inventory only (mirrors `PropertyGrantProfile`'s

@@ -293,7 +293,7 @@ class ABattlesScene(_Hall):
 
         unposed = pose(tomas)
         self.assertEqual(unposed.status_code, 400, unposed.content)
-        self.assertIn("scene_id", unposed.json())
+        self.assertIn("a battle your character has joined", unposed.json()["detail"])
         self.assertFalse(Interaction.objects.filter(scene=battle.scene).exists())
         posed = pose(ysmay)
         self.assertEqual(posed.status_code, 201, posed.content)
@@ -303,4 +303,4 @@ class ABattlesScene(_Hall):
         battle.scene.finish_scene()
         late = pose(ysmay)
         self.assertEqual(late.status_code, 400, late.content)
-        self.assertIn("That scene has ended.", late.content.decode())
+        self.assertEqual(intimidate(ysmay).status_code, 404)

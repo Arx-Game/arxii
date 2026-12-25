@@ -66,7 +66,11 @@ needs; do not use cross-row `F()` expressions to avoid an identity-map FK walk.
 Keep derived views as cheap Python properties over that raw list. Invalidation
 belongs to the write path through direct list updates or
 `related_cache_fields`/`RelatedCacheClearingMixin`; `PrunedCachedProperty` only
-handles cold prefetch detection and pk-nulled deleted rows. Do not add a handler
+handles cold prefetch detection, pk-nulled deleted rows, and a read that overlaps a
+write on another thread (#5370). Drop such a list with `del parent.name`, or with
+`pop_cached_rows(Model, pk, name)` where only the pk is at hand, never
+`parent.__dict__.pop(name)`: a drop by hand is not repeated on commit and does not stop
+a read in progress from storing the old rows. Do not add a handler
 or request cache merely to filter a parent-owned list. A parameterized cache
 needs a separate design review rather than another general caching wrapper.
 

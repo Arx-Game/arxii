@@ -281,24 +281,23 @@ class CastTechniqueAction(Action):
         return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
 
     def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """Refuse a face not worn now, and a wound number sent at a face the caster has not
-        seen through (#5403).
+        """Refuse a target the caster cannot see here (#5403, #5431), and a wound number sent
+        at a face the caster has not seen through.
 
-        Accepting it, or refusing it differently, would say whose wound it is. The answer is
-        the one a number naming nobody's wound gets.
+        Accepting such a wound, or refusing it differently, would say whose wound it is. The
+        answer is the one a number naming nobody's wound gets.
         """
         from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
         from actions.errors import ActionDispatchError  # noqa: PLC0415
         from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
         from actions.target_resolution import (  # noqa: PLC0415
             character_for_web_ref,
-            persona_answers_for,
+            character_in_front_of,
         )
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         sent = kwargs.get("target_persona_id")
-        if sent is not None and not persona_answers_for(actor, sent):
-            # A face not worn now is answered as it is everywhere: the one look refusal line.
+        if sent is not None and character_in_front_of(actor, sent) is None:
             return CANNOT_SEE_THEM_MESSAGE
         persona = known_persona(id_kwarg(sent))
         if kwargs.get("focused_wound_id") is None or persona is None:

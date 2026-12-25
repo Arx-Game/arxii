@@ -46,6 +46,8 @@ class SessionRequestNotOpenError(StoryError):
 
 class StoryGMOfferError(StoryError):
     _SAFE_MESSAGE = "This story-GM offer cannot be processed in its current state."
+    #: A story with a table is neither offered nor taken by an old offer.
+    HAS_A_TABLE = "Withdraw from the current GM's table before offering this story to another GM."
 
 
 class GroupStoryRequestError(StoryError):
@@ -99,6 +101,12 @@ class CrossoverAuthorityError(CrossoverError):
     """Raised when the acting account lacks the required Lead-GM/sender authority."""
 
     _SAFE_MESSAGE = "You are not authorized to act on this crossover invite."
+
+
+class CrossoverEventAuthorityError(CrossoverAuthorityError):
+    """Raised when a GM invites a story to an event they do not run (#5034)."""
+
+    _SAFE_MESSAGE = "Only the event's host, a GM of its scene, or staff may invite a story to it."
 
 
 class CrossoverStateError(CrossoverError):

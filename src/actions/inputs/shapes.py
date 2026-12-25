@@ -27,7 +27,6 @@ from actions.kwarg_parsing import id_kwarg, wire_item_id
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
 from world.character_sheets.models import CharacterSheet
-from world.conditions.services import can_perceive
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.known_faces import known_persona
@@ -37,6 +36,8 @@ from world.scenes.name_search import (
     face_reaches,
     finds_by_real_name,
     matches_typed_name,
+    people_here,
+    perceives,
     shown_name,
     worn_name,
     worn_persona,
@@ -67,20 +68,6 @@ def _game_object_item(
     """
     found = _web_ref(actor, raw_id)
     return found if found is None else item_of(found) or found
-
-
-def perceives(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
-) -> bool:
-    """``can_perceive``, with the exemption today's room search gives (``_perceived_by``).
-
-    Staff, and a GM acting as one, find a concealed character as they find one by real name,
-    so their tools can name a hidden character. Where the target is is still checked.
-    """
-    if finds_by_real_name(actor):
-        return target.location in (actor.location, actor)
-    return can_perceive(actor, target)
 
 
 def _face_of_row(row: Any) -> str | None:
@@ -308,15 +295,14 @@ def _person_admitted(
 
 
 def _characters_in_view(actor: ObjectDB) -> list[ObjectDB]:
-    """Characters in the actor's room the actor perceives, themself included."""
+    """The ``people_here`` who wear a face, the actor included.
+
+    A companion animal is a character with no sheet, so it has no face to be named by.
+    """
     room = actor.location
     if room is None:
         return []
-    return [
-        each
-        for each in room.contents
-        if worn_persona(each) is not None and (each.pk == actor.pk or perceives(actor, each))
-    ]
+    return [each for each in people_here(actor, room) if worn_persona(each) is not None]
 
 
 def _called(actor: ObjectDB, typed: str, character: ObjectDB) -> bool:

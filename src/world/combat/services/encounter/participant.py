@@ -6,12 +6,18 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.combat.constants import EncounterOutcome, EncounterType, ParticipantStatus
-from world.combat.models import CombatEncounter, CombatParticipant
+from world.combat.constants import (
+    EncounterOutcome,
+    EncounterType,
+    OpponentStatus,
+    ParticipantStatus,
+)
+from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.conditions.constants import CompulsionForbidden
+from world.magic.exceptions import DuelTakesNobodyElse
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -20,7 +26,34 @@ if TYPE_CHECKING:
 
 ALREADY_PARTICIPATING_MESSAGE = "Already participating in this encounter."
 REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
+CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
+_SIDES_OF_A_DUEL = 2
+
+
+class SeatRefusedError(ValueError):
+    """A fighter cannot take a seat. ``user_message`` says why, to a player or a GM."""
+
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
+def duel_is_closed_to(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
+    """Whether this is a duel that already has both its fighters, and ``sheet`` is neither.
+
+    The two are two seats, or one seat and the foe of a lethal duel (#5753).
+    """
+    if encounter.encounter_type != EncounterType.DUEL:
+        return False
+    seated = set(encounter.participants.values_list("character_sheet_id", flat=True))
+    foes = set(
+        encounter.opponents.filter(mirrors_participant__isnull=True).values_list(
+            "objectdb_id", flat=True
+        )
+    )
+    # A sheet has the pk of its character object.
+    return sheet.pk not in seated | foes and len(seated) + len(foes) >= _SIDES_OF_A_DUEL
 
 
 def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
@@ -60,7 +93,9 @@ def _create_participant(
         encounter=encounter, character_sheet=character_sheet
     ).first()
     if participant is not None and participant.status == ParticipantStatus.ACTIVE:
-        raise ValueError(ALREADY_PARTICIPATING_MESSAGE)
+        raise SeatRefusedError(ALREADY_PARTICIPATING_MESSAGE)
+    if duel_is_closed_to(encounter, character_sheet):
+        raise SeatRefusedError(CLOSED_DUEL_MESSAGE)
     if participant is None:
         participant = CombatParticipant.objects.create(
             encounter=encounter,
@@ -72,6 +107,7 @@ def _create_participant(
         participant.covenant_role = covenant_role
         participant.status = status
         participant.save(update_fields=["covenant_role", "status"])
+        struck_body_follows_the_seat(participant)
     _ensure_combat_engagement(participant)
 
     from world.combat.escalation import check_hated_foe_surges_for_new_participant  # noqa: PLC0415
@@ -99,6 +135,23 @@ def add_participant(
     return _create_participant(encounter, character_sheet, covenant_role=covenant_role)
 
 
+def struck_body_follows_the_seat(participant: CombatParticipant) -> None:
+    """A hostile cast made its target an opponent. One who leaves their seat leaves as that
+    too, and one who comes back can be struck again (#5753).
+
+    A duelist's body (``mirrors_participant``) stays: ``resolve_duel_end`` reads the flight.
+    """
+    leaves = participant.status != ParticipantStatus.ACTIVE
+    for body in CombatOpponent.objects.filter(
+        encounter=participant.encounter,
+        objectdb=participant.character_sheet.character,
+        mirrors_participant__isnull=True,
+        status=OpponentStatus.ACTIVE if leaves else OpponentStatus.FLED,
+    ):
+        body.status = OpponentStatus.FLED if leaves else OpponentStatus.ACTIVE
+        body.save(update_fields=["status"])
+
+
 def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -> None:
     """Remove a participant: status write + combat engagement teardown (#872).
 
@@ -110,11 +163,16 @@ def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -
 
     participant.status = ParticipantStatus.REMOVED_BY_GM if by_gm else ParticipantStatus.REMOVED
     participant.save(update_fields=["status"])
+    struck_body_follows_the_seat(participant)
     end_engagement(
         participant.character_sheet.character,
         EngagementType.COMBAT,
         source=participant.encounter,
     )
+    # They may have been the last one the round waited for (#5753).
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(participant.encounter)
 
 
 def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> None:
@@ -135,6 +193,8 @@ def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> 
         raise ValueError(ALREADY_PARTICIPATING_MESSAGE)
     if status == ParticipantStatus.REMOVED_BY_GM:
         raise ValueError(REMOVED_BY_GM_MESSAGE)
+    if duel_is_closed_to(encounter, character_sheet):
+        raise ValueError(CLOSED_DUEL_MESSAGE)
 
 
 def join_encounter(

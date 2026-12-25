@@ -2,7 +2,6 @@ from datetime import timedelta
 from unittest.mock import patch
 import uuid
 
-from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -613,29 +612,7 @@ class PoseSubmitViewTests(APITestCase):
             format="json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "not present" in str(response.data["scene_id"][0])
-
-    @tag("regression")
-    def test_submit_pose_to_a_scene_that_ended_says_so(self) -> None:
-        """Regression for #5034. The refusal blamed the room of a character standing in it."""
-        for finished, message in (
-            (timezone.now(), "That scene has ended."),
-            (None, "That scene has not started."),
-        ):
-            with self.subTest(message=message):
-                scene = SceneFactory(room=self.room, is_active=False, date_finished=finished)
-                response = self.client.post(
-                    self.url,
-                    {
-                        "client_request_id": str(uuid.uuid4()),
-                        "persona_id": self.persona.pk,
-                        "scene_id": scene.pk,
-                        "content": "She bows.",
-                    },
-                    format="json",
-                )
-                assert response.status_code == status.HTTP_400_BAD_REQUEST
-                assert response.data["scene_id"] == [message]
+        assert "scene running in the room" in response.data["detail"]
 
     def test_submit_pose_accepts_when_actor_in_scenes_room(self) -> None:
         """A located scene accepts a pose when the actor's character is co-located (#2156)."""
@@ -652,8 +629,8 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.status_code == status.HTTP_201_CREATED
 
-    def test_a_scene_with_no_room_takes_a_pose_from_the_people_in_it(self) -> None:
-        """With no room to share, taking part is the rule, as for an action (#2156, #5034)."""
+    def test_submit_pose_in_a_locationless_scene_needs_participation_only(self) -> None:
+        """A scene with no location takes a pose from anyone already in it (#2156, #5695)."""
         scene = SceneFactory(location=None, participants=[self.account])
         response = self.client.post(
             self.url,
@@ -923,12 +900,12 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.status_code == status.HTTP_201_CREATED
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     def test_submit_pose_broadcasts_via_message_location(self, mock_message_location) -> None:
         """REST poses reach telnet clients too (#2156) — the same message_location
 
-        call PoseAction.execute makes, so a room-wide raw-text broadcast fires
-        regardless of which surface (web/telnet) submitted the pose.
+        call PoseAction.execute makes, so the room reads the named line (#5759)
+        whichever surface (web/telnet) submitted the pose.
         """
         response = self.client.post(
             self.url,
@@ -942,9 +919,9 @@ class PoseSubmitViewTests(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert mock_message_location.call_count == 1
         _caller_state, text = mock_message_location.call_args.args
-        assert text == "waves at the room."
+        assert text == "{caller} waves at the room."
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     def test_submit_pose_retry_broadcasts_via_message_location_only_once(
         self, mock_message_location
     ) -> None:
@@ -996,7 +973,7 @@ class PoseSubmitViewTests(APITestCase):
     @patch("world.scenes.interaction_services._broadcast_to_location")
     def test_submit_pose_in_ephemeral_scene_is_not_persisted(self, mock_broadcast) -> None:
         """EPHEMERAL scenes push in real-time but never persist a POSE row (#2156)."""
-        scene = SceneFactory(participants=[self.account], privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL, participants=[self.account])
 
         response = self.client.post(
             self.url,
@@ -1014,7 +991,7 @@ class PoseSubmitViewTests(APITestCase):
         assert not Interaction.objects.filter(scene=scene).exists()
         assert mock_broadcast.call_count == 1
 
-    @patch("world.scenes.interaction_views.message_location")
+    @patch("actions.definitions.communication.message_location")
     @patch("world.scenes.interaction_services._broadcast_to_location")
     def test_submit_pose_retry_in_ephemeral_scene_replays_not_conflicts(
         self, mock_broadcast, mock_message_location
@@ -1026,7 +1003,7 @@ class PoseSubmitViewTests(APITestCase):
         persisted) - it must treat the retry as `replayed=True`, never a conflict,
         and the telnet/WS broadcasts must not repeat on the retry.
         """
-        scene = SceneFactory(participants=[self.account], privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL, participants=[self.account])
         payload = {
             "client_request_id": str(uuid.uuid4()),
             "persona_id": self.persona.pk,
@@ -1230,7 +1207,7 @@ class PoseSubmitViewTests(APITestCase):
         `record_interaction`'s `get_active_scene` fallback) so the two really
         do target two distinct Scene rows.
         """
-        scene_a = SceneFactory(room=self.room)
+        scene_a = SceneFactory(room=self.room, participants=[self.account])
         scene_b = SceneFactory(room=self.room)
         base = {
             "persona_id": self.persona.pk,

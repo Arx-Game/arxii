@@ -20,6 +20,7 @@ from django.utils import timezone
 from world.stories.constants import CrossoverInviteStatus
 from world.stories.exceptions import (
     CrossoverAuthorityError,
+    CrossoverEventAuthorityError,
     CrossoverStateError,
 )
 from world.stories.models import CrossoverInvite, EpisodeScene
@@ -48,6 +49,9 @@ def create_crossover_invite(
 ) -> CrossoverInvite:
     """Create a PENDING crossover invite.
 
+    Only the people who run the event may bring a story into it: accepting one makes the
+    invited story's Lead GM a GM of the event's scene (#5034).
+
     Args:
         from_gm: The GMProfile inviting another story into the shared event.
         event: The shared Event both stories will resolve beats in.
@@ -60,9 +64,14 @@ def create_crossover_invite(
         The newly created PENDING CrossoverInvite.
 
     Raises:
-        CrossoverError: If a PENDING invite already exists for (event, to_story),
-            or if proposed_episode does not belong to to_story.
+        CrossoverError: If from_gm does not run the event, if a PENDING invite already
+            exists for (event, to_story), or if proposed_episode does not belong to
+            to_story.
     """
+    from world.events.permissions import is_event_host_gm_or_staff  # noqa: PLC0415
+
+    if not is_event_host_gm_or_staff(from_gm.account, event):
+        raise CrossoverEventAuthorityError
     if proposed_episode is not None and proposed_episode.chapter.story_id != to_story.pk:
         msg = "proposed_episode does not belong to to_story."
         raise CrossoverStateError(msg)

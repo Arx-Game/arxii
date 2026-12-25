@@ -31,10 +31,15 @@ from typing import cast
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
-from evennia.server.inputfuncs import text as _evennia_text
+from evennia.server.inputfuncs import (
+    bot_data_in as _evennia_bot_data_in,
+    client_options as _evennia_client_options,
+    text as _evennia_text,
+)
 
 from core.wire_options import TextFrameOption
 from server.conf.mush_markup import normalize_mush_markup
+from server.conf.screen_size import SIZE_OPTIONS, size_in_range
 from web.webclient.message_types import WebsocketMessageType
 
 # def oob_echo(session, *args, **kwargs):
@@ -63,6 +68,9 @@ from web.webclient.message_types import WebsocketMessageType
 #     pass
 
 
+_COMMAND_ID = "cmdid"
+
+
 def text(session, *args, **kwargs):
     """Telnet input adapter, and the staff console's tag (#3857).
 
@@ -80,8 +88,15 @@ def text(session, *args, **kwargs):
     column. Command execution is synchronous for the commands this exists
     for; output a command schedules for later is not tagged and lands where
     it always did.
+
+    Evennia sets every keyword it is handed as an attribute of the command that runs, so only
+    the line and its ``cmdid`` go on (#5699). Evennia reads ``cmdid`` to tag its own errors.
+    The web client's ``client_request_id`` is dropped too: no command reads one, and actions
+    and REST requests carry theirs another way.
     """
     console = bool(kwargs.pop(TextFrameOption.CONSOLE.value, False))
+    args = args[:1]
+    kwargs = {key: value for key, value in kwargs.items() if key == _COMMAND_ID}
     if args and str(session.protocol_key or "").startswith("telnet"):
         args = (normalize_mush_markup(args[0]), *args[1:])
     if not console:
@@ -95,6 +110,27 @@ def text(session, *args, **kwargs):
         _evennia_text(session, *args, **kwargs)
     finally:
         session.ndb.text_frame_options = previous
+
+
+def bot_data_in(session, *args, **kwargs):
+    """Evennia's second way in for a typed line, kept for its chat bots alone (#5699)."""
+    if session.account and session.account.is_bot:
+        _evennia_bot_data_in(session, *args, **kwargs)
+
+
+def client_options(session, *args, **kwargs):
+    """What a client says about itself, with its screen size in range (#5699)."""
+    sized = {name: size_in_range(name, value) for name, value in kwargs.items()}
+    # Evennia raises on a size that is no number, and the client's other options go with it.
+    for name in [name for name in sized if name.upper() in SIZE_OPTIONS]:
+        if not isinstance(sized[name], int):
+            del sized[name]
+    _evennia_client_options(session, *args, **sized)
+
+
+# Evennia's other names for the same input, which would still reach its own function.
+hello = client_options
+supports_set = client_options
 
 
 PUPPET_COMMAND = WebsocketMessageType.PUPPET.value

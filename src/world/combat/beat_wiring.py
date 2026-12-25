@@ -221,6 +221,10 @@ def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:
     ``encounter_completed_beat_wiring`` TriggerDefinition. No-ops when the
     seeded definition is absent (content not wired in this deployment) or the
     encounter has no room.
+
+    The completion that installs it emits its event in the same transaction, so the
+    room's handler reads its triggers again at once. Without that, the first fight ever
+    to end in a room gave its mission or beat no result (#5753).
     """
     from flows.models import Trigger, TriggerDefinition  # noqa: PLC0415
 
@@ -235,6 +239,7 @@ def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:
         handler = room.trigger_handler
         if handler is not None:
             handler.on_trigger_added(trigger)
+            handler.refresh()
 
 
 def wire_encounter_beat_triggers() -> None:

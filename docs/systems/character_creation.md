@@ -183,7 +183,8 @@ draft.magic_training_pool               # MagicTrainingPool (property, #4659): b
 ```python
 from world.character_creation.models import DraftApplication
 
-application.is_locked     # True when submitted or in_review
+application.is_locked     # True when submitted or in_review; permissions.DraftNotUnderReview
+                          # then refuses every draft edit but a turn of the page (#5034)
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
 ```
@@ -1000,9 +1001,13 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
-- `send_application_denied` — called from `deny_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's
+  comment if there is one, because approval deletes the draft and the player reaches the
+  thread only through the draft (#5687)
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
+- `send_application_denied` — called from `deny_application`; names the application page, which
+  still lists the reviewer's comment because a denial keeps the draft
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`
 itself) — `EmailServiceBase` was split out of `RosterEmailService` in the same change so sibling
@@ -1062,6 +1067,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/form-options/{species_id}/` - Form traits for a species; each
   option carries `color_hex`, the colour the page draws for a colour option (#5241)
 - `GET /api/character-creation/can-create/` - Eligibility check
+- `codex_entry_ids` (beginnings, traditions, paths) and `codex_entry_id` (species, gifts,
+  technique options, naming ritual, and the resonances of `/api/magic/`), here and nested in a draft, hold only entries the
+  reader may open through `/api/codex/` (#5689; the rule is in `codex.md`, Visibility Rules)
 - `GET /api/character-creation/beginnings/{id}/perspectives/` - That beginning's
   `is_perspective=True` codex grants, ungated by codex knowledge (CG shop window,
   ADR-0224, #3281)

@@ -112,7 +112,6 @@ from world.magic.types import (
 from world.magic.types.marking import GainFatigueCharge
 from world.scenes.constants import (
     InteractionMode,
-    InteractionVisibility,
     PoseKind,
     ScenePrivacyMode,
 )
@@ -303,15 +302,18 @@ def resonance_grant_history_for_sheet(
     return list(qs.order_by("-granted_at")[:limit])
 
 
-def pose_number_in_scene(endorser_sheet: CharacterSheet, interaction: Interaction) -> int | None:
-    """The number ``endorse poses <char>`` and ``endorse pose``
-    give ``interaction`` for ``endorser_sheet``
-    (its position among the poses its face made in the scene), or None when it has no scene or
-    the endorser cannot see it."""
+def pose_number_in_scene(interaction: Interaction) -> int | None:
+    """The number ``endorse poses <char>`` and ``endorse pose`` give ``interaction`` (its
+    position among the poses its face made in the scene), or None when it has no scene or is
+    not a pose.
+
+    It names a pick already made to the poser or to the one who made it, so it does not ask who
+    may read the pose now: a pose hidden after the pick keeps its number (#5741).
+    """
     scene = interaction.scene
     if scene is None or interaction.persona is None:
         return None
-    for number, row in get_endorseable_poses_in_scene(endorser_sheet, interaction.persona, scene):
+    for number, row in numbered_poses({interaction.persona.pk}, scene):
         if row.pk == interaction.pk:
             return number
     return None
@@ -334,7 +336,7 @@ def waiting_picks_from(
         awaiting_acceptance=True,
         settled_at__isnull=True,
     ).select_related("resonance", "interaction__persona", "endorser_sheet")
-    numbered = ((pose_number_in_scene(row.endorser_sheet, row.interaction), row) for row in rows)
+    numbered = ((pose_number_in_scene(row.interaction), row) for row in rows)
     return sorted(
         ((number, row) for number, row in numbered if number is not None),
         key=lambda pair: (pair[0], pair[1].pk),
@@ -346,14 +348,13 @@ def _tell_poser_of_proposal(endorsement: PoseEndorsement) -> None:
     and how to answer it (#5327). The line names the face the pick was made as (#5403), and the
     pose by its number, the way ``endorse accept`` and ``endorse decline`` name it."""
     poser = endorsement.endorsee_sheet
-    witness = endorsement.endorser_sheet
     resonance_name = endorsement.resonance.name
     interaction = endorsement.interaction
 
     def _send() -> None:
         face = endorsement.endorser_persona
         name = "Someone" if face is None else face.name
-        number = pose_number_in_scene(witness, interaction)
+        number = pose_number_in_scene(interaction)
         if number is None:
             line = f"{name} proposed {resonance_name} on your pose. Answer it on the web."
         else:
@@ -672,11 +673,26 @@ def get_endorseable_poses_in_scene(
     shifts when private poses exist earlier in the timeline.
 
     Visibility rules:
-    - WHISPER: only visible if the endorser has an InteractionReceiver row.
-    - VERY_PRIVATE: only visible if the endorser has SceneParticipation.
-    - All other: visible (endorser is in the scene).
+    - Every line: the endorser's player may read it (``InteractionQuerySet.markable_by``, the
+      check the website's favorites and reactions use, #5741).
+    - WHISPER: also needs an InteractionReceiver row, so a GM or staff member who may read
+      the log does not find other people's whispers in the list.
     """
     return visible_poses_of_faces(endorser_sheet, {face.pk}, scene)
+
+
+def numbered_poses(face_ids: set[int], scene: Scene) -> list[tuple[int, Interaction]]:
+    """Every pose and whisper of these faces in ``scene`` with its number, hidden ones included."""
+    rows = (
+        Interaction.objects.filter(
+            scene=scene,
+            persona_id__in=face_ids,
+            mode__in=[InteractionMode.POSE, InteractionMode.WHISPER],
+        )
+        .select_related("persona")
+        .order_by("timestamp", "pk")
+    )
+    return list(enumerate(rows, start=1))
 
 
 def visible_poses_of_faces(
@@ -687,20 +703,10 @@ def visible_poses_of_faces(
     """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
     endorser_account = player_of_sheet(endorser_sheet)
 
-    is_participant = (
-        endorser_account is not None
-        and SceneParticipation.objects.filter(scene=scene, account=endorser_account).exists()
-    )
-
-    all_interactions = list(
-        Interaction.objects.filter(
-            scene=scene,
-            persona_id__in=face_ids,
-            mode__in=[InteractionMode.POSE, InteractionMode.WHISPER],
-        )
-        .select_related("persona")
-        .order_by("timestamp", "pk")
-    )
+    numbered = numbered_poses(face_ids, scene)
+    if not numbered:
+        return []
+    all_interactions = [interaction for _, interaction in numbered]
 
     # Batch-fetch the whisper PKs the endorser received to avoid per-row queries
     whisper_pks = {iact.pk for iact in all_interactions if iact.mode == InteractionMode.WHISPER}
@@ -713,12 +719,24 @@ def visible_poses_of_faces(
             ).values_list("interaction_id", flat=True)
         )
 
+    readable_pks = set(
+        Interaction.objects.filter(pk__in=[iact.pk for iact in all_interactions])
+        .markable_by(
+            endorser_account,
+            # The oldest line's own time, so a scene older than the feed's 90 days is still read.
+            since=all_interactions[0].timestamp.isoformat(),
+            in_scenes=Scene.objects.filter(pk=scene.pk),
+        )
+        .values_list("pk", flat=True)
+    )
+
     result: list[tuple[int, Interaction]] = []
-    for idx, interaction in enumerate(all_interactions, start=1):
-        if interaction.mode == InteractionMode.WHISPER:
-            if interaction.pk not in received_whisper_pks:
-                continue
-        elif interaction.visibility == InteractionVisibility.VERY_PRIVATE and not is_participant:
+    for idx, interaction in numbered:
+        if interaction.pk not in readable_pks:
+            continue
+        if interaction.mode == InteractionMode.WHISPER and (
+            interaction.pk not in received_whisper_pks
+        ):
             continue
         result.append((idx, interaction))
 
@@ -1715,9 +1733,13 @@ def residence_trickle_tick() -> ResonanceDailyTickSummary:
     until an anima ritual harvests it (#5308), so a tick changes no balance.
 
     Per-character accruals are wrapped in nested atomic blocks so a single
-    failure doesn't poison the whole tick. Non-residence sheets are skipped.
+    failure doesn't poison the whole tick. Non-residence sheets are skipped, and so is a
+    sheet none of whose personas may live in its residence any more: a deed or an
+    organization's lease can go without the residence being cleared (#5677).
     ``residence_grants_issued`` on the summary counts the accrual rows written.
     """
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.services import has_standing  # noqa: PLC0415
     from world.magic.constants import TrickleSource  # noqa: PLC0415
     from world.magic.models import TrickleAccrual  # noqa: PLC0415
 
@@ -1734,6 +1756,11 @@ def residence_trickle_tick() -> ResonanceDailyTickSummary:
         matched = get_residence_resonances(sheet)
         rp = sheet.current_residence
         if rp is None or not matched:
+            continue
+        if not any(
+            has_standing(persona, rp.objectdb, at_least=LocationRole.TENANT)
+            for persona in sheet.personas.all()
+        ):
             continue
 
         for resonance in matched:

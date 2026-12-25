@@ -187,7 +187,7 @@ class CharacterCovenantRoleHandler:
 
     def invalidate(self) -> None:
         """Drop the kept rows, for a service that changed what they join to."""
-        self._character.sheet_data.__dict__.pop("cached_covenant_role_rows", None)
+        del self._character.sheet_data.cached_covenant_role_rows
 
 
 class CovenantMembershipHandler:
@@ -216,7 +216,7 @@ class CovenantMembershipHandler:
 
     def invalidate(self) -> None:
         """Drop the kept rows, for a service that changed what they join to."""
-        self._covenant.__dict__.pop("cached_membership_rows", None)
+        del self._covenant.cached_membership_rows
 
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:

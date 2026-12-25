@@ -22,6 +22,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMLevelCapFactory, GMProfileFactory, GMTableFactory
+from world.gm.services import join_table
 from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 from world.stories.models import (
@@ -53,6 +54,7 @@ class StoryAssignViewSetTest(APITestCase):
         cls.unrelated_account = AccountFactory()
 
         cls.character_sheet = CharacterSheetFactory()
+        join_table(cls.gm_table, cls.character_sheet.primary_persona)
 
     def _make_story(self):
         """Create an UNASSIGNED story owned by / led by the Lead GM."""

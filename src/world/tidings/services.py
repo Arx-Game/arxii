@@ -81,7 +81,8 @@ def _viewer_society_ids(persona: Persona) -> set[int]:
         SocietyReputation.objects.filter(persona=persona).values_list("society_id", flat=True)
     )
     society_ids.update(
-        OrganizationMembership.objects.filter(persona=persona)
+        OrganizationMembership.objects.active()
+        .filter(persona=persona)
         .exclude(organization__society__isnull=True)
         .values_list("organization__society_id", flat=True)
     )
@@ -374,22 +375,22 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     the household always hears of its own) and revealed scandals about their
     characters. No feed model — same query-and-merge as the public feed.
     """
-    member_persona_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona_id")
+    member_persona_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona_id")
+    )
     deeds = (
         LegendEntry.objects.filter(persona_id__in=member_persona_ids, is_active=True)
         .select_related("persona")
         .prefetch_related("archetypes")  # noqa: PREFETCH_STRING — no to_attr on SharedMemoryModel
         .order_by("-updated_at")[:limit]
     )
-    sheet_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona__character_sheet_id")
+    sheet_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona__character_sheet_id")
+    )
     scandals = (
         Secret.objects.filter(subject_sheet_id__in=sheet_ids, societies_exposed__isnull=False)
         .select_related("subject_sheet__character")
@@ -458,11 +459,11 @@ def _proclamation_items(organization, *, limit: int) -> list[PublicFeedItem]:
 
     from world.societies.models import OrganizationMembership, Proclamation  # noqa: PLC0415
 
-    member_persona_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona_id")
+    member_persona_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona_id")
+    )
     rows = (
         Proclamation.objects.filter(Q(org=organization) | Q(issuer_id__in=member_persona_ids))
         .select_related("issuer", "stance", "org")

@@ -30,6 +30,25 @@ def set_social_consent_preference(
     return preference
 
 
+class ModeNotOfferedError(ValueError):
+    """The mode is a real one, but this category does not offer it."""
+
+    user_message = "Ask me is only offered for things done to your character."
+
+
+def check_mode_offered(category: SocialConsentCategory, mode: str) -> None:
+    """Refuse ``ASK`` on a category that does not ask before acting (#4187, #5709).
+
+    Every social-action category already prompts the target; "Ask me" only means something
+    where the deed itself waits. Every write goes through
+    ``set_social_consent_category_rule``, which asks this. The serializer asks it too, to
+    name the field in its answer. A row stored before this check
+    still reads as ``EVERYONE``. Raises :class:`ModeNotOfferedError`.
+    """
+    if mode == ConsentMode.ASK and not category.asks_before_acting:
+        raise ModeNotOfferedError
+
+
 def set_social_consent_category_rule(
     preference: SocialConsentPreference,
     category: SocialConsentCategory,
@@ -38,6 +57,7 @@ def set_social_consent_category_rule(
     if mode not in ConsentMode.values:
         msg = f"Invalid consent mode '{mode}'."
         raise ValueError(msg)
+    check_mode_offered(category, mode)
     rule, _ = SocialConsentCategoryRule.objects.update_or_create(
         preference=preference,
         category=category,

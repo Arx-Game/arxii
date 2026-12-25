@@ -470,6 +470,10 @@ class TheRequestEndpointTests(_SceneWithAnAction):
     def setUp(self) -> None:
         super().setUp()
         SceneParticipationFactory(scene=self.scene, account=self.actor_account)
+        # A request reaches only somebody who is there.
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        self.actor_sheet.character.location = room
+        self.target_sheet.character.location = room
         self.send_id = uuid.uuid4()
         PoseSubmission.objects.create(
             persona=self.actor,

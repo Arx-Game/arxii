@@ -137,9 +137,11 @@ class OrgBooksViewSet(ActingPersonaMixin, viewsets.ViewSet):
         persona = self.acting_persona
         if persona is None:
             return Response([])
-        memberships = persona.organization_memberships.select_related(
-            "organization", "organization__org_type", "rank"
-        ).order_by("rank__tier", "organization__name")
+        memberships = (
+            persona.organization_memberships.active()
+            .select_related("organization", "organization__org_type", "rank")
+            .order_by("rank__tier", "organization__name")
+        )
         rows = [
             {
                 "organization_id": m.organization.pk,
@@ -240,18 +242,15 @@ def _require_member_org(persona: Persona | None, pk: str | None):
     persona's org books are reachable while that face is worn, and a player's other faces
     never leak. No persona means no membership, so the gate denies.
     """
-    from world.societies.models import Organization, OrganizationMembership  # noqa: PLC0415
+    from world.societies.membership_services import (  # noqa: PLC0415
+        active_membership_for_persona,
+    )
+    from world.societies.models import Organization  # noqa: PLC0415
 
     organization = Organization.objects.filter(pk=pk).first()
     if organization is None:
         raise NotFound(_MSG_NO_ORG)
-    is_member = (
-        persona is not None
-        and OrganizationMembership.objects.filter(
-            persona=persona, organization=organization
-        ).exists()
-    )
-    if not is_member:
+    if persona is None or active_membership_for_persona(organization, persona) is None:
         raise PermissionDenied(_MSG_NOT_MEMBER)
     return organization
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.utils import timezone
 
 from world.justice.constants import (
@@ -31,6 +32,7 @@ from world.justice.constants import (
     EXILE_TERM_DAYS_MIN,
     EXILE_TERM_DAYS_PER_WEIGHT_DIV,
     FINE_COPPERS_PER_WEIGHT,
+    FORGE_EVIDENCE_CHECK_NAME,
     GUARD_ENCOUNTER_PCT_NPC_TRANSACTION,
     GUARD_ENCOUNTER_PCT_PUBLIC_INTERACTION,
     GUARD_ENCOUNTER_PCT_ROOM_ARRIVAL,
@@ -332,31 +334,59 @@ def exculpatory_total(case: JusticeCase) -> int:
     return sum(row.weight for row in ExculpatoryEvidence.objects.filter(case=case, exposed=False))
 
 
+def _lock_open_case(case: JusticeCase) -> None:
+    """Hold the case's row until the transaction ends, and refuse a case that is closed (#5728).
+
+    Evidence and a trial can arrive at the same moment. The second waits here for the first,
+    and goes by the status the first one left, which ``case`` in hand may not show.
+    """
+    status = (
+        JusticeCase.objects.select_for_update()
+        .filter(pk=case.pk)
+        .values_list("status", flat=True)
+        .get()
+    )
+    if status != CaseStatus.AWAITING_TRIAL:
+        msg = f"case {case.pk} is not awaiting trial"
+        raise JusticePipelineError(msg, user_message="That case is closed.")
+
+
 def submit_exculpatory(
-    case: JusticeCase,
-    submitter: Persona,
-    *,
-    manufactured: bool = False,
-    check_level: int | None = None,
+    case: JusticeCase, submitter: Persona, *, manufactured: bool = False
 ) -> ExculpatoryEvidence:
     """Add evidence FOR release. Past the threshold, the captive walks — no trial.
 
-    Real evidence carries fixed weight. Manufactured evidence is check-banded
-    (``check_level`` injectable) and risks later exposure — on the SUBMITTER.
+    A character submits once in a case, real or manufactured, whatever face they wear, and
+    a player's other characters submit nothing for the one who is accused (#5728). Real
+    evidence carries fixed weight. Manufactured evidence is worth what the submitter's
+    "Forge Evidence" check comes to and risks later exposure — on the SUBMITTER.
     """
-    if case.status != CaseStatus.AWAITING_TRIAL:
-        msg = f"case {case.pk} is not awaiting trial"
-        raise JusticePipelineError(msg, user_message="That case is closed.")
-    if manufactured:
-        level = check_level if check_level is not None else 0
-        weight = max(0, min(EVIDENCE_WEIGHT_MANUFACTURED_MAX, (level + 1) * 4))
-    else:
+    from world.roster.services.npc_lending import played_by_one_account  # noqa: PLC0415
+
+    helper, accused = submitter.character_sheet, case.persona.character_sheet
+    if helper != accused and played_by_one_account(helper, accused):
+        msg = f"persona {submitter.pk} is played by the accused's player on case {case.pk}"
+        raise JusticePipelineError(
+            msg, user_message="You play the accused, so your other characters cannot help."
+        )
+    with transaction.atomic():
+        _lock_open_case(case)
+        if ExculpatoryEvidence.objects.filter(
+            case=case, submitter_persona__character_sheet=helper
+        ).exists():
+            msg = f"persona {submitter.pk} already submitted evidence on case {case.pk}"
+            raise JusticePipelineError(
+                msg, user_message="You have already submitted evidence in this case."
+            )
         weight = EVIDENCE_WEIGHT_REAL
-    evidence = ExculpatoryEvidence.objects.create(
-        case=case, submitter_persona=submitter, weight=weight, manufactured=manufactured
-    )
-    if exculpatory_total(case) >= release_threshold(case):
-        _release(case, CaseStatus.RELEASED_EVIDENCE)
+        if manufactured:
+            (level,) = _roll_levels([submitter], FORGE_EVIDENCE_CHECK_NAME)
+            weight = max(0, min(EVIDENCE_WEIGHT_MANUFACTURED_MAX, (level + 1) * 4))
+        evidence = ExculpatoryEvidence.objects.create(
+            case=case, submitter_persona=submitter, weight=weight, manufactured=manufactured
+        )
+        if exculpatory_total(case) >= release_threshold(case):
+            _release(case, CaseStatus.RELEASED_EVIDENCE)
     return evidence
 
 
@@ -403,60 +433,66 @@ def initiate_trial(
 ) -> JusticeCase:
     """The captive chooses their moment. Nobody prosecutes — the evidence does.
 
+    ``helpers`` are characters who have agreed to speak for the accused. No caller passes
+    any yet, because nothing asks a character to agree; never fill it from a request (#5690).
+
     Defense weight = argument checks (accused + helpers) + surviving
     exculpatory submissions. Verdict bands map the margin against the
-    prosecution weight; sentence scales with that weight.
+    prosecution weight; sentence scales with that weight. The case is held from before the
+    first roll until the verdict is written, so evidence that comes meanwhile is late (#5728).
     """
-    if case.status != CaseStatus.AWAITING_TRIAL:
-        msg = f"case {case.pk} is not awaiting trial"
-        raise JusticePipelineError(msg, user_message="That case is closed.")
     if initiator.pk != case.persona_id:
         msg = f"persona {initiator.pk} is not the accused on case {case.pk}"
         raise JusticePipelineError(msg, user_message="Only the accused may call for their trial.")
 
     participants: list[Persona] = [case.persona, *(helpers or [])]
-    levels = check_levels if check_levels is not None else _argument_levels(participants)
-    defense = sum(max(0, level) * ADVOCACY_WEIGHT_PER_LEVEL for level in levels)
-    defense += exculpatory_total(case)
-    margin = defense - case.prosecution_weight
+    with transaction.atomic():
+        _lock_open_case(case)
+        levels = (
+            check_levels
+            if check_levels is not None
+            else _roll_levels(participants, ADVOCACY_CHECK_TYPE_NAME)
+        )
+        defense = sum(max(0, level) * ADVOCACY_WEIGHT_PER_LEVEL for level in levels)
+        defense += exculpatory_total(case)
+        margin = defense - case.prosecution_weight
 
-    if margin >= VERDICT_ACQUIT_MARGIN:
-        case.verdict = Verdict.ACQUITTED
-    elif margin >= VERDICT_LESSER_MARGIN:
-        case.verdict = Verdict.LESSER
-    else:
-        case.verdict = Verdict.FULL
+        if margin >= VERDICT_ACQUIT_MARGIN:
+            case.verdict = Verdict.ACQUITTED
+        elif margin >= VERDICT_LESSER_MARGIN:
+            case.verdict = Verdict.LESSER
+        else:
+            case.verdict = Verdict.FULL
 
-    case.status = CaseStatus.TRIED
-    case.resolved_at = timezone.now()
+        case.status = CaseStatus.TRIED
+        case.resolved_at = timezone.now()
+        if case.verdict != Verdict.ACQUITTED:
+            case.failed_outs += 1
+            _apply_sentence(case)
+        case.save(
+            update_fields=[
+                "status",
+                "verdict",
+                "resolved_at",
+                "failed_outs",
+                "sentence_kind",
+                "sentence_amount",
+            ]
+        )
     if case.verdict == Verdict.ACQUITTED:
-        case.save(update_fields=["status", "verdict", "resolved_at"])
         _end_captivity(case)
-        notify_verdict_safely(case)
-        return case
-
-    case.failed_outs += 1
-    _apply_sentence(case)
-    case.save(
-        update_fields=[
-            "status",
-            "verdict",
-            "resolved_at",
-            "failed_outs",
-            "sentence_kind",
-            "sentence_amount",
-        ]
-    )
-    schedule_sentence(case)
+    else:
+        schedule_sentence(case)
     notify_verdict_safely(case)
     return case
 
 
-def _argument_levels(participants: list[Persona]) -> list[int]:
+def _roll_levels(participants: list[Persona], check_name: str) -> list[int]:
+    """How well each character does at the named check: 0 where nobody has authored it."""
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
 
-    check_type = CheckType.objects.filter(name=ADVOCACY_CHECK_TYPE_NAME).first()
+    check_type = CheckType.objects.filter(name=check_name).first()
     levels: list[int] = []
     for persona in participants:
         sheet = persona.character_sheet

@@ -284,8 +284,8 @@ class CharacterClassLevel(RelatedCacheClearingMixin, SharedMemoryModel):
         help_text="Whether this is the character's primary class",
     )
 
-    # Clears the sheet's cached_character_class_levels (and current_level) on save and
-    # delete (ADR-0298), so a level change is read by the next check.
+    # Clears the sheet's cached_character_class_levels on save and delete (ADR-0298), so a
+    # level change is read by the next check.
     related_cache_fields: ClassVar[list[str]] = ["character"]
 
     class Meta:

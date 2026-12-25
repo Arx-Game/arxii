@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import tag
 from django.urls import reverse
+from evennia.objects.models import ObjectDB
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -76,6 +77,14 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     )
 
 
+def _stand_together(*characters: ObjectDB) -> None:
+    """Put the characters in one room, since a request reaches only somebody who is there."""
+    room = ObjectDBFactory(db_key="Shared Room", db_typeclass_path="typeclasses.rooms.Room")
+    for character in characters:
+        character.db_location = room
+        character.save(update_fields=["db_location"])
+
+
 class SceneActionRequestViewSetTestCase(APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -104,6 +113,7 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         cls.target_persona = cls.target_identity.primary_persona
 
         cls.scene = SceneFactory(participants=[cls.account])
+        _stand_together(cls.character, cls.target_character)
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)
@@ -468,6 +478,7 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         ActionTemplateFactory(name="Intimidate")
         npc_persona = PersonaFactory()
         set_active_persona(npc_persona.character_sheet, npc_persona)
+        _stand_together(self.character, npc_persona.character_sheet.character)
         url = reverse("sceneactionrequest-list")
         data = {
             "scene": self.scene.pk,
@@ -564,6 +575,9 @@ class MultiTargetDispatchTestCase(APITestCase):
         cls.extra2_persona = cls.extra2_identity.primary_persona
 
         cls.scene = SceneFactory(participants=[cls.account])
+        _stand_together(
+            cls.character, cls.target_character, cls.extra_character, cls.extra2_character
+        )
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)
@@ -819,7 +833,7 @@ class CastEndpointTestCase(APITestCase):
         )
 
         cls.target_account = AccountFactory()
-        cls.target_character = CharacterFactory()
+        cls.target_character = CharacterFactory(location=room)
         cls.target_roster_entry = RosterEntryFactory(
             character_sheet__character=cls.target_character
         )

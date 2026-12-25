@@ -246,7 +246,9 @@ class BeginEncounterRoundAction(Action):
             return error
 
         try:
-            began = begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
+            began = begin_round_or_break_standoff(
+                encounter, initiated_by_pc_side=None, opened_by_a_person=True
+            )
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
         if not began:
@@ -272,7 +274,9 @@ class ResolveEncounterRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.errors import ActionDispatchError  # noqa: PLC0415
-        from world.combat.services import resolve_round  # noqa: PLC0415
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            resolve_or_put_back,
+        )
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -284,7 +288,7 @@ class ResolveEncounterRoundAction(Action):
             )
 
         try:
-            resolve_round(encounter)
+            resolve_or_put_back(encounter)
         except (ValueError, ActionDispatchError) as err:
             return ActionResult(success=False, message=str(err))
         return ActionResult(success=True, message="The round resolves.")

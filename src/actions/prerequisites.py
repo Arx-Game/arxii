@@ -1283,16 +1283,14 @@ def _same_ic_day_as_now(died_at: Any) -> bool:
         return False
     from django.utils import timezone  # noqa: PLC0415
 
-    from world.game_clock.services import (  # noqa: PLC0415
-        get_ic_date_for_real_time,
-        get_ic_now,
-    )
+    from world.game_clock.services import get_ic_elapsed, get_ic_now  # noqa: PLC0415
 
-    ic_now = get_ic_now()
-    died_ic = get_ic_date_for_real_time(died_at)
-    if ic_now is not None and died_ic is not None:
-        return died_ic.date() == ic_now.date()
-    return died_at.date() == timezone.now().date()
+    now = timezone.now()
+    ic_now = get_ic_now(real_now=now)
+    elapsed = get_ic_elapsed(died_at, now)
+    if ic_now is not None and elapsed is not None:
+        return (ic_now - elapsed).date() == ic_now.date()
+    return died_at.date() == now.date()
 
 
 def _seance_container_open(actor: Any, sheet: Any) -> bool:

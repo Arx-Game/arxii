@@ -112,7 +112,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   `identity_revealed_to_viewer` reads discoveries for masks only. The persona rows carry no consent setting of the character
   (#5412). The scene's GM also gets the link, but only in the scene detail
   (`GET /api/scenes/<id>/`, which passes the scene in context and is what the GM panels
-  read); on `/api/personas/?scene=` a GM is treated like any other viewer.
+  read); on `/api/personas/?scene=` a GM is treated like any other viewer. That list names the
+  speakers of a scene only to a viewer who may read the scene (#5034).
   `/api/personas/?character_sheet=` / `?character=` return anything but the PRIMARY face
   only to the character's player and staff. The scene's `persona_positions` place only the face a character presents
   now, so a mask never shares a square with the face behind it. Combat's roster applies the

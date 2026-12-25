@@ -601,7 +601,7 @@ describe('useGameSocket disconnect (#3818 "Leave the world")', () => {
   });
 });
 
-describe('useGameSocket typed quit', () => {
+describe('useGameSocket sessions the server ends on purpose', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -617,10 +617,11 @@ describe('useGameSocket typed quit', () => {
     vi.unstubAllGlobals();
   });
 
-  // The server closes the socket for a typed `quit` with code 1000 and the
-  // command's own reason. The code alone is a remote close like any other
-  // (#4007 reconnects those); the reason is the server saying the player left.
-  it.each(['quit', 'quit/all'])(
+  // The server closes the socket for a typed `quit`, and for a staff `boot` or
+  // `ban` (#5679), with code 1000 and the command's own reason. The code alone is
+  // a remote close like any other (#4007 reconnects those); the reason is the
+  // server saying it meant to end the session.
+  it.each(['quit', 'quit/all', 'boot', 'boot/sid', 'ban'])(
     'a close the server gives the reason %s for leaves the world and never reconnects',
     async (reason) => {
       const { result } = renderHook(() => useGameSocket());
@@ -664,6 +665,62 @@ describe('useGameSocket typed quit', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Aria' });
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
+  });
+
+  // Regression for #5679: the dropped socket's retry carried a booted player back in.
+  it('a boot also stops a character whose own socket was waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  // Regression for #5679: the server had no session to end for a socket still opening.
+  it('a boot also closes the socket of another character that has just come back', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+    const closeBram = vi.spyOn(bramSocket, 'close');
+
+    act(() => {
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+    });
+
+    expect(closeBram).toHaveBeenCalled();
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  it('a boot of one session leaves another character waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot/sid' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1_500);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(3);
   });
 
   it('still reconnects a normal close that carries any other reason', async () => {
@@ -1277,6 +1334,17 @@ describe('useGameSocket control frames (#3933)', () => {
     expect(mockToast).toHaveBeenCalledWith('Aria has died.');
   });
 
+  // Regression for #5679: the game screen closes a moment after this line comes.
+  it('session_ended keeps its line up until it is closed, once for every socket', async () => {
+    await deliver(['session_ended', [], { message: 'Staff ended this session.' }]);
+
+    expect(mockToast.error).toHaveBeenCalledWith('Staff ended this session.', {
+      id: 'session-ended',
+      duration: Infinity,
+      closeButton: true,
+    });
+  });
+
   it('webclient_options, oob and estate_settlement_opened add nothing and no diagnostic', async () => {
     await deliver(['webclient_options', [], {}]);
     await deliver(['oob', [], {}]);
@@ -1395,5 +1463,167 @@ describe('useGameSocket state resync (#4508)', () => {
 
     expect(real.getQueryState(sceneKey)?.isInvalidated).toBe(true);
     expect(real.getQueryState(otherKey)?.isInvalidated).toBe(false);
+  });
+});
+
+/**
+ * Regression for #5759. After a dropped connection the Portal accepts two sockets a second and
+ * queues the next, so the `puppet` request a queued socket sends on open can reach a server that
+ * does not know the socket yet and be lost. Login then puts the socket on the account's
+ * remembered character, which may be the one in the other window.
+ */
+describe('useGameSocket asks for its character until the server confirms it (#5759)', () => {
+  const character = 'Second-Window';
+
+  function roomState(name: string, sequence: number) {
+    return [
+      'room_state',
+      [],
+      {
+        character_name: name,
+        room: { dbref: '#3', name: `${name}'s room`, thumbnail_url: null },
+        characters: [],
+        objects: [],
+        exits: [],
+        scene: null,
+        state_epoch: 'epoch-1',
+        state_sequence: sequence,
+      },
+    ];
+  }
+
+  function receive(socket: MockWebSocket, frame: unknown): void {
+    act(() => socket.dispatch('message', { data: JSON.stringify(frame) }));
+  }
+
+  /** The frames of one type this socket sent, newest last. */
+  function sentFrames(socket: MockWebSocket, type: string): unknown[] {
+    return socket.sent.map((raw) => JSON.parse(raw)).filter(([sent]) => sent === type);
+  }
+
+  function dispatched(type: string): unknown[] {
+    return mockDispatch.mock.calls
+      .map(([action]) => action as { type: string; payload: unknown })
+      .filter((action) => action.type === type)
+      .map((action) => action.payload);
+  }
+
+  async function open(): Promise<MockWebSocket> {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect(character);
+    });
+    const socket = MockWebSocket.instances[0];
+    socket.readyState = 1;
+    await act(async () => {
+      socket.dispatch('open');
+    });
+    return socket;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', Object.assign(MockWebSocket, { OPEN: 1 }));
+    __resetGameSocketModuleStateForTests();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks again after the server answered with another window's character", async () => {
+    const socket = await open();
+    // The first request was lost; login put this socket on the other window's character.
+    receive(socket, roomState('First-Window', 40));
+    receive(socket, ['puppet_changed', [], { character_name: 'First-Window' }]);
+
+    act(() => vi.advanceTimersByTime(5000));
+
+    expect(sentFrames(socket, 'puppet')).toEqual([
+      ['puppet', [], { character }],
+      ['puppet', [], { character }],
+    ]);
+  });
+
+  it('keeps asking until the answer comes, then stops', async () => {
+    const socket = await open();
+    act(() => vi.advanceTimersByTime(15000));
+    expect(sentFrames(socket, 'puppet')).toHaveLength(4);
+    expect(sentFrames(socket, 'request_room_state').length).toBeGreaterThan(0);
+
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    act(() => vi.advanceTimersByTime(60000));
+
+    expect(sentFrames(socket, 'puppet')).toHaveLength(4);
+  });
+
+  it("never shows another character's room in this window", async () => {
+    const socket = await open();
+    receive(socket, roomState('First-Window', 40));
+    expect(dispatched('game/setSessionRoom')).toEqual([]);
+
+    // Snapshots are numbered per character, so this one's low number is not an old one.
+    receive(socket, roomState(character, 1));
+    expect(dispatched('game/setSessionRoom')).toEqual([
+      expect.objectContaining({
+        character,
+        room: expect.objectContaining({ name: `${character}'s room` }),
+      }),
+    ]);
+  });
+
+  it('does not call a window broken because an earlier room request was lost', async () => {
+    const socket = await open();
+    // Asked for the room at five seconds while the server was away; that answer never comes.
+    act(() => vi.advanceTimersByTime(5000));
+    expect(sentFrames(socket, 'request_room_state')).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(5500));
+    // The character comes back with her room, and then the lost request's wait runs out.
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    act(() => vi.advanceTimersByTime(20000));
+
+    expect(dispatched('game/setSessionLifecycle').at(-1)).toEqual({
+      character,
+      lifecycleState: 'ready-no-scene',
+    });
+  });
+
+  it("goes on asking after the server refused another window's character", async () => {
+    const socket = await open();
+    receive(socket, [
+      'command_error',
+      [],
+      { error: 'state_unavailable', command: 'puppet', character_name: 'First-Window' },
+    ]);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(sentFrames(socket, 'puppet')).toHaveLength(2);
+  });
+
+  it('goes on showing rooms after the character is renamed while playing', async () => {
+    const socket = await open();
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    receive(socket, roomState('A-New-Name', 2));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+  });
+
+  it('stops asking when the server refuses the character, and when the socket closes', async () => {
+    const refused = await open();
+    receive(refused, ['command_error', [], { error: 'Not one of yours.', command: 'puppet' }]);
+    act(() => vi.advanceTimersByTime(20000));
+    expect(sentFrames(refused, 'puppet')).toHaveLength(1);
+
+    __resetGameSocketModuleStateForTests();
+    MockWebSocket.instances = [];
+    const closed = await open();
+    act(() => closed.dispatch('close', { code: 1006 }));
+    act(() => vi.advanceTimersByTime(20000));
+    expect(sentFrames(closed, 'puppet')).toHaveLength(1);
   });
 });

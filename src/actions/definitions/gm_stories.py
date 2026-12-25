@@ -21,6 +21,7 @@ from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Tex
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
+from core.message_text import as_written
 from world.gm.models import GMProfile
 from world.societies.constants import RenownRisk
 from world.stories.constants import (
@@ -37,6 +38,7 @@ from world.stories.models import (
     GroupStoryRequest,
     Story,
 )
+from world.stories.permissions import user_leads_story
 from world.stories.services.beats import record_gm_marked_outcome
 from world.stories.services.completion import complete_story
 from world.stories.services.episodes import resolve_episode
@@ -80,15 +82,7 @@ def _actor_is_lead_gm(account: AccountDB | None, story: Story) -> bool:
     """Return True for staff or the Lead GM of ``story.primary_table``."""
     if account is None:
         return False
-    if account.is_staff:
-        return True
-    try:
-        gm_profile = account.gm_profile
-    except (GMProfile.DoesNotExist, AttributeError):
-        return False
-    if story.primary_table_id is None:
-        return False
-    return story.primary_table.gm_id == gm_profile.pk
+    return account.is_staff or user_leads_story(account, story)
 
 
 def _actor_may_mark_beat(account: AccountDB | None, beat: Beat) -> bool:
@@ -585,7 +579,7 @@ class DeclareStakesAction(Action):
         text = _stakes_declaration_text(beat, activation)
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
-        message_location(caller_state, text)
+        message_location(caller_state, as_written(text))
 
         return ActionResult(success=True, message=text)
 

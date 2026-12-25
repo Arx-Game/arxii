@@ -363,7 +363,7 @@ class ResonanceSerializerTest(TestCase):
         codex_entry = CodexEntryFactory(name="Praedari Codex Entry")
         resonance = ResonanceFactory(name="Praedari", codex_entry=codex_entry)
 
-        serializer = ResonanceSerializer(resonance)
+        serializer = ResonanceSerializer(resonance, context={"visible_entry_ids": {codex_entry.pk}})
         data = serializer.data
 
         self.assertEqual(data["codex_entry_id"], codex_entry.id)

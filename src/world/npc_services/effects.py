@@ -299,7 +299,7 @@ def _resolve_authority_org(persona: Persona):
 
     orgs = [
         membership.organization
-        for membership in persona.organization_memberships.select_related("organization")
+        for membership in persona.organization_memberships.active().select_related("organization")
         if can_spend_treasury(get_or_create_treasury(membership.organization), persona)
     ]
     if len(orgs) != 1:
