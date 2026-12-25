@@ -321,6 +321,9 @@ class TheHouseABeginningGives(FinalizationTestMixin, JourneyCase):
 
         house = Building.objects.get(granted_via_profile=self.beginnings.property_grant_profile)
         ione = house.owner_persona.character_sheet.character
+        # She waits off the grid until she is first played.
+        self.assertEqual(ione.db.prelogout_location, self.street)
+        ione.at_pre_puppet(application.player_account)
         self.assertEqual(ione.location, self.street)
         self.telnet(ione, "cottage")
         self.assertEqual(ione.location, house.entry_room.objectdb)

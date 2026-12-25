@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_creation.factories import (
     BeginningTraditionFactory,
     make_unknown_upbringing,
@@ -96,6 +97,8 @@ class FinalizationTestMixin:
             description="Test",
             realm=target.realm,
             access_level=StartingArea.AccessLevel.ALL,
+            # Finalize refuses a Beginning that leads to no room.
+            default_starting_room=RoomProfileFactory(),
         )
         target.species = Species.objects.create(name=f"{prefix} Species", description="Test")
         target.gender, _ = Gender.objects.get_or_create(

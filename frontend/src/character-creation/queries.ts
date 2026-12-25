@@ -341,6 +341,10 @@ export function useUpdateDraft() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: DRAFT_UPDATE_MUTATION_KEY,
+    // One save at a time, in the order the player made them. Each statistics save holds the
+    // whole spread, so two on their way at once could land in the other order and take back
+    // the last click. The optimistic merge below still shows every change at once.
+    scope: { id: 'cg-draft-update' },
     mutationFn: ({ draftId, data }: { draftId: number; data: CharacterDraftUpdate }) =>
       updateDraft(draftId, data),
     // Optimistic merge (2026-07 audit): stat +/- clicks and slider drags used

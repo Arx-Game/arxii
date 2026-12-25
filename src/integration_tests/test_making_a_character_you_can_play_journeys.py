@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from unittest.mock import Mock, patch
 
+from django.test import tag
 import evennia
+from evennia.commands.default.help import CmdHelp
 from evennia.objects.models import ObjectDB
 from evennia.server.serversession import ServerSession
 from rest_framework import status
@@ -22,6 +24,7 @@ from integration_tests.harness import JourneyCase
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
+from world.missions.factories import MissionTemplateFactory
 from world.roster.factories import PlayerDataFactory
 from world.roster.models import RosterApplication, RosterEntry, RosterTenure
 
@@ -126,6 +129,67 @@ class PlayingTheCharacterYouMade(_SessionsMixin, FinalizationTestMixin, JourneyC
         tenure = RosterTenure.objects.get(player_data=self.player_data)
         character = ObjectDB.objects.get(pk=tenure.roster_entry.character_sheet_id)
         self._assert_plays_on_web_and_telnet(self.player, character, base=4544)
+
+    def _submit_and_claim(self, first_name: str) -> str:
+        """Wren's player submits a draft and staff claim it; returns the approve URL."""
+        draft = self._draft(self.player, first_name)
+        submitted = self.api(self.player).post(
+            f"/api/character-creation/drafts/{draft.pk}/submit/", {}, format="json"
+        )
+        self.assertEqual(submitted.status_code, status.HTTP_201_CREATED, submitted.content)
+        url = f"/api/character-creation/applications/{submitted.json()['id']}"
+        claimed = self.api(self.staff).post(f"{url}/claim/", {}, format="json")
+        self.assertEqual(claimed.status_code, status.HTTP_200_OK, claimed.content)
+        return f"{url}/approve/"
+
+    @tag("regression")
+    def test_a_character_nobody_has_played_is_not_in_the_room(self) -> None:
+        """Regression for an approved character listed as present before its player came."""
+        room = self.make_room("City Center")
+        self.area.default_starting_room = room.room_profile
+        self.area.save()
+        approved = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.content)
+        tenure = RosterTenure.objects.get(player_data=self.player_data)
+        wren = ObjectDB.objects.get(pk=tenure.roster_entry.character_sheet_id)
+
+        hobb = self.make_player("Hobb", room=room)
+        self.assertNotIn(wren.key, self.telnet(hobb, "look"))
+
+        session = self._session(self.player, 5901, "telnet")
+        self._telnet_ic(self.player, session, wren.key)
+        self.assertEqual(wren.location, room)
+        self.assertIn(wren.key, self.telnet(hobb, "look"))
+
+    @tag("regression")
+    def test_help_lists_only_what_a_player_can_type(self) -> None:
+        """Regression for the first page of ``help`` naming an internal command."""
+        hobb = self.make_player("Hobb", room=self.make_room("City Center"))
+        with patch.object(CmdHelp, "help_more", False):  # the pager needs a live session
+            told = self.telnet(hobb, "help")
+        self.assertIn("channel", told)
+        self.assertNotIn("__nomatch_command", told)
+
+    @tag("regression")
+    def test_a_beginning_with_no_room_makes_no_character(self) -> None:
+        """Regression for an approved character that could never enter the world."""
+        self.area.default_starting_room = None
+        self.area.save()
+        refused = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertIn("Playable Beginnings", refused.json()["detail"])
+        self.assertIn("has no starting room", refused.json()["detail"])
+        self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
+
+    @tag("regression")
+    def test_an_unwritten_first_mission_tells_staff_what_is_missing(self) -> None:
+        """Regression for an approval that ended in a server error with no reason given."""
+        self.beginnings.prelude_mission = MissionTemplateFactory(name="An Unwritten Welcome")
+        self.beginnings.save()
+        refused = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertIn('"An Unwritten Welcome", has no first step', refused.json()["detail"])
+        self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
 
     def test_a_staff_added_character_is_playable_once_a_player_is_seated(self) -> None:
         draft = self._draft(self.staff, "Corin")

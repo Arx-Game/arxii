@@ -231,6 +231,44 @@ describe('Character Creation Query Hooks', () => {
       });
     });
 
+    it('sends one save at a time, so an earlier one cannot land last', async () => {
+      // Regression for quick clicks on the statistics that lost the last raise: every save
+      // holds the whole spread, and two at once could reach the server in the other order.
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+      });
+      queryClient.setQueryData(characterCreationKeys.draft(), mockDraftWithArea);
+      const answers: Array<(draft: CharacterDraft) => void> = [];
+      vi.mocked(api.updateDraft).mockImplementation(
+        () => new Promise<CharacterDraft>((resolve) => answers.push(resolve))
+      );
+      const { result } = renderHook(() => useUpdateDraft(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      const spread = (first_name: string) => ({
+        draftId: mockDraftWithArea.id,
+        data: { draft_data: { first_name } },
+      });
+
+      result.current.mutate(spread('Wren'));
+      result.current.mutate(spread('Wrenna'));
+
+      // The page shows the second change at once, while only the first is on its way.
+      await waitFor(() => {
+        const cached = queryClient.getQueryData<CharacterDraft>(characterCreationKeys.draft());
+        expect(cached?.draft_data.first_name).toBe('Wrenna');
+      });
+      expect(api.updateDraft).toHaveBeenCalledTimes(1);
+
+      answers[0](mockDraftWithArea);
+      await waitFor(() => expect(api.updateDraft).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(api.updateDraft).mock.calls[1][1]).toEqual({
+        draft_data: { first_name: 'Wrenna' },
+      });
+    });
+
     it('a picked Vacancy shows at once and lets go of a hand-picked seat', async () => {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },

@@ -215,6 +215,51 @@ def _require_house_ready(draft: CharacterDraft) -> None:
         raise HouseNotBuiltError(msg) from exc
 
 
+class BeginningNotReadyError(CharacterCreationError):
+    """Raised when the draft's Beginning cannot give a new character a start they can play."""
+
+
+def _require_playable_start(draft: CharacterDraft) -> None:
+    """Refuse to make a character nobody could enter the game with.
+
+    Without a starting room the player is told "Could not enter the world" for good, and a
+    first mission with no entry node stopped the approval with a server error. Both are gaps
+    staff can close, so the reason names the row. Asked before the first write
+    (django_notes.md, "Idmapper Rollback Staleness").
+    """
+    from world.missions.models import MissionNode  # noqa: PLC0415
+
+    beginnings = draft.selected_beginnings
+    if beginnings is None:
+        return  # finalize refuses the unfinished draft itself
+    if draft.get_starting_room() is None:
+        msg = (
+            f"{beginnings} has no starting room, so the character could not "
+            "enter the game. Give the Beginning or its starting area a room first."
+        )
+        raise BeginningNotReadyError(msg)
+    mission = beginnings.prelude_mission
+    if mission is None:
+        return
+    if not MissionNode.objects.filter(template=mission, is_entry=True).exists():
+        msg = (
+            f'The first mission of {beginnings}, "{mission.name}", has no first step. '
+            "Add one in the Mission Studio, or take the mission off the Beginning, first."
+        )
+        raise BeginningNotReadyError(msg)
+
+
+def _wait_off_the_grid(character: ObjectDB) -> None:
+    """Take a character nobody has played yet out of the starting room.
+
+    It keeps the room as the place it enters the game, the way a character that logged out
+    does (``Character._leave_the_grid``). Left standing there, it was listed to everyone in
+    the room as present before its player had ever come.
+    """
+    character.db.prelogout_location = character.location
+    character.location = None
+
+
 def require_draft_complete(draft: CharacterDraft) -> None:
     """Raise DraftIncompleteError unless every non-Review stage is complete.
 
@@ -3351,12 +3396,15 @@ def approve_application(
 
     Raises:
         ValueError: If the application is not in IN_REVIEW status.
+        BeginningNotReadyError: If the Beginning gives no room or a mission with no first step.
     """
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.IN_REVIEW:
         msg = "Can only approve applications that are in In Review status."
         raise CharacterCreationError(msg)
+
+    _require_playable_start(application.draft)
 
     if comment:
         DraftApplicationComment.objects.create(
@@ -3417,6 +3465,7 @@ def approve_application(
         from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
 
         wake_houses_for(player_account)
+        _wait_off_the_grid(character)
         all_writes_done = True
     finally:
         if not all_writes_done:
