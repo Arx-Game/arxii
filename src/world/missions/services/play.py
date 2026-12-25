@@ -359,7 +359,7 @@ class TierRow(WeightedConsequence):
 
     A route is picked by the tier rolled, whatever tier its consequence row names, so the
     row sits at the route's tier. So does the complication of a failed support move
-    (``support.with_roll``). ``outcome_tier`` is the only property overridden.
+    (``support.with_rolls``). ``outcome_tier`` is the only property overridden.
     """
 
     tier: CheckOutcome
@@ -877,14 +877,11 @@ def _group_beat_view(
     # #2046: support moves for the viewing character + declared supports
     from world.missions.services.support import (  # noqa: PLC0415
         support_moves_for,
-        with_roll,
+        with_rolls,
     )
 
     support_moves = (
-        tuple(
-            with_roll(move, instance, character)
-            for move in support_moves_for(instance, node, character)
-        )
+        with_rolls(support_moves_for(instance, node, character), instance, character)
         if answers.takes_help_from(reader.pk) and not _fight_pause_on(instance)
         else ()
     )

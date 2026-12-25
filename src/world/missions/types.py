@@ -500,7 +500,7 @@ class SupportMove:
     ``rumored`` moves are offered as tease-only entries (the whole party
     sees them regardless of qualification). ``check_card`` is the helper's roll and
     ``casts`` the technique that helping this way casts, "" for none; a view fills both
-    (``support.with_roll``), and on a rumored move they stay empty.
+    (``support.with_rolls``), and on a rumored move they stay empty.
     """
 
     source_id: int

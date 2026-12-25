@@ -6565,7 +6565,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
   payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
   (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
-  as its `rumor_text` alone; any other move carries its roll's card (`support.with_roll`).
+  as its `rumor_text` alone; any other move carries its roll's card (`support.with_rolls`).
   Help given while the group picks takes a pick back; a helper who is not asked is refused a pick and a
   vote.
   `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its

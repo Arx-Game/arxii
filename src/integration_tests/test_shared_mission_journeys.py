@@ -27,6 +27,7 @@ from unittest.mock import patch
 
 from django.db import connection
 from django.test import TransactionTestCase, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -1599,6 +1600,32 @@ class HelpingFromTheWeb(_TheBrokenWeir):
             for row in way.get("check_card", {"results": []})["results"]
         }
         self.assertEqual(outcomes, {True: [], False: ["<Soaked>"]})
+
+    @tag("regression")
+    def test_two_ways_to_help_cost_one_question_for_the_levels(self) -> None:
+        """Regression for #5786. The card asked the database again for each way to help."""
+        rope = self.gem("weir")
+        rope.complication_consequence_id = self.pks["soaked"]
+        rope.save()
+        MissionNodeSupportOptionFactory(
+            node_id=self.pks["weir"],
+            capability=rope.capability,
+            support_check_type=rope.support_check_type,
+            flavor_template="[Brace the post]",
+            complication_consequence=rope.complication_consequence,
+        )
+        run = self.start("hobb")
+        with CaptureQueriesContext(connection) as asked:
+            ways = self.card("hobb", run)["support_moves"]
+        self.assertEqual({way["label"] for way in ways}, {"[Hold the rope]", "[Brace the post]"})
+        for way in ways:
+            failed = [row for row in way["check_card"]["results"] if row["success_level"] < 1]
+            self.assertTrue(failed)
+            self.assertTrue(all(row["outcomes"] for row in failed), way["label"])
+        levels = [
+            query for query in asked if '"arxii_checkoutcome"."success_level" <' in query["sql"]
+        ]
+        self.assertEqual(len(levels), 1)
 
     @tag("regression")
     def test_help_that_ends_the_beat_tells_the_helper_how_it_went(self) -> None:

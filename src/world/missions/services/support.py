@@ -49,6 +49,8 @@ _ERR_NOT_OFFERED = "That is not a way you can help here."
 _ERR_UNKNOWN_SOURCE = "Unknown support source kind: {kind}"
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
@@ -232,19 +234,38 @@ def support_moves_for(
     return moves
 
 
-def with_roll(move: SupportMove, instance: MissionInstance, character: ObjectDB) -> SupportMove:
-    """``move`` with the card of the roll ``character`` makes by helping that way (#5786).
+def with_rolls(
+    moves: Sequence[SupportMove], instance: MissionInstance, character: ObjectDB
+) -> tuple[SupportMove, ...]:
+    """``moves``, each with the card of the roll ``character`` makes by helping that way (#5786).
 
-    The card is built as an option's is, with an empty breakdown. When a technique opens the
+    A card is built as an option's is, with an empty breakdown. When a technique opens the
     move, ``_support_roll`` casts it: ``casts`` names it, and what the cast adds to the roll is
     not known before it, so the card leaves it out, as an option's card does. A move whose
     failure has a complication lists it at every level that is a failure. A rumored move is
     returned as it is: it has no roll to show.
     """
+    if all(move.rumored for move in moves):
+        return tuple(moves)
+    failures = list(
+        CheckOutcome.objects.filter(
+            success_level__lt=SUCCESS_LEVEL, pk__in=ResultChartOutcome.objects.values("outcome")
+        )
+    )
+    return tuple(
+        move if move.rumored else _with_roll(move, instance, character, failures) for move in moves
+    )
+
+
+def _with_roll(
+    move: SupportMove,
+    instance: MissionInstance,
+    character: ObjectDB,
+    failures: Sequence[CheckOutcome],
+) -> SupportMove:
+    """One move of ``with_rolls``. ``failures`` are the levels at which a roll fails."""
     from world.missions.services.play import TierRow  # noqa: PLC0415
 
-    if move.rumored:
-        return move
     source = _resolve_move_source(move.source_kind, move.source_id)
     complication = source.complication_consequence
     rows = (
@@ -255,9 +276,7 @@ def with_roll(move: SupportMove, instance: MissionInstance, character: ObjectDB)
                 character_loss=complication.character_loss,
                 tier=tier,
             )
-            for tier in CheckOutcome.objects.filter(
-                success_level__lt=SUCCESS_LEVEL, pk__in=ResultChartOutcome.objects.values("outcome")
-            )
+            for tier in failures
         ]
         if complication is not None
         else []
