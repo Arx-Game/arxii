@@ -1594,8 +1594,8 @@ def leave_starting_city(character: DefaultObject) -> None:
     Once they stand outside that city, ``home`` becomes the room everybody else starts in, so
     that neither the command nor a rescue takes them back. The city is the nearest area around
     the room that is a Barony or larger, and all that lies in it. A room in no area, such as a
-    cell, says nothing about where they are. A home they live in by choice (their
-    ``current_residence``) stays.
+    cell, says nothing about where they are, and neither does a room they only dream of. A home
+    they live in by choice (their ``current_residence``) stays.
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
@@ -1605,6 +1605,7 @@ def leave_starting_city(character: DefaultObject) -> None:
     from world.character_creation.services import (  # noqa: PLC0415
         resolve_fallback_starting_room,
     )
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
 
     home, room = character.home, character.location
     if home is None or room is None or home == room:
@@ -1620,7 +1621,7 @@ def leave_starting_city(character: DefaultObject) -> None:
         return
     around_home = containing_areas(home_area)
     city = next((each for each in around_home if each.level >= AreaLevel.BARONY), home_area)
-    if city in containing_areas(area):
+    if city in containing_areas(area) or perceives_dreamside(character.sheet_data):
         return
     city_center = resolve_fallback_starting_room()
     if city_center is not None and city_center != home:

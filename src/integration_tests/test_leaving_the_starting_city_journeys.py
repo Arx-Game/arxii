@@ -1,7 +1,7 @@
 """Journeys for a character whose Beginning starts them in a city of its own (ADR-5747).
 
-The rule is the owner's of 2026-12-25: such a character starts in the city, and once they are
-out nothing sends them back into it. Everybody else goes on as before. Wrenna's Beginning
+Such a character starts in the city, and once they are out, neither ``home`` nor a rescue takes
+them back into it. Everybody else goes on as before. Wrenna's Beginning
 starts her in the Gate Cell of a walled city. The Yard is in a ward of it, and the way out ends
 in the Hall of another city.
 """
@@ -15,7 +15,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create
 
 from evennia_extensions.factories import AccountFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
@@ -24,13 +24,16 @@ from world.captivity.services import rescue_captive
 from world.character_creation.constants import FALLBACK_STARTING_ROOM_FIXTURE_KEY
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet, Gender
+from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.dreams.models import DreamReflection
 
 if TYPE_CHECKING:
     from evennia_extensions.models import RoomProfile
     from world.areas.models import Area
 
 
-class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
+class LeavingTheStartingCity(FinalizationTestMixin, ComesAndGoes):
     def setUp(self) -> None:
         super().setUp()
         self._flush_common_caches()
@@ -78,6 +81,7 @@ class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
         character = sheet.character
         character.db_account = self.account
         character.save()
+        self.arrive(character)
         return character
 
     def start_in_the_city(self) -> ObjectDB:
@@ -121,6 +125,27 @@ class LeavingTheStartingCity(FinalizationTestMixin, JourneyCase):
 
         self.telnet(wrenna, "home")
         self.assertAt(wrenna, self.center)
+
+    def test_a_dream_is_not_outside_the_city(self) -> None:
+        wrenna = self.start_in_the_city()
+        plane = AreaFactory(name="Dreaming", level=AreaLevel.PLANE)
+        DreamReflection.objects.create(
+            waking_room=self.cell,
+            dream_room=self.room("Cell in a Dream", plane),
+            descent_target=self.room("Deep Dream", plane),
+        )
+        asleep = ConditionInstanceFactory(
+            target=wrenna,
+            condition=ConditionTemplateFactory(name=UNCONSCIOUS_CONDITION_NAME),
+        )
+
+        self.assertTrue(self.web(wrenna, "descend").detail.success)
+        self.assertEqual(wrenna.home, self.cell.objectdb)
+
+        # Woken in another city, they are out.
+        asleep.delete()
+        wrenna.place_directly_in(self.hall.objectdb)
+        self.assertEqual(wrenna.home, self.center.objectdb)
 
     def test_a_room_in_no_area_is_not_outside_the_city(self) -> None:
         wrenna = self.start_in_the_city()
