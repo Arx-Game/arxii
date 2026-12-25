@@ -7,13 +7,19 @@ web client does. The expected conditions come from the issue's "What it should d
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.test import tag
 from django.urls import reverse
+from django.utils import timezone
 
 from integration_tests.harness import AdminJourneyCase, JourneyCase
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import (
     ConditionInteractionOutcome as Outcome,
     ConditionInteractionTrigger as Trigger,
+    DurationType,
 )
 from world.conditions.factories import (
     ConditionConditionInteractionFactory,
@@ -26,6 +32,7 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.mechanics.factories import PropertyFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 
@@ -156,6 +163,53 @@ class TwoConditionsMeet(JourneyCase):
         self.assertEqual(set(self.she_reads()), {WEAKENED})
         vitals.refresh_from_db()
         self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
+
+    def test_one_that_has_run_out_neither_keeps_another_off_nor_meets_it(self) -> None:
+        """Regression for #5854. A timed condition past its end is not on her any more."""
+        self.author(Outcome.MERGE, Trigger.ON_OTHER_APPLIED)
+        self.author(Outcome.PREVENT_OTHER, Trigger.WHILE_BOTH_PRESENT)
+        self.empowered.default_duration_type = DurationType.INGAME_TIME
+        self.empowered.save()
+        self.mark(EMPOWERED)
+        held = ConditionInstance.objects.get(target=self.ysmay, condition=self.empowered)
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save()
+        self.mark(WEAKENED)
+        self.assertEqual(set(self.she_reads()), {WEAKENED})
+
+    def test_a_result_that_would_fire_its_own_row_again_ends_there(self) -> None:
+        """Regression for #5854. Each row fires once for one arrival."""
+        ConditionConditionInteractionFactory(
+            condition=self.empowered,
+            other_condition=self.weakened,
+            outcome=Outcome.TRANSFORM_SELF,
+            trigger=Trigger.WHILE_BOTH_PRESENT,
+            result_condition=self.empowered,
+        )
+        self.mark(EMPOWERED, severity=3)
+        self.mark(WEAKENED)
+        self.assertEqual(self.she_reads(), {WEAKENED: 1, EMPOWERED: 3})
+
+    def test_a_resisted_arrival_meets_nothing(self) -> None:
+        """Regression for #5854. A result of a row gets a resist roll of its own."""
+        self.author(Outcome.MERGE, Trigger.ON_OTHER_APPLIED)
+        self.mark(EMPOWERED)
+        composure = CheckTypeFactory(name="Composure")
+        self.weakened.resist_check_type = composure
+        self.weakened.save()
+        success = CheckOutcomeFactory(name="Success", success_level=1)
+        with force_check_outcome(success):
+            self.mark(WEAKENED)
+        self.assertEqual(set(self.she_reads()), {EMPOWERED})
+        self.weakened.resist_check_type = None
+        self.weakened.save()
+        self.steadied.resist_check_type = composure
+        self.steadied.save()
+        with force_check_outcome(success) as rolled:
+            told = self.mark(WEAKENED)
+        self.assertEqual([call.check_type for call in rolled.calls], [composure])
+        self.assertEqual(self.she_reads(), {})
+        self.assertIn("Weakened was not applied (Steadied did not take hold in its place).", told)
 
     def test_a_result_that_goes_on_to_merge_again_is_not_said_to_have_failed(self) -> None:
         """Regression for #5854."""

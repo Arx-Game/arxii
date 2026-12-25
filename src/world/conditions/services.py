@@ -815,8 +815,11 @@ class _BulkConditionContext:
     ) -> ConditionInstance | None:
         return self.existing_pairs.get((target_id, condition_id))
 
-    def get_active_condition_ids(self, target_id: int) -> set[int]:
-        return {i.condition_id for i in self.active_instances_by_target.get(target_id, [])}
+    def present_instances(self, target_id: int) -> list[ConditionInstance]:
+        """What is on the target now; a timed one past its end no longer is (#5854)."""
+        active = self.active_instances_by_target.get(target_id, [])
+        expired = _lazily_expired(active)
+        return [i for i in active if i not in expired]
 
     def forget_spent_instances(self, target_id: int) -> None:
         """Drop instances deleted since the batch was fetched (#4584).
@@ -971,7 +974,7 @@ def _check_prevention_from_context(
     ctx: _BulkConditionContext,
 ) -> ConditionTemplate | None:
     """Check prevention using pre-fetched interactions."""
-    active_condition_ids = ctx.get_active_condition_ids(target_id)
+    active_condition_ids = {i.condition_id for i in ctx.present_instances(target_id)}
     for interaction in ctx.prevention_interactions:
         if not _interaction_fires(interaction, incoming_condition.pk, active_condition_ids):
             continue
@@ -1186,9 +1189,7 @@ def _process_interactions_from_context(
     for interaction in ctx.application_interactions:
         if interaction.pk in params.fired_rows:
             continue
-        active = ctx.active_instances_by_target.get(target.pk, [])
-        expired = _lazily_expired(active)
-        present = [i for i in active if i not in expired]
+        present = ctx.present_instances(target.pk)
         if not _interaction_fires(
             interaction, incoming_condition.pk, {i.condition_id for i in present}
         ):
