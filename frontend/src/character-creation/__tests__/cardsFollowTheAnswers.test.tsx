@@ -11,6 +11,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
+import { distinctionKeys } from '@/hooks/useDistinctions';
 import { queryClient } from '@/queryClient';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
 import { FinalTouchesStage } from '../components/FinalTouchesStage';
@@ -19,7 +20,7 @@ import { LineagePageTurn } from '../components/lineage/LineagePageTurn';
 import { LifeGrids } from '../components/lineage/LifeGrids';
 import { UpbringingPrompts } from '../components/lineage/UpbringingPrompts';
 import { TraditionPicker } from '../components/TraditionPicker';
-import { useDraft } from '../queries';
+import { useDraft, useUpdateDraft } from '../queries';
 import type {
   BeatPoolEntry,
   CharacterDraft,
@@ -160,6 +161,16 @@ const PEERAGE = {
   allowed_base_species_ids: [mockSpeciesHuman.id, mockSpeciesElf.id],
 };
 
+/** The held cards as `_entries` sends them: the stored pick plus what is never stored. */
+const shownEntries = () =>
+  (draft.draft_data.distinctions ?? []).map((entry) => ({
+    ...entry,
+    offer_ids: entry.offer_ids ?? [],
+    sources: entry.sources ?? [],
+    arrivals: entry.arrivals ?? [],
+    max_rank: entry.distinction_id === 22 ? 3 : 1,
+  }));
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -199,7 +210,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     reconcile({ ...draft.draft_data, distinctions: wanted.map((entry) => held(entry.id)) });
     return json({ distinctions: draft.draft_data.distinctions });
   }
-  if (path.endsWith('/distinctions/')) return json(draft.draft_data.distinctions ?? []);
+  if (path.endsWith('/distinctions/')) return json(shownEntries());
   if (path.endsWith('/select-tradition/')) {
     const picked = TRADITIONS.find((tradition) => tradition.id === body.tradition_id) ?? null;
     draft = { ...draft, selected_tradition: picked };
@@ -235,6 +246,16 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 function Page({ stage }: { stage: (draft: CharacterDraft) => React.ReactNode }) {
   const { data } = useDraft();
   return <>{data && stage(data)}</>;
+}
+
+/** A page turn: a draft save that sends no answer. */
+function PageTurn({ draftId }: { draftId: number }) {
+  const update = useUpdateDraft();
+  return (
+    <button type="button" onClick={() => update.mutate({ draftId, data: { current_stage: 3 } })}>
+      Turn the page
+    </button>
+  );
 }
 
 const show = (stage: (draft: CharacterDraft) => React.ReactNode) =>
@@ -397,6 +418,44 @@ describe('the cards follow the answers', () => {
 
     expect(refused).toEqual([]);
     expect(heldIds()).toEqual([22]);
+  });
+
+  it('a page turn keeps what the held cards list carries and the draft does not', async () => {
+    // Regression for the draft's stored picks written over the held cards: Review lost a
+    // card's rank, and a pick stored before the offers system stopped the Lineage page.
+    const user = userEvent.setup();
+    // A pick as it was stored before the offers system: no lists and no `max_rank`.
+    const stored = {
+      distinction_id: 22,
+      distinction_name: 'Bookish',
+      distinction_slug: 'bookish',
+      category_slug: '',
+      rank: 2,
+      cost: 2,
+      notes: '',
+    };
+    draft = createMockDraft({
+      selected_beginnings: mockBeginnings,
+      draft_data: {
+        life_loaded_for: mockBeginnings.id,
+        distinctions: [stored as DraftDistinctionEntry],
+      },
+    });
+    show((shown) => (
+      <>
+        <PageTurn draftId={shown.id} />
+        <LifeGrids draft={shown} copy={undefined} />
+      </>
+    ));
+    await card('Patient');
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Turn the page' }));
+    await settled();
+
+    expect(queryClient.getQueryData(distinctionKeys.draftDistinctions(draft.id))).toEqual([
+      expect.objectContaining({ rank: 2, max_rank: 3, offer_ids: [] }),
+    ]);
   });
 
   it('the reason an enemy has shows its cards once it is saved', async () => {

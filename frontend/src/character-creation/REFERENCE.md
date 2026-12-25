@@ -660,8 +660,9 @@ Details: `docs/systems/help.md`.
 An answer opens and closes cards on the server with the draft save, not through a card
 pick, and the draft lets go of a card whose answer is gone. Which answers do that is the
 server's rule (`offers.py`), so the page keeps no list of them: `useUpdateDraft` reads the
-held cards (`distinctionKeys.draftDistinctions`, taken from the save's answer when it can
-be) and every chapter's offers again after every draft save. `useSelectTradition` does the
+held cards (`distinctionKeys.draftDistinctions`, from their own endpoint: the draft's stored
+picks lack `max_rank` and, when old, the lists the page iterates) and every chapter's offers
+again after every draft save. `useSelectTradition` does the
 same, and restarting the life or loading the suggested one reads every chapter's offers
 again too. A card kept on the page after the draft let it go is sent along with the next
 pick, and the server refuses that whole save. A refused save of the picks reads both lists

@@ -16,6 +16,7 @@ from world.character_creation.constants import (
     BeatSelection,
     FinalTouchesPrompt,
     LifeStage,
+    OfferArrival,
     OfferChapter,
     TraditionState,
 )
@@ -146,6 +147,47 @@ class CardsFollowTheAnswers(FinalizationTestMixin, JourneyCase):
         (question,) = response.json()["selected_origin_template"]["slots"]
         (answer,) = question["choices"]
         self.assertEqual([offer["offer_id"] for offer in answer["offers"]], [broke.pk])
+
+    @tag("regression")
+    def test_the_drafts_family_answers_leave_out_closed_and_innate_cards(self) -> None:
+        """Regression for the draft naming, under a family answer, a card the route closes or
+        the species already has, which the Lineage page then drew as offered or bundled."""
+        elf = SpeciesFactory(name="Follow Elf")
+        draft = self._create_base_draft()
+        slot = OriginTemplateSlotFactory(template=draft.selected_origin_template, allows_text=False)
+        ran = OriginTemplateSlotChoiceFactory(slot=slot, name="Ran")
+        cards = {}
+        for name, arrives_as in (
+            ("Always Broke", OfferArrival.CHOICE),
+            ("Closed Door", OfferArrival.CHOICE),
+            ("Closed Debt", OfferArrival.BUNDLED),
+            ("Night Eyes", OfferArrival.BUNDLED),
+        ):
+            cards[name] = DistinctionOfferFactory(
+                distinction=_card(name),
+                chapter=OfferChapter.LINEAGE,
+                origin_choice=ran,
+                arrives_as=arrives_as,
+            )
+        draft.selected_origin_template.closed_distinctions.add(
+            cards["Closed Door"].distinction, cards["Closed Debt"].distinction
+        )
+        SpeciesGiftGrant.objects.create(
+            species=elf, gift=self.gift, drawback_distinction=cards["Night Eyes"].distinction
+        )
+        self.beginnings.allowed_species.add(elf)
+        self._save(draft, {"selected_species_id": elf.pk})
+
+        response = self.client.patch(
+            self._url(draft),
+            {"draft_data": {"origin_choices": {str(slot.pk): ran.pk}}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        (question,) = response.json()["selected_origin_template"]["slots"]
+        (answer,) = question["choices"]
+        self.assertEqual([offer["name"] for offer in answer["offers"]], ["Always Broke"])
 
     def test_a_part_left_unremembered_takes_its_cards_off_the_offers(self) -> None:
         draft = self._create_base_draft()

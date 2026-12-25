@@ -1079,7 +1079,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   `DistinctionOffer` rows this answer opens, #3675, built per-request in
   `CGOriginTemplateViewSet.list()`; the draft's own `selected_origin_template`, which the
   Lineage page draws an answer's cards from, reads them in
-  `CGOriginTemplateSerializer.get_slots`, both through `offers.offers_by_choice`);
+  `CGOriginTemplateSerializer.get_slots`, both through `offers.offers_by_choice`; the draft's
+  copy leaves out a card the route closes or the species already has, as `visible_offers` does);
   `reputation_seed` stays server-side, never serialized to
   the player (#3660 ruling E)
 - `GET /api/character-creation/genders/` - Gender options

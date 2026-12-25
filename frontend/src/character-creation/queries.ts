@@ -339,17 +339,14 @@ export function useUpdateDraft() {
           draft_data: { ...previous.draft_data, ...(data.draft_data ?? {}) },
         } as CharacterDraft);
       }
-      const heldAt = previous
-        ? queryClient.getQueryState(heldCardsKey(previous.id))?.dataUpdatedAt
-        : undefined;
-      return { previous, heldAt };
+      return { previous };
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
       }
     },
-    onSuccess: (data, _vars, context) => {
+    onSuccess: (data) => {
       // Apply the server echo only when this is the LAST in-flight draft
       // mutation — an out-of-order response otherwise snaps newer optimistic
       // values back to older server state.
@@ -360,16 +357,11 @@ export function useUpdateDraft() {
       // The server opens and closes cards with every draft save (#5292), and the draft lets
       // go of a card whose answer is gone. Which answers do that is the server's rule, so
       // both lists are read again after every save: a card kept here after the draft let
-      // it go would ride along with the next pick, and that save is refused.
-      const heldKey = heldCardsKey(data.id);
-      // A save of the cards that is out brings the list itself, and one that answered
-      // meanwhile knows more than this answer does.
-      const saving = queryClient.isMutating({ mutationKey: distinctionKeys.sync(data.id) }) > 0;
-      const untouched = queryClient.getQueryState(heldKey)?.dataUpdatedAt === context.heldAt;
-      if (isLast && !saving && untouched && data.draft_data.distinctions) {
-        queryClient.setQueryData(heldKey, data.draft_data.distinctions);
-      } else if (!saving) {
-        void queryClient.invalidateQueries({ queryKey: heldKey });
+      // it go would ride along with the next pick, and that save is refused. The held cards
+      // are asked for, never copied from this answer: the draft's stored picks lack fields
+      // the list carries. A save of the cards that is out brings the list itself.
+      if (!queryClient.isMutating({ mutationKey: distinctionKeys.sync(data.id) })) {
+        void queryClient.invalidateQueries({ queryKey: heldCardsKey(data.id) });
       }
       void queryClient.invalidateQueries({ queryKey: draftOffersPrefix(data.id) });
       // Spends recorded in draft_data (species/beginnings/etc.) move the CG

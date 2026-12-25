@@ -33231,7 +33231,7 @@ export interface components {
       /** @description Day of month of the celebrated birthday / waking day. */
       birthday_day?: number | null;
       readonly family: components['schemas']['Family'];
-      readonly selected_origin_template: components['schemas']['CGOriginTemplate'];
+      readonly selected_origin_template: components['schemas']['CGOriginTemplate'] | null;
       /**
        * @description Chosen family path when the Upbringing allows more than one.
        *

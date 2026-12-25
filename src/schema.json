@@ -55613,6 +55613,7 @@ components:
         selected_origin_template:
           allOf:
           - $ref: '#/components/schemas/CGOriginTemplate'
+          nullable: true
           readOnly: true
         family_path:
           description: |-

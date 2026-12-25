@@ -294,11 +294,9 @@ describe('Character Creation Query Hooks', () => {
 
       result.current.mutate({ draftId: held.id, data: { draft_data: { glimpse_tag_ids: [5] } } });
 
-      await waitFor(() => {
-        expect(queryClient.getQueryData(distinctionKeys.draftDistinctions(held.id))).toEqual([
-          given,
-        ]);
-      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const heldKey = distinctionKeys.draftDistinctions(held.id);
+      expect(queryClient.getQueryState(heldKey)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
 
@@ -338,11 +336,9 @@ describe('Character Creation Query Hooks', () => {
 
       result.current.mutate({ draftId: mockDraftWithArea.id, data: { selected_beginnings_id: 3 } });
 
-      await waitFor(() => {
-        expect(
-          queryClient.getQueryData(distinctionKeys.draftDistinctions(mockDraftWithArea.id))
-        ).toEqual([marker]);
-      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const heldKey = distinctionKeys.draftDistinctions(mockDraftWithArea.id);
+      expect(queryClient.getQueryState(heldKey)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
 

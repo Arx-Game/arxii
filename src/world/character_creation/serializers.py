@@ -1366,8 +1366,8 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
         OWN_FAMILY, and other single-slot callers) and is not used here.
 
         The cards each answer opens come from the list view's ``offers_by_choice``. The
-        draft's own copy of its template has no such view, so it is read here: the Lineage
-        page draws an answer's cards from that copy.
+        draft's own copy of its template has no such view, so it is read here, for the
+        ``draft`` in context: the Lineage page draws an answer's cards from that copy.
         """
         from world.character_creation.questionnaire import is_general_write_in  # noqa: PLC0415
 
@@ -1408,7 +1408,7 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
             "offers_by_choice": (
                 self.context["offers_by_choice"]
                 if "offers_by_choice" in self.context
-                else offers_by_choice([obj])
+                else offers_by_choice([obj], draft=self.context.get("draft"))
             ),
         }
         return OriginTemplateSlotSerializer(slots, many=True, context=nested_context).data
@@ -1766,7 +1766,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     # The Upbringing and family path taken under it (#3617).
-    selected_origin_template = CGOriginTemplateSerializer(read_only=True)
+    selected_origin_template = serializers.SerializerMethodField()
     selected_origin_template_id = serializers.PrimaryKeyRelatedField(
         queryset=OriginTemplate.objects.filter(is_active=True),
         source="selected_origin_template",
@@ -2110,6 +2110,14 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         nested_context = dict(self.context)
         nested_context["beginning_id"] = obj.selected_beginnings_id
         return TraditionSerializer(obj.selected_tradition, context=nested_context).data
+
+    @extend_schema_field(CGOriginTemplateSerializer(allow_null=True))
+    def get_selected_origin_template(self, obj: CharacterDraft) -> dict | None:
+        """The draft's Upbringing, its answers' cards filtered for this draft."""
+        if obj.selected_origin_template is None:
+            return None
+        nested_context = {**self.context, "draft": obj}
+        return CGOriginTemplateSerializer(obj.selected_origin_template, context=nested_context).data
 
     def to_representation(self, instance: CharacterDraft) -> dict:
         """One validator pass per response (#5130).
