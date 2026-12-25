@@ -34,7 +34,7 @@ class ApartmentSite(SharedMemoryModel):
         blank=True,
         on_delete=models.PROTECT,
         related_name="apartment_site",
-        help_text="Finishing this mission gives a bedroom here.",
+        help_text="Succeeding at this mission gives each member a bedroom here.",
     )
 
     class Meta:

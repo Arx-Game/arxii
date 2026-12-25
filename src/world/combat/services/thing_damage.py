@@ -310,10 +310,11 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     bars = _standing_bars(thing)
     if standing_level is None and bars is not None:
         standing_level = bars.level
-    if standing_level is not None:
-        toughness = Decimal(standing_level)
-    else:
-        toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+    toughness = (
+        thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+        if standing_level is None
+        else Decimal(standing_level)
+    )
     strike_weapon = (strike_weapon_for_item(weapon) if weapon is not None else None) or bare_hands()
     check_type = strike_check_type(strike_weapon)
     if check_type is None:

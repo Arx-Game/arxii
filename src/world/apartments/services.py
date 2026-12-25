@@ -480,7 +480,7 @@ def grant_for_beginnings(
 
 
 def grant_for_mission(instance: MissionInstance) -> None:
-    """Give everybody on a finished run the room its mission grants, if it grants one."""
+    """Give everybody on a run that succeeded the room its mission grants, if it grants one."""
     site = ApartmentSite.objects.filter(mission_template_id=instance.template_id).first()
     if site is None:
         return

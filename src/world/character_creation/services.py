@@ -252,6 +252,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
+@discarding_rooms_on_failure()  # a failed creation keeps no bedroom in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,

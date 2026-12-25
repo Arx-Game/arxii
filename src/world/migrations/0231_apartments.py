@@ -96,7 +96,7 @@ class Migration(migrations.Migration):
                     "mission_template",
                     models.OneToOneField(
                         blank=True,
-                        help_text="Finishing this mission gives a bedroom here.",
+                        help_text="Succeeding at this mission gives each member a bedroom here.",
                         null=True,
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="apartment_site",

@@ -2,6 +2,7 @@
 
 from django.contrib import admin
 
+from world.admin_utils import OneRowPerFormSet
 from world.apartments.models import ApartmentSite, ApartmentTemplate
 from world.apartments.services import apply_template, reapply_piece
 
@@ -11,6 +12,7 @@ _PIECE = "piece"
 
 class ApartmentTemplateInline(admin.TabularInline):
     model = ApartmentTemplate
+    formset = OneRowPerFormSet
     extra = 0
     max_num = 3
 
@@ -19,8 +21,7 @@ class ApartmentTemplateInline(admin.TabularInline):
 class ApartmentSiteAdmin(admin.ModelAdmin):
     list_display = ["__str__", "circle"]
     list_select_related = ["circle__objectdb", "beginnings", "mission_template"]
-    raw_id_fields = ["circle"]
-    autocomplete_fields = ["beginnings", "mission_template"]
+    autocomplete_fields = ["circle", "beginnings", "mission_template"]
     inlines = [ApartmentTemplateInline]
 
     def save_related(self, request, form, formsets, change) -> None:

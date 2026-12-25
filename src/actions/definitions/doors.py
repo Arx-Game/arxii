@@ -92,7 +92,7 @@ _EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
 
 
 _UNNAMED_DOOR = "a door"
-KNOCK_WHERE_MESSAGE = "Knock where?"
+KNOCK_WHERE_MESSAGE = "Knock at one of the exits in this room."
 
 
 def _door_words(exit_obj: ObjectDB | None) -> str:

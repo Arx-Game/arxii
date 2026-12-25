@@ -135,3 +135,7 @@ It fills only what an exit does not hold, so writes drop it as before. It serves
 
 `grant_apartment` locks the site row. `TwoGrantsAtOnceTests` in
 `integration_tests/test_apartment_journeys.py` races two grants; it needs PostgreSQL.
+
+A mission's site grants its rooms once the ending is saved, and only when the run ended in
+success (`beat_outcome_for_route`, or a track step's own outcome). A failed or abandoned run
+grants nothing.
