@@ -149,7 +149,7 @@ class JournalEntry:
     is_contract_holder: bool
     deeds: tuple[JournalDeed, ...]
     summary: str = ""
-    epilogue: str = ""  # populated only once the run is COMPLETE
+    epilogue: str = ""  # MissionInstance.closing_text: "" until the run has ended
     current_node_flavor: str = ""
     compass_rooms: tuple[str, ...] = ()
     compass_anywhere: bool = False
@@ -308,14 +308,31 @@ class GroupBallotState:
 
 
 @dataclass(frozen=True)
-class GroupBeatView:
-    """The group-decision beat — surfaced options + the party's ballots (#1036).
+class GroupMemberState:
+    """One player on the mission and what they have done at this visit of the beat (#5786).
 
-    ``options`` is the UNION group option list (every participant's live
-    options, owner-tagged). ``phase`` is ``"pick"`` until every participant
-    has picked, then ``"vote"``. ``expires_at`` is the ISO deadline (None
-    until the first pick opens the window). ``is_paused`` (#3565) is true
-    while a scenario ENCOUNTER option's fight is in progress.
+    ``answer`` is a ``GroupAnswer`` value. Everybody on the mission has a row, whether or not
+    they have answered.
+    """
+
+    participant_id: int
+    character_name: str
+    answer: str
+
+
+@dataclass(frozen=True)
+class GroupBeatView:
+    """The group-decision beat as one player sees it, with everybody on the mission (#1036).
+
+    ``phase`` is ``"pick"`` until every participant has picked or helped, then ``"vote"``
+    (``multiplayer.GroupAnswers``). ``options`` are the reader's own live options while the
+    group picks, and the picked options, once each, while it votes (#5780).
+    ``expires_at`` is the ISO deadline (None until the first pick opens the window).
+    ``is_paused`` (#3565) is true while a scenario ENCOUNTER option's fight is in progress.
+    ``asks_reader`` is false once the reader has helped, because help stands for their pick
+    and vote, unless the beat would then wait for a pick that nobody makes
+    (``multiplayer.GroupAnswers.asks``). ``support_moves`` are the ways the reader can still
+    help, empty once they have, once the beat has all the help it takes, or during a fight.
     """
 
     instance_id: int
@@ -324,7 +341,8 @@ class GroupBeatView:
     conflict_mode: str
     phase: str
     options: tuple[BeatOption, ...]
-    ballots: tuple[GroupBallotState, ...]
+    members: tuple[GroupMemberState, ...]
+    asks_reader: bool
     expires_at: str | None
     is_paused: bool
     support_moves: tuple[SupportMove, ...] = ()
@@ -480,7 +498,9 @@ class SupportMove:
     from the helper's own capabilities (via the capability oracle) and/or
     a predicate-tree leg, matched against the node's live CHECK options.
     ``rumored`` moves are offered as tease-only entries (the whole party
-    sees them regardless of qualification).
+    sees them regardless of qualification). ``check_card`` is the helper's roll and
+    ``casts`` the technique that helping this way casts, "" for none; a view fills both
+    (``support.with_rolls``), and on a rumored move they stay empty.
     """
 
     source_id: int
@@ -493,6 +513,8 @@ class SupportMove:
     flavor: str
     rumored: bool
     rumor_text: str
+    check_card: CheckCard | None = None
+    casts: str = ""
 
 
 @dataclass(frozen=True)

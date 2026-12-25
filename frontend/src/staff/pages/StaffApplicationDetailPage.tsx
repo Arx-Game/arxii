@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApplicationThread } from '@/character-creation/components/ApplicationThread';
 import { STAT_CATEGORIES } from '@/character-creation/constants';
 import { capitalize, statusLabel } from '@/character-creation/utils';
+import { extractErrorMessage } from '@/lib/errors';
 import {
   useAddStaffComment,
   useApplicationDetail,
@@ -55,6 +56,11 @@ export function StaffApplicationDetailPage() {
   if (!application) return <p className="p-8 text-muted-foreground">Application not found.</p>;
 
   const summary = application.draft_summary;
+  // The answer to the last thing staff pressed, when the server refused it (#5773).
+  const lastAction = [claim, approve, requestRevisions, deny].reduce(
+    (last, action) => (action.submittedAt > last.submittedAt ? action : last),
+    claim
+  );
   const isTerminal = ['approved', 'denied', 'withdrawn'].includes(application.status);
 
   return (
@@ -186,6 +192,11 @@ export function StaffApplicationDetailPage() {
                 </>
               )}
             </div>
+            {lastAction.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {extractErrorMessage(lastAction.error)}
+              </p>
+            )}
           </CardContent>
         </Card>
       )}

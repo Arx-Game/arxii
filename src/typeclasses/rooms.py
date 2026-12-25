@@ -115,20 +115,22 @@ class Room(ObjectParent, DefaultRoom):
                 continue
         return sentients
 
-    def _broadcast_room_state(self, exclude=None) -> None:
+    def _broadcast_room_state(self, exclude=None, leaving=None) -> None:
         """Send ``room_state`` updates to room occupants.
 
         Args:
             exclude: Object to omit from notifications.
+            leaving: Somebody or something on its way out, still in ``contents`` while the
+                move runs: it is not sent the list, and the list leaves it out (#5774).
         """
         room_state = self.scene_state
         if room_state is None:
             return
         for obj in self.sentient_contents:
-            if obj is exclude:
+            if obj is exclude or obj is leaving:
                 continue
             if hasattr(obj, "send_room_state"):
-                obj.send_room_state()
+                obj.send_room_state(leaving=leaving)
 
     def at_object_receive(self, obj, source_location, **kwargs):
         """Notify occupants when an object enters.
@@ -197,7 +199,7 @@ class Room(ObjectParent, DefaultRoom):
             **kwargs: Arbitrary keyword arguments.
         """
         super().at_object_leave(obj, target_location, **kwargs)
-        self._broadcast_room_state(exclude=obj)
+        self._broadcast_room_state(leaving=obj)
         # #1479 Task 8: a departure may remove the last potential rescuer from a
         # downed victim in this room — resolve their abandonment fate immediately.
         from world.scenes.round_services import resolve_solo_abandoned_victims

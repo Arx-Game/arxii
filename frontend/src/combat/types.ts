@@ -33,7 +33,7 @@ export type PositionEdgeInfo = components['schemas']['PositionEdge'];
 /** One participant's mark on an opponent this round (#4603). */
 export type CombatMark = components['schemas']['CombatMark'];
 
-/** Cached encounter fixtures may predate the companion-order and mark projections. */
+/** Cached encounter fixtures may predate the companion-order, mark and pause projections. */
 export type EncounterDetail = Omit<
   components['schemas']['EncounterDetail'],
   | 'companion_orders'
@@ -42,7 +42,9 @@ export type EncounterDetail = Omit<
   | 'protection_commitments'
   | 'marks'
   | 'declared_set_off'
+  | 'waiting_for'
 > & {
+  waiting_for?: components['schemas']['EncounterDetail']['waiting_for'];
   declared_set_off?: components['schemas']['EncounterDetail']['declared_set_off'];
   marks?: components['schemas']['EncounterDetail']['marks'];
   pending_selections?: components['schemas']['EncounterDetail']['pending_selections'];

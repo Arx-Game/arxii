@@ -5,7 +5,8 @@
  * browse the roster, or create a character. When the slots are full both stay
  * visible but disabled, and the tile lists what holds a slot with the action
  * that frees it: Freeze for an original character, Give up for a roster
- * character, a link back into the draft, or the pending application by name.
+ * character, a link back into the draft, or a link to the character page that
+ * withdraws the pending application.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -45,9 +46,14 @@ function HolderRow({
     return (
       <li className="flex items-center justify-between gap-2">
         <span>{holder.name}</span>
-        <span className="text-xs text-muted-foreground">
-          {holder.kind === 'application' ? 'Application pending' : ''}
-        </span>
+        {holder.kind === 'application' && holder.roster_entry_id != null && (
+          <Link to={`/characters/${holder.roster_entry_id}`} className="text-xs underline">
+            Application pending
+          </Link>
+        )}
+        {holder.kind === 'application' && holder.roster_entry_id == null && (
+          <span className="text-xs text-muted-foreground">Application pending</span>
+        )}
       </li>
     );
   }

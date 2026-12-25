@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { HighlightReel } from '@/scenes/components/HighlightReel';
 import { startScene, finishScene } from '@/scenes/queries';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSessionScene, type RoomStateResyncStatus } from '@/store/gameSlice';
@@ -41,7 +42,6 @@ import { HubTidingsPanel } from './room-panel/HubTidingsPanel';
 import { BoardPanel } from '@/boards/components/BoardPanel';
 import { useBoardForRoomQuery } from '@/boards/queries';
 import { RoomAuraPicker } from './room-panel/RoomAuraPicker';
-import { SceneHighlightsPanel } from './room-panel/SceneHighlightsPanel';
 import { PrimumPanel } from './room-panel/PrimumPanel';
 import { PrayDialog } from '@/worship/components/PrayDialog';
 import type { PrayerTarget } from '@/worship/types';
@@ -288,8 +288,9 @@ export function RoomPanel({
   const start = useMutation({
     mutationFn: () => {
       if (!room || !character) throw new Error('No room or character');
-      const name = `${character} scene at ${room.name} on ${new Date().toISOString().slice(0, 10)}`;
-      return startScene(room.id, name);
+      // The server names it after the room. The character's own name must never be sent: she
+      // may be wearing a mask (#5778).
+      return startScene(room.id);
     },
     onSuccess: (data: SceneSummary) => {
       if (character) {
@@ -398,7 +399,7 @@ export function RoomPanel({
         </section>
       )}
 
-      {scene && <SceneHighlightsPanel sceneId={scene.id} />}
+      {scene && <HighlightReel sceneId={String(scene.id)} canGm={scene.viewer_can_gm} />}
 
       {room.primum && (
         <PrimumPanel primum={room.primum} charge={room.charge} characterId={characterId ?? null} />

@@ -567,18 +567,16 @@ _BOON_FULFILLERS: dict[str, Callable[[Boon, SceneActionRequest], None]] = {
 def _fulfill_held_item(boon: Boon, request: SceneActionRequest) -> None:
     """The granted held-item boon: the target hands the named item to the asker.
 
-    A lean sheet-level transfer reusing ``give``'s pieces without its co-location and
-    CharacterState requirements (the grant may resolve at consent time, not from a live
-    command): unequip if worn, move the physical object to the asker when one exists
-    (dematerialize on a failed move — custody is the row, the prop can rematerialize),
-    switch the holder, and book an ``OwnershipEvent(TRANSFERRED)`` snapshotting the
-    personas each side presented in the scene. Raises ``ValidationError`` (surfaced by
+    The same hand-over as ``give`` (``hand_item_over``) without its co-location check, since
+    the grant may resolve at consent time and not from a live command. An object that will
+    not move is dropped and made anew in the asker's inventory: custody is the row. Books an
+    ``OwnershipEvent(TRANSFERRED)`` snapshotting the personas each side presented in the
+    scene. Raises ``ValidationError`` (surfaced by
     the resolver's unfulfillable branch) if the target no longer holds the item.
     """
     from world.items.constants import OwnershipEventType  # noqa: PLC0415
     from world.items.models import ItemInstance, OwnershipEvent  # noqa: PLC0415
-    from world.items.services.equip import unequip_item  # noqa: PLC0415
-    from world.items.services.holding import set_item_holder  # noqa: PLC0415
+    from world.items.services.holding import hand_item_over  # noqa: PLC0415
     from world.items.services.usage import dematerialize_item_instance  # noqa: PLC0415
 
     target_sheet = request.target_persona.character_sheet
@@ -587,20 +585,13 @@ def _fulfill_held_item(boon: Boon, request: SceneActionRequest) -> None:
     if item.holder_character_sheet_id != target_sheet.pk:
         msg = "They no longer hold the asked item."
         raise ValidationError(msg)
-    from world.items.exceptions import NaturalWeaponNotRemovable  # noqa: PLC0415
+    from world.items.exceptions import NaturalWeaponNotRemovable, NotReachable  # noqa: PLC0415
     from world.items.services.natural_weapons import is_natural_weapon  # noqa: PLC0415
 
     if is_natural_weapon(item):
         # The target gained the gift after the ask (#4898): their claws stay with them.
         raise ValidationError(NaturalWeaponNotRemovable.user_message)
 
-    # Snapshot rows before iteration — unequip_item deletes them as we go (give's pattern).
-    for equipped in list(item.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
-    if item.game_object is not None:
-        asker_character = asker_sheet.character
-        if not item.game_object.move_to(asker_character, quiet=True):
-            dematerialize_item_instance(item)
     event = OwnershipEvent.objects.create(
         item_instance=item,
         event_type=OwnershipEventType.TRANSFERRED,
@@ -610,7 +601,11 @@ def _fulfill_held_item(boon: Boon, request: SceneActionRequest) -> None:
         to_persona_display=request.initiator_persona,
         notes="boon",
     )
-    set_item_holder(item, asker_sheet, event=event)
+    try:
+        hand_item_over(item, asker_sheet, event=event)
+    except NotReachable:
+        dematerialize_item_instance(item)
+        hand_item_over(item, asker_sheet, event=event)
 
 
 def _fulfill_vault_item(boon: Boon, request: SceneActionRequest) -> None:

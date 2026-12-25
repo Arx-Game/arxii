@@ -26,8 +26,7 @@ from world.items.org_vault_models import (
     VaultHolding,
     VaultTransit,
 )
-from world.items.services.holding import set_item_holder
-from world.items.services.materialize import materialize_item_game_object
+from world.items.services.holding import hand_item_over
 from world.items.services.natural_weapons import is_natural_weapon
 from world.items.services.usage import dematerialize_item_instance, release_item_for_custody
 
@@ -331,10 +330,8 @@ def withdraw_item_from_vault(
 
     recipient = to_persona or persona
     holding.delete()
-    set_item_holder(item, recipient.character_sheet)
-    if item.game_object is None:
-        # The vault kept the row only; the recipient's inventory is object-based.
-        materialize_item_game_object(item, recipient.character_sheet)
+    # The vault kept the row only; the item gets its game object here.
+    hand_item_over(item, recipient.character_sheet, event=None)
     OrgVaultEvent.objects.create(
         vault=vault,
         item_instance=item,

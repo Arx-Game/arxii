@@ -196,22 +196,40 @@ def join_place(
     return presence
 
 
-def clear_place_presence_for_character(character: ObjectDB) -> int:
-    """Remove all PlacePresence records for a character.
+def carry_seat_to_face(sheet: CharacterSheet, persona: Persona) -> None:
+    """Keep a character at their table when they change the face they wear (#5774).
 
-    Called when a character leaves a room or moves to a different room.
-    Returns the number of records deleted.
+    The room already shows them seated under the new face, because a seat is listed by
+    character. The seat moves to that face, so the table hears them and they hear it.
     """
-    from world.scenes.models import Persona as PersonaModel  # noqa: PLC0415
+    seats = list(sheet.cached_place_seats)
+    taken = {seat.place_id for seat in seats if seat.persona_id == persona.pk}
+    for seat in seats:
+        if seat.persona_id == persona.pk:
+            continue
+        if seat.place_id in taken:
+            seat.delete()
+            continue
+        taken.add(seat.place_id)
+        seat.persona = persona
+        seat.save(update_fields=["persona"])
 
-    persona_ids = PersonaModel.objects.filter(
-        character_sheet__character=character,
-    ).values_list("pk", flat=True)
 
-    count, _ = PlacePresence.objects.filter(
-        persona_id__in=persona_ids,
-    ).delete()
-    return count
+def leave_places_elsewhere(character: ObjectDB) -> None:
+    """Take a character off every place that is not in the room they stand in now (#5774).
+
+    ``Character.at_post_move`` calls it, so every way of moving from one room to another
+    passes here: an exit, an automatic walk, a portal, a voyage, being moved. The seats are
+    those of every face the character has. They are kept on the sheet once read, so a step
+    by somebody who sits nowhere costs no query.
+    """
+    sheet = character.character_sheet
+    if sheet is None:
+        return
+    here = character.db_location_id
+    left = [seat.pk for seat in sheet.cached_place_seats if seat.place.room_id != here]
+    if left:
+        PlacePresence.objects.filter(pk__in=left).delete()
 
 
 def leave_place(

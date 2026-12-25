@@ -17,11 +17,12 @@ from evennia.objects.models import ObjectDB
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
+from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer, Serializer
-from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
@@ -78,6 +79,7 @@ from world.combat.serializers import (
     CreatureTemplateSerializer,
     DigDeepSerializer,
     DuelChallengeSerializer,
+    EncounterCreateSerializer,
     EncounterDetailSerializer,
     EncounterListSerializer,
     EncounterSettingsSerializer,
@@ -111,6 +113,7 @@ from world.combat.services import (
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
 from world.combat.services.encounter.participant import SeatRefusedError
+from world.combat.services.encounter.pause import FightPausedError, toggle_pause
 from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
@@ -389,7 +392,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
     """Named NPCs a GM may stand as an opponent (#4373), by name.
 
     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-    ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+    ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
     on one of the story's beats, for its scene GMs) scopes it to the personas that story
     already uses (``story_npc_personas``). Staff see every persona when they name no story.
     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -406,6 +409,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
         from world.standoffs.services.character_profile import (  # noqa: PLC0415
             opted_in_personas,
         )
+        from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
         from world.stories.services.cast import story_npc_personas  # noqa: PLC0415
 
         user = self.request.user
@@ -426,7 +430,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
             return Persona.objects.none()
         allowed = (
             user.is_staff
-            or story.owners.filter(id=user.id).exists()
+            or user_owns_or_leads_story(user, story)
             or (
                 encounter is not None
                 and encounter.scene is not None
@@ -486,8 +490,13 @@ class EscalationCurveViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
+class CombatEncounterViewSet(
+    ActingPersonaMixin, CreateModelMixin, RetrieveModelMixin, ListModelMixin, GenericViewSet
+):
     """ViewSet for combat encounter lifecycle and player actions."""
+
+    # No raw update or delete (#5034): an encounter changes only through its own actions,
+    # which check the GM's risk cap and keep the fight's state whole.
 
     filter_backends = [DjangoFilterBackend]
     filterset_class = CombatEncounterFilter
@@ -496,17 +505,17 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def perform_create(self, serializer: BaseSerializer[CombatEncounter]) -> None:
         """Create the encounter, then apply the shared post-creation defaults (#3388).
 
-        The web GM-start-encounter flow (#3067) only supplies ``scene`` — the room
-        defaulting and escalation-curve assignment now live in
-        ``world.combat.services.finalize_new_encounter``, shared with telnet's
-        ``CreateEncounterAction`` so both callers get byte-identical behavior. An
-        explicit ``room`` sent by the client always wins (unchanged).
+        The room is always the scene's. The room defaulting and escalation-curve
+        assignment live in ``world.combat.services.finalize_new_encounter``, shared
+        with telnet's ``CreateEncounterAction`` so both callers get byte-identical
+        behavior.
         """
         from world.combat.services import finalize_new_encounter  # noqa: PLC0415
 
         encounter = serializer.save()
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=cast(AccountDB, self.request.user))
 
+    @extend_schema(request=EncounterCreateSerializer, responses={201: EncounterDetailSerializer})
     def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Create, then re-serialize through the prefetch-primed queryset (#3067).
 
@@ -563,12 +572,14 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             return [IsAuthenticated(), IsEncounterParticipant()]
         if self.action == "join":
             return [IsAuthenticated(), IsInEncounterRoom()]
-        # GM actions: create, update, destroy, begin_round, resolve_round, etc.
+        # GM actions: create, begin_round, resolve_round, etc.
         return [IsAuthenticated(), IsEncounterGMOrStaff()]
 
     def get_serializer_class(self) -> type[Serializer]:
         if self.action == "list":
             return EncounterListSerializer
+        if self.action == "create":
+            return EncounterCreateSerializer
         return EncounterDetailSerializer
 
     def _active_conditions_by_object_id(
@@ -724,7 +735,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         encounter = self.get_object()
         try:
             resolve_or_put_back(encounter)
-        except ActionDispatchError as exc:
+        except (ActionDispatchError, FightPausedError) as exc:
             return Response(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -936,8 +947,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def pause(self, request: Request, pk: int | None = None) -> Response:
         """Pause or unpause the encounter timer."""
         encounter = self.get_object()
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        toggle_pause(encounter)
         # save() updates the identity map — no re-fetch needed
         return self._serialize_encounter(request, encounter)
 

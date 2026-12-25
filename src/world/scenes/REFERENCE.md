@@ -237,6 +237,12 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
 
 ### `pending_actions.py` (#5381)
 
+### `request_prompts.py` (#5777)
+
+`tell_waiting_target(request)` is telnet's half of the web's consent prompt, called where a
+request starts to wait (`create_action_request`, a risk-gated hostile cast). `awaiting_note` is
+what the actor reads while it waits.
+
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,
   actor_name=None)`**: the one

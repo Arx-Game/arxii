@@ -47,6 +47,7 @@ from world.combat.constants import (
     ClashResolution,
     ClashStatus,
     LockPcRole,
+    OpponentStatus,
     PullBurnAction,
 )
 from world.combat.models import ClashConfig, ClashContribution, ClashRound
@@ -1330,10 +1331,13 @@ def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> li
 
     # Pre-resolve clash config once for the intensity floor.
     from world.combat.services import get_clash_config  # noqa: PLC0415
+    from world.combat.services.rounds.waiting_strikes import is_stopped  # noqa: PLC0415
 
     intensity_floor = get_clash_config().clash_min_intensity
 
     for pc_action in pc_actions:
+        if is_stopped(pc_action.participant):
+            continue
         clash = _build_clash_for_action(
             pc_action,
             encounter=encounter,
@@ -1378,6 +1382,7 @@ def _build_clash_for_action(
         CombatOpponentAction.objects.select_related("threat_entry")
         .filter(
             opponent=opponent,
+            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
             round_number=round_number,
             threat_entry__clash_capable=True,
         )
@@ -1550,6 +1555,7 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
 
     npc_actions = CombatOpponentAction.objects.filter(
         opponent__encounter=encounter,
+        opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
         round_number=round_number,
         threat_entry__is_lock_applying=True,
     ).select_related("opponent", "threat_entry")
@@ -1645,6 +1651,7 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
 
     npc_actions = CombatOpponentAction.objects.filter(
         opponent__encounter=encounter,
+        opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
         round_number=round_number,
         threat_entry__is_sustained_attack=True,
     ).select_related("opponent", "threat_entry")

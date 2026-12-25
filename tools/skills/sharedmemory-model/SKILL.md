@@ -59,8 +59,19 @@ Once a model instance is loaded, it is a persistent Python object in the identit
 
 ### Choosing a related-row cache
 
-For a parent-owned list, prefer a Django `Prefetch` with `to_attr` targeting
-`evennia_extensions.cached_property.PrunedCachedProperty`. The queryset should
+For a list that is simply a parent's rows, use a plain `prefetch_related("rows")` and
+read `parent.rows.all()`. The base model drops that list, and the parent's side of a
+one-to-one, on every save, delete, cascade, `bulk_create` and `bulk_update_with_reason`
+of a row in it (`core/prefetched_lists.py`, ADR-5771). Do not narrow the queryset: the
+list stays on the shared parent, so every later reader gets the narrowed one. After a
+write in the same request, `.all()` asks the database each time until something
+prefetches the list again, so do not write and read it in one loop. Raw SQL and an
+`update_with_reason` that moves a foreign key do not reach these lists. A many-to-many works
+the same way (ADR-5789): two owners that share a row both show it, and `add`, `remove`, `set`
+and `clear` from either side drop the lists on both ends.
+
+For a list the code filters or works out itself, use a Django `Prefetch` with `to_attr`
+targeting `evennia_extensions.cached_property.PrunedCachedProperty`. The queryset should
 use ordinary parent filtering and `select_related()` for fields the reader
 needs; do not use cross-row `F()` expressions to avoid an identity-map FK walk.
 Keep derived views as cheap Python properties over that raw list. Invalidation

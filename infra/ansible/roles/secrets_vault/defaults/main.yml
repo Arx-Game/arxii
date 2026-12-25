@@ -51,6 +51,9 @@ secrets_map:
 # left off a list by hand.
 secrets_map_optional:
   ARXII_SENTRY_DSN: SENTRY_DSN
+  # Who gets the mail about a new application (#5751): addresses separated by
+  # commas. Personal, so a secret. Empty means no staff mail.
+  ARXII_STAFF_NOTIFICATION_EMAILS: STAFF_NOTIFICATION_EMAILS
 
 # Operator/CI-only — these belong to the tofu step's env, NEVER the box.
 # Refuse if they leaked into the ansible step's env (defense-in-depth).

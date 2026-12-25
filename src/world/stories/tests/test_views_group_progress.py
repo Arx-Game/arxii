@@ -54,7 +54,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         cls.unrelated_account = AccountFactory()
 
         # A GROUP-owned story with a progress record
-        cls.story = StoryFactory(owner=StoryOwner.GROUP)
+        cls.story = StoryFactory(owner=StoryOwner.GROUP, primary_table=cls.gm_table)
         cls.progress = GroupStoryProgressFactory(
             story=cls.story,
             gm_table=cls.gm_table,
@@ -135,9 +135,9 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
 
     def test_lead_gm_can_create(self):
-        """Lead GM of the table can create a progress record for that table."""
-        other_story = StoryFactory(owner=StoryOwner.GROUP)
+        """The Lead GM of a story can create its progress record at the story's table."""
         other_table = GMTableFactory(gm=self.lead_gm_profile)
+        other_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=other_table)
         self.client.force_authenticate(user=self.lead_gm_account)
         url = reverse("groupstoryprogress-list")
         data = {
@@ -179,9 +179,9 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
 
     def test_lead_gm_can_update_own_table(self):
-        """Lead GM can update progress for their own table."""
-        fresh_story = StoryFactory(owner=StoryOwner.GROUP)
+        """Lead GM can update the progress of a story at their own table."""
         fresh_table = GMTableFactory(gm=self.lead_gm_profile)
+        fresh_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=fresh_table)
         fresh_progress = GroupStoryProgressFactory(
             story=fresh_story, gm_table=fresh_table, current_episode=None
         )
@@ -273,8 +273,8 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         ]:
             assert field in response.data, f"Missing field: {field}"
 
-    def test_current_episode_can_be_set(self):
-        """current_episode can be set to a valid episode."""
+    def test_a_patch_does_not_move_the_story(self):
+        """Starting the story and resolving an episode set current_episode, nothing else (#5764)."""
         chapter = ChapterFactory(story=self.story)
         episode = EpisodeFactory(chapter=chapter)
         self.client.force_authenticate(user=self.staff)
@@ -282,4 +282,4 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         data = {"current_episode": episode.id}
         response = self.client.patch(url, json.dumps(data), content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
-        assert response.data["current_episode"] == episode.id
+        assert response.data["current_episode"] != episode.id

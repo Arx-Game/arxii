@@ -153,6 +153,8 @@ def issue_permit(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     # #684: ownership lives on the body (CharacterSheet). The persona is the
     # IC face the issuer saw at the moment — captured below as a display-only
     # snapshot. The audit truth is the holder CharacterSheet.
+    # Row-only on purpose: a permit is read and used from its own list, and keeps its row
+    # after use, so an object would stay in the pack for good.
     instance = ItemInstance.objects.create(
         template=template,
         holder_character_sheet=persona.character_sheet,
@@ -798,13 +800,22 @@ def _anchor_crafted_item_in_room(item_instance: ItemInstance, room_profile) -> N
     instance. A test-only ``ItemInstance`` with no ``game_object`` (no physical representation)
     skips the move — nothing to relocate — but still loses its holder.
     """
+    from world.items.services.holding import (  # noqa: PLC0415
+        carrier_of,
+        leave_container_and_body,
+        refresh_carried_items,
+    )
+
+    former_carrier = carrier_of(item_instance)
     if item_instance.game_object is not None and not item_instance.game_object.move_to(
         room_profile.objectdb, quiet=True
     ):
         msg = f"item_instance {item_instance.pk} could not be moved into the room."
         raise DecorationPlacementError(msg, user_message="That piece can't be placed here.")
+    leave_container_and_body(item_instance)
     item_instance.holder_character_sheet = None
     item_instance.save(update_fields=["holder_character_sheet"])
+    refresh_carried_items(former_carrier)
 
 
 def _validate_crafted_decoration_placement(

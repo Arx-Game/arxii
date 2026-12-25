@@ -51,8 +51,8 @@ def _session_is_bound(character: "Character", session) -> bool:
     return session.puppet is character and session in character.sessions.all()
 
 
-def _room_state_payload(character: "Character", room, build_payload) -> dict:
-    """Resolve viewer-relative state and build its payload."""
+def _room_state_payload(character: "Character", room, build_payload, leaving=None) -> dict:
+    """Resolve viewer-relative state and build its payload, without whoever is ``leaving``."""
     from world.dreams.services import dreamspace_for
     from world.vitals.services import perceives_dreamside
 
@@ -65,7 +65,7 @@ def _room_state_payload(character: "Character", room, build_payload) -> dict:
         if room is None:
             raise LookupError(_DREAMSPACE_UNAVAILABLE)
     try:
-        return build_payload(character.scene_state, room.scene_state)
+        return build_payload(character.scene_state, room.scene_state, leaving=leaving)
     except (AttributeError, TypeError, ValueError, ObjectDoesNotExist) as exc:
         raise LookupError(_STATE_UNAVAILABLE) from exc
 
@@ -702,6 +702,7 @@ class Character(ObjectParent, DefaultCharacter):
             "friends", lambda: notify_friends_of_status(self, online=True), joining
         )
         self._run_entry_step("mission_pause", self._settle_mission_pause, joining)
+        self._run_entry_step("fight_pause", self._settle_fight_pauses, joining)
 
     def _settle_mission_pause(self) -> None:
         """A mission paused by someone being away resumes once this return makes the party whole."""
@@ -710,6 +711,16 @@ class Character(ObjectParent, DefaultCharacter):
         sheet = self.character_sheet
         if sheet is not None:
             settle_mission_pause(sheet)
+
+    def _settle_fight_pauses(self) -> None:
+        """A fight or battle that waited for this character goes on (#5770)."""
+        from world.battles.services import settle_battle_pause
+        from world.combat.services.encounter.pause import settle_fight_pause
+
+        sheet = self.character_sheet
+        if sheet is not None:
+            settle_fight_pause(sheet)
+            settle_battle_pause(sheet)
 
     def _reconcile_alignment(self) -> None:
         """Apply the presence-tied tier condition for the place she logs in to (#3771)."""
@@ -923,8 +934,12 @@ class Character(ObjectParent, DefaultCharacter):
         session=None,
         room_state=None,
         resync_request_id=None,
+        leaving=None,
     ) -> RoomStateSendResult:
-        """Send current room state and return the queued snapshot metadata."""
+        """Send current room state and return the queued snapshot metadata.
+
+        ``leaving`` is an object on its way out of the room, which the list leaves out (#5774).
+        """
         if session is not None and not _session_is_bound(self, session):
             return RoomStateSendResult(sent=False, code="session_rebound")
         if not self.has_account:
@@ -933,7 +948,7 @@ class Character(ObjectParent, DefaultCharacter):
             return RoomStateSendResult(sent=False, code="no_location")
         room = room_state.obj if room_state is not None else self.location
         try:
-            payload = _room_state_payload(self, room, build_room_state_payload)
+            payload = _room_state_payload(self, room, build_room_state_payload, leaving)
         except LookupError as exc:
             return RoomStateSendResult(sent=False, code=str(exc))
         if not payload.get("room"):
@@ -1023,10 +1038,7 @@ class Character(ObjectParent, DefaultCharacter):
         # pressure (event-driven; never offline, never in private rooms).
         self._maybe_justice_room_arrival()
 
-        # Reconcile the presence-tied resonance tier condition for the arrival location.
-        # Some Character-typeclass objects have no sheet (the guard below).
-        with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
-            refresh_resonance_alignment(character_sheet=self.sheet_data)
+        self.settle_into_room()
 
         # #5018: what she conjured of her gift's substance lasts while she stays.
         self._clear_conjured_substance(keep_room=self.location)
@@ -1145,6 +1157,37 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
 
+    def settle_into_room(self) -> None:
+        """Bring what depends on the room she stands in up to date, after any change of room.
+
+        The one step every arrival shares (#5774): ``at_post_move`` calls it for each
+        ``move_to``, and ``place_directly_in`` for a room written directly. It lays the
+        room's resonance conditions and gives up a seat in another room. A failure to give up
+        the seat is reported and never undoes the move.
+        """
+        from world.player_submissions.services import run_safely
+        from world.scenes.place_services import leave_places_elsewhere
+
+        # Some Character-typeclass objects have no sheet.
+        with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
+            refresh_resonance_alignment(character_sheet=self.sheet_data)
+        run_safely("leave_places_on_move", lambda: leave_places_elsewhere(self), actor=self)
+
+    def place_directly_in(self, destination) -> None:
+        """Put her in ``destination`` with no walk: waking elsewhere, or going deeper into a
+        dream. The location is written directly, so no move hook runs; ``settle_into_room``
+        does what every arrival shares, and the people in both rooms and the character are
+        sent the list as it is now (#3771, #5774).
+        """
+        source_location = self.location
+        self.location = destination
+        self.save(update_fields=["db_location"])
+        self.settle_into_room()
+        if source_location is not None:
+            self._refresh_room_for_others(source_location)
+        self._refresh_room_for_others()
+        self.send_room_state()
+
     def _maybe_justice_room_arrival(self):
         """Max-tier guard pressure on public-room arrival (#2378)."""
         from world.justice.constants import GuardTrigger
@@ -1245,13 +1288,9 @@ class Character(ObjectParent, DefaultCharacter):
             # line, and where the character came from (``announce_move_to``). Evennia's
             # own ``quiet`` would skip both announce hooks, so it is never passed on.
             kwargs[QUIET_MOVE_KWARG] = True
-        from world.conditions.services import is_concealed
-
-        source = self.location
-        left_hidden = source is not None and is_concealed(self)
         self.ndb.suppress_move_pre_depart = True
         try:
-            moved = super().move_to(
+            return super().move_to(
                 destination,
                 quiet=False,
                 emit_to_obj=emit_to_obj,
@@ -1263,11 +1302,6 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
-        if moved and left_hidden and self.location != source:
-            # The room's leave push runs before Evennia changes the location, so it still
-            # counted her; push again so the presence marker clears there (#5534).
-            self._refresh_room_for_others(source)
-        return moved
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.
@@ -1353,6 +1387,10 @@ class Character(ObjectParent, DefaultCharacter):
             # Another window still has this character (#3812): closing one of
             # two tabs is not going offline, and the character stays on the grid.
             return
+        # Nobody is walking any more: a scheduled hop checks this token (#5774). A story NPC
+        # keeps its room, and a quick return finds the walk over too.
+        self.ndb.active_travel_token = None
+        self.ndb.active_travel_task = None
         stays = self._stays_when_unplayed()
         if not stays:
             self._leave_the_grid(reason=kwargs.get("reason", ""))
@@ -1400,12 +1438,12 @@ class Character(ObjectParent, DefaultCharacter):
 
             sheet = self.character_sheet
             if sheet is not None:
-                from world.battles.services import maybe_pause_battle_for_disconnect
-                from world.combat.services import maybe_pause_encounter_for_disconnect
+                from world.battles.services import settle_battle_pause
+                from world.combat.services.encounter.pause import settle_fight_pause
                 from world.missions.services.play import settle_mission_pause
 
-                maybe_pause_encounter_for_disconnect(sheet)
-                maybe_pause_battle_for_disconnect(sheet)
+                settle_fight_pause(sheet, leaving=True)
+                settle_battle_pause(sheet, leaving=True)
                 settle_mission_pause(sheet, leaving_session=session)
 
 

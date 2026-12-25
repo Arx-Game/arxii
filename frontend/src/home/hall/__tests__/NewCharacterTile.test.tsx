@@ -128,4 +128,20 @@ describe('NewCharacterTile', () => {
     expect(mockGiveUp).toHaveBeenCalledWith(2, expect.anything());
     expect(mockFreeze).not.toHaveBeenCalled();
   });
+
+  // Regression for #5751. The row of a waiting application held a slot and led nowhere.
+  it('links a waiting application to the page that withdraws it', () => {
+    const waiting: CharacterSlots = {
+      ...full,
+      holders: [
+        full.holders[0],
+        { kind: 'application', name: 'Ysmay', roster_entry_id: 7, counts: true, activity: true },
+      ],
+    };
+    renderWithProviders(<NewCharacterTile slots={waiting} characters={[aria]} />);
+    expect(screen.getByRole('link', { name: 'Application pending' })).toHaveAttribute(
+      'href',
+      '/characters/7'
+    );
+  });
 });

@@ -33,6 +33,7 @@ import {
 } from './queries';
 import { DuelYieldControls, DuelAcknowledgeRiskBanner } from './duels/DuelChallengeControls';
 import { YourTurn } from './sections/YourTurn';
+import { PauseNotice } from './components/PauseNotice';
 import { PendingAttacks } from './components/PendingAttacks';
 import { ResonanceBudget } from './sections/ResonanceBudget';
 import { VitalPools, findOwnParticipant } from './sections/VitalPools';
@@ -290,6 +291,8 @@ export function CombatTurnPanel({
           </span>
         )}
       </div>
+
+      {encounter.is_paused && <PauseNotice what="fight" waitingFor={encounter.waiting_for ?? []} />}
 
       {encounter.objective && (
         <div

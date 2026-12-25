@@ -399,6 +399,25 @@ class AskingThroughTheWeb(_RitualWithAPartner):
         self.assertEqual(social_fatigue(self.tobin), 10)
         self.assertEqual(self.balance(), 3)
 
+    @tag("regression")
+    def test_a_partner_on_telnet_is_asked_once_whichever_client_asks(self) -> None:
+        """Regression for #5777. A ritual asked for on the web told a telnet partner nothing."""
+        self.connect_telnet(self.tobin)
+        self.watch(self.tobin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            created = self._post()
+        told = self.said(self.tobin)
+
+        self.assertEqual(told.count("Mara asks you to take part in their ritual."), 1, told)
+        self.assertIn("It will add to your fatigue.", told)
+        self.assertIn(f"accept {created.json()['id']}", told)
+
+        self.telnet(self.tobin, "deny")
+        self.ask()
+        told = self.said(self.tobin)
+        self.assertEqual(told.count("Mara asks you to take part in their ritual."), 2, told)
+
     def test_a_ritual_already_performed_in_the_scene_is_refused_with_a_400(self) -> None:
         self.ask()
         self.agree()

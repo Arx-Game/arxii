@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from world.character_creation.models import CharacterDraft
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckOutcome, CheckType
+    from world.gm.models import GMTable
     from world.magic.models import KindledStrengthTier, RecordedAct, Resonance, Thread
     from world.missions.models import MissionInstance
     from world.roster.models import RosterTenure
@@ -1885,6 +1886,7 @@ def _strength_spec_draft(account: AccountDB) -> int:
 
     from world.character_creation.constants import Stage  # noqa: PLC0415
     from world.character_creation.factories import (  # noqa: PLC0415
+        BeginningTraditionFactory,
         make_unknown_upbringing,
     )
     from world.character_creation.models import (  # noqa: PLC0415
@@ -1999,6 +2001,8 @@ def _strength_spec_draft(account: AccountDB) -> int:
         )
     path = PathFactory(name="Strength Path", stage=PathStage.PROSPECT, minimum_level=1)
     tradition = TraditionFactory(name="Strength Tradition")
+    # The Gift stage takes only a tradition the beginning offers (#5773).
+    BeginningTraditionFactory(beginning=beginnings, tradition=tradition)
     gift = GiftFactory(name="Strength Gift")
     path_grant = PathGiftGrantFactory(path=path, gift=gift)
     technique = TechniqueFactory(
@@ -8059,6 +8063,20 @@ LEGEND_SCOPE_GM = "rt_4599_gm"
 LEGEND_SCOPE_STAFF = "rt_4599_staff"
 
 
+def _gm_table(account: AccountDB, name: str, *, approver: AccountDB) -> GMTable:
+    """The one table of the GM *account*, whose rank is GM; *name* is given when it is made."""
+    from world.gm.constants import GMLevel  # noqa: PLC0415
+    from world.gm.factories import GMProfileFactory, GMTableFactory  # noqa: PLC0415
+    from world.gm.models import GMProfile, GMTable  # noqa: PLC0415
+
+    profile = GMProfile.objects.filter(account=account).first() or GMProfileFactory(
+        account=account, approved_by=approver
+    )
+    profile.level = GMLevel.GM
+    profile.save(update_fields=["level"])
+    return GMTable.objects.filter(gm=profile).first() or GMTableFactory(gm=profile, name=name)
+
+
 def seed_legend_scope_spec() -> LegendScopeSeed:
     """Everything the #4599 evidence spec reads, in an ``rt_`` database only.
 
@@ -8070,13 +8088,7 @@ def seed_legend_scope_spec() -> LegendScopeSeed:
     """
     from django.db import transaction  # noqa: PLC0415
 
-    from world.gm.constants import GMLevel  # noqa: PLC0415
-    from world.gm.factories import (  # noqa: PLC0415
-        GMProfileFactory,
-        GMTableFactory,
-        seed_default_gm_level_caps,
-    )
-    from world.gm.models import GMProfile, GMTable  # noqa: PLC0415
+    from world.gm.factories import seed_default_gm_level_caps  # noqa: PLC0415
     from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity  # noqa: PLC0415
     from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner  # noqa: PLC0415
     from world.stories.factories import (  # noqa: PLC0415
@@ -8096,14 +8108,8 @@ def seed_legend_scope_spec() -> LegendScopeSeed:
     account = _levels_account(LEGEND_SCOPE_GM, staff=False)
 
     with transaction.atomic():
-        profile = GMProfile.objects.filter(account=account).first() or GMProfileFactory(
-            account=account, approved_by=staff
-        )
-        profile.level = GMLevel.GM
-        profile.save(update_fields=["level"])
-        table = GMTable.objects.filter(gm=profile).first() or GMTableFactory(
-            gm=profile, name="Holloway Ford Table"
-        )
+        table = _gm_table(account, "Holloway Ford Table", approver=staff)
+        profile = table.gm
         story = Story.objects.filter(title=LEGEND_SCOPE_STORY).first()
         if story is None:
             story = StoryFactory(
@@ -9011,4 +9017,63 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         perrin_entry_id=perrin.roster_entry_id,
         perrin_tenure_id=perrin.pk,
         npc_summons_id=npc_summons.pk,
+    )
+
+
+@dataclass(frozen=True)
+class LeaveTableSeed:
+    """What `frontend/e2e/leave-table.spec.ts` reads back (#5764)."""
+
+    table_id: int
+    table_name: str
+    gm_account: str
+    leaver_name: str
+    leaver_membership_id: int
+    stayer_name: str
+    stayer_membership_id: int
+
+
+LEAVE_TABLE_NAME = "The Lantern Table"
+LEAVE_TABLE_GM = "e2e_leave_table_gm"
+LEAVE_TABLE_STAYER = ("e2e_leave_table_stayer", "Bram Tallow")
+LEAVE_TABLE_LEAVER = "Ysmay Wick"
+
+
+def seed_leave_table_spec(*, username: str) -> LeaveTableSeed:
+    """The table *username* leaves on the web: another account's, with one seat of theirs.
+
+    ``e2e_leave_table_gm`` runs "The Lantern Table". Ysmay Wick, whom *username* plays, has one
+    seat there, and Bram Tallow, another account's character, has the other, so the member list
+    is not empty once she has gone. The GM and Bram's player log in with the shared e2e
+    password. A second run seats her again when an earlier run left the table.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.gm.services import join_table  # noqa: PLC0415
+
+    leaver = AccountDB.objects.get(username=username)
+    gm = _levels_account(LEAVE_TABLE_GM, staff=False)
+    stayer = _levels_account(LEAVE_TABLE_STAYER[0], staff=False)
+    with transaction.atomic():
+        table = _gm_table(gm, LEAVE_TABLE_NAME, approver=gm)
+        room = _attested_room("The Lantern Room")
+        seats = {
+            name: join_table(
+                table,
+                _played_character(account, name, room).roster_entry.character_sheet.primary_persona,
+            )
+            for account, name in (
+                (leaver, LEAVE_TABLE_LEAVER),
+                (stayer, LEAVE_TABLE_STAYER[1]),
+            )
+        }
+    return LeaveTableSeed(
+        table_id=table.pk,
+        table_name=table.name,
+        gm_account=gm.username,
+        leaver_name=LEAVE_TABLE_LEAVER,
+        leaver_membership_id=seats[LEAVE_TABLE_LEAVER].pk,
+        stayer_name=LEAVE_TABLE_STAYER[1],
+        stayer_membership_id=seats[LEAVE_TABLE_STAYER[1]].pk,
     )

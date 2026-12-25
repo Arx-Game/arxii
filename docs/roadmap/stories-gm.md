@@ -321,7 +321,9 @@ The full React UI for the stories + narrative backend is implemented in
   Workload), gated on `account.is_gm || is_staff`, with one count on the trigger
   from `GET /api/gm/attention/`; the GM Dashboard opens on a "Waiting on you"
   strip of the same counts, each a door (`WaitingOnYouStrip`); World holds only
-  lore; the loose top-bar Story Workload link is gone (ADR-4188)
+  lore; the loose top-bar Story Workload link is gone (ADR-4188). A player and staff
+  without a GM profile find Tables in the Story menu, and the Dashboard links to Story
+  Author beside Story Builder (#5788)
 - Lazy routing: all page-level imports use `React.lazy()` for route-level code
   splitting
 - Error boundaries at the page level for graceful fallbacks

@@ -38,6 +38,7 @@ from world.scenes.factories import (
     PlaceFactory,
     PlacePresenceFactory,
     SceneFactory,
+    SceneParticipationFactory,
 )
 from world.scenes.interaction_services import create_interaction
 from world.scenes.models import PoseSubmission
@@ -472,6 +473,7 @@ class TheRequestEndpointTests(_SceneWithAnAction):
         room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
         self.actor_sheet.character.location = room
         self.target_sheet.character.location = room
+        SceneParticipationFactory(scene=self.scene, account=self.actor_account)
         self.send_id = uuid.uuid4()
         PoseSubmission.objects.create(
             persona=self.actor,

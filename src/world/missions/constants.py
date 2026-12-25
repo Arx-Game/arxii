@@ -102,6 +102,18 @@ class ConflictMode(models.TextChoices):
 GROUP_VOTE_TIMEOUT_SECONDS = 120
 
 
+class GroupAnswer(models.TextChoices):
+    """What a player on a shared mission has done at the current beat (#5786).
+
+    The last thing counts: a vote comes after a pick, and help stands for both.
+    """
+
+    NONE = "none", "Not yet"
+    PICKED = "picked", "Picked"
+    VOTED = "voted", "Voted"
+    HELPED = "helped", "Helped"
+
+
 class JointCombine(models.TextChoices):
     """How a JOINT-mode node combines participant check results.
 

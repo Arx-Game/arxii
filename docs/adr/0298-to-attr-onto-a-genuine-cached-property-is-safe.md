@@ -42,8 +42,12 @@ obj in obj_list if not is_fetched(obj)]`) once the target is a genuine
 at all (Prefetch always assigns a raw list), so keeping the wrapper forecloses
 using Django's own machinery regardless.
 
-**How to apply.** New parent-owned-row-list code uses `PrunedCachedProperty`
-directly + `Prefetch(to_attr=...)`, paired with explicit write-side
+**How to apply (amended by ADR-5771).** A list that is simply a parent's rows needs
+nothing declared: use a plain `prefetch_related("rows")` and read `parent.rows.all()`.
+The base model drops that list on every write to a row in it. `PrunedCachedProperty` is
+for what a plain prefetch cannot hold: a list the code works out or filters itself, and
+one that is read without a prefetch and must still ask the database once. Such a list uses
+`PrunedCachedProperty` directly + `Prefetch(to_attr=...)`, paired with explicit write-side
 invalidation — never `CachedRowsHandler` (retired) and never a plain
 `@property`/bare `to_attr` attribute (both unsafe per the two distinct
 failure modes #3816 traced: the former never batches at all since a getter

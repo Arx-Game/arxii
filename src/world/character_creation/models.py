@@ -105,7 +105,7 @@ if TYPE_CHECKING:
     from world.character_creation.questionnaire import BundledDistinction, DerivedAnchor
     from world.forms.models import HeightBand
     from world.skills.models import SkillPointBudget
-    from world.societies.houses.models import HouseTemplate
+    from world.societies.houses.models import HouseClaim, HouseTemplate
     from world.species.models import Species
 
 logger = logging.getLogger(__name__)
@@ -1815,6 +1815,12 @@ class CharacterDraft(SharedMemoryModel):
         expiry_threshold = timezone.now() - timedelta(days=60)
         return self.updated_at < expiry_threshold
 
+    @property
+    def is_under_review(self) -> bool:
+        """Submitted or being read by staff: read-only for its player (#5773)."""
+        application = DraftApplication.objects.filter(draft=self).first()
+        return application is not None and application.is_locked
+
     def resolve_family_path(self) -> str:
         """The effective family path: the single allowed one, else the chosen one, else your own.
 
@@ -1844,11 +1850,43 @@ class CharacterDraft(SharedMemoryModel):
         after the card is drawn.
         """
         path = self.resolve_family_path()
-        if path == FamilyPath.NAMED:
-            return str(self.draft_data.get("new_family_name", "")).strip()
         if path == FamilyPath.NONE:
             return self._tarot_surname()
-        return self.family.name if self.family else ""
+        if path != FamilyPath.NAMED and self.family:
+            return self.family.name
+        return self.defined_family_name()
+
+    def defined_family_name(self) -> str:
+        """The name of the family or of the house this draft defines, "" when it defines none.
+
+        The one place it is worked out (#5773): approval makes the row, so until then the
+        surname, the waiting sheet and the staff summary have only the name.
+        """
+        if self.resolve_family_path() == FamilyPath.NAMED:
+            return str(self.draft_data.get("new_family_name", "")).strip()
+        house = self.defined_house()
+        return house.house_name if house is not None else ""
+
+    def house_claim_in_use(self) -> HouseClaim | None:
+        """The house claim that stands in for a family on this draft, whatever its status.
+
+        A claim counts on the claimed path and only while no family is picked: a player
+        who joins another family, or takes another path, has left the house (#5773).
+        """
+        from world.societies.houses.models import HouseClaim  # noqa: PLC0415
+
+        if self.family_id is not None or self.resolve_family_path() != FamilyPath.CLAIMED:
+            return None
+        return HouseClaim.objects.filter(draft=self).first()
+
+    def defined_house(self) -> HouseClaim | None:
+        """The house this draft defines as its family: pending or approved, never refused."""
+        from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
+
+        claim = self.house_claim_in_use()
+        if claim is None or claim.status == HouseClaimStatus.REJECTED:
+            return None
+        return claim
 
     def _tarot_surname(self) -> str:
         from world.tarot.models import TarotCard  # noqa: PLC0415

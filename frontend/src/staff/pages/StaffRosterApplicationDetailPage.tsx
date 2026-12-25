@@ -152,12 +152,14 @@ export function StaffRosterApplicationDetailPage() {
         (application.review_notes || application.reviewed_date) && (
           <Card>
             <CardHeader>
-              <CardTitle>Review Notes</CardTitle>
+              <CardTitle>
+                {application.status === 'withdrawn' ? 'Withdrawal' : 'Review Notes'}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {application.reviewed_date && (
                 <InfoRow
-                  label="Reviewed"
+                  label={application.status === 'withdrawn' ? 'Withdrawn at' : 'Reviewed'}
                   value={new Date(application.reviewed_date).toLocaleString()}
                 />
               )}

@@ -70,7 +70,7 @@ message, application annotation) on top of open signup.
 - `signup_allowed(email, token) -> bool` — the pure predicate the adapter calls;
   never distinguishes *why* a token fails (leak-analysis: no oracle for probing
   which emails hold invites — no invite, wrong email, expired, and revoked all
-  collapse to `False`).
+  collapse to `False`, and so does a token with characters no issued token holds, #5751).
 - `redeem_invite(token, email, account) -> AccountInvite | None` — validates
   binding + state, stamps `redeemed_at`/`redeemed_by`; called from the adapter's
   `save_user` immediately after account creation. `None` on any mismatch (a
@@ -163,6 +163,8 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
 | `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
+| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692) |
+| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address |
 | `/api/auth/browser/v1/auth/signup` | POST | Public (gated) | allauth headless signup — the frontend posts `{username, email, password, invite_token?}` here; `invite_token` is omitted entirely when the signup form's Invite Code field is empty |
 
 ---
@@ -175,6 +177,11 @@ retries the send, and staff can hand over a verification link directly (below).
   the form only on an explicit `open: false` with no invite param present (never
   while the status fetch is still loading — a slow/failed check doesn't block
   signup).
+  The form asks whether a username is taken once typing pauses (`useUsernameAvailable`),
+  and a lookup that fails or is refused never stops a sign-up: the signup endpoint makes
+  the same check. An address already in use reaches the "Check Your Email" page like any
+  other, and allauth mails its owner that the account exists (at most one mail to an address
+  every three minutes).
 - `frontend/src/staff/pages/StaffInvitesPage.tsx` (routed at `/staff/invites`,
   linked from the Staff Hub) — issue form (email + optional note), status-filter
   tabs, per-invite resend-email/copy-link/revoke actions. Mirrors
@@ -187,7 +194,27 @@ retries the send, and staff can hand over a verification link directly (below).
 - The login/signup error paths in `frontend/src/evennia_replacements/api.ts`
   parse error bodies with `res.json().catch(() => null)` and give 5xx responses
   honest messages (#3193) — Django's HTML 500 page must never surface as a raw
-  `Unexpected token '<'` parser error.
+  `Unexpected token '<'` parser error. A login with the right password and an
+  unverified address answers 401 with a pending `verify_email` step; `postLogin`
+  returns `verify_email` for it and `LoginPage` goes to `/register/verify-email`,
+  where the mail can be sent again (#5751).
+- `postLogin` sends what stands in the box "Username or Email" as `username`. allauth
+  looks that field up among the usernames and the addresses alike, so a username with an
+  `@` works too. It is one request, because allauth counts every failed one (#5788).
+- `POST /api/auth/browser/v1/auth/email/verify` answers 200 for an address that is
+  verified already, so a second click on the link shows "Email Verified!" with the way to
+  sign in. A wrong key or one that is too old gets 400 (#5788).
+- **Where a sign-in leads** (#5788): `frontend/src/lib/siteAddress.ts` decides.
+  - The route guards send a signed-out reader to `/login?next=<the page they opened>`.
+  - After a password or a second step, `GuestOnlyRoute` opens that page. After a provider,
+    `AuthCallbackPage` opens it.
+  - `SERVER_PATHS` lists the addresses that the server answers, for example `/admin/` and
+    `/arxmush-archive/`. Those open with a full page load. The router opens the others.
+  - `ownAddress` turns an address of another site into `/`.
+- **Every address that a mail names is a page of the web client.**
+  `test_every_address_we_hand_out_is_a_page_of_the_web_client` compares
+  `HEADLESS_FRONTEND_URLS`, the addresses in the source and the sent mails with the
+  routes in `App.tsx`.
 
 ---
 
@@ -218,6 +245,9 @@ exists for invites. See ADR-0216 for why this is an HTTPS API call and not SMTP.
 - `NEW_ACCOUNT_REGISTRATION_ENABLED = False` (`src/server/conf/settings.py`) closes
   Evennia's telnet `create` command — the only other account-creation door besides
   the web signup form, which the adapter gates separately.
+- `ACCOUNT_LOOKUP_RATE = "10/min"` (`src/server/conf/settings.py`) is what one caller
+  address may ask of the two lookups above together (`web.api.throttles.AccountLookupThrottle`,
+  #5692).
 - The telnet connect screen (`src/server/conf/connection_screens.py`) points a
   telnet-only visitor at the website and reminds a newly-created account to run
   `account email <address>` to satisfy the mandatory email-verification gate.
@@ -395,7 +425,7 @@ Django's stock `AdminSite.login` with allauth's `secure_admin_login`, which
 sends an unauthenticated visitor to `LOGIN_URL` with `?next=` instead of
 rendering `/admin/login/` directly; `ArxAdminSite.admin_view` carries the same
 redirect for every other staff page so an unauthenticated hit collapses to one
-path instead of two. `LoginPage` honours a same-origin relative `next` after a
+path instead of two. `GuestOnlyRoute` honours a same-origin relative `next` after a
 successful sign-in, so a 2FA-enrolled staff account reaches the admin only
 after clearing 2FA the normal way. A staff member already signed in on the
 site reaches the admin as before.

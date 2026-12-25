@@ -2552,9 +2552,10 @@ class Stake(SubjectMixin, SharedMemoryModel):
     contracts.
     """
 
-    @cached_property
+    @PrunedCachedProperty
     def prefetched_resolutions(self) -> list:
-        """Authored resolutions — the Prefetch/query shared interface (#2386)."""
+        """Authored resolutions — the Prefetch/query shared interface (#2386). Any
+        ``StakeResolution`` write drops it (``PopsParentRowsMixin``, #5771)."""
         return list(self.resolutions.all())
 
     beat = models.ForeignKey(STORY_BEAT_MODEL, on_delete=models.CASCADE, related_name="stakes")
@@ -2592,7 +2593,7 @@ class Stake(SubjectMixin, SharedMemoryModel):
         return f"Stake({self.get_subject_kind_display()}: {self.subject_label or self.pk})"
 
 
-class StakeResolution(SharedMemoryModel):
+class StakeResolution(PopsParentRowsMixin, SharedMemoryModel):
     """Authored branch for one stake x one outcome column (#1770 pillar 1).
 
     Pillar 12 (no-fiat removal): the structured world-state writers below are
@@ -2602,9 +2603,12 @@ class StakeResolution(SharedMemoryModel):
     consequence pools -> process_damage_consequences).
     """
 
-    @cached_property
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("stake", "prefetched_resolutions")]
+
+    @PrunedCachedProperty
     def prefetched_reward_lines(self) -> list:
-        """Authored reward_lines — the Prefetch/query shared interface (#2386)."""
+        """Authored reward_lines — the Prefetch/query shared interface (#2386). Any
+        ``StakeRewardLine`` write drops it (``PopsParentRowsMixin``, #5771)."""
         return list(self.reward_lines.all())
 
     stake = models.ForeignKey(STAKE_MODEL, on_delete=models.CASCADE, related_name="resolutions")
@@ -2749,7 +2753,7 @@ class StakeResolution(SharedMemoryModel):
         return f"StakeResolution({self.stake_id}:{self.column}{suffix})"
 
 
-class StakeRewardLine(SharedMemoryModel):
+class StakeRewardLine(PopsParentRowsMixin, SharedMemoryModel):
     """One authored win-reward payout on a stake's WIN branch (#1770 PR3).
 
     Authored pre-scene alongside the branch it hangs off — WIN-column
@@ -2762,6 +2766,10 @@ class StakeRewardLine(SharedMemoryModel):
     RiskCalibration.reward_floor/reward_ceiling can band the summed total per
     beat.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("resolution", "prefetched_reward_lines")
+    ]
 
     resolution = models.ForeignKey(
         "arxii.StakeResolution",

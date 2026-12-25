@@ -97,7 +97,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_FUNCTIONARY: "No {role} functionary is here.",
     RefusalReason.NO_INTERACTION: "You are not speaking with anyone.",
     RefusalReason.INTERACTION_ENDED: "That conversation has ended.",
-    RefusalReason.NO_FENCE: "No fence will see you.",
+    RefusalReason.NO_FENCE: "Nobody here buys stolen goods.",
     RefusalReason.ALREADY_IN_INTERACTION: "You are already speaking with someone; end that first.",
     RefusalReason.NO_QUEUE: "No speaker queue is open here.",
     RefusalReason.NOT_IN_QUEUE: "You are not in the speaker queue.",

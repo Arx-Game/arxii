@@ -74,12 +74,14 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 // Mock action queries (used by ConsentPrompt + ActionPanel)
 // ---------------------------------------------------------------------------
 
-vi.mock('../../actionQueries', async () => {
+vi.mock('../../actionQueries', async (importOriginal) => {
   const { useQuery } = await import('@tanstack/react-query');
+  const { toastDispositionMessage } = await importOriginal<typeof import('../../actionQueries')>();
   const fetchAvailableActions = vi.fn(() =>
     Promise.resolve({ count: 0, next: null, previous: null, results: [] })
   );
   return {
+    toastDispositionMessage,
     fetchPendingRequests: vi.fn(() =>
       Promise.resolve({ count: 0, next: null, previous: null, results: [] })
     ),
@@ -327,7 +329,11 @@ let mockGameActive: string | null = null;
 // condition that triggered the bug: nothing on `/scenes/:id` ever connects a
 // socket, so `sessions` never gains an entry for the active character here).
 let mockAccountFlags: { is_staff?: boolean; is_gm?: boolean } = {};
-let mockGameSessions: Record<string, { isConnected: boolean }> | undefined = undefined;
+interface MockSession {
+  isConnected: boolean;
+  room?: { id: number; viewer_place_id: number | null };
+}
+let mockGameSessions: Record<string, MockSession> | undefined = undefined;
 
 vi.mock('@/store/hooks', () => ({
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) =>
@@ -1039,6 +1045,51 @@ describe('SceneDetailPage', () => {
     }
   });
 
+  // Regression for #5777.
+  it("shows the change in an NPC's regard from an action sent with a pose", async () => {
+    // This suite stubs useMutation; this case needs the real one to run the page's onSuccess.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => 'toast-id');
+    vi.mocked(createActionRequest).mockResolvedValue({
+      status: 'resolved',
+      result: { disposition_message: "Orrin's regard for you warms slightly." },
+    } as never);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1, name: 'Aria', character_id: 42, primary_persona_id: 7 }],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      act(() =>
+        props.onSubmitAction(
+          { actionKey: 'flirt', name: 'Flirt', requiresTarget: true, targetPersonaId: 9 },
+          'attempt-1'
+        )
+      );
+
+      await waitFor(() =>
+        expect(successSpy).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+      );
+    } finally {
+      successSpy.mockRestore();
+      vi.mocked(createActionRequest).mockReset();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
+  });
+
   it('sends an attached action with the face it is done as (#5759)', async () => {
     // Regression for #5759. The server refuses a request with no initiator persona, so the
     // pose went out alone. This suite stubs useMutation; this case needs the real one.
@@ -1176,6 +1227,30 @@ describe('SceneDetailPage', () => {
     );
 
     expect(mockCommandInput).toHaveBeenCalledWith(expect.objectContaining({ ready: true }));
+  });
+
+  // The list of places is empty in this suite, so only the room state can seat her.
+  it.each([
+    { when: 'she is seated in this room', room: 777, isConnected: true, seat: 4 },
+    { when: 'she stands in another room', room: 778, isConnected: true, seat: null },
+    { when: 'the connection is down', room: 777, isConnected: false, seat: null },
+  ])('Regression for #5778: the seat in the live room state, when $when', (live) => {
+    mockSceneData = { ...mockSceneData, location: { id: 777, name: 'The Hall' } };
+    mockGameActive = 'Aria';
+    mockGameSessions = {
+      Aria: { isConnected: live.isConnected, room: { id: live.room, viewer_place_id: 4 } },
+    };
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/scenes/:id" element={<SceneDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/scenes/1'] }
+    );
+
+    expect(mockCommandInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isAtPlace: live.seat !== null, currentPlaceId: live.seat })
+    );
   });
 
   // -------------------------------------------------------------------------

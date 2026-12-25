@@ -76,7 +76,11 @@ import {
 import { feedItemKey } from './feedChips';
 import { normalizeFind } from './feedFind';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
-import { channelRowComposerMode, tabKeyToComposerMode } from '@/scenes/hooks/threadToComposerMode';
+import {
+  channelRowComposerMode,
+  replyComposerMode,
+  tabKeyToComposerMode,
+} from '@/scenes/hooks/threadToComposerMode';
 import { usePendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlinkedActions';
 import { NpcOfferCard } from '@/gm/npcs/NpcOfferCard';
 import { NpcNotesCard } from '@/gm/npcs/NpcNotesCard';
@@ -96,6 +100,7 @@ import { PendingActionAttachments } from '@/scenes/components/PendingActionAttac
 import { fetchPlaces } from '@/scenes/actionQueries';
 import { useAttachedAction } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
+import { loginAddress } from '@/lib/siteAddress';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
 import { newestId } from '@/scenes/arrivalOrder';
@@ -175,6 +180,8 @@ function placeWidgets(
   return {
     placeBar: (
       <PlaceBar
+        // A refusal belongs to one room and one character (#5774).
+        key={`${character}-${placesRoomId}`}
         sceneId={placesRoomId}
         character={character}
         currentPlaceId={currentPlaceId}
@@ -984,7 +991,7 @@ export function GamePage() {
   // typed line is a pose and never a raw command by accident. The default is
   // derived here, never stored, like the row-locked modes below it. The room
   // row keeps the choice of pose, say or emit: every one of them is the room's.
-  const effectiveComposerMode = useMemo(() => {
+  const rowComposerMode = useMemo(() => {
     if (activeThreadTab === null) {
       return composerMode ?? roomComposerMode(roomName);
     }
@@ -1015,6 +1022,16 @@ export function GamePage() {
     selectedRow?.channel,
   ]);
 
+  // #5778: while the player answers a line, the audience is the line's own, not the row's.
+  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
+  const effectiveComposerMode = useMemo(
+    () =>
+      replyTarget
+        ? replyComposerMode(replyTarget, rowComposerMode, roomName, ownPersonaIds)
+        : rowComposerMode,
+    [replyTarget, rowComposerMode, roomName, ownPersonaIds]
+  );
+
   // The rail's selection (#4129, decision 3): one row at a time. Choosing All
   // or the room row resets the composer to the room's pose mode, so a locked
   // whisper or a drawer whisper never survives the switch.
@@ -1022,11 +1039,13 @@ export function GamePage() {
     (key: string | null) => {
       if (!active) return;
       dispatch(setActiveThreadTab({ character: active, threadKey: key }));
+      // An answer belongs to the conversation it was begun in (#5778).
+      if (key !== activeThreadTab) setReplyTarget(null);
       if (key === null || key === 'room') {
         setComposerMode(roomComposerMode(roomName));
       }
     },
-    [active, dispatch, roomName]
+    [active, activeThreadTab, dispatch, roomName]
   );
 
   // The information-flow menu on a person's row (#4129, decision 5): the same
@@ -1057,7 +1076,6 @@ export function GamePage() {
   // quiet-room reader, pose names/avatars) open the same character-card
   // drawer GamePage already owns, not just PoseUnit's own avatar click.
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
-  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
   const {
     reference,
     openReference,
@@ -1081,6 +1099,7 @@ export function GamePage() {
         label: `Whisper → ${name}`,
       });
       setCardPersona(null);
+      setReplyTarget(null);
     },
     [active, dispatch]
   );
@@ -1089,11 +1108,8 @@ export function GamePage() {
     (interaction: Interaction) => {
       setReplyTarget(interaction);
       if (active) {
-        // #3787 rework: a nested exchange is ONE conversation, not one per level --
-        // `getThreadKey` already prefers `root_thread_id` for exactly this, so
-        // the explicit read ahead of it does too rather than quietly disagreeing.
-        const key =
-          interaction.root_thread_id ?? interaction.thread_id ?? getThreadKey(interaction);
+        // The rail's own key, so the answer is written in the conversation the line is in.
+        const key = getThreadKey(interaction);
         if (key !== 'room') dispatch(setActiveThreadTab({ character: active, threadKey: key }));
       }
     },
@@ -1132,11 +1148,9 @@ export function GamePage() {
   // #3810: `placesData` is kept ONLY to resolve a display NAME for the current
   // place (cosmetic, used only in the pre-emptive refusal's hint text). The
   // load-bearing boolean/id come from Redux's room_state push instead of this
-  // query's own `viewer_is_present` field, which is never invalidated by
-  // anyone's join/leave (confirmed: no caller anywhere calls
-  // queryClient.invalidateQueries(['scene-places', ...])) and so goes stale
-  // for up to the query's 5-minute staleTime, including for the viewer's OWN
-  // moves. `currentPlaceId` below is correct the instant a fresh room_state
+  // query's own `viewer_is_present` field, which is read again only when the
+  // viewer changes seat from the place bar (#5778), never when anyone else or a
+  // typed command does. `currentPlaceId` below is correct the instant a fresh room_state
   // frame arrives instead.
   const { data: placesData } = useQuery({
     queryKey: ['scene-places', placesRoomId, ...(active ? [active] : [])],
@@ -1213,7 +1227,7 @@ export function GamePage() {
       <div className="mx-auto max-w-sm text-center">
         <p className="mb-4">You must be logged in to access the game.</p>
         <div className="flex justify-center gap-4">
-          <Link to="/login" className="text-blue-500 hover:underline">
+          <Link to={loginAddress('/game')} className="text-blue-500 hover:underline">
             Log in
           </Link>
           <Link to="/register" className="text-blue-500 hover:underline">

@@ -9,9 +9,9 @@ vi.mock('../api', () => ({
   fetchTreatmentCandidates: vi.fn(),
 }));
 
-vi.mock('@/scenes/actionQueries', () => ({
+vi.mock('@/scenes/actionQueries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/scenes/actionQueries')>()),
   createActionRequest: vi.fn(),
-  TREAT_CONDITION_ACTION_KEY: 'treat_condition',
 }));
 
 // Mock the roster query — component resolves active character → characterId +

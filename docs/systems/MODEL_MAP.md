@@ -94,7 +94,7 @@
 
 ### Service Functions
 - `advance_resolution(pending: 'PendingActionResolution', context: 'ResolutionContext', player_decision: 'str | None' = None) -> 'PendingActionResolution' - Resume a paused pipeline after player decision.`
-- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext', *, deals_lethal_hit: 'bool' = True) -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
+- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext', *, deals_lethal_hit: 'bool' = True, spare_roller: 'bool' = False) -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `gate_consequences(template: 'ActionTemplate') -> 'list[WeightedConsequence]' - The consequences of a GATED template's gate pools; none for any other pipeline.`
 - `get_effective_consequences(pool: 'ConsequencePool') -> 'list[WeightedConsequence]' - Resolve pool inheritance into a flat list of weighted consequences.`
@@ -946,6 +946,9 @@
 - `add_unit(*, battle: 'Battle', side: 'BattleSide', name: 'str', descriptor: 'str' = '', quality: 'str' = UnitQuality.TRAINED, commander: 'CharacterSheet | None' = None, summoned_by: 'CharacterSheet | None' = None, strength: 'int' = 100, morale: 'int' = 70, place: 'BattlePlace | None' = None, properties: 'Iterable[Property]' = (), capability_values: 'Iterable[tuple[CapabilityType, int]]' = (), individual_count: 'int | None' = None) -> 'BattleUnit' - Add an abstract typed unit to a battle side.`
 - `assign_unit_commander(*, unit: 'BattleUnit', commander: 'CharacterSheet | None') -> 'BattleUnit' - Assign (or clear, with ``commander=None``) a unit's commander (#1711).`
 - `available(owner, key, event, *, role='', actor=None, round_number=None, facts=None, slot='', pose=None)`
+- `battle_goes_on_if_everyone_is_back(battle: 'Battle') -> 'None' - End a pause once nobody it could wait for is away: the rule of a fight (#5770).`
+- `battle_pause_line(battle: 'Battle') -> 'str' - What telnet reads of the pause; empty while the battle is not paused.`
+- `battle_waiting_for(battle: 'Battle') -> 'list[str]' - The names of the characters a paused battle waits for (#5770).`
 - `begin_battle_round(*, battle: 'Battle') -> 'BattleRound' - Close any open round and open a new DECLARING round.`
 - `check_victory(*, battle: 'Battle') -> 'BattleOutcome | None' - Check whether any side has reached its victory threshold.`
 - `conclude_battle(*, battle: 'Battle', outcome: 'str') -> 'Battle' - Set the battle's outcome, end the backing scene, and resolve the one`
@@ -956,15 +959,17 @@
 - `eject_vehicle_occupants(*, vehicle: 'BattleVehicle', source_character: 'ObjectDB | None' = None) -> 'None' - Eject every unit/participant embedded on *vehicle*'s place, applying the`
 - `enlist_participant(*, battle: 'Battle', character_sheet: 'CharacterSheet', side: 'BattleSide', place: 'BattlePlace | None' = None) -> 'BattleParticipant' - Enlist a player character in a battle on one side.`
 - `maybe_conclude_on_timer(*, battle: 'Battle') -> 'BattleOutcome | None' - Conclude the battle when the round limit is exhausted.`
-- `maybe_pause_battle_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live Battle on disconnect, unless it's large-scale`
 - `notify_battle_state_changed(battle: 'Battle') -> 'None' - Slim BATTLE_STATE ping -> connected participants; clients refetch the REST aggregate.`
 - `open_champion_duel(*, battle_place: 'BattlePlace', challenger_participant: 'BattleParticipant', opponent_name: 'str', threat_pool: 'ThreatPool', tier: 'str' = OpponentTier.BOSS) -> 'CombatEncounter' - Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).`
 - `open_place_encounter(*, battle_place: 'BattlePlace') -> 'CombatEncounter' - Bind *battle_place* to a new general party-scale combat encounter (#2008).`
 - `open_siege_engine_encounter(*, battle_place: 'BattlePlace', participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.ELITE) -> 'CombatEncounter' - Bind *battle_place* to a discrete siege-engine skirmish (#1713).`
+- `pause_line(what: 'str', names: 'list[str]') -> 'str' - What telnet says: "The fight is paused. The fight waits for Wynn and Tobias.".`
 - `places_overlap(place_a: 'BattlePlace', place_b: 'BattlePlace') -> 'bool' - Whether two BattlePlaces' footprints intersect on the battle map (#1714).`
+- `players_away(seated: 'Iterable[CharacterSheet]') -> 'dict[int, list[CharacterSheet]]' - Whom the fight these characters are seated in waits for (#5770).`
 - `resolve_battle_beats(battle: 'Battle') -> 'None' - Resolve the one beat linked to a concluded battle (#3559).`
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
+- `settle_battle_pause(character_sheet: 'CharacterSheet', *, leaving: 'bool' = False) -> 'None' - A connection to ``character_sheet`` was lost for good, or came back (#1899, #5770).`
 - `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 
 
@@ -1747,6 +1752,7 @@
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
 - `draft_quirk_rows(draft: 'CharacterDraft') -> 'list[DraftQuirkRow]' - The draft's likes and struggles in the order the player listed them (#5381).`
+- `drop_unfitting_family_answers(draft: 'CharacterDraft') -> 'list[str]' - Drop every family pick the draft's path and Family Template do not ask for (#5773).`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
 - `finalize_character(draft: 'CharacterDraft', *, add_to_roster: 'bool' = False, created_by_account: 'AccountDB | None' = None) -> 'ObjectDB' - Create a Character from a completed CharacterDraft.`
@@ -3171,7 +3177,6 @@
 - `join_and_declare_taunt(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Join the fight ``target`` is in and declare a Taunt at them (#5328).`
 - `join_encounter(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Allow a PC to join an active combat encounter.`
 - `leave_encounter(participant: 'CombatParticipant') -> 'None' - Allow a participant to voluntarily leave an Open Encounter between rounds.`
-- `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
 - `maybe_resolve_on_ready(encounter: 'CombatEncounter') -> 'RoundResolutionResult | None' - Resolve the round now when nobody is left to wait for (#2120, #5753).`
 - `minimum_break_bar_threshold() -> 'int' - Pacing floor for a boss's break-bar threshold (#2642, batch-3 F-7a).`
 - `own_opponent_level(*, sheet: 'CharacterSheet | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int | None' - The level the opponent brings with it, or None when it declares none (#5405).`
@@ -3738,7 +3743,7 @@
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
 - `has_condition_property(target: 'ObjectDB', property_name: str) -> bool - Whether an active condition on ``target`` carries the named ``Property`` (#5381).`
 - `has_death_deferred(character: 'ObjectDB') -> bool - Return True if the character has any active condition granting death_deferred.`
-- `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None') -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
+- `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None', *, leaving: 'ObjectDB | None' = None) -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
 - `held_breath_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active conditions that last only while she holds her breath.`
 - `held_step_points(instance: world.conditions.models.ConditionInstance, tenths: int) -> int - A condition's authored difficulty in tenths of a level, as points, on top of the caster.`
 - `is_concealed(target: 'ObjectDB') -> bool - True if *target* holds any active perception-concealing condition.`
@@ -3747,6 +3752,8 @@
 - `is_place_condition(condition_id: int) -> bool - Whether a pairing names this condition template as its place condition (#3771).`
 - `is_sight(template: 'ConditionTemplate') -> 'bool' - Whether ``template`` raises a sight capability: a condition with that is a sight.`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
+- `last_for_rounds(instance: world.conditions.models.ConditionInstance, rounds: int, *, until: datetime.datetime | None) -> None - Let ``instance`` last this many more rounds, counted by whoever ticks them, and no`
+- `last_for_seconds(instance: world.conditions.models.ConditionInstance, seconds: int) -> None - Let ``instance`` last this many more seconds of real time.`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
@@ -4197,8 +4204,8 @@
 - `covenant_members_present(*, covenant: 'Covenant', room: 'ObjectDB') -> 'list[CharacterSheet]' - CharacterSheets of active `covenant` members present in `room`.`
 - `create_covenant(*, name: 'str', covenant_type: 'str', sworn_objective: 'str', founders: 'Sequence[CovenantFounder]', battle_binding: 'str' = '', campaign_story: 'Story | None' = None, leader: 'CharacterSheet | None' = None, flat: 'bool' = False) -> 'Covenant' - Create a covenant with its initial set of founder memberships. Atomic.`
 - `create_covenant_via_session(*, session: 'RitualSession') -> 'Covenant' - Dispatched on FORMATION fire. Unpacks the session into create_covenant args.`
-- `create_rank(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', name: 'str', tier: 'int', can_invite: 'bool' = False, can_kick: 'bool' = False, can_manage_ranks: 'bool' = False, can_lead_rituals: 'bool' = False) -> 'CovenantRank' - Create a new rank in the covenant's ladder. Requires can_manage_ranks.`
-- `delete_rank(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', reassign_to: 'CovenantRank') -> 'None' - Delete a rank after reassigning all active members to ``reassign_to``.`
+- `create_rank(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', name: 'str', tier: 'int', can_invite: 'bool' = False, can_kick: 'bool' = False, can_manage_ranks: 'bool' = False, can_lead_rituals: 'bool' = False, can_request_gm: 'bool' = False) -> 'CovenantRank' - Create a new rank in the covenant's ladder. Requires can_manage_ranks.`
+- `delete_rank(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole | None', reassign_to: 'CovenantRank') -> 'None' - Delete a rank after moving every membership on it to ``reassign_to``.`
 - `dissolve_covenant(*, covenant: 'Covenant') -> 'None' - End all active memberships of the covenant; mark covenant dissolved.`
 - `end_covenant_role(*, assignment: 'CharacterCovenantRole') -> 'None' - Mark an active assignment as ended. Idempotent. Un-engages first.`
 - `establish_mentor_bond_via_session(*, session: 'RitualSession') -> 'MentorBond' - Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.`
@@ -4213,7 +4220,6 @@
 - `precedence_role_for_combat(character_sheet: 'CharacterSheet') -> 'CovenantRole | None' - Pick the single covenant role that governs combat for a character.`
 - `recompute_covenant_level(*, covenant: 'Covenant') -> 'int | None' - Look up the covenant's current legend total, find the max satisfied`
 - `release_court_pact(*, pact: 'CourtPact') -> 'None' - Soft-release an active CourtPact by setting released_at to now.`
-- `rename_rank(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', name: 'str') -> 'CovenantRank' - Rename a rank. Requires can_manage_ranks.`
 - `reorder_ranks(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', ordered_rank_ids: 'list[int]') -> 'list[CovenantRank]' - Rewrite tiers for the given ranks atomically and uniquely.`
 - `resolve_effective_role(*, character: 'Character', role: 'CovenantRole') -> 'CovenantRole' - Return the resonance-specialized sub-role for ``role`` (one-line shim over`
 - `resolve_sworn_face(character_sheet: 'CharacterSheet', sworn_as: 'Persona | None') -> 'Persona' - The face a vow is sworn under (#4208): the one given, else the character's`
@@ -4222,14 +4228,14 @@
 - `secondary_vow_config() -> 'SecondaryVowConfig' - Lazy-create and return the SecondaryVowConfig singleton (pk=1, #2641).`
 - `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
-- `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None) -> 'CovenantRank' - Update capability flags on a rank. Requires can_manage_ranks.`
+- `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
 - `stand_down_battle_covenant(*, covenant: 'Covenant') -> 'None' - Stand a STANDING battle covenant down to dormant; clear engagement.`
 - `step_back_to_minor(*, membership: 'CharacterCovenantRole') -> 'None' - A core member unilaterally steps back to MINOR standing (#2992).`
 - `swear_core(*, membership: 'CharacterCovenantRole') -> 'None' - Upgrade a MINOR membership to CORE (#2992). Runs the level-band gate`
 - `swear_court_pact(*, covenant: 'Covenant', servant_sheet: 'CharacterSheet', granted_pull_cap: 'int') -> 'CourtPact' - Create an active CourtPact binding servant_sheet to covenant.`
 - `sworn_name(covenant: 'Covenant', sheet: 'CharacterSheet') -> 'str' - The name a covenant knows a member by: the face they swore as (#5403).`
 - `transfer_top(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', new_top_membership: 'CharacterCovenantRole') -> 'None' - Transfer the top rank (tier=1) from the actor to ``new_top_membership``.`
-- `validate_secondary_engage_rules(membership: 'CharacterCovenantRole') -> 'None' - Secondary-vow engage-time validation (#2641).`
+- `validate_secondary_engage_rules(membership: 'CharacterCovenantRole') -> 'None' - Raise when ``membership`` may not be engaged as a secondary vow (#2641).`
 - `worn_name(sheet: 'CharacterSheet') -> 'str' - The name of the face this character wears: what others see them called (#5403).`
 
 
@@ -4388,6 +4394,7 @@
 - `redeem_favor_token(token: 'FavorTokenDetails', *, redeemer_org: 'Organization') -> 'None' - Surrender a Golden Hare: the deed is called in, once (#2428).`
 - `redeem_instrument(*, instance: 'ItemInstance', to_purse: 'CharacterPurse | None' = None, to_treasury: 'OrganizationTreasury | None' = None) -> 'CurrencyTransfer' - Convert a physical coin back into ledger money (fee-free).`
 - `repay_principal(debt: 'DebtInstrument', amount: 'int') -> 'CurrencyTransfer' - Pay down (or off) a debt's principal, treasury→treasury (#927).`
+- `require_funds(source: 'Holder', amount: 'int') -> 'Holder' - Lock ``source`` and return it, or raise ValidationError when it holds too little.`
 - `resolve_unredeemed_favor_tokens(*, sheet: 'CharacterSheet', org: 'Organization', count: 'int') -> 'list[FavorTokenDetails]' - The holder's ``count`` unredeemed tokens issued by ``org``, locked (#3466).`
 - `run_business_week(business: 'Business', *, fortune: 'int') -> 'int' - One week's business result (#929). ``fortune`` is -100..100.`
 - `run_purse_drains() -> 'int' - DRAIN band: empty each holder's purse down to this week's income (#2613).`
@@ -4680,7 +4687,6 @@
 
 ### Service Functions
 - `add_host(event: world.events.models.Event, persona: world.scenes.models.Persona, *, is_primary: bool = False) -> world.events.models.EventHost - Add a host to an event.`
-- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
 - `cancel_event(event: world.events.models.Event) -> world.events.models.Event - Cancel an event from DRAFT or SCHEDULED status.`
 - `catering_event_for_container(container_instance: 'ItemInstance') -> world.events.models.Event | None - The open event this container is currently catering, if any (#2869).`
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`
@@ -4697,7 +4703,6 @@
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
-- `on_scene_finished(scene: world.scenes.models.Scene) -> None - Settle a finished scene's reaction windows.`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`
 - `set_room_description_overlay(event: world.events.models.Event, overlay_text: str) -> world.events.models.EventModification - Set or update the room description overlay for an event.`
@@ -8587,10 +8592,10 @@
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`
 - `get_real_time_after_ic_delay(delay: datetime.timedelta) -> datetime.datetime - The real time at which an in-game ``delay`` that starts now is over.`
 - `get_visible_missive(sheet: 'CharacterSheet', missive_id: 'int') -> 'Missive' - One missive this character may see, else the same refusal whatever the reason.`
+- `hand_item_over(item: 'ItemInstance', to_sheet: 'CharacterSheet', *, event: 'OwnershipEvent | None') -> 'None' - Move ``item`` into the inventory of ``to_sheet`` (#5757).`
 - `is_natural_weapon(item: 'ItemInstance') -> 'bool' - Whether ``item`` is a natural weapon, and so can never be removed. No query.`
 - `listed_faces() -> 'QuerySet[Persona]' - The faces a list, a picker or a letter may reach: primary or established, no system one.`
 - `listed_faces_named(typed: 'str') -> 'list[Persona]' - The listed faces called ``typed`` (any case), whether worn or not.`
-- `materialize_item_game_object(instance: 'ItemInstance', holder_sheet: 'CharacterSheet') -> 'ObjectDB | None' - Create + link the physical ``ObjectDB`` for ``instance`` in the holder's inventory.`
 - `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `read_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'Missive' - Mark the missive read the first time its recipient reads it; a sender's read is a no-op.`
 - `refuse_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'list[MissiveAttachment]' - The recipient sends the coin and items back to the sender's character.`
@@ -8911,20 +8916,19 @@
   - node -> missions.MissionNode [FK]
 
 ### Service Functions
-- `apply_deed_rewards(deed: 'MissionDeedRecord', *, skip_unbuilt: 'bool' = False, room: 'ObjectDB | None' = None, skip_criminal: 'bool' = False) -> 'ApplyDeedRewardsResult' - Route every emitted :class:`MissionDeedRewardLine` on ``deed`` downstream.`
+- `apply_deed_rewards(deed: 'MissionDeedRecord', *, lines: 'Sequence[MissionDeedRewardLine] | None' = None, skip_unbuilt: 'bool' = False, room: 'ObjectDB | None' = None, skip_criminal: 'bool' = False) -> 'ApplyDeedRewardsResult' - Route every emitted :class:`MissionDeedRewardLine` on ``deed`` downstream.`
 - `apply_mission_reward_batch() -> 'RewardBatchResult' - Walk every ``applied=False`` :class:`MissionRewardQueue` row and try to grant it.`
 - `beat_for(instance: 'MissionInstance', character: 'ObjectDB') -> 'BeatView | None' - The current beat as ``character`` sees it; None when the run is done.`
-- `build_group_option_list(instance: 'MissionInstance', node: 'MissionNode') -> 'list[PresentedOption]' - Union of every participant's Phase-3 option list at ``node``.`
 - `build_option_list(instance: 'MissionInstance', node: 'MissionNode', viewer: 'MissionParticipant') -> 'list[PresentedOption]' - Surface the options the acting ``viewer`` can take at ``node``.`
 - `contract_holder(instance: 'MissionInstance') -> 'MissionParticipant' - Return the instance's single contract-holding participant.`
 - `emit_candidate_rewards(instance: 'MissionInstance', candidate: 'MissionOptionRouteCandidate', deed: 'MissionDeedRecord') -> 'list[MissionDeedRewardLine]' - Emit a fired random-set candidate's own reward bundle (#941).`
 - `emit_terminal_rewards(instance: 'MissionInstance', route: 'MissionOptionRoute', deed: 'MissionDeedRecord') -> 'list[MissionDeedRewardLine]' - Emit one :class:`MissionDeedRewardLine` per (template × recipient).`
-- `enter_node(instance: 'MissionInstance', node: 'MissionNode') -> 'None' - Record entry into ``node`` and advance the run's position.`
+- `enter_node(instance: 'MissionInstance', node: 'MissionNode') -> 'None' - Move the run to ``node`` and fast-forward a beat that is already done.`
 - `invite_to_mission(instance: 'MissionInstance', holder_persona: 'Persona', invitee_persona: 'Persona') -> 'MissionInvite' - Create a PENDING invite for ``invitee_persona`` to join ``instance``.`
 - `journal_for(character: 'ObjectDB') -> 'list[JournalEntry]' - Return one :class:`JournalEntry` per mission this character is in.`
 - `on_mission_complete_for_beat(instance: 'MissionInstance', *, route: 'MissionOptionRoute | None' = None, option: 'MissionOption | None' = None, beat_outcome: 'BeatOutcome | None' = None) -> 'MissionBeatTriggerRecord | None' - Record a Mission → Beat terminal trigger and complete the linked Beat.`
 - `resolve_beat_option(instance: 'MissionInstance', character: 'ObjectDB', *, option_id: 'int', approach_id: 'int | None' = None, invoke: 'InvocationChoice | None' = None, check_context: 'CheckContext | None' = None) -> 'ResolvedBeat' - Resolve the chosen option for ``character``; deliver both narratives.`
-- `resolve_group_node(instance: 'MissionInstance', node: 'MissionNode') -> 'list[MissionDeedRecord]' - Resolve a group ``node`` from its collected ``MissionGroupBallot`` rows (#1036).`
+- `resolve_group_node(instance: 'MissionInstance', node: 'MissionNode', *, stories: 'dict[int, str] | None' = None, reader: 'ObjectDB | None' = None) -> 'list[MissionDeedRecord]' - Resolve a group ``node`` from its collected ``MissionGroupBallot`` rows (#1036).`
 - `resolve_option(instance: 'MissionInstance', node: 'MissionNode', option: 'MissionOption', actor: 'MissionParticipant', *, chosen_approach: 'ChallengeApproach | None' = None, advance: 'bool' = True, extra_modifiers: 'int' = 0, invocation: 'InvocationRequest | None' = None, roll_report: 'OptionRollReport | None' = None, check_context: 'CheckContext | None' = None) -> 'MissionDeedRecord' - Resolve ``actor`` taking ``option`` at ``node``; return its deed.`
 - `respond_to_mission_invite(invite: 'MissionInvite', decision: 'MissionInvite.Response') -> 'MissionParticipant | None' - Resolve a PENDING invite. On ACCEPT, calls ``share_mission``.`
 - `share_mission(instance: 'MissionInstance', other_character: 'ObjectDB', *, invited_as: 'Persona | None' = None) -> 'MissionParticipant' - Add ``other_character`` as a non-holder participant to ``instance``.`
@@ -11048,10 +11052,11 @@
 
 ### Service Functions
 - `active_persona_for_sheet(sheet: 'CharacterSheet') -> 'Persona' - The face a character is currently presenting as (#981).`
-- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
+- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to the characters in the scene's room, and to its watchers.`
 - `create_mask(sheet: 'CharacterSheet', *, name: 'str', disguise_form: 'CharacterForm | None' = None, disguise_kind: 'str | None' = None) -> 'Persona' - Create a TEMPORARY anonymous **mask** — the "put on a mask" path (#1127).`
 - `create_persona(sheet: 'CharacterSheet', *, name: 'str', persona_type: 'str', is_fake_name: 'bool' = False, bypass_cap: 'bool' = False) -> 'Persona' - Create a new ESTABLISHED or TEMPORARY persona for a character (#1127).`
 - `faces_known_as(viewer_sheet: 'CharacterSheet | None', persona: 'Persona') -> 'set[int]' - ``persona``'s id and the id of every face the viewer has linked to it (#5403).`
+- `get_active_scene(location: 'ObjectDB | None') -> 'Scene | None' - The location → active-scene resolver, with in-memory caching (#1370).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`
@@ -13155,6 +13160,8 @@
 - `clear_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Cancel a pending certain death without applying it (#4098 owner ruling).`
 - `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None, item_modifiers: 'Sequence[ItemCheckModifier] | None' = None, tapers: 'Mapping[str, TaperRule] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `conscious_bystander_present(room: 'ObjectDB | None', *, subject_id: 'int', exclude_ids: 'frozenset[int]' = frozenset()) -> 'bool' - True if anyone but ``subject_id`` present in ``room`` is conscious (can_act).`
+- `count_wake_in_rounds(character_sheet: 'CharacterSheet', fight: 'CombatEncounter') -> 'None' - Count a knockout that ``fight`` dealt in its rounds, not in seconds (#5770).`
+- `count_wakes_of_the_opening(fight: 'CombatEncounter', bodies: 'Iterable[ObjectDB]') -> 'None' - Count whom the opening of the round knocked out, a poison for example (#5770).`
 - `covenant_role_health(character: 'object', level: 'int') -> 'int' - Level-scaled covenant-role 'armor': sum of level * bonus_per_level over engaged`
 - `death_check_level(character_sheet: 'CharacterSheet', difficulty_level: 'int | None') -> 'int' - The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).`
 - `death_difficulty_points(level: 'int', *, health_pct: 'float | None' = None) -> 'int' - The points a death check at ``level`` rolls against (#5424).`
@@ -13172,6 +13179,8 @@
 - `is_dead(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character's mortality marker is DEAD.`
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
+- `last_for_rounds(instance: world.conditions.models.ConditionInstance, rounds: int, *, until: datetime.datetime | None) -> None - Let ``instance`` last this many more rounds, counted by whoever ticks them, and no`
+- `last_for_seconds(instance: world.conditions.models.ConditionInstance, seconds: int) -> None - Let ``instance`` last this many more seconds of real time.`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `mark_executed(character_sheet: 'CharacterSheet') -> 'bool' - Kill a character a justice sentence executed. Returns True on death.`
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
@@ -13189,6 +13198,8 @@
 - `resolve_vitals_consequence(character_sheet: 'CharacterSheet', check_type: 'CheckTypeHint', target_difficulty: 'int', pool: 'ConsequencePool', *, extra_modifiers: 'int' = 0, source_character: 'ObjectDB | None' = None, interaction: 'Interaction | None' = None, rolled: 'CheckResult | None' = None) -> 'PendingResolution' - Resolve one survivability consequence through the consequence-pool pipeline.`
 - `retire_character(character_sheet: 'CharacterSheet', *, forced_by: 'object | None' = None) -> 'None' - Release a dead character: the final lock of the ghost interlude (#2287).`
 - `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
+- `settle_wake_into_clock(character_sheet: 'CharacterSheet') -> 'None' - Out of the fight, the rounds still left of a knockout pass by the clock (#5770).`
+- `settle_wakes_into_clock(bodies: 'Iterable[ObjectDB | None]') -> 'None' - The same for everybody a fight that is over leaves knocked out.`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`

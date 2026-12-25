@@ -100,6 +100,8 @@ export const storiesKeys = {
 
   // Stories
   storyList: listKey<ListStoriesParams>('list'),
+  /** Every story page: each holds the GM's progress line (#5764). */
+  storyPages: () => [...storiesKeys.all, 'story'] as const,
   story: (id: number) => [...storiesKeys.all, 'story', id] as const,
 
   // Chapters
@@ -191,11 +193,12 @@ export const storiesKeys = {
 // Dashboard hooks
 // ---------------------------------------------------------------------------
 
-export function useMyActiveStories() {
+/** `optional`: the page shows without this answer, so a failure stays with the caller. */
+export function useMyActiveStories({ optional = false }: { optional?: boolean } = {}) {
   return useQuery({
     queryKey: storiesKeys.myActive(),
     queryFn: api.getMyActiveStories,
-    throwOnError: true,
+    throwOnError: !optional,
   });
 }
 
@@ -393,7 +396,8 @@ export function useCreateEpisode() {
   return useMutation({
     mutationFn: (data: EpisodeCreateBody) => api.createEpisode(data),
     onSuccess: (_, { chapter }) => {
-      qc.invalidateQueries({ queryKey: storiesKeys.episodeList({ chapter }) }).catch(() => {});
+      // Every episode list: the branch form reads the story's, not only the chapter's (#5764).
+      qc.invalidateQueries({ queryKey: storiesKeys.episodeList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.chapter(chapter) }).catch(() => {});
     },
   });
@@ -446,6 +450,7 @@ export function useCreateBeat() {
   return useMutation({
     mutationFn: (data: Parameters<typeof api.createBeat>[0]) => api.createBeat(data),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
     },
   });
@@ -457,6 +462,7 @@ export function useUpdateBeat() {
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof api.updateBeat>[1] }) =>
       api.updateBeat(id, data),
     onSuccess: (_, { id }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beat(id) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
       // A risk/target_level/consequence-pool edit can flip readiness
@@ -493,6 +499,7 @@ export function useDeleteBeat() {
   return useMutation({
     mutationFn: (id: number) => api.deleteBeat(id),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
     },
   });
@@ -566,12 +573,13 @@ export function useSessionRequests(params?: ListSessionRequestsParams) {
   });
 }
 
+/** Never throws: the card it feeds has words for an answer that did not come (#5764). */
 export function useSessionRequest(id: number) {
   return useQuery({
     queryKey: storiesKeys.sessionRequest(id),
     queryFn: () => api.getSessionRequest(id),
     enabled: id > 0,
-    throwOnError: true,
+    throwOnError: false,
   });
 }
 
@@ -589,12 +597,28 @@ export function useResolveEpisode() {
     }: { episodeId: number; storyId: number } & ResolveEpisodeBody) =>
       api.resolveEpisode(episodeId, body),
     onSuccess: (_, { episodeId, storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.episode(episodeId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.groupProgress() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.globalProgress() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.storyLog(storyId) }).catch(() => {});
+    },
+  });
+}
+
+export function useStartStory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ episodeId }: { episodeId: number; storyId: number }) =>
+      api.startStoryOnEpisode(episodeId),
+    onSuccess: (_, { storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.story(storyId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.storyList() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
     },
   });
 }
@@ -625,6 +649,7 @@ export function useMarkBeat() {
       ...body
     }: { beatId: number; storyId: number } & MarkBeatBody) => api.markBeat(beatId, body),
     onSuccess: (_, { beatId, storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beat(beatId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
@@ -747,6 +772,7 @@ export function useCreateEventFromSessionRequest() {
     mutationFn: ({ requestId, ...body }: { requestId: number } & CreateEventBody) =>
       api.createEventFromSessionRequest(requestId, body),
     onSuccess: (_, { requestId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.sessionRequest(requestId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.sessionRequests() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
@@ -866,6 +892,7 @@ export function useDeleteTransition() {
   return useMutation({
     mutationFn: (id: number) => api.deleteTransition(id),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transitionList() }).catch(() => {});
     },
   });
@@ -877,6 +904,7 @@ export function useSaveTransitionWithOutcomes() {
   return useMutation({
     mutationFn: (body: SaveTransitionWithOutcomesBody) => api.saveTransitionWithOutcomes(body),
     onSuccess: (transition) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transitionList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transition(transition.id) }).catch(() => {});
       // The atomic save replaces the transition's full outcome set — without

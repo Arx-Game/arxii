@@ -8,14 +8,22 @@
  *    application form (no pending notice).
  * 3. No pending applications + can_apply renders the application form.
  * 4. No pending applications + !can_apply renders nothing.
+ * 5. The pending notice withdraws the application, after a confirm (#5751).
  */
 
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApplicationSlot } from '../ApplicationSlot';
+import { postWithdrawApplication } from '@/roster/api';
 import type { RosterEntryData } from '@/roster/types';
 import type { AccountData } from '@/evennia_replacements/types';
+import { renderWithProviders as render } from '@/test/utils/renderWithProviders';
+
+vi.mock('@/roster/api', () => ({ postWithdrawApplication: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 vi.mock('../CharacterApplicationForm', () => ({
   CharacterApplicationForm: ({ entryId }: { entryId: number }) => (
@@ -79,6 +87,42 @@ describe('ApplicationSlot', () => {
 
     expect(screen.getByText(/Application pending/i)).toBeInTheDocument();
     expect(screen.queryByTestId('application-form-mock')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5751. Nothing in the game let a player withdraw an application.
+  it('withdraws the pending application once the player confirms', async () => {
+    const reason = 'Only a pending application can be withdrawn. This one is approved.';
+    vi.mocked(postWithdrawApplication).mockRejectedValueOnce(new Error(reason));
+    vi.mocked(postWithdrawApplication).mockResolvedValueOnce(undefined);
+    const pending = {
+      id: 9,
+      character_id: 42,
+      character_name: 'Test Character',
+      status: 'pending' as const,
+      applied_date: '2026-07-01',
+    };
+    render(
+      <ApplicationSlot
+        entry={makeEntry()}
+        account={makeAccount({ pending_applications: [pending] })}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(postWithdrawApplication).not.toHaveBeenCalled();
+
+    const confirmWithdraw = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Withdraw' }));
+    };
+    await confirmWithdraw();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+    await confirmWithdraw();
+    await waitFor(() => expect(postWithdrawApplication).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(postWithdrawApplication).mock.calls.map(([id]) => id)).toEqual([9, 9]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('renders the form when the pending app is for a different character', () => {

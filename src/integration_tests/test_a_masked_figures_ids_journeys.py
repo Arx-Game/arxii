@@ -49,7 +49,7 @@ from world.achievements.factories import AchievementFactory, PersonaTitleFactory
 from world.achievements.services import grant_achievement
 from world.areas.positioning.services import create_position, place_in_position
 from world.areas.services import get_room_profile
-from world.battles.factories import BattleFactory, BattleParticipantFactory, BattleSideFactory
+from world.battles.factories import BattleParticipantFactory, BattleSideFactory
 from world.boards.factories import LocationBoardFactory
 from world.boards.services import create_board_post
 from world.ceremonies.factories import CeremonyHonoreeFactory
@@ -547,7 +547,7 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         Carol is across town, Dorn is hidden in the Lantern, and Alice's own face is under the
         mask. Each is refused in the words an id nobody has gets, as the target and as somebody
         who is to hear a whispered action. The mask in front of him is
-        asked, and so is she in a battle, whose scene stands in no room.
+        asked, and so is she in a battle he has joined, whose scene stands in no room.
         """
         dorn = self.make_player("Dorn", room=self.lantern)
         shroud = ConditionTemplateFactory(
@@ -562,7 +562,7 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             "an id nobody has": HER_FACE,
         }
         lantern = SceneFactory(location=get_room_profile(self.lantern))
-        battle = BattleFactory().scene
+        battle = BattleParticipantFactory(character_sheet=self.bob.sheet_data).battle.scene
         self.assertIsNone(battle.location)
         blast = make_hostile_castable_technique()
         grant_technique(self.bob.sheet_data.primary_persona, blast)

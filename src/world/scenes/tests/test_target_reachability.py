@@ -48,8 +48,8 @@ _HINT = "Address the room to reach them, or send a whisper. Your draft is kept."
 
 
 def _persona_at_place(place) -> object:
-    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence)."""
-    persona = PersonaFactory()
+    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence) and wears it."""
+    persona = CharacterSheetFactory().primary_persona
     PlacePresenceFactory(place=place, persona=persona)
     return persona
 
@@ -340,7 +340,7 @@ class TestCreateInteractionRefusesUnreachableTargets(TestCase):
         reachability_queries = [
             q
             for q in ctx.captured_queries
-            if 'from "arxii_placepresence" where' in q["sql"].lower()
+            if q["sql"].lower().startswith('select "arxii_placepresence"."persona_id"')
         ]
         assert len(reachability_queries) == 1, ctx.captured_queries
 

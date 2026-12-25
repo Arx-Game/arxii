@@ -7,6 +7,12 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
+from world.covenants.constants import CovenantType, MembershipStanding
+from world.covenants.exceptions import (
+    CovenantEngagementPrerequisiteNotMetError,
+    MinorStandingRequiresSecondaryEngageError,
+)
+
 if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
@@ -219,6 +225,31 @@ class CovenantMembershipHandler:
         del self._covenant.cached_membership_rows
 
 
+ENDED_MEMBERSHIP_REFUSAL = (
+    "Only a member can engage this vow. You can return if the covenant inducts you again."
+)
+DORMANT_COVENANT_REFUSAL = (
+    "This battle covenant is dormant — it must be raised again before you can engage."
+)
+
+
+def engage_refusal(membership: CharacterCovenantRole) -> str | None:
+    """Why a member who asks to engage this vow is refused, or None when they may.
+
+    One answer for the page, its request and the typed command. Engage asks for the primary
+    lane, and a minor member's vow burns only in the secondary one (#2992).
+    """
+    if membership.left_at is not None:
+        return ENDED_MEMBERSHIP_REFUSAL
+    if membership.standing == MembershipStanding.MINOR:
+        return MinorStandingRequiresSecondaryEngageError.user_message
+    if can_engage_membership(membership):
+        return None
+    if membership.covenant.covenant_type == CovenantType.BATTLE:
+        return DORMANT_COVENANT_REFUSAL
+    return CovenantEngagementPrerequisiteNotMetError.user_message
+
+
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     """Shared prerequisite check used by manual + auto engage paths.
 
@@ -237,7 +268,6 @@ def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     All membership lookups go through cached handlers per project rule §3.9 of
     the Slice B spec — no .filter() on related managers.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.societies.on_business import is_on_organization_business  # noqa: PLC0415
 

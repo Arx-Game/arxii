@@ -388,7 +388,7 @@ export function SceneHeader({ scene, onRefresh }: Props) {
                 Edit
               </Button>
             )}
-            {scene.is_owner && scene.is_active && (
+            {scene.viewer_can_gm && scene.is_active && (
               <SubmitButton
                 size="sm"
                 variant="destructive"

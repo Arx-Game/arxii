@@ -322,6 +322,15 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         )
         self.assertEqual(severity_of(self.fever), 2)
 
+    @tag("regression")
+    def test_the_patient_on_telnet_is_told_of_the_offer(self) -> None:
+        """Regression for #5777. The offer waited for Ysmay, and she read nothing of it."""
+        self.connect_telnet(self.ysmay)
+
+        self.telnet(self.hobb, "treat Ysmay=1")
+
+        self.assertTold(self.ysmay, "Hobb wants to treat you. Type")
+
     def test_a_number_that_is_not_on_the_list_is_refused(self) -> None:
         self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay=4"))
         self.assertEqual(severity_of(self.fever), 5)

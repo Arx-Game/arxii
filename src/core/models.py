@@ -5,6 +5,7 @@ from evennia.utils.idmapper.models import SharedMemoryModel, SharedMemoryModelBa
 
 from core.deletion import IdentityMapCollector
 from core.managers import ArxSharedMemoryManager
+from core.prefetched_lists import KeepsPrefetchedLists
 
 
 class ArxSharedMemoryModelBase(SharedMemoryModelBase):
@@ -18,13 +19,18 @@ class ArxSharedMemoryModelBase(SharedMemoryModelBase):
         super()._prepare()
 
 
-class ArxSharedMemoryModel(SharedMemoryModel, metaclass=ArxSharedMemoryModelBase):
+class ArxSharedMemoryModel(
+    KeepsPrefetchedLists, SharedMemoryModel, metaclass=ArxSharedMemoryModelBase
+):
     """Shared-memory model with guarded queryset writes.
 
     Queryset ``update()`` and ``bulk_update()`` bypass Evennia's identity map,
     leaving resident instances stale. Use the explicit ``*_with_reason``
     methods when a direct database write is intentional. A delete's own
     ``SET_NULL`` updates are carried into the cache (``core.deletion``).
+
+    The lists Django's ``prefetch_related`` keeps on a parent row follow each save and
+    delete of the rows in them (``core.prefetched_lists``, ADR-5771).
     """
 
     objects = ArxSharedMemoryManager()

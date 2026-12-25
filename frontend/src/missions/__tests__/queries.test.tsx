@@ -17,7 +17,9 @@ import { store } from '@/store/store';
 import {
   missionKeys,
   useCreateMissionNode,
+  useDeclareSupport,
   useJournal,
+  useTakeBoardPosting,
   useDeleteMissionNode,
   useGraphCheck,
   useOutcomeTiers,
@@ -30,6 +32,8 @@ import {
 vi.mock('../api', () => ({
   listMissionTemplates: vi.fn(),
   listJournal: vi.fn(),
+  takeBoardPosting: vi.fn(),
+  declareSupport: vi.fn(),
   getMissionTemplate: vi.fn(),
   listMissionNodes: vi.fn(),
   listMissionOptions: vi.fn(),
@@ -67,6 +71,72 @@ function wrapper() {
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
 }
+
+describe('useTakeBoardPosting', () => {
+  // Regression for #5780. The opportunities tab went on listing the board that now waits.
+  it('reads the opportunities again', async () => {
+    vi.mocked(api.takeBoardPosting).mockResolvedValue({ instance_id: 5, template_id: 2 });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } });
+    qc.setQueryData(missionKeys.opportunitiesFor(null), { here: [] });
+    const { result } = renderHook(() => useTakeBoardPosting(9), {
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        </Provider>
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(2);
+    });
+    expect(qc.getQueryState(missionKeys.opportunitiesFor(null))?.isInvalidated).toBe(true);
+  });
+});
+
+describe('useDeclareSupport', () => {
+  // Regression for #5786. No page sent the help, and the card has to read the beat again.
+  it('sends the way chosen, reads the group again and keeps an ending', async () => {
+    const ending = {
+      instance_id: 7,
+      outcome_name: null,
+      story_text: 'PLACEHOLDER the rope holds.',
+      is_terminal: true,
+      next_beat: null,
+      epilogue: 'PLACEHOLDER the weir is mended.',
+      invocation: null,
+      check_line: null,
+    };
+    vi.mocked(api.declareSupport).mockResolvedValue({ group_beat: null, resolved: ending });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } });
+    const read = [missionKeys.groupBeat(7, 'Weir', null), missionKeys.journalFor(null)];
+    for (const key of read) qc.setQueryData(key, {});
+    const { result } = renderHook(() => useDeclareSupport(), {
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        </Provider>
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ instanceId: 7, source_kind: 'gem', source_id: 9 });
+    });
+    expect(api.declareSupport).toHaveBeenCalledWith(7, { source_kind: 'gem', source_id: 9 });
+    for (const key of read) expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(qc.getQueryData(missionKeys.endedFor(null))).toEqual([
+      { instanceId: 7, templateName: '', result: ending },
+    ]);
+    // An answer that came a moment later has no closing text, and leaves the ending as it was.
+    vi.mocked(api.declareSupport).mockResolvedValue({
+      group_beat: null,
+      resolved: { ...ending, epilogue: '' },
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ instanceId: 7, source_kind: 'gem', source_id: 9 });
+    });
+    expect(qc.getQueryData(missionKeys.endedFor(null))).toEqual([
+      { instanceId: 7, templateName: '', result: ending },
+    ]);
+  });
+});
 
 describe('useJournal', () => {
   // Regression for #5746. The journal opened on a copy cached before the mission moved on.

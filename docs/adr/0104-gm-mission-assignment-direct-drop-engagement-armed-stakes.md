@@ -16,7 +16,9 @@ GM mission assignment is a **direct drop** via `gm_assign_mission` — the
 player consents by pursuing the mission, not by accepting it. Stakes arm
 **lazily on the player's first beat action** (engagement-armed stakes), not
 at assignment time. An ignored assignment never locks stakes; abandoning
-before engagement leaves no contract.
+before engagement leaves no contract. On a run that several players share, the
+first act of anyone in the party locks the stakes in for all of them, before that
+act has a result (#5780).
 
 `Beat.required_mission` is wired as the beat's authoring pointer (the GM sets
 it on the beat; the drop gesture defaults from it). Template access gates on

@@ -390,7 +390,6 @@ function seedActiveSceneWithPose() {
         id: 100,
         name: 'The Grand Ballroom',
         description: '',
-        is_owner: false,
         has_unseen_observer: false,
       },
     })
@@ -460,7 +459,6 @@ function seedActiveSceneWithRoom(viewerPlaceId: number | null = null) {
         id: 100,
         name: 'The Grand Ballroom',
         description: '',
-        is_owner: false,
         has_unseen_observer: false,
       },
     })
@@ -511,7 +509,10 @@ describe('GamePage', () => {
   it('prompts to log in when not authenticated', () => {
     renderWithProviders(<GamePage />);
     expect(screen.getByText(/you must be logged in/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /log in/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /log in/i })).toHaveAttribute(
+      'href',
+      '/login?next=%2Fgame'
+    );
     expect(screen.getByRole('link', { name: /register/i })).toHaveAttribute('href', '/register');
   });
 
@@ -879,7 +880,6 @@ describe('GamePage', () => {
             id: 300,
             name: 'The Garden',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -927,7 +927,6 @@ describe('GamePage', () => {
             id: 200,
             name: 'The Kitchen',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1007,7 +1006,6 @@ describe('GamePage', () => {
             id: 200,
             name: 'An Empty Hall',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1392,7 +1390,6 @@ describe('GamePage', () => {
             id: 100,
             name: 'The Grand Ballroom',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1443,7 +1440,6 @@ describe('GamePage', () => {
               id: 200,
               name: 'The Garden',
               description: '',
-              is_owner: false,
               has_unseen_observer: false,
             },
             revision: { epoch: 'garden-visit', sequence: 1 },
@@ -1699,6 +1695,37 @@ describe('GamePage', () => {
         await waitFor(() => expect(mockCreateActionRequest).toHaveBeenCalledTimes(2));
       } finally {
         errorSpy.mockRestore();
+        mockCreateActionRequest.mockReset();
+      }
+    });
+
+    // Regression for #5777.
+    it("shows the change in an NPC's regard from an action sent with a line", async () => {
+      const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => 'toast-id');
+      mockCreateActionRequest.mockResolvedValue({
+        status: 'resolved',
+        result: { disposition_message: "Orrin's regard for you warms slightly." },
+      });
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+      renderWithProviders(<GamePage />);
+      await screen.findByTestId('action-panel');
+      const props = mockCommandInputProps.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      try {
+        act(() =>
+          props.onSubmitAction(
+            { actionKey: 'flirt', name: 'Flirt', requiresTarget: true, targetPersonaId: 9 },
+            'attempt-1'
+          )
+        );
+
+        await waitFor(() =>
+          expect(successSpy).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+        );
+      } finally {
+        successSpy.mockRestore();
         mockCreateActionRequest.mockReset();
       }
     });
@@ -2143,7 +2170,6 @@ describe('GamePage', () => {
             id: 300,
             name: 'The Garden',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -2242,6 +2268,87 @@ describe('GamePage', () => {
   // Dreamspace takeover (#3003): the Room tab renders DreamspacePanel instead of
   // FocusPanel whenever the active character is dreamside.
   // ---------------------------------------------------------------------------
+
+  describe('answering a line (#5778)', () => {
+    /** A line somebody else wrote in the running scene. */
+    function seedLine(id: number, content: string, extra: Partial<InteractionWsPayload>) {
+      dispatch(
+        addSceneInteraction({
+          character: ACTIVE_NAME,
+          interaction: {
+            id,
+            persona: { id: 9, name: 'Hobb', thumbnail_url: '' },
+            content,
+            mode: 'pose',
+            timestamp: `2026-01-01T00:0${id}:00Z`,
+            scene_id: 100,
+            place_id: null,
+            place_name: null,
+            receiver_persona_ids: [],
+            target_persona_ids: [],
+            ...extra,
+          },
+        })
+      );
+    }
+
+    async function reply(content: string) {
+      const user = userEvent.setup();
+      const unit = (await screen.findByText(content)).closest(
+        '[data-testid="pose-unit"]'
+      ) as HTMLElement;
+      await user.click(within(within(unit).getByTestId('pose-avatar')).getByRole('button'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Reply' }));
+      return user;
+    }
+
+    it('a whisper that is itself an answer is whispered back, never posed', async () => {
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithPose();
+      seedLine(3, 'Which stone.', {
+        mode: 'whisper',
+        receiver_persona_ids: [7],
+        target_persona_ids: [7],
+        thread_id: 'whisper-thread',
+      });
+      renderWithProviders(<GamePage />);
+      await reply('Which stone.');
+
+      expect(screen.getByTestId('reply-context')).toHaveTextContent('Which stone.');
+      expect(screen.getByText('Whisper → Hobb')).toBeInTheDocument();
+      // With the answer dropped, the box still speaks to the same person.
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }));
+      expect(screen.getByText('Whisper → Hobb')).toBeInTheDocument();
+    });
+
+    it('picking another conversation drops the answer', async () => {
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithPose();
+      seedLine(3, 'Which stone.', { mode: 'whisper', receiver_persona_ids: [7] });
+      renderWithProviders(<GamePage />);
+      const user = await reply('Which stone.');
+      await user.click(within(screen.getByLabelText('Conversations')).getByText('All'));
+      expect(screen.queryByTestId('reply-context')).not.toBeInTheDocument();
+      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
+    });
+
+    it('a line of a fight is answered to the room', async () => {
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithPose();
+      seedLine(3, 'The blow splits the shield.', {
+        mode: 'outcome',
+        persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
+        target_persona_ids: [7],
+      });
+      const user = userEvent.setup();
+      renderWithProviders(<GamePage />);
+      await user.click(await screen.findByRole('button', { name: 'Answer this' }));
+
+      expect(screen.getByTestId('reply-context')).toHaveTextContent('The blow splits the shield.');
+      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
+      expect(screen.queryByTestId('tag-refusal')).not.toBeInTheDocument();
+    });
+  });
 
   describe('dreamspace takeover (#3003)', () => {
     it('renders DreamspacePanel in the Room tab when the active character is dreamside', () => {

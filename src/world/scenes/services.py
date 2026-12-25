@@ -7,13 +7,17 @@ from django.db import transaction
 from django.db.models import Q
 
 from world.scenes.constants import SceneAction
-from world.scenes.interaction_services import invalidate_active_scene_cache
+from world.scenes.interaction_services import (
+    get_active_scene,
+    invalidate_active_scene_cache,
+)
 from world.scenes.models import Persona, Scene
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
 
     from evennia.accounts.models import AccountDB
+    from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet, Profile
@@ -221,12 +225,16 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
     The room is sent its list again, built for each viewer, so the others read the new
     face without reloading. It is sent after the change commits (#5403).
     """
-    from world.scenes.place_services import broadcast_room_state_after_commit  # noqa: PLC0415
+    from world.scenes.place_services import (  # noqa: PLC0415
+        broadcast_room_state_after_commit,
+        carry_seat_to_face,
+    )
 
     if persona.character_sheet_id != sheet.pk:
         raise ActivePersonaError
     sheet.active_persona = persona
     sheet.save(update_fields=["active_persona"])
+    carry_seat_to_face(sheet, persona)
     broadcast_room_state_after_commit(persona)
 
 
@@ -408,7 +416,12 @@ def _write_guise(
 
 
 def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
-    """Send scene information to all accounts in the scene's location.
+    """Send scene information to the characters in the scene's room, and to its watchers.
+
+    Each character in the room is told, on the pages that play them; an NPC that somebody is
+    playing is one of them. The player's other characters are not told, because their pages
+    show the room they are in (#5774). A GM or a staff member who watches from elsewhere is
+    told as well (``_watching_sessions``).
 
     The room caches its active scene when a scene starts or ends so that
     subsequent room state payloads can avoid extra database lookups.
@@ -420,9 +433,12 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
     location = scene.room
     if location is None:
         return
+    if action == SceneAction.UPDATE and scene.is_finished:
+        return  # An edit of a scene that is over must not put pages back into it (#5774).
     if action in (SceneAction.START, SceneAction.END):
         invalidate_active_scene_cache(location)
         cast(Any, location).active_scene = scene if action == SceneAction.START else None
+    players_here: dict[int, AccountDB] = {}
     for obj in location.contents:
         try:
             account = obj.account
@@ -431,17 +447,62 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
         # Nobody to tell: an exit, a prop, or a story NPC standing in the room unplayed (#4418).
         if account is None:
             continue
-        is_owner = scene.is_owner(account)
-        payload = {
-            "action": action,
-            "scene": {
-                "id": scene.id,
-                "name": scene.name,
-                "description": scene.description,
-                "is_owner": is_owner,
-            },
-        }
-        account.msg(scene=((), payload))
+        players_here[account.pk] = account
+        obj.msg(scene=((), _scene_payload(scene, action, account)))
+    for account, sessions in _watching_sessions(scene, location, players_here):
+        account.msg(scene=((), _scene_payload(scene, action, account)), session=sessions)
+
+
+def _scene_payload(scene: Scene, action: ActionType, account: AccountDB) -> dict[str, Any]:
+    """What a page is told of ``scene``, for the player ``account``."""
+    from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
+
+    return {
+        "action": action,
+        "scene": {
+            "id": scene.id,
+            "name": scene.name,
+            "description": scene.description,
+            "viewer_can_gm": account_can_gm_scene(account, scene),
+        },
+    }
+
+
+def _watching_sessions(
+    scene: Scene,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room whose contents and scene are read
+    players_here: dict[int, AccountDB],
+) -> Iterator[tuple[AccountDB, list[Any]]]:
+    """The pages from which a GM or staff member follows ``scene`` without being in its room.
+
+    They belong to an account that takes part in the scene or plays somebody in the room, and
+    that runs the scene (``is_scene_gm_or_staff``). Of its pages, one that plays nobody or a GM
+    or staff character counts. One that plays somebody else shows that character's own room,
+    and so does a GM character standing where another scene is running (#5774).
+    """
+    accounts = {part.account_id: part.account for part in scene.participations_cached}
+    for account in {**accounts, **players_here}.values():
+        if not is_scene_gm_or_staff(account, scene):
+            continue
+        sessions = [
+            session
+            for session in account.sessions.all()
+            if _follows_from_afar(session.puppet, room)
+        ]
+        if sessions:
+            yield account, sessions
+
+
+def _follows_from_afar(
+    puppet: ObjectDB | None,  # noqa: OBJECTDB_PARAM - whatever the session plays, if anything
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the scene's room
+) -> bool:
+    """Whether a page that plays ``puppet`` may show the scene in ``room`` from elsewhere."""
+    if puppet is None:
+        return True
+    if not puppet.is_story_runner or puppet.location == room:
+        return False
+    return get_active_scene(puppet.location) is None
 
 
 def _normalized_persona_pair(

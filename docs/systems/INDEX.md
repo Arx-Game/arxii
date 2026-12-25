@@ -1160,9 +1160,11 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     made all 54 authored Defense techniques classify as hostile.
     `validate_cast_target(*, technique, initiator_persona, target_personas)` — raises
     `InvalidCastTarget` on cardinality or relationship violations.
-    `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
+    `resolve_targets(*, technique, initiator_persona, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
-    AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible).
+    AREA→everybody else the caster can see in the room; FILTERED_GROUP→the picked people,
+    whom `request_technique_cast` has checked she can see). Who she can see is `PersonSeen`, as
+    in the picker (#5774).
     `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.
@@ -4009,14 +4011,15 @@ hostile floor refuses service outright.
   `ItemLineage` (what a piece was worked from)
 - **Services:** `world.items.market.services` — purchase_stock/list_ware/
   purchase_ware/finish_ware/set_service_offer/run_service_craft (offering
-  crafter as skill source, shop-anchored, regard-gated + regard-adjusted
+  crafter as skill source, done at the shop's own station wherever the crafter is, every
+  refusal before the first payment #5757, regard-gated + regard-adjusted
   price; the buyer may write name, description and a dedication, #4512; the
   words and dedication rules live in `world.items.services.dedication` /
   `lineage`, the credits in `crafted_display.crafted_provenance_line`), dual_provenance_line, `_shopkeeper_regard`/`_regard_adjusted_price`/
   `_check_regard_gate` (`world.items.market.constants` bands/floor)
-- **Surfaces:** 6 `market_*` REGISTRY actions; `/api/items/market-squares/`
-  + `/service-offers/` (read-only; directory advertises, execution requires
-  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`); telnet
+- **Surfaces:** 8 `market_*` REGISTRY actions; `/api/items/market-squares/`
+  + `/service-offers/` + `/finishing-passes/` (read-only; directory advertises, execution requires
+  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`, the pieces waiting for a name); telnet
   `market` namespace; seeds cluster `market`
 - **Source:** `src/world/items/market/`
 - **Details:** [market.md](market.md)
@@ -4135,7 +4138,8 @@ Character lifecycle management with web-first applications and player anonymity.
   `character_id` (alongside `character_name`) so the frontend can match a pending
   application against `available_characters`.
 - **Email service split (#2162):** `world.roster.email_service.EmailServiceBase` now
-  hosts the shared `_send_email`/`_get_staff_emails` primitives; `RosterEmailService`
+  hosts the shared `_send_email`/`_get_staff_emails` primitives, and `mail_text(html)` beside
+  it makes the text part of every HTML mail (#5751); `RosterEmailService`
   extends it unchanged. `world.character_creation.email_service.CGEmailService`
   extends the same base — see Character Creation above.
 - **OOC mail web surface (#2160, ADR-0226):** `PlayerMailViewSet` gained two actions —
@@ -4172,6 +4176,7 @@ Character lifecycle management with web-first applications and player anonymity.
   `RosterApplicationListSerializer` and the (now-wired) pre-existing
   `RosterApplicationDetailSerializer`; `review` posts through the pre-existing
   `RosterApplicationApprovalSerializer` to `RosterApplication.approve()`/`.deny()`.
+  `withdraw` is the one action for the player who applied, gated by `IsApplicant` (#5751).
   Fixed in the same change: `character_name` on both serializers now sources
   `character.character.db_key` (was `character.db_key`, one hop short of the
   `ObjectDB` - `character` here is the `CharacterSheet`, not the game object).
@@ -4361,7 +4366,8 @@ GM at a given level may author (#2000, ADR-0097).
   `signoff_table_update_request` (prose applies immediately; distinction
   creates-and-approves a #2628 `SheetUpdateRequest` — XP auto-debits — both →
   COMPLETED), `withdraw_table_update_request`, `gm_may_review_for_persona` (the
-  #2631 review-pool rule: staff or any GM whose table the persona actively sits at;
+  #2631 review-pool rule: staff or any GM whose table the persona actively sits at,
+  but never the GM who plays the character, `is_own_character_request`, #5034;
   also gates the #2628 `review_sheet_update` action).
   API: `TableUpdateRequestViewSet` (`/api/gm/table-update-requests/`, actions
   `signoff`/`withdraw`, FilterSet `status`/`kind`/`role`)
@@ -4438,7 +4444,8 @@ GM at a given level may author (#2000, ADR-0097).
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
   players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
-  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  their own, the table's GM and staff change it;
+  `viewer_memberships` lists the viewer's own seats; delete and `archive`/`transfer_ownership`
   staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
   staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
@@ -4985,7 +4992,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   cost (`BOON_AFFECTION_COST`, PLACEHOLDER) fire on BOTH consent paths, never via `execute()`.
   Every kind fulfills: MONEY via `currency.transfer`, VAULT_ITEM via the org vault's audited
   withdraw (target as authority, asker as recipient), HELD_ITEM via a lean sheet-level
-  hand-over — unequip → object move/dematerialize → holder switch → `OwnershipEvent(TRANSFERRED)`
+  hand-over (`items.services.holding.hand_item_over`) with an `OwnershipEvent(TRANSFERRED)`
   snapshotting the scene's presented personas, MATERIAL via `world.items.gems.buckets`'
   spend/credit pair (amount computed fresh AT FULFILLMENT — tier pct of the target's bucket,
   min 1, never frozen at ask time like money) — and DEED RP-only.
@@ -5132,7 +5139,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     - `actor_owns_scene(actor, scene) -> bool` — the same gate without the scene's GM.
     - `resolve_actor_account(actor) -> AccountDB | None` — controlling account for a PC actor; None for GM/Staff/NPC.
     - `add_present_as_co_owners(scene, room)` — mark every present character with a controlling account as a co-owner at scene creation (anti-grab: latecomers are non-owners).
-    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)`. Idempotent. (The deferred fatigue reset went with the dawn wipe, #5381.)
+    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)` on commit. Idempotent. The one path a room's scene ends by, a completed event included (#5774). (The deferred fatigue reset went with the dawn wipe, #5381.)
     - `set_scene_round_mode(scene_round, *, mode, advance_quorum_pct, max_actions_per_round, per_target_repeat_lock) -> SceneRound` (`round_services.py`) — apply mode/knob changes in-place; raises `RoundModeError` on STRICT-exit with pending declarations (#1466 removed the DANGER-immutable block — danger rounds are ordinary STRICT rounds). #1480: after applying, re-checks completion on a DECLARING STRICT round so a quorum change takes effect immediately.
     - `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None` (`round_services.py`) — ensure an active scene round for the room (enrolling everyone present); creates a STRICT `SceneRound(start_reason=DANGER)` when none active, else the peril rides the existing round (#1466; renamed from `auto_start_or_extend_danger_round`).
 - **Read-visibility surface (canonical):**
@@ -5152,9 +5159,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   loud, a nomination is invisible), `InteractionReaction` count as tie-break, recency last;
   GM-tagged poses headline. Filtered through `Interaction.objects.visible_to`. Frontend:
   `HighlightReel` (`frontend/src/scenes/components/`) — direct-mounted (no extra Accordion
-  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab via
-  `SceneHighlightsPanel` (`frontend/src/game/components/room-panel/`), in addition to its
-  original mount on `SceneDetailPage`.
+  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab by
+  `RoomPanel` (`frontend/src/game/components/`), in addition to its original mount on
+  `SceneDetailPage`.
 - **API Endpoints:** `GET/POST /api/action-requests/`, `POST /api/action-requests/{id}/respond/`,
   `GET /api/action-targets/` (read-only; filterable by `scene` + `status`; surfaces pending
   additional-target consent rows for the authenticated player's personas).
@@ -5227,7 +5234,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
 - **Places (#1866):** `Place`/`PlacePresence` (`place_models.py`) — a named sub-location
   within a room. `JoinPlaceAction`/`LeavePlaceAction` (`actions/definitions/places.py`)
   are the seam both `PlaceViewSet` (`place_views.py`) and telnet `CmdPlaces` (`places`,
-  `commands/places.py`) dispatch through.
+  `commands/places.py`) dispatch through. The web acts for the character the tab plays, and
+  moving to another room by any way gives up the seat (`Character.settle_into_room`, #5774);
+  logging out and changing face keep it.
 - **Block/Mute/Friendship (#1278, #1727, #2170, #2996):** the OOC safety + connection
   primitives, all keyed on `PlayerData`/`RosterTenure` (never derived from IC relationships).
   Rivalry is the exception and left this set in #3957: antagonism consent is now an IC
@@ -5489,7 +5498,8 @@ retirement" entry below.
   by `ConsentPrompt`; activation wired at `create_pvp_duel`/`create_lethal_duel`/
   `seed_or_feed_encounter_from_cast` (via `combat.beat_wiring.
   activate_stakes_for_scene` + `staked_unsatisfied_beats_for_scene`), at
-  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`),
+  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`), at the first
+  act of anyone on a mission run (`activate_stakes_for_party`, before the result, #5780),
   and via the `declare_stakes` GM action (freeform scenes);
   `missions.MissionRiskAcknowledgement` + `MISSION_RISK_ACK_TIER` gate with the
   two-phase `acknowledge_risk` opt-in inside `npc_resolve`
@@ -6501,7 +6511,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `MissionInstance` (the live run — `current_node`, participant set, status),
   `MissionParticipant`, `MissionDeedRecord` (+ child `MissionDeedRewardLine` rows, no dict
   payloads), `MissionTrackProgress` (#3568 - per-run `successes`/`failures` counter for a
-  track node, one row per (instance, node); `enter_node` resets it to 0/0 on every entry,
+  track node, one row per (instance, node); `move_to_node` resets it to 0/0 on every entry,
   matching `MissionNodeSnapshot`'s per-visit semantics; play state, resettable),
   `MissionRiskAcknowledgement`, `MissionRunTale` (#2047 player-authored epilogue),
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
@@ -6560,7 +6570,40 @@ state is node position + snapshots + already-applied consequences, never a scrat
   beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
   journal query also re-reads each time it mounts.
   A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
-  after the mission leaves the active list, until the player presses Continue.
+  after the mission leaves the active list, until the player presses Continue. The scene
+  page's `ScenarioCard` keeps it the same way.
+- **How an ending is read (#5686):** `MissionInstance.closing_text` says whether a run has a
+  closing text to show: the template's epilogue while the run is RESOLVED or COMPLETE, else "".
+  The journal, the answer (`ResolvedBeat.epilogue`) and the message all read it.
+  `resolution.tell_party_the_ending(instance, reader=)` sends it once, after the last step's
+  text. Whoever starts what ends the run calls it: `resolve_group_node`, `satisfy_external_act`,
+  `_grade_pending_deed` (a fight) and `run.begin_run` (a run whose first steps were already
+  done). `reader` is the character whose own answer shows the text; they get no message. A
+  caller that does not show the result passes `group_beat(..., shows_ending=False)`, as the
+  scene's scenario read does. `fast_forward_external_acts` never sends it.
+- **A mission several players share (#5780):** `services/multiplayer.py` owns who has answered
+  a beat: `group_answers(instance, node)` returns a `GroupAnswers` (picked, voted, helped at
+  this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
+  payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
+  (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
+  as its `rumor_text` alone; any other move carries its roll's card (`support.with_rolls`).
+  Help given while the group picks takes a pick back; a helper who is not asked is refused a pick and a
+  vote.
+  `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
+  line and the story. `resolution.lock_run` makes the second of two answers at the same moment
+  wait and then find the beat resolved, or the run paused by the fight that the first one
+  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
+  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
+  `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
+  hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
+  for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
+  everybody, track counter reset); `enter_node` adds the external-act fast-forward.
+  `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
+  its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
+  consequence with or without dice. `report_mission` pays every deed of the run once, under a
+  row lock; a random turn that comes up again on a later visit is the same reward to whoever was
+  due it before, and a new one to a friend who joined since. A track that
+  ends the run gives no route's rewards.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A
@@ -6571,9 +6614,12 @@ state is node position + snapshots + already-applied consequences, never a scrat
   It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
   first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
+  Fights and battles have a rule of their own (`players_away`, #5770): there the player has to be
+  on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
+  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
+  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
   `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
   pauses the run (`MissionInstance.is_paused`), and stamps the pending
   `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never
@@ -6605,7 +6651,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `track_successes` routes to `track_success_target` with `track_success_beat_outcome` (default
   SUCCESS); reaching `track_failures` routes to `track_failure_target` with
   `track_failure_beat_outcome` (default FAILURE); `_end_track` enters the target node when set,
-  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `enter_node`
+  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `move_to_node`
   resets a re-entered track's counter to 0/0. `MissionNode.clean()`'s `_validate_track` forbids
   a track node on `ConflictMode.JOINT` (each attempt would count once per participant, not
   once for the node) and forbids ENCOUNTER/EXTERNAL_ACT options on a track
@@ -6622,7 +6668,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   fix also closed two pre-existing gaps: `MissionOptionRoute.save()` never called `clean()` at
   all, and the node/option serializers hadn't mirrored their models' pre-#3568 kind-pairing
   invariants either).
-- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node` (resets
+- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node`, `move_to_node` (resets
   `MissionTrackProgress` on track re-entry, #3568), `tier_is_success` (#3568 - whether a graded
   `CheckOutcome.success_level >= 1`), `_route_graded_outcome` - shared tier-routing tail for a
   rolled CHECK, a completed ENCOUNTER (#3565), and a track-node CHECK/CONTEST hand-off to
@@ -6637,7 +6683,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   still records as `outcome_tier`),
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
-  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take),
+  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
+  the board in the character's room and no running `MissionGiverCooldown`, #5034),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
@@ -6872,7 +6919,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   - **Key functions:** `mint_loose_cache(*, amount, holder_sheet, from_purse=None,
     from_treasury=None) -> ItemInstance` (fee-free, arbitrary face value);
     `mint_instrument(*, denomination, holder_sheet, ...)` (fixed denomination + fee);
-    both call `world.items.services.materialize.materialize_item_game_object` to birth
+    both call `world.items.services.materialize.create_item_for_character`, which births
     the physical object. `redeem_instrument(*, instance, to_purse=None, to_treasury=None)`
     — fee-free deposit/redemption for *any* instrument (loose or grand); consumes the
     physical object (`game_object.delete()` CASCADEs the `ItemInstance` row;
@@ -8897,7 +8944,8 @@ holder is never notified a claim exists.
   Telnet: `CmdUse` (`use <item>` / `use <item> on <target>`).
 - **Exceptions:** `FacetAlreadyAttached`, `FacetCapacityExceeded`, `StyleAlreadyAttached`,
   `StyleCapacityExceeded`, `SlotConflict`, `SlotIncompatible`, `ItemNotUsable`,
-  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`,
+  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`, `CrafterSpent`
+  (its subclass: the crafter's AP or anima is short, #5775),
   `OwnedByAnother` (#1909 — plain take refused a someone-else's-owned room item),
   `ContainerAccessDenied` (#1909 — container's `access_policy` bars this taker),
   `TheftNotPermitted` (#1909 — `steal` refused: no ownership gate to bypass, or consent
@@ -9207,6 +9255,11 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     (#2992) — MINOR standing bypasses the level-band gate.
   - `assign_covenant_role(sheet, role) -> CharacterCovenantRole`
   - `end_covenant_role(role_assignment) -> None`
+  - `change_role(*, membership, new_role) -> CharacterCovenantRole` — a new row with the same
+    rank, standing (#5794) and sworn face.
+  - `engage_refusal(membership) -> str | None` (`world.covenants.handlers`, #5794) — why a
+    member who presses Engage is refused; the page's row, its request and the command
+    answer with it.
   - `swear_core(*, membership) -> None` / `step_back_to_minor(*, membership) -> None`
     (#2992) — MINOR↔CORE standing transitions; `swear_core` re-runs the level-band
     gate, `step_back_to_minor` un-engages a primary-lane engagement first.
@@ -9219,9 +9272,10 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - `role_base_bonus_for_target(role, target, char_level) -> int` (in
     `world.mechanics.services`)
   - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-    `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
+    `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
     `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
-    `LastManagerRankError` if an op would leave zero active managers.
+    `LastManagerRankError` if an op would leave zero active managers. Each refuses before
+    it changes a row, and `delete_rank` moves ended memberships too (#5794).
     `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write without the
     actor check (cross-covenant and lock-out rules kept), for staff edit mode.
   - **Induction draft gate (#1231):**
@@ -9370,6 +9424,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   `CrossCovenantRankError`, `IncompleteRankReorderError`,
   `CannotTransferToDepartedMemberError` (rank management, #1027),
   `NotAuthorizedToInviteError` (induction draft gate, #1231),
+  `SupremeCommanderEngagedError`, `ChampionEngagedError` (the seat is taken, #5794),
   `MentorBondError` (bond creation/cap), `VowGateError` (membership level gate),
   `CourtGulfViolationError` (servant tier not below leader's, #1589),
   `CourtPactExistsError` (duplicate active pact for pair, #1589),
@@ -12420,6 +12475,11 @@ Extensions to Evennia models for additional data storage.
   `SESSION_HANDLER.portal_shutdown()`; the root watchdog starts the unit again on a
   fresh request (ADR-0318). Telnet face `@reboot` (`commands/account/reboot.py`), web
   face the staff console's "Restart game" control. `@shutdown` stays a real shutdown.
+- **`KeepsPrefetchedLists`** (`core.prefetched_lists`, ADR-5771): every `ArxSharedMemoryModel` drops the
+  lists a plain `prefetch_related` keeps, and the parent's side of a one-to-one, when a row in
+  them is written or deleted. A list that is simply a parent's rows needs nothing declared. Two
+  owners that share a row of a many-to-many both show it (`keep_owners_apart`, ADR-5789), and an
+  edit from either side drops the lists on both.
 - **`PrunedCachedProperty`** (`evennia_extensions.cached_property`) — the sanctioned
   `to_attr` target for `Prefetch(to_attr=...)` onto an identity-mapped
   (`SharedMemoryModel`) model; see `evennia_extensions/CACHED_PROPERTY_STANDARD.md`

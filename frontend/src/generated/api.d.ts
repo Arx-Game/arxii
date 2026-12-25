@@ -493,7 +493,7 @@ export interface paths {
      * @description Read-only ViewSet for AggregateBeatContribution.
      *
      *     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-     *     Read access: the contributing character's account, story Lead GM (owner), or staff.
+     *     Read access: the contributing character's account, the people running the story, or staff.
      */
     get: operations['aggregate_beat_contributions_list'];
     put?: never;
@@ -515,7 +515,7 @@ export interface paths {
      * @description Read-only ViewSet for AggregateBeatContribution.
      *
      *     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-     *     Read access: the contributing character's account, story Lead GM (owner), or staff.
+     *     Read access: the contributing character's account, the people running the story, or staff.
      */
     get: operations['aggregate_beat_contributions_retrieve'];
     put?: never;
@@ -1431,7 +1431,7 @@ export interface paths {
      *       POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
      *       POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
      *
-     *     Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+     *     Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
      */
     get: operations['assistant_gm_claims_list'];
     put?: never;
@@ -1460,7 +1460,7 @@ export interface paths {
      *       POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
      *       POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
      *
-     *     Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+     *     Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
      */
     get: operations['assistant_gm_claims_retrieve'];
     put?: never;
@@ -1838,7 +1838,7 @@ export interface paths {
      *     the given party — reuses ``stake_availability``. Never a reason, never
      *     which stake or player (ADR-0033): the response is exactly
      *     ``{available, blocked, needs_signoff}``. Access mirrors ``BeatViewSet``
-     *     (staff or the beat's story owner) since this is a GM planning tool.
+     *     (staff or the people running the beat's story) since this is a GM planning tool.
      */
     get: operations['beats_stake_availability_retrieve'];
     put?: never;
@@ -2021,7 +2021,7 @@ export interface paths {
      *
      *     Pillar 9 is visibility *at opt-in*, not global enumeration (beats can
      *     be SECRET; an open wager list leaks GM plans): readable by staff, the
-     *     beat's story owner, or a participant of a scene linked to the beat's
+     *     people running the beat's story, or a participant of a scene linked to the beat's
      *     episode. The payload leaks only player_summary/severity plus
      *     declared/effective risk and readiness; branch contents
      *     (StakeResolution rows) are never included.
@@ -6654,15 +6654,12 @@ export interface paths {
     };
     /** @description ViewSet for combat encounter lifecycle and player actions. */
     get: operations['combat_retrieve'];
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    put: operations['combat_update'];
+    put?: never;
     post?: never;
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    delete: operations['combat_destroy'];
+    delete?: never;
     options?: never;
     head?: never;
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    patch: operations['combat_partial_update'];
+    patch?: never;
     trace?: never;
   };
   '/api/combat/{id}/add_opponent/': {
@@ -7590,7 +7587,7 @@ export interface paths {
      * @description Named NPCs a GM may stand as an opponent (#4373), by name.
      *
      *     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-     *     ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+     *     ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
      *     on one of the story's beats, for its scene GMs) scopes it to the personas that story
      *     already uses (``story_npc_personas``). Staff see every persona when they name no story.
      *     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -7616,7 +7613,7 @@ export interface paths {
      * @description Named NPCs a GM may stand as an opponent (#4373), by name.
      *
      *     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-     *     ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+     *     ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
      *     on one of the story's beats, for its scene GMs) scopes it to the personas that story
      *     already uses (``story_npc_personas``). Staff see every persona when they name no story.
      *     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -8707,8 +8704,8 @@ export interface paths {
     /**
      * @description POST /api/covenants/character-roles/{id}/engage/
      *
-     *     Engage the membership for scene presence.  Returns 400 when the
-     *     IC prerequisite is not met (no covenant members present in scene).
+     *     Engage the membership for scene presence.  Returns 400 with the reason
+     *     when the vow cannot be engaged.
      */
     post: operations['covenants_character_roles_engage_create'];
     delete?: never;
@@ -8921,7 +8918,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     get: operations['covenants_ranks_list'];
@@ -8949,7 +8946,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     get: operations['covenants_ranks_retrieve'];
@@ -8968,7 +8965,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     patch: operations['covenants_ranks_partial_update'];
@@ -9174,7 +9171,7 @@ export interface paths {
      *
      *     Queryset scoping:
      *       - Staff: all invites.
-     *       - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+     *       - GM: invites they sent (from_gm.account == user) or received, for a story they run.
      */
     get: operations['crossover_invites_list'];
     put?: never;
@@ -9212,7 +9209,7 @@ export interface paths {
      *
      *     Queryset scoping:
      *       - Staff: all invites.
-     *       - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+     *       - GM: invites they sent (from_gm.account == user) or received, for a story they run.
      */
     get: operations['crossover_invites_retrieve'];
     put?: never;
@@ -10163,6 +10160,28 @@ export interface paths {
     get: operations['episodes_scenes_retrieve'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/episodes/{id}/start/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description POST /api/episodes/{id}/start/ — place the story on this episode, its first (#5764).
+     *
+     *     Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
+     *     already on an episode is moved on by ``resolve``. No request body.
+     */
+    post: operations['episodes_start_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -12711,16 +12730,16 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_list'];
     put?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     post: operations['group_story_progress_create'];
     delete?: never;
@@ -12739,23 +12758,23 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_retrieve'];
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     put: operations['group_story_progress_update'];
     post?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     delete: operations['group_story_progress_destroy'];
     options?: never;
@@ -12763,8 +12782,8 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     patch: operations['group_story_progress_partial_update'];
     trace?: never;
@@ -13238,6 +13257,50 @@ export interface paths {
      *     GET  /api/items/fashion-presentations/<pk>/ — retrieve one presentation.
      */
     get: operations['items_fashion_presentations_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/items/finishing-passes/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The bought pieces that still wait for a name from the face the request acts as (#5757).
+     *
+     *     A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+     *     refuses any other, so another face's pieces are not listed.
+     */
+    get: operations['items_finishing_passes_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/items/finishing-passes/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The bought pieces that still wait for a name from the face the request acts as (#5757).
+     *
+     *     A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+     *     refuses any other, so another face's pieces are not listed.
+     */
+    get: operations['items_finishing_passes_retrieve'];
     put?: never;
     post?: never;
     delete?: never;
@@ -21060,7 +21123,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for managing places within rooms. */
+    /** @description ViewSet for managing places within rooms, for the character the tab plays (#5774). */
     get: operations['places_list'];
     put?: never;
     /**
@@ -21085,7 +21148,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for managing places within rooms. */
+    /** @description ViewSet for managing places within rooms, for the character the tab plays (#5774). */
     get: operations['places_retrieve'];
     put?: never;
     post?: never;
@@ -22578,7 +22641,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return availability of requested credentials. */
+    /** @description Return whether the username is free. */
     get: operations['register_availability_retrieve'];
     put?: never;
     post?: never;
@@ -23129,11 +23192,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Staff-only review queue for applications to existing roster characters.
+     * @description Staff review queue for applications to existing roster characters.
      *
      *     Distinct from character_creation's DraftApplication review (new player-made
      *     characters): this queue is players applying for staff-authored characters
-     *     on the Available shelf.
+     *     on the Available shelf. ``withdraw`` is the one action that belongs to the player
+     *     who applied, and to nobody else.
      */
     get: operations['roster_applications_list'];
     put?: never;
@@ -23152,11 +23216,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Staff-only review queue for applications to existing roster characters.
+     * @description Staff review queue for applications to existing roster characters.
      *
      *     Distinct from character_creation's DraftApplication review (new player-made
      *     characters): this queue is players applying for staff-authored characters
-     *     on the Available shelf.
+     *     on the Available shelf. ``withdraw`` is the one action that belongs to the player
+     *     who applied, and to nobody else.
      */
     get: operations['roster_applications_retrieve'];
     put?: never;
@@ -23178,6 +23243,23 @@ export interface paths {
     put?: never;
     /** @description Approve or deny one pending application. */
     post: operations['roster_applications_review_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/roster/applications/{id}/withdraw/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Take back one's own pending application, which frees its character slot (#5751). */
+    post: operations['roster_applications_withdraw_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -24759,7 +24841,8 @@ export interface paths {
      *       POST /api/session-requests/{id}/resolve/      — resolve_session_request
      *
      *     Wave 7 auto-creates requests; manual creation is admin-only.
-     *     Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+     *     Read access: the players whose story it is (``stories_of_characters``), the people running
+     *     it now, the assigned GM, staff.
      */
     get: operations['session_requests_list'];
     put?: never;
@@ -24787,7 +24870,8 @@ export interface paths {
      *       POST /api/session-requests/{id}/resolve/      — resolve_session_request
      *
      *     Wave 7 auto-creates requests; manual creation is admin-only.
-     *     Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+     *     Read access: the players whose story it is (``stories_of_characters``), the people running
+     *     it now, the assigned GM, staff.
      */
     get: operations['session_requests_retrieve'];
     put?: never;
@@ -30460,6 +30544,14 @@ export interface components {
       readonly name: string;
       readonly room: string;
     };
+    /**
+     * @description * `none` - Not yet
+     *     * `picked` - Picked
+     *     * `voted` - Voted
+     *     * `helped` - Helped
+     * @enum {string}
+     */
+    AnswerEnum: 'none' | 'picked' | 'voted' | 'helped';
     /** @description ``{loan_id, accept}``. */
     AnswerRequest: {
       loan_id: number;
@@ -30829,8 +30921,10 @@ export interface components {
        *     * `lethal` - Lethal
        */
       risk_level?: components['schemas']['RiskLevelEnum'];
-      /** @description Set when a participant disconnects (#1899) — see maybe_pause_battle_for_disconnect. */
+      /** @description Waits for a player who lost the connection (#1899); cleared when everyone still fighting is back (#5770). See settle_battle_pause. */
       is_paused?: boolean;
+      /** @description The names of the characters a paused battle waits for (#5770). */
+      readonly waiting_for: string[];
       /** @description The battle's current (latest non-completed) round, or None. */
       readonly round: {
         [key: string]: unknown;
@@ -31029,7 +31123,7 @@ export interface components {
        *     * `failure` - Failure
        *     * `expired` - Expired
        */
-      outcome?: components['schemas']['Outcome425Enum'];
+      readonly outcome: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -31308,15 +31402,6 @@ export interface components {
       episode: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -36221,6 +36306,22 @@ export interface components {
       stage_display: string;
       description: string;
     };
+    /**
+     * @description What a GM may choose when starting an encounter (#5034).
+     *
+     *     The scene, the kind of fight, and the settings the GM may change later, held to the
+     *     same risk cap. The fight keeps every other field itself.
+     */
+    EncounterCreateRequest: {
+      stakes_level?: components['schemas']['StakesLevelEnum'];
+      risk_level?: components['schemas']['RiskLevelEnum'];
+      pace_mode?: components['schemas']['PaceModeEnum'];
+      pace_timer_minutes?: number;
+      /** @description Set the escalation curve; null clears it (#3552). */
+      escalation_curve?: number | null;
+      scene: number;
+      encounter_type?: components['schemas']['EncounterTypeEnum'];
+    };
     /** @description Full encounter state with covenant-filtered action visibility. */
     EncounterDetail: {
       readonly id: number;
@@ -36240,6 +36341,8 @@ export interface components {
       /** @description Minutes before auto-resolving in timed mode. */
       pace_timer_minutes?: number;
       is_paused?: boolean;
+      /** @description The names of the fighters a paused fight waits for (#5770). */
+      readonly waiting_for: string[];
       /**
        * Format: date-time
        * @description When the current declaration phase began.
@@ -36448,7 +36551,7 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
+      readonly maturity: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -36473,7 +36576,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -37324,6 +37426,13 @@ export interface components {
       detail: string;
       choices: components['schemas']['OrganizationChoice'][];
     };
+    /** @description A bought piece that still waits for its name (#5757). */
+    FinishingPass: {
+      readonly id: number;
+      readonly listing: number;
+      readonly item_instance: number;
+      readonly item_name: string;
+    };
     /** @description One axis a fixture kind mitigates (negative value = mitigation). */
     FixtureAffinity: {
       key: string;
@@ -38120,6 +38229,7 @@ export interface components {
        *     ergonomics while letting the viewset path stay query-free per-row.
        */
       readonly viewer_role: string;
+      readonly viewer_memberships: components['schemas']['ViewerMembership'][];
     };
     /** @description Serializer for persona memberships at GM tables. */
     GMTableMembership: {
@@ -38508,7 +38618,7 @@ export interface components {
       readonly id: number;
       story: number;
       /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
+      readonly current_episode: number | null;
       /** Format: date-time */
       readonly started_at: string;
       /** Format: date-time */
@@ -38518,8 +38628,6 @@ export interface components {
     /** @description Serializer for GlobalStoryProgress — singleton metaplot progress pointer. */
     GlobalStoryProgressRequest: {
       story: number;
-      /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /**
@@ -38622,7 +38730,10 @@ export interface components {
       conflict_mode: string;
       phase: string;
       options: components['schemas']['BeatOption'][];
-      ballots: components['schemas']['GroupBallotState'][];
+      members: components['schemas']['GroupMemberState'][];
+      asks_reader: boolean;
+      support_moves: components['schemas']['SupportMove'][];
+      declared_supports: components['schemas']['SupportDeclaration'][];
       expires_at: string | null;
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
@@ -38635,6 +38746,12 @@ export interface components {
      * @enum {string}
      */
     GroupDbaEnum: 'perception' | 'items' | 'movement' | 'authored';
+    /** @description Read-only mirror of :class:`world.missions.types.GroupMemberState` (#5786). */
+    GroupMemberState: {
+      participant_id: number;
+      character_name: string;
+      answer: components['schemas']['AnswerEnum'];
+    };
     /** @description POST body for the #1036 group-pick endpoint. */
     GroupPickRequestRequest: {
       invoke_being_id?: number | null;
@@ -38649,7 +38766,7 @@ export interface components {
       story: number;
       gm_table: number;
       /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
+      readonly current_episode: number | null;
       /** Format: date-time */
       readonly started_at: string;
       /** Format: date-time */
@@ -38660,16 +38777,12 @@ export interface components {
     GroupStoryProgressRequest: {
       story: number;
       gm_table: number;
-      /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Read serializer for GroupStoryRequest — the covenant-GM recruitment queue (#2119). */
     GroupStoryRequest: {
       readonly id: number;
       readonly covenant: number;
-      /** @description The covenant officer who posted this request. */
-      readonly requested_by_account: number;
       /** @description Optional pitch text. Visible to the whole (staff-vetted) GM pool. */
       readonly message: string;
       /** @default pending */
@@ -45509,6 +45622,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['FeatureType'][];
     };
+    PaginatedFinishingPassList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['FinishingPass'][];
+    };
     PaginatedFlowDefinitionListList: {
       /** @example 123 */
       count: number;
@@ -48495,15 +48623,6 @@ export interface components {
       episode?: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description?: string;
@@ -48835,7 +48954,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -48970,16 +49088,12 @@ export interface components {
     /** @description Serializer for GlobalStoryProgress — singleton metaplot progress pointer. */
     PatchedGlobalStoryProgressRequest: {
       story?: number;
-      /** @description Null while the story is at the frontier or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Serializer for GroupStoryProgress — per-GMTable progress pointer. */
     PatchedGroupStoryProgressRequest: {
       story?: number;
       gm_table?: number;
-      /** @description Null while the story is at the frontier (unauthored) or before start. */
-      current_episode?: number | null;
       is_active?: boolean;
     };
     /** @description Validate input for updating a training allocation. */
@@ -50107,7 +50221,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -50334,7 +50447,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -51192,7 +51304,7 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
       readonly presence_count: number;
-      /** @description Whether one of the requesting account's personas is present at this place (#2156). */
+      /** @description Whether the character the tab plays sits here under the face worn now (#2156, #5774). */
       readonly viewer_is_present: boolean;
     };
     PlaceRequest: {
@@ -56471,6 +56583,15 @@ export interface components {
       readonly tenure_id: number | null;
       readonly primary_table: number;
       readonly chapters_count: number;
+      /**
+       * @description Where the story stands, for its Lead GM and staff; null for everybody else (#5764).
+       *
+       *     The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
+       *     ``current_episode_id`` is null until the story is started.
+       */
+      readonly progress: {
+        [key: string]: unknown;
+      } | null;
       /** Format: date-time */
       readonly created_at: string;
       /** Format: date-time */
@@ -56694,7 +56815,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -56724,7 +56844,6 @@ export interface components {
       subject_organization?: number | null;
       /** @description Freeform subject name (CUSTOM / CAMPAIGN_TRACK, or flavor). */
       subject_label?: string;
-      /** @description For beat-level refinement: protection applies only while this beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE) — a deleted beat must not silently erase the protection; it degrades to story-level instead. */
       beat?: number | null;
       is_active?: boolean;
       /** @description GM notes on why this subject is critical. GM-only; never serialized to outsiders. */
@@ -56941,6 +57060,13 @@ export interface components {
       /** @default false */
       acknowledge_risk: boolean;
     };
+    /** @description Help given at this visit of the beat, as the whole group reads it (#5786). */
+    SupportDeclaration: {
+      participant_id: number;
+      character_name: string;
+      label: string;
+      outcome_name: string | null;
+    };
     /** @description POST body for the #2046 support-declare endpoint. */
     SupportDeclareRequestRequest: {
       source_kind: components['schemas']['SupportDeclareRequestSourceKindEnum'];
@@ -56952,6 +57078,22 @@ export interface components {
      * @enum {string}
      */
     SupportDeclareRequestSourceKindEnum: 'pattern' | 'gem';
+    /**
+     * @description One way to help at a group beat (#5786).
+     *
+     *     A move that is only a rumor to the reader is sent as its ``rumor_text`` and no other field:
+     *     they do not qualify for it, so what it is and what it rolls stay unknown. Any other move
+     *     has every field but ``rumor_text``.
+     */
+    SupportMove: {
+      source_kind?: string;
+      source_id?: number;
+      label?: string;
+      flavor?: string;
+      check_card?: components['schemas']['CheckCard'];
+      casts?: string;
+      rumor_text?: string;
+    };
     /**
      * @description Shape of one dramatic-surge beat in a round payload (#2013, #4737); read-only.
      *
@@ -58538,7 +58680,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -58575,7 +58716,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -59288,6 +59428,11 @@ export interface components {
       can_kick: boolean;
       can_manage_ranks: boolean;
       can_request_gm: boolean;
+    };
+    /** @description One of the viewer's own memberships at a table: what the Leave button ends (#5764). */
+    ViewerMembership: {
+      readonly id: number;
+      readonly persona_name: string;
     };
     /**
      * @description * `private` - Private
@@ -68395,7 +68540,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['EncounterDetailRequest'];
+        'application/json': components['schemas']['EncounterCreateRequest'];
       };
     };
     responses: {
@@ -68420,79 +68565,6 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EncounterDetail'];
-        };
-      };
-    };
-  };
-  combat_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['EncounterDetailRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EncounterDetail'];
-        };
-      };
-    };
-  };
-  combat_destroy: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  combat_partial_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PatchedEncounterDetailRequest'];
-      };
-    };
     responses: {
       200: {
         headers: {
@@ -72802,6 +72874,28 @@ export interface operations {
     };
   };
   episodes_scenes_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this episode. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EpisodeDetail'];
+        };
+      };
+    };
+  };
+  episodes_start_create: {
     parameters: {
       query?: never;
       header?: never;
@@ -77580,6 +77674,53 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FashionPresentation'];
+        };
+      };
+    };
+  };
+  items_finishing_passes_list: {
+    parameters: {
+      query?: {
+        listing?: number;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedFinishingPassList'];
+        };
+      };
+    };
+  };
+  items_finishing_passes_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this finishing pass. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FinishingPass'];
         };
       };
     };
@@ -91413,6 +91554,27 @@ export interface operations {
         content: {
           'application/json': components['schemas']['RosterApplicationList'];
         };
+      };
+    };
+  };
+  roster_applications_withdraw_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Roster Application. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

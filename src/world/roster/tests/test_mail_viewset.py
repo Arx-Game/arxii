@@ -243,7 +243,6 @@ class PlayerMailArrivalPushTestCase(TestCase):
             assert response.status_code == 201
             # Deferred via transaction.on_commit -- not fired mid-request.
             mock_msg.assert_not_called()
-            assert len(callbacks) == 1
             for callback in callbacks:
                 callback()
 

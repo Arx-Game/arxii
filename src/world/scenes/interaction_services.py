@@ -8,7 +8,7 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
-from django.db.models import F, IntegerField, OuterRef, Subquery
+from django.db.models import F, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -31,7 +31,7 @@ from world.scenes.models import (
     Scene,
     ephemeral_interaction_id,
 )
-from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
+from world.scenes.place_models import InteractionReceiver, Place
 from world.scenes.reachability import UnreachableError, persona_can_receive
 from world.scenes.thread_services import (
     InteractionThreadError,
@@ -124,6 +124,22 @@ def _describe_threshold_targets(personas: list[Persona]) -> str:
         return f"{names[0]} has not joined the scene yet."
     joined = ", ".join(names[:-1]) + f" and {names[-1]}"
     return f"{joined} have not joined the scene yet."
+
+
+def running_scenes_open_to(persona: Persona, account: AccountDB) -> QuerySet[Scene]:
+    """The running scenes a client may name for an action or a cast of this persona.
+
+    Only the scene in the character's room (#3771), or a scene with no room that the player
+    already takes part in, or whose battle the character is enlisted in (#5034).
+    """
+    sheet = persona.character_sheet
+    named = Q(location__isnull=True) & (
+        Q(participations__account=account) | Q(battle__participants__character_sheet=sheet)
+    )
+    room_id = sheet.character.db_location_id
+    if room_id is not None:
+        named |= Q(location_id=room_id)
+    return Scene.objects.filter(named, is_active=True).distinct()
 
 
 def get_active_scene(location: ObjectDB | None) -> Scene | None:
@@ -426,10 +442,20 @@ def _new_interaction(*, scene: Scene | None, **fields: Any) -> Interaction:
 def _effective_interaction_receivers(
     *, persona: Persona, place: Place | None, receivers: list[Persona] | None
 ) -> list[Persona] | None:
-    """Resolve explicit or place-presence receivers."""
+    """The explicit receivers, or the face that each other person at the place wears now."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     if receivers is not None or place is None:
         return receivers
-    return list(Persona.objects.filter(place_presences__place=place).exclude(pk=persona.pk))
+    # A presence keeps the face its character sat down with (#5778).
+    seated = (
+        CharacterSheet.objects.filter(personas__place_presences__in=place.listeners)
+        .exclude(pk=persona.character_sheet_id)
+        .select_related("active_persona")
+        .distinct()
+    )
+    return [active_persona_for_sheet(sheet) for sheet in seated]
 
 
 def _validate_interaction_targets(  # noqa: PLR0913
@@ -446,8 +472,8 @@ def _validate_interaction_targets(  # noqa: PLR0913
     place_presence_ids = None
     if place is not None:
         place_presence_ids = frozenset(
-            PlacePresence.objects.filter(
-                place_id=place.pk, persona_id__in=[target.pk for target in target_personas]
+            place.listeners.filter(
+                persona_id__in=[target.pk for target in target_personas]
             ).values_list("persona_id", flat=True)
         )
     writer_location = persona.character_sheet.character.location
@@ -1192,6 +1218,11 @@ def _speech_render_for(
     return _render_for
 
 
+#: Modes the room hears unless the row names receivers: the full words of a mutter (#905) and a
+#: GM's private emit (#5778).
+_SCOPED_BY_RECEIVERS = frozenset({InteractionMode.MUTTER, InteractionMode.EMIT})
+
+
 def _is_delivery_receiver_scoped(interaction: Interaction, *, has_receivers: bool = False) -> bool:
     """Whether this row's live audience is limited to its writer and receivers.
 
@@ -1215,8 +1246,10 @@ def _is_delivery_receiver_scoped(interaction: Interaction, *, has_receivers: boo
     two channels never disagree about who heard a row -- see ``_query_receivers``
     for the other half of that shared decision.
     """
+    if interaction.mode in _SCOPED_BY_RECEIVERS and has_receivers:
+        return True
     if interaction.mode == InteractionMode.MUTTER:
-        return has_receivers
+        return False
     return (
         interaction.mode == InteractionMode.WHISPER
         or interaction.place_id is not None
@@ -1615,12 +1648,13 @@ def _is_receiver_scoped(interaction: Interaction) -> bool:
     writer and receivers even inside a public scene, mirroring the real-time push
     rule so the persisted log never shows more than the room heard. A mutter
     WITHOUT receiver rows is the public fragment (#905) — what the room heard —
-    and is not receiver-scoped, so it falls through to scene-level visibility.
+    and is not receiver-scoped, so it falls through to scene-level visibility. An emit
+    is told apart the same way: one with receivers is a GM's private emit (#5778).
     """
     if interaction.mode == InteractionMode.WHISPER or interaction.place_id is not None:
         return True
     return (
-        interaction.mode == InteractionMode.MUTTER
+        interaction.mode in _SCOPED_BY_RECEIVERS
         and InteractionReceiver.objects.filter(interaction=interaction).exists()
     )
 
@@ -2161,13 +2195,34 @@ def _record_ephemeral_interaction(  # noqa: PLR0913
     reply_to: ReplyTarget | None,
     on_before_push: Callable[[Interaction | None], None] | None,
     language: Language | None = None,
+    place: Place | None = None,
+    receivers: list[Persona] | None = None,
 ) -> None:
-    """Push an ephemeral interaction without creating a database row."""
+    """Push an ephemeral interaction without creating a database row.
+
+    A line with receivers or a place goes to its writer and those people alone, as a stored
+    one does (#5778).
+    """
     if reply_to is not None:
         raise InteractionThreadError
     if on_before_push is not None:
         on_before_push(None)
-    location = persona.character_sheet.character.location
+    writer = persona.character_sheet.character
+    heard_by = _effective_interaction_receivers(persona=persona, place=place, receivers=receivers)
+    if heard_by is not None:
+        push_ephemeral_interaction(
+            persona=persona,
+            content=content,
+            mode=mode,
+            scene=scene,
+            recipients=[writer, *(heard.character_sheet.character for heard in heard_by)],
+            place_id=place.pk if place is not None else None,
+            place_name=place.name if place is not None else None,
+            receiver_persona_ids=[heard.pk for heard in heard_by],
+            attributed_companion=attributed_companion,
+        )
+        return
+    location = writer.location
     render_for = (
         _speech_render_for(
             content=content,
@@ -2263,6 +2318,8 @@ def record_interaction(  # noqa: PLR0913 - all fields needed for interaction cre
             reply_to=reply_to,
             on_before_push=on_before_push,
             language=language,
+            place=place,
+            receivers=receivers,
         )
         return None
 
@@ -2357,6 +2414,8 @@ def record_whisper_interaction(  # noqa: PLR0913 - on_before_push is the #3783 l
             mode=InteractionMode.WHISPER,
             scene=scene,
             recipients=[character, target],
+            receiver_persona_ids=[target_persona.pk],
+            target_persona_ids=[target_persona.pk],
         )
         return None
 

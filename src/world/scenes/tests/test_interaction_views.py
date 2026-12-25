@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 import uuid
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -613,6 +614,33 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "scene running in the room" in response.data["detail"]
+
+    @tag("regression")
+    def test_submit_pose_to_a_scene_that_ended_says_so(self) -> None:
+        """Regression for #5034. The refusal blamed the room of a character standing in it."""
+        for finished, message in (
+            (timezone.now(), "That scene has ended."),
+            (None, "That scene has not started."),
+        ):
+            with self.subTest(message=message):
+                scene = SceneFactory(
+                    room=self.room,
+                    is_active=False,
+                    date_finished=finished,
+                    participants=[self.account],
+                )
+                response = self.client.post(
+                    self.url,
+                    {
+                        "client_request_id": str(uuid.uuid4()),
+                        "persona_id": self.persona.pk,
+                        "scene_id": scene.pk,
+                        "content": "She bows.",
+                    },
+                    format="json",
+                )
+                assert response.status_code == status.HTTP_400_BAD_REQUEST
+                assert response.data["detail"] == message
 
     def test_submit_pose_accepts_when_actor_in_scenes_room(self) -> None:
         """A located scene accepts a pose when the actor's character is co-located (#2156)."""

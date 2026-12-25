@@ -61,10 +61,10 @@ export async function fetchScene(id: string) {
   return res.json();
 }
 
-export async function startScene(location: number, name?: string) {
+export async function startScene(location: number) {
   const res = await apiFetch('/api/scenes/', {
     method: 'POST',
-    body: JSON.stringify({ location_id: location, name }),
+    body: JSON.stringify({ location_id: location }),
   });
   if (!res.ok) throw new Error('Failed to start scene');
   return res.json();

@@ -616,8 +616,10 @@ class TheLine(CrashoutCase):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             settle_check_context(opened, make_check_result(FAILURE, check_type=self.social_check))
 
-        assert len(callbacks) == 1
         assert not NarrativeMessage.objects.exists()
+        for callback in callbacks:
+            callback()
+        assert NarrativeMessage.objects.exists()
 
 
 class AnEphemeralScene(CrashoutCase):

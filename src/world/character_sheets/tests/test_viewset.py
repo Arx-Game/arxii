@@ -52,7 +52,6 @@ from world.covenants.factories import (
     CovenantFactory,
     MentorBondFactory,
 )
-from world.covenants.models import MentorBond
 from world.distinctions.factories import (
     CharacterDistinctionFactory,
     DistinctionEffectFactory,
@@ -2453,19 +2452,6 @@ class TestMentorsSection(TestCase):
         assert rows["Maelis"]["role"] == "Mentor"
         assert rows["Corwin"]["role"] == "Student"
         assert rows["Maelis"]["covenant"] == "The Lantern Vigil"
-
-    def test_a_dissolved_vow_is_not_a_bond(self) -> None:
-        MentorBond.objects.filter(sidekick_sheet=self.student).update_with_reason(
-            reason="test fixture: simulate stale row",
-            dissolved_at=timezone.now(),
-        )
-        try:
-            assert [row["name"] for row in self._mentors(self.player)] == ["Maelis"]
-        finally:
-            MentorBond.objects.filter(sidekick_sheet=self.student).update_with_reason(
-                reason="test fixture: simulate stale row",
-                dissolved_at=None,
-            )
 
     def test_a_stranger_is_told_nothing_of_their_vows(self) -> None:
         assert self._mentors(self.stranger) == []

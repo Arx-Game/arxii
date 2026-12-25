@@ -7,8 +7,14 @@
  *  3. Current Episode Panel (beats)
  *  4. Story Log timeline
  *  5. Session request status
+ *
+ * The story is the page. Every other part asks for its own rows inside a `SideSection`,
+ * so a request that fails says so in its place and the rest still shows (#5764).
  */
 
+import type { ReactNode } from 'react';
+import { QueryErrorResetBoundary } from '@tanstack/react-query';
+import { ErrorBoundary as SectionBoundary } from 'react-error-boundary';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -40,6 +46,32 @@ function HeaderSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
+// One part of the page that may fail alone
+// ---------------------------------------------------------------------------
+
+function SideSection({ children }: { children: ReactNode }) {
+  return (
+    <QueryErrorResetBoundary>
+      {({ reset }) => (
+        <SectionBoundary
+          onReset={reset}
+          fallbackRender={({ resetErrorBoundary }) => (
+            <p role="alert" className="text-sm text-muted-foreground">
+              This part did not load.{' '}
+              <button type="button" className="underline" onClick={resetErrorBoundary}>
+                Try again
+              </button>
+            </p>
+          )}
+        >
+          {children}
+        </SectionBoundary>
+      )}
+    </QueryErrorResetBoundary>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Inner page (inside error boundary, receives parsed storyId)
 // ---------------------------------------------------------------------------
 
@@ -51,7 +83,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   const navigate = useNavigate();
 
   const { data: story, isLoading: storyLoading } = useStory(storyId);
-  const { data: myActive } = useMyActiveStories();
+  const { data: myActive } = useMyActiveStories({ optional: true });
 
   // Find this story's entry in the my-active dashboard for status/progress info.
   const allEntries = [
@@ -59,7 +91,9 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
     ...(myActive?.group_stories ?? []),
     ...(myActive?.global_stories ?? []),
   ];
-  const activeEntry = allEntries.find((e) => e.story_id === storyId);
+  // The GM takes no part in the story, so the server puts the entry on the story for them.
+  const playerEntry = allEntries.find((e) => e.story_id === storyId);
+  const activeEntry = playerEntry ?? story?.progress;
 
   // The "Change my GM" CTA is visible only when:
   //   1. The story is CHARACTER-owned.
@@ -119,7 +153,9 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{story.title}</h1>
           <OwnerBadge owner={story.owner ?? 'character'} />
-          <MuteStoryToggle storyId={storyId} />
+          <SideSection>
+            <MuteStoryToggle storyId={storyId} />
+          </SideSection>
         </div>
 
         {breadcrumb && <p className="text-sm text-muted-foreground">{breadcrumb}</p>}
@@ -135,16 +171,20 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         {canSendOOC && <SendStoryOOCDialog story={story} />}
 
         {/* "Invite Story to Crossover" CTA — visible to any GM viewing the story */}
-        <CrossoverInviteComposeDialog currentStoryId={storyId} />
+        <SideSection>
+          <CrossoverInviteComposeDialog currentStoryId={storyId} />
+        </SideSection>
       </header>
 
       {/* Current episode panel */}
       {activeEntry?.current_episode_id != null ? (
-        <CurrentEpisodePanel
-          episodeId={activeEntry.current_episode_id}
-          characterSheetId={story.character_sheet}
-          tenureId={story.tenure_id}
-        />
+        <SideSection>
+          <CurrentEpisodePanel
+            episodeId={activeEntry.current_episode_id}
+            characterSheetId={story.character_sheet}
+            tenureId={story.tenure_id}
+          />
+        </SideSection>
       ) : (
         <section className="rounded-lg border bg-card p-4">
           <p className="text-sm text-muted-foreground">No active episode at this time.</p>
@@ -152,12 +192,14 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
       )}
 
       {/* Session request status (Wave 4 — read-only display) */}
-      {activeEntry && <SessionRequestStatusCard activeEntry={activeEntry} />}
+      {playerEntry && <SessionRequestStatusCard activeEntry={playerEntry} />}
 
       {/* Story log */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Story Log</h2>
-        <StoryLog storyId={storyId} />
+        <SideSection>
+          <StoryLog storyId={storyId} />
+        </SideSection>
       </section>
     </div>
   );

@@ -6,7 +6,6 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Prefetch
 
 from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
 from world.combat.models import (
@@ -38,6 +37,8 @@ from world.combat.services.encounter.completion import (
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.encounter.going_on import open_next_round_on_commit
+from world.combat.services.encounter.participant import take_the_beaten_out
+from world.combat.services.encounter.pause import FightPausedError
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -183,6 +184,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
             f"'{enc.get_status_display()}', expected 'Declaring'."
         )
         raise ValueError(msg)
+    if enc.is_paused:
+        raise FightPausedError(FightPausedError.user_message)
 
     # Compulsions (#2845, #4802): a compelled PC whose declaration goes against the
     # compulsion rolls to resist it, and a failure replaces the declaration with the
@@ -306,10 +309,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         .select_related("opponent", "threat_entry")
         .prefetch_related(
-            Prefetch(
-                "threat_entry__conditions_applied",
-                to_attr="cached_conditions",
-            ),
+            # A plain list: a row that two owners share goes to each of them (ADR-5789).
+            "threat_entry__conditions_applied",  # noqa: PREFETCH_STRING
         )
     ):
         npc_actions[npc_action.opponent_id].append(npc_action)
@@ -422,6 +423,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # (yield_duel routes through complete_encounter). Re-fetch status to avoid
     # double-completing or flipping a COMPLETED duel back to BETWEEN_ROUNDS.
     enc.refresh_from_db(fields=["status"])
+    if enc.status != RoundStatus.COMPLETED:
+        take_the_beaten_out(enc)
     if enc.status == RoundStatus.COMPLETED or end_fight_if_over(enc):
         result.encounter_completed = True
     else:

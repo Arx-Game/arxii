@@ -26,6 +26,7 @@ from typing import Any
 from django.apps import apps
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
+from core.prefetched_lists import KeepsPrefetchedLists, rows_written
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 
@@ -33,13 +34,19 @@ from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCached
 def pop_parent_lists_of(objs: Iterable[Any]) -> None:
     """Pop each parent list these rows are in, and where a row's key moved, the list of
     the parent it left, for a write that called no ``save()``."""
+    objs = list(objs)
     for obj in objs:
         if isinstance(obj, PopsParentRowsMixin):
             obj.pop_parent_lists_after_write()
+    rows_written(
+        obj
+        for obj in objs
+        if isinstance(obj, KeepsPrefetchedLists) or obj._meta.auto_created  # noqa: SLF001
+    )
 
 
 @cache
-def _row_list_names(model: type) -> tuple[str, ...]:
+def row_list_names(model: type) -> tuple[str, ...]:
     """The ``PrunedCachedProperty`` names a model's instances keep."""
     return tuple(
         name
@@ -51,7 +58,7 @@ def _row_list_names(model: type) -> tuple[str, ...]:
 
 def forget_row_lists(instance: Any) -> None:
     """Drop every row list ``instance`` keeps, so each is read again on its next use."""
-    for name in _row_list_names(type(instance)):
+    for name in row_list_names(type(instance)):
         delattr(instance, name)
 
 
@@ -82,7 +89,7 @@ def forget_rows_after_rollback() -> None:
     for model in apps.get_models():
         if not issubclass(model, SharedMemoryModel):
             continue
-        names = _row_list_names(model) + tuple(
+        names = row_list_names(model) + tuple(
             name
             for parent, parent_names in lists.items()
             if issubclass(model, parent)

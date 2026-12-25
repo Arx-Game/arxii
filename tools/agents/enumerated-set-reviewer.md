@@ -51,6 +51,11 @@ default configuration, for every character in the game. Shipped green (#3923).
    `grep -n "stats_visibility" src/` finds the stale tuple; grepping the new field never
    will, because the whole defect is that the new name is absent. Search each existing
    member's name and read every hit.
+   A `create(...)` that names each flag by keyword, a function signature and a row of
+   checkboxes are such lists too. `CovenantRank.can_request_gm` was added to the model and
+   to the serializers, and not to the default ladder, the two services, the view or the
+   page. The serializer accepted the flag and the view dropped it without a word, so no
+   covenant could ever ask for a GM (#5794).
 3. **For each literal enumeration found, decide whether it must grow.** Some legitimately
    should not — a list of legacy fields, a migration's frozen copy. Say which and why.
 4. **Find the readers that never look at the member.** When rows that all meant one thing

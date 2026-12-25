@@ -193,6 +193,16 @@ class PlacePresenceFactory(factory_django.DjangoModelFactory):
     persona = factory.SubFactory(PersonaFactory)
     arrived_at = factory.LazyFunction(timezone.now)
 
+    @factory.post_generation
+    def in_the_room(self, create, _extracted, **_kwargs):
+        """Whoever sits at a place stands in its room (#5774)."""
+        if not create:
+            return
+        if self.place.room is None:
+            self.place.room = RoomProfileFactory()
+            self.place.save(update_fields=["room"])
+        self.persona.character_sheet.character.location = self.place.room.objectdb
+
 
 class InteractionReceiverFactory(factory_django.DjangoModelFactory):
     class Meta:

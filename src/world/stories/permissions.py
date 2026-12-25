@@ -10,11 +10,12 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
+from world.covenants.models import CharacterCovenantRole
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
 from world.roster.models import RosterEntry
 from world.roster.services.selection import SelectionError
-from world.stories.constants import AssistantClaimStatus, StoryOwner
+from world.stories.constants import AssistantClaimStatus, BeatVisibility, StoryOwner
 from world.stories.models import (
     AssistantGMClaim,
     Beat,
@@ -34,9 +35,9 @@ from world.stories.types import AnyStoryProgress, StoryPrivacy
 class IsStoryOwnerOrStaff(permissions.BasePermission):
     """
     Permission class for Story model.
-    - Read: Public stories visible to authenticated users, private stories to
-      owners/staff only
-    - Write: Only owners or staff can modify stories
+    - Read: ``stories_readable_by``
+    - Write: only staff change the story's own row. Its parts, which ask the object rule
+      here, are written by the people running it (``user_owns_or_leads_story``) and staff.
     """
 
     def has_permission(self, request: Request, view: APIView) -> bool:
@@ -52,7 +53,7 @@ class IsStoryOwnerOrStaff(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return True
 
-        # Only staff or owners can create/modify stories
+        # Only staff create or change a story's own row
         return request.user.is_staff
 
     def has_object_permission(self, request: Request, view: APIView, obj: Story) -> bool:
@@ -81,7 +82,7 @@ class IsStoryOwnerOrStaff(permissions.BasePermission):
 
     def _can_write_story(self, user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
         """Check if user can modify this story"""
-        return story.owners.filter(id=user.id).exists()
+        return user_owns_or_leads_story(user, story)
 
 
 class IsChapterStoryOwnerOrStaff(permissions.BasePermission):
@@ -137,7 +138,7 @@ class IsParticipationOwnerOrStoryOwnerOrStaff(permissions.BasePermission):
     """
     Permission class for StoryParticipation model.
     - Participants can view their own participation
-    - Story owners can manage all participations in their stories
+    - The people running a story can manage all participations in it
     - Staff can do anything
     """
 
@@ -154,15 +155,13 @@ class IsParticipationOwnerOrStoryOwnerOrStaff(permissions.BasePermission):
         if request.user.is_staff:
             return True
 
-        # The character's player and the people running the story can view it
-        if request.method in permissions.SAFE_METHODS and (
-            account_may_play(request.user, obj.character_id)
-            or user_owns_or_leads_story(request.user, obj.story)
+        # The character's player can view it
+        if request.method in permissions.SAFE_METHODS and account_may_play(
+            request.user, obj.character_id
         ):
             return True
 
-        # Story owners can manage participations in their stories
-        return obj.story.owners.filter(id=request.user.id).exists()
+        return user_owns_or_leads_story(request.user, obj.story)
 
 
 class IsReviewerOrStoryOwnerOrStaff(permissions.BasePermission):
@@ -170,7 +169,7 @@ class IsReviewerOrStoryOwnerOrStaff(permissions.BasePermission):
     Permission class for StoryFeedback model.
     - Reviewers can view/edit their own feedback
     - Reviewed players can view feedback about them
-    - Story owners can view all feedback in their stories
+    - The people running a story can view all feedback in it
     - Staff can do anything
     """
 
@@ -197,8 +196,7 @@ class IsReviewerOrStoryOwnerOrStaff(permissions.BasePermission):
             if obj.reviewed_player == request.user:
                 return True
 
-            # Story owners can view feedback in their stories
-            if obj.story.owners.filter(id=request.user.id).exists():
+            if user_owns_or_leads_story(request.user, obj.story):
                 return True
 
         return False
@@ -273,28 +271,6 @@ class CanParticipateInStory(permissions.BasePermission):
         return True
 
 
-def user_owns_episode_story(user: AbstractBaseUser | AnonymousUser, episode: Episode) -> bool:
-    """Whether ``user`` owns the story that ``episode`` belongs to.
-
-    Walks episode -> chapter -> story. Ownership-only predicate: no staff
-    bypass here (callers check ``is_staff`` themselves) and no authentication
-    guard beyond truthiness — this is the single source of truth shared by
-    ``IsBeatStoryOwnerOrStaff.has_object_permission`` (and transitively
-    ``IsStakeBeatStoryOwnerOrStaff`` / ``IsStakeResolutionBeatStoryOwnerOrStaff``)
-    and the Beat/Stake/StakeResolution serializers' ``validate()`` methods, so
-    create-path enforcement (where DRF never calls ``has_object_permission``)
-    can never drift from the object-permission walk (#1770 PR1 review).
-    """
-    if user is None or not user.is_authenticated:
-        return False
-    return episode.chapter.story.owners.filter(id=user.id).exists()
-
-
-def user_owns_beat_story(user: AbstractBaseUser | AnonymousUser, beat: Beat) -> bool:
-    """Whether ``user`` owns the story that ``beat`` belongs to (beat -> episode -> ...)."""
-    return user_owns_episode_story(user, beat.episode)
-
-
 class IsBeatStoryOwnerOrStaff(permissions.BasePermission):
     """Permission class for Beat model.
 
@@ -320,12 +296,15 @@ class IsBeatStoryOwnerOrStaff(permissions.BasePermission):
         # Read keeps the permissive IsStoryOwnerOrStaff._can_read_story rule
         # (public stories, participants, invite-only trust, etc.) — unchanged
         # from the original delegation to IsStoryOwnerOrStaff.
+        # An Assistant GM also reads the one beat they were approved to run (#5764).
         if request.method in permissions.SAFE_METHODS:
-            return IsStoryOwnerOrStaff()._can_read_story(request.user, story)  # noqa: SLF001
+            return (
+                IsStoryOwnerOrStaff()._can_read_story(request.user, story)  # noqa: SLF001
+                or beats_approved_for(request.user).filter(pk=obj.pk).exists()
+            )
 
-        # Write: shared ownership predicate — also used by BeatSerializer.validate()
-        # so the create-path check can never drift from this object-level walk.
-        return user_owns_beat_story(request.user, cast(Beat, obj))
+        # Write: the rule BeatSerializer.validate() also asks on a create.
+        return user_owns_or_leads_story(request.user, story)
 
 
 class IsStaffOrReadOnly(permissions.BasePermission):
@@ -380,7 +359,7 @@ class CanViewBeatStakesSummary(permissions.BasePermission):
 
     Pillar 9 is visibility *at opt-in*, not global enumeration: beats can be
     SECRET, and an open wager list leaks GM plans. Readable by staff, the
-    beat's story owner, or a requester who participates in a scene linked to
+    people running the beat's story, or a requester who participates in a scene linked to
     the beat's episode via ``EpisodeScene`` — i.e. the party the contract
     could actually activate for.
     """
@@ -390,14 +369,14 @@ class CanViewBeatStakesSummary(permissions.BasePermission):
         return request.user.is_authenticated
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
-        """Staff, story owner, or a participant of a scene linked to the beat's episode."""
+        """Staff, who runs the story, or a participant of a scene linked to the episode."""
         user = request.user
         if not user.is_authenticated:
             return False
         if user.is_staff:
             return True
         beat = cast(Beat, obj)
-        if user_owns_beat_story(user, beat):
+        if user_owns_or_leads_story(user, beat.episode.chapter.story):
             return True
         return EpisodeScene.objects.filter(
             episode=beat.episode,
@@ -453,8 +432,8 @@ class IsStakeRewardLineBeatStoryOwnerOrStaff(permissions.BasePermission):
 
 
 class IsGroupProgressMemberOrStaff(permissions.BasePermission):
-    """Members of the GMTable with active membership can read; Lead GM of
-    the table (GMTable.gm) and staff can write.
+    """Members of the GMTable with active membership can read; the story's Lead GM
+    (``user_leads_story``) and staff can read and write.
     """
 
     def has_permission(self, request: Request, view: APIView) -> bool:
@@ -485,21 +464,16 @@ class IsGroupProgressMemberOrStaff(permissions.BasePermission):
         if request.user.is_staff:
             return True
 
-        gm_table = obj.gm_table
-
-        if request.method in permissions.SAFE_METHODS:
-            # Any active member of this table (left_at is null = active membership).
-            return gm_table.memberships.filter(
+        if user_leads_story(request.user, obj.story):
+            return True
+        # Any active member of this table (left_at is null = active membership).
+        return (
+            request.method in permissions.SAFE_METHODS
+            and obj.gm_table.memberships.filter(
                 persona__character_sheet_id__in=played_sheet_ids(request.user),
                 left_at__isnull=True,
             ).exists()
-
-        # Write: Lead GM only (GMTable.gm is the Lead GM's GMProfile)
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-        return gm_table.gm_id == gm_profile.pk
+        )
 
 
 class IsGlobalProgressReadableOrStaff(permissions.BasePermission):
@@ -543,10 +517,7 @@ class IsContributorOrLeadGMOrStaff(permissions.BasePermission):
         # Character's account owns the contribution
         if account_may_play(request.user, obj.character_sheet_id):
             return True
-        # Lead GM of any story whose episodes contain this beat
-        beat = obj.beat
-        story = beat.episode.chapter.story
-        return story.owners.filter(id=request.user.id).exists()
+        return user_owns_or_leads_story(request.user, obj.beat.episode.chapter.story)
 
 
 class IsClaimantOrLeadGMOrStaff(permissions.BasePermission):
@@ -564,7 +535,7 @@ class IsClaimantOrLeadGMOrStaff(permissions.BasePermission):
         return request.user.is_staff
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
-        """Check if user is the claimant, story owner, or staff."""
+        """Check if user is the claimant, runs the story, or is staff."""
         if not request.user.is_authenticated:
             return False
         if request.user.is_staff:
@@ -574,16 +545,14 @@ class IsClaimantOrLeadGMOrStaff(permissions.BasePermission):
         # The AGM who made the claim
         if obj.assistant_gm.account == request.user:
             return True
-        # Lead GM of the story (story owner)
-        story = obj.beat.episode.chapter.story
-        return story.owners.filter(id=request.user.id).exists()
+        return user_owns_or_leads_story(request.user, obj.beat.episode.chapter.story)
 
 
 class IsSessionRequestParticipantOrStaff(permissions.BasePermission):
     """Read access for:
-    - Players with StoryParticipation on the episode's story
+    - The players whose story it is (``stories_of_characters``)
     - The assigned GM (assigned_gm.account)
-    - Story owners (Lead GMs)
+    - The people running the story (``user_owns_or_leads_story``)
     - Staff
     No write access — Wave 11 adds action endpoints for state transitions.
     """
@@ -597,7 +566,7 @@ class IsSessionRequestParticipantOrStaff(permissions.BasePermission):
         return request.user.is_staff
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
-        """Check if user is a participant, assigned GM, story owner, or staff."""
+        """Check if the story is the user's, or theirs to run, or they are assigned or staff."""
         if not request.user.is_authenticated:
             return False
         if request.user.is_staff:
@@ -605,18 +574,13 @@ class IsSessionRequestParticipantOrStaff(permissions.BasePermission):
         if request.method not in permissions.SAFE_METHODS:
             return False
         story = obj.story
-        # Story owners (Lead GMs)
-        if story.owners.filter(id=request.user.id).exists():
+        if user_owns_or_leads_story(request.user, story):
             return True
         # Assigned GM
         assigned_gm = obj.assigned_gm
         if assigned_gm is not None and assigned_gm.account == request.user:
             return True
-        # Players with story participation
-        return story.participants.filter(
-            character_id__in=played_sheet_ids(request.user),
-            is_active=True,
-        ).exists()
+        return stories_of_characters(played_sheet_ids(request.user)).filter(pk=story.pk).exists()
 
 
 # ---------------------------------------------------------------------------
@@ -674,31 +638,7 @@ class CanMarkBeat(permissions.BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
         """Check Lead GM, staff, or AGM with approved claim."""
-        if not request.user.is_authenticated:
-            return False
-        if request.user.is_staff:
-            return True
-
-        # Walk beat -> episode -> chapter -> story to find Lead GM.
-        story = obj.episode.chapter.story
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-
-        if story.primary_table_id and story.primary_table.gm_id == gm_profile.pk:
-            return True
-
-        # AGM with an APPROVED claim on this beat.
-        return (
-            cast(Any, AssistantGMClaim)
-            .objects.filter(
-                beat=obj,
-                assistant_gm=gm_profile,
-                status=AssistantClaimStatus.APPROVED,
-            )
-            .exists()
-        )
+        return user_may_mark_beat(request.user, cast(Beat, obj))
 
 
 def account_may_route_beat(account: AbstractBaseUser | AnonymousUser | None, beat: Beat) -> bool:
@@ -775,8 +715,8 @@ class IsLeadGMOnClaimStoryOrStaff(permissions.BasePermission):
 
 
 class IsSessionRequestGMOrStaff(permissions.BasePermission):
-    """For create-event / cancel / resolve on SessionRequest:
-    Lead GM (story owner), or staff.
+    """For create-event / cancel / resolve on SessionRequest: the people running the story
+    now, or staff.
     """
 
     message = "Only the Lead GM or staff may manage this session request."
@@ -786,13 +726,12 @@ class IsSessionRequestGMOrStaff(permissions.BasePermission):
         return bool(request.user and request.user.is_authenticated)
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
-        """Check Lead GM (story owner) or staff."""
+        """Check who runs the story, or staff."""
         if not request.user.is_authenticated:
             return False
         if request.user.is_staff:
             return True
-        story = obj.episode.chapter.story
-        return story.owners.filter(id=request.user.id).exists()
+        return user_owns_or_leads_story(request.user, obj.episode.chapter.story)
 
 
 class IsLeadGMOnEpisodeStoryOrStaff(permissions.BasePermission):
@@ -1077,7 +1016,7 @@ class IsCrossoverInviteParticipantOrStaff(permissions.BasePermission):
 
     Allowed:
     - The GM who sent the invite (from_gm.account == user)
-    - An owner of the invited story (to_story.owners == user)
+    - The people running the invited story (``user_owns_or_leads_story``)
     - Staff
     """
 
@@ -1106,12 +1045,11 @@ class IsCrossoverInviteParticipantOrStaff(permissions.BasePermission):
         # GM who sent the invite
         if invite.from_gm.account_id == request.user.pk:
             return True
-        # Owner of the invited story
-        return invite.to_story.owners.filter(id=request.user.pk).exists()
+        return user_owns_or_leads_story(request.user, invite.to_story)
 
 
 class IsCrossoverInviteRecipientOrStaff(permissions.BasePermission):
-    """Accept / decline actions: only an owner of the invited story, or staff (#2002).
+    """Accept / decline actions: only the people running the invited story, or staff (#2002).
 
     Object-level permission; obj is a CrossoverInvite.
     """
@@ -1130,7 +1068,7 @@ class IsCrossoverInviteRecipientOrStaff(permissions.BasePermission):
         if request.user.is_staff:
             return True
         invite = cast(Any, obj)
-        return invite.to_story.owners.filter(id=request.user.pk).exists()
+        return user_owns_or_leads_story(request.user, invite.to_story)
 
 
 class IsCrossoverInviteSenderOrStaff(permissions.BasePermission):
@@ -1437,18 +1375,12 @@ def _user_can_access_story_notes(
     if user.is_staff:
         return True
 
-    # Story owner.
-    if story.owners.filter(id=user.id).exists():
+    if user_owns_or_leads_story(user, story):
         return True
 
-    # Active GM of the story, or Lead GM of its primary table.
-    try:
-        gm_profile = user.gm_profile
-    except GMProfile.DoesNotExist:
-        return False
-    if story.active_gms.filter(pk=gm_profile.pk).exists():
-        return True
-    return bool(story.primary_table_id is not None and story.primary_table.gm_id == gm_profile.pk)
+    # Active GM of the story.
+    gm_profile = user.gm_profile_or_none
+    return gm_profile is not None and story.active_gms.filter(pk=gm_profile.pk).exists()
 
 
 class CanAccessStoryNotes(permissions.BasePermission):
@@ -1509,8 +1441,8 @@ class IsBeatStoryOwnerOrStaffForAvailability(permissions.BasePermission):
     player-read rule — public stories, participants, invite-only trust),
     which is the right rule for reading a Beat's own fields but far too wide
     for a GM planning tool. Stake availability is GM-only regardless of HTTP
-    method, so this always uses the WRITE-side ownership walk
-    (``user_owns_beat_story``), staff bypass included.
+    method, so this always asks the WRITE rule (``user_owns_or_leads_story``), staff bypass
+    included.
     """
 
     def has_permission(self, request: Request, view: APIView) -> bool:
@@ -1521,7 +1453,7 @@ class IsBeatStoryOwnerOrStaffForAvailability(permissions.BasePermission):
             return False
         if request.user.is_staff:
             return True
-        return user_owns_beat_story(request.user, cast(Beat, obj))
+        return user_owns_or_leads_story(request.user, cast(Beat, obj).episode.chapter.story)
 
 
 # ---------------------------------------------------------------------------
@@ -1540,10 +1472,11 @@ def user_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bo
 def user_owns_or_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
     """Whether ``user`` runs ``story``: owns it (``story.owners``) or leads it.
 
-    ``stories_run_by`` is the same rule as a query. Shared by
-    ``IsProtectedSubjectStoryOwnerOrStaff``/``CustodyClearanceViewSet.get_queryset``
-    and the serializers that add to a story (DRF never calls
-    ``has_object_permission`` on create).
+    The one rule for writing and running a story, asked by the permission classes and by the
+    serializers that add to a story (DRF never calls ``has_object_permission`` on create);
+    ``stories_run_by`` is the same rule as a query. Claiming or accepting a story makes nobody
+    an owner: its GM is read from ``primary_table`` each time, so a new GM is let in and the
+    old one is not (``services.tables`` also takes the old one off ``owners``, #5764).
     """
     if user is None or not user.is_authenticated:
         return False
@@ -1561,15 +1494,103 @@ def stories_run_by(user: AbstractBaseUser | AnonymousUser) -> QuerySet[Story]:
     return Story.objects.filter(run)
 
 
+def accounts_running(story: Story) -> list[AbstractBaseUser]:
+    """The accounts ``user_owns_or_leads_story`` answers yes for, to tell or enroll them."""
+    accounts = list(story.owners.all())
+    if story.primary_table_id is not None and story.primary_table.gm.account not in accounts:
+        accounts.append(story.primary_table.gm.account)
+    return accounts
+
+
+def beats_approved_for(user: AbstractBaseUser | AnonymousUser) -> QuerySet[Beat]:
+    """The beats a GM approved ``user`` to run as their Assistant GM.
+
+    The approval gives them that beat whatever the story's privacy is, and nothing else of the
+    story: they mark it (``user_may_mark_beat``), so they have to find it (#5764).
+    """
+    approved = AssistantGMClaim.objects.filter(
+        assistant_gm__account_id=user.pk, status=AssistantClaimStatus.APPROVED
+    )
+    return Beat.objects.filter(pk__in=approved.values("beat_id"))
+
+
+def user_may_mark_beat(user: AbstractBaseUser | AnonymousUser | None, beat: Beat) -> bool:
+    """Whether ``user`` may mark ``beat`` or run it into a scene.
+
+    Staff, the story's Lead GM, or an Assistant GM approved for this beat. The one rule for the
+    web (``CanMarkBeat``) and for the actions that mark, run and declare.
+    """
+    if user is None or not user.is_authenticated:
+        return False
+    return (
+        user.is_staff
+        or user_leads_story(user, beat.episode.chapter.story)
+        or beats_approved_for(user).filter(pk=beat.pk).exists()
+    )
+
+
+def beats_seen_by(user: AbstractBaseUser | AnonymousUser, beats: QuerySet[Beat]) -> QuerySet[Beat]:
+    """``beats`` without the SECRET ones ``user`` may not know of (#1923, #5764).
+
+    Staff and the people running a story see its SECRET beats, and an assistant sees the one
+    beat its GM approved them for. For everybody else such a beat is not there: a request that
+    names one gets the answer a number no beat has would get. Which stories' beats a list
+    holds at all is ``stories_readable_by``'s question.
+    """
+    if user.is_staff:
+        return beats
+    return beats.filter(
+        ~Q(visibility=BeatVisibility.SECRET)
+        | Q(episode__chapter__story__in=stories_run_by(user).values("pk"))
+        | Q(pk__in=beats_approved_for(user).values("pk"))
+    )
+
+
+def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Beat) -> bool:
+    """``beats_seen_by`` asked about one beat, for a refusal that must not say it exists."""
+    seen = beats_seen_by(user or AnonymousUser(), Beat.objects.filter(pk=beat.pk))
+    return not seen.exists()
+
+
+def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
+    """A Personal story of one of the characters, and a Group story whose table seats one,
+    ended or not. A covenant's story is held only while one is in that covenant too."""
+    seated = GroupStoryProgress.objects.filter(
+        gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
+        gm_table__memberships__left_at__isnull=True,
+    )
+    in_covenant = CharacterCovenantRole.objects.filter(
+        character_sheet_id__in=sheet_ids, left_at__isnull=True
+    )
+    return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | (
+        Q(owner=StoryOwner.GROUP, pk__in=seated.values("story_id"))
+        & (Q(covenant__isnull=True) | Q(covenant_id__in=in_covenant.values("covenant_id")))
+    )
+
+
+def stories_of_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> QuerySet[Story]:
+    """The stories that are these characters' own (#5764).
+
+    A Personal story of one of them, a Group story whose table seats one of them (a covenant's:
+    one of its members), and a story one of them takes part in: the stories
+    ``MyActiveStoriesView`` lists for their player, and the ended ones.
+    """
+    taking_part = StoryParticipation.objects.filter(character_id__in=sheet_ids, is_active=True)
+    return Story.objects.filter(
+        _held_by_characters(sheet_ids) | Q(pk__in=taking_part.values("story_id"))
+    )
+
+
 def stories_readable_by(
     user: AbstractBaseUser | AnonymousUser, sheet_ids: Collection[int] | QuerySet[RosterEntry]
 ) -> QuerySet[Story]:
     """The stories whose parts ``user`` may read as the characters in ``sheet_ids`` (#5693).
 
-    A public story, a story ``user`` runs, a Personal story of one of the characters, and a
-    story one of them actively takes part in (an invite-only story wants a participant its
-    owner trusts). The one read rule: a list filters by it and ``IsStoryOwnerOrStaff`` asks it
-    about a single story. Staff read every story, and the caller lets them past.
+    A public story, a story ``user`` runs, a Personal story of one of the characters, a Group
+    story whose table seats one of them (a covenant's: one of its members), and a story one of
+    them actively takes part in (an invite-only story wants a participant its owner trusts).
+    The one read rule: a list filters by it and ``IsStoryOwnerOrStaff`` asks it about a single
+    story. Staff read every story, and the caller lets them past.
     """
     taking_part = StoryParticipation.objects.filter(
         character_id__in=sheet_ids, is_active=True
@@ -1577,7 +1598,7 @@ def stories_readable_by(
     return Story.objects.filter(
         Q(privacy=StoryPrivacy.PUBLIC)
         | Q(pk__in=stories_run_by(user).values("pk"))
-        | Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids)
+        | _held_by_characters(sheet_ids)
         | Q(pk__in=taking_part.values("story_id"))
     )
 

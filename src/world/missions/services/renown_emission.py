@@ -65,19 +65,10 @@ def emit_terminal_renown_awards(
     authored on an instance with BY_ROLE / BY_PARTICIPATION distribution
     (stub-sealed parallel to the flat-reward side).
     """
-    from django.db.models import Prefetch  # noqa: PLC0415
+    from world.societies.models import NamedOrganization  # noqa: PLC0415
 
-    from world.societies.models import NamedOrganization, PhilosophicalArchetype  # noqa: PLC0415
-
-    awards = list(
-        route.renown_awards.prefetch_related(
-            Prefetch(
-                "archetypes",
-                queryset=PhilosophicalArchetype.objects.all(),
-                to_attr="prefetched_archetypes",
-            )
-        )
-    )
+    # A plain list: a row that two owners share goes to each of them (ADR-5789).
+    awards = list(route.renown_awards.prefetch_related("archetypes"))  # noqa: PREFETCH_STRING
     if not awards:
         return []
 
@@ -96,7 +87,7 @@ def emit_terminal_renown_awards(
         named_by_award[named.mission_award_id].append(named)
     bases = named_organization_bases()
     for award in awards:
-        archetypes = list(award.prefetched_archetypes)
+        archetypes = list(award.archetypes.all())
         reactions = mission_reactions(named_by_award[award.pk], award.magnitude, bases)
         if award.contract_holder_only:
             holder_persona_cache = holder_persona_cache or _resolve_holder_persona(
@@ -138,7 +129,7 @@ def _link_legend_entries(deed: MissionDeedRecord, results: list[RenownAwardResul
 def _tag_criminal_entries(deed: MissionDeedRecord, results: list[RenownAwardResult]) -> None:
     """#1765 — declare each minted legend entry an account of the run's crimes.
 
-    A run whose terminal deed carries ``PROPAGATION/CRIME_WATCH`` reward lines
+    A run with a deed that carries ``PROPAGATION/CRIME_WATCH`` reward lines
     (``ref`` = CrimeKind slug; ``emit_terminal_rewards`` persists them just
     before this runs) was a crime, and every participant's legend entry is an
     account of it — so each participant soaks their own heat as word of their
@@ -148,11 +139,14 @@ def _tag_criminal_entries(deed: MissionDeedRecord, results: list[RenownAwardResu
     from world.justice.models import CrimeKind  # noqa: PLC0415
     from world.justice.services import tag_deed_crimes  # noqa: PLC0415
     from world.missions.constants import DeedRewardKind, DeedRewardSink  # noqa: PLC0415
+    from world.missions.models import MissionDeedRewardLine  # noqa: PLC0415
     from world.societies.models import LegendEntry  # noqa: PLC0415
 
     refs = set(
-        deed.reward_lines.filter(
-            kind=DeedRewardKind.PROPAGATION, sink=DeedRewardSink.CRIME_WATCH
+        MissionDeedRewardLine.objects.filter(
+            deed__instance=deed.instance,
+            kind=DeedRewardKind.PROPAGATION,
+            sink=DeedRewardSink.CRIME_WATCH,
         ).values_list("ref", flat=True)
     )
     if not refs:

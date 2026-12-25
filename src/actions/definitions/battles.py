@@ -1131,7 +1131,9 @@ class BattleStatusAction(Action):
         else:
             lines.append("No active round.")
         if battle.is_paused:
-            lines.append("Status: PAUSED (a participant recently disconnected)")
+            from world.battles.services import battle_pause_line  # noqa: PLC0415
+
+            lines.append(battle_pause_line(battle))
         return ActionResult(success=True, message="\n".join(lines))
 
 

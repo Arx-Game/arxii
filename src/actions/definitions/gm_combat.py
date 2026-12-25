@@ -762,8 +762,9 @@ class PauseEncounterAction(Action):
         if error:
             return error
 
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        from world.combat.services.encounter.pause import toggle_pause  # noqa: PLC0415
+
+        toggle_pause(encounter)
         if encounter.is_paused:
             return ActionResult(success=True, message="Encounter paused.")
         return ActionResult(success=True, message="Encounter resumed.")
@@ -1263,7 +1264,7 @@ class CreateEncounterAction(Action):
         encounter = CombatEncounter.objects.create(
             scene=scene, pace_mode=resolved_pace_mode, story_beat=beat
         )
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=resolve_account_or_none(actor))
         return ActionResult(
             success=True,
             message=f"Encounter #{encounter.pk} begins ({resolved_pace_mode} pace).",

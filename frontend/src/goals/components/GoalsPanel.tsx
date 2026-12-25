@@ -97,7 +97,7 @@ function LogProgressDialog({
   // Inline refusal rendering (#3412 T4) — a gate refusal (4xx `{detail}`, parsed into
   // `ApiError.message` by `readErrorDetail`/`createGoalJournalEntry`) needs to stay
   // readable after the toast dismisses; the reason text IS the message, never rewritten
-  // here. Mirrors `PromoteRoleDialog`'s established inline-error convention.
+  // here.
   const errorMessage =
     logProgress.isError && logProgress.error instanceof Error ? logProgress.error.message : null;
 

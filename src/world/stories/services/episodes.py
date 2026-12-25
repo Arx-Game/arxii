@@ -4,19 +4,26 @@ Public API:
     resolve_episode(*, progress, gm_notes="", resolved_by=None)
         - evaluates eligibility, selects the transition, creates an
           EpisodeResolution row, and advances progress.
+    start_refusal(episode)
+        - why the story cannot start on this episode, or None.
+    start_story(episode)
+        - places a story that stands on no episode on this one.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from django.db import transaction
 
 from world.gm.models import GMProfile
-from world.stories.constants import StoryMaturity, StoryOwner
-from world.stories.exceptions import NoEligibleTransitionError
-from world.stories.models import EpisodeResolution, Era, Transition
-from world.stories.services.progress import advance_progress_to_episode
+from world.stories.constants import ProgressStatus, StoryMaturity, StoryOwner
+from world.stories.exceptions import NoEligibleTransitionError, StoryNotStartableError
+from world.stories.models import Episode, EpisodeResolution, Era, Transition
+from world.stories.services.progress import (
+    advance_progress_to_episode,
+    get_active_progress_for_story,
+)
 from world.stories.services.transitions import get_eligible_transitions
-from world.stories.types import AnyStoryProgress
+from world.stories.types import AnyStoryProgress, StoryStatus
 
 
 def _select_transition(progress: AnyStoryProgress) -> Transition:
@@ -71,6 +78,8 @@ def resolve_episode(
            left untouched (documented follow-up).
         5. Return the EpisodeResolution instance.
     """
+    from world.stories.services.scheduling import maybe_create_session_request  # noqa: PLC0415
+
     selected = _select_transition(progress)
 
     era = Era.objects.get_active()
@@ -97,6 +106,7 @@ def resolve_episode(
         # reconciles: if this save failed post-commit the advance would be
         # durably committed but the status left stale.
         _reconcile_status_after_advance(progress)
+        maybe_create_session_request(progress)
 
     # Stamp GM activity (#2004) — the resolution succeeded.
     if resolved_by is not None:
@@ -134,6 +144,57 @@ def resolve_episode(
     on_story_advanced(progress.story)
 
     return resolution
+
+
+def start_refusal(episode: Episode) -> str | None:
+    """Why the story of ``episode`` cannot start on it, or None: ``start_story``'s one rule.
+
+    The web's input serializer asks it first, so the page gets the sentence as a refused
+    request; ``start_story`` asks it again for every caller.
+    """
+    story = episode.chapter.story
+    progress = get_active_progress_for_story(story)
+    if story.status in (StoryStatus.COMPLETED, StoryStatus.CANCELLED):
+        return StoryNotStartableError.ENDED
+    if progress is None or not progress.is_active:
+        return StoryNotStartableError.NO_PROGRESS
+    if progress.current_episode_id is not None:
+        return StoryNotStartableError.UNDER_WAY
+    if episode.resolutions.exists():
+        return StoryNotStartableError.PLAYED
+    return None
+
+
+def start_story(episode: Episode) -> AnyStoryProgress:
+    """Place the story of ``episode`` on it: how every kind of story starts (#5764).
+
+    Works for CHARACTER, GROUP and GLOBAL owners. Only a story that stands on no episode is
+    started; from there ``resolve_episode`` moves it on. The story becomes active in
+    ``advance_progress_to_episode``, and the episode's beats are evaluated as they are when a
+    run is created on an episode, which also opens the session request when one is due.
+
+    A run that paused at the frontier stands on no episode either, so it goes on from here on
+    an episode written since, and no longer waits.
+
+    Raises ``StoryNotStartableError`` when the story ended, has no active run or is under way,
+    or when the episode was already resolved (its rewards are paid once).
+    """
+    from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
+    from world.stories.services.frontier import set_progress_status  # noqa: PLC0415
+    from world.stories.services.reactivity import on_story_advanced  # noqa: PLC0415
+
+    refusal = start_refusal(episode)
+    if refusal is not None:
+        raise StoryNotStartableError(refusal)
+    story = episode.chapter.story
+    progress = cast(AnyStoryProgress, get_active_progress_for_story(story))
+    with transaction.atomic():
+        advance_progress_to_episode(progress, episode)
+        if progress.status != ProgressStatus.ACTIVE:
+            set_progress_status(progress, ProgressStatus.ACTIVE)
+        evaluate_auto_beats(progress)
+    on_story_advanced(story)
+    return progress
 
 
 def _reconcile_status_after_advance(progress: AnyStoryProgress) -> None:

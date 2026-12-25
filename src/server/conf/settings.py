@@ -276,6 +276,13 @@ _from_email = env("DEFAULT_FROM_EMAIL", default="noreply@arx2.com")
 DEFAULT_FROM_EMAIL = (
     _from_email if parseaddr(_from_email)[0] else formataddr(("Arx II", _from_email))
 )
+# Who gets the mail about a new roster application or a new character: addresses
+# separated by commas. Empty means no staff mail (#5751).
+STAFF_NOTIFICATION_EMAILS = [
+    address.strip()
+    for address in env("STAFF_NOTIFICATION_EMAILS", default="").split(",")
+    if address.strip()
+]
 # Prod renders SITE_URL (and FRONTEND_URL) into the EnvironmentFile from the
 # deployed web FQDN (infra/ansible/roles/secrets_vault), so this default only
 # reaches a dev box whose .env leaves it unset. It used to be the Arx I domain.
@@ -474,7 +481,7 @@ HEADLESS_FRONTEND_URLS = {
     + "/verify-email/{key}",  # Go to frontend, which will call API
     "account_reset_password": FRONTEND_URL + "/reset-password",
     "account_reset_password_from_key": FRONTEND_URL + "/reset-password/{key}",
-    "account_signup": FRONTEND_URL + "/signup",
+    "account_signup": FRONTEND_URL + "/register",
 }
 
 # Social auth providers
@@ -529,6 +536,8 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Account-wide menu reads. LocMemCache histories are approximate and process-local.
 TARGET_MENU_ACCOUNT_RATE = "120/min"
+# Sign-up lookups made before signing in, per caller address (#5692).
+ACCOUNT_LOOKUP_RATE = "10/min"
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [

@@ -5,6 +5,7 @@ import { refreshActionOutcome } from './actionOutcome';
 import { createActionRequest } from './actionQueries';
 import { AttachedActionSubmissionGuard } from './actionSubmissionGuard';
 import type { ActionAttachmentInfo, AttachedActionFields } from './actionTypes';
+import { showActionResponse } from './components/showActionResultNotes';
 
 /** One attached action on its way out with a pose, a say, a whisper or table talk. */
 interface AttachedActionSend {
@@ -62,9 +63,10 @@ export function useAttachedAction(
 
   const { mutate } = useMutation({
     mutationFn: (send: AttachedActionSend) => sendAttachedAction(sceneId ?? '', send, personaId),
-    onSuccess: (_result, { clientRequestId }) => {
+    onSuccess: (response, { clientRequestId }) => {
       guard.current.succeed(clientRequestId);
       setActionAttachment(null);
+      showActionResponse(response);
       refreshActionOutcome(queryClient, sceneId ?? null, characterId);
     },
     onError: (error: Error, { clientRequestId }) => {

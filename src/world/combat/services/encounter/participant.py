@@ -17,7 +17,7 @@ from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.conditions.constants import CompulsionForbidden
-from world.magic.exceptions import DuelTakesNobodyElse
+from world.magic.exceptions import CasterBeaten, DuelTakesNobodyElse
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 ALREADY_PARTICIPATING_MESSAGE = "Already participating in this encounter."
 REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
+BEATEN_MESSAGE = CasterBeaten.user_message
 CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 _SIDES_OF_A_DUEL = 2
@@ -70,6 +71,55 @@ def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
     )
 
 
+def running_fight_of(sheet: CharacterSheet) -> CombatEncounter | None:
+    """The fight the character is in and still up in: from a seat, or as an opponent.
+
+    The newest one, should an older fight have been left open.
+    """
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+
+    seated = resolve_combat_round_context(sheet)
+    if seated is not None:
+        return seated.participant.encounter
+    faced = (
+        CombatOpponent.objects.filter(
+            objectdb_id=sheet.pk,
+            status=OpponentStatus.ACTIVE,
+            encounter__completed_at__isnull=True,
+        )
+        .select_related("encounter")
+        .order_by("-encounter_id")
+        .first()
+    )
+    return faced.encounter if faced is not None else None
+
+
+def is_beaten(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
+    """Whether the body other players hit in this fight, the character's own row, is beaten.
+
+    A player who fights another has one: a duel's mirror, or the row a hostile cast made. The
+    cast makes it before the player has a seat.
+    """
+    return any(
+        body.objectdb_id == sheet.pk and body.status == OpponentStatus.DEFEATED
+        for body in encounter.opponents_cached
+    )
+
+
+def take_the_beaten_out(encounter: CombatEncounter) -> None:
+    """End the part of each player whose body was beaten this round (#5770).
+
+    A duel ends by its own rules (``resolve_duel_end``).
+    """
+    if encounter.encounter_type == EncounterType.DUEL:
+        return
+    for participant in CombatParticipant.objects.filter(
+        encounter=encounter, status=ParticipantStatus.ACTIVE
+    ):
+        if is_beaten(encounter, participant.character_sheet):
+            remove_participant(participant)
+
+
 def _create_participant(
     encounter: CombatEncounter,
     character_sheet: CharacterSheet,
@@ -96,6 +146,8 @@ def _create_participant(
         raise SeatRefusedError(ALREADY_PARTICIPATING_MESSAGE)
     if duel_is_closed_to(encounter, character_sheet):
         raise SeatRefusedError(CLOSED_DUEL_MESSAGE)
+    if is_beaten(encounter, character_sheet):
+        raise SeatRefusedError(BEATEN_MESSAGE)
     if participant is None:
         participant = CombatParticipant.objects.create(
             encounter=encounter,
@@ -169,6 +221,12 @@ def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -
         EngagementType.COMBAT,
         source=participant.encounter,
     )
+    from world.vitals.services import settle_wake_into_clock  # noqa: PLC0415
+
+    settle_wake_into_clock(participant.character_sheet)
+    from world.combat.services.encounter.pause import go_on_if_everyone_is_back  # noqa: PLC0415
+
+    go_on_if_everyone_is_back(participant.encounter)
     # They may have been the last one the round waited for (#5753).
     from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
 
@@ -195,6 +253,8 @@ def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> 
         raise ValueError(REMOVED_BY_GM_MESSAGE)
     if duel_is_closed_to(encounter, character_sheet):
         raise ValueError(CLOSED_DUEL_MESSAGE)
+    if is_beaten(encounter, character_sheet):
+        raise ValueError(BEATEN_MESSAGE)
 
 
 def join_encounter(

@@ -694,6 +694,20 @@ export async function castGroupVote(
   return res.json();
 }
 
+export async function declareSupport(
+  instanceId: number,
+  body: { source_kind: string; source_id: number }
+): Promise<GroupBeatResult> {
+  const res = await apiFetch(`${BASE_URL}/journal/${instanceId}/support/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 400) throw new ApiValidationError(await res.json());
+  if (!res.ok) throw new Error('Failed to send the help');
+  return res.json();
+}
+
 export async function inviteToMission(
   instanceId: number,
   body: { invitee_persona_id: number }

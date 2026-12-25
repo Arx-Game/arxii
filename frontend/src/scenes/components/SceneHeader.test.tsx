@@ -397,3 +397,20 @@ describe('SceneHeader room art backdrop (#3556)', () => {
     expect(screen.queryByTestId('scene-header-backdrop')).not.toBeInTheDocument();
   });
 });
+
+describe('who sees End Scene (#5778)', () => {
+  const endButton = (scene: Partial<SceneDetail>) => {
+    mockUseEncounterForScene.mockReturnValue({ data: null, isLoading: false, isError: false });
+    renderWrapped({ ...BASE_SCENE, ...scene });
+    return screen.queryByRole('button', { name: 'End Scene' });
+  };
+
+  it('shows it to a GM who does not own the scene', () => {
+    expect(endButton({ is_owner: false, viewer_can_gm: true })).toBeInTheDocument();
+  });
+
+  it('hides it from a viewer the server would refuse, and once the scene is over', () => {
+    expect(endButton({ viewer_can_gm: false })).toBeNull();
+    expect(endButton({ viewer_can_gm: true, is_active: false })).toBeNull();
+  });
+});

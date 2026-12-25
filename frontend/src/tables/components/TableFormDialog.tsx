@@ -2,7 +2,7 @@
  * TableFormDialog — create + edit table dialog.
  *
  * Create mode: triggered from TablesListPage (GM-only). The server makes the caller
- * the table's GM.
+ * the table's GM, and every refusal shows in the form.
  *
  * Edit mode: triggered from TableDetailPage "Edit" button.
  */
@@ -26,10 +26,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useCreateTable, useUpdateTable } from '../queries';
 import type { GMTable } from '../types';
-
-// ---------------------------------------------------------------------------
-// DRF error shapes
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Props
@@ -171,7 +167,7 @@ export function TableFormDialog(props: TableFormDialogProps) {
           </div>
 
           {/* Global errors */}
-          <FormErrors errors={fieldErrors} />
+          <FormErrors errors={fieldErrors} shownFields={['name', 'description']} />
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 if TYPE_CHECKING:
@@ -336,6 +337,17 @@ class PromoteGMInputSerializer(serializers.Serializer):
         return attrs
 
 
+class ViewerMembershipSerializer(serializers.ModelSerializer):
+    """One of the viewer's own memberships at a table: what the Leave button ends (#5764)."""
+
+    persona_name = serializers.CharField(source="persona.name", read_only=True)
+
+    class Meta:
+        model = GMTableMembership
+        fields = ["id", "persona_name"]
+        read_only_fields = fields
+
+
 class GMTableSerializer(serializers.ModelSerializer):
     """Serializer for GM tables.
 
@@ -350,6 +362,7 @@ class GMTableSerializer(serializers.ModelSerializer):
     member_count = serializers.IntegerField(read_only=True)
     story_count = serializers.IntegerField(read_only=True)
     viewer_role = serializers.SerializerMethodField()
+    viewer_memberships = serializers.SerializerMethodField()
 
     class Meta:
         model = GMTable
@@ -365,6 +378,7 @@ class GMTableSerializer(serializers.ModelSerializer):
             "member_count",
             "story_count",
             "viewer_role",
+            "viewer_memberships",
         ]
         # ``gm`` is whoever opened the table; staff hand it over through ``transfer_ownership``.
         read_only_fields = [
@@ -377,7 +391,18 @@ class GMTableSerializer(serializers.ModelSerializer):
             "member_count",
             "story_count",
             "viewer_role",
+            "viewer_memberships",
         ]
+
+    @extend_schema_field(ViewerMembershipSerializer(many=True))
+    def get_viewer_memberships(self, table: GMTable) -> list[dict[str, Any]]:
+        """The memberships the viewer can end here: their own characters' and nobody else's.
+
+        One per character of theirs at the table, so a player with two says which one leaves.
+        The view reads them once for the request.
+        """
+        own = self.context.get("viewer_memberships", {}).get(table.pk, [])
+        return ViewerMembershipSerializer(own, many=True).data
 
     def get_viewer_role(self, table: GMTable) -> str:
         """Return the requesting user's role relative to this table.
@@ -614,18 +639,23 @@ class GMInviteClaimSerializer(serializers.Serializer):
                 msg = "This invite is private and does not match your account email."
                 raise serializers.ValidationError(msg)
 
-        # Reject if a finalized (non-pending) application already exists for
-        # this (player_data, character). The service will reuse a PENDING one.
+        # Reject if staff or a GM already answered an application for this
+        # (player_data, character), unless a newer one waits: the service reuses
+        # the PENDING one. A player who withdrew may apply again (#5751).
         try:
             player_data = PlayerData.objects.get(account=account)
         except PlayerData.DoesNotExist:
             player_data = None
         if player_data is not None:
-            existing = RosterApplication.objects.filter(
-                player_data=player_data,
-                character=invite.roster_entry.character_sheet,
-            ).first()
-            if existing is not None and existing.status != ApplicationStatus.PENDING:
+            statuses = set(
+                RosterApplication.objects.filter(
+                    player_data=player_data,
+                    character=invite.roster_entry.character_sheet,
+                ).values_list("status", flat=True)
+            )
+            if ApplicationStatus.PENDING not in statuses and statuses - {
+                ApplicationStatus.WITHDRAWN
+            }:
                 msg = (
                     "You already have a finalized application for this character. "
                     "Contact staff if you want to re-apply."
@@ -701,7 +731,7 @@ class GMApplicationActionSerializer(serializers.Serializer):
 class GMApplicationQueueSerializer(serializers.ModelSerializer):
     """Pending application surfaced to the overseeing GM."""
 
-    character_key = serializers.CharField(source="character.db_key", read_only=True)
+    character_key = serializers.CharField(source="character.character.db_key", read_only=True)
     applicant_username = serializers.CharField(
         source="player_data.account.username",
         read_only=True,

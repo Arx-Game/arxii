@@ -18,6 +18,7 @@ from evennia_extensions.factories import (
     ObjectDBFactory,
     RoomProfileFactory,
 )
+from world.battles.factories import BattleFactory, BattleParticipantFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.test_helpers import make_check_double_recordable
@@ -40,6 +41,7 @@ from world.scenes.factories import (
     SceneActionTargetFactory,
     SceneFactory,
 )
+from world.scenes.models import Scene
 from world.scenes.services import create_mask, set_active_persona
 from world.scenes.tests.cast_test_helpers import (
     attach_behavior_altering_condition,
@@ -110,7 +112,7 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         cls.target_identity = CharacterSheetFactory(character=cls.target_character)
         cls.target_persona = cls.target_identity.primary_persona
 
-        cls.scene = SceneFactory()
+        cls.scene = SceneFactory(participants=[cls.account])
         _stand_together(cls.character, cls.target_character)
 
     def setUp(self) -> None:
@@ -572,7 +574,7 @@ class MultiTargetDispatchTestCase(APITestCase):
         cls.extra2_identity = CharacterSheetFactory(character=cls.extra2_character)
         cls.extra2_persona = cls.extra2_identity.primary_persona
 
-        cls.scene = SceneFactory()
+        cls.scene = SceneFactory(participants=[cls.account])
         _stand_together(
             cls.character, cls.target_character, cls.extra_character, cls.extra2_character
         )
@@ -755,6 +757,7 @@ class PlaceViewSetTestCase(APITestCase):
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
 
     def test_list_places(self) -> None:
         PlaceFactory(room=RoomProfileFactory(objectdb=self.room), name="Bar")
@@ -1093,6 +1096,40 @@ class CastEndpointTestCase(APITestCase):
         assert response.status_code == status.HTTP_404_NOT_FOUND, response.data
         assert response.data["detail"] == "Active scene not found."
         assert not SceneActionRequest.objects.filter(scene=elsewhere).exists()
+
+    def _name_scene_twice(self, scene: Scene) -> list[int]:
+        """The statuses of a plain action and a cast that name ``scene``."""
+        technique = make_castable_technique()
+        CharacterTechniqueFactory(character=self.identity, technique=technique)
+        body = {"scene": scene.pk, "initiator_persona": self.persona.pk}
+        action = {**body, "target_persona": self.target_persona.pk, "action_key": "intimidate"}
+        cast = {**body, "technique_id": technique.pk}
+        return [
+            self.client.post(reverse("sceneactionrequest-list"), action, format="json").status_code,
+            self.client.post(self._cast_url(), cast, format="json").status_code,
+        ]
+
+    @tag("regression")
+    def test_a_scene_with_no_room_takes_no_action_from_an_outsider(self) -> None:
+        """Regression for #5034. Any player could act and cast in a running roomless scene."""
+        battlefield = SceneFactory()
+        assert self._name_scene_twice(battlefield) == [status.HTTP_404_NOT_FOUND] * 2
+        assert not SceneActionRequest.objects.filter(scene=battlefield).exists()
+
+    @tag("regression")
+    def test_a_character_who_is_nowhere_takes_part_in_no_roomless_scene(self) -> None:
+        """Regression for #5034. A character with no room read as standing in a roomless scene."""
+        self.character.location = None
+        assert self._name_scene_twice(SceneFactory()) == [status.HTTP_404_NOT_FOUND] * 2
+
+    def test_a_scene_with_no_room_takes_actions_from_the_people_in_it(self) -> None:
+        joined = SceneFactory(participants=[self.account])
+        assert self._name_scene_twice(joined) == [status.HTTP_201_CREATED] * 2
+
+    def test_a_battle_takes_actions_from_the_characters_enlisted_in_it(self) -> None:
+        battle = BattleFactory()
+        BattleParticipantFactory(battle=battle, character_sheet=self.identity)
+        assert self._name_scene_twice(battle.scene) == [status.HTTP_201_CREATED] * 2
 
     def test_unauthenticated_cast_returns_403(self) -> None:
         """Unauthenticated request → 403 (session auth returns forbidden, not 401)."""
@@ -1621,7 +1658,7 @@ class TestSceneActionTargetViewSet(APITestCase):
         cls.other_identity = CharacterSheetFactory(character=cls.other_character)
         cls.other_persona = cls.other_identity.primary_persona
 
-        cls.scene = SceneFactory()
+        cls.scene = SceneFactory(participants=[cls.account])
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)

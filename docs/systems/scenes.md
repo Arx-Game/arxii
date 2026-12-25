@@ -290,11 +290,28 @@ from world.scenes.models import SceneMessageReaction
 ```python
 from world.scenes.services import broadcast_scene_message
 
-# Broadcast scene events to all accounts in the scene's location
+# Tells the characters in the scene's room, each on the pages that play them, an NPC that
+# somebody is playing included. The player's other characters are not told (#5774). A GM or
+# staff member who takes part in the scene or plays somebody in the room is also told on a
+# page that plays nobody, or a GM or staff character whose own room has no scene.
 # Caches active_scene on the room object for performance
 broadcast_scene_message(scene, "start")   # Sets location.active_scene = scene
 broadcast_scene_message(scene, "update")  # Sends update payload
 broadcast_scene_message(scene, "end")     # Sets location.active_scene = None
+```
+
+```python
+from world.scenes.place_services import leave_places_elsewhere
+
+# Give up a character's seats, under any of their faces, in rooms they are not in (#5774).
+# Called by Character.settle_into_room, the one step every change of room shares, so a caller
+# never clears a seat itself. The seats are kept on the sheet (cached_place_seats).
+leave_places_elsewhere(character)
+
+# Logging out keeps the seat, because the character comes back to the same room. What is said
+# at the table meanwhile is not theirs: Place.listeners is the seats whose character stands in
+# the place's room, and only they receive or can be addressed there. A change of face keeps the
+# seat too: set_active_persona calls carry_seat_to_face.
 ```
 
 ```python
@@ -699,6 +716,42 @@ additional-targets-only to always run, so a lone NPC primary target resolves too
 guarded by a resolvability check so a request with no real resolution path — no
 matching `ActionTemplate`, no custom resolver, not a standalone cast — stays PENDING
 instead of raising).
+
+### Every action reaches somebody (#5777)
+
+A request waits for its target, so one that names nobody would wait forever.
+
+- **The create endpoint refuses it.** An action for one person with no target gets a 400,
+  "Choose a target first." (`_validate_cardinality`). An `action_key` that is in no registry
+  counts as one for one person. An entrance worked with a technique never becomes a request
+  (`_create_technique_entrance`).
+- **Every web control asks for the target first.** The action panel's boosts and the composer's
+  general list open the same `TargetPicker` as a plain action. The panel makes way for its
+  picker and opens again on the action's card, or on the cast.
+- **`actionRoute` (`frontend/src/scenes/actionRoute.ts`) says how an action leaves the page**,
+  from `ref.backend`: `turn` (a fight's technique, which only the turn panel can declare),
+  `resolve` (a challenge, or a capability used on an object) or `ask`. The action panel offers
+  `ask` and `resolve`; the persona menu and the composer offer `ask`. An action with no
+  `target_spec`, such as a GM's "Set the stage", goes to the dispatch endpoint too.
+- **A dead character** gets telnet's words from the create and cast endpoints
+  (`actions.base.dead_gate_reason`), since neither reaches `Action.run()`.
+- **A target on telnet is told** (`world/scenes/request_prompts.py`, `tell_waiting_target`): one
+  line with what is asked, by the face the target sees, and the replies to type. It goes to
+  sessions with no web page open, and never to a player who has blocked or muted the one who
+  asks. A Boon is left out until the line can say what is asked (#5430). `accept` finds a
+  request aimed at any face of the character, and a refused answer reads the same there as on
+  the web (`request_refusal_text`).
+- **"Awaiting their response"** is said only of a request that waits (`awaiting_note`). For an
+  NPC nobody plays, the player reads the result and the change in the NPC's regard. On the web
+  every control that sends an action shows both through `showActionResponse`.
+
+**A cast** asks `technique_performable` once, at the start of `request_technique_cast`, so a
+character whose Path's style or the technique itself needs a capability they lack is refused
+with what is missing ("You are not able to do that. Speaking needs a voice.") before anything
+is charged, before a hostile cast starts a fight and before one waits for its target. It is not
+asked again when the target agrees. A technique for one ally cast with nobody named
+("Self / Room") lands on the caster (`resolve_targets`); an attack with nobody named still
+strikes nobody.
 
 ### Played NPCs: no consent, a flipped roll, and the cast list (#4418, ADR-4418)
 
@@ -1551,7 +1604,9 @@ from world.scenes.scene_admin_services import finish_scene_full
 #        on_scene_finished() → deferred fatigue resets →
 #        teardown conjured obstacles/ramparts → revalidate Durance engagements →
 #        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
-#        broadcast_scene_message(scene, SceneAction.END).
+#        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
+# The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
+# completed event and the last person leaving. A fight or duel does not end its scene.
 # by_account is accepted for call-site symmetry but is not forwarded downstream.
 finish_scene_full(scene, by_account=None) -> None
 ```
@@ -1759,12 +1814,14 @@ one call site (post-#3074).
 **Capture** — `capture_prescene_interactions(scene, room)`:
 
 - Candidates: `Interaction.objects.filter(scene__isnull=True, timestamp__gte=scene.date_started
-  - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`. `PRECAPTURE_WINDOW` (24h) is an
+  - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`, written in the scene's own room
+  (`_lines_before`, shared with the accept-time query). `PRECAPTURE_WINDOW` (24h) is an
   implementation constant, not a tuning knob — it only keeps the candidate list sane; truncation
   is the real cutoff mechanism.
-- **No `room` field exists on `Interaction`** (organic grid RP carries no place either), so "prior
-  interactions in this room" is approximated as "prior interactions by someone CURRENTLY present
-  in this room" — a deliberate approximation, not a precision guarantee. "Present" is resolved by
+- **The room** (#5774) is `Interaction.room`, or the room of `Interaction.place` for a line spoken
+  at a place. A line that holds neither joins no scene: a whisper, which records no room, or a line written
+  before the column existed.
+  A line from another room is never gathered, and its writer is not asked. "Present" is resolved by
   the candidate's pinned `writer_account` (#1219 party identity) matching an account controlling a
   present, sheeted character (the same room walk `add_present_as_co_owners` does).
 - A present author's candidates attach immediately (`interaction.scene = scene`). Everyone else
@@ -2099,11 +2156,14 @@ battle's, or one with no location) takes poses only from those already in it: fo
 characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
-requesting account's owned personas has a `PlacePresence` row at that place;
-reading the account's `cached_persona_ids` (one query per account per process, #3597)
+seats at that place (`PlacePresence`) is held by the face worn now by the character the tab
+plays (`ActingPersonaMixin`, #5774), read from rows cached on the account
 so a places-list response never re-queries per row. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
+
+**Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
+the server's refusal.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
@@ -2527,6 +2587,66 @@ a plain pk lookup alone would let a client assert presence at an arbitrary table
 guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
 that would let a client distinguish a wrong table id from a table it isn't seated at.
+
+### Answering a line on the web (#5778)
+
+While the composer shows "Replying to", every structured send carries `reply_to`: the scene
+pose, say, whisper, table talk, a pose with no scene, an emit and a companion's pose
+(`replyFields` in `frontend/src/scenes/replyFields.ts`). The banner goes when that send is
+acknowledged. A refusal keeps the banner and the text. A line of a temporary scene was never
+stored, so its answer goes out with no `reply_to`.
+
+**The people who could read a line are the people an answer goes to.** Three places hold this:
+
+- `getThreadKey` (`useThreading.ts`) puts a line's audience before the thread it is stored in.
+  A whisper, a mutter's full words and a GM's private emit are keyed by their party, and table
+  talk by its table, so a private conversation never turns into a thread that the composer poses to the room from.
+- `replyComposerMode` (`threadToComposerMode.ts`) takes the composer's mode from the answered
+  line, whichever conversation is selected. A line the game wrote (`action`, `outcome`) is
+  answered to the room and to nobody by name. Picking another conversation drops the answer.
+- `assign_interaction_thread` (`thread_services.py`) refuses an answer with another audience.
+  Everybody who hears an answer to private words must have been able to read them, writer
+  included. An answer at a table still goes through after somebody leaves, and is refused after
+  somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
+  answered line keeps its own holder in the child thread, so table talk about a pose to the room
+  can be answered at the table.
+
+A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
+not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
+to whisper back to, and the composer says so.
+
+A private emit is pushed only to its writer and receivers (`_is_delivery_receiver_scoped`), and
+only they may react to it (`_is_receiver_scoped`). A scene that keeps no record pushes a line
+with receivers, or at a place, to the writer and those people alone (`_record_ephemeral_interaction`).
+
+In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
+the command. A companion's pose goes to the room, so the composer refuses to send one there.
+Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
+that is so for an answer as for any other table talk.
+
+On the scene page, Tabletalk follows `viewer_place_id` in the live room state while the
+character stands in the scene's room, so a seat taken by a typed command or in another client
+counts at once. Without a live connection there, the page reads the seat from the list of places
+(`viewer_is_present`), which it asks for again after a change of seat on that page.
+
+An emit that has a `client_request_id` is recorded before the room hears it
+(`_record_pose_submission`, with `mode`), so a refused one is heard by nobody.
+
+### Who may end a scene, and a pose after death, on the web (#5778)
+
+`viewer_can_gm` is true for staff, the scene's GM and its owner, the people whom the `finish`
+endpoint accepts. The scene page reads it from the scene, and the room panel from the scene in
+the `room_state` and `scene` frames. Both End buttons ask only for it. `grant_scene_gm`, and
+`start_scene` in a room whose scene already runs, send the room its state again, so a new GM's
+panel changes at once.
+
+`submit_pose` asks `PoseAction().check_availability(...)` before it records anything, so a dead
+character gets the same answer as on telnet (`GhostWindowPrerequisite`). A retry of a pose that
+already landed is still a replay.
+
+`POST /api/scenes/` passes a sent `name` to `StartSceneAction`. The room panel sends none, so the
+scene is called "Scene at <room>": a name made on the page would hold the character's own name,
+also while a mask is worn.
 
 ### Unread of a temporary scene's lines (#5482)
 

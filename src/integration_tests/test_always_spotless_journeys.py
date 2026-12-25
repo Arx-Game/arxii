@@ -36,8 +36,7 @@ from world.distinctions.factories import DistinctionEffectFactory, DistinctionFa
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
 from world.game_clock.models import ScheduledTaskRecord
-from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
-from world.game_clock.tasks import register_all_tasks
+from world.game_clock.task_registry import run_due_tasks
 from world.mechanics.constants import CONDITION_FADE_PERCENT_CATEGORY_NAME
 from world.mechanics.factories import ModifierCategoryFactory
 from world.mechanics.models import ModifierTarget
@@ -64,14 +63,7 @@ class SomehowAlwaysSpotless(JourneyCase):
         )
         self.fade_category = ModifierCategoryFactory(name=CONDITION_FADE_PERCENT_CATEGORY_NAME)
         self.sign_in_staff()
-        clear_registry()
-        self.addCleanup(clear_registry)
-        register_all_tasks()
-        # The tick runs every task that is due; this journey is about one of them.
-        for task in get_registered_tasks():
-            ScheduledTaskRecord.objects.create(
-                task_key=task.task_key, enabled=task.task_key == FADE_TASK
-            )
+        self.only_task(FADE_TASK)
 
     # -- what staff and the game do -------------------------------------------
 

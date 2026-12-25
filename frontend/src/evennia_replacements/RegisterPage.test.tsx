@@ -19,7 +19,6 @@ describe('RegisterPage', () => {
 
   it('can register while confirmation is still focused and rechecks a changed password', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     vi.mocked(api.postRegister).mockResolvedValue({
       success: true,
       emailVerificationRequired: true,
@@ -36,6 +35,7 @@ describe('RegisterPage', () => {
     expect(await screen.findByText('Passwords must match')).toBeInTheDocument();
     await userEvent.type(confirmation, '-changed');
     await waitFor(() => expect(screen.queryByText('Passwords must match')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled());
     expect(confirmation).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
@@ -49,7 +49,6 @@ describe('RegisterPage', () => {
 
   it('registers and stores account data', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     vi.mocked(api.postRegister).mockResolvedValue({
       success: true,
       emailVerificationRequired: false,
@@ -77,11 +76,10 @@ describe('RegisterPage', () => {
 
   it('shows error when username already taken', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(false);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     renderWithProviders(<RegisterPage />);
 
     await userEvent.type(screen.getByLabelText('Username'), 'tester');
-    await userEvent.tab();
+    expect(await screen.findByText('Username already taken')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Email'), 'test@test.com');
     await userEvent.tab();
     await userEvent.type(screen.getByLabelText('Password'), 'secret');
@@ -96,30 +94,34 @@ describe('RegisterPage', () => {
     });
   });
 
-  it('shows error when email already taken', async () => {
+  it('asks about a username once typing pauses, not on every key', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(false);
     renderWithProviders(<RegisterPage />);
 
-    await userEvent.type(screen.getByLabelText('Username'), 'tester');
-    await userEvent.tab();
-    await userEvent.type(screen.getByLabelText('Email'), 'test@test.com');
-    await userEvent.tab();
-    await userEvent.type(screen.getByLabelText('Password'), 'secret');
-    await userEvent.tab();
-    await userEvent.type(screen.getByLabelText('Confirm Password'), 'secret');
-    await userEvent.tab();
-    await userEvent.click(screen.getByRole('button', { name: /register/i }));
+    await userEvent.type(await screen.findByLabelText('Username'), 'tester');
 
-    await waitFor(() => {
-      expect(screen.getByText(/email already taken/i)).toBeInTheDocument();
-      expect(api.postRegister).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.checkUsername).toHaveBeenCalledWith('tester'));
+    expect(api.checkUsername).toHaveBeenCalledTimes(1);
+  });
+
+  it('still registers when the username lookup is refused', async () => {
+    vi.mocked(api.checkUsername).mockRejectedValue(new Error('Username check failed'));
+    vi.mocked(api.postRegister).mockResolvedValue({
+      success: true,
+      emailVerificationRequired: true,
     });
+    renderWithProviders(<RegisterPage />);
+
+    await userEvent.type(await screen.findByLabelText('Username'), 'tester');
+    await userEvent.type(screen.getByLabelText('Email'), 'test@test.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'secret');
+    await userEvent.type(screen.getByLabelText('Confirm Password'), 'secret{Enter}');
+
+    await waitFor(() => expect(api.postRegister).toHaveBeenCalled());
   });
 
   it('shows the real server error message on a failed registration', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     vi.mocked(api.postRegister).mockRejectedValue(
       new Error('This password is too short. It must contain at least 8 characters.')
     );
@@ -142,7 +144,6 @@ describe('RegisterPage', () => {
 
   it('disables submit while registering', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     let resolve: (value: { success: true; emailVerificationRequired: boolean }) => void = () => {};
     vi.mocked(api.postRegister).mockImplementation(
       () =>
@@ -202,7 +203,6 @@ describe('RegisterPage', () => {
 
   it('sends the invite token to postRegister when the invite field is filled', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
-    vi.mocked(api.checkEmail).mockResolvedValue(true);
     vi.mocked(api.fetchRegistrationStatus).mockResolvedValue({ open: false });
     vi.mocked(api.postRegister).mockResolvedValue({
       success: true,

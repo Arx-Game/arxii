@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { ComposerMode } from '@/game/components/CommandInput';
 import type { Interaction } from '../../types';
-import { tabKeyToComposerMode, threadToComposerMode } from '../threadToComposerMode';
+import {
+  replyComposerMode,
+  tabKeyToComposerMode,
+  threadToComposerMode,
+} from '../threadToComposerMode';
 import { groupThreads, type Thread, type ThreadPersona } from '../useThreading';
 
 const ALISE = { id: 1, name: 'Alise' };
@@ -126,5 +131,114 @@ describe('threadToComposerMode answers the other people in a thread (#5759)', ()
     const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
     expect(mode.targets).toEqual(['Caro']);
     expect(mode.targetPersonaId).toBe(CARO.id);
+  });
+});
+
+const NARRATOR = { id: 99, name: 'Narrator' };
+const POSE_TO_ROOM: ComposerMode = { command: 'pose', targets: [], label: `Pose → ${ROOM}` };
+
+describe('a conversation that holds answers keeps its audience (#5778)', () => {
+  it('whispers in a whisper whose lines are stored as answers', () => {
+    const thread = threadOf([
+      line({ id: 1, mode: 'whisper', receiver_persona_ids: [BEN.id], thread_id: 'a' }),
+      line({
+        id: 2,
+        mode: 'whisper',
+        persona: by(BEN),
+        receiver_persona_ids: [ALISE.id],
+        thread_id: 'b',
+        root_thread_id: 'a',
+      }),
+    ]);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.command).toBe('whisper');
+    expect(mode.targets).toEqual(['Ben']);
+  });
+
+  it('names the one person a whisper reaches when several heard the words', () => {
+    const thread = threadOf([
+      line({ id: 1, mode: 'mutter', persona: by(BEN), receiver_persona_ids: [ALISE.id, CARO.id] }),
+    ]);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.targets).toEqual(['Ben']);
+    expect(mode.label).toBe('Whisper → Ben');
+  });
+
+  it('speaks at the table in table talk whose lines are stored as answers', () => {
+    const thread = threadOf([
+      line({ id: 1, place: 7, place_name: 'The Hearth', receiver_persona_ids: [BEN.id] }),
+      line({
+        id: 2,
+        persona: by(BEN),
+        place: 7,
+        place_name: 'The Hearth',
+        receiver_persona_ids: [ALISE.id],
+        thread_id: 'a',
+      }),
+    ]);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.command).toBe('tt');
+    expect(mode.placeId).toBe(7);
+  });
+
+  it('poses to the room in a fight, and never to the Narrator or to who was struck', () => {
+    const thread = threadOf([
+      line({ id: 1, mode: 'outcome', persona: by(NARRATOR), target_persona_ids: [ALISE.id] }),
+      line({ id: 2, mode: 'outcome', persona: by(NARRATOR), target_persona_ids: [CARO.id] }),
+    ]);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.command).toBe('pose');
+    expect(mode.targets).toEqual([]);
+    expect(mode.label).toBe(`Pose → ${ROOM}`);
+  });
+
+  it('answers the people who spoke about a blow, not the Narrator', () => {
+    const thread = threadOf([
+      line({ id: 1, mode: 'outcome', persona: by(NARRATOR), thread_id: 'a' }),
+      line({ id: 2, persona: by(BEN), thread_id: 'a' }),
+    ]);
+    expect(threadToComposerMode(thread, ROOM, OWN_FACES).targets).toEqual(['Ben']);
+  });
+});
+
+describe('replyComposerMode gives an answer the audience of its line (#5778)', () => {
+  const answer = (to: Interaction, current = POSE_TO_ROOM) =>
+    replyComposerMode(to, current, ROOM, OWN_FACES);
+
+  it('whispers back whatever conversation is selected', () => {
+    for (const mode of ['whisper', 'mutter']) {
+      const heard = line({ id: 1, mode, persona: by(BEN), receiver_persona_ids: [ALISE.id] });
+      expect(answer(heard)).toMatchObject({
+        command: 'whisper',
+        targets: ['Ben'],
+        targetPersonaId: BEN.id,
+        locked: true,
+      });
+    }
+  });
+
+  it('never poses an answer to a whisper of the player\u2019s own', () => {
+    const own = line({ id: 1, mode: 'whisper', receiver_persona_ids: [BEN.id] });
+    expect(answer(own)).toMatchObject({ command: 'whisper', targets: [], locked: true });
+    const toBen = { command: 'whisper', targets: ['Ben'], label: 'Whisper → Ben' };
+    expect(answer(own, toBen)).toBe(toBen);
+  });
+
+  it('answers table talk at its table', () => {
+    const dealt = line({ id: 1, persona: by(BEN), place: 7, place_name: 'The Hearth' });
+    expect(answer(dealt)).toMatchObject({ command: 'tt', placeId: 7, locked: true });
+  });
+
+  it('answers a blow to the room and nobody by name', () => {
+    const blow = line({ id: 1, mode: 'outcome', persona: by(NARRATOR) });
+    const toBen = { command: 'pose', targets: ['Ben'], label: 'Pose → Ben' };
+    expect(answer(blow, toBen)).toMatchObject({ command: 'pose', targets: [] });
+    const say = { command: 'say', targets: [], label: 'Say' };
+    expect(answer(blow, say).command).toBe('say');
+  });
+
+  it('leaves the way of speaking alone for a line the room heard', () => {
+    const say = { command: 'say', targets: [], label: 'Say' };
+    expect(answer(line({ id: 1, persona: by(BEN) }), say)).toBe(say);
   });
 });

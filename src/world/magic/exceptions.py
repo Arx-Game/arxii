@@ -1141,6 +1141,15 @@ class CasterRemovedFromFight(MagicError):
     user_message = "A GM removed you from this fight."
 
 
+class CasterBeaten(MagicError, ValueError):
+    """A hostile cast by a player who was beaten in the scene's fight (#5770).
+
+    Also a ``ValueError``, as ``DuelTakesNobodyElse`` is.
+    """
+
+    user_message = "You have been beaten in this fight."
+
+
 class DuelTakesNobodyElse(MagicError, ValueError):
     """A hostile cast would bring a third body into a duel (#5753).
 

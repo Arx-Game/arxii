@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useUpdateDraft } from '../../queries';
+import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import {
   choiceCost,
   chosenGroupForSlot,
@@ -369,17 +370,18 @@ function GroupQuestion({
   // onSetAnchor closure, a mutation-pending flip) can slip through before a
   // state update commits and re-fire the auto-PATCH - an infinite loop.
   const patchedRef = useRef(false);
+  const readOnly = useReadOnlyStage();
 
   // A single-group list is shown as a fact; auto-PATCH it once, the first
   // time it's unanswered (own_family/served_house need no origin_anchors
   // entry at all: the server resolves those, #3660).
   useEffect(() => {
-    if (patchedRef.current || isDerivedAnchor || anchorId != null) return;
+    if (readOnly || patchedRef.current || isDerivedAnchor || anchorId != null) return;
     if (groups.length === 1) {
       patchedRef.current = true;
       onSetAnchor(groups[0].id);
     }
-  }, [isDerivedAnchor, anchorId, groups, onSetAnchor]);
+  }, [readOnly, isDerivedAnchor, anchorId, groups, onSetAnchor]);
 
   const chosenGroup = chosenGroupForSlot(slot, template, draft);
   const groupInfluence = questionInfluence(slot, chosenGroup, draft, path);

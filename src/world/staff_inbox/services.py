@@ -117,18 +117,14 @@ def _system_error_to_item(obj: SystemErrorReport) -> InboxItem:
 
 
 def _application_to_item(obj: RosterApplication) -> InboxItem:
-    # TODO: Switch to `reverse("roster:application-detail", args=[obj.pk])`
-    # once the roster app exposes a RosterApplicationViewSet. Right now
-    # the roster urls.py does not register an applications route, so the
-    # URL is hardcoded to match the future endpoint shape.
     return InboxItem(
         source_type=SubmissionCategory.CHARACTER_APPLICATION,
         source_pk=obj.pk,
-        title=f"Application: {obj.character.db_key}",
+        title=f"Application: {obj.character.character.db_key}",
         reporter_summary=f"Applicant: {obj.player_data.account.username}",
         created_at=obj.applied_date,
         status=obj.status,
-        detail_url=f"/api/roster/applications/{obj.pk}/",
+        detail_url=reverse("roster:applications-detail", args=[obj.pk]),
     )
 
 
@@ -242,7 +238,7 @@ def _open_system_error_items() -> list[InboxItem]:
 def _open_character_application_items() -> list[InboxItem]:
     application_qs = RosterApplication.objects.filter(
         status=ApplicationStatus.PENDING,
-    ).select_related("character", "player_data__account")
+    ).select_related("character__character", "player_data__account")
     return [_application_to_item(app) for app in application_qs]
 
 
@@ -379,7 +375,7 @@ def get_account_submission_history(
         RosterApplication.objects.filter(
             player_data__account_id=account_id,
         )
-        .select_related("character", "player_data__account")
+        .select_related("character__character", "player_data__account")
         .order_by("-applied_date")
     )
     applications_total = applications_qs.count()

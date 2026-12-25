@@ -744,9 +744,8 @@ class PlaceExitMenuActionTests(TestCase):
         wards.assert_called_once_with(self.actor, self.remote)
         broadcast.assert_called_once()
         assert self.actor.location == self.remote and pool.physical_current > 0
-        assert PlacePresence.objects.filter(
-            place=self.place, persona=self.sheet.primary_persona
-        ).exists()
+        # Walking out gave up the seat (#5774).
+        assert not PlacePresence.objects.filter(place=self.place).exists()
         for action in (self.join, self.leave):
             values = self.wire("places", self.place)
             assert not action.is_applicable(self.actor, kwargs=values)
@@ -757,9 +756,6 @@ class PlaceExitMenuActionTests(TestCase):
             values = self.wire("places", current)
             assert self.read(action, values).available
             assert self.post(action.key, values)["success"]
-        assert PlacePresence.objects.filter(
-            place=self.place, persona=self.sheet.primary_persona
-        ).exists()
         assert not PlacePresence.objects.filter(
             place=current, persona=self.sheet.primary_persona
         ).exists()

@@ -73,6 +73,8 @@ INSTALLED_APPS += ["integration_tests"]  # type: ignore[name-defined]
 
 # Disable email sending during tests
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+# A developer's .env may name staff addresses; a test that wants staff mail sets its own.
+STAFF_NOTIFICATION_EMAILS = []
 
 # Tell Evennia we're in a test environment so it gracefully handles missing
 # Limbo (the default home object). Without this, calls to create_object()

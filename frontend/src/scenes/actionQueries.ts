@@ -98,6 +98,15 @@ export const peopleHereKeys = {
   forCharacter: (characterId: number) => ['people-here', characterId] as const,
 };
 
+/** The people the character sees here (`fetchPeopleHere`), read while `enabled`. */
+export function usePeopleHereQuery(characterId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: enabled && characterId !== null && characterId > 0,
+  });
+}
+
 /** The treat-condition action key — a backend registry key, not a UI string. */
 export const TREAT_CONDITION_ACTION_KEY = 'treat_condition';
 
@@ -357,12 +366,12 @@ export async function fetchPlaces(sceneId: string): Promise<{ results: Place[] }
 
 export async function joinPlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/join/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to join place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to join place');
 }
 
 export async function leavePlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/leave/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to leave place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to leave place');
 }
 
 // ---------------------------------------------------------------------------

@@ -56,9 +56,9 @@ back, so the reset survives even though everything else in the aborted
 attempt doesn't), and `TradeItemUnavailable` (or the underlying
 `RecipientNotAdjacent`, or `TradeCoinShort`) propagates. `TradeCoinShort` names the side
 that can't pay by the face it trades as and gives no sum, because either side may read it.
-On success, item relocation mirrors `give()`'s shape
-(unequip if worn, `move_to`, reassign `holder_character_sheet`, write an
-`OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item) and coin moves
+On success, each item moves through
+`items.services.holding.hand_item_over`, as a gift does, with an
+`OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item, and coin moves
 both directions through `currency.services.transfer` — the single money
 mutation point.
 

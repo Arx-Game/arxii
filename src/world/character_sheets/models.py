@@ -1153,6 +1153,17 @@ class CharacterSheet(SharedMemoryModel):
         return list(CarriedBody.objects.filter(carrier=self).select_related("carried"))
 
     @PrunedCachedProperty
+    def cached_place_seats(self) -> list:
+        """Where this character sits, under any of its faces, each with its place joined in
+        (#5774). Every move reads it, to give up a seat in a room she is no longer in.
+        Cleared by any ``PlacePresence`` save or delete."""
+        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+
+        return list(
+            PlacePresence.objects.filter(persona__character_sheet=self).select_related("place")
+        )
+
+    @PrunedCachedProperty
     def cached_primum_conjurings(self) -> list:
         """The Primum this character has conjured, loaded once (#5557). Cleared by any
         ``PrimumConjuring`` save, delete or bulk create (``PopsParentRowsMixin``)."""

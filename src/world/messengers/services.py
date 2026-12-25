@@ -29,8 +29,7 @@ from world.game_clock.services import get_ic_now, get_real_time_after_ic_delay
 from world.items.constants import OwnershipEventType
 from world.items.exceptions import NaturalWeaponNotRemovable
 from world.items.models import ItemInstance, OwnershipEvent
-from world.items.services.holding import set_item_holder
-from world.items.services.materialize import materialize_item_game_object
+from world.items.services.holding import hand_item_over, set_item_holder
 from world.items.services.natural_weapons import is_natural_weapon
 from world.items.services.usage import dematerialize_item_instance, release_item_for_custody
 from world.messengers.constants import AttachmentResolution
@@ -445,8 +444,7 @@ def _hand_over(
             to_persona_display=missive.recipient_persona,
             notes=f"missive #{missive.pk}",
         )
-    set_item_holder(item, to_sheet, event=event)
-    materialize_item_game_object(item, to_sheet)
+    hand_item_over(item, to_sheet, event=event)
 
 
 def _notify_sender(missive: Missive, text: str) -> None:

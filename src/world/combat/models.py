@@ -166,6 +166,22 @@ class CombatEncounter(AbstractRound):
         help_text="Minutes before auto-resolving in timed mode.",
     )
     is_paused = models.BooleanField(default=False)
+    paused_for_absence = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "The pause waits for a player who lost the connection and ends when they are "
+            "back (#5770). Clear on a pause a GM set, which only a GM ends."
+        ),
+    )
+    timer_restarted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When a pause for a lost connection last ended (#5770). The timer of the round "
+            "counts from here, while the round itself still began at round_started_at."
+        ),
+    )
     escalation_curve = models.ForeignKey(
         "arxii.EscalationCurve",
         on_delete=models.PROTECT,
@@ -326,7 +342,7 @@ class CombatEncounter(AbstractRound):
         """The participants the encounter payload lists.
 
         Also popped by this encounter's own ``save()``: a COMPLETED encounter lists
-        FLED rows too, so the list depends on the encounter's status.
+        FLED and beaten rows too, so the list depends on the encounter's status.
         """
         return list(participant_payload_queryset().filter(encounter=self))
 
@@ -372,10 +388,18 @@ class CombatEncounter(AbstractRound):
 
 def participant_payload_queryset() -> "QuerySet[CombatParticipant]":
     """The rows ``CombatEncounter.participants_cached`` holds, joined for the payload."""
-    from django.db.models import Prefetch  # noqa: PLC0415
+    from django.db.models import Exists, OuterRef, Prefetch  # noqa: PLC0415
 
     from world.scenes.models import Persona  # noqa: PLC0415
 
+    # ``services.encounter.participant.is_beaten``, asked of every row at once.
+    beaten = Exists(
+        CombatOpponent.objects.filter(
+            encounter=OuterRef("encounter"),
+            objectdb=OuterRef("character_sheet"),
+            status=OpponentStatus.DEFEATED,
+        )
+    )
     return (
         CombatParticipant.objects.select_related(
             "character_sheet__character",
@@ -390,11 +414,12 @@ def participant_payload_queryset() -> "QuerySet[CombatParticipant]":
         )
         .filter(
             # Live fights only ever list ACTIVE rows; a COMPLETED encounter
-            # also lists FLED rows, so ParticipantSerializer.aftermath can
-            # reach a FLED participant's own digest (#3551 minor 3) -
+            # also lists FLED and beaten rows, so ParticipantSerializer.aftermath
+            # can reach the participant's own digest (#3551 minor 3, #5770) -
             # deliver_aftermath_digests already sends that participant one.
             Q(status=ParticipantStatus.ACTIVE)
-            | Q(status=ParticipantStatus.FLED, encounter__status=RoundStatus.COMPLETED)
+            | Q(encounter__status=RoundStatus.COMPLETED)
+            & (Q(status=ParticipantStatus.FLED) | beaten)
         )
         .prefetch_related(
             # Pre-fill CharacterSheet.cached_payload_personas (a
