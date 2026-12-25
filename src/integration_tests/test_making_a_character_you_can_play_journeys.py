@@ -24,7 +24,12 @@ from integration_tests.harness import JourneyCase
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
-from world.missions.factories import MissionTemplateFactory
+from world.missions.constants import DeedRewardSink
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionRouteRewardFactory,
+    MissionTemplateFactory,
+)
 from world.roster.factories import PlayerDataFactory
 from world.roster.models import RosterApplication, RosterEntry, RosterTenure
 
@@ -189,6 +194,21 @@ class PlayingTheCharacterYouMade(_SessionsMixin, FinalizationTestMixin, JourneyC
         refused = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
         self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
         self.assertIn('"An Unwritten Welcome", has no first step', refused.json()["detail"])
+        self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
+
+    @tag("regression")
+    def test_a_first_mission_that_pays_into_a_project_tells_staff(self) -> None:
+        """Regression for an approval that ended in a server error with no reason given."""
+        mission = MissionTemplateFactory(name="A Bridge to Build")
+        step = MissionNodeFactory(template=mission, key="start", is_entry=True)
+        MissionOptionRouteRewardFactory(
+            route__option__node=step, sink=DeedRewardSink.PROJECT, amount=5
+        )
+        self.beginnings.prelude_mission = mission
+        self.beginnings.save()
+        refused = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertIn('"A Bridge to Build", has a reward', refused.json()["detail"])
         self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
 
     def test_a_staff_added_character_is_playable_once_a_player_is_seated(self) -> None:

@@ -251,7 +251,8 @@ from world.character_creation.services import (
     claim_application,            # Staff: claim for IN_REVIEW
     approve_application,          # Staff: approve and finalize (atomic). Refuses, naming the row,
                                   #   a Beginning that leads to no room or whose first mission
-                                  #   has no entry node (_require_playable_start). The character
+                                  #   has no entry node or pays into a project
+                                  #   (_require_playable_start). The character
                                   #   waits off the grid until it is first played
                                   #   (_wait_off_the_grid): prelogout_location holds the room
     request_revisions,            # Staff: send back with feedback

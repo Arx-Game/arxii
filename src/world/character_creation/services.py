@@ -223,11 +223,12 @@ def _require_playable_start(draft: CharacterDraft) -> None:
     """Refuse to make a character nobody could enter the game with.
 
     Without a starting room the player is told "Could not enter the world" for good, and a
-    first mission with no entry node stopped the approval with a server error. Both are gaps
-    staff can close, so the reason names the row. Asked before the first write
-    (django_notes.md, "Idmapper Rollback Staleness").
+    first mission with no entry node, or with a reward for a project, stopped the approval
+    with a server error. All are gaps staff can close, so the reason names the row. Asked
+    before the first write (django_notes.md, "Idmapper Rollback Staleness").
     """
     from world.missions.models import MissionNode  # noqa: PLC0415
+    from world.missions.services.run import template_has_project_lines  # noqa: PLC0415
 
     beginnings = draft.selected_beginnings
     if beginnings is None:
@@ -245,6 +246,13 @@ def _require_playable_start(draft: CharacterDraft) -> None:
         msg = (
             f'The first mission of {beginnings}, "{mission.name}", has no first step. '
             "Add one in the Mission Studio, or take the mission off the Beginning, first."
+        )
+        raise BeginningNotReadyError(msg)
+    if template_has_project_lines(mission):
+        msg = (
+            f'The first mission of {beginnings}, "{mission.name}", has a reward that pays '
+            "into a project, and a new character has none. Take that reward out, or take the "
+            "mission off the Beginning, first."
         )
         raise BeginningNotReadyError(msg)
 

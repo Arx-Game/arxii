@@ -59,7 +59,7 @@ def begin_run(instance: MissionInstance) -> None:
     tell_party_the_ending(instance)
 
 
-def _template_has_project_lines(template: MissionTemplate) -> bool:
+def template_has_project_lines(template: MissionTemplate) -> bool:
     """True if any route-parented reward template on this template uses sink=PROJECT (#2045).
 
     Candidate-parented PROJECT lines are rejected by clean(), so only route-parented
@@ -122,7 +122,7 @@ def staff_assign_mission(
     Wrapped in ``@transaction.atomic`` so a failure in ``enter_node`` rolls
     back the half-created MissionInstance + MissionParticipant.
     """
-    if project is None and _template_has_project_lines(template):
+    if project is None and template_has_project_lines(template):
         msg = (
             f"Template '{template.name}' has PROJECT reward lines but no project "
             "is bound — refusing to issue an unbound instance (#2045)."
@@ -163,7 +163,7 @@ def gm_assign_mission(
     Wrapped in ``@transaction.atomic`` so a failure in ``enter_node`` rolls
     back the half-created MissionInstance + MissionParticipant.
     """
-    if project is None and beat is not None and _template_has_project_lines(template):
+    if project is None and beat is not None and template_has_project_lines(template):
         msg = (
             f"Template '{template.name}' has PROJECT reward lines but no project "
             "is bound — refusing to issue an unbound instance (#2045)."
