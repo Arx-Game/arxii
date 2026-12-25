@@ -72,6 +72,11 @@ from actions.definitions.anima_ritual import (
     EndorseWaitingRitualAction,
     WithholdWaitingRitualAction,
 )
+from actions.definitions.apartments import (
+    AllowDoorForcingAction,
+    ForbidDoorForcingAction,
+    RestoreRoomTemplateAction,
+)
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
 from actions.definitions.assets import IntroduceAssetAction
@@ -1700,6 +1705,10 @@ _ALL_ACTIONS: list[Action] = [
     UnlockAction(),
     PickLockAction(),
     BreakExitAction(),
+    # #5819 - what a resident decides about their apartment.
+    AllowDoorForcingAction(),
+    ForbidDoorForcingAction(),
+    RestoreRoomTemplateAction(),
     OpenWindowAction(),
     CloseWindowAction(),
     # #2116 — gift/technique/thread-weaving acquisition surface.

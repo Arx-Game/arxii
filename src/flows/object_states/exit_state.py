@@ -33,6 +33,11 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
         return True
     if _standing_gate_refuses(exit_obj, actor_obj, profile):
         return False
+    from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+    # An absent resident's door is no way in for a stranger, locked or not (#5819).
+    if exit_obj.pk in hidden_door_ids(exit_obj.location, actor_obj):
+        return False
     if actor_obj.is_story_runner:
         return True
     destination = exit_obj.destination
@@ -48,16 +53,27 @@ def _standing_gate_refuses(
     """Retain lock-before-bars evaluation and each gate's current room lookup."""
     from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
 
-    if profile is not None and profile.is_locked:
-        room = exit_obj.location
-        if room is not None and _actor_lacks_room_standing(actor_obj, room):
-            return True
+    if profile is not None and profile.is_locked and _lacks_guarded_standing(exit_obj, actor_obj):
+        return True
     if profile is None:
         return False
     bars = ExitBarsDetails.objects.filter(exit_profile=profile).active().first()
     if bars is None:
         return False
-    room = exit_obj.location
+    return _lacks_guarded_standing(exit_obj, actor_obj)
+
+
+def _lacks_guarded_standing(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:
+    """Whether a lock or bars on ``exit_obj`` stop this actor.
+
+    The room asked about is the one the exit leaves, except at an apartment (#5819): its
+    door in the hall asks about the bedroom, and nothing stops anyone leaving the bedroom.
+    """
+    from world.apartments.doors import apartment_left_by, room_the_lock_guards  # noqa: PLC0415
+
+    if apartment_left_by(exit_obj) is not None:
+        return False
+    room = room_the_lock_guards(exit_obj)
     return room is not None and _actor_lacks_room_standing(actor_obj, room)
 
 

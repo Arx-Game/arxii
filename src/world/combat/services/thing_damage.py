@@ -57,6 +57,10 @@ class StrikeNotSetUp(Exception):
     """The strike's check type is not authored, so its damage cannot be read."""
 
 
+class DoorNotForceable(StrikeNotSetUp):
+    """The thing is a door its resident has not let anyone force (#5819): no blow lands."""
+
+
 @dataclass(frozen=True)
 class ThingStrike:
     """What one strike at a thing came to.
@@ -254,7 +258,14 @@ def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM 
             "objectdb_id", flat=True
         )
     )
-    return [each for pk, each in found.items() if pk not in broken and pk not in people]
+    from world.apartments.doors import unstrikable_door_ids  # noqa: PLC0415
+
+    closed = unstrikable_door_ids(found)
+    return [
+        each
+        for pk, each in found.items()
+        if pk not in broken and pk not in people and pk not in closed
+    ]
 
 
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
@@ -286,11 +297,15 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     toughness something else holds for the thing (an exit's bars): it sets the toughness and the
     pool in place of the durability property.
     """
+    from world.apartments.doors import forcing_refused  # noqa: PLC0415
     from world.combat.services.declarations.strike import (  # noqa: PLC0415
         bare_hands,
         strike_check_type,
         strike_weapon_for_item,
     )
+
+    if forcing_refused(thing):
+        raise DoorNotForceable
 
     bars = _standing_bars(thing)
     if standing_level is None and bars is not None:
