@@ -1861,6 +1861,18 @@ class AbandoningAMissionThatHasEnded(_TheBrokenWeir):
         self.did("hobb", run, "report", style="accurate")
         self.assertEqual(self.purses(), [END_MONEY, END_MONEY, 0])
 
+    @tag("regression")
+    def test_only_the_holder_abandons_while_an_ending_is_on_its_way(self) -> None:
+        """Regression for a player without the contract who abandoned the mission."""
+        run = self.start("hobb")
+        # An ending that had not been written yet was already on the run his request read.
+        run.status = MissionStatus.RESOLVED
+        refused = self.post("hobb", run, "abandon")
+        self.assertEqual(
+            (refused.status_code, refused.json()),
+            (400, ["Only the mission's contract holder can abandon it."]),
+        )
+
 
 class AnsweringAtTheSameMoment(TransactionTestCase):
     """Two answers arrive together, each on its own database connection.
@@ -2045,6 +2057,11 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
 
         answers = self.together("world.missions.services.run.staff_assign_mission", take, take)
         self.assertEqual(sorted(answer.status_code for answer in answers), [201, 400])
+        (refused,) = [answer for answer in answers if answer.status_code == 400]
+        self.assertEqual(
+            refused.json(),
+            ["You took a posting from this board recently. Come back in 1 hour."],
+        )
         self.assertEqual(MissionInstance.objects.count(), 1)
 
     @tag("postgres", "regression")
@@ -2079,4 +2096,50 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
 
         answers = self.together("world.missions.services.run.share_mission", accept, accept)
         self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        (refused,) = [answer for answer in answers if answer.status_code == 400]
+        self.assertEqual(refused.json(), ["You have already responded to that invitation."])
         self.assertEqual(run.participants.count(), 2)
+
+    @tag("postgres", "regression")
+    def test_help_sent_as_a_fight_starts_is_refused(self) -> None:
+        """Regression for help that rolled for a beat which a fight had just taken."""
+        seed_scaling_defaults()
+        SceneFactory(room=self.weir.who("room"), is_active=True)
+        wade = MissionOption.objects.get(pk=self.weir.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        run = self.weir.start("hobb")
+        self.weir.pick("ysmay", run, "wade")
+        rope = MissionNodeSupportOption.objects.get(node_id=self.weir.pks["weir"])
+        seam = "world.missions.services.support._resolve_move_source"
+        module, _, name = seam.rpartition(".")
+        real = getattr(import_module(module), name)
+
+        def run_out_the_window() -> None:
+            try:
+                MissionGroupBallot.objects.filter(instance=run).update_with_reason(
+                    reason="the window ran out", created_at=timezone.now() - timedelta(hours=1)
+                )
+                self.weir.card("ysmay", run)
+            finally:
+                connection.close()
+
+        ran_out = threading.Event()
+
+        def held(*args: Any) -> Any:
+            # His help is on its way. The window runs out and the group's fight begins.
+            if not ran_out.is_set():
+                ran_out.set()
+                with ThreadPoolExecutor(1) as pool:
+                    pool.submit(run_out_the_window).result(timeout=60)
+            return real(*args)
+
+        with patch(seam, held), self.weir.rolled():
+            answer = self.weir.post("hobb", run, "support", source_kind="gem", source_id=rope.pk)
+        self.assertEqual(
+            (answer.status_code, answer.json()),
+            (400, ["A fight is in progress; the scenario continues when it ends."]),
+        )
+        self.assertEqual(MissionSupportDeclaration.objects.count(), 0)
+        self.assertEqual(CombatEncounter.objects.count(), 1)

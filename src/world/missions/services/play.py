@@ -193,13 +193,13 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
     not-active / not-contract-holder raise ``AbandonMissionError`` (400).
     """
     participant = participant_for(instance, character)
-    if not participant.is_contract_holder and instance.status == MissionStatus.ACTIVE:
-        raise AbandonMissionError(_ERR_NOT_CONTRACT_HOLDER)
     with transaction.atomic():
         # A choice may end the run at the same moment: what it won is not thrown away.
         status, _node_id, _is_paused = lock_run(instance)
         if status != MissionStatus.ACTIVE:
             raise AbandonMissionError(_ERR_NOT_ACTIVE)
+        if not participant.is_contract_holder:
+            raise AbandonMissionError(_ERR_NOT_CONTRACT_HOLDER)
         instance.status = MissionStatus.ABANDONED
         instance.completed_at = timezone.now()
         instance.current_node = None

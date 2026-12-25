@@ -190,6 +190,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
         raise BoardTakeError(BoardTakeError.ELSEWHERE)
     # Two takes at once: the second waits here, and then finds the first one's cooldown.
+    # A posting with no wait writes none, so it can be taken again, at once too (#5780).
     MissionGiver.objects.select_for_update().filter(pk=giver.pk).values_list("pk").get()
     open_again_at = waits_for_board(giver, character)
     if open_again_at is not None:

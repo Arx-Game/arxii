@@ -6729,12 +6729,14 @@ state is node position + snapshots + already-applied consequences, never a scrat
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
   (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
   the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
-  giver's row, so two takes at once give one mission),
+  giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
+  wait can be taken again, at once too),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
   an invitation read the run under `lock_run`, as a choice does. `move_to_node` drops the picks
-  and votes of the node it leaves. While a fight holds the run, picks and votes are refused and
+  and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
+  (help that was already on its way too) and
   an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
   the window runs out leaves the beat open. The party is told a roll and a call on favor under
   the name on the group's card (`play._party_name`).

@@ -400,12 +400,19 @@ def _roll_and_bank(  # noqa: PLR0913
         MissionNodeSnapshot,
         MissionSupportDeclaration,
     )
-    from world.missions.services.play import BeatActionError  # noqa: PLC0415
+    from world.missions.services.play import (  # noqa: PLC0415
+        _ERR_PAUSED_FOR_ENCOUNTER,
+        BeatActionError,
+        _fight_pause_on,
+    )
 
     with transaction.atomic():
         # Help sent twice at once: the second waits here and then finds the first.
         if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
             raise BeatActionError(_ERR_NODE_RESOLVED)
+        # The group's fight may have begun while the help waited.
+        if _fight_pause_on(instance):
+            raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
         declared = current_support_declarations(instance, node)
         if declared.filter(participant=participant).exists():
             raise BeatActionError(_ERR_ALREADY_DECLARED)
