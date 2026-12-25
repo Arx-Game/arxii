@@ -38,6 +38,8 @@ from evennia_extensions.models import ExitProfile
 from evennia_extensions.services.exits import is_locked, profile_of, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
+from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE
+from world.apartments.doors import forcing_refused, hidden_door_ids
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,13 @@ class ExitHere(Shape):
         room = actor.location
         if room is None:
             return []
-        return [each for each in room.contents if each.destination and perceives(actor, each)]
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(room, actor)
+        return [
+            each
+            for each in room.contents
+            if each.destination and each.pk not in doors and perceives(actor, each)
+        ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return isinstance(value, ObjectDB) and any(
@@ -110,7 +118,9 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        set_locked(exit_obj, True)
+        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+
+        set_locked(exit_a_lock_moves(exit_obj), True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
@@ -136,7 +146,9 @@ class UnlockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        set_locked(exit_obj, False)
+        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+
+        set_locked(exit_a_lock_moves(exit_obj), False)
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
 
@@ -243,6 +255,8 @@ class PickLockAction(Action):
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
 
+        if forcing_refused(exit_obj):
+            return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
         if not is_locked(exit_obj):
             return _not_locked(actor, exit_obj)
 
@@ -329,6 +343,8 @@ class BreakExitAction(Action):
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+        if forcing_refused(exit_obj):
+            return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
         exit_profile = profile_of(exit_obj)
         barred = (
             exit_profile is not None

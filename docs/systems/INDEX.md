@@ -745,9 +745,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     (`world.magic.services.gain`) write/remove the room's aura as a
     `LocationValueModifier(key_type=RESONANCE)` row, and `residence_trickle_tick()` writes a
     `TrickleAccrual` row (an anima ritual harvests it, #5308) for the intersection of tagged and
-    claimed resonances. `StartingArea
-    .grants_residence_tenancy` auto-grants a CG starting tenancy so a new character reaches
-    the gate with zero manual step. A Sanctum's Ritual of Homecoming happens to write the same
+    claimed resonances. A new character's
+    apartment bedroom (#5819) becomes their residence at approval, so they reach the gate with
+    zero manual step. A Sanctum's Ritual of Homecoming happens to write the same
     row shape onto its own room, so a resident Sanctum owner trickles from Homecoming growth
     for free — see `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the
     full mechanism.
@@ -2564,6 +2564,18 @@ consequence effects for graph mutation and flight), and Rampart living barriers
   `SetTheStageAction`), commands (`CmdPosition`, #2005)
 - **Source:** `src/world/areas/positioning/`
 - **Details:** [areas.md](areas.md)
+### Apartments (#5819)
+A bedroom for every new character, in buildings that grow by themselves off a staff-made
+Circle.
+
+- **Models:** `ApartmentSite`, `ApartmentTemplate`, `ApartmentHall`, `ApartmentRoom`
+- **Key Functions:** `grant_apartment(sheet, site)`, `grant_for_beginnings`, `grant_for_mission`,
+  `apply_template`; `doors.hidden_door_ids`, `doors.forcing_refused`
+- **Integrates with:** character_creation (approval), missions (terminal seam), locations
+  (tenancy, home), areas (room and exit creation), combat (strikes at a door)
+- **Source:** `src/world/apartments/`
+- **Details:** [apartments.md](apartments.md)
+
 ### Instances
 Temporary instanced rooms spawned on demand for missions, GM events, and tutorials.
 
@@ -3832,22 +3844,17 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 `magic_writer.provision_magic` (#4224); kinship, estate and reputation's are
 `estate_writer.py` (#4226).
 
-- **Models:** `CharacterDraft`, `StartingArea` (`grants_residence_tenancy` BooleanField, default
-  True, #2036 — an authored per-area toggle for whether finalizing a character there grants a
-  `LocationTenancy` at the starting room; `crest_art` — nullable FK →
+- **Models:** `CharacterDraft`, `StartingArea` (`grants_residence_tenancy` controls nothing since
+  #5819 and is removed next; `crest_art` — nullable FK →
   `evennia_extensions.Media`, `SET_NULL`, #2408 — replaced a raw-URL field, gradient
   placeholder when unset), `Beginnings` (`art` — same `Media` FK shape, #2408; `prelude_mission`
   nullable FK → `missions.MissionTemplate`, #2470 — the Beginning's auto-granted first-hour Mission)
-- **Key Functions:** Stage validation, draft progression, `_grant_cg_residence_tenancy()` (#2036,
-  `world/character_creation/services.py`) — called from `finalize_character`; when
-  `starting_area.grants_residence_tenancy` and the starting room resolves a `RoomProfile`, calls
-  `world.locations.services.grant_tenancy()` for the new primary persona (notes="Academy
-  enrollment"), which auto-defaults both Evennia `home` and `CharacterSheet.current_residence` via
-  `maybe_default_residence()` — closes the "Academy auto-residence" story with zero manual player
-  step, making the daily residence-trickle gate reachable straight out of CG.
+- **Key Functions:** Stage validation, draft progression, and at `finalize_character`
+  `world.apartments.services.grant_for_beginnings` (#5819): a bedroom in the Beginning's
+  apartment building, which becomes the character's home. No tenancy on the starting room.
 - **Prelude mission auto-grant (#2470):** `_grant_prelude_mission()`
   (`world/character_creation/services.py`) — called from `finalize_character` right after
-  `_grant_cg_residence_tenancy`. No-op when `draft.selected_beginnings.prelude_mission` is null;
+  the starting location is set. No-op when `draft.selected_beginnings.prelude_mission` is null;
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).

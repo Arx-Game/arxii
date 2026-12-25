@@ -263,7 +263,14 @@ class BaseState:
         contained Evennia object (from self.obj.contents) into its corresponding state.
         """
         # Assumes self.obj.contents is a list of Evennia objects.
+        self._preload_exits()
         return [self.context.get_state_by_pk(obj.pk) for obj in self.obj.contents]
+
+    def _preload_exits(self) -> None:
+        """Read the exits' rows together before a state is made for each (#5819)."""
+        from flows.object_states.exit_state import preload_exits  # noqa: PLC0415
+
+        preload_exits(self.obj.contents_get(content_type="exit"))
 
     def get_categories(self) -> dict[str, object]:
         """
@@ -348,6 +355,7 @@ class BaseState:
 
     def _get_contents(self, content_type: str) -> list["BaseState"]:
         """Return contained states of the given type that should be displayed."""
+        self._preload_exits()
         states = [
             self.context.get_state_by_pk(obj.pk)
             for obj in self.obj.contents_get(content_type=content_type)
@@ -366,9 +374,26 @@ class BaseState:
             from flows.service_functions.serializers.room_state import (  # noqa: PLC0415
                 exit_hidden_from_viewer,
             )
+            from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+            from world.instances.models import InstancedRoom  # noqa: PLC0415
 
             character = cast("ObjectDB", viewer)
-            exits = [ex for ex in exits if not exit_hidden_from_viewer(ex.obj, character)]
+            # An absent resident's apartment door is not listed to a stranger (#5819).
+            doors = hidden_door_ids(self.obj, character)
+            # One instance read for the whole list, so a hall of doors costs no more
+            # than one door does.
+            instances = {
+                instance.room_id: instance
+                for instance in InstancedRoom.objects.filter(
+                    room_id__in=[ex.obj.db_destination_id for ex in exits]
+                )
+            }
+            exits = [
+                ex
+                for ex in exits
+                if ex.obj.pk not in doors
+                and not exit_hidden_from_viewer(ex.obj, character, instances)
+            ]
         names = iter_to_str(
             (ex.get_display_name(**kwargs) for ex in exits),
             endsep=", and",

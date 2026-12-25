@@ -316,6 +316,7 @@ def rename_character(sheet: CharacterSheet, name: str) -> None:
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+    from world.apartments.services import rename_resident_doors  # noqa: PLC0415
     from world.societies.houses.services import sync_name_aliases  # noqa: PLC0415
 
     name = name.strip()
@@ -327,6 +328,7 @@ def rename_character(sheet: CharacterSheet, name: str) -> None:
     primary = sheet.primary_persona
     primary.name = name
     primary.save(update_fields=["name"])
+    rename_resident_doors(sheet, name)
     try:
         person = sheet.kinsperson
     except ObjectDoesNotExist:

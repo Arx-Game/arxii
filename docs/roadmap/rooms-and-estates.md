@@ -156,10 +156,10 @@
   the same aura a resident's residence trickle reads. Gated by `IsRoomTenantPrerequisite`,
   widened to owner-OR-tenant standing (previously a direct tenancy row only); tagging
   additionally requires the caller has claimed that resonance.
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (an authored
-  per-area toggle) auto-grants a starting-room `LocationTenancy` at CG finalization,
-  which auto-defaults both Evennia `home` and `current_residence` — a new character
-  reaches the trickle gate with no manual player step.
+- **Apartment rooms (#5819):** every approved character gets a bedroom of their own in
+  their Beginning's apartment building, which becomes their home; nobody is a tenant of the
+  starting room. Built: the grant, mission grants, door rules and absent residents' doors.
+  Still to come: knocking, the Visitor's Entry, the Homes list and the Atlas by floor.
 - See `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the full
   declare→tag→tick mechanism, including the intentional emergent synergy where a
   Sanctum's Ritual of Homecoming writes the same `LocationValueModifier` row shape onto

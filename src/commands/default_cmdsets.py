@@ -72,7 +72,14 @@ from commands.currency import CmdDeposit, CmdSecure, CmdSteal
 from commands.deeds import CmdDeed
 from commands.defenses import CmdDefense
 from commands.domains import CmdDomain
-from commands.door import CmdBreak, CmdLock, CmdPick, CmdUnlock
+from commands.door import (
+    CmdAllowForcing,
+    CmdBreak,
+    CmdForbidForcing,
+    CmdLock,
+    CmdPick,
+    CmdUnlock,
+)
 from commands.doorman import CmdDoorman  # #2989
 from commands.dramatic_moments import CmdMoment
 from commands.dreams import CmdSleep  # #2290
@@ -330,6 +337,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnlock,
             CmdPick,
             CmdBreak,
+            CmdAllowForcing,
+            CmdForbidForcing,
             CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,
