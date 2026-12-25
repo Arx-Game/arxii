@@ -159,6 +159,7 @@ from world.stories.permissions import (
     IsStoryOwnerOrStaff,
     MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
+    active_gm_accounts,
     beats_approved_for,
     beats_seen_by,
     classify_story_log_viewer_role,
@@ -3266,6 +3267,13 @@ class StoryNoteViewSet(
             models.Q(story__in=stories_run_by(user).values("pk"))
             | models.Q(story__active_gms__account=user)
         ).distinct()
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        notes = self.paginate_queryset(self.filter_queryset(self.get_queryset())) or []
+        context = self.get_serializer_context()
+        context["active_gms"] = active_gm_accounts({note.story_id for note in notes})
+        serializer = StoryNoteSerializer(notes, many=True, context=context)
+        return self.get_paginated_response(serializer.data)
 
 
 # ---------------------------------------------------------------------------

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -25,6 +27,7 @@ from world.game_clock.factories import GameClockFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTable
 from world.gm.services import join_table, leave_table
+from world.narrative.models import NarrativeMessageDelivery
 from world.narrative.services import send_narrative_message
 from world.stories.constants import BeatOutcome, BeatVisibility, StoryOwner
 from world.stories.factories import (
@@ -230,8 +233,14 @@ class ACovenantsStoryAndItsReaders(JourneyCase):
         self.assertIn(
             self.page(self.ysmay_pk).get(f"/api/stories/{closed.pk}/").status_code, (403, 404)
         )
-        # The answer to "Acknowledge" says the same as the list.
         row = next(row for row in rows if row["message"]["body"] == "<No game.>")
+        # A tab left open on a character she no longer plays is refused, and marks nothing.
+        tab = self.page(self.ysmay_pk)
+        tab.credentials(HTTP_X_CHARACTER_ID="999999")
+        stale = tab.post(f"/api/narrative/deliveries/{row['id']}/acknowledge/")
+        self.assertEqual(stale.status_code, 403, stale.data)
+        self.assertIsNone(NarrativeMessageDelivery.objects.get(pk=row["id"]).acknowledged_at)
+        # The answer to "Acknowledge" says the same as the list.
         seen = self.page(self.ysmay_pk).post(f"/api/narrative/deliveries/{row['id']}/acknowledge/")
         self.assertIs(seen.json().get("can_open_story"), True)
 
@@ -262,6 +271,22 @@ class ACovenantsStoryAndItsReaders(JourneyCase):
         )
         self.assertNotIn("author_account", rows[0])
         self.assertNotIn(self.account(self.ysmay_pk).username, json.dumps(rows))
+        # Two more by a GM who owns the story too are read with as many queries. The first
+        # list only fills the caches.
+        self.story().owners.add(self.account(self.marrow_pk))
+        self.story().invalidate_owner_cache()
+        asked = []
+        for more in (1, 0, 2):
+            for _ in range(more):
+                StoryNote.objects.create(
+                    story=self.story(), author_account=self.account(self.marrow_pk), body="<More.>"
+                )
+            with CaptureQueriesContext(connection) as queries:
+                listed = self.page(self.hobb_pk).get(NOTES, {"story": self.story_pk}).json()
+            asked.append(len(queries))
+        self.assertEqual(asked[1], asked[2])
+        names = [row["author_name"] for row in listed["results"] if row["body"] == "<More.>"]
+        self.assertEqual(names, [self.account(self.marrow_pk).username] * 3)
 
     # -- the log of an ended story -------------------------------------------------
 

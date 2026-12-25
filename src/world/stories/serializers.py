@@ -3421,7 +3421,8 @@ class StoryNoteSerializer(serializers.ModelSerializer):
         former_gm = (
             author.gm_profile_or_none is not None and author.pk not in story.owner_account_ids
         )
-        if former_gm or user_is_staff_or_story_gm(author, story):
+        active_gms = self.context.get("active_gms")
+        if former_gm or user_is_staff_or_story_gm(author, story, active_gms=active_gms):
             return author.username
         return "Story owner"
 

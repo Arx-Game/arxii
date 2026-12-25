@@ -126,12 +126,12 @@ class MarkNarrativeMessageAcknowledgedView(ActingPersonaMixin, APIView):
     def post(self, request: "Request", pk: int, *args: Any, **kwargs: Any) -> Response:
         delivery = get_object_or_404(NarrativeMessageDelivery, pk=pk)
         self.check_object_permissions(request, delivery)
+        # Read before the write: a tab whose character is gone is refused here.
+        persona = self.acting_persona
         if delivery.acknowledged_at is None:
             delivery.acknowledged_at = timezone.now()
             delivery.save(update_fields=["acknowledged_at"])
-        openable = openable_story_ids(
-            cast("AccountDB", request.user), self.acting_persona, [delivery]
-        )
+        openable = openable_story_ids(cast("AccountDB", request.user), persona, [delivery])
         serializer = NarrativeMessageDeliverySerializer(
             delivery, context={"openable_story_ids": openable}
         )

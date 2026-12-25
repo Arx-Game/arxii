@@ -14,7 +14,7 @@ from django.contrib.auth.models import AnonymousUser
 
 from world.character_sheets.models import CharacterSheet
 from world.gm.models import GMTable
-from world.gm.services import played_sheet_ids
+from world.gm.services import played_sheet_ids, tables_seating
 from world.stories.constants import BeatVisibility, StoryOwner
 from world.stories.models import (
     BeatCompletion,
@@ -86,10 +86,7 @@ def story_log_progress(
         return story.progress_records.filter(character_sheet_id=story.character_sheet_id).first()
     if story.owner == StoryOwner.GROUP:
         runs = story.group_progress_records.order_by("-last_advanced_at", "-pk")
-        seated = runs.filter(
-            gm_table__memberships__persona__character_sheet_id__in=played_sheet_ids(user),
-            gm_table__memberships__left_at__isnull=True,
-        )
+        seated = runs.filter(gm_table__in=tables_seating(played_sheet_ids(user)))
         return seated.first() or runs.first()
     return None
 
