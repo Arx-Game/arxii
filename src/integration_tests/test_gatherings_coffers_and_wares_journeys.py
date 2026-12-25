@@ -5,7 +5,7 @@ web client sends, and asserts what the player was told."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.db import connection
@@ -16,7 +16,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from flows.object_states.character_state import CharacterState
 from flows.object_states.item_state import ItemState
 from flows.scene_data_manager import SceneDataManager
@@ -54,6 +54,7 @@ from world.forms.factories import (
     FormTraitFactory,
     FormTraitOptionFactory,
 )
+from world.game_clock.factories import GameClockFactory
 from world.gm.constants import GMLevel, GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
@@ -232,6 +233,56 @@ class HostingAGathering(JourneyCase):
 
         told = self.telnet(self.ysmay, "event create name=Nowhere room=The Feast Hall when=soon")
         self.assertIn("Could not parse when='soon'.", told)
+
+    def _type_an_event(self, name: str, *, days: int) -> Event:
+        when = timezone.localtime(timezone.now() + timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+        told = self.telnet(self.ysmay, f"event create name={name} room=The Feast Hall when={when}")
+        event = Event.objects.get(name=name)
+        self.assertIn(f"You create the event '{name}' (#{event.pk}, draft).", told)
+        return event
+
+    def _in_game_date(self, event: Event) -> str:
+        """The in-game date the event's page shows Ysmay."""
+        page = self.api(self.account_of(self.ysmay)).get(f"/api/events/{event.pk}/")
+        self.assertEqual(page.status_code, 200, page.content)
+        return page.json()["scheduled_ic_display"]
+
+    @tag("regression")
+    def test_an_event_made_while_the_clock_is_paused_takes_the_date_it_shows(self) -> None:
+        """Regression for #5712. The event's in-game date was the real one."""
+        clockless = self._type_an_event("Harvest Table", days=20)
+        self.assertEqual(clockless.scheduled_ic_time, clockless.scheduled_real_time)
+        GameClockFactory(anchor_ic_time=datetime(1012, 1, 14, 20, tzinfo=UTC), paused=True)
+
+        paused = self._type_an_event("Midwinter Salon", days=12)
+
+        self.assertEqual(self._in_game_date(paused), "Dreaming 14 (1/14/1012)")
+
+        # Running again, ten real days are thirty in-game days at three to one.
+        staff = self.api(AccountFactory(is_staff=True))
+        self.assertEqual(staff.post("/api/clock/unpause/").status_code, 200)
+        running = self._type_an_event("Thawing Supper", days=10)
+        self.assertEqual(self._in_game_date(running), "Choosing 13 (2/13/1012)")
+
+    @tag("regression")
+    def test_an_event_moved_to_another_day_takes_the_date_of_that_day(self) -> None:
+        """Regression for #5712. It kept the in-game date of the day it was moved from."""
+        GameClockFactory(anchor_ic_time=datetime(1012, 1, 14, 20, tzinfo=UTC))
+        event = self._type_an_event("Midwinter Salon", days=10)
+        self.assertEqual(self._in_game_date(event), "Choosing 13 (2/13/1012)")
+        host = self.api(self.account_of(self.ysmay))
+
+        moved = host.patch(
+            f"/api/events/{event.pk}/",
+            {"scheduled_real_time": (event.scheduled_real_time + timedelta(days=2)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(self._in_game_date(event), "Choosing 19 (2/19/1012)")
+
+        # Another change leaves the date alone.
+        host.patch(f"/api/events/{event.pk}/", {"description": "Bring a coat."}, format="json")
+        self.assertEqual(self._in_game_date(event), "Choosing 19 (2/19/1012)")
 
     def test_a_guest_cannot_run_the_host_s_event(self) -> None:
         told = self.telnet(self.hobb, f"event schedule {self.gala.pk}")
