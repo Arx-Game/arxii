@@ -48,12 +48,14 @@ with no GM (one a hostile cast began, or a mission's), is on Ready pace and open
 round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
 choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
 act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
-a fight paused by a disconnect stays paused until the GM resumes it; a Timed round can resolve
-up to five minutes late; a fight waits for a
+a Timed round can resolve up to five minutes late; a fight waits for a
 fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
 only yield and a mission party with a member away needs staff to end the fight. The owner has decided
 both: two duelists may simply end their duel, and an absent character in a mission fight does a
 plain default action; each gets its own issue.
+
+**A fight waits for a lost connection (#5770):** a fight or battle that paused for one goes
+on when everybody still fighting is back, and says whom it waits for; a GM's own pause stays.
 
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by

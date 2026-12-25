@@ -50584,7 +50584,14 @@ components:
             * `lethal` - Lethal
         is_paused:
           type: boolean
-          description: Set when a participant disconnects (#1899) — see maybe_pause_battle_for_disconnect.
+          description: Waits for a player who lost the connection (#1899); cleared
+            when everyone still fighting is back (#5770). See settle_battle_pause.
+        waiting_for:
+          type: array
+          items:
+            type: string
+          description: The names of the characters a paused battle waits for (#5770).
+          readOnly: true
         round:
           type: object
           additionalProperties: {}
@@ -50649,6 +50656,7 @@ components:
       - scene_id
       - sides
       - units
+      - waiting_for
     BattleList:
       type: object
       description: Slim row for the battle list endpoint.
@@ -62547,6 +62555,12 @@ components:
           description: Minutes before auto-resolving in timed mode.
         is_paused:
           type: boolean
+        waiting_for:
+          type: array
+          items:
+            type: string
+          description: The names of the fighters a paused fight waits for (#5770).
+          readOnly: true
         round_started_at:
           type: string
           format: date-time
@@ -62761,6 +62775,7 @@ components:
       - surge_beats
       - sustained_actions
       - volatile_objects
+      - waiting_for
     EncounterDetailRequest:
       type: object
       description: Full encounter state with covenant-filtered action visibility.

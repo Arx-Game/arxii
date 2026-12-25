@@ -1964,7 +1964,8 @@ rounds:
 
 The pace is set once, when round one opens, and only in place of the default (Timed). If staff
 chose Manual before that, press Begin Round themselves (`opened_by_a_person`, which keeps Timed
-too), or change the pace later, that person has the fight in hand and opens its rounds. Pause stops only the Timed clock, as before.
+too), or change the pace later, that person has the fight in hand and opens its rounds.
+A pause stops every round (see the next section).
 
 ```
 a player acts → dispatch_player_action → the action runs
@@ -2009,3 +2010,29 @@ a player acts → dispatch_player_action → the action runs
   and a decided Audere Majora crossing.
 - If the next round could not open (an error, a restart between the two commits), the next
   action of any of its fighters opens it (`reopen_if_stranded`).
+
+## Implementation addendum: fights finish their rounds (#5770)
+
+### A pause that waits for a lost connection
+
+A fight with `CombatEncounter.is_paused` set resolves no round, on any pace (`resolve_round`
+refuses), and asks again when it resumes. `paused_for_absence` says whose pause it is.
+`services/encounter/pause.py` is the only writer of both.
+
+| What happens | GM's pause (`paused_for_absence` clear) | Lost connection (set) |
+|---|---|---|
+| A fighter's last connection drops | stays as it is | the fight pauses, or goes on waiting |
+| A fighter is back | stays as it is | resumes once nobody is waited for |
+| A fighter is removed | stays as it is | resumes once nobody is waited for |
+| A GM presses the button | resumes | resumes |
+
+`players_away` (`world/roster/services/presence.py`) decides who is waited for, for fights and
+battles alike: a player character who is still seated, can act, and whose player has no session on
+any character seated in this fight. An NPC, or a character nobody plays, is never waited for. Only
+a drop starts a pause, so a GM who lets the fight go on without somebody is not overruled when
+another player reconnects. When such a pause ends, `timer_restarted_at` is set and the round has
+its full time again. `round_started_at` stays, because one Break Free a round, new debuffs and
+the wake rule go by it. The timer sweep also asks each waiting fight, for what no hook tells.
+
+The encounter payload carries `waiting_for`, the names. Telnet reads the same in a line when the
+pause changes and in `combat`.

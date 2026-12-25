@@ -55,6 +55,7 @@ from world.combat.models import (
     ThreatPool,
 )
 from world.combat.services.detonation import volatile_target_of
+from world.combat.services.encounter.pause import waiting_for
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
     SCAR_EYE_ROWS_CONTEXT_KEY,
@@ -2137,6 +2138,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     )
     # Duel fields — derived / FK; no additional queries when the viewset queryset
     # uses select_related("duel_winner__character").
+    waiting_for = serializers.SerializerMethodField()
     is_lethal = serializers.BooleanField(read_only=True)
     duel_winner = DuelWinnerSerializer(read_only=True, allow_null=True)
 
@@ -2156,6 +2158,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "pace_mode",
             "pace_timer_minutes",
             "is_paused",
+            "waiting_for",
             "round_started_at",
             "created_at",
             "participants",
@@ -2204,6 +2207,10 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """
         self.context["is_gm"] = self._compute_is_gm(instance)
         return super().to_representation(instance)
+
+    def get_waiting_for(self, obj: CombatEncounter) -> list[str]:
+        """The names of the fighters a paused fight waits for (#5770)."""
+        return waiting_for(obj)
 
     def get_is_participant(self, obj: CombatEncounter) -> bool:
         """Check whether the requesting user has a character in this encounter."""
