@@ -337,6 +337,18 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
                 instance=result.instance,
             )
         )
+        # A merge or transform result landed by this cast, held for consent like the rest.
+        out.extend(
+            AppliedConditionResult(
+                target=app.target,
+                condition=instance.condition,
+                severity_applied=instance.severity,
+                duration_rounds=instance.rounds_remaining,
+                success=True,
+                instance=instance,
+            )
+            for instance in result.applied_conditions
+        )
     hold_behaviour_changes(
         out,
         since=started,
