@@ -40,9 +40,9 @@ import { useAppSelector } from '@/store/hooks';
 
 import { dreamKeys, useDreamState } from '../queries';
 
-const WAKE_BLOCKED_REASON = 'You are lost in the dream; you cannot wake until the danger passes.';
-const NO_DESCENT_REASON = 'There is no deeper dream to descend into from here.';
-const NO_ASCENT_REASON = 'You cannot find your way back from here.';
+const WAKE_BLOCKED_REASON = 'You cannot wake until the danger passes.';
+const NO_DESCENT_REASON = 'There is no deeper dream.';
+const NO_ASCENT_REASON = 'You cannot go back from here.';
 
 interface DreamspacePanelProps {
   characterId: number;
@@ -93,7 +93,7 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
   }
 
   if (!data || !data.is_dreamside) {
-    return <div className="p-4 text-sm text-muted-foreground">The dream has faded.</div>;
+    return <div className="p-4 text-sm text-muted-foreground">You are no longer dreaming.</div>;
   }
 
   const {
@@ -114,10 +114,10 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
     >
       <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
         <Moon className="h-4 w-4" />
-        <span className="text-xs font-medium uppercase tracking-wide">Dreaming</span>
+        <span className="section-label">Dreaming</span>
       </div>
 
-      {dreamRoom ? (
+      {dreamRoom && (
         <div className="space-y-1">
           <h3 className="text-base font-semibold text-indigo-950 dark:text-indigo-50">
             {dreamRoom.key}
@@ -126,10 +126,6 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
             {dreamRoom.description}
           </p>
         </div>
-      ) : (
-        <p className="text-sm italic text-indigo-900 dark:text-indigo-200/80">
-          The dream has no shape here yet.
-        </p>
       )}
 
       {dreamwalkHost && (
@@ -139,13 +135,9 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
       )}
 
       <section aria-label="Co-dreamers" className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-          Sharing this dream
-        </p>
+        <p className="section-label text-indigo-700 dark:text-indigo-300">Sharing this dream</p>
         {coDreamers.length === 0 ? (
-          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">
-            You are alone in this dream.
-          </p>
+          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">No one else is here.</p>
         ) : (
           <ul className="space-y-0.5 text-sm text-indigo-950 dark:text-indigo-100">
             {coDreamers.map((dreamer) => (
@@ -156,13 +148,9 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
       </section>
 
       <section aria-label="Dreamwalk" className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-          Dreamwalk
-        </p>
+        <p className="section-label text-indigo-700 dark:text-indigo-300">Dreamwalk</p>
         {dreamwalkCandidates.length === 0 ? (
-          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">
-            No one within reach to dreamwalk to.
-          </p>
+          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">No one to dreamwalk to.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {dreamwalkCandidates.map((candidate) => (

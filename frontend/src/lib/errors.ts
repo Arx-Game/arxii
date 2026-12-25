@@ -11,10 +11,7 @@
  */
 
 /** Best-effort human-readable message from an unknown thrown value. */
-export function extractErrorMessage(
-  error: unknown,
-  fallback = 'An unexpected error occurred.'
-): string {
+export function extractErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }

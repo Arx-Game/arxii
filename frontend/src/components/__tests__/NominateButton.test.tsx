@@ -53,7 +53,7 @@ describe('NominateButton', () => {
 
     const button = screen.getByTestId('nominate-button');
     expect(button).toHaveAttribute('aria-pressed', 'true');
-    expect(button).toHaveAttribute('title', 'Withdraw your nomination of Alice');
+    expect(button).toHaveAttribute('title', 'Withdraw the nomination of Alice');
 
     await userEvent.click(button);
     expect(mockWithdraw).toHaveBeenCalledWith(31, expect.anything());

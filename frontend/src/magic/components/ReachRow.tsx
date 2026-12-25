@@ -126,8 +126,8 @@ export function ReachRow({
       )}
       {value.on && ephemeral && (
         <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="reach-ephemeral">
-          This scene is ephemeral and stores nothing, so a mark here pays nothing. Mark the act
-          later, in a pose in another scene or from a journal entry.
+          This scene is not saved, so a mark here pays nothing. Mark it in another scene or a
+          journal entry.
         </p>
       )}
       {choosing && (
@@ -159,12 +159,12 @@ export function ReachRow({
               picked={value.actId === null}
               onPick={() => onChange(chooseAct(value, null))}
             >
-              <span className="text-sm font-medium">Nothing: another player has to endorse it</span>
+              <span className="text-sm font-medium">Nothing (another player endorses it)</span>
             </ActChoice>
           )}
           {actRequired && acts.length === 0 && (
             <p className="text-xs text-muted-foreground" data-testid="reach-no-acts">
-              You have no acts to point at.
+              No acts to point at.
             </p>
           )}
         </fieldset>

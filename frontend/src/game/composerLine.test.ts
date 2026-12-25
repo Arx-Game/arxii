@@ -181,8 +181,7 @@ describe('readComposerLine (#4346)', () => {
     it('holds an @ word that is neither someone here nor a command the character has', () => {
       expect(readComposerLine('@desc here = A cold room', player)).toEqual({
         kind: 'held',
-        reason: 'Nobody called desc is here, and you have no desc command.',
-        hint: 'Your draft is kept.',
+        reason: 'No one called desc is here. There is no desc command.',
         settled: true,
       });
     });
@@ -190,8 +189,7 @@ describe('readComposerLine (#4346)', () => {
     it('holds a target list naming anyone who is not here', () => {
       expect(readComposerLine('@Nyx,@Gone,@Lost waves', here)).toEqual({
         kind: 'held',
-        reason: 'Nobody called Gone or Lost is here.',
-        hint: 'Your draft is kept.',
+        reason: 'No one called Gone or Lost is here.',
         settled: true,
       });
     });
@@ -199,7 +197,7 @@ describe('readComposerLine (#4346)', () => {
     it('holds a list even when one of its names is a command', () => {
       expect(readComposerLine('@desc,@Nyx hi', here)).toMatchObject({
         kind: 'held',
-        reason: 'Nobody called desc is here.',
+        reason: 'No one called desc is here.',
       });
     });
 

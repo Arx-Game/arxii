@@ -43,7 +43,7 @@ issue bodies; the model decision is ADR-0132.
 - `BeingFacet` (#3776) — a being's favored aesthetic Facets: `being` FK,
   `facet` FK → the shared `magic.Facet` pool (same pool Motif draws from),
   unique per (being, facet). The deity page picks through the shared `FacetPicker`
-  (#4197): search, "Did you mean" near-matches, and a staff-only **Create** for a
+  (#4197): search, "Similar facets" near-matches, and a staff-only **Create** for a
   spelling that resolves to nothing, so the vocabulary grows from the page that needs it.
   Since #4520 each row also sets what a worn piece carrying the facet does for that being,
   per meaning point: `invocation_ease_points` (difficulty points eased on an invocation,
@@ -763,7 +763,7 @@ finding the item is the errand.
 - API: `GET /api/worship/pledges/?being=`, `GET /api/worship/pledge-cards/?character_sheet=`
   (own characters, staff all), `GET /api/worship/beings/{id}/service-terms/` (`character_sheet`
   the requester plays, or `entry_id`), `GET /api/worship/beings/holy-site/`.
-- Web: the sheet's Worship section (Pray, Sacrifice, Pledge yourself; the pledge card in three
+- Web: the sheet's Worship section (Pray, Sacrifice, Make a pledge; the pledge card in three
   labelled parts with each credit's calculation and Close once ready); the room panel's
   holy-site line (`HolySiteBlock`).
 - Telnet: `pledge`, `pledge <being>`, `pledge <pledge> to <being>[=<prayer>]`,

@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useGameSocket } from '@/hooks/useGameSocket';
@@ -123,12 +124,6 @@ function RoomLocationRecovery({
   const locationTitle = character
     ? 'Location not confirmed yet'
     : 'Choose a character to enter the world';
-  let locationCopy = 'Select a character above to see room information.';
-  if (character) {
-    locationCopy = isConnected
-      ? `Connected as ${character}, but the game has not confirmed your location yet.`
-      : `${character} is selected, but the game connection is not ready.`;
-  }
   let retryLabel = 'Reconnect';
   if (status === 'pending') retryLabel = 'Refreshing location…';
   else if (isConnected) retryLabel = 'Refresh location';
@@ -142,10 +137,7 @@ function RoomLocationRecovery({
       className="flex flex-col gap-3 p-4 text-sm"
       role={status === 'failure' ? 'alert' : 'status'}
     >
-      <div>
-        <h3 className="font-semibold">{locationTitle}</h3>
-        <p className="mt-1 text-muted-foreground">{locationCopy}</p>
-      </div>
+      <h3 className="font-semibold">{locationTitle}</h3>
       {character && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -175,11 +167,10 @@ function RoomLocationRecovery({
           </Link>
         </div>
       )}
-      {status !== 'idle' && (
+      {status !== 'idle' && status !== 'pending' && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          {status === 'pending' && 'Waiting for the location response…'}
           {status === 'success' && 'Location refreshed.'}
-          {status === 'partial' && 'Location arrived, but confirmation was lost. Try again.'}
+          {status === 'partial' && 'The location may be out of date. Try again.'}
           {status === 'failure' && (error ?? 'Location refresh failed. Try again.')}
         </p>
       )}
@@ -404,7 +395,9 @@ export function RoomPanel({
       {(room.decorations?.length || room.comfort_level != null) && (
         <section className="border-b px-3 py-2" aria-label="Room details">
           {room.decorations && room.decorations.length > 0 && (
-            <p className="text-xs text-muted-foreground">{room.decorations.join(' · ')}</p>
+            <p className="text-xs text-muted-foreground">
+              <LabelParts>{room.decorations}</LabelParts>
+            </p>
           )}
           {room.comfort_level != null && (
             <p className="mt-1 text-xs text-muted-foreground">Comfort {room.comfort_level}/10</p>

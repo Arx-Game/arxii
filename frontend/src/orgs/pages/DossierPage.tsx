@@ -144,7 +144,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                   </span>
                   {crisis.known_covertly && (
                     <span className="text-xs italic text-muted-foreground">
-                      known through your spies
+                      known through spies
                     </span>
                   )}
                 </li>
@@ -196,7 +196,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                     )}
                   </span>
                   <span
-                    className={`font-mono ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
+                    className={`tabular-nums ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
                   >
                     {shift.delta_perceived > 0 ? '+' : ''}
                     {shift.delta_perceived}

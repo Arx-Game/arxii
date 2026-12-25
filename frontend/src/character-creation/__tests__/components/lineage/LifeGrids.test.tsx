@@ -472,7 +472,7 @@ describe('LifeGrids', () => {
     expect(screen.queryByRole('button', { name: /^Unknown:/ })).toBeNull();
     const cards = within(early).getAllByRole('listitem');
     const amnesiac = within(cards.at(-1)!).getByRole('button', { name: /^Amnesiac/ });
-    expect(amnesiac).toHaveTextContent('No memory of it at all.');
+    expect(amnesiac).toHaveTextContent('No memory of this part of your life.');
     expect(amnesiac).toHaveAttribute('aria-pressed', 'false');
     await user.click(amnesiac);
     expect(mutateAsync).toHaveBeenLastCalledWith({
@@ -706,7 +706,7 @@ describe('LifeGrids', () => {
         <LifeGrids draft={createMockDraft()} copy={{}} />
       </ChapterLeaf>
     );
-    const panel = screen.getByRole('complementary', { name: /marginalia/i });
+    const panel = screen.getByRole('complementary', { name: /notes/i });
     const choices = await screen.findByRole('region', { name: 'Life So Far' });
     expect(panel).toContainElement(choices);
     expect(panel.firstElementChild).toHaveTextContent('selections');
@@ -780,7 +780,7 @@ describe('LifeGrids', () => {
     renderWithCharacterCreationProviders(
       <LifeGrids draft={createMockDraft({ selected_beginnings: sleeper })} copy={{}} />
     );
-    expect(screen.getByText('Every stage of this life is struck.')).toHaveClass('absent');
+    expect(screen.getByText('This life has no stages to fill in.')).toHaveClass('absent');
   });
 
   it('an empty pool on a beginning that keeps its stages shows nothing', () => {

@@ -58,7 +58,6 @@ function ActionChip({ link, onExpandRequest }: ActionChipProps) {
         'text-xs text-foreground transition-colors hover:bg-muted'
       )}
       onClick={onExpandRequest}
-      title="Click to expand action details"
     >
       <span className="max-w-[16rem] truncate">{action_interaction.content}</span>
       <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
@@ -314,7 +313,7 @@ function ParentChip({
         {parent ? (
           <span className="italic text-foreground">&ldquo;{excerptOf(parent.content)}&rdquo;</span>
         ) : (
-          <span className="italic">a pose not currently loaded</span>
+          <span className="italic">an earlier pose</span>
         )}
       </button>
       {revealed && parent && (
@@ -372,8 +371,8 @@ export interface PoseUnitProps {
 
 /** Why a reaction chip nudges your regard, shown on hover. */
 function valenceTitle(valence: number): string | undefined {
-  if (valence > 0) return 'Warms your regard for the author';
-  if (valence < 0) return 'Cools your regard for the author';
+  if (valence > 0) return 'Warms regard for the author';
+  if (valence < 0) return 'Cools regard for the author';
   return undefined;
 }
 
@@ -521,7 +520,6 @@ export function PoseUnit({
           className="mt-1 flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
           onClick={() => setExpanded((v) => !v)}
           data-testid="standalone-action-expand"
-          title="Click to expand action details"
         >
           <ChevronDown
             className={cn('h-3 w-3 shrink-0 transition-transform', expanded && 'rotate-180')}
@@ -702,7 +700,7 @@ export function PoseUnit({
               variant="secondary"
               className="text-xs"
             >
-              ✶ {tag.moment_type_label}
+              {tag.moment_type_label}
             </Badge>
           ))}
         </div>
@@ -717,7 +715,7 @@ export function PoseUnit({
             onClick={() => setTagDialogOpen(true)}
             data-testid="tag-moment-button"
           >
-            ✶ Tag moment
+            Tag moment
           </button>
           <DramaticMomentTagDialog
             open={tagDialogOpen}

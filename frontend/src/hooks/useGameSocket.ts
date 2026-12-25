@@ -194,8 +194,8 @@ function finishGenerationResyncs(
       dispatch,
       pending.snapshotAccepted ? 'partial' : 'failure',
       pending.snapshotAccepted
-        ? 'Room state refreshed, but confirmation was lost.'
-        : 'Room state refresh failed. Retry.'
+        ? 'The room may be out of date. Retry.'
+        : 'Room refresh failed. Retry.'
     );
   }
 }
@@ -409,13 +409,7 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         }
         Promise.all(invalidations).then(
           () => finishResync(pending, dispatch, 'success'),
-          () =>
-            finishResync(
-              pending,
-              dispatch,
-              'partial',
-              'Room state refreshed, but scene data could not be refreshed.'
-            )
+          () => finishResync(pending, dispatch, 'partial', 'Could not refresh the scene.')
         );
         return true;
       };
@@ -428,7 +422,7 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         const pending = pendingResync.get(kwargs.client_request_id);
         if (!pending) return true;
         if (pending.character !== character) return false;
-        finishResync(pending, dispatch, 'failure', 'Room state refresh failed. Retry.');
+        finishResync(pending, dispatch, 'failure', 'Room refresh failed. Retry.');
         dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
         return true;
       };
@@ -731,7 +725,7 @@ function dispatchKnownMessage(
     dispatch(
       addSessionDiagnostic({
         character,
-        message: 'A connection message was malformed or out of sequence. Try again.',
+        message: 'Connection error. Try again.',
       })
     );
   }
@@ -1086,7 +1080,7 @@ export function useGameSocket() {
           dispatch(
             addSessionDiagnostic({
               character,
-              message: 'A connection message was invalid. Try again.',
+              message: 'Connection error. Try again.',
             })
           );
           return;
@@ -1098,7 +1092,7 @@ export function useGameSocket() {
           dispatch(
             addSessionDiagnostic({
               character,
-              message: 'A connection message had an unexpected format.',
+              message: 'Connection error.',
             })
           );
           return;
@@ -1245,7 +1239,7 @@ export function useGameSocket() {
           setRoomStateResyncStatus({
             character,
             status: 'failure',
-            error: 'Room state refresh unavailable while disconnected.',
+            error: 'Not connected.',
           })
         );
         return null;
@@ -1260,8 +1254,8 @@ export function useGameSocket() {
           dispatch,
           pending.snapshotAccepted ? 'partial' : 'failure',
           pending.snapshotAccepted
-            ? 'Room state refreshed, but confirmation was lost.'
-            : 'Room state refresh failed. Retry.'
+            ? 'The room may be out of date. Retry.'
+            : 'Room refresh failed. Retry.'
         );
         if (!pending.snapshotAccepted) {
           dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
@@ -1284,8 +1278,7 @@ export function useGameSocket() {
         socket.send(JSON.stringify(message));
       } catch {
         const pending = pendingResync.get(requestId);
-        if (pending)
-          finishResync(pending, dispatch, 'failure', 'Room state refresh failed. Retry.');
+        if (pending) finishResync(pending, dispatch, 'failure', 'Room refresh failed. Retry.');
         return null;
       }
       return requestId;

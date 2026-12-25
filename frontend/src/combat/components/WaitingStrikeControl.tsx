@@ -56,9 +56,7 @@ export function WaitingStrikeControl({
       className="space-y-1.5 rounded border border-border bg-card/60 p-2"
       data-testid="waiting-strike-control"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Wait for an Opening
-      </p>
+      <p className="section-label">Wait for an Opening</p>
       {declaredTechniqueName !== null && (
         <div
           className="rounded border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-xs text-teal-300"

@@ -31,7 +31,7 @@ export function OptionButtonLabel({ option }: { option: LabelledOption }) {
             className="block text-xs text-muted-foreground"
             data-testid="option-feeds"
           >
-            Pays you {feed.resonance_name} at once
+            {feed.resonance_name} paid at once
             {feed.reason ? `: ${feed.reason}` : '.'}
           </span>
         ))}

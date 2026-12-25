@@ -24,12 +24,12 @@ export function RankingBoardCard({ objectId }: RankingBoardCardProps) {
     if (board.cloaked) {
       return (
         <p className="text-sm italic text-muted-foreground" data-testid="ranking-cloaked">
-          The names recorded here are not meant for you.
+          You cannot read this board.
         </p>
       );
     }
     if (board.rows.length === 0) {
-      return <p className="text-sm text-muted-foreground">No names worth recording.</p>;
+      return <p className="text-sm text-muted-foreground">No names yet.</p>;
     }
     return (
       <ol className="space-y-1 text-sm" data-testid="ranking-rows">

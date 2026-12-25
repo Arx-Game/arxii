@@ -130,7 +130,7 @@ test.describe('the composer poses by default, and staff have a console (#3857)',
     await expect(page.getByRole('dialog', { name: 'Console' })).toContainText('@teleprot');
     await expect(page.locator('[data-testid="feed-note"][data-kind="error"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Clear' }).click();
-    await expect(page.getByText('Nothing yet. Pick Commands and type one.')).toBeVisible();
+    await expect(page.getByText('No output yet.')).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

@@ -41,7 +41,7 @@ import type { MyRosterEntry } from '@/roster/types';
 import { ALLOWED_LIFECYCLE_STATES } from '@/roster/lifecycleDisplay';
 
 /**
- * PLACEHOLDER world-voice copy (Garamond/serif body voice, ADR-0245) — final
+ * PLACEHOLDER world-voice copy (serif body voice, ADR-0245) — final
  * author pass is Dan's to finalize, per the "placeholders now, passes later"
  * project pattern. Deliberately independent of the backend's
  * `OFFSCREEN_REASON_*` strings (`actions/constants.py`): those are told to
@@ -79,17 +79,17 @@ export function OffscreenActsPlate({ characters }: { characters: MyRosterEntry[]
         <ul className="divide-y text-sm">
           <li className="py-1.5">
             <Link to="/journals?mine=1" className="hover:underline">
-              Your journal
+              Journal
             </Link>
           </li>
           <li className="py-1.5">
             <Link to="/xp-kudos" className="hover:underline">
-              Set your goals
+              Set goals
             </Link>
           </li>
         </ul>
       ) : (
-        <p className="font-body text-sm italic text-muted-foreground">
+        <p className="font-serif text-sm italic text-muted-foreground">
           {DEGRADED_STATE_COPY[docked.lifecycle_state] ?? DEFAULT_DEGRADED_COPY}
         </p>
       )}

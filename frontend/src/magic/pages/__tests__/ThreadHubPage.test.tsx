@@ -164,7 +164,7 @@ beforeEach(() => {
 describe('ThreadHubPage', () => {
   it('renders the page heading', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
-    expect(screen.getByRole('heading', { name: 'Your Threads' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Threads' })).toBeInTheDocument();
   });
 
   it('renders Weave New button(s)', () => {
@@ -181,7 +181,7 @@ describe('ThreadHubPage', () => {
 
   it('shows empty state when no threads', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
-    expect(screen.getByText(/You have no threads yet/)).toBeInTheDocument();
+    expect(screen.getByText('No threads yet.')).toBeInTheDocument();
   });
 
   it('renders resonance balance cards when summary has balances', () => {

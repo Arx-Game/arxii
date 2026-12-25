@@ -72,10 +72,7 @@ export function AudereMajoraOfferGate({
         }}
         isPending={respond.isPending}
         errorMessage={
-          respond.isError
-            ? respond.error?.message ||
-              'The threshold did not answer: your response failed to land. Try again.'
-            : null
+          respond.isError ? respond.error?.message || 'Your answer was not sent. Try again.' : null
         }
       />
     </>

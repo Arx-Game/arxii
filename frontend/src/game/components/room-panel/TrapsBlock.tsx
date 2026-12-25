@@ -67,7 +67,7 @@ export function TrapsBlock({ characterId }: TrapsBlockProps) {
 
   return (
     <div className="border-b px-3 py-2" data-testid="traps-block">
-      <div className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="section-label mb-1 flex items-center gap-1">
         <AlertTriangle className="h-3 w-3" />
         Traps ({traps.length})
       </div>

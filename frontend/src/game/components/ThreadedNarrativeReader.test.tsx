@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { act, fireEvent, render as renderUI, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  configure,
+  fireEvent,
+  render as renderUI,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThreadedNarrativeReader } from './ThreadedNarrativeReader';
@@ -15,6 +22,9 @@ import { markConversationRead } from '../playQueries';
 import { useViewerPersonaId } from '@/roster/persona';
 import type { Interaction } from '@/scenes/types';
 import type { FeedNote } from '@/hooks/types';
+
+// A thread's header repeats the start of its first pose. These tests ask about the poses.
+configure({ defaultIgnore: 'script, style, [data-testid="thread-excerpt"]' });
 
 vi.mock('../playQueries', () => ({
   markConversationRead: vi.fn().mockResolvedValue({ marked: 0 }),
@@ -585,10 +595,10 @@ describe('ThreadedNarrativeReader', () => {
       />
     );
     // thread-a starts collapsed by default (thread-b is more recent).
-    await user.click(screen.getByRole('button', { name: /collapse loaded threads/i }));
+    await user.click(screen.getByRole('button', { name: /collapse threads/i }));
     expect(loadConversationAnchor('scene:1')?.expanded).toEqual([]);
 
-    await user.click(screen.getByRole('button', { name: /expand loaded threads/i }));
+    await user.click(screen.getByRole('button', { name: /expand threads/i }));
     expect(loadConversationAnchor('scene:1')?.expanded.sort()).toEqual(
       ['thread-a', 'thread-b'].sort()
     );
@@ -1870,14 +1880,14 @@ describe('ThreadedNarrativeReader', () => {
       );
       expect(container.querySelectorAll('[data-testid="scene-messages"]')).toHaveLength(20);
       const loadEarlier = screen.getByRole('button', {
-        name: /load earlier replies · 25 before this page/i,
+        name: /load earlier replies \(25\)/i,
       });
 
       await user.click(loadEarlier);
 
       expect(container.querySelectorAll('[data-testid="scene-messages"]')).toHaveLength(40);
       expect(
-        screen.getByRole('button', { name: /load earlier replies · 5 before this page/i })
+        screen.getByRole('button', { name: /load earlier replies \(5\)/i })
       ).toBeInTheDocument();
     });
 
@@ -1902,9 +1912,7 @@ describe('ThreadedNarrativeReader', () => {
           fetchNextPage={vi.fn()}
         />
       );
-      await user.click(
-        screen.getByRole('button', { name: /load earlier replies · 25 before this page/i })
-      );
+      await user.click(screen.getByRole('button', { name: /load earlier replies \(25\)/i }));
       expect(container.querySelectorAll('[data-testid="scene-messages"]')).toHaveLength(40);
       expect(screen.queryByRole('button', { name: /load later replies/i })).not.toBeInTheDocument();
 
@@ -1921,7 +1929,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
       expect(
-        screen.getByRole('button', { name: /load earlier replies · 5 before this page/i })
+        screen.getByRole('button', { name: /load earlier replies \(5\)/i })
       ).toBeInTheDocument();
       const loadLater = screen.getByRole('button', { name: /load later replies/i });
 
@@ -1951,7 +1959,7 @@ describe('ThreadedNarrativeReader', () => {
       // 84-char excerpt (the default `excerptOf` length) followed by an
       // ellipsis, since `longContent` is well over 84 characters.
       const excerpt = `${longContent.slice(0, 84)}…`;
-      expect(screen.getByText((text) => text.startsWith(excerpt))).toBeInTheDocument();
+      expect(screen.getByTestId('thread-excerpt').textContent).toBe(excerpt);
       // Same locale-formatted timestamp convention PoseUnit.tsx uses for
       // every per-pose timestamp elsewhere in the reader.
       expect(
@@ -2006,9 +2014,9 @@ describe('ThreadedNarrativeReader', () => {
       // the stripped phrase appears there (excerpt + timestamp). #3787 Task
       // 7 deleted the reply's own "Reply in <title>" role label (see the
       // test above), so it no longer appears a second time here.
-      expect(
-        screen.getByText('Something happened at the broken seal', { exact: false })
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('thread-excerpt').textContent).toBe(
+        'Something happened at the broken seal'
+      );
       // The mocked `SceneMessages` below (this file's own mock, standing in
       // for the REAL component -- which parses markup via
       // `<FormattedContent>`, untested here) legitimately still renders the
@@ -2033,7 +2041,7 @@ describe('ThreadedNarrativeReader', () => {
       );
       // thread-b (more recent) starts expanded -- collapse everything first
       // so "Latest activity" has real work to do.
-      await user.click(screen.getByRole('button', { name: /collapse loaded threads/i }));
+      await user.click(screen.getByRole('button', { name: /collapse threads/i }));
       expect(screen.queryByText('newer root')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /latest activity/i }));
@@ -2410,6 +2418,6 @@ describe('ThreadedNarrativeReader notes (#3856)', () => {
     );
 
     expect(screen.getByText('Rain rests on the stones.')).toBeInTheDocument();
-    expect(screen.queryByText('Begin the scene')).not.toBeInTheDocument();
+    expect(screen.queryByText('No poses yet.')).not.toBeInTheDocument();
   });
 });

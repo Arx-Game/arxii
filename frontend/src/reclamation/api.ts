@@ -62,7 +62,7 @@ export interface AdvanceOutcome {
 
 export async function advanceTrace(claimId: number): Promise<AdvanceOutcome> {
   const res = await apiFetch(`${BASE}/${claimId}/advance/`, { method: 'POST' });
-  if (!res.ok) await throwApiError(res, 'The trace went cold this attempt');
+  if (!res.ok) await throwApiError(res, 'The trace failed');
   return res.json();
 }
 
@@ -70,7 +70,7 @@ export async function reportClaim(
   claimId: number
 ): Promise<{ reported: boolean; heat_minted: boolean }> {
   const res = await apiFetch(`${BASE}/${claimId}/report/`, { method: 'POST' });
-  if (!res.ok) await throwApiError(res, 'The authorities refused the report');
+  if (!res.ok) await throwApiError(res, 'The report was not filed');
   return res.json();
 }
 

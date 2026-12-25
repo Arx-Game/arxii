@@ -108,7 +108,7 @@ describe('GiftSelector', () => {
     const draft = createMockDraft({ id: 1, selected_path: mockPath });
     renderSelector(draft);
 
-    expect(screen.getByText(/select a tradition/i)).toBeInTheDocument();
+    expect(screen.getByText('No tradition chosen.')).toBeInTheDocument();
     expect(screen.queryByText('Whispers of Shadow')).not.toBeInTheDocument();
   });
 

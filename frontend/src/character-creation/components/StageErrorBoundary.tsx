@@ -57,7 +57,7 @@ function StageErrorFallback({
             {isDevelopment && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium">
-                  🐛 Debug Info (Development Only)
+                  Debug Info (Development Only)
                 </summary>
                 <pre className="mt-2 overflow-auto rounded bg-gray-100 p-4 text-xs dark:bg-gray-800">
                   <strong>Error:</strong> {error.name}: {error.message}

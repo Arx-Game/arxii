@@ -38,7 +38,7 @@ export function JournalTab() {
     if (recent.length === 0) {
       return (
         <p className="text-sm text-muted-foreground" data-testid="journal-tab-empty">
-          You haven&apos;t written anything yet.
+          No entries yet.
         </p>
       );
     }
@@ -87,7 +87,7 @@ export function JournalTab() {
       {renderRecent()}
 
       <Link to="/journals?mine=1" className="block text-xs text-muted-foreground underline">
-        Full journal →
+        Full journal
       </Link>
 
       <JournalComposerDialog open={composerOpen} onClose={() => setComposerOpen(false)} />

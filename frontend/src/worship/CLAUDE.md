@@ -19,7 +19,7 @@ invocation-options/`): per being the shared difficulty word pill and check card 
   word when the value table gives none), uses left, the bonus by result, or the
   reason it is refused. The choice rides the check's request; nothing rolls in
   the picker. `invocationText.ts` builds the bonus line.
-- Pledges (#4333 slice 2). `components/PledgeDialog.tsx` (Pledge yourself: the pledge type's
+- Pledges (#4333 slice 2). `components/PledgeDialog.tsx` (Make a pledge: the pledge type's
   staff-authored text, its favor target, the system-generated `ServiceTermsList` of what earns
   favor with the earning rate, an optional prayer; dispatches `pledge_take`),
   `components/SacrificeDialog.tsx` (items the character carries; dispatches `sacrifice`, which
@@ -27,7 +27,7 @@ invocation-options/`): per being the shared difficulty word pill and check card 
   giver, never its price, #4500), `components/PledgeCard.tsx` (the sheet's
   pledge in three labelled parts, each credit with its calculation, and Close once the target
   is met; dispatches `pledge_close`). `WorshipSection` shows the newest pledge card and the
-  owner's Pray / Sacrifice / Pledge yourself doors; the room panel's
+  owner's Pray / Sacrifice / Make a pledge doors; the room panel's
   `game/components/room-panel/HolySiteBlock.tsx` shows them for the being whose shrine or
   temple the character stands in. Reads `/api/worship/pledges/`, `/api/worship/pledge-cards/`,
   `/api/worship/beings/{id}/service-terms/` and `/api/worship/beings/holy-site/`.

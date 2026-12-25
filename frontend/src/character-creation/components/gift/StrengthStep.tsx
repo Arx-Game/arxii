@@ -10,7 +10,8 @@
  * holding every point. The server owns the rule; `resonanceWeights.ts` keeps this in step.
  */
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { NEUTRAL_HEX } from '@/magic/auraSwirl';
 import { AuraSwirl } from '@/magic/components/AuraSwirl';
 import type { Affinity, CGExplanations, Resonance, ResonanceWeightPick } from '../../types';
@@ -152,9 +153,14 @@ function pointsLineFor({
   primalPoints: number;
   outwardPoints: number;
   budget: number;
-}): string {
+}): ReactNode {
   if (balanced && feeling && outward) {
-    return `${feeling.name} ${primalPoints} · ${outward.name} ${outwardPoints}`;
+    return (
+      <LabelParts>
+        {`${feeling.name} ${primalPoints}`}
+        {`${outward.name} ${outwardPoints}`}
+      </LabelParts>
+    );
   }
   if (neither && feeling) return `${feeling.name} ${budget}`;
   const only = feeling ?? outward;
@@ -266,7 +272,7 @@ export function StrengthStep({
   return (
     <div className="strength-step">
       <h3 className="strength-heading">
-        {text('gift_strength_heading', 'Where your strength comes from')}
+        {text('gift_strength_heading', 'Where strength comes from')}
       </h3>
       <p className="strength-intro">
         {text('gift_strength_intro', 'Resonance is what powers your magic.')}

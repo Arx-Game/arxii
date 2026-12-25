@@ -54,7 +54,7 @@ export function EmailVerifyPage() {
               ></path>
             </svg>
           </div>
-          <h1 className="text-2xl font-bold text-foreground">Verifying Your Email</h1>
+          <h1 className="text-2xl font-bold text-foreground">Verifying Email</h1>
           <p className="mt-2 text-muted-foreground">
             Please wait while we verify your email address...
           </p>

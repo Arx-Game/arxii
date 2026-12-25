@@ -75,9 +75,7 @@ export function GMSlot({ gmEntry, isDocked, onSelect }: GMSlotProps) {
             onClick={() => setCreateOpen(true)}
             className="flex h-full min-h-[9rem] w-full flex-col items-center justify-center gap-2 text-center"
           >
-            <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
-              Create GM Profile
-            </span>
+            <span className="theme-heading text-sm font-semibold">Create GM Profile</span>
           </button>
         </Plate>
         <CreateGMCharacterDialog open={createOpen} onOpenChange={setCreateOpen} />
@@ -121,9 +119,9 @@ export function GMSlot({ gmEntry, isDocked, onSelect }: GMSlotProps) {
               {getInitials(gmEntry.name)}
             </AvatarFallback>
           </Avatar>
-          <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
+          <span className="theme-heading text-sm font-semibold">
             {gmEntry.name}{' '}
-            <span className="font-body text-xs normal-case text-muted-foreground">(GM)</span>
+            <span className="font-serif text-xs normal-case text-muted-foreground">(GM)</span>
           </span>
         </button>
         <PersonaTiles
@@ -134,13 +132,13 @@ export function GMSlot({ gmEntry, isDocked, onSelect }: GMSlotProps) {
         {/* The /characters/:id route takes the RosterEntry id, not character_id. */}
         <Link
           to={`/characters/${gmEntry.id}`}
-          className="mt-2 block text-center font-body text-xs text-muted-foreground underline"
+          className="mt-2 block text-center font-serif text-xs text-muted-foreground underline"
         >
           Sheet
         </Link>
         <Link
           to="/tables"
-          className="block text-center font-body text-xs text-muted-foreground underline"
+          className="block text-center font-serif text-xs text-muted-foreground underline"
         >
           Tables
         </Link>

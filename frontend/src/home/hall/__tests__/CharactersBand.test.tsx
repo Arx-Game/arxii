@@ -1,5 +1,5 @@
 /**
- * CharactersBand tests (#3412 slice 2) — the Hall's "Your Characters" band.
+ * CharactersBand tests (#3412 slice 2) — the Hall's "Characters" band.
  */
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -99,7 +99,7 @@ describe('CharactersBand', () => {
 
   it('renders the band title', () => {
     renderWithProviders(<CharactersBand characters={[aria]} />);
-    expect(screen.getByText('Your Characters')).toBeInTheDocument();
+    expect(screen.getByText('Characters')).toBeInTheDocument();
   });
 
   it('shows the tidings CountChip with the correct accessible title', () => {

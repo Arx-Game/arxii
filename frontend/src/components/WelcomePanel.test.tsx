@@ -98,7 +98,7 @@ describe('WelcomePanel', () => {
     );
     renderWithProviders(<WelcomePanel />);
 
-    expect(screen.getByText('Your applications')).toBeInTheDocument();
+    expect(screen.getByText('Applications')).toBeInTheDocument();
     expect(screen.getByText(/Branwen: pending since/)).toBeInTheDocument();
   });
 
@@ -110,13 +110,13 @@ describe('WelcomePanel', () => {
     renderWithProviders(<WelcomePanel />);
 
     expect(mockUseDraftApplication).toHaveBeenCalledWith(9);
-    expect(screen.getByRole('link', { name: 'Your character application' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Character application' })).toHaveAttribute(
       'href',
       '/characters/create/application'
     );
     // #5207: no space before the colon.
-    expect(screen.getByText(/Your character application/).closest('p')).toHaveTextContent(
-      'Your character application: check its status.'
+    expect(screen.getByText(/Character application/).closest('p')).toHaveTextContent(
+      'Character application'
     );
     // An application is waiting, so the panel does not also say there is no character yet.
     expect(screen.queryByText(/have a character yet/)).not.toBeInTheDocument();
@@ -128,8 +128,8 @@ describe('WelcomePanel', () => {
     store.dispatch(setAccount({ ...mockAccount }));
     renderWithProviders(<WelcomePanel />);
 
-    expect(screen.queryByRole('link', { name: 'Your character application' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Continue your character' })).toHaveAttribute(
+    expect(screen.queryByRole('link', { name: 'Character application' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Continue the draft' })).toHaveAttribute(
       'href',
       '/characters/create'
     );

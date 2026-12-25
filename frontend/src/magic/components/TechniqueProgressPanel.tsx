@@ -19,6 +19,7 @@ import { useState, type FormEvent } from 'react';
 import { Subheading } from '@/character_sheets/components/sheet/primitives';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LabelParts } from '@/components/LabelParts';
 import { Progress } from '@/components/ui/progress';
 import { useTechniqueProgress, useTrainTechnique } from '@/magic/queries';
 import type { TechniqueProgressMeter, TrainTechniqueResult } from '@/magic/types';
@@ -98,9 +99,10 @@ export function TechniqueProgressPanel({ characterSheetId }: Props) {
               </div>
               <Progress value={pct} data-testid={`technique-progress-bar-${meter.technique_id}`} />
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                <span>
-                  {meter.points_accumulated}/{meter.total_required} — {meter.source_label}
-                </span>
+                <LabelParts>
+                  {`${meter.points_accumulated}/${meter.total_required}`}
+                  {meter.source_label}
+                </LabelParts>
                 {meter.weekly_remaining !== null && (
                   <span>{meter.weekly_remaining} AP left this week</span>
                 )}
@@ -142,7 +144,7 @@ export function TechniqueProgressPanel({ characterSheetId }: Props) {
                   data-testid={`technique-progress-result-${meter.technique_id}`}
                 >
                   {result.technique_acquired
-                    ? `Your training pays off — you've learned ${meter.technique_name}!`
+                    ? `You learned ${meter.technique_name}.`
                     : `${result.outcome_name}: ${result.points_after}/${result.total_required}.`}
                 </p>
               )}

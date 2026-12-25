@@ -49,7 +49,7 @@ export function HowToStartPage() {
                 </p>
               </div>
               <div>
-                <p className="font-medium">Create your own</p>
+                <p className="font-medium">Create a new character</p>
                 <p className="text-muted-foreground">
                   Build a new character from origin to final touches in the{' '}
                   <Link className="text-primary underline" to="/characters/create">

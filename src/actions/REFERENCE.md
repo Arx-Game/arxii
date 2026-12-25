@@ -74,7 +74,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   that exists. Shared by telnet `threads perk buy|refund|rename` and the REST `ThreadPerkViewSet`
   (`/api/magic/thread-perks/`, `world/magic/views.py`);
   `drift_correction.py` (#4733, #5124): `PerformSettlingRiteAction` (`"perform_settling_rite"`,
-  "Settle your aura"), REGISTRY, `target_type=SELF`, `category="magic"`; kwarg `components_provided`
+  "Settle the aura"), REGISTRY, `target_type=SELF`, `category="magic"`; kwarg `components_provided`
   (the offered items, each held by the actor's own sheet); calls
   `world.magic.services.drift_correction.perform_settling_rite` for every waiting reflection and
   returns the outcome and one line per reflection, the actor's alone. Refuses, writing nothing, with

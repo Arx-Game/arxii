@@ -159,7 +159,7 @@ export async function getDraft(): Promise<CharacterDraft | null> {
   // User can only have one draft, return first or null
   if (drafts.length > 1 && import.meta.env.DEV) {
     console.warn(
-      `⚠️ Multiple drafts found (${drafts.length}). User should only have one draft.`,
+      `Multiple drafts found (${drafts.length}). User should only have one draft.`,
       drafts
     );
   }
@@ -337,7 +337,7 @@ export interface DraftColoringWrite {
 }
 
 /** What the page prints when a coloring's save fails with no refusal from the server. */
-export const SAVE_FAILED = 'Error: Save failed on color, please try again.';
+export const SAVE_FAILED = 'The color did not save. Try again.';
 
 /**
  * Save a feature's coloring. The server names each color and answers with the words;

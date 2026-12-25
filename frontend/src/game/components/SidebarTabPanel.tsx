@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calendar,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   PenLine,
   Scroll,
@@ -32,7 +33,7 @@ interface SidebarTabPanelProps {
   /**
    * What the way back names. Defaults to ``"Room"``; the parent passes the
    * currently-focused subject (the room, or a character or item drilled
-   * into), so a section's "← <name>" control says where it returns to. Long
+   * into), so a section's back control says where it returns to. Long
    * names are visually truncated; the full label stays in the ``title``.
    */
   roomTabLabel?: string;
@@ -57,7 +58,7 @@ const SECTIONS: Array<{ key: string; label: string; Icon: typeof Users }> = [
  * The Here panel's body (#3856 PR 3, the approved demo's side panel): the room
  * view with an "Actions" fold at its foot holding the eight reference sections
  * as a grid, open by default and folding on its arrow; pressing a section
- * shows it in place of the room with a "← <room>" way back at its top. It
+ * shows it in place of the room with a "<room>" way back at its top. It
  * replaces the nine-trigger tab row that used to sit above the room. Every
  * section keeps its panel and mounts lazily, on first open, as before.
  */
@@ -109,7 +110,7 @@ export function SidebarTabPanel({
       className="border-t bg-muted/40"
       data-testid="actions-fold"
     >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-xs font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
         Actions
         {foldOpen ? (
           <ChevronDown aria-hidden="true" className="h-3 w-3" />
@@ -147,7 +148,7 @@ export function SidebarTabPanel({
           title={label}
           onClick={() => handleTabChange('room')}
         >
-          <span aria-hidden="true">←</span>
+          <ChevronLeft aria-hidden="true" className="h-3 w-3 shrink-0" />
           <span className="truncate">{label}</span>
         </button>
         <div className="min-h-0 flex-1">
@@ -196,21 +197,21 @@ function sectionContent(tab: string, activated: Set<string>, panels: SectionPane
   if (!activated.has(tab)) return null;
   switch (tab) {
     case 'who':
-      return panels.presencePanel ?? quiet('No presence to show.');
+      return panels.presencePanel ?? quiet('No one is online.');
     case 'stories':
-      return panels.storiesPanel ?? quiet('No stories to show.');
+      return panels.storiesPanel ?? quiet('No stories.');
     case 'events':
       return panels.eventsPanel;
     case 'codex':
-      return <div className="p-3">{panels.codexPanel ?? quiet('Codex coming soon.', false)}</div>;
+      return <div className="p-3">{panels.codexPanel ?? quiet('Not available yet.', false)}</div>;
     case 'status':
-      return <div className="p-3">{panels.statusPanel ?? quiet('No status to show.', false)}</div>;
+      return <div className="p-3">{panels.statusPanel ?? quiet('No status.', false)}</div>;
     case 'inventory':
       return <div className="p-3">{panels.inventoryPanel ?? quiet('Nothing carried.', false)}</div>;
     case 'journal':
-      return panels.journalPanel ?? quiet('No journal to show.');
+      return panels.journalPanel ?? quiet('No journal.');
     case 'travel':
-      return panels.travelPanel ?? quiet('No travel to show.');
+      return panels.travelPanel ?? quiet('No travel.');
     default:
       return null;
   }

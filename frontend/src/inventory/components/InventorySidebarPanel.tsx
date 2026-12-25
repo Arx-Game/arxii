@@ -56,7 +56,7 @@ export function InventorySidebarPanel({ characterId }: InventorySidebarPanelProp
         <h2 className="text-sm font-semibold">Inventory</h2>
         <span className="flex gap-2">
           <Link to="/wardrobe" className="text-xs text-primary hover:underline">
-            Manage in wardrobe
+            Open wardrobe
           </Link>
           <Link to="/reclamation" className="text-xs text-primary hover:underline">
             Stolen property

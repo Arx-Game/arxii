@@ -106,9 +106,7 @@ function StandoffCausePromptRow({ prompt, sceneId }: { prompt: GMPrompt; sceneId
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
-      <span className="text-xs text-muted-foreground">
-        Players can keep acting while you decide. The cause is tested again after each action.
-      </span>
+
       {failure && (
         <p role="alert" className="text-xs text-destructive">
           {failure.message}
@@ -134,7 +132,7 @@ function BeingAnswerPromptRow({ prompt, sceneId }: { prompt: GMPrompt; sceneId: 
         className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/10 p-2 text-sm"
       >
         <span>
-          &#10022; {prompt.kind_label}: <b>{prompt.being_answer_summary}</b> Answer it?
+          {prompt.kind_label}: <b>{prompt.being_answer_summary}</b>
         </span>
         <span className="ml-auto flex gap-1">
           {prompt.being_answer_table != null && (
@@ -211,7 +209,6 @@ function NarrationOrMomentRow({
           isMoment ? 'border-border bg-card' : 'border-primary/40 bg-primary/10'
         )}
       >
-        <span aria-hidden>✦</span>
         {isMoment && (
           <Badge variant="secondary" className="text-xs">
             {prompt.kind_label}

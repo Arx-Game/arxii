@@ -112,9 +112,7 @@ export function VitalPools({
         aria-expanded={!collapsed}
         data-testid="vital-pools-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Vital Pools
-        </span>
+        <span className="section-label">Vital Pools</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

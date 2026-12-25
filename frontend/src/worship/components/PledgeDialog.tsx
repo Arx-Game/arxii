@@ -1,5 +1,5 @@
 /**
- * PledgeDialog (#4333) — Pledge yourself to a being: pick one of its pledge types and see, as
+ * PledgeDialog (#4333) — pledge to a being: pick one of its pledge types and see, as
  * separate labelled parts, the pledge's staff-authored text, its favor target, and the
  * system-generated list of what earns favor for this character with their earning rate. An
  * optional prayer goes with it (stored as a Prayer). Dispatches `pledge_take` as the character.
@@ -95,13 +95,13 @@ export function PledgeDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant={variant} size={size} data-testid="pledge-button">
-          Pledge yourself
+          Make a pledge
         </Button>
       </DialogTrigger>
       <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Pledge yourself to {beingName}</DialogTitle>
+            <DialogTitle>Pledge to {beingName}</DialogTitle>
           </DialogHeader>
           {!fixedBeing && (
             <div className="space-y-2">
@@ -173,7 +173,7 @@ export function PledgeDialog({
               {terms && (
                 <div className="space-y-1">
                   <span className="text-sm font-medium">
-                    What earns favor with {beingName} for you{' '}
+                    What earns favor with {beingName}{' '}
                     <span className="text-muted-foreground">(system-generated)</span>
                   </span>
                   <ServiceTermsList terms={terms} />

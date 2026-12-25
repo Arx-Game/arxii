@@ -85,7 +85,7 @@ describe('SendGemitDialog', () => {
     await user.click(screen.getByRole('button', { name: /broadcast gemit/i }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/server-wide announcement/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toBeInTheDocument();
   });
 
   it('disables submit when body is empty', async () => {
@@ -163,7 +163,7 @@ describe('SendGemitDialog', () => {
     await user.click(screen.getByRole('button', { name: /^broadcast$/i }));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith('Gemit broadcast: all online accounts notified');
+      expect(toast.success).toHaveBeenCalledWith('Gemit broadcast');
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

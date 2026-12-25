@@ -367,7 +367,7 @@ export function StoryAuthorPage() {
         {/* Sidebar */}
         <aside className="w-full shrink-0 md:w-56" data-testid="stories-sidebar">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-medium text-muted-foreground">My Stories</p>
+            <p className="text-sm font-medium text-muted-foreground">Stories</p>
             {isStaff && (
               <Button
                 variant="ghost"

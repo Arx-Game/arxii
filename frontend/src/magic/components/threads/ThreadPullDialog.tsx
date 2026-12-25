@@ -281,10 +281,7 @@ export function ThreadPullDialog({
         <div className="space-y-4 py-2">
           {/* Tier selector */}
           <div className="space-y-1">
-            <span
-              id="pull-tier-label"
-              className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            >
+            <span id="pull-tier-label" className="section-label">
               Tier
             </span>
             <div className="flex gap-2" role="radiogroup" aria-labelledby="pull-tier-label">
@@ -310,9 +307,7 @@ export function ThreadPullDialog({
 
           {/* Thread checkboxes: any resonances, each paid from its own */}
           <fieldset className="space-y-1">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Threads
-            </legend>
+            <legend className="section-label">Threads</legend>
             <div className="space-y-1.5" data-testid="thread-checklist">
               {offeredThreads.length === 0 && (
                 <p className="text-sm text-muted-foreground">No threads to pull.</p>
@@ -390,7 +385,7 @@ export function ThreadPullDialog({
               </div>
               {preview.capped_intensity && (
                 <p className="text-yellow-700 dark:text-yellow-400">
-                  Intensity has been capped by thread level or tier constraints.
+                  Intensity is capped by thread level or tier.
                 </p>
               )}
             </div>

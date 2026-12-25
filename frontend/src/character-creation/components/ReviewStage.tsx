@@ -9,6 +9,7 @@
  *   4. Denied / Withdrawn
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -205,9 +206,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   };
 
   const handleWithdraw = () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to withdraw this application? This cannot be undone.'
-    );
+    const confirmed = window.confirm('Withdraw this application? This cannot be undone.');
     if (confirmed) {
       withdraw.mutate(draft.id);
     }
@@ -318,9 +317,11 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       >
         <h2 className="plate-name">{fullName}</h2>
         <p className="plate-kicker">
-          {[draft.selected_beginnings?.name, draft.surname, draft.selected_area?.name]
-            .filter(Boolean)
-            .join(' · ')}
+          <LabelParts>
+            {draft.selected_beginnings?.name}
+            {draft.surname}
+            {draft.selected_area?.name}
+          </LabelParts>
         </p>
 
         {groups.map((group) => (
@@ -373,7 +374,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           <div className="field">
             <label>
               <HelpWord copyKey="review_distinctions_heading">
-                {copy?.review_distinctions_heading ?? 'What you carry'}
+                {copy?.review_distinctions_heading ?? 'Distinctions'}
               </HelpWord>
             </label>
             <ul className="stances">
@@ -498,10 +499,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Unspent</DialogTitle>
-            <DialogDescription>
-              Left unspent: {unspent.map((item) => item.text).join('; ')}. Are you sure you want to
-              submit?
-            </DialogDescription>
+            <DialogDescription>{unspent.map((item) => item.text).join(', ')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConversionModal(false)}>
@@ -512,7 +510,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         </DialogContent>
       </Dialog>
 
-      {/* Finalize for My Table (#3268) — player-GM direct-to-roster flow */}
+      {/* Finalize for a Table (#3268) — player-GM direct-to-roster flow */}
       {!isStaff && ownedGMTables.length > 0 && (
         <FinalizeForTableDialog
           draftId={draft.id}
@@ -669,7 +667,7 @@ function NoApplicationActions({
             disabled={!canSubmit}
             onClick={onFinalizeForTable}
           >
-            Finalize for My Table
+            Finalize for a Table
           </button>
         )}
       </div>

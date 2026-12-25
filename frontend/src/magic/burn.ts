@@ -72,7 +72,7 @@ function payerName(
 ): string {
   if (payerId === thread.resonance) return thread.resonance_name;
   const row = (thread.resonances ?? []).find((r) => r.resonance_id === payerId);
-  return row?.resonance_name ?? nameOf?.(payerId) ?? `Resonance #${payerId}`;
+  return row?.resonance_name ?? nameOf?.(payerId) ?? 'Unknown resonance';
 }
 
 /**

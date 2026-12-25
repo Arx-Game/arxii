@@ -128,7 +128,6 @@ export function SendStoryOOCDialog({ story }: SendStoryOOCDialogProps) {
               <Label htmlFor="ooc-body">Message</Label>
               <Textarea
                 id="ooc-body"
-                placeholder="Write your OOC notice here…"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={5}

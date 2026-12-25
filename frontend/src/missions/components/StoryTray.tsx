@@ -43,7 +43,7 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
         <p>No stories pull at you right now.</p>
         <Link to="/missions/journal" className="text-xs underline">
-          Open your journal
+          Open the journal
         </Link>
       </div>
     );
@@ -127,7 +127,7 @@ function StoryRow({
           <span
             className="ml-2 h-2 w-2 shrink-0 rounded-full bg-primary"
             data-testid="story-live-dot"
-            title="You can act on this here"
+            title="Active here"
           />
         ) : null}
       </Button>

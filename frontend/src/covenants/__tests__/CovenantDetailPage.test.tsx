@@ -245,7 +245,7 @@ describe('CovenantDetailPage (CovenantDetailInner)', () => {
 
     expect(screen.getByText('The Iron Banner')).toBeInTheDocument();
     expect(screen.getByTestId('member-roster')).toBeInTheDocument();
-    expect(screen.getByText('Character #42')).toBeInTheDocument();
+    expect(screen.getByText('Unknown character')).toBeInTheDocument();
   });
 
   it('mounts BattleStateBanner, RitesPanel, RolePowersPanel, and RankManagementPanel', () => {

@@ -21,7 +21,7 @@
   gap: 0.75rem;
 }
 .gallery-count {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
@@ -47,7 +47,7 @@
   font-weight: 600;
 }
 .gallery-drop small {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
@@ -165,10 +165,9 @@
   transition: opacity 0.2s ease;
 }
 .gallery-cap b {
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
   overflow-wrap: anywhere;
 }
 .gallery-cap i {
@@ -203,7 +202,7 @@
   border: 1px solid rgb(255 255 255 / 40%);
   background: rgb(14 10 9 / 66%);
   color: #f1e6d6;
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.875rem;
   line-height: 1;
   cursor: pointer;
@@ -221,10 +220,8 @@
   pointer-events: none;
 }
 .gallery-tag {
-  font-family: var(--sheet-caps);
-  font-size: 0.625rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: #f1e6d6;
   border: 1px solid rgb(255 255 255 / 40%);
   background: rgb(14 10 9 / 66%);
@@ -249,15 +246,12 @@
   pointer-events: none;
 }
 .gallery-veil .gallery-tag {
-  font-size: 0.6875rem;
-  letter-spacing: 0.3em;
+  font-size: 0.8125rem;
 }
 .gallery-veil span:last-child {
   color: #fff;
-  font-family: var(--sheet-sans);
-  font-size: 0.6875rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.sans');
+  font-size: 0.875rem;
   text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
 }
 
@@ -276,7 +270,7 @@
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   color: hsl(var(--foreground));
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   cursor: pointer;
 }
 .gallery-arrow:hover {
@@ -330,11 +324,9 @@
   gap: 0.25rem;
 }
 .gallery-field > span {
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
 }
 .gallery-field input,
@@ -364,7 +356,7 @@
 }
 .gallery-check small {
   display: block;
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
@@ -613,10 +605,8 @@
   margin: 0;
 }
 .gallery-cropper-previews figcaption {
-  font-family: var(--sheet-caps);
-  font-size: 0.5625rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: #c4b8a6;
 }
 .gallery-cropper-actions {
@@ -690,13 +680,12 @@
 }
 /* The lightbox is portalled outside .refsheet, so it names its faces itself. */
 .gallery-lightbox-cap {
-  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
 }
 .gallery-lightbox-cap b {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  letter-spacing: 0.05em;
 }
 .gallery-lightbox-cap i {
   color: #c4b8a6;
@@ -736,22 +725,21 @@
 
 .gallery-dialog-title {
   margin: 0;
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-size: 1.25rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
   color: hsl(var(--primary));
 }
 
 /* The cropper's keys, as the demo lists them: the keyboard controls are otherwise unseen. */
 .gallery-cropper-keys {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.75rem;
   line-height: 1.6;
   color: #c4b8a6;
 }
 .gallery-cropper-keys kbd {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.6875rem;
   padding: 0 4px;
   border: 1px solid rgb(255 255 255 / 16%);

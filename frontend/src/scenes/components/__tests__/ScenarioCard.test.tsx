@@ -111,7 +111,7 @@ describe('ScenarioCard', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ is_paused: true }) });
     render(<ScenarioCard scene={buildScene()} />);
     expect(screen.getByTestId('scenario-card-paused')).toHaveTextContent(
-      'A fight is underway; the scenario continues when it ends.'
+      'A fight is underway. The scenario continues when it ends.'
     );
   });
 

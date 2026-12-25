@@ -103,7 +103,7 @@ function addFamilySummary(summary: RecordSummary, props: RecordSoFarProps): void
   if (youName == null) return;
   let place = draft.founder_is_heir ? 'heir' : 'younger';
   if (draft.founder_relation === 'head') place = 'head of house';
-  summary.entries.push({ q: 'you', text: `${youName} · ${place}` });
+  summary.entries.push({ q: 'character', text: `${youName} · ${place}` });
 }
 
 function addLandAndEstateSummary(summary: RecordSummary, props: RecordSoFarProps): void {

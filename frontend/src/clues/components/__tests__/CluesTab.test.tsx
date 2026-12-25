@@ -59,6 +59,6 @@ describe('CluesTab', () => {
   it('says it is reading while loading', () => {
     mockClues(undefined, true);
     render(<CluesTab characterSheetId={1} />);
-    expect(screen.getByText('Reading what they have found…')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
   });
 });

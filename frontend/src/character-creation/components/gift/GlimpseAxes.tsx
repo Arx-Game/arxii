@@ -47,9 +47,9 @@ import { AXIS_DISPLAY_NAME } from './glimpseParts';
 // rows already authored under the retired `glimpse_axis_<axis>_prompt` keys
 // hold the old headings, and a row beats this fallback.
 const AXIS_LEAD_IN_FALLBACK: Record<GlimpseTagOption['axis'], string> = {
-  TRIGGER: 'The Circumstances Around Your Glimpse:',
-  CHOOSING: 'How It Claimed You:',
-  REFLECTION: 'What You Saw in Yourself:',
+  TRIGGER: 'The Circumstances Around the Glimpse:',
+  CHOOSING: 'How It Took Hold:',
+  REFLECTION: 'What Was Seen Within:',
   TONE: 'How It Felt:',
   CONSEQUENCE: 'What It Left Behind:',
   WITNESS: 'Who Saw:',
@@ -191,14 +191,7 @@ export function GlimpseAxes({
         return step.axis === BLACKOUT_BEFORE ? [blackout, part] : part;
       })}
 
-      <Field
-        id="glimpse-story"
-        label={copy?.glimpse_story_label ?? 'Your story'}
-        hint={
-          copy?.glimpse_story_hint ??
-          'The detail behind any of the picks above goes here; the picks stay short.'
-        }
-      >
+      <Field id="glimpse-story" label={copy?.glimpse_story_label ?? 'Story'}>
         <textarea
           id="glimpse-story"
           rows={4}

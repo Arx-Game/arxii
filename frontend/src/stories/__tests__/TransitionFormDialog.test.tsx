@@ -139,8 +139,7 @@ describe('TransitionFormDialog', () => {
   it('shows source episode ID as read-only context', () => {
     setupMocks();
     renderWithProviders(<TransitionFormDialog {...defaultProps} />);
-    expect(screen.getByText(/source episode id/i)).toBeInTheDocument();
-    expect(screen.getByText('10')).toBeInTheDocument();
+    expect(screen.getByText('Source episode ID: 10')).toBeInTheDocument();
   });
 
   it('does not render a mode radio group (#3565: GM-choice retired)', () => {

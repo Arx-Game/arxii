@@ -37,11 +37,7 @@ export function LocationsTab({ personaId, isActiveCharacter }: Props) {
   const { data: renown, isLoading: renownLoading } = usePersonaRenownQuery(personaId);
 
   if (personaId === null) {
-    return (
-      <p className="py-8 text-center text-muted-foreground">
-        No active character to view locations for.
-      </p>
-    );
+    return <p className="py-8 text-center text-muted-foreground">No active character.</p>;
   }
 
   if (renownLoading || !renown) {

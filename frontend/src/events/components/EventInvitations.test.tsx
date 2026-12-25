@@ -163,7 +163,7 @@ describe('EventInvitations RSVP (#3069)', () => {
     ]);
     render(<EventInvitations event={event} canManage={false} />);
 
-    expect(screen.getByText(/you accepted/i)).toBeInTheDocument();
+    expect(screen.getByText(/^accepted$/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
   });
 

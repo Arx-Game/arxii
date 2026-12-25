@@ -103,7 +103,7 @@ export function FinalizeForTableDialog({
   // Route-level safety net (#3268 review fix): this dialog stays mounted
   // across open/close (its parent, `ReviewStage`, only toggles the `open`
   // prop), so `handleOpenChange` above catches the in-dialog dismissal path
-  // (X button, Cancel, "Go to My Table"). But a player can also leave via
+  // (X button, Cancel, "Go to the Table"). But a player can also leave via
   // browser Back or any other router nav that unmounts `ReviewStage` (and
   // this dialog with it) without `handleOpenChange` ever running — e.g.
   // right after a successful finalize, before they click through. Without
@@ -149,10 +149,9 @@ export function FinalizeForTableDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Finalize for My Table</DialogTitle>
+          <DialogTitle>Finalize for a Table</DialogTitle>
           <DialogDescription>
-            Create this character directly on the Available roster for one of your GM tables, with a
-            new story tied to it.
+            Adds the character to the Available roster with a new story on the table.
           </DialogDescription>
         </DialogHeader>
 
@@ -161,7 +160,7 @@ export function FinalizeForTableDialog({
             <p className="text-sm">{result.message}</p>
             <DialogFooter>
               <Button asChild onClick={clearFinalizedDraft}>
-                <Link to={`/tables/${tableId}`}>Go to My Table</Link>
+                <Link to={`/tables/${tableId}`}>Go to the Table</Link>
               </Button>
             </DialogFooter>
           </div>
@@ -189,7 +188,6 @@ export function FinalizeForTableDialog({
                 id="finalize-story-title"
                 value={storyTitle}
                 onChange={(e) => setStoryTitle(e.target.value)}
-                placeholder="e.g. The Salt Road"
                 required
                 aria-describedby={
                   fieldErrors.story_title ? 'finalize-story-title-error' : undefined
@@ -206,16 +204,13 @@ export function FinalizeForTableDialog({
                 id="finalize-story-description"
                 value={storyDescription}
                 onChange={(e) => setStoryDescription(e.target.value)}
-                placeholder="What's this story about?"
                 rows={3}
                 className="resize-y"
               />
             </div>
 
             <div className="flex items-center justify-between">
-              <Label htmlFor="finalize-claim-as-npc">
-                This is my NPC, not an appable character
-              </Label>
+              <Label htmlFor="finalize-claim-as-npc">Claim as an NPC</Label>
               <Switch
                 id="finalize-claim-as-npc"
                 checked={claimAsNpc}
@@ -230,7 +225,7 @@ export function FinalizeForTableDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={!isValid || finalize.isPending}>
-                {finalize.isPending ? 'Finalizing…' : 'Finalize for My Table'}
+                {finalize.isPending ? 'Finalizing…' : 'Finalize for a Table'}
               </Button>
             </DialogFooter>
           </form>

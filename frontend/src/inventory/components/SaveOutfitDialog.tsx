@@ -119,7 +119,6 @@ export function SaveOutfitDialog({
                 id="save-outfit-name"
                 value={name}
                 onChange={(e) => setName(e.target.value.slice(0, MAX_NAME_LENGTH))}
-                placeholder="Court Attire"
                 maxLength={MAX_NAME_LENGTH}
                 autoFocus
                 required
@@ -135,10 +134,8 @@ export function SaveOutfitDialog({
                 id="save-outfit-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="A few words about the outfit…"
                 rows={3}
               />
-              <p className="text-xs text-muted-foreground">Supports formatting.</p>
             </div>
 
             <div className="space-y-1.5">

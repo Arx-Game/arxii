@@ -74,7 +74,7 @@ export function GroupStoryRequestPanel({
       return (
         <div className="space-y-2" data-testid="open-gm-request">
           <p className="text-sm text-muted-foreground">
-            An open ask for a GM has been posted
+            GM request posted
             {openRequest.message ? `: "${openRequest.message}"` : '.'}
           </p>
           {viewerCapabilities.can_request_gm && (
@@ -101,7 +101,6 @@ export function GroupStoryRequestPanel({
             id="gm-request-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Pitch your covenant to prospective GMs…"
             rows={3}
           />
           <div className="flex gap-2">

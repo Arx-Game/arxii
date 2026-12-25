@@ -109,7 +109,7 @@ export function useUnsavedDraft<T>({
         toast('Unsaved changes from an earlier visit. The page was saved since.', {
           duration: Infinity,
           action: {
-            label: 'Restore mine',
+            label: 'Restore the draft',
             onClick: () => {
               offerPending.current = false;
               onRestoreRef.current(stored.draft);

@@ -83,7 +83,7 @@ test.describe('home page while connected (#5137), live server', () => {
     // The site name, from inside the world.
     await page.getByRole('link', { name: 'ARX II', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: 'Your Attention' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Needs Attention' })).toBeVisible({
       timeout: 15000,
     });
     const header = page.getByRole('banner');

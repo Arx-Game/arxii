@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, ChevronRight, MessageCircle, Reply } from 'lucide-react';
+import { ChevronDown, ChevronRight, Reply } from 'lucide-react';
 import { SceneMessages } from '@/scenes/components/SceneMessages';
 import type { Interaction } from '@/scenes/types';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
@@ -168,9 +168,7 @@ function InvolvementFlag({
       role="status"
       aria-live="polite"
     >
-      <span className="block text-xs font-semibold uppercase tracking-wide text-amber-600">
-        This happened to you
-      </span>
+      <span className="section-label block text-amber-600">This happened to you</span>
       {children}
       {onReply && !readOnly && (
         <div className="mt-1 flex justify-end">
@@ -249,7 +247,7 @@ function PoseReadTarget({
           reaching the final body block, not merely seeing their header. */}
       <FeedBlockFrame
         itemKey={feedItemKey('interaction', pose.id)}
-        stub={`${pose.name ?? 'Pose'} · ${new Date(pose.timestamp).toLocaleTimeString([], {
+        stub={`${pose.name ?? 'Pose'} at ${new Date(pose.timestamp).toLocaleTimeString([], {
           hour: 'numeric',
           minute: '2-digit',
         })}`}
@@ -1308,11 +1306,11 @@ export function ThreadedNarrativeReader({
   return (
     <div
       ref={rootRef}
-      className="min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size,14px)]"
+      className="min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size)]"
       aria-label="Story reader"
       style={{
-        fontSize: 'var(--play-prose-size, 14px)',
-        fontFamily: 'var(--play-prose-family, ui-sans-serif)',
+        fontSize: 'var(--play-prose-size)',
+        fontFamily: 'var(--play-prose-family)',
       }}
     >
       <div className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,0.75rem)] px-4 py-4">
@@ -1333,10 +1331,10 @@ export function ThreadedNarrativeReader({
             {realThreadGroups.length > 0 && (
               <>
                 <button className="underline" onClick={expandAllThreads}>
-                  Expand loaded threads
+                  Expand threads
                 </button>
                 <button className="underline" onClick={collapseAllThreads}>
-                  Collapse loaded threads
+                  Collapse threads
                 </button>
                 {/* #3759 Wave 9 review finding F5. */}
                 <button className="underline" onClick={handleLatestActivity}>
@@ -1413,13 +1411,7 @@ export function ThreadedNarrativeReader({
         )}
         {chronological &&
           (chronoRows.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center">
-              <MessageCircle className="mx-auto h-6 w-6 text-muted-foreground" />
-              <h2 className="mt-2 font-serif text-xl">Begin the scene</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Write the next part of the story below.
-              </p>
-            </div>
+            <p className="text-sm text-muted-foreground">No poses yet.</p>
           ) : (
             // Anchor restore here is two passes (`restoreChronoAnchor`): the virtualizer's
             // scrollToIndex lands on the anchored row, then `settleChronoOffset` moves that
@@ -1518,13 +1510,7 @@ export function ThreadedNarrativeReader({
           ))}
         {!chronological &&
           (threadRows.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center">
-              <MessageCircle className="mx-auto h-6 w-6 text-muted-foreground" />
-              <h2 className="mt-2 font-serif text-xl">Begin the scene</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Write the next part of the story below.
-              </p>
-            </div>
+            <p className="text-sm text-muted-foreground">No poses yet.</p>
           ) : (
             <div style={{ height: threadVirtualizer.getTotalSize(), position: 'relative' }}>
               {renderThreadVirtualItems.map((virtualRow) => {
@@ -1655,9 +1641,13 @@ export function ThreadedNarrativeReader({
                           convention for consistency with every per-pose
                           timestamp elsewhere in the reader). */}
                               {root && (
-                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                  {excerptOf(root.line ?? root.content)} ·{' '}
-                                  {new Date(root.timestamp).toLocaleString()}
+                                <p className="mt-0.5 flex gap-x-3 text-xs text-muted-foreground">
+                                  <span className="truncate" data-testid="thread-excerpt">
+                                    {excerptOf(root.line ?? root.content)}
+                                  </span>{' '}
+                                  <span className="shrink-0">
+                                    {new Date(root.timestamp).toLocaleString()}
+                                  </span>
                                 </p>
                               )}
                             </div>
@@ -1678,7 +1668,7 @@ export function ThreadedNarrativeReader({
                                     }))
                                   }
                                 >
-                                  Load earlier replies · {hiddenEarlierCount} before this page
+                                  Load earlier replies ({hiddenEarlierCount})
                                 </button>
                               )}
                               {visiblePoses.map((item) => {

@@ -54,9 +54,8 @@ export function HomecomingDialog({ sanctum, open, onOpenChange }: Readonly<Homec
         <DialogHeader>
           <DialogTitle>Ritual of Homecoming</DialogTitle>
           <DialogDescription>
-            Consecrate this Sanctum by sacrificing {sanctum.resonance_type_name} resonance from your
-            own reserves. 100 sacrificed becomes 1 imbued; any imbued past your cap is escrowed
-            until your Path grows.
+            100 {sanctum.resonance_type_name} resonance sacrificed becomes 1 imbued. Imbued past
+            your cap is held until your Path grows.
           </DialogDescription>
         </DialogHeader>
 
@@ -77,7 +76,6 @@ export function HomecomingDialog({ sanctum, open, onOpenChange }: Readonly<Homec
               id="narrative"
               className="w-full rounded-md border border-input bg-background p-2 text-sm"
               rows={4}
-              placeholder="What does this consecration look like?"
               value={narrative}
               onChange={(e) => setNarrative(e.target.value)}
               maxLength={4000}

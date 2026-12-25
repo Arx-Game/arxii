@@ -26,10 +26,10 @@ describe('StaffConsole restart (#4001)', () => {
     renderConsole();
     fireEvent.click(screen.getByRole('button', { name: 'Console' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restart game' }));
-    expect(screen.getByText(/come back/)).toBeInTheDocument();
+    expect(screen.getByText(/restarts in about a minute/)).toBeInTheDocument();
     expect(sendConsole).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText(/come back/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/restarts in about a minute/)).not.toBeInTheDocument();
     expect(sendConsole).not.toHaveBeenCalled();
   });
 
@@ -40,7 +40,7 @@ describe('StaffConsole restart (#4001)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart for everyone' }));
     expect(sendConsole).toHaveBeenCalledTimes(1);
     expect(sendConsole).toHaveBeenCalledWith('Aria', '@reboot');
-    expect(screen.queryByText(/come back/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/restarts in about a minute/)).not.toBeInTheDocument();
   });
 });
 
@@ -75,7 +75,7 @@ describe('StaffConsole (#3857)', () => {
     });
     expect(screen.getByRole('dialog', { name: 'Console' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByText('Nothing yet. Pick Commands and type one.')).toBeInTheDocument();
+    expect(screen.getByText('No output yet.')).toBeInTheDocument();
   });
 
   it('echoes the sent line above its answers, muted, and never counts it as new', () => {

@@ -46,10 +46,10 @@ describe('HistoryNavigator', () => {
     });
   });
 
-  it('offers a type selector including All accessible', () => {
+  it('offers a type selector including All', () => {
     renderWithClient(<HistoryNavigator />);
     expect(screen.getByRole('combobox', { name: /type/i })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /all accessible/i })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'All' })).toBeInTheDocument();
   });
 
   it('search always sends a date bound by default', async () => {
@@ -322,7 +322,7 @@ describe('HistoryNavigator', () => {
     const search = screen.getByRole('textbox', { name: /search history/i });
     await user.type(search, 'arbour');
     await user.click(await screen.findByRole('button', { name: /threads/i }));
-    expect(await screen.findByText(/Every pose here stands on its own/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No threads\./i)).toBeInTheDocument();
     expect(search).toHaveValue('arbour');
   });
 
@@ -349,15 +349,13 @@ describe('HistoryNavigator', () => {
     });
     const { client } = renderWithClient(<HistoryNavigator />);
     await user.click(await screen.findByRole('button', { name: /threads/i }));
-    expect(await screen.findByText(/Every pose here stands on its own/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No threads\./i)).toBeInTheDocument();
 
     // Drive the change through the query layer, the way a real background
     // refetch would arrive, rather than poking component state directly.
     await client.invalidateQueries({ queryKey: ['play-conversations'] });
 
-    await waitFor(() =>
-      expect(screen.queryByText(/Every pose here stands on its own/i)).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText(/No threads\./i)).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /threads/i })).not.toBeInTheDocument();
   });
 
@@ -370,7 +368,7 @@ describe('HistoryNavigator', () => {
         expect.objectContaining({ relevant: true })
       )
     );
-    await user.click(screen.getByRole('button', { name: /show all my accessible history/i }));
+    await user.click(screen.getByRole('button', { name: /show all history/i }));
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
         expect.objectContaining({ relevant: undefined, all: true })
@@ -404,7 +402,7 @@ describe('HistoryNavigator', () => {
         snapshot: '2026-06-14T12:00:00Z',
       });
     renderWithClient(<HistoryNavigator />);
-    expect(await screen.findByText(/History is unavailable right now/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Could not load history/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /try again/i }));
     expect(await screen.findByText('The Lantern Hour')).toBeInTheDocument();
   });
@@ -429,7 +427,7 @@ describe('HistoryNavigator', () => {
       });
     renderWithClient(<HistoryNavigator />);
     await user.click(await screen.findByRole('button', { name: /older conversations/i }));
-    expect(await screen.findByText(/This history page is stale/i)).toBeInTheDocument();
+    expect(await screen.findByText(/The history changed/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /try again/i }));
     // Back on the newest page, with the way to older ones offered again.
     expect(await screen.findByRole('button', { name: /older conversations/i })).toBeInTheDocument();

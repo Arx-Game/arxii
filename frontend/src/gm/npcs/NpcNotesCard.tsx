@@ -8,9 +8,7 @@ export function NpcNotesCard({ entry }: { entry: Pick<MyRosterEntry, 'name' | 'n
   return (
     <Card data-testid="npc-notes-card">
       <CardHeader className="pb-2">
-        <CardTitle className="font-display text-base">
-          Notes for whoever plays {entry.name}
-        </CardTitle>
+        <CardTitle className="font-serif text-base">Notes for whoever plays {entry.name}</CardTitle>
       </CardHeader>
       <CardContent className="max-h-64 space-y-2 overflow-y-auto text-sm">
         {paragraphs.map((p, i) => (

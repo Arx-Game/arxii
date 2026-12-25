@@ -181,7 +181,7 @@ describe('UltimateRevealGate', () => {
         wrapper,
       }
     );
-    expect(await screen.findByText('Bond · The Ashen Ysmay (alternate self)')).toBeInTheDocument();
+    expect(await screen.findByText('The Ashen Ysmay (alternate self)')).toBeInTheDocument();
   });
 
   it('uses Majora chrome for a Crossing reveal', async () => {

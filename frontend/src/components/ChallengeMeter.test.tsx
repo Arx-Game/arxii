@@ -16,7 +16,7 @@ describe('ChallengeMeter', () => {
   it('explains signed ranges and both outcomes', () => {
     render(<ChallengeMeter meter={example} testId="bar" />);
     const bar = screen.getByRole('meter', { name: 'Grip' });
-    expect(bar).toHaveAttribute('aria-valuetext', 'Free · 0 · Pinned');
+    expect(bar).toHaveAttribute('aria-valuetext', 'Free 0 Pinned');
     expect(screen.getByTestId('bar')).toHaveStyle({ width: '50%' });
   });
   it('keeps the signed value readable below zero and never draws negative widths', () => {

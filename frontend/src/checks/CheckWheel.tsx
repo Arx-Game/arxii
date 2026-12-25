@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -281,7 +282,7 @@ function LevelRows({
               ) : null}
             </span>
             <span
-              className="text-right font-mono text-xs text-muted-foreground"
+              className="text-right text-xs tabular-nums text-muted-foreground"
               data-testid="level-percent"
             >
               {`${level.percent}%`}
@@ -321,7 +322,7 @@ function OutcomeRows({ outcomes, slices, landedIndex, revealedLabel, landed }: O
             <span>
               <OutcomeChip outcome={outcome} revealed={hit ? revealedLabel : null} />
             </span>
-            <span className="text-right font-mono text-xs text-muted-foreground">
+            <span className="text-right text-xs tabular-nums text-muted-foreground">
               {`${outcome.percent}%`}
             </span>
           </div>
@@ -355,7 +356,12 @@ function WheelDiscovery({ discovery }: { discovery: WheelBodyProps['payload']['d
       data-testid="check-wheel-discovery"
       className="flex flex-col gap-0.5 rounded-lg border border-yellow-600 bg-yellow-100 px-3 py-2 text-[13px] text-yellow-950 dark:bg-yellow-950/40 dark:text-yellow-200"
     >
-      <b>{`Discovery · ${discovery.name}`}</b>
+      <b>
+        <LabelParts>
+          {'Discovery'}
+          {discovery.name}
+        </LabelParts>
+      </b>
       <span>{`First found by ${discovery.found_by}`}</span>
     </div>
   ) : null;
@@ -497,7 +503,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
               resultColor.text
             )}
           >
-            <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
+            <span className="section-label opacity-80">
               {landedLevel.name}
               {resultLabel ? ':' : ''}
             </span>
@@ -576,7 +582,10 @@ export function CheckWheel() {
       >
         <DialogHeader>
           <DialogTitle className="text-center">
-            {current.roller_name ? `${current.roller_name} · ${current.title}` : current.title}
+            <LabelParts className="justify-center">
+              {current.roller_name}
+              {current.title}
+            </LabelParts>
           </DialogTitle>
         </DialogHeader>
 

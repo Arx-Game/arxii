@@ -3,7 +3,7 @@
 # the hook landed (2026-12-12); NOBODY_CLAUSE was grandfathered the same way on
 # 2026-12-13. May only go DOWN as lines are rewritten; raising a number is a
 # deliberate, reviewed exception that the commit message justifies.
-COMMA_IN_SHORT_LINE 116
+COMMA_IN_SHORT_LINE 102
 SERVICE_DESK 3
 TRAILING_PARTICIPLE 2
-NOBODY_CLAUSE 13
+NOBODY_CLAUSE 12

@@ -139,10 +139,7 @@ export function CharacterFocusView({
       <div data-placeholder="status" className="hidden" aria-hidden="true" />
 
       <section aria-labelledby="worn-heading">
-        <h3
-          id="worn-heading"
-          className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-        >
+        <h3 id="worn-heading" className="mb-2 text-sm font-semibold text-muted-foreground">
           Wearing
         </h3>
 
@@ -151,10 +148,7 @@ export function CharacterFocusView({
 
       {visibleMarkings.length > 0 && (
         <section aria-labelledby="markings-heading">
-          <h3
-            id="markings-heading"
-            className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-          >
+          <h3 id="markings-heading" className="mb-2 text-sm font-semibold text-muted-foreground">
             Markings
           </h3>
           <ul className="space-y-1">
