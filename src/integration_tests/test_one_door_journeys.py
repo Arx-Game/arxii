@@ -235,6 +235,19 @@ class TheDoorHolds(OneDoorCase):
         self.assertIn("You break through west!", told)
         self.assertEqual(self.walk(self.stranger, self.hall, "west"), self.let)
 
+    def test_breaking_a_door_locked_from_both_sides_opens_it(self) -> None:
+        self.seed_a_blow(self.stranger)
+        self.telnet(self.tenant, "lock east")
+        self.stand(self.tenant, self.hall)
+        self.telnet(self.tenant, "lock west")
+        self.stand(self.stranger, self.hall)
+        for _ in range(60):
+            told = self.telnet(self.stranger, "door break west")
+            if "You break through west!" in told:
+                break
+        self.assertIn("You break through west!", told)
+        self.assertEqual(self.walk(self.stranger, self.hall, "west"), self.let)
+
 
 class TheTrusteeAndTheOwner(OneDoorCase):
     @tag("regression")
@@ -268,6 +281,14 @@ class TheTrusteeAndTheOwner(OneDoorCase):
 
 
 class TheHomeThatIsGone(OneDoorCase):
+    def buy_the_house(self, buyer) -> None:
+        listing = BuildingListingFactory(building=self.building, price_coppers=5)
+        purse = get_or_create_purse(buyer.sheet_data)
+        purse.balance = 100
+        purse.save()
+        bought = self.web(buyer, "purchase_building", listing_id=listing.pk)
+        self.assertTrue(bought.detail.success, bought.detail.message)
+
     @tag("regression")
     def test_giving_up_the_room_takes_its_prestige(self) -> None:
         """Regression for #5829. A home that was given up counts for nothing."""
@@ -299,11 +320,15 @@ class TheHomeThatIsGone(OneDoorCase):
         category, _ = PolishCategory.objects.get_or_create(name="Splendour")
         BuildingPolish.objects.create(building=self.building, category=category, value=30)
         self.assertEqual(self.make_home_with_polish(self.owner, self.hall_profile), 40)
-        listing = BuildingListingFactory(building=self.building, price_coppers=5)
-        purse = get_or_create_purse(self.stranger.sheet_data)
-        purse.balance = 100
-        purse.save()
-        bought = self.web(self.stranger, "purchase_building", listing_id=listing.pk)
-        self.assertTrue(bought.detail.success, bought.detail.message)
+        self.buy_the_house(self.stranger)
         # The room they called home is polished still; the house is no longer theirs.
         self.assertEqual(self.prestige(self.owner), 10)
+
+    @tag("regression")
+    def test_buying_the_house_one_lives_in_adds_the_buildings_prestige(self) -> None:
+        """Regression for #5829. The building's polish counts for its new owner at once."""
+        category, _ = PolishCategory.objects.get_or_create(name="Splendour")
+        BuildingPolish.objects.create(building=self.building, category=category, value=30)
+        self.assertEqual(self.make_home_with_polish(self.tenant, self.let_profile), 10)
+        self.buy_the_house(self.tenant)
+        self.assertEqual(self.prestige(self.tenant), 40)

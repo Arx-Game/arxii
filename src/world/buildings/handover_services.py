@@ -49,9 +49,10 @@ def hand_over_building(building: Building, persona: Persona, *, notes: str) -> N
     transfer_ownership(area=building.area, to_persona=persona, notes=notes)
     building.owner_persona = persona
     building.save(update_fields=["owner_persona"])
-    # The building's own prestige left with the deed (#5829).
-    if seller is not None:
-        recompute_persona_prestige_from_dwellings(seller)
+    # The building's own prestige goes with the deed (#5829).
+    for owner in (seller, persona):
+        if owner is not None:
+            recompute_persona_prestige_from_dwellings(owner)
     open_way_in(building)
 
 

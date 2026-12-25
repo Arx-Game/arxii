@@ -233,7 +233,11 @@ def _open_broken_exit(thing: ObjectDB, bars: ExitBarsDetails | None) -> None:  #
         bars.dissolved_at = timezone.now()
         bars.save(update_fields=["dissolved_at"])
     else:
-        set_locked(thing, False)
+        from world.apartments.doors import holding_halves  # noqa: PLC0415
+
+        # The same door may be locked from both sides: one break opens it.
+        for half in holding_halves(thing):
+            set_locked(half, False)
 
 
 def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room

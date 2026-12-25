@@ -2418,7 +2418,7 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
   by minting a personal tenancy first via `grant_tenancy()`. `end_tenancy()` recounts
-  `prestige_from_dwellings` (as does the seller's side of `hand_over_building`, #5829) and clears
+  `prestige_from_dwellings` (as `hand_over_building` does for seller and buyer, #5829) and clears
   `current_residence` when nothing else gives any persona of the character TENANT-or-above
   standing in that room. The daily trickle asks for that standing too, because a sold deed or an
   ended organization lease clears nothing.
