@@ -366,9 +366,16 @@ class BaseState:
             from flows.service_functions.serializers.room_state import (  # noqa: PLC0415
                 exit_hidden_from_viewer,
             )
+            from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
 
             character = cast("ObjectDB", viewer)
-            exits = [ex for ex in exits if not exit_hidden_from_viewer(ex.obj, character)]
+            # An absent resident's apartment door is not listed to a stranger (#5819).
+            doors = hidden_door_ids(self.obj, character)
+            exits = [
+                ex
+                for ex in exits
+                if ex.obj.pk not in doors and not exit_hidden_from_viewer(ex.obj, character)
+            ]
         names = iter_to_str(
             (ex.get_display_name(**kwargs) for ex in exits),
             endsep=", and",

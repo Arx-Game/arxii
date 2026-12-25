@@ -39,7 +39,7 @@ from evennia_extensions.services.exits import is_locked, profile_of, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE
-from world.apartments.doors import forcing_refused
+from world.apartments.doors import forcing_refused, hidden_door_ids
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,13 @@ class ExitHere(Shape):
         room = actor.location
         if room is None:
             return []
-        return [each for each in room.contents if each.destination and perceives(actor, each)]
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(room, actor)
+        return [
+            each
+            for each in room.contents
+            if each.destination and each.pk not in doors and perceives(actor, each)
+        ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return isinstance(value, ObjectDB) and any(

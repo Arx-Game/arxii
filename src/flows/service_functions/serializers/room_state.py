@@ -368,7 +368,15 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         exits: list[SerializedObjectState] = []
         # Whoever is on the way out is still in ``contents`` while the move runs (#5774).
         leaving = self.context.get("leaving")
-        content_states = [state for state in room.contents if state.obj is not leaving]
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not listed to a stranger (#5819).
+        doors = hidden_door_ids(room.obj, caller.obj)
+        content_states = [
+            state
+            for state in room.contents
+            if state.obj is not leaving and state.obj.pk not in doors
+        ]
         board_target_ids = frozenset(
             state.obj.pk
             for state in content_states
