@@ -15,6 +15,7 @@ from typing import Any
 
 from django.test import tag
 
+from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import ProfileFactory
 from world.character_sheets.models import PlateInk
@@ -105,3 +106,40 @@ class ARosterPageIsThePrimaryPersonasPage(JourneyCase):
         )
 
         self.assertEqual(self.bobs_page(), before)
+
+
+@tag("regression")
+class ARosterEntryNamesTheTimesItWasPlayed(JourneyCase):
+    """Regression for #5792. A roster entry carried what staff keep about each tenure."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        lantern = self.make_room("The Lantern")
+        self.alice = self.make_player("Alice", room=lantern)
+        self.bob = self.make_player("Bob", room=lantern)
+        self.entry = self.alice.sheet_data.roster_entry
+        tenure = self.entry.current_tenure
+        tenure.tenure_notes = "Kept by staff."
+        tenure.photo_folder = "gallery/kept-by-the-server"
+        tenure.approved_by = self.account_of(self.bob).player_data
+        tenure.save(update_fields=["tenure_notes", "photo_folder", "approved_by"])
+
+    def test_the_entry_has_the_tenure_and_nothing_that_staff_keep(self) -> None:
+        readers = {
+            "a visitor": None,
+            "another player": self.account_of(self.bob),
+            "the player": self.account_of(self.alice),
+            "staff": AccountFactory(is_staff=True),
+        }
+        for reader, account in readers.items():
+            with self.subTest(reader=reader):
+                response = self.api(account).get(f"/api/roster/entries/{self.entry.pk}/")
+
+                self.assertEqual(response.status_code, 200, response.content)
+                (tenure,) = response.json()["tenures"]
+                self.assertEqual(tenure["id"], self.entry.current_tenure.pk)
+                self.assertEqual(
+                    {"tenure_notes", "approved_by", "photo_folder"} & tenure.keys(), set()
+                )
+                self.assertNotContains(response, "Kept by staff.")
+                self.assertNotContains(response, "kept-by-the-server")

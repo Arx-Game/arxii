@@ -53728,8 +53728,9 @@ export interface components {
     /**
      * @description Serialize roster tenure information.
      *
-     *     No nested media (#4151): this is served to anyone by the roster list, and art is
-     *     shown only to accounts. A character's pictures come from its Gallery endpoint.
+     *     This is served to anyone by the roster list. So it has no nested media (#4151): art is
+     *     shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+     *     has nothing that staff keep about a tenure (#5792); staff read that in the admin.
      */
     RosterTenure: {
       readonly id: number;
@@ -53746,11 +53747,6 @@ export interface components {
       readonly applied_date: string | null;
       /** Format: date-time */
       readonly approved_date: string | null;
-      readonly approved_by: number | null;
-      /** @description Notes about this specific tenure */
-      readonly tenure_notes: string;
-      /** @description Cloudinary folder for this tenure's photos */
-      readonly photo_folder: string;
     };
     /** @description Lightweight serializer for searching tenures. */
     RosterTenureLookup: {
