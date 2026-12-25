@@ -21,16 +21,3 @@ export const queryClient = new QueryClient({
     },
   },
 });
-
-/**
- * `throwOnError: true` gives the page to the error boundary. That is right for a page with
- * nothing to show, and wrong when a later read fails: a restart of the server would take a
- * whole game page away. So a query that already has its data leaves the page alone, the rule
- * #5844 made for the player's own characters.
- */
-const withDefaults = queryClient.defaultQueryOptions.bind(queryClient);
-queryClient.defaultQueryOptions = ((options: Parameters<typeof withDefaults>[0]) => {
-  const defaulted = withDefaults(options);
-  if (defaulted.throwOnError !== true) return defaulted;
-  return { ...defaulted, throwOnError: (_error, query) => query.state.data === undefined };
-}) as typeof withDefaults;
