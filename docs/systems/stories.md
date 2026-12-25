@@ -799,19 +799,26 @@ branch):
 | A beat under an open stakes contract | the contract's own list; the pool's `LEGEND_AWARD` is not fired |
 | Somebody is named (a mission run's faces) | those named |
 | A fight | the faces of the characters who fought |
-| A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one face for each character (the one seated first) |
+| A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one entry for each character |
+
+"Those who fought" are the characters still in the fight when it ends; when there are none, the
+members stand in. A character with two faces seated is listed once: standing, regard and reward
+writers use the face seated first, and a legend deed goes to the face the character is wearing.
 
 A completion that awards no legend keeps what was named, so its effects reach nobody new.
 
 A fight is already marked complete when its beat is graded, so it is passed to the beat pool's
-`ResolutionContext.encounter`, which prices the legend (covenant stories only). Legend still
-needs a price: a covenant's beat with no contract, fight, mission or declared danger pays none.
+`ResolutionContext.encounter`, which prices that pool's legend (covenant stories only; a stake
+branch's legend is not passed it). Legend still needs a price. With no contract, no passed fight
+and no declared danger, the pool pays only when a credited character is in a fight that is still
+running, and at that fight's danger. A mission run does not price the beat's pool.
 
 When nobody can be credited (a world story, or an empty table), a GM's mark is refused before
 anything is written. A completion that play decides (`record_outcome_tier_completion`,
 `record_scenario_outcome`, and `record_gm_marked_outcome(from_run=True)` from a mission run)
 completes the beat instead: every `LEGEND_AWARD` is left unfired, the other effects and the
-stakes still fire, and a warning is logged.
+stakes still fire, and a warning is logged. A fled or abandoned fight leaves a withdrawal
+branch's `LEGEND_AWARD` unfired the same way.
 
 `clean()` enforces owner consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 

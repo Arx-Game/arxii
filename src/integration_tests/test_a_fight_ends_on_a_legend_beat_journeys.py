@@ -24,8 +24,13 @@ from world.checks.factories import (
 from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.beat_wiring import wire_encounter_beat_triggers
-from world.combat.constants import EncounterOutcome, OpponentStatus, RiskLevel
-from world.combat.models import CombatEncounter, EncounterOutcomeMapping
+from world.combat.constants import (
+    EncounterOutcome,
+    OpponentStatus,
+    ParticipantStatus,
+    RiskLevel,
+)
+from world.combat.models import CombatEncounter, CombatParticipant, EncounterOutcomeMapping
 from world.combat.test_helpers import make_fight
 from world.covenants.factories import CovenantFactory
 from world.gm.constants import GMLevel
@@ -67,7 +72,13 @@ from world.stories.factories import (
     StoryFactory,
     seed_default_risk_calibrations,
 )
-from world.stories.models import Beat, BeatCompletion, StakeContractActivation, StakeOutcome
+from world.stories.models import (
+    Beat,
+    BeatCompletion,
+    Stake,
+    StakeContractActivation,
+    StakeOutcome,
+)
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 
@@ -175,7 +186,7 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
 
     # -- a fight ----------------------------------------------------------
 
-    def _fight(self, beat: Beat, *fighters) -> int:
+    def _fight(self, beat: Beat, *fighters, foe_down: bool = True) -> int:
         EncounterOutcomeMapping.objects.get_or_create(
             outcome=EncounterOutcome.VICTORY,
             risk_level=RiskLevel.HIGH,
@@ -187,7 +198,11 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
             scene=self.scene,
             story_beat=beat,
             risk_level=RiskLevel.HIGH,
-            opponent_fields={"status": OpponentStatus.DEFEATED, "health": 0, "level": 5},
+            opponent_fields=(
+                {"status": OpponentStatus.DEFEATED, "health": 0, "level": 5}
+                if foe_down
+                else {"level": 5}
+            ),
         ).encounter.pk
 
     def _last_round(self, fight_pk: int) -> None:
@@ -228,6 +243,43 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
         self.assert_ended(beat)
         paid = [e.persona.name for e in LegendEntry.objects.all()]
         self.assertEqual(paid, ["Ysmay"])
+
+    def _withdrawal_branch(self, beat: Beat) -> Stake:
+        """Lock a contract whose walking-away branch awards legend."""
+        self._staked(beat, self.ysmay.sheet_data)
+        stake = beat.stakes.get()
+        StakeResolutionFactory(
+            stake=stake,
+            column=StakeResolutionColumn.WITHDRAWAL,
+            consequence_pool=_legend_pool(self.won),
+        )
+        return stake
+
+    def test_a_fight_everyone_flees_ends_without_the_withdrawal_legend(self) -> None:
+        beat = self._beat()
+        stake = self._withdrawal_branch(beat)
+        fight_pk = self._fight(beat, self.ysmay, foe_down=False)
+        for seat in CombatParticipant.objects.filter(encounter_id=fight_pk):
+            seat.status = ParticipantStatus.FLED
+            seat.save(update_fields=["status"])
+
+        self._last_round(fight_pk)
+
+        self.assertEqual(Beat.objects.get(pk=beat.pk).outcome, BeatOutcome.UNSATISFIED)
+        self.assertTrue(StakeOutcome.objects.filter(stake=stake).exists())
+        self.assert_legend()
+
+    def test_a_world_storys_abandoned_fight_ends_without_the_withdrawal_legend(self) -> None:
+        beat = self._beat(episode=self._world_episode())
+        stake = self._withdrawal_branch(beat)
+        fight_pk = self._fight(beat, self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.ravenna, "encounter end")
+
+        self.assertEqual(CombatEncounter.objects.get(pk=fight_pk).status, RoundStatus.COMPLETED)
+        self.assertTrue(StakeOutcome.objects.filter(stake=stake).exists())
+        self.assert_legend()
 
     # -- a decisive check -------------------------------------------------
 

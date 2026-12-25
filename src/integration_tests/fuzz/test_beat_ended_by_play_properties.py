@@ -4,7 +4,8 @@ The rules, from #5849:
 
 - A fight, battle, check or mission always ends, whoever owns the story: the beat completes.
 - Legend goes to people who can be credited. A world story's beat completes without it.
-- Nobody is paid twice, however many of their faces sit at the GM's table.
+- Nobody holds two deeds of one beat.
+- A covenant's members get the beat's legend when something prices it.
 """
 
 from __future__ import annotations
@@ -112,7 +113,7 @@ class ABeatWithLegendEndedByPlay(HypothesisTestCase):
     @example(StoryOwner.GLOBAL, RUN, True, True, 2, True, True, True)
     @example(StoryOwner.GROUP, GRADED, False, True, 0, False, False, False)
     @example(StoryOwner.GROUP, SCENARIO, True, False, 2, True, False, True)
-    def test_it_ends_and_credits_nobody_twice(  # noqa: PLR0913
+    def test_it_ends_and_pays_those_it_can_once(  # noqa: PLR0913
         self, owner, way, on_a_stake, won, members, two_faces, named, fighting
     ) -> None:
         tier = CheckOutcomeFactory(success_level=2 if won else -2)
@@ -179,3 +180,5 @@ class ABeatWithLegendEndedByPlay(HypothesisTestCase):
         self.assertEqual(len(paid), len(set(paid)))
         if owner == StoryOwner.GLOBAL:
             self.assertEqual(paid, [])
+        if owner == StoryOwner.GROUP and seated and fighting and not on_a_stake:
+            self.assertEqual(set(paid), {sheet.pk for sheet in seated})
