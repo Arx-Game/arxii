@@ -147,3 +147,24 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         refused = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(DraftApplication.objects.get(pk=application).status, "revisions_requested")
+
+    def test_an_answer_that_comes_too_late_is_refused_with_its_reason(self) -> None:
+        """The Review page and the staff page print the ``detail`` of these answers (#5773)."""
+        draft = self._new_draft()
+        application = self._submit(draft)
+        self._claim_for_review(application)
+        late = self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
+        self.assertEqual(late.status_code, 400, late.content)
+        self.assertEqual(
+            late.json()["detail"],
+            "Can only un-submit applications that are in Submitted status.",
+        )
+        gone = self.wren.post(f"{self._url(draft)}withdraw/", {}, format="json")
+        self.assertEqual(gone.status_code, 200, gone.content)
+        refused = self._staff_step(application, "approve")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json()["detail"],
+            "Can only approve applications that are in In Review status.",
+        )
+        self.assertEqual(DraftApplication.objects.get(pk=application).status, "withdrawn")
