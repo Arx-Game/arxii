@@ -59,7 +59,8 @@ that can't pay by the face it trades as and gives no sum, because either side ma
 On success, each item moves through
 `items.services.holding.hand_item_over`, as a gift does, with an
 `OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item. What is in a staked bag was not on
-the table and stays with the bag's owner (`holding.leave_contents`), as in a ware sale. Coin moves
+the table and stays with the bag's owner (`holding.leave_contents`), as in a ware sale. What in it
+already belongs to the receiver goes along in the bag. Coin moves
 both directions through `currency.services.transfer` — the single money
 mutation point.
 

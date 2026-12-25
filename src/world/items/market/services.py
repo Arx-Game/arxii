@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from world.items.market.models import (
@@ -25,6 +26,7 @@ from world.items.services.holding import can_hand_over, hand_item_over, leave_co
 from world.items.services.materialize import create_item_for_character, require_name_fits
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -245,7 +247,8 @@ def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
 def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     """Buy an unfinished ware: transfer item + coin, mint the finishing pass.
 
-    Only the piece is sold: what the seller keeps in it stays with the seller.
+    Only the piece is sold: what is kept in it stays with the seller, except what already
+    belongs to the buyer, which goes along.
     Every refusal comes before the first payment, the buyer's means for the whole price
     included, because a rollback does not restore a purse in memory (ADR-0008, #5757).
     """
@@ -265,7 +268,11 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     _check_seller_can_hand_over(listing, buyer)
     require_funds(_purse(buyer), listing.price)
     hand_item_over(instance, buyer.character_sheet, event=None)
-    leave_contents(instance, listing.seller_persona.character_sheet.character)
+    leave_contents(
+        instance,
+        listing.seller_persona.character_sheet.character,
+        stays=lambda inner: inner.holder_character_sheet_id != buyer.character_sheet_id,
+    )
 
     cut = _host_cut(listing.stall, listing.price)
     if listing.price > cut:
@@ -309,7 +316,8 @@ def finish_ware(
     The prose is the player's own (design tenet — never generated). Open
     style/facet slots are exercised separately through the normal crafting
     actions; this pass covers identity. The piece may have a new owner by now, so words
-    that somebody else wrote on it stay (``DesignAlreadyWritten``).
+    that somebody else wrote on it stay, and a piece somebody else is the designer of is
+    refused whole, their words and their credit together (``DesignAlreadyWritten``).
     """
     if finishing_pass.buyer_persona_id != actor.pk:
         msg = "not the pass holder"
@@ -321,6 +329,10 @@ def finish_ware(
         msg = "empty finishing"
         raise MarketServiceError(msg, user_message="Give the piece a name, a description, or both.")
     instance = finishing_pass.listing.item_instance
+    if instance.designer_character_sheet_id not in (None, actor.character_sheet_id):
+        from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
+
+        raise DesignAlreadyWritten
     _check_commission_words(instance, actor, name=name, description=description)
     if name:
         instance.custom_name = name
@@ -343,6 +355,23 @@ def finish_ware(
     finishing_pass.consumed_at = timezone.now()
     finishing_pass.save(update_fields=["consumed_at"])
     return instance
+
+
+def still_nameable(passes: QuerySet[FinishingPass], buyer: Persona) -> QuerySet[FinishingPass]:
+    """The ``passes`` whose piece ``finish_ware`` would still let ``buyer`` write on.
+
+    It leaves out a piece somebody else is the designer of, and one with no designer whose
+    name and description are both written already.
+    """
+    another = Q(listing__item_instance__designer_character_sheet__isnull=False) & ~Q(
+        listing__item_instance__designer_character_sheet=buyer.character_sheet_id
+    )
+    no_blank = (
+        Q(listing__item_instance__designer_character_sheet__isnull=True)
+        & ~Q(listing__item_instance__custom_name="")
+        & ~Q(listing__item_instance__custom_description="")
+    )
+    return passes.exclude(another).exclude(no_blank)
 
 
 @transaction.atomic

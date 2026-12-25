@@ -329,7 +329,7 @@ def _relocate_staked_item(
     """Hand one staked item to the other party and record the trade on it.
 
     What is in a staked bag was not on the table, so it stays with the bag's owner, as in a
-    sale.
+    sale. What already belongs to the receiver goes along.
     """
     from world.items.services.holding import hand_item_over, leave_contents  # noqa: PLC0415
 
@@ -350,7 +350,11 @@ def _relocate_staked_item(
     try:
         hand_item_over(item, to_sheet, event=event)
         if previous_holder_sheet is not None:
-            leave_contents(item, previous_holder_sheet.character)
+            leave_contents(
+                item,
+                previous_holder_sheet.character,
+                stays=lambda inner: inner.holder_character_sheet_id != to_sheet.pk,
+            )
     except NotReachable as exc:
         raise TradeItemUnavailable from exc
 

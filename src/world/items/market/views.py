@@ -19,6 +19,7 @@ from world.items.market.serializers import (
     MarketSquareSerializer,
     ServiceOfferSerializer,
 )
+from world.items.market.services import still_nameable
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -129,8 +130,6 @@ class FinishingPassViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self) -> QuerySet[FinishingPass]:
         viewer = self.acting_persona
-        return (
-            super().get_queryset().filter(buyer_persona=viewer)
-            if viewer
-            else (FinishingPass.objects.none())
-        )
+        if not viewer:
+            return FinishingPass.objects.none()
+        return still_nameable(super().get_queryset().filter(buyer_persona=viewer), viewer)

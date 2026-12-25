@@ -16,6 +16,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
 
+from commands.evennia_overrides.builder import write_description
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from flows.object_states.character_state import CharacterState
 from flows.object_states.item_state import ItemState
@@ -92,6 +93,7 @@ from world.items.models import (
     QualityTier,
 )
 from world.items.org_vault_models import VaultHolding, VaultTransit
+from world.items.services.materialize import set_item_name
 from world.items.services.org_vault import get_or_create_org_vault
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import CharacterAnimaFactory, FacetFactory
@@ -1306,6 +1308,28 @@ class WhatIsBoughtArrives(JourneyCase):
         self.assertIn("You drop Ring.", self.telnet(corwen, "drop Ring"))
 
     @tag("regression")
+    def test_what_the_buyer_keeps_in_a_sold_bag_goes_along(self) -> None:
+        """Regression for a sold bag that emptied out the buyer's own things. Linnet's belt in
+        Corwen's bag landed in Corwen's pack when she bought the bag."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        satchel = held_item(corwen, "Satchel", is_container=True, container_capacity=5)
+        satchel.is_open = True
+        satchel.crafter_character_sheet = sheet_of(corwen)
+        satchel.save(update_fields=["is_open", "crafter_character_sheet"])
+        self.telnet(corwen, "drop Satchel")
+        self.telnet(linnet, "put Plain Belt in Satchel")
+        self.telnet(corwen, "get Satchel")
+        self.assertEqual(self.item("belt").contained_in, satchel)
+        self.telnet(corwen, f"market/list {self.keys['bench']}=Satchel price={self.COAT_PRICE}")
+        listing = WareListing.objects.get(item_instance=satchel)
+
+        self.assertIn("You buy Satchel", self.telnet(linnet, f"market/buyware {listing.pk}"))
+        self.assertEqual(self.item("belt").contained_in, satchel)
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        told = self.telnet(linnet, "get Plain Belt from Satchel")
+        self.assertIn("You take Plain Belt out.", told)
+
+    @tag("regression")
     def test_a_sale_waits_for_a_trade_of_the_same_piece(self) -> None:
         """Regression for #5757. The sale locks the piece's row, as a trade does, before it asks
         whose it is. One connection runs a test, so this reads the lock itself."""
@@ -1613,6 +1637,54 @@ class WhatIsBoughtArrives(JourneyCase):
         self.telnet(linnet, f"market/buyware {listing.pk}")
         right = FinishingPass.objects.get(listing=listing)
         self.telnet(linnet, "give Plain Coat to Corwen")
+        self.order_words(name="Kestrel Coat", description="Grey wool, and a bird at the collar.")
+
+        for words in ({"name": "Rag"}, {"description": "A rag."}):
+            result = self.web(linnet, "market_finish_ware", finishing_pass_id=right.pk, **words)
+            coat = self.item("coat")
+            self.assertEqual(
+                (coat.custom_name, coat.custom_description),
+                ("Kestrel Coat", "Grey wool, and a bird at the collar."),
+            )
+            self.assertFalse(result.detail.success)
+            self.assertEqual(result.detail.message, DesignAlreadyWritten.user_message)
+        self.assertEqual(self.item("coat").designer_character_sheet, sheet_of(corwen))
+        self.assertEqual(self.waiting(linnet), [])
+
+    @tag("regression")
+    def test_a_late_finish_does_not_take_the_next_owners_credit(self) -> None:
+        """Regression for the designer of a bought coat. Corwen wrote only its name, and
+        Linnet's late description made her its designer and locked him out of his words."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        self.telnet(linnet, f"market/buyware {listing.pk}")
+        right = FinishingPass.objects.get(listing=listing)
+        self.telnet(linnet, "give Plain Coat to Corwen")
+        self.assertEqual([row["id"] for row in self.waiting(linnet)], [right.pk])
+        self.order_words(name="Kestrel Coat")
+
+        self.assertEqual(self.waiting(linnet), [])
+        told = self.telnet(linnet, f"market/finish {right.pk} description=A rag.")
+        self.assertIn(DesignAlreadyWritten.user_message, told)
+        coat = self.item("coat")
+        self.assertEqual(coat.custom_description, "")
+        self.assertEqual(coat.designer_character_sheet, sheet_of(corwen))
+
+    @tag("regression")
+    def test_a_piece_with_no_blank_left_stops_waiting_for_a_name(self) -> None:
+        """Regression for a piece listed as waiting when its buyer could write neither field.
+        Staff had named and described it, which credits no designer."""
+        linnet = self.thing("linnet")
+        listing = self.list_the_coat()
+        self.web(linnet, "market_buy_ware", listing_id=listing.pk)
+        set_item_name(self.item("coat"), "Kestrel Coat")
+        self.assertEqual(len(self.waiting(linnet)), 1)
+        write_description(self.item("coat").game_object, "Grey wool.", edited_by=None)
+        self.assertEqual(self.waiting(linnet), [])
+
+    def order_words(self, **words: str) -> None:
+        """Corwen, holding the coat, orders work on it at his shop and writes on it."""
+        corwen = self.thing("corwen")
         template = self.item("coat").template
         template.facet_capacity = 1
         template.save(update_fields=["facet_capacity"])
@@ -1625,21 +1697,18 @@ class WhatIsBoughtArrives(JourneyCase):
                 offer_id=self.keys["offer"],
                 item_instance_id=self.keys["coat"],
                 target_id=self.keys["kestrel"],
-                name="Kestrel Coat",
-                description="Grey wool, and a bird at the collar.",
+                **words,
             )
         self.assertTrue(result.detail.success, result.detail.message)
 
-        for words in ({"name": "Rag"}, {"description": "A rag."}):
-            result = self.web(linnet, "market_finish_ware", finishing_pass_id=right.pk, **words)
-            coat = self.item("coat")
-            self.assertEqual(
-                (coat.custom_name, coat.custom_description),
-                ("Kestrel Coat", "Grey wool, and a bird at the collar."),
-            )
-            self.assertFalse(result.detail.success)
-            self.assertEqual(result.detail.message, DesignAlreadyWritten.user_message)
-        self.assertEqual(self.item("coat").designer_character_sheet, sheet_of(corwen))
+    def waiting(self, character: ObjectDB) -> list[dict]:
+        """The pieces the Market page lists for *character* as waiting for a name."""
+        client = self.api(self.account_of(character))
+        answer = client.get(
+            "/api/items/finishing-passes/", headers={"X-Character-ID": str(character.pk)}
+        )
+        self.assertEqual(answer.status_code, 200, answer.content)
+        return answer.json()["results"]
 
     @tag("regression")
     def test_a_piece_is_not_used_up_as_its_own_material(self) -> None:
@@ -1732,27 +1801,19 @@ class WhatIsBoughtArrives(JourneyCase):
         listing = self.list_the_coat()
         self.web(linnet, "market_buy_ware", listing_id=listing.pk)
 
-        def waiting(character: ObjectDB) -> list[dict]:
-            client = self.api(self.account_of(character))
-            answer = client.get(
-                "/api/items/finishing-passes/", headers={"X-Character-ID": str(character.pk)}
-            )
-            self.assertEqual(answer.status_code, 200, answer.content)
-            return answer.json()["results"]
-
         row = {
             "id": FinishingPass.objects.get(listing=listing).pk,
             "listing": listing.pk,
             "item_instance": self.keys["coat"],
             "item_name": "Plain Coat",
         }
-        self.assertEqual(waiting(linnet), [row])
-        self.assertEqual(waiting(corwen), [])
+        self.assertEqual(self.waiting(linnet), [row])
+        self.assertEqual(self.waiting(corwen), [])
         result = self.web(
             linnet, "market_finish_ware", finishing_pass_id=row["id"], name="The Grey Rider"
         )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertEqual(waiting(linnet), [])
+        self.assertEqual(self.waiting(linnet), [])
         self.assertIn("The Grey Rider", self.pack(linnet))
         self.assertEqual(self.api().get("/api/items/finishing-passes/").status_code, 403)
 
