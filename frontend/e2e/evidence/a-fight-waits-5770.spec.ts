@@ -97,13 +97,101 @@ function fight(pause: { is_paused: boolean; waiting_for: string[] }) {
   };
 }
 
+/** What the GM reads of the fight. Resolve Round is on the page only at manual pace. */
+const RUN_BY_THE_GM = { is_gm: true, is_participant: false, pace_mode: 'manual' };
+
+/** The scene of the fight, as its GM reads it. */
+const SCENE_OF_THE_GM = {
+  id: 1,
+  name: 'Evening in the courtyard',
+  is_active: true,
+  is_owner: true,
+  viewer_can_gm: true,
+  personas: [],
+  participants: [],
+  positions: [],
+  position_adjacency: [],
+  persona_positions: [],
+  position_nodes: [],
+  position_edges: [],
+  active_round: null,
+  running_beat: null,
+};
+
+function battleSide(id: number, role: string, covenant_name: string) {
+  return {
+    id,
+    role,
+    victory_points: 3,
+    victory_threshold: 10,
+    posture: 'balanced',
+    covenant_id: id,
+    covenant_name,
+  };
+}
+
+function battlePlace(id: number, name: string, x: number) {
+  return {
+    id,
+    name,
+    terrain_type: 'open',
+    movement_cost: 1,
+    x,
+    y: 0,
+    footprint_radius: 1,
+    controlled_by_id: null,
+    encounter_scene_id: null,
+    encounter_roster: null,
+    vehicle: null,
+    fortifications: [],
+  };
+}
+
+function enlisted(id: number, name: string, is_mine: boolean) {
+  return {
+    id,
+    status: 'active',
+    side_id: 1,
+    place_id: 1,
+    persona: { id, name, thumbnail_url: null, thumbnail_media_url: null },
+    is_mine,
+    is_champion: false,
+    declared_this_round: false,
+  };
+}
+
+const BATTLE = {
+  id: 9,
+  name: 'The Battle of the Ford',
+  scene_id: 1,
+  outcome: 'unresolved',
+  risk_level: 'moderate',
+  is_paused: true,
+  waiting_for: ['Tobias'],
+  round: { number: 2, status: 'declaring' },
+  sides: [
+    battleSide(1, 'defender', 'The Lantern Oath'),
+    battleSide(2, 'attacker', 'The Iron Banner'),
+  ],
+  places: [battlePlace(1, 'The Ford', 0), battlePlace(2, 'The Mill', 6)],
+  units: [],
+  participants: [enlisted(1, 'Wynn', true), enlisted(2, 'Tobias', false)],
+  concluded_at: null,
+  created_at: '2026-12-24T11:50:00Z',
+  campaign_story_id: null,
+  deeds: [],
+};
+
 type Pause = Parameters<typeof fight>[0];
 
-async function openTheFight(page: Page, pause: Pause) {
+async function openTheFight(page: Page, pause: Pause, gm = false) {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
-    route.fulfill({ json: fight(pause) })
+    route.fulfill({ json: { ...fight(pause), ...(gm && RUN_BY_THE_GM) } })
   );
+  if (gm) {
+    await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: SCENE_OF_THE_GM }));
+  }
   for (const [path, json] of [
     [`combat/${ENCOUNTER_ID}/available_combos/`, []],
     ['magic/applicable-pulls/', []],
@@ -184,4 +272,45 @@ test('the notice goes from an open page when the player is back', async ({ page 
   await expect(page.getByTestId('round-flow-summary')).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, 'setBeforeTheReturn'))).toBe('still here');
   await page.screenshot({ path: testInfo.outputPath('2-after-the-return.png') });
+});
+
+test('a GM who resolves a round during the pause reads that the fight is paused', async ({
+  page,
+}, testInfo) => {
+  await openTheFight(page, { is_paused: true, waiting_for: ['Tobias'] }, true);
+  // The server's answer: `test_a_gm_reads_on_the_web_that_the_fight_is_paused`.
+  let asked = 0;
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/resolve_round/`, (route) => {
+    asked += 1;
+    return route.fulfill({ status: 400, json: { detail: 'The fight is paused.' } });
+  });
+  await openCombat(page);
+  await page.getByTestId('rail-tab-gm').click();
+  const answer = page.getByText('The fight is paused.', { exact: true });
+  await expect(answer).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Resolve Round' }).click();
+
+  await expect(answer).toBeInViewport({ ratio: 1 });
+  expect(asked).toBe(1);
+  await page.screenshot({
+    path: testInfo.outputPath('gm-resolves-while-paused.png'),
+    animations: 'disabled',
+  });
+});
+
+test("a paused battle's page says whom it waits for", async ({ page }, testInfo) => {
+  await mockRestRoutes(page);
+  await page.route('**/api/battles/?*', (route) =>
+    route.fulfill({ json: { ...EMPTY, count: 1, results: [BATTLE] } })
+  );
+  await page.route(`**/api/battles/${BATTLE.id}/`, (route) => route.fulfill({ json: BATTLE }));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`/scenes/${BATTLE.scene_id}/battle`);
+
+  const notice = page.getByTestId('battle-map-header').getByTestId('pause-notice');
+  await expect(notice).toHaveText('The battle is paused. The battle waits for Tobias.');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('battle-map-canvas-column')).toContainText('The Ford');
+  await page.screenshot({ path: testInfo.outputPath('battle-waits.png'), animations: 'disabled' });
 });

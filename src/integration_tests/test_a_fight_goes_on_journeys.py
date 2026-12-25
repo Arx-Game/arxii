@@ -1508,6 +1508,24 @@ class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
 
         self.assertGoesOn()
 
+    def test_an_open_page_is_told_when_the_fight_pauses_and_goes_on(self) -> None:
+        """Regression for #5770. Wynn's page is sent the frame that makes it read the fight
+        again, and by then the fight reads as it now is."""
+        frame = {"encounter_id": self.fight_pk, "round_number": 1}
+        read_on_the_frame: list[tuple[bool, list[str]]] = []
+
+        def page(*_args: Any, combat_encounter_state: Any = None, **_kwargs: Any) -> None:
+            if combat_encounter_state is not None:
+                self.assertEqual(combat_encounter_state, ((), frame))
+                shown = self.shown()
+                read_on_the_frame.append((shown["is_paused"], shown["waiting_for"]))
+
+        with patch.object(self.wynn, "msg", side_effect=page):
+            self.leave(self.tobias)
+            self.arrive(self.tobias)
+
+        self.assertEqual(read_on_the_frame, [(True, ["Tobias"]), (False, [])])
+
     def test_a_gms_own_pause_stays_when_a_player_drops_and_returns(self) -> None:
         """Regression for #5770. The two pauses looked the same."""
         self.assertIn("Encounter paused.", self.telnet(self.orla, "encounter pause"))
