@@ -21,6 +21,7 @@ from world.missions.services.resolution import _route_graded_outcome, mission_le
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import emit_ambient_room_stir, send_narrative_message
+from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -69,6 +70,9 @@ def start_encounter_for_option(
     to find its way back to this option pick. The run pauses
     (``is_paused=True``) for the duration of the fight -
     ``resolve_beat_option`` refuses further picks until it unpauses.
+
+    A fight that nobody has to run (``fight_goes_on_by_itself``) opens round one
+    here, unless it opens as a standoff; otherwise the GM opens it (#5753).
     """
     from world.combat.encounter_prep import spawn_opponent_lines  # noqa: PLC0415
     from world.combat.models import CombatEncounter  # noqa: PLC0415
@@ -76,6 +80,14 @@ def start_encounter_for_option(
         add_participant,
         finalize_new_encounter,
         update_encounter_settings,
+    )
+    from world.combat.services.encounter.going_on import (  # noqa: PLC0415
+        fight_goes_on_by_itself,
+    )
+    from world.standoffs.services.state import (  # noqa: PLC0415
+        begin_round_or_break_standoff,
+        is_in_standoff,
+        open_standoff,
     )
 
     scene = _scene_for_run(instance, actor)
@@ -103,11 +115,18 @@ def start_encounter_for_option(
         default_level=mission_level(instance.template),
     )
     if option.opens_as_standoff:
-        from world.standoffs.services.state import open_standoff  # noqa: PLC0415
-
         open_standoff(encounter)
     instance.is_paused = True
     instance.save(update_fields=["is_paused"])
+    # Creatures whose cause fires as the standoff opens have already begun round one, and a
+    # round opens only against somebody (an authored line that fails to spawn is skipped).
+    if (
+        encounter.opponents.exists()
+        and encounter.status == RoundStatus.BETWEEN_ROUNDS
+        and fight_goes_on_by_itself(encounter)
+        and not is_in_standoff(encounter)
+    ):
+        begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
     return deed
 
 

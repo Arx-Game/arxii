@@ -1320,7 +1320,8 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
             set.
 
     Returns:
-        The newly created ``CombatEncounter``, in DECLARING status.
+        The newly created ``CombatEncounter``, between rounds: it has no opponent yet, and
+        a round opens only against one. The GM opens round one once it is populated.
     """
     from world.battles.place_encounter_wiring import (  # noqa: PLC0415
         install_place_encounter_trigger,
@@ -1339,7 +1340,7 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
         scene=battle_place.battle.scene,
         encounter_type=EncounterType.PARTY_COMBAT,
         risk_level=RiskLevel.LETHAL,
-        status=RoundStatus.DECLARING,
+        status=RoundStatus.BETWEEN_ROUNDS,
         on_chosen_ground=compute_on_chosen_ground(room),
     )
     assign_default_escalation_curve(enc)

@@ -5031,6 +5031,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.
+  - `create_scene_in_room(room, *, name, privacy_mode, event=None)` (`place_services.py`, #5753) —
+    the one creator of a scene held in a room; announces it to the room when it commits.
   - `ensure_scene_for_location(room, privacy_mode=None)` (`place_services.py`) — find-or-create the
     active scene for a room. Returns the existing active scene unchanged (caller's `privacy_mode`
     ignored on reuse); when creating, derives `privacy_mode` from the room when omitted —
@@ -10386,10 +10388,18 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `UseItemAction` with the declared target threaded through (the #2120 target-forwarding fix).
     Entry points: telnet `combat use <item> [on <target>]`, web `POST /api/combat/{pk}/use_item/`,
     registry key `combat_use` (`UseItemManeuverAction`, `actions/definitions/combat_maneuvers.py`).
-  - `maybe_resolve_on_ready(encounter)` (#2120) — PaceMode.READY early resolution: when every
-    ACTIVE participant's round action is `is_ready=True`, calls `resolve_round` immediately
-    instead of waiting for the TIMED game-clock sweep. Called from `ReadyAction.execute`
-    after `toggle_action_ready`, only when the toggle landed on ready=True.
+  - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
+    once every fighter who can act is ready or busy with a longer technique. It locks the
+    encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
+    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    nothing in memory or in the feed, and is tried again only when a declaration changes.
+  - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
+    Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
+  - `duel_is_closed_to(encounter, sheet)` (#5753) — a duel with both its fighters takes nobody else.
+  - `fight_goes_on_by_itself(encounter)` (#5753) — the one rule for who opens the rounds: a duel
+    between two players and any fight in a scene with no GM open their own, on Ready pace. The
+    GM opens the rounds of every other fight. See "How a fight goes from round to round" in
+    `docs/architecture/combat-resolution-loop.md`.
   - `update_encounter_settings(..., escalation_curve=_UNSET)` (#3552) - tri-state curve
     write (omitted / `None` clears + `remove_escalation_room_triggers` / curve sets); web
     `PATCH /api/combat/{id}/settings/` and telnet `encounter curve <name|none>` converge here.

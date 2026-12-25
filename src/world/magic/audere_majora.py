@@ -1044,15 +1044,21 @@ def resolve_audere_majora_offer(
     character = offer.character_sheet.character
     sheet = offer.character_sheet
 
+    # A round on Ready pace waits while a crossing is undecided, and the decision is not a
+    # dispatched action, so each way out of here asks whether the round can go on (#5753).
+    from world.combat.services.encounter.readiness import ask_after_a_choice  # noqa: PLC0415
+
     if not accept:
         advisory = corruption_advisory_for_character(character)
         release_and_delete_withheld_offer(offer_id)
+        ask_after_a_choice(sheet)
         return AudereMajoraCrossingResult(accepted=False, advisory_text=advisory)
 
     # Staleness check OUTSIDE transaction
     threshold = check_audere_majora_eligibility(character, offer.fired_intensity)
     if threshold is None or threshold.pk != offer.threshold_id:
         release_and_delete_withheld_offer(offer_id)
+        ask_after_a_choice(sheet)
         raise AudereMajoraOfferStaleError
 
     # Spend guards
@@ -1078,6 +1084,7 @@ def resolve_audere_majora_offer(
         )
         locked.delete()
 
+    ask_after_a_choice(sheet)
     return result
 
 

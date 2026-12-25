@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
-from world.combat.constants import PaceMode, ParticipantStatus
-from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+
+from core.outgoing import sent_on_commit
+from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
+from world.combat.models import (
+    CombatEncounter,
+    CombatParticipant,
+    CombatRoundAction,
+    SustainedAction,
+)
 from world.combat.services.declarations.round_action import object_action_participant_ids
+from world.combat.services.encounter.failed_try import (
+    FightInMemory,
+    declarations_of_the_round,
+)
 from world.combat.services.rounds.resolution import resolve_round
 from world.combat.types import RoundResolutionResult
 from world.scenes.constants import RoundStatus
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
 
 
 def toggle_action_ready(action: CombatRoundAction) -> CombatRoundAction:
@@ -22,42 +40,190 @@ def toggle_action_ready(action: CombatRoundAction) -> CombatRoundAction:
 
 
 def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult | None:
-    """Resolve the round early when every ACTIVE participant is ready (#2120).
+    """Resolve the round now when nobody is left to wait for (#2120, #5753).
 
     Only applies in ``PaceMode.READY`` — ``TIMED`` encounters keep resolving via
     the game-clock sweep (``check_and_resolve_timed_encounters``); ``MANUAL``
-    encounters resolve only on an explicit GM/force-resolve call. Compares the
-    ACTIVE participants against those ready this round: an ``is_ready=True``
-    ``CombatRoundAction``, or a declared object action (a set-off, #4154,
-    ``object_action_participant_ids``); when every one is ready (and non-zero — an
-    encounter with no active participants never fires), ``resolve_round`` is
-    called. Returns the resolution result, or ``None`` when the round didn't
-    resolve.
+    encounters resolve only on an explicit GM/force-resolve call. Who is waited for is
+    ``_nobody_left_to_wait_for``.
+
+    The encounter is locked and read again first, so of two players who become ready
+    together only one resolves the round. When no fighter can act any more, the fight ends if
+    that ends it (``end_fight_if_over``), and the round waits otherwise. Returns the
+    resolution result, or ``None`` when the round didn't resolve. A round that failed is not
+    tried again until a declaration or a seat changes.
     """
-    if encounter.pace_mode != PaceMode.READY:
-        return None
-    if encounter.status != RoundStatus.DECLARING:
-        return None
+    from world.combat.services.rounds.resolution import end_fight_if_over  # noqa: PLC0415
 
-    active_ids = list(
-        CombatParticipant.objects.filter(
-            encounter=encounter,
-            status=ParticipantStatus.ACTIVE,
-        ).values_list("pk", flat=True)
+    if encounter.pace_mode != PaceMode.READY or encounter.status != RoundStatus.DECLARING:
+        return None
+    with transaction.atomic():
+        locked = (
+            CombatEncounter.objects.select_for_update()
+            .filter(pk=encounter.pk, status=RoundStatus.DECLARING, pace_mode=PaceMode.READY)
+            .first()
+        )
+        if locked is None or would_fail_again(encounter):
+            return None
+        able = _fighters_who_can_act(locked)
+        if not able:
+            _put_back_if_it_fails(encounter, end_fight_if_over)
+            return None
+        if not _nobody_left_to_wait_for(locked, able):
+            return None
+        return resolve_or_put_back(encounter)
+
+
+def resolve_or_put_back(encounter: CombatEncounter) -> RoundResolutionResult:
+    """Resolve the round. Whoever asks for it (the players, the timer, a GM) comes through here.
+
+    A round that fails to resolve leaves nothing behind: the database rolls back, the rows in
+    memory are put back (``FightInMemory``), and what it told the room is never sent. The error
+    goes on to the caller.
+    """
+    return _put_back_if_it_fails(encounter, resolve_round)
+
+
+def _put_back_if_it_fails[T](encounter: CombatEncounter, step: Callable[[CombatEncounter], T]) -> T:
+    """Run ``step``. The encounter stays locked until memory is as it was, so nobody who
+    waits for the lock meets what a failed try left."""
+    with transaction.atomic():
+        CombatEncounter.objects.select_for_update().get(pk=encounter.pk)
+        before = FightInMemory(encounter)
+        try:
+            with transaction.atomic(), sent_on_commit():
+                return step(encounter)
+        except BaseException:
+            before.put_back()
+            encounter.declarations_that_failed = declarations_of_the_round(encounter)
+            raise
+
+
+def would_fail_again(encounter: CombatEncounter) -> bool:
+    """Whether the round already failed with the declarations it has now."""
+    if encounter.declarations_that_failed is None:
+        return False
+    if encounter.declarations_that_failed == declarations_of_the_round(encounter):
+        return True
+    encounter.declarations_that_failed = None
+    return False
+
+
+def ask_on_commit(encounter: CombatEncounter) -> None:
+    """Ask whether the round can resolve once the current transaction commits (#5753).
+
+    For what changes who is waited for without being a fighter's own dispatched action: a
+    round that opens, a fighter or an opponent a GM removes, a ritual performed on the web. A
+    failure is logged; what was committed stands.
+    """
+    transaction.on_commit(lambda: maybe_resolve_on_ready(encounter), robust=True)
+
+
+def ask_after_a_choice(sheet: CharacterSheet) -> None:
+    """Take this character's fight on, if what they just did leaves nobody to wait for.
+
+    Also opens the next round of a fight that goes on by itself, should its opening have
+    failed or been cut off by a restart.
+
+    It runs once the choice has committed, which outside a transaction is at once. The choice
+    stands by then, so no fault of the round is reported as a failure of it: whatever the
+    round raises is logged (``robust``), its own transaction is rolled back, and the next
+    changed declaration tries again. A round refuses in more ways than one: a technique with
+    no check is an ``ActionDispatchError``, missing flee rules are a ``FleeConfig.DoesNotExist``.
+    """
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+
+    fighting = resolve_combat_round_context(sheet)
+    if fighting is None:
+        return
+    encounter = fighting.participant.encounter
+    transaction.on_commit(lambda: _take_the_fight_on(encounter), robust=True)
+
+
+def _take_the_fight_on(encounter: CombatEncounter) -> None:
+    from world.combat.services.encounter.going_on import reopen_if_stranded  # noqa: PLC0415
+
+    reopen_if_stranded(encounter)
+    maybe_resolve_on_ready(encounter)
+
+
+def _fighters_who_can_act(encounter: CombatEncounter) -> list[CombatParticipant]:
+    """The seated fighters who are neither unconscious nor dead."""
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    seated = CombatParticipant.objects.filter(
+        encounter=encounter, status=ParticipantStatus.ACTIVE
+    ).select_related("character_sheet__character")
+    return [fighter for fighter in seated if can_act(fighter.character_sheet)]
+
+
+def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatParticipant]) -> bool:
+    """Whether every fighter who has a choice to make this round has made it.
+
+    A fighter who is away has a choice to make and is waited for. These are not:
+
+    - one who is ready: an ``is_ready=True`` ``CombatRoundAction``, or a declared action
+      that has no row and is ready when declared (``object_action_participant_ids``);
+    - one who cannot act (``able`` lists those who can);
+    - one still busy with a technique or ritual declared in an earlier round, who may
+      declare nothing until it is done.
+
+    The answer is False while a fighter decides an Audere Majora crossing, which
+    ``resolve_round`` refuses to run through.
+    """
+    from world.magic.audere_majora import (  # noqa: PLC0415
+        any_character_mid_audere_majora_crossing,
     )
-    if not active_ids:
-        return None
 
-    ready_ids = set(
+    able_ids = [fighter.pk for fighter in able]
+    settled = set(
         CombatRoundAction.objects.filter(
-            participant_id__in=active_ids,
-            round_number=encounter.round_number,
-            is_ready=True,
+            participant_id__in=able_ids, round_number=encounter.round_number, is_ready=True
         ).values_list("participant_id", flat=True)
     )
-    # A declared object action (a set-off) counts as ready (#4154).
-    ready_ids |= object_action_participant_ids(active_ids, encounter.round_number)
-    if len(ready_ids) != len(active_ids):
-        return None
+    settled |= object_action_participant_ids(able_ids, encounter.round_number)
+    settled |= set(
+        SustainedAction.objects.filter(
+            participant_id__in=able_ids,
+            declared_round__lt=encounter.round_number,
+            resolves_round__gte=encounter.round_number,
+        ).values_list("participant_id", flat=True)
+    )
+    if settled != set(able_ids) or _a_player_has_no_seat_yet(encounter):
+        return False
+    seated = CombatParticipant.objects.filter(
+        encounter=encounter, status=ParticipantStatus.ACTIVE
+    ).select_related("character_sheet")
+    return not any_character_mid_audere_majora_crossing(
+        fighter.character_sheet for fighter in seated
+    )
 
-    return resolve_round(encounter)
+
+def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:
+    """Whether the player character whom the cast that began this fight struck has yet to join.
+
+    A hostile cast makes its target an opponent and seats only the caster. The target has a
+    choice to make as well, and makes it by joining the fight. One who had a seat and fled
+    or was removed is out of the fight. Somebody struck by a cast in a fight that was already
+    running is not waited for, or one cast would stop everybody else's fight.
+    """
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    if not encounter.initiated_by_pc_side:
+        return False
+    struck_first = encounter.opponents.select_related("objectdb").order_by("pk").first()
+    if (
+        struck_first is None
+        or struck_first.status != OpponentStatus.ACTIVE
+        or struck_first.objectdb is None
+        or struck_first.objectdb_is_ephemeral
+    ):
+        return False
+    sheet = struck_first.objectdb.character_sheet
+    return (
+        sheet is not None
+        and not encounter.participants.filter(character_sheet=sheet).exists()
+        and is_player_character(sheet)
+        and can_act(sheet)
+    )

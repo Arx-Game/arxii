@@ -21,9 +21,9 @@ def _narrate_held_back(
 ) -> None:
     """Name every PC the resolve loop skipped for having declared nothing (#3552).
 
-    Only under TIMED and MANUAL pace: READY cannot resolve until every ACTIVE
-    participant has readied a ``CombatRoundAction``, so a silent skip is
-    impossible there. A participant who declared a ``SustainedAction`` this
+    Only under TIMED and MANUAL pace: READY cannot resolve until every fighter
+    who can act is ready or busy (``maybe_resolve_on_ready``), so nobody is
+    skipped silently there. A participant who declared a ``SustainedAction`` this
     round is committing, not holding back, and so is one who declared an object
     action (a set-off, #4154).
     """
