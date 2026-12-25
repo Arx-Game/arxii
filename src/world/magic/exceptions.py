@@ -1139,6 +1139,25 @@ class CasterRemovedFromFight(MagicError):
     user_message = "A GM removed you from this fight."
 
 
+class DuelTakesNobodyElse(MagicError, ValueError):
+    """A hostile cast would bring a third body into a duel (#5753).
+
+    Also a ``ValueError``, which the answer to a consent request and a berserk's rampage
+    already handle.
+    """
+
+    user_message = "Only the two duelists can fight in this duel."
+
+
+class TargetOutOfFight(MagicError, ValueError):
+    """A hostile cast at somebody who fled, left or was beaten in the scene's fight (#5753).
+
+    Also a ``ValueError``, as ``DuelTakesNobodyElse`` is.
+    """
+
+    user_message = "That fighter is already out of this fight."
+
+
 class ManifestChoiceError(MagicError):
     """A player's pick of what a manifesting technique brings is refused (#4341).
 

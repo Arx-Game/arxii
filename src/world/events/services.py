@@ -1,6 +1,7 @@
 """Service functions for event lifecycle, invitations, and visibility."""
 
 from datetime import datetime, timedelta
+from functools import partial
 import math
 from typing import TYPE_CHECKING
 
@@ -33,9 +34,10 @@ from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
 from world.game_clock.models import GameClock
 from world.progression.services.scene_rewards import on_scene_finished
-from world.scenes.constants import ScenePrivacyMode
+from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
+from world.scenes.services import broadcast_scene_message
 from world.societies.models import Organization, Society
 
 # Minimum gap between events at the same location (real hours)
@@ -267,19 +269,11 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         if privacy != ScenePrivacyMode.PUBLIC and event.location.is_public:
             raise EventError(EventError.PRIVATE_IN_PUBLIC_ROOM)
         _check_room_is_open_to(event, account)
-        scene = Scene.objects.create(
-            name=event.name,
-            location=event.location,
-            privacy_mode=privacy,
-            event=event,
-        )
-        # The room caches its active scene, "none" included (#3657): clear it so
-        # the lines spoken from here on land in the event's scene.
-        from world.scenes.interaction_services import (  # noqa: PLC0415
-            invalidate_active_scene_cache,
-        )
+        from world.scenes.place_services import create_scene_in_room  # noqa: PLC0415
 
-        invalidate_active_scene_cache(scene.room)
+        scene = create_scene_in_room(
+            event.location.objectdb, name=event.name, privacy_mode=privacy, event=event
+        )
         # Link any accepted crossover invites to this freshly-spawned scene —
         # creates the EpisodeScene row for each invited story's accepted episode
         # and enrolls the invited Lead GM as a scene GM (#2002).
@@ -308,11 +302,12 @@ def _finish_event_scenes(event: Event) -> None:
     same ordering and rationale as ``scene_admin_services.finish_scene_full``: a
     pending narration prompt's room-text release still needs the scene active to
     broadcast into. This event-completion path is intentionally lighter than
-    ``finish_scene_full`` (no clock-close/hazard-teardown/broadcast) and stays
+    ``finish_scene_full`` (no clock-close or hazard-teardown) and stays
     that way -- expiring prompts is the one piece of that orchestration an event
     scene must not skip, since skipping it would silently drop a GM's pending
     Crossing vision or miracle outcome. ``finish_scene()`` itself ends the scene's
-    NPC loans (#4418), so a Guide's lent NPC goes back here too.
+    NPC loans (#4418), so a Guide's lent NPC goes back here too. The pages in the room are
+    told of the end when it commits, as they were of the start (#5753).
     """
     from world.gm.prompt_services import expire_scene_prompts  # noqa: PLC0415
 
@@ -321,6 +316,7 @@ def _finish_event_scenes(event: Event) -> None:
         expire_scene_prompts(scene)
         scene.finish_scene()
         on_scene_finished(scene)
+        transaction.on_commit(partial(broadcast_scene_message, scene, SceneAction.END))
 
 
 def complete_event(event: Event) -> Event:

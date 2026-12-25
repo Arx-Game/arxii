@@ -23,6 +23,8 @@ several more options for customizing the Guest account system.
 """
 
 import contextlib
+from functools import partial
+from typing import Any
 
 from django.conf import settings
 from django.utils.functional import cached_property
@@ -33,6 +35,7 @@ from evennia.utils.utils import make_iter
 
 from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
+from core.outgoing import send
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
 from evennia_extensions.ban_list import REFUSED_LINE, is_banned
@@ -154,6 +157,10 @@ class Account(DefaultAccount):
                 account.at_failed_login(session)
             return None, [TELNET_BLOCKED_BY_2FA_MESSAGE]
         return account, errors
+
+    def msg(self, *args: Any, **kwargs: Any) -> None:
+        """Send a message to the account's sessions, on commit inside ``sent_on_commit``."""
+        send(partial(super().msg, *args, **kwargs))
 
     @property
     def player_data(self):

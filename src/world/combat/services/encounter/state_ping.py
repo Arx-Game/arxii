@@ -6,9 +6,10 @@ refetch they trigger can read the encounter from before the round committed. Thi
 ping goes out after the commit instead: a slim ``combat_encounter_state`` message,
 the same shape as the battles' ``battle_state`` ping, and the client refetches.
 
-Two writers send it: ``resolve_round`` once per round, and the positioning
-primitive's single position writer for any move made outside a resolving round
-(a player's move, a GM placement, a forced move).
+Three writers send it: ``begin_declaration_phase`` when a round opens (#5753),
+``resolve_round`` when it resolves, and the positioning primitive's single position
+writer for any move made outside a resolving round (a player's move, a GM placement, a
+forced move).
 """
 
 from __future__ import annotations
