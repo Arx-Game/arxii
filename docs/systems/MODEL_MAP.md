@@ -5031,7 +5031,8 @@
 - `format_ic_date(ic_dt: datetime.datetime) -> str - Inline IC date: "Dreaming 14 (1/14/1012)".`
 - `format_ic_date_long(ic_dt: datetime.datetime) -> str - Full IC date for tooltips: "the 14th of the Month of Dreaming, Year 1012".`
 - `format_ic_month_day(month: int, day: int) -> str - A yearless IC date such as a birthday or feast day: "Dreaming 14 (1/14)".`
-- `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a real datetime to IC datetime, or None if no clock exists.`
+- `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
+- `get_ic_elapsed(start: datetime.datetime, end: datetime.datetime) -> datetime.timedelta | None - In-game time that passed between two real moments, or None if no clock exists.`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_ic_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.TimePhase | None - Return the current time-of-day phase, or None if no clock exists.`
 - `get_ic_season(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.Season | None - Return the current IC season, or None if no clock exists.`

@@ -5,8 +5,11 @@ Called from CG finalize (`character_creation.services.finalize_magic_data`).
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING
+
+from django.utils import timezone
 
 from world.conditions.services import (
     advance_condition_severity,
@@ -163,18 +166,16 @@ def _sun_escalation_bonus(instance) -> int:
     Derived from the instance's ``applied_at`` age in IC time — deterministic,
     no extra state; leaving the sun resets it because the instance is removed.
     """
-    from world.game_clock.services import get_ic_date_for_real_time, get_ic_now  # noqa: PLC0415
+    from world.game_clock.services import get_ic_elapsed  # noqa: PLC0415
     from world.species.sun_constants import (  # noqa: PLC0415
         ESCALATION_CAP,
         ESCALATION_IC_HOURS,
     )
 
-    ic_now = get_ic_now()
-    ic_applied = get_ic_date_for_real_time(instance.applied_at)
-    if ic_now is None or ic_applied is None:
+    elapsed = get_ic_elapsed(instance.applied_at, timezone.now())
+    if elapsed is None:
         return 0
-    elapsed_hours = max(0.0, (ic_now - ic_applied).total_seconds() / 3600.0)
-    return min(ESCALATION_CAP, int(elapsed_hours // ESCALATION_IC_HOURS))
+    return min(ESCALATION_CAP, elapsed // timedelta(hours=ESCALATION_IC_HOURS))
 
 
 def _in_damaging_stage(instance) -> bool:

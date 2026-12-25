@@ -17,6 +17,8 @@ Anchor-based IC time derivation. IC time = `anchor_ic_time + (now - anchor_real_
 
 ### GameClockHistory
 Audit log for clock adjustments. Stores old/new anchor values, who changed it, and why.
+`GameClock.get_ic_elapsed` reads it to count in-game time across changes (#5674), so a
+change to a clock that writes no row here makes every such count wrong.
 - `change` — the kind (`ClockChange`: paused, resumed, speed, date_aged, date_kept; blank on
   rows from before #5248). The anchors alone cannot tell a pause from a change of date.
 - `birth_year_shift` — years added to every character's birth year by a date set with ages
@@ -59,8 +61,16 @@ names: it renders the `*_display` strings, and the CG birthday picker reads
 - `get_ic_phase()` — TimePhase enum (DAWN, DAY, DUSK, NIGHT) with season-adjusted boundaries
 - `get_ic_season()` — Season enum from IC month
 - `get_light_level()` — float 0.0-1.0 for atmospheric lighting
-- `get_ic_date_for_real_time(real_dt)` — convert real to IC datetime
+- `get_ic_elapsed(start, end)` — in-game time that passed between two real moments
+- `get_ic_date_for_real_time(real_dt)` — convert a present or future real time to IC datetime
 - `get_real_time_for_ic_date(ic_dt)` — convert IC to real datetime
+
+**Never convert a stored real time to an IC date and subtract** (#5674, ADR-5674). The
+conversion uses the clock's current anchor, which moves at every pause, resume, speed change
+and change of date. Anything that asks "how much in-game time since X" calls `get_ic_elapsed`:
+domain population (`houses/demography.py`), sun exposure (`species/services.py`), ties to an
+organization (`societies/association.py`) and a ghost's last day (`actions/prerequisites.py`).
+It returns None with no clock; each caller decides what that means.
 
 ### Clock Management (staff)
 - `set_clock(new_ic_time, changed_by, age_handling, reason="")` — set IC time (creates the
@@ -81,7 +91,7 @@ An existing clock has no change permission there, so its page shows the fields a
 Save. The admin still creates the one row.
 
 **Resume counts nothing.** `unpause_clock` moves only the real-time anchor, so the clock
-carries on from the date it showed. The date can be set while paused; it stays paused.
+carries on from the date it showed, and `get_ic_elapsed` leaves the pause out. The date can be set while paused; it stays paused.
 
 **A change of date is a jump, and `age_handling` says what it does to characters:**
 
@@ -129,8 +139,9 @@ started from, so its first run walks the gap rather than looking back one day. A
 time once, and a clock set back while it runs would otherwise leave later tasks stamped
 with the old time, waiting for the calendar to pass it.
 
-Known and out of scope (#5250): population growth and sun exposure convert a stored real
-time through the clock's current anchor, so they count a pause on resume and never see a jump.
+**A jump is not time that passed.** `get_ic_elapsed` leaves the skipped years out, so a jump
+changes no domain's population and no sun exposure. Whether staff may choose otherwise for
+domains is open on #5250.
 
 ## Scheduler
 
