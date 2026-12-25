@@ -742,6 +742,10 @@ def _finish_terminal(
         instance.save()
     teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
+    # Apartment seam (#5819): a mission a site names gives each member a bedroom there.
+    from world.apartments.services import grant_for_mission  # noqa: PLC0415
+
+    grant_for_mission(instance)
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.
     from world.societies.houses.crisis_services import (  # noqa: PLC0415

@@ -408,7 +408,7 @@ class ReactToUnauthorizedEntryTests(TestCase):
 
     def test_alarm_notifies_tenant_when_no_ownership_row(self):
         """A tenant-only room (no LocationOwnership row anywhere in the cascade --
-        the shape of a StartingArea.grants_residence_tenancy home) still delivers
+        the shape of an apartment bedroom) still delivers
         the alarm notification to the tenant persona (#2177 whole-branch review,
         Important #1).
         """

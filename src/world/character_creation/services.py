@@ -313,7 +313,6 @@ def finalize_character(
     if starting_room is not None:
         character.location = starting_room
         character.home = starting_room
-        _grant_cg_residence_tenancy(draft, starting_room, primary_persona)
         _grant_prelude_mission(draft, character, primary_persona)
         _grant_orientation_mission(draft, character, primary_persona)
 
@@ -332,7 +331,14 @@ def finalize_character(
     # assigned directly above, so the tenancy grant's residence default sees a chosen
     # residence and skips set_residence. Computed once here, after the distinctions, so a
     # comfort lever picked at creation (#4394) is read along with the room itself.
-    if starting_room is not None:
+    # A bedroom in the Beginning's apartment building (#5819), where it has one. The
+    # character still arrives in the starting room; the bedroom becomes home, and nobody
+    # is made a tenant of the starting room.
+    from world.apartments.services import grant_for_beginnings  # noqa: PLC0415
+
+    apartment = grant_for_beginnings(sheet, draft.selected_beginnings)
+
+    if starting_room is not None or apartment is not None:
         from world.locations.comfort_effect import recompute_comfort_regen_modifier  # noqa: PLC0415
 
         recompute_comfort_regen_modifier(cast("DefaultObject", character))
@@ -1381,40 +1387,6 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     if family_name:
         return f"{first_name} {family_name}"
     return first_name
-
-
-def _grant_cg_residence_tenancy(
-    draft: CharacterDraft,
-    starting_room: ObjectDB,
-    primary_persona: Persona,
-) -> None:
-    """Grant a residence tenancy at CG finalization when the area authors it (#2036).
-
-    Design item 4: closes the "Academy auto-residence" story with zero manual player
-    step. Guarded on ``StartingArea.grants_residence_tenancy`` (an authored per-area
-    toggle — not every starting area need be residence-backed) and on the starting
-    room actually resolving a ``RoomProfile`` (rooms may lack one during early
-    testing, per ``StartingArea``'s own docstring — a graceful no-op, matching
-    today's behavior for those rooms).
-
-    ``grant_tenancy`` auto-defaults both Evennia ``home`` (redundant with the direct
-    assignment the caller already made, but idempotent/harmless) and
-    ``CharacterSheet.current_residence`` via ``maybe_default_residence`` — the one
-    call that makes the daily residence-trickle gate reachable.
-    """
-    starting_area = draft.selected_area
-    if starting_area is None or not starting_area.grants_residence_tenancy:
-        return
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.character_creation.estate_writer import grant_residence  # noqa: PLC0415
-
-    try:
-        room_profile = starting_room.room_profile
-    except RoomProfile.DoesNotExist:
-        return
-    # A starting residence is a TENANT grant, not a key: the character lives there.
-    # granted_by stays None because the world granted it, not a persona (#3902).
-    grant_residence(primary_persona.character_sheet, room_profile, notes="Academy enrollment")
 
 
 def _grant_prelude_mission(draft: CharacterDraft, character: ObjectDB, persona: Persona) -> None:
@@ -3403,50 +3375,54 @@ def approve_application(
     # off the draft finalize deletes.
     audited_fields = ["status", "reviewer", "reviewed_at", "player_account", "character_name"]
     before = {name: getattr(application, name) for name in audited_fields}
+    from world.apartments.services import discarding_rooms_on_failure  # noqa: PLC0415
+
     all_writes_done = False
     try:
-        application.status = ApplicationStatus.APPROVED
-        application.reviewer = reviewer
-        application.reviewed_at = timezone.now()
+        # Takes the bedroom back out of memory if a later write fails (#5819).
+        with discarding_rooms_on_failure():
+            application.status = ApplicationStatus.APPROVED
+            application.reviewer = reviewer
+            application.reviewed_at = timezone.now()
 
-        # Preserve audit data before finalize_character deletes the draft
-        draft = application.draft
-        application.player_account = draft.account
-        application.character_name = draft.draft_data.get("first_name", "")
-        application.save(update_fields=audited_fields)
-        DraftApplicationComment.objects.create(
-            application=application,
-            author=None,
-            text=f"Application approved by {reviewer.username}.",
-            comment_type=CommentType.STATUS_CHANGE,
-        )
+            # Preserve audit data before finalize_character deletes the draft
+            draft = application.draft
+            application.player_account = draft.account
+            application.character_name = draft.draft_data.get("first_name", "")
+            application.save(update_fields=audited_fields)
+            DraftApplicationComment.objects.create(
+                application=application,
+                author=None,
+                text=f"Application approved by {reviewer.username}.",
+                comment_type=CommentType.STATUS_CHANGE,
+            )
 
-        player_account = draft.account
-        character = finalize_character(draft, add_to_roster=False)
+            player_account = draft.account
+            character = finalize_character(draft, add_to_roster=False)
 
-        # Move character from Pending → Active roster
-        active_roster = Roster.objects.get(roster_type=RosterType.ACTIVE)
-        roster_entry = character.sheet_data.roster_entry
-        roster_entry.move_to_roster(active_roster)
+            # Move character from Pending → Active roster
+            active_roster = Roster.objects.get(roster_type=RosterType.ACTIVE)
+            roster_entry = character.sheet_data.roster_entry
+            roster_entry.move_to_roster(active_roster)
 
-        # Create RosterTenure linking player to character
-        player_data, _ = PlayerData.objects.get_or_create(account=player_account)
-        reviewer_data, _ = PlayerData.objects.get_or_create(account=reviewer)
+            # Create RosterTenure linking player to character
+            player_data, _ = PlayerData.objects.get_or_create(account=player_account)
+            reviewer_data, _ = PlayerData.objects.get_or_create(account=reviewer)
 
-        player_number = roster_entry.tenures.count() + 1
-        RosterTenure.objects.create(
-            player_data=player_data,
-            roster_entry=roster_entry,
-            player_number=player_number,
-            start_date=timezone.now(),
-            approved_date=timezone.now(),
-            approved_by=reviewer_data,
-        )
-        # An approval is presence (#5069): a dormant house this character belongs to wakes.
-        from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
+            player_number = roster_entry.tenures.count() + 1
+            RosterTenure.objects.create(
+                player_data=player_data,
+                roster_entry=roster_entry,
+                player_number=player_number,
+                start_date=timezone.now(),
+                approved_date=timezone.now(),
+                approved_by=reviewer_data,
+            )
+            # An approval is presence (#5069): a dormant house this character belongs to wakes.
+            from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
 
-        wake_houses_for(player_account)
-        all_writes_done = True
+            wake_houses_for(player_account)
+            all_writes_done = True
     finally:
         if not all_writes_done:
             for name, value in before.items():
