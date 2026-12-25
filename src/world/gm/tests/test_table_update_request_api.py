@@ -203,6 +203,24 @@ class TableUpdateRequestActionTests(TestCase):
         assert [row["id"] for row in mine.data["results"]] == [own.pk]
 
     @tag("regression")
+    def test_a_staff_gm_answers_for_their_own_character(self):
+        """Regression for #5034. The list and the count hid a request staff may answer."""
+        self.gm_account.is_staff = True
+        self.gm_account.save()
+        own = submit_profile_text_request(
+            _linked_membership(self.gm_account, table=self.membership.table),
+            field=ProfileTextField.BACKGROUND,
+            proposed_text="I was always a duke.",
+            reasoning="Reason.",
+        )
+        self.client.force_authenticate(user=self.gm_account)
+        assert own in table_update_requests_for(self.gm_account)
+        listing = self.client.get(BASE, {"role": "gm"})
+        assert own.pk in [row["id"] for row in listing.data["results"]]
+        response = self.client.post(f"{BASE}{own.pk}/signoff/", {"approve": True}, format="json")
+        assert response.status_code == 200, response.data
+
+    @tag("regression")
     def test_another_gm_signs_off_a_gms_own_character(self):
         """Regression for #5034. The character's request goes to a GM they also sit with."""
         membership = _linked_membership(self.gm_account, table=self.membership.table)
