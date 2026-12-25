@@ -2663,7 +2663,9 @@ class CreateEventFromSessionRequestInputSerializer(serializers.Serializer):
         if location is None or not may_hold_event_in(location, standing_of, account=account):
             raise serializers.ValidationError({"location_id": EventError.ROOM_NOT_YOURS})
         if location.is_public and not attrs["is_public"]:
-            raise serializers.ValidationError({"is_public": EventError.PRIVATE_IN_PUBLIC_ROOM})
+            raise serializers.ValidationError(
+                {"non_field_errors": EventError.PRIVATE_IN_PUBLIC_ROOM}
+            )
         if not validate_location_gap(location.pk, attrs["scheduled_real_time"]):
             raise serializers.ValidationError({"scheduled_real_time": EventError.LOCATION_GAP})
         return attrs

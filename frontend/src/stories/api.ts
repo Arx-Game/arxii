@@ -799,7 +799,7 @@ export async function createEventFromSessionRequest(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to create event from session request');
+  if (!res.ok) await throwApiError(res, 'Failed to create event from session request');
   return res.json() as Promise<SessionRequest>;
 }
 
