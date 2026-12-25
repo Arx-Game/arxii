@@ -216,12 +216,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         extra_participants=extra_participants,
         outcome_key=outcome_key,
     )
-    legend_unpayable = False
-    if from_run:
-        legend_unpayable = _legend_must_be_left_out(
-            beat, outcome, progress, explicit_participants, outcome_key
-        )
-    else:
+    if not from_run:
         _check_legend_can_be_credited(beat, outcome, progress, explicit_participants, outcome_key)
     completion_kwargs = _owner_completion_kwargs(
         beat=beat,
@@ -242,7 +237,6 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         explicit_participants=explicit_participants,
         resolved_by=resolved_by,
         outcome_key=outcome_key,
-        legend_unpayable=legend_unpayable,
     )
 
 
@@ -301,26 +295,30 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
     return fought or _expiry_participants(progress, owner)
 
 
-def _legend_must_be_left_out(
-    beat: Beat,
-    outcome: BeatOutcome,
-    progress: AnyStoryProgress,
-    participants: list[Persona] | None,
-    outcome_key: str = "",
+def _legend_goes_to_nobody(
+    completion: BeatCompletion,
+    progress: AnyStoryProgress | None,
+    owner: str,
+    explicit_participants: list[Persona] | None,
 ) -> bool:
-    """For a completion that play decides: True, and logged, when nobody can get its legend.
+    """True, and logged, when a completion awards legend and nobody can be credited with it.
 
-    A fight, battle, check or mission has to end, so the beat completes without the legend
-    where a GM's mark would be refused. Asked before anything is written (#5849).
+    What ends a beat in play (a fight, battle, check, mission run, contribution or deadline)
+    has to end, so the beat completes without the legend (#5849). A GM's mark is refused
+    before it gets here.
     """
-    from world.societies.exceptions import LegendError  # noqa: PLC0415
-
-    try:
-        _check_legend_can_be_credited(beat, outcome, progress, participants, outcome_key)
-    except LegendError as exc:
-        logger.warning("Beat %s completes without its legend: %s", beat.pk, exc.user_message)
-        return True
-    return False
+    beat = completion.beat
+    if _resolve_participants_for_pool(
+        completion=completion,
+        progress=progress,
+        owner=owner,
+        explicit_participants=explicit_participants,
+    ):
+        return False
+    if _legend_pool(beat, completion.outcome, completion.outcome_key) is None:
+        return False
+    logger.warning("Beat %s completes without its legend: nobody can be credited.", beat.pk)
+    return True
 
 
 def _check_legend_can_be_credited(
@@ -718,7 +716,6 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     skip_effect_types: frozenset[str] = frozenset(),
     defer_notify: bool = False,
     pays_legend: bool = True,
-    legend_unpayable: bool = False,
     encounter: CombatEncounter | None = None,
 ) -> BeatCompletion:
     """Persist the outcome, create the BeatCompletion, and fire its consequence pool.
@@ -761,8 +758,8 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     ``pays_legend`` - False only for a battle's own conclusion, which pays the staked beat's
     Legend itself at fight size Battle (#4599): the beat share is not paid a second time.
 
-    ``legend_unpayable`` - nobody can be credited, so every LEGEND_AWARD is left unfired,
-    on the beat's pool and on its stakes' branches (#5849).
+    When nobody can be credited, every LEGEND_AWARD is left unfired, on the beat's pool and
+    on its stakes' branches (#5849).
 
     ``encounter`` - the fight that ended the beat; it prices the beat pool's legend, as
     the fight is already marked complete by now.
@@ -789,27 +786,26 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
         beat = locked_beat
         activation = get_open_activation(beat)
         settlement_pool = _pool_for_outcome(beat, outcome)
-        completion_skip = skip_effect_types
-        # A contract pays the legend itself; unpayable legend pays nobody.
-        legend_skip = (
-            frozenset({EffectType.LEGEND_AWARD})
-            if activation is not None or legend_unpayable
-            else frozenset()
-        )
-        completion_skip |= legend_skip
         beat.outcome = outcome
         beat.outcome_key = outcome_key
         beat.save(update_fields=["outcome", "outcome_key", "updated_at"])
 
         completion = BeatCompletion.objects.create(**completion_kwargs, stake_activation=activation)
 
+        # A contract pays the legend itself.
+        legend_skip = (
+            frozenset({EffectType.LEGEND_AWARD})
+            if activation is not None
+            or _legend_goes_to_nobody(completion, progress, owner, explicit_participants)
+            else frozenset()
+        )
         _maybe_fire_pool_on_completion(
             completion=completion,
             progress=progress,
             owner=owner,
             explicit_participants=explicit_participants,
             outcome_tier=outcome_tier,
-            skip_effect_types=completion_skip,
+            skip_effect_types=skip_effect_types | legend_skip,
             encounter=encounter,
         )
 
@@ -939,8 +935,7 @@ def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
         explicit_participants=credited,
         outcome_tier=outcome_tier,
         pays_legend=pays_legend,
-        legend_unpayable=_legend_must_be_left_out(beat, outcome, progress, credited),
-        encounter=encounter if owner == StoryOwner.GROUP else None,
+        encounter=encounter,
     )
 
 
@@ -995,7 +990,6 @@ def record_scenario_outcome(  # noqa: PLR0913
         explicit_participants=credited,
         outcome_tier=outcome_tier,
         outcome_key=outcome_key,
-        legend_unpayable=_legend_must_be_left_out(beat, outcome, progress, credited, outcome_key),
     )
 
 

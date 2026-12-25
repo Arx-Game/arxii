@@ -70,6 +70,8 @@ from world.stories.factories import (
     StakeFactory,
     StakeResolutionFactory,
     StoryFactory,
+    StoryParticipationFactory,
+    StoryProgressFactory,
     seed_default_risk_calibrations,
 )
 from world.stories.models import (
@@ -83,7 +85,7 @@ from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 
 DEED = "Held the gate at Ashfall"
-NO_WORLD_LEGEND = "A beat on a Global story cannot award legend."
+NO_LEGEND = "completes without its legend"
 
 
 def _legend_pool(tier):
@@ -220,6 +222,24 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
         self.assert_ended(beat)
         self.assert_legend("Ysmay", "Wick")
 
+    def test_a_characters_own_story_pays_its_legend_when_the_fight_is_won(self) -> None:
+        story = StoryFactory(
+            title="Ysmay's Oath",
+            owner=StoryOwner.CHARACTER,
+            character_sheet=self.ysmay.sheet_data,
+            primary_table=self.table,
+        )
+        episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=1), order=1)
+        StoryProgressFactory(
+            story=story, character_sheet=self.ysmay.sheet_data, current_episode=episode
+        )
+        beat = self._beat(episode=episode)
+
+        self._last_round(self._fight(beat, self.ysmay, self.wick))
+
+        self.assert_ended(beat)
+        self.assert_legend("Ysmay")
+
     def test_a_world_storys_fight_ends_and_the_rest_of_the_beat_happens(self) -> None:
         beat = self._beat(episode=self._world_episode())
         stake = StakeFactory(beat=beat)
@@ -231,7 +251,7 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
         self.assert_ended(beat)
         self.assert_legend()
         self.assertTrue(StakeOutcome.objects.filter(stake=stake).exists())
-        self.assertIn(NO_WORLD_LEGEND, "".join(logged.output))
+        self.assertIn(NO_LEGEND, "".join(logged.output))
 
     def test_a_staked_fight_is_paid_by_its_contract_alone(self) -> None:
         """Nobody is paid twice, and a fighter the contract does not name is not added."""
@@ -393,6 +413,26 @@ class ABeatThatAwardsLegendIsEndedByPlay(JourneyCase):
         self._finish_mission(beat)
 
         self.assert_ended(beat)
+
+    # -- contributions ----------------------------------------------------
+
+    def test_the_last_contribution_ends_a_world_storys_beat(self) -> None:
+        episode = self._world_episode()
+        StoryParticipationFactory(story=episode.chapter.story, character=self.ysmay.sheet_data)
+        beat = self._beat(
+            episode=episode, predicate_type=BeatPredicateType.AGGREGATE_THRESHOLD, required_points=3
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.api(self.account_of(self.ysmay)).post(
+                f"/api/beats/{beat.pk}/contribute/",
+                {"character_sheet": self.ysmay.pk, "points": 3},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assert_ended(beat)
+        self.assert_legend()
 
     # -- two faces at one table -------------------------------------------
 

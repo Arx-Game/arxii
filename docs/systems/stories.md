@@ -640,8 +640,8 @@ for the old "park it and let a GM review" path, all deleted along with
   the fight itself as the objective). Anything else grades nothing - a brawl
   during a heist never closes the heist, and combat/battle grading each touch
   at most one beat, never every beat sharing the scene.
-- **Play always ends the beat (#5849):** a fight, battle, decisive check or mission run that
-  grades a legend beat never raises for who to credit. See "Who a completion credits" below.
+- **Play always ends the beat (#5849):** a fight, battle, decisive check, mission run,
+  contribution or deadline that ends a legend beat never raises for who to credit. See "Who a completion credits" below.
 - **Outlier clamp:** a roll that lands above or below every authored tier no
   longer parks the beat - `clamp_tier_to_pool` (`world.checks
   .consequence_resolution`) fires the best authored tier of the same polarity
@@ -808,16 +808,16 @@ writers use the face seated first, and a legend deed goes to the face the charac
 A completion that awards no legend keeps what was named, so its effects reach nobody new.
 
 A fight is already marked complete when its beat is graded, so it is passed to the beat pool's
-`ResolutionContext.encounter`, which prices that pool's legend (covenant stories only; a stake
-branch's legend is not passed it). Legend still needs a price. With no contract, no passed fight
+`ResolutionContext.encounter`, which prices that pool's legend (a stake branch's legend is not
+passed it). A character's own story pays that character. Legend still needs a price. With no contract, no passed fight
 and no declared danger, the pool pays only when a credited character is in a fight that is still
 running, and at that fight's danger. A mission run does not price the beat's pool.
 
 When nobody can be credited (a world story, or an empty table), a GM's mark is refused before
-anything is written. A completion that play decides (`record_outcome_tier_completion`,
-`record_scenario_outcome`, and `record_gm_marked_outcome(from_run=True)` from a mission run)
-completes the beat instead: every `LEGEND_AWARD` is left unfired, the other effects and the
-stakes still fire, and a warning is logged. A fled or abandoned fight leaves a withdrawal
+anything is written. Every other way completes the beat instead: `_create_completion_and_fire_pool`
+asks `_legend_goes_to_nobody`, every `LEGEND_AWARD` is left unfired, the other effects and the
+stakes still fire, and a warning is logged. A mission run on a beat a GM would mark passes
+`from_run=True` to skip the refusal. A fled or abandoned fight leaves a withdrawal
 branch's `LEGEND_AWARD` unfired the same way.
 
 `clean()` enforces owner consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
