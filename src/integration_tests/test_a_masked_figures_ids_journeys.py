@@ -1273,6 +1273,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             participants__character_id=bob.pk, accepted_as_persona=None
         )
         rite = Ritual.objects.filter(participation_rule=ParticipationRule.BILATERAL).first()
+        rite_for_many = RitualFactory(participation_rule=ParticipationRule.FORMATION)
         client = self.api(self.account_of(bob))
         header = {"HTTP_X_CHARACTER_ID": str(bob.pk)}
         said: dict[str, str] = {}
@@ -1344,7 +1345,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         )
 
         def figure_and_face() -> str:
-            body = {"ritual_id": rite.pk, "invitee_persona_ids": [MASK_NUMBER, face]}
+            body = {"ritual_id": rite_for_many.pk, "invitee_persona_ids": [MASK_NUMBER, face]}
             response = client.post(sessions, body, format="json", **header)
             listed = (row["character_name"] for row in response.json()["participants"])
             # Named alike before sorting, so her name and the other's sort in one place.

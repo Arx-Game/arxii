@@ -229,8 +229,9 @@ export async function answerAnimaRitualEndorsement(
 // Ritual reads
 // ---------------------------------------------------------------------------
 
+/** Every ritual in one read: the page shows no second one, and the game has more than 20. */
 export async function getRituals(): Promise<PaginatedRitualList> {
-  const res = await apiFetch(`${RITUALS_URL}/`);
+  const res = await apiFetch(`${RITUALS_URL}/?page_size=100`);
   if (!res.ok) throw new Error('Failed to load rituals');
   return res.json() as Promise<PaginatedRitualList>;
 }

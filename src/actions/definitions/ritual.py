@@ -35,6 +35,8 @@ from actions.definitions.ritual_inputs import (
     HonoredFace,
 )
 from actions.definitions.row_inputs import RowByNumber
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
 from actions.types import ActionResult, TargetType
 
@@ -110,8 +112,9 @@ class PerformRitualAction(Action):
         if not ritual_visible_to(sheet, ritual):
             return ActionResult(success=False, message=HedgeInaccessibleError.user_message)
 
-        if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
-            return self._perform_anima_ritual(sheet, ritual)
+        answered = self._refused_alone(sheet, ritual)
+        if answered is not None:
+            return answered
 
         try:
             # Refusals that need no roll run before anything is spent. A service can still
@@ -212,6 +215,19 @@ class PerformRitualAction(Action):
         if own is None or own.pk != ritual.pk:
             return ActionResult(success=False, message=NoRitualConfigured.user_message)
         return ActionResult(success=False, message=_NEEDS_PARTNER)
+
+    def _refused_alone(self, sheet: Any, ritual: Any) -> ActionResult | None:
+        """The answer for a ritual nobody performs alone, or None (#5280, #5765)."""
+        from world.magic.constants import (  # noqa: PLC0415
+            ParticipationRule,
+            RitualExecutionKind,
+        )
+
+        if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
+            return self._perform_anima_ritual(sheet, ritual)
+        if ritual.participation_rule != ParticipationRule.SINGLE_ACTOR:
+            return cannot_now(RefusalReason.NEEDS_OTHERS)
+        return None
 
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
         """Refuse a ritual whose service would refuse, before components or anima are spent.

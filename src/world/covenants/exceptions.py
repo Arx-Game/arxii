@@ -166,6 +166,43 @@ class CovenantNameConflictError(CovenantError):
     )
 
 
+class CovenantNameTooLongError(CovenantError):
+    """Raised when a covenant is founded with a name longer than the column holds (#5765)."""
+
+    user_message = "A covenant's name can have up to 120 characters. Choose a shorter one."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class AlreadyCovenantMemberError(CovenantError):
+    """Raised when somebody who is already a full member is inducted again (#5765)."""
+
+    user_message = (
+        "Only someone who is not yet a full member can be inducted. "
+        "Invite someone else, or wait until they accept."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class OneInductionAtATimeError(CovenantError):
+    """Raised when an induction invites two people who are not full members (#5765)."""
+
+    user_message = (
+        "An induction takes in one new member. "
+        "Invite each of the others to an induction of their own."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class CommandSeatTakenError(CovenantError):
+    """Raised when two holders of a seat for one would both rise to the banners (#5765)."""
+
+    user_message = (
+        "Only one Supreme Commander and one Champion can answer the banners. "
+        "Cancel this ritual and begin again without the second one."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class CovenantRiteError(CovenantError):
     """Base for covenant rite activation failures."""
 

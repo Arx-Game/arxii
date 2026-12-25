@@ -81,6 +81,7 @@ class RefusalReason(StrEnum):
     REPAIR_UNDER_WAY = "repair_under_way"
     NOT_SET_UP = "not_set_up"
     MISSION_ALREADY_HELD = "mission_already_held"
+    NEEDS_OTHERS = "needs_others"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -129,6 +130,9 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.REPAIR_UNDER_WAY: "{target} is already being repaired.",
     RefusalReason.NOT_SET_UP: "Staff have not finished setting this up.",
     RefusalReason.MISSION_ALREADY_HELD: "You have already been on {mission}.",
+    RefusalReason.NEEDS_OTHERS: (
+        "This ritual takes more than one person. Invite someone to perform it with you."
+    ),
 }
 
 

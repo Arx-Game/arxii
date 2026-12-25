@@ -122,6 +122,7 @@ export function BattleStateBanner({
           <RitualSessionDraftDialog
             ritual={riseRitual}
             characterSheetId={characterSheetId}
+            sessionReferences={[{ kind: 'COVENANT', ref_covenant_id: covenant.id }]}
             open={riseDialogOpen}
             onOpenChange={setRiseDialogOpen}
             onSuccess={(session) => {
