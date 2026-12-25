@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { PawPrint } from 'lucide-react';
 import { toast } from 'sonner';
+import { ApiError } from '@/lib/errors';
 import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import {
@@ -158,7 +159,9 @@ function CompanionOrderCard({
       toast.success(result.message ?? `${companion.name} has a new order.`);
     } catch (err) {
       setDraft(savedDraft);
-      setError(err instanceof Error ? err.message : 'The companion order could not be sent.');
+      // The server's sentence only: a lost connection keeps the card's own line.
+      const sentence = err instanceof ApiError ? err.detail : null;
+      setError(sentence ?? 'The companion order could not be sent.');
     }
   }
 

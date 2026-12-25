@@ -2,7 +2,8 @@
  * A refused request of the fight panel shows the server's sentence (#5838).
  *
  * The panel and its hooks are real; only `apiFetch` answers. Each test presses one
- * button, gets the 400 the server sends, and reads the sentence on the screen.
+ * button, gets the refusal the server sends, and reads the sentence on the screen. A combat
+ * route refuses with a 400; the dispatch route, which Guard uses, with `success: false`.
  */
 
 import { render, screen } from '@testing-library/react';
@@ -74,9 +75,10 @@ const choice = {
   resolved: false,
 };
 
-/** Show the panel for one fight; every POST is refused with `sentence`. */
+/** Show the panel for one fight; every POST is refused with `sentence`, in its route's way. */
 function showPanel(status: string, joined: boolean, sentence: string, extra: object = {}) {
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
+    if (url.endsWith('/dispatch/')) return json({ success: false, message: sentence });
     if (options?.method === 'POST') return json({ detail: sentence }, 400);
     if (url === '/api/combat/7/') return json({ ...fight(status, joined), ...extra });
     if (url.endsWith('/available_combos/')) return json([combo]);
