@@ -464,7 +464,9 @@ class TheTable(_TheTaproom):
         self.open_page(self.ysmay)
         self.telnet(self.hobb, "places join The Corner")
         rows = self.frames(self.hobb, "room_state")[-1]["characters"]
-        self.assertEqual([row["place_id"] for row in rows if "Heron" in row["name"]], [corner.pk], rows)
+        self.assertEqual(
+            [row["place_id"] for row in rows if "Heron" in row["name"]], [corner.pk], rows
+        )
         self.watch(self.hobb)
 
         self.telnet(self.ysmay, "tt turns a card.")
