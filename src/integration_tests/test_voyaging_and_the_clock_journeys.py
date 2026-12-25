@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.test import tag
 
 from integration_tests.harness import JourneyCase
+from world.narrative.models import UserCategoryMute
 from world.ships.factories import ShipDetailsFactory
 from world.travel.constants import VoyageStatus
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
@@ -130,7 +131,9 @@ class ReadingTheClockAndTheCrowd(JourneyCase):
 
     def test_time_reads_the_clock_and_the_weather_echo_is_squelched_and_restored(self) -> None:
         self.assertIn("Server time:", self.telnet(self.ysmay, "time"))
-        self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
+        for _ in range(2):  # asking twice is harmless, and one word lifts it
+            self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
+        self.assertEqual(UserCategoryMute.objects.count(), 1)
         self.assertIn("weather echoes squelched", self.telnet(self.ysmay, "time"))
         self.assertIn("Weather echoes restored.", self.telnet(self.ysmay, "time unsquelch"))
         self.assertNotIn("weather echoes squelched", self.telnet(self.ysmay, "time"))

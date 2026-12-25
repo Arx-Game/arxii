@@ -550,6 +550,12 @@ class AnsweringAWrong(JourneyCase):
         self.assertIn("You answer the grievance:", told)
         self.assertIn("Furious Revelation", told)
         self.assertEqual(self.conflict(), 50)
+        # The grievance is hers alone: his side of the tie is not touched.
+        self.assertFalse(
+            CharacterRelationship.objects.filter(
+                source=self.hobb.sheet_data, target=self.ysmay.sheet_data
+            ).exists()
+        )
 
         # Answered once: it leaves the menu and cannot be answered again.
         self.assertIn(
