@@ -88,6 +88,3 @@ It fills only what an exit does not hold, so writes drop it as before. It serves
 
 `grant_apartment` locks the site row. `TwoGrantsAtOnceTests` in
 `integration_tests/test_apartment_journeys.py` races two grants; it needs PostgreSQL.
-
-`StartingArea.grants_residence_tenancy` is still a column and controls nothing; it is removed
-in the next pull request of #5819.
