@@ -412,8 +412,9 @@ seeded but INERT (substituted for `BRIG_TERM` at consult time) pending TehomCD's
 substrate; **magical-detection wiring** for `is_magically_concealed` (TehomCD, seam
 above); **the humiliation brand itself** — `mint_humiliation_brand` is a documented
 no-op seam pending TehomCD's scar-minting API (#2378 follow-up, ADR-0236); **realm
-sentencing-ladder content, execution-method prose, and every PLACEHOLDER copy string
-in the sentencing paths above** (lore/Apostate pass); **humiliation prose
+sentencing-ladder content, execution-method prose, and the lines players read in the
+sentencing paths above** (lore/Apostate pass: `HUMILIATION_MARK_EXPLANATION` and the
+sentence, verdict and imprisonment notices in `world/justice/notifications.py`); **humiliation prose
 specifically** stays Apostate-authored only — the mechanics hooks (`apply_humiliation`,
 `HUMILIATION_MARK_EXPLANATION`) are neutral by design and never narrative.
 

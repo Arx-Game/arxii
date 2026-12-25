@@ -168,7 +168,9 @@ class AccusingTheGreyFoxTests(ApiClientMixin, APITestCase):
 
         framed = self._frame(self.alice_face)
         self.assertTrue(framed.success, framed.message)
-        self.assertIn(f"work on {self.alice_face.name}'s ruin.", framed.message)
+        self.assertIn(
+            f"You start to frame {self.alice_face.name} with the evidence.", framed.message
+        )
         details = FrameJobDetails.objects.get(project_id=framed.data["project_id"])
         self.assertEqual(details.subject_persona, self.alice_face)
 

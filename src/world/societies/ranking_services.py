@@ -8,9 +8,6 @@ Read-side queries and rendering for the in-world ranking displays
 * ``render_ranking_display`` — the ``LookAction`` examine-extras seam
   (``actions.definitions.examine_extras``, ADR-0213) uses this. Gates
   ``SOCIETY_PRESTIGE`` rankings against the viewer's society membership.
-
-Author-visible IC prose is tagged ``PLACEHOLDER`` so the user can grep
-and rewrite it in their own voice.
 """
 
 from __future__ import annotations

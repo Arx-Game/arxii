@@ -7527,7 +7527,8 @@ companion. Full detail: [companions.md](companions.md).
   (`narrate_companion_loss`) and named in the owner's private aftermath
   digest. `resolve_bonded_companion(opponent)` is the shared "is this ALLY
   opponent someone's living companion" resolver, also used by the #3575
-  surge. Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
+  surge. `companion_opponent(companion, encounter)` asks the same from the
+  companion's side: its own active place in that fight, if any (#5853). Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
 - **Cross-app dependencies:** `world.character_sheets`, `world.magic`
   (Gift/Thread/ThreadPullEffect), `world.checks` (`perform_check`).
 - **Source:** `src/world/companions/`

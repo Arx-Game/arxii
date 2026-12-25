@@ -285,9 +285,9 @@ class InsufficientMaterialStock(ItemError):
     silently clobbered a distinct, actively-used exception; see task-1-report.md deviations.
     """
 
-    user_message = "The house does not have enough of that material."
+    user_message = "There is not enough of that material."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"The house does not have enough of that material."},
+        {"There is not enough of that material."},
     )
 
 

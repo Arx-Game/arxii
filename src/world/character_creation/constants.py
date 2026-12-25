@@ -746,9 +746,10 @@ WHISPERS_FRAME = (
 #: CGExplanation keys the Gift stage's "make it yours" panel reads (#4099). Every
 #: sentence on that panel is one of these rows, authored in admin; none is a string
 #: in the component. A key missing from the database is filled at read time by
-#: `CGExplanationsSerializer.to_dict()` with a visible PLACEHOLDER marker (controller
-#: ruling: no seed-data migration - authored content lives in the database, and the
-#: repo's `check_migration_seed_data` hook forbids seeding it from a migration).
+#: `CGExplanationsSerializer.to_dict()` with its entry in `PERSONALIZATION_COPY_DEFAULTS`,
+#: or with an empty string (controller ruling: no seed-data migration - authored content
+#: lives in the database, and the repo's `check_migration_seed_data` hook forbids seeding
+#: it from a migration).
 PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     "personalize_heading",
     "personalize_name_title",
