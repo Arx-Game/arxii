@@ -2,9 +2,8 @@
 
 Verifies ``GET /api/conditions/treatments/?target_persona_id=<id>`` resolves the
 helper via the ``X-Character-ID`` header, resolves the active scene at the
-helper's location, and delegates to ``get_treatment_candidates`` (the same
-service the telnet ``treat`` command uses). The candidate-listing test mirrors
-the telnet test's factory setup and patches the same scene/bond/engagement gates.
+helper's location, lists the treatments on offer there, and refuses a request that
+lacks any of them.
 """
 
 from __future__ import annotations
@@ -25,7 +24,6 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
-from world.conditions.views import TreatmentCandidateViewSet
 from world.roster.factories import (
     PlayerDataFactory,
     RosterEntryFactory,
@@ -129,6 +127,24 @@ class TreatmentCandidateViewTests(TestCase):
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.data["detail"] == "No character found."
 
+    def test_a_signed_out_request_is_refused(self) -> None:
+        """Whose wounds can be treated is for a signed-in player to ask."""
+        self.client.force_authenticate(user=None)
+        response = self._get()
+        assert response.status_code in (
+            status.HTTP_401_UNAUTHORIZED,
+            status.HTTP_403_FORBIDDEN,
+        )
+        assert "candidates" not in response.data
+
+    def test_she_cannot_ask_as_another_players_character(self) -> None:
+        """The X-Character-ID header must name a character the account plays."""
+        SceneFactory(is_active=True, room=self.room)
+        _give_account_character(AccountFactory(), self.target_char)
+        response = self._get(character_header=str(self.target_char.id))
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert "candidates" not in response.data
+
     def test_no_active_scene_returns_400(self) -> None:
         """Helper + target exist but no active scene at the location -> 400."""
         self._bust_scene_cache()
@@ -160,17 +176,6 @@ class TreatmentCandidateViewTests(TestCase):
         assert candidate["treatment"]["name"] == self.treatment.name
         assert candidate["target_effect"]["id"] == self.instance.id
         assert candidate["bond_thread"] is None
-
-    def test_viewset_class_shape(self) -> None:
-        """The ViewSet matches the established read-only discovery pattern."""
-        from rest_framework import viewsets
-        from rest_framework.permissions import IsAuthenticated
-
-        from web.api.mixins import ActingPersonaMixin
-
-        assert issubclass(TreatmentCandidateViewSet, ActingPersonaMixin)
-        assert issubclass(TreatmentCandidateViewSet, viewsets.ViewSet)
-        assert IsAuthenticated in TreatmentCandidateViewSet.permission_classes
 
 
 class TreatmentCandidateQueryCountTests(TestCase):
