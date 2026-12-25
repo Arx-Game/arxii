@@ -42,6 +42,10 @@ queue.
    beats offered to that draft's beginning alone, a childhood one with a card that costs
    CG points and a card the world pays for, and a youth one with one card (#5160, so the
    life has two stages); its identifiers go to `/tmp/life-points-seed.json`.
+   The wanted board spec (#5728) uses its own `e2e_wanted_board_account` and
+   `seed_wanted_board_spec`: that account's character in a room with a notice board, and
+   another character held for trial there with no evidence submitted; its identifiers go to
+   `/tmp/wanted-board-seed.json`.
    The striking features spec (#5283) uses its own `e2e_striking_account` and
    `seed_striking_features_spec`: that account's creation draft on the Appearance stage
    with no feature chosen, the three modifier targets for the qualities and nothing else
@@ -85,6 +89,8 @@ queue.
    spends the server's limit of 10 lookups a minute and signs up while it answers 429. It
    needs no seed, and it runs after `e2e/user-journey.spec.ts`, whose test of a taken name
    needs a lookup to be answered.
+   `e2e/wanted-board-evidence.spec.ts` (#5728) submits real evidence twice on the wanted
+   board: the first is accepted, and the second shows the refusal once and no accepted line.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to
