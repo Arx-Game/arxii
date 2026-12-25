@@ -69,9 +69,7 @@ class TwoConditionsMeet(JourneyCase):
 
     def she_reads(self) -> dict[str, int]:
         """Her own conditions list, as the web client asks for it: name to severity."""
-        response = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        response = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200)
         return {row["name"]: row["severity"] for row in response.data}
 
