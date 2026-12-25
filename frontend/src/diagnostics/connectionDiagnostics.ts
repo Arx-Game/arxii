@@ -128,6 +128,7 @@ const SAFE_FRAME_TYPES = new Set([
   'estate_settlement_opened',
   'oob',
   'webclient_options',
+  'session_ended',
   'unknown',
 ]);
 const SAFE_ENUMS: Record<string, Set<string>> = {

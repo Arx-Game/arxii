@@ -64,7 +64,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     now = timezone.now()
     with transaction.atomic():
         area = Area.objects.create(
-            name=f"{profile.name} grant for {persona}",
+            name=f"{profile.name} grant for {persona.name}",
             level=AreaLevel.BUILDING,
             parent=ward,
         )
@@ -116,8 +116,8 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
     from world.buildings.models import BuildingActivationDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.constants import ProjectKind  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -142,15 +142,11 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
 
     cost = profile.activation_cost_floor_coppers * building.target_size
     threshold = max(1, cost // COPPERS_PER_PROGRESS_POINT)
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_ACTIVATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=threshold,
             description=f"Bring {building} to life",
         )

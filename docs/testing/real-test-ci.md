@@ -45,6 +45,10 @@ queue.
    authored for them, a finished character with striking features (one of them a marking
    under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
    her; its identifiers go to `/tmp/striking-seed.json`.
+   The own-character spec (#5690) uses `e2e_own_player`, `e2e_own_other` and the staff account
+   `e2e_own_staff`, which `seed_own_character_spec` makes itself: Ysmay, Isolde, Orla and
+   Perrin for one player and Hobb for the other, a running scene, an NPC summons, a deed,
+   an open case and two wills; its identifiers go to `/tmp/own-character-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -67,6 +71,10 @@ queue.
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the
    finished character's Physical page as its player and as a stranger.
+   `e2e/own-character-refusals.spec.ts` (#5690) has an NPC summons and a
+   tale refused for the wrong player, stands a trial, and then has staff end tenures in the
+   admin and reads what a tab left open on such a character is told, an executor and a first
+   will included.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to
@@ -77,10 +85,10 @@ queue.
    step prints the run URL and the artifact URL in the log and the job summary.
 7. Stops the server (also when a spec failed).
 
-Its screenshots stay in the zip artifact. To put a screenshot on the PR, take it
-locally with `just shot` and post it with `just shot-post` (#5310,
-`tools/skills/real-testing/SKILL.md`); this job is the fallback on the small laptop,
-where `just shot` refuses.
+Its screenshots stay in the zip artifact. The pictures a reviewer opens come from
+another job: `frontend-e2e` in `ci.yml` runs the specs a PR adds or changes in
+`frontend/e2e/evidence/` and puts their pictures on one page (ADR-5745,
+`docs/testing/README.md`).
 
 ## Triggers and limits (overridable)
 

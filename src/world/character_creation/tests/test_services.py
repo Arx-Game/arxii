@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from evennia.accounts.models import AccountDB
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import FamilyPath, Stage
 from world.character_creation.factories import single_resonance_weights
 from world.character_creation.models import CharacterDraft, StartingArea
@@ -1424,7 +1425,7 @@ class UnboundSurchargeThroughRealCGFinalizeTests(FinalizationTestMixin, TestCase
 
     def setUp(self):
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username=f"unboundsurcharge_{id(self)}")
+        self.account = AccountFactory(username=f"unboundsurcharge_{id(self)}")
         self._setup_finalization_base(
             self, prefix="Unbound CG Surcharge", height_min=2500, height_max=2600
         )

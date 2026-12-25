@@ -8649,3 +8649,126 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         stat_name=CARD_WORDS_STAT,
         stat_hover_text=CARD_WORDS_STAT_HOVER,
     )
+
+
+#: The own-character spec's (#5690) accounts, characters, place and rows; all invented.
+OWN_CHARACTER_PLAYER = "e2e_own_player"
+OWN_CHARACTER_OTHER = "e2e_own_other"
+OWN_CHARACTER_STAFF = "e2e_own_staff"
+OWN_CHARACTER_ROOM = "The Long Gallery"
+OWN_CHARACTER_SCENE = "Supper in the Long Gallery"
+OWN_CHARACTER_DEED = "The Lamps of Harbor Row"
+
+
+@dataclass(frozen=True)
+class OwnCharacterSeed:
+    """What `frontend/e2e/own-character-refusals.spec.ts` reads back (#5690)."""
+
+    player_username: str
+    other_username: str
+    staff_username: str
+    staff_password: str
+    ysmay_id: int
+    ysmay_entry_id: int
+    hobb_id: int
+    isolde_entry_id: int
+    isolde_tenure_id: int
+    orla_id: int
+    orla_entry_id: int
+    orla_tenure_id: int
+    perrin_id: int
+    perrin_entry_id: int
+    perrin_tenure_id: int
+    npc_summons_id: int
+
+
+def seed_own_character_spec() -> OwnCharacterSeed:
+    """Two players and the rows each request of #5690 names, for a server on a fresh database.
+
+    One player has Ysmay, Isolde, Orla and Perrin, and the other has Hobb. A scene runs in the Long
+    Gallery with Hobb's player in it and nobody else, and every character stands there. An NPC has
+    sent Ysmay a summons. Ysmay knows a tale and is held for trial. Isolde and Orla each have a
+    will, and Perrin has none. The staff account can end a tenure in the admin, which is how the
+    spec gives a character up while a page of theirs is open.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.estates.models import Will  # noqa: PLC0415
+    from world.justice.constants import ADVOCACY_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.justice.models import JusticeCase  # noqa: PLC0415
+    from world.missions.factories import MissionNodeFactory  # noqa: PLC0415
+    from world.npc_services.constants import OfferKind  # noqa: PLC0415
+    from world.npc_services.factories import (  # noqa: PLC0415
+        MissionOfferDetailsFactory,
+        NPCServiceOfferFactory,
+    )
+    from world.npc_services.summons import create_summons  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+    from world.societies.factories import LegendEntryFactory, SocietyFactory  # noqa: PLC0415
+
+    def account_named(username: str) -> AccountDB:
+        seed_test_account(username=username, email=f"{username}@example.com")
+        return AccountDB.objects.get(username=username)
+
+    with transaction.atomic():
+        player = account_named(OWN_CHARACTER_PLAYER)
+        other = account_named(OWN_CHARACTER_OTHER)
+        staff = account_named(OWN_CHARACTER_STAFF)
+        staff_password = secrets.token_urlsafe(18)
+        staff.set_password(staff_password)
+        staff.is_staff = True
+        staff.is_superuser = True
+        staff.save()
+
+        room = _attested_room(OWN_CHARACTER_ROOM)
+        ysmay = _played_character(player, "Ysmay", room)
+        isolde = _played_character(player, "Isolde", room)
+        orla = _played_character(player, "Orla", room)
+        perrin = _played_character(player, "Perrin", room)
+        hobb = _played_character(other, "Hobb", room)
+        for account, tenure in ((player, ysmay), (other, hobb)):
+            set_selected_entry(PlayerData.objects.get(account=account), tenure.roster_entry)
+        _attested_scene(room, ((other, False, True),), name=OWN_CHARACTER_SCENE)
+
+        ysmays_sheet = ysmay.roster_entry.character_sheet
+        isoldes_sheet = isolde.roster_entry.character_sheet
+        offer = NPCServiceOfferFactory(kind=OfferKind.MISSION)
+        details = MissionOfferDetailsFactory(offer=offer)
+        MissionNodeFactory(template=details.mission_template, is_entry=True)
+        npc_summons = create_summons(offer, ysmays_sheet.primary_persona)
+        LegendEntryFactory(
+            persona=ysmays_sheet.primary_persona, title=OWN_CHARACTER_DEED, base_value=50
+        )
+        CheckTypeFactory(name=ADVOCACY_CHECK_TYPE_NAME)
+        JusticeCase.objects.create(
+            persona=ysmays_sheet.primary_persona,
+            area=AreaFactory(name="Lower Harbor"),
+            society=SocietyFactory(name="The Harbor Watch"),
+            prosecution_weight=20,
+        )
+        for sheet in (isoldes_sheet, orla.roster_entry.character_sheet):
+            Will.objects.create(character_sheet=sheet, testament_text="All to the crows.")
+
+    return OwnCharacterSeed(
+        player_username=OWN_CHARACTER_PLAYER,
+        other_username=OWN_CHARACTER_OTHER,
+        staff_username=OWN_CHARACTER_STAFF,
+        staff_password=staff_password,
+        ysmay_id=ysmays_sheet.pk,
+        ysmay_entry_id=ysmay.roster_entry_id,
+        hobb_id=hobb.roster_entry.character_sheet_id,
+        isolde_entry_id=isolde.roster_entry_id,
+        isolde_tenure_id=isolde.pk,
+        orla_id=orla.roster_entry.character_sheet_id,
+        orla_entry_id=orla.roster_entry_id,
+        orla_tenure_id=orla.pk,
+        perrin_id=perrin.roster_entry.character_sheet_id,
+        perrin_entry_id=perrin.roster_entry_id,
+        perrin_tenure_id=perrin.pk,
+        npc_summons_id=npc_summons.pk,
+    )

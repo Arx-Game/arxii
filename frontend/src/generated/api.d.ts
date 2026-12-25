@@ -9164,7 +9164,8 @@ export interface paths {
      * @description ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
      *
      *     Read: ReadOnlyModelViewSet (list + retrieve).
-     *     Create: POST /api/crossover-invites/ — any GM may invite another story.
+     *     Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+     *       its scene, or staff) invites a story into it.
      *     State transitions: custom @action endpoints:
      *       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
      *       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -9201,7 +9202,8 @@ export interface paths {
      * @description ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
      *
      *     Read: ReadOnlyModelViewSet (list + retrieve).
-     *     Create: POST /api/crossover-invites/ — any GM may invite another story.
+     *     Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+     *       its scene, or staff) invites a story into it.
      *     State transitions: custom @action endpoints:
      *       POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
      *       POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -31570,7 +31572,7 @@ export interface components {
       grants_species_languages?: boolean;
       /** @description CG point cost for this beginning; summed with species gift grant costs into the character-creation points budget. */
       cg_point_cost?: number;
-      /** @description Get codex entry IDs granted by this beginnings choice. */
+      /** @description Ids of the granted codex entries the reader may open. */
       readonly codex_entry_ids: number[];
       readonly heritage: components['schemas']['HeritageAnchor'] | null;
       /** @description Whether this Beginnings has no active route yet, so Lineage cannot be finished. */
@@ -50158,6 +50160,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -50180,6 +50184,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
@@ -50562,7 +50572,7 @@ export interface components {
       readonly stats: components['schemas']['PathTraitRef'][];
       readonly skill: components['schemas']['PathTraitRef'] | null;
       /**
-       * @description Get codex entry IDs granted by this path.
+       * @description Ids of the granted codex entries the reader may open.
        *
        *     Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
        */
@@ -53728,8 +53738,9 @@ export interface components {
     /**
      * @description Serialize roster tenure information.
      *
-     *     No nested media (#4151): this is served to anyone by the roster list, and art is
-     *     shown only to accounts. A character's pictures come from its Gallery endpoint.
+     *     This is served to anyone by the roster list. So it has no nested media (#4151): art is
+     *     shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+     *     has nothing that staff keep about a tenure (#5792); staff read that in the admin.
      */
     RosterTenure: {
       readonly id: number;
@@ -53746,11 +53757,6 @@ export interface components {
       readonly applied_date: string | null;
       /** Format: date-time */
       readonly approved_date: string | null;
-      readonly approved_by: number | null;
-      /** @description Notes about this specific tenure */
-      readonly tenure_notes: string;
-      /** @description Cloudinary folder for this tenure's photos */
-      readonly photo_folder: string;
     };
     /** @description Lightweight serializer for searching tenures. */
     RosterTenureLookup: {
@@ -57296,6 +57302,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -57318,6 +57326,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
@@ -57334,6 +57348,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -57356,6 +57372,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
@@ -58231,12 +58253,12 @@ export interface components {
       /** @description Display ordering within lists (lower numbers appear first). */
       readonly sort_order: number;
       /**
-       * @description Get codex entry IDs granted by this tradition.
+       * @description Ids of the granted codex entries the reader may open.
        *
        *     Read from the ``cached_codex_grants`` attr populated by the
-       *     ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-       *     every caller (no per-request filter), so attaching to the shared
-       *     Tradition instance is safe.
+       *     ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+       *     grant for every caller, so attaching it to the shared Tradition instance
+       *     is safe; what this reader may open is cut here, per response.
        */
       readonly codex_entry_ids: number[];
       readonly state: string | null;

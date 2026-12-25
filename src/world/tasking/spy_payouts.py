@@ -214,11 +214,16 @@ def _military_report(task: OrgTask) -> list[str]:
     return lines
 
 
+_BAND_ALREADY_GONE = "The band had already scattered."
+
+
 def _scout_predator(task: OrgTask) -> list[str]:
     """Scout a predator band (#3093): stage, strength, lair, and prey."""
     band = task.target_band
     if band is None:
         return ["No band to scout."]
+    if band.disbanded_at is not None:
+        return [_BAND_ALREADY_GONE]
     lines = [
         f"{band.name}: {band.get_stage_display()} — strength {band.strength}, "
         f"laired near {band.home_region.name}."
@@ -237,6 +242,8 @@ def _sabotage_predator(task: OrgTask) -> list[str]:
     band = task.target_band
     if band is None:
         return ["No band to strike."]
+    if band.disbanded_at is not None:
+        return [_BAND_ALREADY_GONE]
     sabotage_band(band)
     band.refresh_from_db()
     if band.disbanded_at is not None:
@@ -309,10 +316,12 @@ def _reveal_schemes(task: OrgTask) -> list[str]:
             .exclude(task__org_id=task.org_id)
             .select_related("task__org", "task__template")
         )
+        hostile_ids = _offensive_template_ids({each.task.template_id for each in hostiles})
         lines.extend(
             f"Someone's agent is working '{fulfillment.task.template.name}' "
             f"against us — the trail runs back to {fulfillment.task.org.name}."
             for fulfillment in hostiles
+            if fulfillment.task.template_id in hostile_ids
         )
     if not lines:
         return ["The sweep turns up nothing moving in the dark."]
@@ -327,10 +336,18 @@ def models_q_org_or_domains(org):
 
 
 def models_q_hostile_targets(org_id: int):
-    """Active tasks aimed at this org or its domains."""
+    """Active tasks aimed at this org, its domains, or a crisis on either.
+
+    Helpful ones too: the caller keeps those ``_offensive_template_ids`` names (#5709).
+    """
     from django.db.models import Q  # noqa: PLC0415
 
-    return Q(task__target_org_id=org_id) | Q(task__target_domain__owner_org_id=org_id)
+    return (
+        Q(task__target_org_id=org_id)
+        | Q(task__target_domain__owner_org_id=org_id)
+        | Q(task__target_crisis__org_id=org_id)
+        | Q(task__target_crisis__domain__owner_org_id=org_id)
+    )
 
 
 def _crisis_delta(task: OrgTask, delta: int) -> list[str]:
@@ -593,7 +610,9 @@ def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> lis
 #: Per-target-kind "is this route offensive?" predicates (#2833 consent gate).
 #: Quashing gossip and soothing unrest (negative deltas) are defensive; reports,
 #: recruitment, agitation, and amplification are offense. Residue hits the
-#: handler, not the mark, so it has no entry here.
+#: handler, not the mark, so it has no entry here. PREDATOR has none because a
+#: band is never a player's, and ROOM none because consent covers jobs aimed at people and
+#: what they lead (#2833). A new payout that works against its target goes here too.
 _OFFENSIVE_ROUTE_PREDICATES = {
     TaskTargetKind.PERSONA: lambda route: bool(
         route.movements_report
@@ -605,7 +624,10 @@ _OFFENSIVE_ROUTE_PREDICATES = {
         route.domain_report or route.domain_unrest_delta > 0 or route.reveal_schemes
     ),
     TaskTargetKind.ORG: lambda route: bool(
-        route.organization_report or route.military_report or route.reveal_schemes
+        route.organization_report
+        or route.military_report
+        or route.reveal_schemes
+        or route.whisper_stature_delta
     ),
     TaskTargetKind.CRISIS: lambda route: bool(
         route.crisis_severity_delta > 0 or route.exploit_crisis
@@ -613,9 +635,27 @@ _OFFENSIVE_ROUTE_PREDICATES = {
 }
 
 
+def _route_is_offensive(route: TaskOutcomeRoute, target_kind: str) -> bool:
+    is_offensive = _OFFENSIVE_ROUTE_PREDICATES.get(target_kind)
+    return is_offensive is not None and is_offensive(route)
+
+
 def template_is_offensive(template) -> bool:
     """Whether any route works AGAINST its target (#2833 consent gate)."""
-    is_offensive = _OFFENSIVE_ROUTE_PREDICATES.get(template.target_kind)
-    if is_offensive is None:
-        return False
-    return any(is_offensive(route) for route in template.outcome_routes.all())
+    return any(
+        _route_is_offensive(route, template.target_kind) for route in template.outcome_routes.all()
+    )
+
+
+def _offensive_template_ids(template_ids: set[int]) -> set[int]:
+    """The templates among these that ``template_is_offensive`` names, read in one query."""
+    from world.tasking.models import TaskOutcomeRoute  # noqa: PLC0415
+
+    routes = TaskOutcomeRoute.objects.filter(template_id__in=template_ids).select_related(
+        "template"
+    )
+    return {
+        route.template_id
+        for route in routes
+        if _route_is_offensive(route, route.template.target_kind)
+    }

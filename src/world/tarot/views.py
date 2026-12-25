@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from world.codex.views import CodexVisibilityMixin
 from world.tarot.models import NamingRitualConfig, TarotCard
 from world.tarot.serializers import NamingRitualConfigSerializer, TarotCardSerializer
 
@@ -21,7 +22,7 @@ class TarotCardViewSet(viewsets.ReadOnlyModelViewSet):
         return TarotCard.objects.all()
 
 
-class NamingRitualConfigView(APIView):
+class NamingRitualConfigView(CodexVisibilityMixin, APIView):
     """Return the naming ritual configuration (flavor text + codex link)."""
 
     permission_classes = [IsAuthenticated]
@@ -29,7 +30,8 @@ class NamingRitualConfigView(APIView):
     def get(self, request):
         config = NamingRitualConfig.objects.cached_singleton()
         if config:
-            return Response(NamingRitualConfigSerializer(config).data)
+            context = {"visible_entry_ids": self._visible_entry_ids()}
+            return Response(NamingRitualConfigSerializer(config, context=context).data)
         return Response(
             {
                 "flavor_text": ("A Mirrormask draws from the Arcana to divine your name..."),

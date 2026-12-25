@@ -401,9 +401,11 @@ test.describe('what gives a character strength', () => {
     // resonances of their own. Each named one is offered above.
     await expect(outwards(page).locator('[aria-pressed="true"]')).toHaveCount(0);
     await expect(slider).toBeDisabled();
-    // She chose a side and has not picked from it yet: the step does not tell her there is
-    // no second pick.
-    await expect(step.locator('.strength-skipped')).toHaveCount(0);
+    // She chose a side and has not picked from it yet: the step asks for the pick (#5746) and
+    // does not tell her there is no second one.
+    await expect(step.locator('.strength-skipped')).toHaveText(
+      'Pick a resonance for hurting them.'
+    );
     await page.waitForTimeout(1000); // time for a save, were one going to be sent
     const afterSide = (await savedDraft(page, seed)).draft_data.gift_resonance_weights ?? [];
     expect(afterSide, 'only the feeling is saved').toHaveLength(1);

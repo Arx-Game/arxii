@@ -601,7 +601,7 @@ describe('useGameSocket disconnect (#3818 "Leave the world")', () => {
   });
 });
 
-describe('useGameSocket typed quit', () => {
+describe('useGameSocket sessions the server ends on purpose', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -617,10 +617,11 @@ describe('useGameSocket typed quit', () => {
     vi.unstubAllGlobals();
   });
 
-  // The server closes the socket for a typed `quit` with code 1000 and the
-  // command's own reason. The code alone is a remote close like any other
-  // (#4007 reconnects those); the reason is the server saying the player left.
-  it.each(['quit', 'quit/all'])(
+  // The server closes the socket for a typed `quit`, and for a staff `boot` or
+  // `ban` (#5679), with code 1000 and the command's own reason. The code alone is
+  // a remote close like any other (#4007 reconnects those); the reason is the
+  // server saying it meant to end the session.
+  it.each(['quit', 'quit/all', 'boot', 'boot/sid', 'ban'])(
     'a close the server gives the reason %s for leaves the world and never reconnects',
     async (reason) => {
       const { result } = renderHook(() => useGameSocket());
@@ -664,6 +665,62 @@ describe('useGameSocket typed quit', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Aria' });
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
+  });
+
+  // Regression for #5679: the dropped socket's retry carried a booted player back in.
+  it('a boot also stops a character whose own socket was waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  // Regression for #5679: the server had no session to end for a socket still opening.
+  it('a boot also closes the socket of another character that has just come back', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+    const closeBram = vi.spyOn(bramSocket, 'close');
+
+    act(() => {
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+    });
+
+    expect(closeBram).toHaveBeenCalled();
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  it('a boot of one session leaves another character waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot/sid' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1_500);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(3);
   });
 
   it('still reconnects a normal close that carries any other reason', async () => {
@@ -889,6 +946,26 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
     // The line is still an ordinary note in the feed.
     expect(noteDispatches()[0]).toMatchObject({ note: { content: 'You earned 5 Domination.' } });
+  });
+
+  // Regression for #5746. An act done elsewhere moved a mission the journal never re-read.
+  it('re-reads the missions when a line says one moved on', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver([
+      'text',
+      ['The teacher nods.'],
+      { type: 'narrative', category: 'story', missions_changed: true },
+    ]);
+
+    await vi.waitFor(() =>
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['missions', 'journal'],
+      })
+    );
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['missions', 'beat'],
+    });
   });
 
   it('refreshes nothing for an ordinary narrative line', async () => {
@@ -1255,6 +1332,17 @@ describe('useGameSocket control frames (#3933)', () => {
     await deliver(['character_died', [], { character: 'Aria', body: 'Aria has died.' }]);
 
     expect(mockToast).toHaveBeenCalledWith('Aria has died.');
+  });
+
+  // Regression for #5679: the game screen closes a moment after this line comes.
+  it('session_ended keeps its line up until it is closed, once for every socket', async () => {
+    await deliver(['session_ended', [], { message: 'Staff ended this session.' }]);
+
+    expect(mockToast.error).toHaveBeenCalledWith('Staff ended this session.', {
+      id: 'session-ended',
+      duration: Infinity,
+      closeButton: true,
+    });
   });
 
   it('webclient_options, oob and estate_settlement_opened add nothing and no diagnostic', async () => {
