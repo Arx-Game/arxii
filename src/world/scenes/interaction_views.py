@@ -15,10 +15,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from actions.definitions.communication import broadcast_pose
 from actions.definitions.sineating import run_pose_sineating
 from actions.errors import InputRefused
 from flows.scene_data_manager import SceneDataManager
-from flows.service_functions.communication import message_location
 from web.api.mixins import ActingPersonaMixin
 from world.checks.outcome_models import ConsequenceOutcome
 from world.magic.exceptions import MarkError, ReachError, ReflectionError, SoulTetherError
@@ -426,7 +426,7 @@ def _record_submitted_pose(  # noqa: PLR0913
         # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
         # client drops it because the Interaction pushed above is the render.
         # Untagged, every web viewer in the room got the pose twice.
-        message_location(caller_state, content, echo_of=InteractionMode.POSE)
+        broadcast_pose(character, caller_state, content)
     response_status = status.HTTP_200_OK if result.replayed else status.HTTP_201_CREATED
     interaction = result.interaction
     extra = _pose_deed_fields(
@@ -864,7 +864,7 @@ class InteractionViewSet(
         - Present as a list (even empty): exact links are created; auto-link skipped.
 
         Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-        the raw text via ``message_location`` (telnet visibility), records through the
+        the named line via ``broadcast_pose`` (telnet visibility), records through the
         shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
         covenant engagement), and flags blocked-contact attempts for any resolved
         directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are

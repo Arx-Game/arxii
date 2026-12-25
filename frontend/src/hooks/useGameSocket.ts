@@ -95,9 +95,11 @@ const connecting = new Set<string>();
 // froze the feed until the user manually re-clicked their character tab.
 const reconnectAttempts: Record<string, number> = {};
 const reconnectTimers: Record<string, ReturnType<typeof setTimeout>> = {};
-// A successful websocket is not entry-ready until a room snapshot arrives.
-// Give the normal puppet/entry path a bounded window, then make one explicit
-// same-connection resync request before exposing recovery UI.
+// A successful websocket is not entry-ready until the server has confirmed this
+// socket's own character and sent that character's room. The request sent on open
+// can be lost: the Portal takes two new connections a second and queues the rest,
+// and the Server drops what a queued connection sends (#5759). So ask again on the
+// same connection, after this long and every time as long again, until both arrive.
 const entryRecoveryTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const ENTRY_RECOVERY_WAIT_MS = 5000;
 const MAX_RECONNECT_ATTEMPTS = 6;
@@ -260,7 +262,16 @@ function markConnectionReady(
 ): void {
   const state = connectionReadiness[character];
   if (!state || state.socket !== socket || state.generation !== generation) return;
+  const wasEntered = state.puppetConfirmed && state.roomStateAccepted;
   state[milestone] = true;
+  if (!wasEntered && state.puppetConfirmed && state.roomStateAccepted) {
+    clearEntryRecovery(character);
+    // A room request still out was asked while entering, and the room it was for is here.
+    // Left alone, its wait would run out and call this working window broken (#5759).
+    for (const pending of pendingResync.values()) {
+      if (pending.character === character) finishResync(pending, dispatch, 'success');
+    }
+  }
   if (
     state.ready ||
     !state.puppetConfirmed ||
@@ -691,7 +702,6 @@ function dispatchKnownMessage(
   });
   updateLifecycle(character, msgType, kwargs, accepted, dispatch);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE && accepted !== false) {
-    clearEntryRecovery(character);
     if (typeof kwargs?.resync_request_id === 'string') {
       markResyncSnapshot(
         character,
@@ -712,6 +722,32 @@ function dispatchKnownMessage(
   }
 }
 
+/**
+ * Whether a frame of a socket that is still entering is about another of the account's
+ * characters: a room, or a refusal to take the character up. Login puts a new socket on the
+ * remembered character first, which may be the one in another window. Its room must not appear
+ * in this one, where its snapshot number would also hide this character's own (the server
+ * numbers snapshots per character), and its refusal must not end this one's asking (#5759).
+ *
+ * Only until this character's own room has come: a character renamed while playing goes on
+ * reading rooms that carry the new name.
+ */
+function isAnotherCharactersEntry(
+  character: MyRosterEntry['name'],
+  msgType: SocketMessageType,
+  kwargs: Record<string, unknown> | undefined
+): boolean {
+  if (connectionReadiness[character]?.roomStateAccepted) return false;
+  const isEntryFrame =
+    msgType === WS_MESSAGE_TYPE.ROOM_STATE ||
+    (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
+  return (
+    isEntryFrame &&
+    typeof kwargs?.character_name === 'string' &&
+    kwargs.character_name !== character
+  );
+}
+
 function dispatchIncomingMessage(
   character: MyRosterEntry['name'],
   parsed: IncomingMessage,
@@ -724,6 +760,7 @@ function dispatchIncomingMessage(
 ): void {
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
+  if (isAnotherCharactersEntry(character, msgType, kwargs)) return;
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
@@ -886,15 +923,26 @@ export function useGameSocket() {
         // `setSessionConnectionStatus` (connected=true) is intentionally NOT
         // dispatched here — see Step 3 below, which fires it only after
         // reconciliation, not on the raw socket 'open' event.
-        const puppet: OutgoingMessage = [WS_MESSAGE_TYPE.PUPPET, [], { character }];
-        connectionDiagnostics.readiness('puppet_requested', generation);
-        socket.send(JSON.stringify(puppet));
-        clearEntryRecovery(character);
-        entryRecoveryTimers[character] = setTimeout(() => {
-          delete entryRecoveryTimers[character];
-          if (generation !== connectionGenerations[character]) return;
-          requestRoomState(character);
-        }, ENTRY_RECOVERY_WAIT_MS);
+        const askForCharacter = () => {
+          const puppet: OutgoingMessage = [WS_MESSAGE_TYPE.PUPPET, [], { character }];
+          connectionDiagnostics.readiness('puppet_requested', generation);
+          socket.send(JSON.stringify(puppet));
+        };
+        // Asking twice is safe: the server does nothing for a character this
+        // socket already holds. A refusal or a close ends it, as confirmation does.
+        const askAgainLater = () => {
+          clearEntryRecovery(character);
+          entryRecoveryTimers[character] = setTimeout(() => {
+            delete entryRecoveryTimers[character];
+            if (generation !== connectionGenerations[character]) return;
+            askForCharacter();
+            // Second, so the character this asks about is the one just asked for.
+            if (!connectionReadiness[character]?.roomStateAccepted) requestRoomState(character);
+            askAgainLater();
+          }, ENTRY_RECOVERY_WAIT_MS);
+        };
+        askForCharacter();
+        askAgainLater();
 
         // Step 2: reconcile (#3760 Task 12). A reconnect means any send
         // dispatched on the now-superseded connection may never have gotten

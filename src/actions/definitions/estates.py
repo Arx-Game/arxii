@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
 from actions.types import ActionResult, TargetType
+from core.message_text import as_written
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -86,10 +87,9 @@ class WillReadingAction(Action):
             # PLACEHOLDER framing copy — Apostate rewrite pending (#1985).
             testament = will.testament_text or "The will is read; its terms are carried out."
             # The reader is named by the face each listener sees (#5403); the testament is
-            # player text, so its braces are not read as markers.
-            escaped = testament.replace("{", "{{").replace("}", "}}")
+            # player text, so nothing in it is read as a marker.
             actor.location.msg_contents(
-                "{reader} reads the will of {deceased}:\n" + escaped,
+                "{reader} reads the will of {deceased}:\n" + as_written(testament),
                 mapping={"reader": actor, "deceased": target.key},
             )
         return ActionResult(success=True, message="The will is read; the estate is settled.")

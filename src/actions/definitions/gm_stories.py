@@ -22,6 +22,7 @@ from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Tex
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
+from core.message_text import as_written
 from world.gm.models import GMProfile
 from world.societies.constants import RenownRisk
 from world.stories.constants import (
@@ -582,7 +583,7 @@ class DeclareStakesAction(Action):
         text = _stakes_declaration_text(beat, activation)
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
-        message_location(caller_state, text)
+        message_location(caller_state, as_written(text))
 
         return ActionResult(success=True, message=text)
 

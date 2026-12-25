@@ -13070,7 +13070,7 @@ export interface paths {
      *     - Present as a list (even empty): exact links are created; auto-link skipped.
      *
      *     Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-     *     the raw text via ``message_location`` (telnet visibility), records through the
+     *     the named line via ``broadcast_pose`` (telnet visibility), records through the
      *     shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
      *     covenant engagement), and flags blocked-contact attempts for any resolved
      *     directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are
