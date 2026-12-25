@@ -783,6 +783,12 @@ class _ApplyConditionParams:
     rides_cast: bool = False
     # Interaction rows already fired for this application and what it led to (#5854).
     fired_rows: set[int] = field(default_factory=set)
+    laid_by_place: bool = False
+
+    @property
+    def giver_ends_it(self) -> bool:
+        """See ``_giver_ends_it``."""
+        return self.laid_by_place or self.source_item is not None
 
 
 @dataclass
@@ -816,8 +822,10 @@ class _BulkConditionContext:
         return self.existing_pairs.get((target_id, condition_id))
 
     def present_instances(self, target_id: int) -> list[ConditionInstance]:
-        """What is on the target now; a timed one past its end no longer is (#5854)."""
-        active = self.active_instances_by_target.get(target_id, [])
+        """What is on the target now: nothing timed past its end or faded to nothing (#5854)."""
+        active = [
+            i for i in self.active_instances_by_target.get(target_id, []) if i.resolved_at is None
+        ]
         expired = _lazily_expired(active)
         return [i for i in active if i not in expired]
 
@@ -1123,6 +1131,15 @@ def _remove_interaction_instance(
     ctx.existing_pairs.pop((removed_target_id, removed_condition.pk), None)
 
 
+def _giver_ends_it(instance: ConditionInstance) -> bool:
+    """Whether worn gear or a place gave this condition and takes it off again.
+
+    No row turns such a condition into another one (#5854): the giver would never find the
+    result to end it.
+    """
+    return instance.source_item_id is not None or instance.place_room_id is not None
+
+
 def _pending_result(
     interaction: ConditionConditionInteraction,
     replaced: list[ConditionInstance],
@@ -1208,6 +1225,10 @@ def _process_interactions_from_context(
             takes = takes - {incoming_condition.pk}
         instances = [i for i in present if i.condition_id in takes]
         if not instances and not consumed:
+            continue
+        if interaction.outcome in _RESULT_OUTCOMES and (
+            any(map(_giver_ends_it, instances)) or (consumed and params.giver_ends_it)
+        ):
             continue
         params.fired_rows.add(interaction.pk)
         if interaction.outcome in _RESULT_OUTCOMES:
@@ -1732,6 +1753,7 @@ def apply_condition(  # noqa: PLR0913
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     apply_build_rate: bool = True,
     source_persona: "Persona | None" = None,
+    laid_by_place: bool = False,
     fired_rows: set[int] | None = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
@@ -1747,7 +1769,8 @@ def apply_condition(  # noqa: PLR0913
     wears now. A condition that inherits its cause passes the earlier row's (#5664).
 
     ``source_item`` is the worn item that gives the condition (#5074); only
-    ``reconcile_worn_conditions`` passes it.
+    ``reconcile_worn_conditions`` passes it. ``laid_by_place`` says that a place lays it and
+    takes it off again (``world.magic.services.place_conditions``).
 
     ``discovery_fallback`` is the character who receives a discoverable condition's
     discovery when the target cannot earn achievements; it defaults to
@@ -1816,6 +1839,7 @@ def apply_condition(  # noqa: PLR0913
         source_vow=_resolve_source_vow_anchor(source_character),
         source_item=source_item,
         fired_rows=fired_rows if fired_rows is not None else set(),
+        laid_by_place=laid_by_place,
     )
     result, interaction_results = _apply_single(target, condition, params, ctx)
 

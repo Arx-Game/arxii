@@ -271,10 +271,20 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
             outcome=ConditionInteractionOutcome.MERGE,
             result_condition=besotted,
         )
-        ConditionInstanceFactory(target=self.hobb, condition=wistful)
+        galen = self.player("Galen")
+        ConditionInstanceFactory(
+            target=self.hobb, condition=wistful, severity=5, source_character=galen
+        )
         self.cast(self.hobb)
 
         self.assertEqual(self.row_of(self.hobb, besotted), (True, True))
+        self.assertTold(self.hobb, "Honeyed Words reached you and offers Besotted.")
+        (waiting,) = self.conditions_listed(self.hobb, awaiting_consent="true")
+        self.assertEqual(
+            (waiting["source_character_name"], waiting["source_technique_name"]),
+            ("Ysmay", "Honeyed Words"),
+        )
+        self.assertEqual(waiting["nudge_source"], "technique")
         self.assertIsNone(self.row_of(self.hobb, self.charmed))
         self.assertIsNone(self.row_of(self.hobb, wistful))
 

@@ -320,6 +320,10 @@ application, its result chain included. A technique cast holds a behaviour-chang
 the bearer's consent like any condition it lands. What the row took off is gone when it fires,
 so declining the result does not bring it back.
 
+A condition that worn gear or a place gives (`source_item`, `place_room`) never merges or
+transforms, on either side of a row: its giver takes it off again and would not find the result.
+A held result names the cast that asks as its source, never whoever laid the stronger half.
+
 A transform or merge row with no `result_condition` does nothing, and the admin refuses to save
 one. A condition a row takes off sets off what any other removal does (`_after_removal`):
 `CONDITION_REMOVED`, the stories hook, and a death that the condition was deferring. That runs

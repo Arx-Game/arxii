@@ -25,6 +25,7 @@ from django.db import transaction
 
 from world.conditions.constants import NudgeSource
 from world.conditions.control_loss import display_name_of
+from world.conditions.models import ConditionConditionInteraction
 from world.conditions.serializers import condition_display_name
 
 if TYPE_CHECKING:
@@ -106,7 +107,8 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
     The condition is the technique's own when the source technique applies it, the
     thread perk's when an active perk on the caster's
     thread for that technique applies it, and a vow perk's otherwise (named by the caster's
-    engaged vow, ``source_vow``). The web nudge card reads this, so it names the same part the
+    engaged vow, ``source_vow``). A condition that a merge or transform row gives as its result
+    (#5854) is the technique's too. The web nudge card reads this, so it names the same part the
     telnet offer line named.
     """
     technique = instance.source_technique
@@ -123,6 +125,10 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
             perk_name = perk_offering_condition(caster, technique, instance.condition_id)
             if perk_name is not None:
                 return NudgeOffer(source=NudgeSource.THREAD_PERK, name=perk_name)
+        if ConditionConditionInteraction.objects.filter(
+            result_condition_id=instance.condition_id
+        ).exists():
+            return NudgeOffer(source=NudgeSource.TECHNIQUE)
     vow = instance.source_vow
     return NudgeOffer(source=NudgeSource.VOW, name=vow.name if vow is not None else "")
 
@@ -164,6 +170,9 @@ def hold_for_consent(
     Sets ``is_suppressed=True, suppressed_until=None, awaiting_consent=True`` and tells
     the bearer once the enclosing transaction commits, so a cast that rolls back tells
     nobody. ``offer`` names the part of the cast that offers it.
+
+    The row then names this cast as its source. The result of a merge comes with the source of
+    the stronger condition, which may be another player's, and the web card would name them.
     """
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
@@ -173,7 +182,19 @@ def hold_for_consent(
     instance.is_suppressed = True
     instance.suppressed_until = None
     instance.awaiting_consent = True
-    instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
+    instance.source_character = offered_by
+    instance.source_technique = technique
+    instance.source_persona = instance.face_of_source()
+    instance.save(
+        update_fields=[
+            "is_suppressed",
+            "suppressed_until",
+            "awaiting_consent",
+            "source_character",
+            "source_technique",
+            "source_persona",
+        ]
+    )
     bearer = instance.target
     _invalidate_condition_handler(bearer)
     # A held condition is suppressed, so a concealment it carried no longer hides (#5534).

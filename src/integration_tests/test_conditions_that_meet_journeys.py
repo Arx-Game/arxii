@@ -28,10 +28,16 @@ from world.conditions.factories import (
     DamageTypeFactory,
 )
 from world.conditions.models import ConditionConditionInteraction, ConditionInstance
-from world.conditions.services import bulk_apply_conditions, process_damage_interactions
+from world.conditions.services import (
+    apply_condition,
+    bulk_apply_conditions,
+    decay_condition_severity,
+    process_damage_interactions,
+)
 from world.conditions.types import BulkConditionApplication
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
+from world.items.factories import ItemInstanceFactory
 from world.mechanics.factories import PropertyFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.factories import CheckOutcomeFactory
@@ -200,6 +206,33 @@ class TwoConditionsMeet(JourneyCase):
         held.save()
         self.mark(WEAKENED)
         self.assertEqual(set(self.she_reads()), {WEAKENED})
+
+    def test_one_that_has_faded_to_nothing_meets_nothing(self) -> None:
+        """Regression for #5854. A condition worn down to nothing is not on her any more."""
+        self.author(Outcome.REMOVE_BOTH, Trigger.ON_OTHER_APPLIED)
+        self.mark(EMPOWERED)
+        faded = ConditionInstance.objects.get(target=self.ysmay, condition=self.empowered)
+        decay_condition_severity(faded, faded.severity)
+        told = self.mark(WEAKENED)
+        self.assertIn(WEAKENED, self.she_reads())
+        self.assertNotIn("cancelled each other out", told)
+
+    def test_one_that_worn_gear_gives_does_not_merge(self) -> None:
+        """Regression for #5854. The ring still gives it, and taking the ring off ends it."""
+        for outcome in (Outcome.MERGE, Outcome.TRANSFORM_SELF):
+            ConditionConditionInteraction.objects.all().delete()
+            ConditionInstance.objects.filter(target=self.ysmay).delete()
+            self.author(outcome, Trigger.WHILE_BOTH_PRESENT)
+            ring = ItemInstanceFactory()
+            with self.subTest(outcome=outcome, first="the ring"):
+                apply_condition(self.ysmay, self.empowered, source_item=ring)
+                self.mark(WEAKENED)
+                self.assertEqual(set(self.she_reads()), {EMPOWERED, WEAKENED})
+            ConditionInstance.objects.filter(target=self.ysmay).delete()
+            with self.subTest(outcome=outcome, first="the other"):
+                self.mark(WEAKENED)
+                apply_condition(self.ysmay, self.empowered, source_item=ring)
+                self.assertEqual(set(self.she_reads()), {EMPOWERED, WEAKENED})
 
     def test_a_result_that_would_fire_its_own_row_again_ends_there(self) -> None:
         """Regression for #5854. Each row fires once for one arrival."""
