@@ -1425,8 +1425,8 @@ def complete_domain_improvement(project, outcome_tier=None) -> None:
             details.domain,
             origin=CrisisOrigin.IMPROVEMENT,
             description=(
-                "PLACEHOLDER: the improvement works went badly wrong — "
-                "spoiled materials, angry laborers, a debt of favors."
+                "The improvement work failed badly. Materials were ruined "
+                "and workers are angry. Favors are now owed."
             ),
         )
     else:
@@ -1486,7 +1486,7 @@ def maybe_open_unrest_crisis(
     return open_crisis(
         domain,
         origin=CrisisOrigin.UNREST,
-        description="PLACEHOLDER — simmering unrest boiled over into a crisis.",
+        description="Unrest has become a crisis.",
     )
 
 

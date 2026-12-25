@@ -188,9 +188,7 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
     items.extend(
         PublicFeedItem(
             kind=FeedItemKind.MENACE,
-            headline=(
-                f"PLACEHOLDER Ill omens in {sign.domain.name}: signs of {sign.crisis_type.name}."
-            ),
+            headline=(f"Signs of {sign.crisis_type.name} in {sign.domain.name}."),
             subject=sign.domain.name,
             occurred_at=sign.created_at,
             category=None,
@@ -275,7 +273,7 @@ def _verdict_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]
         PublicFeedItem(
             kind=FeedItemKind.VERDICT,
             headline=(
-                f"PLACEHOLDER: {case.persona.name} sentenced "
+                f"{case.persona.name} sentenced "
                 # JusticeCase.sentence_kind carries no `choices=` (unlike
                 # SentenceLadderRung's), so get_FOO_display() doesn't exist —
                 # the TextChoices member's own .label is the display string.

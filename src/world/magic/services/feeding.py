@@ -324,7 +324,7 @@ def _mint_feeding_kill_deed(feeder_sheet, victim_sheet, scene) -> None:
         return
     source_type, _created = LegendSourceType.objects.get_or_create(
         name="Predation",
-        defaults={"description": "PLACEHOLDER: deeds of feeding and predation (#2853)."},
+        defaults={"description": "Deeds of feeding and predation."},
     )
     crime = CrimeKind.objects.filter(slug=FEEDING_KILL_CRIME_SLUG).first()
     create_solo_deed(
@@ -332,7 +332,7 @@ def _mint_feeding_kill_deed(feeder_sheet, victim_sheet, scene) -> None:
         f"Drained {victim_sheet} to death",
         source_type,
         FEEDING_KILL_DEED_BASE_VALUE,
-        description="PLACEHOLDER: a body emptied of life, the marks unmistakable.",
+        description="A body drained of life. The marks are clear.",
         scene=scene,
         crime_kinds=[crime] if crime is not None else None,
         concealed=True,

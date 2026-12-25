@@ -58,10 +58,7 @@ class SneakAction(Action):
         if is_concealed(actor):
             return "You are already hidden."
         if stealth.room_already_rolled(actor):
-            return (
-                "PLACEHOLDER You've already tried to hide here; the room knows "
-                "your tricks. Move on before trying again."
-            )
+            return "You have already tried to hide in this room. You can try again in another room."
         if stealth.concealed_template() is None:
             return _UNAVAILABLE_MESSAGE
         return None
@@ -88,7 +85,7 @@ class SneakAction(Action):
             # Silent failure (#3288 ruling): private message only, no room echo.
             return ActionResult(
                 success=False,
-                message="PLACEHOLDER You can't find a way out of sight here.",
+                message="You can't find a place to hide here.",
             )
 
         if not stealth.start_sneaking(actor):
@@ -97,14 +94,11 @@ class SneakAction(Action):
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
         # In-place success names the character — the room just watched them do it.
-        message_location(actor_state, "PLACEHOLDER $You() $conj(slip) into the shadows.")
+        message_location(actor_state, "$You() $conj(slip) into the shadows.")
         # Applying the concealment pushed the room fresh state itself (#5534).
         return ActionResult(
             success=True,
-            message=(
-                "PLACEHOLDER You fade from sight. Everyone here can tell an unseen "
-                "presence remains; who it is stays yours to keep."
-            ),
+            message=("You are hidden. Others here know someone is hidden but not who it is."),
         )
 
 
@@ -134,9 +128,9 @@ class UnsneakAction(Action):
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
-        message_location(actor_state, "PLACEHOLDER $You() $conj(step) out of the shadows.")
+        message_location(actor_state, "$You() $conj(step) out of the shadows.")
         # Removing the concealment pushed the room fresh state itself (#5534).
-        return ActionResult(success=True, message="PLACEHOLDER You reveal yourself.")
+        return ActionResult(success=True, message="You reveal yourself.")
 
 
 @dataclass

@@ -6895,7 +6895,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   caller that already resolved the run's outcome elsewhere. Returns `DistributionResult`, which
   carries `material_allowance: MaterialAllowanceResult` alongside `allowance` and `auto_sold:
   int` (coppers minted to the treasury from the auto-sell leg, 0 when nothing sold)). Both entry
-  points append one PLACEHOLDER report line ("raw materials were shared out to N members")
+  points append one report line ("Raw materials went out to N members")
   only when `material_allowance.total_by_category` is non-empty.
   `auto_sell_excess_materials(*, organization)` (`world.currency.services`, #2540 slice 2;
   asking price #696 gap 6) - the org-level analogue of `market.sell_materials`: for each

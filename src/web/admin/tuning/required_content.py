@@ -2450,13 +2450,13 @@ def _probe_audere_offer_copy() -> ProbeResult:
 
 
 def _probe_personalization_copy() -> ProbeResult:
-    """Every make-it-yours panel key exists and is authored over its PLACEHOLDER (#4099).
+    """Every make-it-yours panel key exists and has authored text (#4099).
 
     Mirrors `_probe_audere_ultimate_copy` above - same `_PLACEHOLDER_MARK`, different
     source of the marker. There is no seed-data migration for `PERSONALIZATION_COPY_KEYS`
     (controller ruling: `check_migration_seed_data` forbids one, and authored content
     lives in the database only) - `CGExplanationsSerializer.to_dict()` fills a missing or
-    blank key with the marker at read time instead, so this probe reads the raw
+    blank key with a stock label or nothing at read time instead, so this probe reads the raw
     `CGExplanation` rows directly rather than that filled dict: a key with no row at all
     is "missing" here exactly like a key whose row still carries the marker text, and
     both report the same panel-line-unwritten consequence to staff.
@@ -8185,7 +8185,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Make-it-yours panel lines",
             tier=DependencyTier.TUNING,
             consumer="frontend/src/character-creation/components/gift/PersonalizationPanel.tsx",
-            consequence="Players see PLACEHOLDER text on the Gift stage's make-it-yours panel.",
+            consequence="Players see stock labels and no explanations on the Gift stage's "
+            "make-it-yours panel.",
             probe=CustomProbe(fn=_probe_personalization_copy),
             admin_model="CGExplanation",
         ),

@@ -491,23 +491,13 @@ def run_collection(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
             "banked after the usual leakage."
         )
     if dispatch.debt_principal_paid > 0:
-        message += (
-            f" PLACEHOLDER: {format_coppers(dispatch.debt_principal_paid)} "
-            "went to the house's creditors."
-        )
+        message += f" {format_coppers(dispatch.debt_principal_paid)} went to the house's creditors."
     if dispatch.allowance.member_count > 0:
-        message += (
-            f" PLACEHOLDER: allowances went out to {dispatch.allowance.member_count} members."
-        )
+        message += f" Allowances went out to {dispatch.allowance.member_count} members."
     if dispatch.material_allowance.total_by_category:
-        message += (
-            " PLACEHOLDER: raw materials were shared out to "
-            f"{dispatch.material_allowance.member_count} members."
-        )
+        message += f" Raw materials went out to {dispatch.material_allowance.member_count} members."
     if dispatch.auto_sold > 0:
-        message += (
-            f" PLACEHOLDER: surplus stores were sold off for {format_coppers(dispatch.auto_sold)}."
-        )
+        message += f" Extra stores were sold off for {format_coppers(dispatch.auto_sold)}."
     return EffectResult(
         kind=OfferKind.COLLECTION.value,
         object_label=f"Collection for {organization.name}",

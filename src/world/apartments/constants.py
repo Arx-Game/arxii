@@ -35,14 +35,14 @@ class ApartmentPiece(models.TextChoices):
 
 #: What a piece is called and reads as until staff write its template.
 DEFAULT_NAMES = {
-    ApartmentPiece.BUILDING: "[PLACEHOLDER] Apartment building",
-    ApartmentPiece.HALLWAY: "[PLACEHOLDER] Hallway",
-    ApartmentPiece.BEDROOM: "[PLACEHOLDER] Bedroom",
+    ApartmentPiece.BUILDING: "Apartment building",
+    ApartmentPiece.HALLWAY: "Hallway",
+    ApartmentPiece.BEDROOM: "Bedroom",
 }
 DEFAULT_DESCRIPTIONS = {
-    ApartmentPiece.BUILDING: "[PLACEHOLDER] An apartment building.",
-    ApartmentPiece.HALLWAY: "[PLACEHOLDER] A hallway with doors.",
-    ApartmentPiece.BEDROOM: "[PLACEHOLDER] A bedroom.",
+    ApartmentPiece.BUILDING: "An apartment building.",
+    ApartmentPiece.HALLWAY: "A hallway with doors.",
+    ApartmentPiece.BEDROOM: "A bedroom.",
 }
 
 #: The exit that leaves a bedroom for its hall, and a building for its Circle.

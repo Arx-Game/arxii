@@ -382,23 +382,18 @@ def _land_route_collection(
             success_level_override=route.collection_success_level,
         )
     except ValidationError:
-        return ["PLACEHOLDER: The coffers held nothing worth collecting."]
-    lines = [f"PLACEHOLDER: The levy run brought {dispatch.collection.landed} coppers home."]
+        return ["The coffers held nothing worth collecting."]
+    lines = [f"The levy run brought in {dispatch.collection.landed} coppers."]
     if dispatch.debt_principal_paid > 0:
-        lines.append(
-            f"PLACEHOLDER: {dispatch.debt_principal_paid} coppers went to the house's creditors."
-        )
+        lines.append(f"{dispatch.debt_principal_paid} coppers went to the house's creditors.")
     if dispatch.allowance.member_count > 0:
-        lines.append(
-            f"PLACEHOLDER: allowances went out to {dispatch.allowance.member_count} members."
-        )
+        lines.append(f"Allowances went out to {dispatch.allowance.member_count} members.")
     if dispatch.material_allowance.total_by_category:
         lines.append(
-            "PLACEHOLDER: raw materials were shared out to "
-            f"{dispatch.material_allowance.member_count} members."
+            f"Raw materials went out to {dispatch.material_allowance.member_count} members."
         )
     if dispatch.auto_sold > 0:
-        lines.append(f"PLACEHOLDER: surplus stores were sold off for {dispatch.auto_sold} coppers.")
+        lines.append(f"Extra stores were sold off for {dispatch.auto_sold} coppers.")
     return lines
 
 

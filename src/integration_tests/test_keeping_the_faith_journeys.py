@@ -273,7 +273,7 @@ class ConductingACeremony(JourneyCase):
         self.assertTrue(
             LegendEntry.objects.filter(
                 persona=self.hobb.sheet_data.primary_persona,
-                title="Honored at a blessing PLACEHOLDER",
+                title="Honored at a blessing",
             ).exists()
         )
         self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony/finish"))
@@ -526,7 +526,7 @@ class AnsweringAConversion(JourneyCase):
         self.assertTrue(
             LegendEntry.objects.filter(
                 persona=self.hobb.sheet_data.primary_persona,
-                title="Converted to The Shepherd PLACEHOLDER",
+                title="Converted to The Shepherd",
             ).exists()
         )
 
