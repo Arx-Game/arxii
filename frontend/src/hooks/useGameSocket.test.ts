@@ -668,6 +668,31 @@ describe('useGameSocket sessions the server ends on purpose', () => {
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
   });
 
+  // Regression for #5844: ending Aria from another tab took this one, on Bram, to the Hall.
+  it.each([
+    ['Bram', false],
+    ['Aria', true],
+  ])('with %s on the screen, the end of Aria opens the Hall: %s', async (shown, opensHall) => {
+    mockDispatch.mockImplementation((action) =>
+      typeof action === 'function'
+        ? action(mockDispatch, () => ({ game: { active: shown } }))
+        : action
+    );
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+
+    act(() => {
+      MockWebSocket.instances[0].dispatch('close', { code: 1000, reason: 'boot/sid' });
+    });
+
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Aria' });
+    expect(mockNavigate.mock.calls).toEqual(opensHall ? [['/']] : []);
+    mockDispatch.mockReset();
+  });
+
   // Regression for #5679: the dropped socket's retry carried a booted player back in.
   it('a boot also stops a character whose own socket was waiting to reconnect', async () => {
     const { result } = renderHook(() => useGameSocket());

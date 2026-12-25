@@ -262,14 +262,14 @@ class TheDoorWithAWayRound(OneDoorCase):
     def setUp(self) -> None:
         super().setUp()
         self.study, _ = room_in_building(self, "Study", self.area, size=None, grid=(1, 0, 0))
-        gallery, _ = room_in_building(self, "Gallery", self.area, size=None, grid=(1, 1, 0))
+        self.gallery, _ = room_in_building(self, "Gallery", self.area, size=None, grid=(1, 1, 0))
         self.into = exit_between("north", self.hall, self.study)
         self.back = exit_between("south", self.study, self.hall)
         for name, start, end in (
-            ("stair", self.hall, gallery),
-            ("down", gallery, self.hall),
-            ("arch", gallery, self.study),
-            ("out", self.study, gallery),
+            ("stair", self.hall, self.gallery),
+            ("down", self.gallery, self.hall),
+            ("arch", self.gallery, self.study),
+            ("out", self.study, self.gallery),
         ):
             exit_between(name, start, end)
 
@@ -311,6 +311,30 @@ class TheDoorWithAWayRound(OneDoorCase):
         self.stand(self.owner, self.study)
         self.put_up_bars(self.owner, "south")
         self.assert_shut_both_ways()
+
+    @tag("regression")
+    def test_locking_every_door_of_a_room_shuts_nobody_inside(self) -> None:
+        """Regression for #5829. The last way round of a room guards that room alone."""
+        self.stand(self.owner, self.hall)
+        self.telnet(self.owner, "lock north")
+        for room, typed in ((self.gallery, "arch"), (self.study, "out")):
+            with self.subTest(locked_from=room.key):
+                self.stand(self.owner, room)
+                self.telnet(self.owner, f"lock {typed}")
+                self.assertEqual(self.walk(self.stranger, self.gallery, "arch"), self.gallery)
+                self.assertEqual(self.walk(self.stranger, self.study, "out"), self.gallery)
+                self.telnet(self.owner, f"unlock {typed}")
+        self.assert_shut_both_ways()
+
+    @tag("regression")
+    def test_bars_on_the_last_way_round_shut_nobody_inside(self) -> None:
+        """Regression for #5829. Bars ordered in the room go on the exit that leads into it."""
+        self.stand(self.owner, self.hall)
+        self.telnet(self.owner, "lock north")
+        self.stand(self.owner, self.study)
+        self.put_up_bars(self.owner, "out")
+        self.assertEqual(self.walk(self.stranger, self.gallery, "arch"), self.gallery)
+        self.assertEqual(self.walk(self.stranger, self.study, "out"), self.gallery)
 
     def put_up_bars(self, character, exit_name: str) -> None:
         """Type the order for bars, pay for the work and let it finish."""

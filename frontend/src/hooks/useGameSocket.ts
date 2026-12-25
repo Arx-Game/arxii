@@ -1055,6 +1055,7 @@ export function useGameSocket() {
         refetchPresence();
         if (wasLocalClose || wasServerQuit) {
           clearReconnect(character);
+          const wasShown = dispatch((_dispatch, getState) => getState().game.active) === character;
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
@@ -1087,7 +1088,8 @@ export function useGameSocket() {
           }
           if (wasServerQuit) {
             queryClient.invalidateQueries({ queryKey: ['account'] }).catch(() => {});
-            navigate('/');
+            // Another character this tab shows and plays stays on the screen.
+            if (wasShown || remainingConnections === 0) navigate('/');
           }
           return;
         }

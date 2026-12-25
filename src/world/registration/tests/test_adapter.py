@@ -26,7 +26,7 @@ class NewUserTypeclassTests(TestCase):
     That is the base ``AccountDB``; Evennia pins ``db_typeclass_path`` to the
     class it was instantiated as, so every web-signup account stayed on ``AccountDB``
     forever and lacked the ``Account`` typeclass (no ``puppet``, no
-    ``get_available_characters``, no ``cached_primary_persona_ids``).
+    ``get_available_characters``, no ``cached_persona_ids``).
     """
 
     def test_new_user_is_the_configured_account_typeclass(self):

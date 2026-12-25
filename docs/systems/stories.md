@@ -799,6 +799,7 @@ branch):
 | A beat under an open stakes contract | the contract's own list; the pool's `LEGEND_AWARD` is not fired |
 | Somebody is named (a mission run's faces) | those named |
 | A fight | the faces of the characters who fought |
+| Points that characters add to a beat | everybody who added points, a guest under the beat's open stakes contract included |
 | A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one entry for each character; on a covenant's story only those still in the covenant |
 
 "Those who fought" are the characters still in the fight when it ends; when there are none, nobody

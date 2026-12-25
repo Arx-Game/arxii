@@ -8257,8 +8257,10 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
   the door (`holding_halves`). `window open` / `window close` still ask about the room the window
   is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
-  guard different rooms, the person has standing in both, and the building has another way round,
-  `lock` and new bars go on both exits (`exits_a_lock_moves`, `exits_bars_go_on`).
+  guard different rooms, the person has standing in both, and each room has another way out that is
+  not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
+  `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
+  exit that guards that room, so whoever is inside can still leave.
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
