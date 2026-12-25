@@ -128,7 +128,7 @@ def capture_prescene_interactions(
     candidates = _lines_before(scene).select_related("writer_account", "persona")
 
     attached_count = 0
-    pending: dict[int, CharacterSheet] = {}
+    pending: dict[int, set[CharacterSheet]] = {}
     for interaction in candidates:
         account_id = interaction.writer_account_id
         if account_id is None:
@@ -138,7 +138,7 @@ def capture_prescene_interactions(
             interaction.save(update_fields=["scene"])
             attached_count += 1
         else:
-            pending[account_id] = interaction.persona.character_sheet
+            pending.setdefault(account_id, set()).add(interaction.persona.character_sheet)
 
     closed: list[CharacterSheet] = []
     try:
@@ -147,9 +147,15 @@ def capture_prescene_interactions(
         pass  # A starter with no sheet wears no face a block or mute could name.
     else:
         closed = closed_request_targets(
-            sender_sheet=starter_sheet, target_sheets=pending.values(), flag=True, scene=scene
+            sender_sheet=starter_sheet,
+            target_sheets=[sheet for sheets in pending.values() for sheet in sheets],
+            flag=True,
+            scene=scene,
         )
-    pending_account_ids = [account for account, sheet in pending.items() if sheet not in closed]
+    # Accepting attaches every line of the player's, so one closed character of theirs is enough.
+    pending_account_ids = [
+        account for account, sheets in pending.items() if sheets.isdisjoint(closed)
+    ]
     for account_id in pending_account_ids:
         PrecaptureConsentRequest.objects.get_or_create(scene=scene, account_id=account_id)
 

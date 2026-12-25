@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.db import transaction
 from django.utils import timezone
 
 from actions.types import ActionResult
@@ -110,7 +109,6 @@ def expire_if_lapsed(request: MakeoverConsentRequest) -> bool:
     return False
 
 
-@transaction.atomic
 def offer_makeover(  # noqa: PLR0913 - the stylist's choices, one keyword each, as use_item takes them
     *,
     user: ObjectDB,

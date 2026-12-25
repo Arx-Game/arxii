@@ -65,7 +65,7 @@ from world.magic.types.corruption import CorruptionSource
 from world.roster.factories import KinspersonFactory
 from world.scenes.block_services import create_block
 from world.scenes.factories import SceneParticipationFactory
-from world.scenes.models import Interaction, PrecaptureConsentRequest
+from world.scenes.models import BlockContactFlag, Interaction, PrecaptureConsentRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
 from world.skills.models import TrainingAllocation
@@ -94,6 +94,7 @@ class Row:
     shown: Callable[[], bool] | None
     asked: Any
     refusal: str | None = "Corvin"
+    flags: bool = True
 
 
 @tag("regression")
@@ -215,6 +216,7 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             ),
             asked=self.corvin,
             refusal=None,
+            flags=False,
         )
 
     def hollow_of_five(self) -> None:
@@ -420,6 +422,8 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.assertFalse(row.written())
         if row.refusal is not None:
             self.assertIn(f"{row.refusal} is not receptive.", told)
+        # Staff are told that she reached somebody who blocked her, unless she asked nothing.
+        self.assertEqual(BlockContactFlag.objects.exists(), row.flags)
 
     def waiting_one_leaves_the_list(self, row: Row) -> None:
         told = row.ask()
@@ -428,6 +432,51 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def test_a_refused_mentor_change_leaves_the_training_as_it_was(self) -> None:
+        """Regression for #5846."""
+        row = self.mentoring()
+        url = "/api/skills/training-allocations/"
+        skill = SkillFactory()
+        made = self.web_of(self.ysmay).post(
+            url, {"skill_id": skill.pk, "ap_amount": 20}, format="json"
+        )
+        self.assertEqual(made.status_code, 201, made.content)
+        self.block(row)
+        response = self.web_of(self.ysmay).patch(
+            f"{url}{made.json()['id']}/",
+            {"ap_amount": 30, "mentor_persona_id": face(self.corvin).pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(TrainingAllocation.objects.get().ap_amount, 20)
+
+    def test_a_block_on_one_of_a_players_characters_keeps_their_lines_out(self) -> None:
+        """Regression for #5846. Accepting would attach every line of the player's."""
+        row = self.scene_capture_consent()
+        porch = self.ysmay.location
+        other = self.make_player("Ferryman", room=porch)
+        player = self.account_of(self.corvin).player_data
+        tenure = other.sheet_data.roster_entry.current_tenure
+        tenure.player_data = player
+        tenure.save(update_fields=["player_data"])
+        other.db_account = self.account_of(self.corvin)
+        other.save()
+        create_block(
+            blocker_account=self.account_of(self.corvin),
+            blocker_persona=face(other),
+            blocked_persona=face(self.ysmay),
+            reason="journey",
+        )
+        # Corvin wrote on the porch before and after the Ferryman did.
+        for writer in (other, self.corvin, other, self.corvin):
+            writer.location = porch
+            self.connect_telnet(writer)
+            self.telnet(writer, "pose lingers.")
+        for writer in (other, self.corvin):
+            writer.location = self.lantern
+        row.ask()
+        self.assertFalse(row.written())
 
 
 ROWS = (

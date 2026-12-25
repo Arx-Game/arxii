@@ -411,7 +411,6 @@ def _refuse_closed_pick(
         raise EndorsementValidationError(NOT_RECEPTIVE_REFUSAL.format(target=endorsee.name))
 
 
-@transaction.atomic
 def create_pose_endorsement(  # noqa: C901
     endorser_sheet: CharacterSheet,
     interaction: Interaction,

@@ -446,6 +446,11 @@ def update_training_allocation(
     if refusal is not None:
         raise ValueError(refusal)
 
+    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
+    if mentor_changed:
+        # Before anything is changed: the allocation is a shared instance (#5846).
+        _refuse_closed_mentor(allocation.character, mentor)
+
     if ap_amount is not None:
         if ap_amount <= 0:
             msg = "AP amount must be greater than 0."
@@ -463,9 +468,7 @@ def update_training_allocation(
             raise ValueError(msg)
         allocation.ap_amount = ap_amount
 
-    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
     if mentor_changed:
-        _refuse_closed_mentor(allocation.character, mentor)
         tell_mentor_student_left(allocation)
         allocation.mentor = mentor
         allocation.mentor_accepted_at = None
