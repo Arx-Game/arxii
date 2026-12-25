@@ -22,9 +22,8 @@ import {
   restoreFeedItem,
   restoreDismissedFeed,
   setActiveSession,
-  setBrowsingIdentity,
 } from '@/store/gameSlice';
-import { writeTabIdentity } from '@/store/browsingIdentity';
+import { switchTabCharacter } from '@/store/switchTabCharacter';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { Link } from 'react-router-dom';
@@ -847,31 +846,13 @@ export function GameWindow({
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
 
   const handleTabClick = async (name: MyRosterEntry['name']) => {
-    // #3479 decision 4: a puppet-tab switch is tab-local. It writes THIS
-    // tab's browsing identity (sessionStorage + the gameSlice mirror) and
-    // touches no other tab. The durable account selection is written only
-    // when the switch opens a socket, and before it: login puppets the
-    // server's durable selection as the socket authenticates (#3812,
-    // ADR-0294), and puppeting records the selection anyway, so this is the
-    // same fact landed a moment earlier. GameTopBar.handleSelectCharacter
-    // carries the long form of this rule.
     const entry = characters.find((c) => c.name === name);
-    const entryId = entry?.id;
-    if (entry !== undefined && entryId !== undefined) {
-      writeTabIdentity(entry);
-      dispatch(setBrowsingIdentity(entryId));
+    // A session whose character the roster no longer lists under that name.
+    if (!entry) {
+      dispatch(setActiveSession(name));
+      return;
     }
-    dispatch(setActiveSession(name));
-    if (!sessions[name].isConnected) {
-      if (entryId !== undefined) {
-        try {
-          await selectCharacter.mutateAsync(entryId);
-        } catch {
-          // onError already toasted; the connect below still carries the intent.
-        }
-      }
-      connect(name);
-    }
+    await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
   };
 
   return (

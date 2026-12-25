@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { toast } from 'sonner';
 import { handleTradeStatePayload } from '../handleTradeStatePayload';
+import type { AppDispatch } from '@/store/store';
 import { inventoryKeys } from '@/inventory/hooks/useInventory';
 import { queryClient } from '@/queryClient';
 import { readTabIdentity } from '@/store/browsingIdentity';
@@ -26,7 +27,12 @@ function stale() {
 }
 
 describe('handleTradeStatePayload', () => {
-  const dispatch = vi.fn();
+  /** Runs a thunk as the store would, for a session of Hobb's that is connected. */
+  const dispatch = vi.fn((action: unknown): unknown =>
+    typeof action === 'function'
+      ? action(dispatch, () => ({ game: { sessions: { Hobb: { isConnected: true } } } }))
+      : action
+  );
   const navigate = vi.fn();
 
   beforeEach(() => {
@@ -37,7 +43,7 @@ describe('handleTradeStatePayload', () => {
 
   it('reads the trade again on any change, and takes the notice of the proposal away', () => {
     const payload = { session_id: 3, status: 'active', offered_by: '' } as const;
-    handleTradeStatePayload('Hobb', payload, dispatch, navigate);
+    handleTradeStatePayload('Hobb', payload, dispatch as unknown as AppDispatch, navigate, vi.fn());
     expect(stale()).toEqual(['open']);
     expect(toast).not.toHaveBeenCalled();
     expect(toast.dismiss).toHaveBeenCalledWith('trade-3');
@@ -45,20 +51,23 @@ describe('handleTradeStatePayload', () => {
 
   it('reads both inventories and the purse again once the trade is done', () => {
     const payload = { session_id: 3, status: 'completed', offered_by: '' } as const;
-    handleTradeStatePayload('Hobb', payload, dispatch, navigate);
+    handleTradeStatePayload('Hobb', payload, dispatch as unknown as AppDispatch, navigate, vi.fn());
     expect(stale()).toEqual(['open', 'inventory', 'equipped', 'purse']);
   });
 
   it('announces a proposal and takes the player to the character it is for', () => {
     queryClient.setQueryData(['my-roster-entries'], [{ id: 5, name: 'Hobb', character_id: 100 }]);
     const payload = { session_id: 3, status: 'proposed', offered_by: 'Owl Mask' } as const;
-    handleTradeStatePayload('Hobb', payload, dispatch, navigate);
+    handleTradeStatePayload('Hobb', payload, dispatch as unknown as AppDispatch, navigate, vi.fn());
     const [text, options] = vi.mocked(toast).mock.calls[0];
     expect(text).toBe('Owl Mask offers Hobb a trade');
     expect(options?.id).toBe('trade-3');
     (options?.action as unknown as { onClick: () => void }).onClick();
     expect(readTabIdentity()).toMatchObject({ entryId: 5, characterId: 100 });
-    expect(dispatch.mock.calls).toEqual([[setBrowsingIdentity(5)], [setActiveSession('Hobb')]]);
+    expect(dispatch.mock.calls.slice(1)).toEqual([
+      [setBrowsingIdentity(5)],
+      [setActiveSession('Hobb')],
+    ]);
     expect(navigate).toHaveBeenCalledWith('/game');
   });
 });
