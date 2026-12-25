@@ -10,9 +10,9 @@ import { PlateHead } from '../PlateHead';
 
 describe('PlateHead', () => {
   it('renders as a plain element by default, composing .theme-heading', () => {
-    render(<PlateHead>Your Characters</PlateHead>);
+    render(<PlateHead>Characters</PlateHead>);
 
-    const el = screen.getByText('Your Characters');
+    const el = screen.getByText('Characters');
     expect(el.tagName).toBe('DIV');
     expect(el.className).toContain('theme-heading');
     expect(el.className).toContain('uppercase');

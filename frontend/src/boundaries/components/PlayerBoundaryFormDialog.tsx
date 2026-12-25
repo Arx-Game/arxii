@@ -215,7 +215,7 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
                 <SelectValue placeholder="Visibility" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="private">Private (just you)</SelectItem>
+                <SelectItem value="private">Private</SelectItem>
                 <SelectItem value="public">Public (anyone)</SelectItem>
                 <SelectItem value="characters">Specific characters</SelectItem>
               </SelectContent>

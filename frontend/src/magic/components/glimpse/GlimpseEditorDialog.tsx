@@ -174,7 +174,7 @@ export function GlimpseEditorDialog({
         data-testid="glimpse-editor-dialog"
       >
         <DialogHeader>
-          <DialogTitle>{staff ? 'The Glimpse' : 'Finish your Glimpse'}</DialogTitle>
+          <DialogTitle>{staff ? 'The Glimpse' : 'Finish the Glimpse'}</DialogTitle>
         </DialogHeader>
         <GlimpseFlow
           tags={tags ?? []}
@@ -232,7 +232,7 @@ export function GlimpseEditorDialog({
           distinctions={linkableDistinctions}
           linkedIds={new Set(linkedDistinctionIds)}
           onToggle={handleToggleDistinctionLink}
-          label="Link a distinction to your glimpse"
+          label="Link a distinction to the Glimpse"
         />
         <DialogFooter>
           <Button

@@ -214,7 +214,7 @@ function FeedChipEditor({ chip, state, selectName, onChange, onClose }: FeedChip
           checked={chip.wake}
           onChange={(event) => onChange(setChipWake(state, chip.id, event.target.checked))}
         />
-        Wake me when this arrives
+        Wake when this arrives
       </label>
       <button
         type="button"

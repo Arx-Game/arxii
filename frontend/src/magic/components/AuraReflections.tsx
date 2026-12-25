@@ -2,7 +2,7 @@
  * AuraReflections (#5124, Screen 6 of the approved demo): the aura card's reflections.
  *
  * Under the aura, for the owner only: the reflections written since the last rite of settling
- * ("Your reflections", each with the writing that carries it), one "Settle your aura" button
+ * ("Reflections", each with the writing that carries it), one "Settle the aura" button
  * that opens the rite, shown only while a reflection waits, and "Not yet reflected on": the
  * kindled deeds no reflection names, with the open chance to atone when one is open. Renders
  * nothing when there is nothing to list.
@@ -48,7 +48,7 @@ export function AuraReflections({ characterSheetId }: Props) {
     <div className="refsheet-stack" data-testid="aura-reflections">
       {reflections.length > 0 ? (
         <>
-          <Subheading>Your reflections</Subheading>
+          <Subheading>Reflections</Subheading>
           <ul className="refsheet-ledger space-y-1" data-testid="aura-reflections-waiting">
             {reflections.map((reflection) => (
               <li key={reflection.id}>
@@ -59,7 +59,7 @@ export function AuraReflections({ characterSheetId }: Props) {
           </ul>
           <div>
             <Button size="sm" onClick={() => setSettleOpen(true)} data-testid="settle-aura-button">
-              Settle your aura
+              Settle the aura
             </Button>
           </div>
         </>

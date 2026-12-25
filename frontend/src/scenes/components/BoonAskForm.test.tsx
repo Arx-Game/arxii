@@ -218,7 +218,7 @@ describe('BoonAskForm', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'A deed' }));
-    fireEvent.change(screen.getByPlaceholderText('The deed you ask of them…'), {
+    fireEvent.change(screen.getByPlaceholderText('The deed asked of them…'), {
       target: { value: 'Guard the gate' },
     });
     fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));

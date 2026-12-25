@@ -30,7 +30,7 @@ export interface SearchPanelProps {
   sinceVisitCount: number;
   /**
    * The reader's previous visit, as the stream's first response named it, or null for a
-   * first visit. "Since your last visit" asks the server for entries after this moment,
+   * first visit. "Since last visit" asks the server for entries after this moment,
    * because the server itself can no longer name it: opening the stream moved the mark.
    */
   visitedAt: string | null;
@@ -125,7 +125,7 @@ export function SearchPanel({
     onFiltersChange({
       ...filters,
       // A reader with no previous visit has nothing to cut on — everything in front of
-      // them is new — so "Since your last visit" simply leaves the stream unnarrowed.
+      // them is new — so "Since last visit" simply leaves the stream unnarrowed.
       since: next === 'since' && visitedAt !== null ? visitedAt : undefined,
       kind: next === 'introductions' ? 'introductions' : undefined,
       post_mortem: next === 'post_mortem' ? 1 : undefined,
@@ -184,7 +184,7 @@ export function SearchPanel({
           </li>
           <li>
             <button {...scopeProps('since')}>
-              Since your last visit
+              Since last visit
               <OptionCount count={sinceVisitCount} />
             </button>
           </li>

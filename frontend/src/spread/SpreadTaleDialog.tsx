@@ -40,8 +40,8 @@ const NO_FORM = 'none';
 const EFFORT_OPTIONS = [
   { value: 'low', label: 'Lightly' },
   { value: 'medium', label: 'Measured' },
-  { value: 'high', label: 'Pour yourself in' },
-  { value: 'extreme', label: 'Everything you have' },
+  { value: 'high', label: 'Wholehearted' },
+  { value: 'extreme', label: 'All out' },
 ];
 
 export function SpreadTaleDialog({ personaId }: { personaId: number }) {
@@ -133,7 +133,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
                 disabled={saveStory.isPending}
                 onClick={() => saveStory.mutate({ deed: deedId, text: pose })}
               >
-                {saveStory.isPending ? 'Saving…' : 'Save this telling as your account'}
+                {saveStory.isPending ? 'Saving…' : 'Save this telling'}
               </Button>
               {saveStory.isError && (
                 <p className="text-sm text-destructive">{(saveStory.error as Error).message}</p>
@@ -202,7 +202,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
         value={pose}
         onChange={(e) => setPose(e.target.value)}
         placeholder="How do you tell it? A song, a rousing speech, a whispered rumor..."
-        aria-label="How you tell it"
+        aria-label="Telling"
         maxLength={2000}
         rows={4}
       />

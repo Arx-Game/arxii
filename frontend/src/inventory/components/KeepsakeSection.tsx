@@ -72,11 +72,9 @@ export function KeepsakeSection({ item, characterId }: KeepsakeSectionProps) {
             </span>
           </p>
           <p className="whitespace-pre-wrap text-muted-foreground">{keepsake.text}</p>
-          <p className="text-xs text-muted-foreground">
-            {keepsake.shown_on_examine
-              ? 'Your words show when someone examines it.'
-              : 'Your words are private; only the game masters see them.'}
-          </p>
+          {keepsake.shown_on_examine && (
+            <p className="text-xs text-muted-foreground">Shown on examine</p>
+          )}
           <Button
             size="sm"
             variant="outline"

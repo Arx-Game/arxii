@@ -322,22 +322,13 @@
   border-bottom-color: hsl(var(--primary));
 }
 /* The break before the owner's own sections: they are set apart on the line rather
-   than mixed in, so a player can see at a glance which half only they read. */
+   than mixed in, with no caption saying who reads them. */
 .refsheet-sections-break {
   width: 1px;
   align-self: center;
   height: 1.125rem;
   background: hsl(var(--border));
   margin-inline: 0.5rem;
-}
-.refsheet-sections-yours {
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: hsl(var(--accent));
-  align-self: center;
 }
 
 /* ---------- the leaf below the plate ---------- */
@@ -1035,7 +1026,7 @@
   align-items: center;
   gap: 0.5rem;
 }
-/* The Settle your aura dialog and the Pull Threads dialog portal out of `.refsheet`, so the
+/* The Settling the aura dialog and the Pull Threads dialog portal out of `.refsheet`, so the
    rust the sheet falls back on for a visitor with no realm (see the top of this file) does
    not reach them. Their buttons read `--primary` (Accept and Not now; the selected tier and
    Select Pull) and must match the sheet's own rust, so each dialog carries the same

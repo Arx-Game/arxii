@@ -130,9 +130,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
           className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2"
           data-testid="standoff-angles"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">
-            Your angle here
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Angles</p>
           {standoff.angles.map((angle) => {
             const unread =
               (groupById.get(angle.group_id)?.revealed_faction_rules.length ?? 0) === 0;

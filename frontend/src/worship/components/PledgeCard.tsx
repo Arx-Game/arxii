@@ -97,7 +97,7 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
             aria-label={`${card.progress} of ${card.target} favor`}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Tag>What earns favor with {being} for you · system-generated</Tag>
+            <Tag>What earns favor with {being} · system-generated</Tag>
             <span className="rounded-full border px-2 text-xs font-semibold">
               {card.terms.rate.total}%{card.terms.rate.chosen_bonus ? ' · Chosen' : ''}
             </span>
@@ -275,7 +275,7 @@ function PactOffer({ offer }: { offer: PactOfferSummary }) {
                 className="border-t border-dotted align-top"
                 data-testid="pact-commitment"
               >
-                <th className="py-1 pr-2 font-semibold">You commit to</th>
+                <th className="py-1 pr-2 font-semibold">Commitment</th>
                 <td className="py-1">
                   Earn <b>{row.amount} favor</b> with {being} every{' '}
                   <b>{weeks(offer.period_weeks)}</b>. Favor comes from deeds it values, sacrifices
@@ -294,7 +294,7 @@ function PactOffer({ offer }: { offer: PactOfferSummary }) {
               </tr>
             ))}
             <tr className="border-t border-dotted align-top">
-              <th className="py-1 pr-2 font-semibold">What you gain</th>
+              <th className="py-1 pr-2 font-semibold">Benefits</th>
               <td className="py-1">
                 {being} becomes your patron: its bond ultimate can be among your choices at Audere
                 (the peak moment in a fight where ultimates can be used), and you can choose {being}{' '}
@@ -303,7 +303,7 @@ function PactOffer({ offer }: { offer: PactOfferSummary }) {
               </td>
             </tr>
             <tr className="border-t border-dotted align-top">
-              <th className="py-1 pr-2 font-semibold">If you fall short</th>
+              <th className="py-1 pr-2 font-semibold">Falling short</th>
               <td className="py-1">
                 The stages below; every change of stage rolls its resist check first.
               </td>

@@ -247,7 +247,7 @@ function DodgeTechniquePicker({
             onClick={() => sendSettings({ technique_id: chosen.id, save_default: true })}
             className="rounded border border-border px-2 py-1 text-xs hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Save as my default
+            Save as default
           </button>
         )}
       </div>

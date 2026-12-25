@@ -63,7 +63,7 @@ export function UnverifiedAccountPage() {
       <div className="space-y-4">
         {/* What you CAN do */}
         <div className="rounded-md bg-blue-50 p-4">
-          <h3 className="text-sm font-medium text-blue-800">What can I do while unverified?</h3>
+          <h3 className="text-sm font-medium text-blue-800">Available while unverified</h3>
           <div className="mt-2 text-sm text-blue-700">
             <ul className="list-disc space-y-1 pl-5">
               <li>Browse the character roster</li>

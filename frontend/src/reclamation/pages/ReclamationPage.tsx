@@ -157,7 +157,7 @@ export function ReclamationPage() {
       {claimable.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Stolen from you</CardTitle>
+            <CardTitle className="text-base">Unfiled thefts</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {claimable.map((row) => (

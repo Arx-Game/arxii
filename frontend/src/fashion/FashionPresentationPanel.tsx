@@ -129,7 +129,7 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
             onClick={handlePresent}
             disabled={presentMutation.isPending || mySheetId === null || hasPresented}
           >
-            {hasPresented ? 'Already presented' : 'Present my look'}
+            {hasPresented ? 'Already presented' : 'Present this look'}
           </Button>
         </div>
 

@@ -150,7 +150,6 @@ export function CreateItemDialog({
                   id="create-item-name"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="A name for your work"
                   maxLength={200}
                 />
               </div>
@@ -195,7 +194,7 @@ export function CreateItemDialog({
                     className="space-y-1 rounded-md border bg-muted/40 px-3 py-2 text-sm"
                     data-testid="worked-from-meaning"
                   >
-                    <p className="font-medium">What it means to you</p>
+                    <p className="font-medium">Meaning</p>
                     {meaningQuery.isLoading && <p>Reading its record...</p>}
                     {(meaningQuery.data?.lines ?? []).map((line) => (
                       <p key={`${line.label}-${line.detail}`}>

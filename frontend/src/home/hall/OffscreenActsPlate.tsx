@@ -79,12 +79,12 @@ export function OffscreenActsPlate({ characters }: { characters: MyRosterEntry[]
         <ul className="divide-y text-sm">
           <li className="py-1.5">
             <Link to="/journals?mine=1" className="hover:underline">
-              Your journal
+              Journal
             </Link>
           </li>
           <li className="py-1.5">
             <Link to="/xp-kudos" className="hover:underline">
-              Set your goals
+              Set goals
             </Link>
           </li>
         </ul>

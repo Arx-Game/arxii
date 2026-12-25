@@ -1207,8 +1207,8 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                   gloss={offer.why || undefined}
                   tag={
                     offer.kind === 'group'
-                      ? `${REACH_LABELS[offer.reach] ?? offer.reach} · from your ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
-                      : `${offer.power_tier ? POWER_TIERS.find((t) => t.value === offer.power_tier)?.label : 'Rate their power'} · from your ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
+                      ? `${REACH_LABELS[offer.reach] ?? offer.reach} · from ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
+                      : `${offer.power_tier ? POWER_TIERS.find((t) => t.value === offer.power_tier)?.label : 'Rate their power'} · from ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
                   }
                   chosen={chosen}
                   open={chosen}
@@ -1234,7 +1234,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               onSetAside={() => setEnemy(null)}
             >
               <EntryDoors
-                chooseLabel="Write your own"
+                chooseLabel="Write a new one"
                 chosen={writtenOwn}
                 onChoose={writeOwn}
                 onSetAside={() => setEnemy(null)}
@@ -1293,12 +1293,8 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                   draft={draft}
                   chapter="enemy"
                   filter={(o) => o.opener_key === `reason:${enemy.reason_id}`}
-                  heading={
-                    copy?.finaltouches_enemy_reason_offers_heading ?? 'What it left you with'
-                  }
-                  headingTag={
-                    copy?.finaltouches_enemy_reason_offers_chip ?? 'offered by your reason'
-                  }
+                  heading={copy?.finaltouches_enemy_reason_offers_heading ?? 'What it left behind'}
+                  headingTag={copy?.finaltouches_enemy_reason_offers_chip}
                   showOpener={false}
                   syncErrorHint={copy?.offers_sync_error ?? 'That pick did not save. Try again.'}
                   wordBundled={copy?.offers_word_bundled}
@@ -1312,7 +1308,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               )}
               <Field
                 id="enemy-why"
-                label={copy?.finaltouches_enemy_why_prompt ?? 'In your own words'}
+                label={copy?.finaltouches_enemy_why_prompt ?? 'The story behind it'}
               >
                 <textarea
                   id="enemy-why"

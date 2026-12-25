@@ -1,5 +1,5 @@
 /**
- * FuryDeclaration — "Give in to your <resonance>": the kindled resonance picker and how far to
+ * FuryDeclaration — "Give in to <resonance>": the kindled resonance picker and how far to
  * give in (#1543, #4738, #5124). Only kindled resonances are offered, each with its strength
  * word; the steps are Hold steady plus every tier its strength reaches, named as staff authored
  * them. Shown by YourTurn only when the focused slot is a cast. Holds no state (state lives in
@@ -79,7 +79,7 @@ export function FuryDeclaration({
       data-testid="fury-declaration"
     >
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {selectedResonance !== null ? `Give in to your ${selectedResonance.name}` : 'Give in'}
+        {selectedResonance !== null ? `Give in to ${selectedResonance.name}` : 'Give in'}
       </p>
       <Select
         value={resonanceId !== null ? String(resonanceId) : ''}

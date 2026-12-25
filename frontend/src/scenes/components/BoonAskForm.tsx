@@ -242,7 +242,7 @@ export function BoonAskForm({
         {kind === 'deed' && (
           <Textarea
             className="mb-3"
-            placeholder="The deed you ask of them…"
+            placeholder="The deed asked of them…"
             value={deedText}
             onChange={(event) => setDeedText(event.target.value)}
             rows={3}

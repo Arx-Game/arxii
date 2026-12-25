@@ -120,7 +120,7 @@ export interface ActionDeclarationCardProps {
    */
   leadingPick?: LeadingPick;
   /**
-   * Highlighted rows listed under the pick row in "Your action" (combat's "Set off", #4154).
+   * Highlighted rows listed under the pick row in "Action" (combat's "Set off", #4154).
    * Each one is an action in itself: choosing it declares it.
    */
   rowPicks?: RowPick[];
@@ -962,8 +962,8 @@ export function ActionDeclarationCard({
         {castPreview && <ICChip intensity={castPreview.intensity} control={castPreview.control} />}
       </div>
 
-      {/* Technique section: "Your action" when a leading pick (Strike) joins the row */}
-      <Section label={leadingPick === undefined && !hasRowPicks ? 'Technique' : 'Your action'}>
+      {/* Technique section: "Action" when a leading pick (Strike) joins the row */}
+      <Section label={leadingPick === undefined && !hasRowPicks ? 'Technique' : 'Action'}>
         {renderTechniquePicker()}
         {hasRowPicks && (
           <div className="mt-2 space-y-1" data-testid="row-picks">

@@ -846,7 +846,7 @@ describe('ActionDeclarationCard: a leading pick (combat Strike, #4858)', () => {
     );
 
     await screen.findByText('Tidal Fury');
-    expect(screen.getByText('Your action')).toBeInTheDocument();
+    expect(screen.getByText('Action')).toBeInTheDocument();
     const row = screen.getByTestId('leading-pick').parentElement as HTMLElement;
     expect(row.firstElementChild).toBe(screen.getByTestId('leading-pick'));
     expect(within(row).getByText('Tidal Fury')).toBeInTheDocument();

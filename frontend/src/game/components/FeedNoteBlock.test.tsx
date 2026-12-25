@@ -60,7 +60,7 @@ describe('FeedNoteBlock (#3856)', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settle your aura' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settle the aura' }));
 
     expect(asked).toHaveBeenCalledTimes(1);
     window.removeEventListener('arx:settle-aura', asked);

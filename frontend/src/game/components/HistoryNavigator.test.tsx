@@ -370,7 +370,7 @@ describe('HistoryNavigator', () => {
         expect.objectContaining({ relevant: true })
       )
     );
-    await user.click(screen.getByRole('button', { name: /show all my accessible history/i }));
+    await user.click(screen.getByRole('button', { name: /show all history/i }));
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
         expect.objectContaining({ relevant: undefined, all: true })

@@ -506,7 +506,7 @@ export function WeaveThreadWizard({
     1: 'Step 1 of 5: Choose Anchor Kind',
     2: 'Step 2 of 5: Choose Anchor',
     3: 'Step 3 of 5: Choose Resonance',
-    4: 'Step 4 of 5: Name Your Thread',
+    4: 'Step 4 of 5: Name the Thread',
     5: 'Step 5 of 5: Confirm',
   };
 
@@ -817,7 +817,6 @@ export function WeaveThreadWizard({
             id="thread-wizard-description"
             value={state.description}
             onChange={(e) => setState((prev) => ({ ...prev, description: e.target.value }))}
-            placeholder="What does this Thread mean to your character?"
             rows={3}
             data-testid="wizard-description-input"
           />

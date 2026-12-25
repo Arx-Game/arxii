@@ -584,7 +584,7 @@ test.describe('Almanach de Catenys — definer', () => {
     await addConsortBornIntoSolano(page);
     await safeClick(page.getByRole('button', { name: 'Given name', exact: true }));
 
-    await expect(page.getByRole('group', { name: 'Your place in the house' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Place in the house' })).toBeVisible();
     await expect(page.getByText('born Solano')).toBeVisible();
     // #4549 took the "draft kept as you type" note off these chapters' savebars.
     await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);

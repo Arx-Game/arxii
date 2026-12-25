@@ -78,7 +78,7 @@ export function ExplorationReader({
       >
         <header className="border-b pb-4">
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            {isStale ? 'Last confirmed location' : 'You are here'}
+            {isStale ? 'Last confirmed location' : 'Current location'}
           </p>
           <h1 className="mt-1 font-serif text-2xl">{room?.name ?? 'The world'}</h1>
           {isStale && (
@@ -126,7 +126,7 @@ export function ExplorationReader({
             <h2 className="font-serif text-xl">
               {lifecycleState === 'entry-error'
                 ? 'Entry could not be completed'
-                : 'Finding your place'}
+                : 'Entering the world'}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
               <span className="sr-only">No messages yet. </span>

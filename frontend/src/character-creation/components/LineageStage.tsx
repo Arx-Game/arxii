@@ -228,7 +228,7 @@ export function InventedParentsCard({
   return (
     <div className="space-y-2">
       <Label className="text-sm font-medium text-muted-foreground">
-        <HelpWord>{adoptive ? 'Your adoptive parents' : 'Your Parents'}</HelpWord>
+        <HelpWord>{adoptive ? 'Adoptive parents' : 'Parents'}</HelpWord>
       </Label>
       {sameGender && !adoptive && (
         <p className="text-xs text-muted-foreground">
@@ -239,7 +239,7 @@ export function InventedParentsCard({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="line-parent-name" className="text-xs">
-            <HelpWord>{adoptive ? 'First parent' : 'Line parent (your species)'}</HelpWord>
+            <HelpWord>{adoptive ? 'First parent' : 'Line parent (same species)'}</HelpWord>
           </Label>
           <Input
             id="line-parent-name"
@@ -322,10 +322,10 @@ export function InventedParentsCard({
               }
             >
               <SelectTrigger aria-label="Other parent species">
-                <SelectValue placeholder="Species (same as yours)" />
+                <SelectValue placeholder="Species (same as the character)" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="same">Same as yours</SelectItem>
+                <SelectItem value="same">Same as the character</SelectItem>
                 {(species ?? [])
                   .filter((entry) => entry.id !== draft.selected_species?.id)
                   .map((entry) => (
@@ -692,7 +692,7 @@ export function TarotNamingRitual({ draft }: TarotNamingRitualProps) {
                 </p>
               ) : (
                 <p className="text-lg">
-                  Your surname: <span className="font-bold">{currentSurname}</span>
+                  Surname: <span className="font-bold">{currentSurname}</span>
                 </p>
               )}
               <p className="mt-1 text-sm text-muted-foreground">

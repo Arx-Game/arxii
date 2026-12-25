@@ -133,7 +133,7 @@ test.describe('feed filter chips (#3856)', () => {
     await expect(editor.getByLabel('Chip name')).toHaveValue('Roleplay');
     await expect(editor.getByLabel('Whispers')).not.toBeChecked();
     await expect(editor.getByText('(in Whispers)')).toBeVisible();
-    await expect(editor.getByLabel('Wake me when this arrives')).toBeChecked();
+    await expect(editor.getByLabel('Wake when this arrives')).toBeChecked();
     // The popover fades in; let it settle so the shot shows it opaque.
     await page.waitForTimeout(400);
     await page.screenshot({ path: '../docs/reviews/3856/chips-editor-1280.png', fullPage: true });

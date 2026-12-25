@@ -1,5 +1,5 @@
 /**
- * Compass (#3477 Task 6) — the manuscript's "Where you stand" marginalia: a
+ * Compass (#3477 Task 6) — the manuscript's "Nearby rooms" marginalia: a
  * 3×3 neighborhood centered on the open room, built from the area's room
  * list (the same `WorldBuilderRoom[]` `RoomDocument` already holds via
  * `useAreaManagerQuery`). A filled cell opens that neighbor's own document;
@@ -166,7 +166,7 @@ export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: C
   return (
     <Plate className="p-2" data-testid="compass">
       <PlateHead as="h4" className="mb-2">
-        Where you stand
+        Nearby rooms
       </PlateHead>
       {!placed && (
         <p

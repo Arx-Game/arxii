@@ -613,7 +613,7 @@ describe('ActionPanel', () => {
     await openCastDialogWithResonanceOptions(user, undefined, resonances);
 
     await screen.findByTestId('cast-resonance-picker');
-    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('your usual');
+    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('usual');
     for (const testId of picks) await user.click(screen.getByTestId(testId));
     if (pressed) expect(screen.getByTestId(pressed)).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
@@ -2522,7 +2522,7 @@ describe('ActionPanel', () => {
       expect(screen.getByRole('button', { name: 'A deed' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: 'A deed' }));
-    await user.type(screen.getByPlaceholderText('The deed you ask of them…'), 'Guard the gate');
+    await user.type(screen.getByPlaceholderText('The deed asked of them…'), 'Guard the gate');
     await user.click(screen.getByRole('button', { name: /make the ask/i }));
 
     // The ask is specified: the boon's own card sends it (#5381).

@@ -123,7 +123,7 @@ export function EntryFlourishOfferDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-wide text-emerald-400">
             <Sparkles className="h-7 w-7" />
-            Declare Your Resonance
+            Declare a Resonance
           </DialogTitle>
           <DialogDescription className="text-base">
             Choose a resonance to broadcast as you enter the scene. Your declaration is felt by all

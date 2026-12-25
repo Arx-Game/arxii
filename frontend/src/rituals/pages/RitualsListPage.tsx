@@ -2,7 +2,7 @@
  * RitualsListPage — browse and perform available rituals.
  *
  * Split into two sections:
- *   1. "Your anima ritual" — the SCENE_ACTION ritual a character the player plays knows.
+ *   1. "Anima ritual" — the SCENE_ACTION ritual a character the player plays knows.
  *      The server lists only the player's own (#5280); the anima ritual is in character,
  *      so nothing here is read through the account.
  *   2. "Known rituals" — all other rituals the character has knowledge of.
@@ -110,10 +110,10 @@ function RitualsListInner() {
 
   return (
     <div className="space-y-8">
-      {/* Your anima ritual — SCENE_ACTION */}
+      {/* Anima ritual — SCENE_ACTION */}
       {authoredRituals.length > 0 && (
         <section data-testid="authored-rituals-section">
-          {hasSections && <SectionHeader title="Your anima ritual" />}
+          {hasSections && <SectionHeader title="Anima ritual" />}
           <div className="space-y-3">
             {authoredRituals.map((ritual) => (
               <RitualCard key={ritual.id} ritual={ritual} characterSheetId={characterSheetId} />

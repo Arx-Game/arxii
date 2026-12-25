@@ -266,7 +266,7 @@ export function StrengthStep({
   return (
     <div className="strength-step">
       <h3 className="strength-heading">
-        {text('gift_strength_heading', 'Where your strength comes from')}
+        {text('gift_strength_heading', 'Where strength comes from')}
       </h3>
       <p className="strength-intro">
         {text('gift_strength_intro', 'Resonance is what powers your magic.')}

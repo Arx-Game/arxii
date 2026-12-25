@@ -9,7 +9,7 @@
  * `characterSheetId` and performs it for that same character, so it can never write to
  * another character's aura.
  *
- * Opened by the sheet's "Settle your aura" button and by the feed's button after a
+ * Opened by the sheet's "Settle the aura" button and by the feed's button after a
  * reflection posts; both show it only while a reflection waits. Solid Perform and an
  * outline Not now, both in the sheet's rust (`.aura-settle-dialog` in `sheet.css`, because
  * the dialog portals out of `.refsheet`).
@@ -32,7 +32,7 @@ const RUST_OUTLINE = 'border-primary text-primary hover:bg-primary/10 hover:text
 const LABEL_CLASS = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
 
 function rollLine(checkName: string, focusBonus: number): string {
-  const focus = focusBonus > 0 ? `, +${focusBonus} from your worn focus` : '';
+  const focus = focusBonus > 0 ? `, +${focusBonus} from the worn focus` : '';
   return `Roll: ${checkName}${focus}. A full success carries out every reflection in full; a lesser one carries each out part of the way. The offering is spent whatever the roll.`;
 }
 
@@ -99,7 +99,7 @@ export function SettleAuraDialog({ characterSheetId, open, onOpenChange }: Settl
         {...NO_DESCRIPTION}
         className="aura-settle-dialog max-h-[90vh] space-y-3 overflow-y-auto"
       >
-        <DialogTitle className="text-base font-semibold">Settling your aura</DialogTitle>
+        <DialogTitle className="text-base font-semibold">Settling the aura</DialogTitle>
 
         {result ? (
           <div className="space-y-3">

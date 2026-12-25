@@ -149,7 +149,7 @@ export function ThreadHubPage() {
 
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Your Threads</h1>
+        <h1 className="text-2xl font-bold">Threads</h1>
         <div className="flex gap-2">
           <Button onClick={handleWeaveNew} variant="default">
             Weave New

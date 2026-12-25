@@ -48,7 +48,7 @@ export function offerLabel(offer: HarvestOffer): string {
 }
 
 /**
- * "Check: Harvest Primum · +2 from your thread on Pyromancy": the check she rolls, with the
+ * "Check: Harvest Primum · +2 from the thread on Pyromancy": the check she rolls, with the
  * bonus her thread on the matching Gift adds when she has one. Empty while no check is set.
  */
 export function checkLine(offer: HarvestOffer | undefined): string {
@@ -57,6 +57,6 @@ export function checkLine(offer: HarvestOffer | undefined): string {
   }
   const bonus = offer.thread_bonus ?? 0;
   return bonus > 0
-    ? `Check: ${offer.check_name} · +${bonus} from your thread on ${offer.thread_gift_name}`
+    ? `Check: ${offer.check_name} · +${bonus} from the thread on ${offer.thread_gift_name}`
     : `Check: ${offer.check_name}`;
 }

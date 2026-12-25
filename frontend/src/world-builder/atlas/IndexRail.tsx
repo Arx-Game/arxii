@@ -70,7 +70,7 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
   };
 
   return (
-    <aside className="h-full" aria-label="Your territory" data-testid="index-rail">
+    <aside className="h-full" aria-label="Territory" data-testid="index-rail">
       <Plate className="flex h-full flex-col overflow-y-auto rounded-none">
         <div className="border-b p-4">
           <h1 className="theme-heading text-base font-semibold [font-variant:small-caps]">

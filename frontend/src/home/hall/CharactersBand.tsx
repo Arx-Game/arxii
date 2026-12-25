@@ -1,5 +1,5 @@
 /**
- * "Your Characters" band (#3412 slice 2) — the Hall's portrait-forward roster
+ * "Characters" band (#3412 slice 2) — the Hall's portrait-forward roster
  * of the account's playable characters. Clicking a card sets the account's
  * durable server-side selection (`useSelectCharacterMutation`); the docked
  * card gets a primary top rule + a presence meta line that states the
@@ -147,7 +147,7 @@ export function CharactersBand({ characters }: { characters: MyRosterEntry[] }) 
   return (
     <Plate className="p-4">
       <PlateHead as="h2" className="mb-3">
-        Your Characters
+        Characters
       </PlateHead>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {pcs.map((entry) => (

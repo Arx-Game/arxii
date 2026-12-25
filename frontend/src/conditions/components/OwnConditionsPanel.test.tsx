@@ -1,5 +1,5 @@
 /**
- * "Your conditions" (#3771): what the panel shows after the room changes under its first read.
+ * "Conditions" (#3771): what the panel shows after the room changes under its first read.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

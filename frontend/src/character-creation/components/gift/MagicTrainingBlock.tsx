@@ -1,7 +1,7 @@
 /**
  * MagicTrainingBlock (#4659): what the chosen Tradition taught the character, spent on
  * Magic skills. The body of the Gift stage's own training funnel step, which carries the
- * "What <Tradition> taught you" heading (`trainingHeading`).
+ * "Training from <Tradition>" heading (`trainingHeading`).
  *
  * Reads `draft.magic_training`: one breakdown line per (distinction, rank) that feeds the
  * pool ("Tradition Training, rank 1"; a one-rank distinction is just its name, "Studious",

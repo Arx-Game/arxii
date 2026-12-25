@@ -99,7 +99,7 @@ export function FormSwitcher({ characterSheetId }: FormSwitcherProps) {
             <DropdownMenuRadioItem value="true-self" className="gap-2">
               <span className="flex flex-col">
                 <span>True self</span>
-                <span className="text-xs text-muted-foreground">Revert to your natural form</span>
+                <span className="text-xs text-muted-foreground">Revert to natural form</span>
               </span>
             </DropdownMenuRadioItem>
             {alternates.map((alt) => (

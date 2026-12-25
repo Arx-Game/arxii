@@ -3,7 +3,7 @@
  *
  * Shows:
  *  1. Story header (title, owner badge, status, breadcrumb)
- *  2. "Change my GM" / "Offer to a GM" CTA (CHARACTER-owned, owned stories only)
+ *  2. "Change GM" / "Offer to a GM" CTA (CHARACTER-owned, owned stories only)
  *  3. Current Episode Panel (beats)
  *  4. Story Log timeline
  *  5. Session request status
@@ -95,7 +95,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   const playerEntry = allEntries.find((e) => e.story_id === storyId);
   const activeEntry = playerEntry ?? story?.progress;
 
-  // The "Change my GM" CTA is visible only when:
+  // The "Change GM" CTA is visible only when:
   //   1. The story is CHARACTER-owned.
   //   2. This story appears in myActive.character_stories — this means the
   //      current user's character is the owner of this story.
@@ -125,7 +125,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
       <div className="py-16 text-center">
         <p className="text-muted-foreground">Story not found.</p>
         <Button variant="outline" className="mt-4" onClick={() => navigate('/stories')}>
-          Back to My Stories
+          Back to Stories
         </Button>
       </div>
     );
@@ -145,7 +145,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        My Stories
+        Stories
       </button>
 
       {/* Story header */}
@@ -164,7 +164,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
           <StatusBadge status={activeEntry.status} label={activeEntry.status_label} />
         )}
 
-        {/* "Change my GM" / "Offer to a GM" CTA */}
+        {/* "Change GM" / "Offer to a GM" CTA */}
         {isOwnedCharacterStory && <ChangeMyGMDialog story={story} />}
 
         {/* "Send OOC notice" CTA — optimistic render; API 403s for non-Lead-GMs */}

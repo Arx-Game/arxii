@@ -123,7 +123,7 @@ describe('FashionPresentationPanel', () => {
       isLoading: false,
     });
     render(<FashionPresentationPanel eventId={9} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Present my look' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Present this look' }));
     expect(presentMutate).toHaveBeenCalledWith({ event: 9 });
   });
 

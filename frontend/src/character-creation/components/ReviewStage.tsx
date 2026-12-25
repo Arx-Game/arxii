@@ -373,7 +373,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           <div className="field">
             <label>
               <HelpWord copyKey="review_distinctions_heading">
-                {copy?.review_distinctions_heading ?? 'What you carry'}
+                {copy?.review_distinctions_heading ?? 'Distinctions'}
               </HelpWord>
             </label>
             <ul className="stances">
@@ -512,7 +512,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         </DialogContent>
       </Dialog>
 
-      {/* Finalize for My Table (#3268) — player-GM direct-to-roster flow */}
+      {/* Finalize for a Table (#3268) — player-GM direct-to-roster flow */}
       {!isStaff && ownedGMTables.length > 0 && (
         <FinalizeForTableDialog
           draftId={draft.id}
@@ -669,7 +669,7 @@ function NoApplicationActions({
             disabled={!canSubmit}
             onClick={onFinalizeForTable}
           >
-            Finalize for My Table
+            Finalize for a Table
           </button>
         )}
       </div>

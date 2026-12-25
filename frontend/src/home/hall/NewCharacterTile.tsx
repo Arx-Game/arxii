@@ -35,7 +35,7 @@ function HolderRow({
   if (holder.kind === 'draft') {
     return (
       <li className="flex items-center justify-between gap-2">
-        <span>Your draft</span>
+        <span>Draft</span>
         <Link to="/characters/create" className="text-xs underline">
           Finish or discard
         </Link>
@@ -110,7 +110,7 @@ export function NewCharacterTile({ slots, characters }: NewCharacterTileProps) {
         )}
       </div>
       {full && (
-        <ul className="flex flex-col gap-1 font-body text-sm" aria-label="Holding your slots">
+        <ul className="flex flex-col gap-1 font-body text-sm" aria-label="Slots in use">
           {occupants.map((holder) => (
             <HolderRow
               key={`${holder.kind}-${holder.roster_entry_id ?? holder.name}`}

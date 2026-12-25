@@ -133,7 +133,6 @@ export function SendGemitDialog() {
               <Label htmlFor="gemit-body">Message</Label>
               <Textarea
                 id="gemit-body"
-                placeholder="Write your server-wide announcement here…"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={6}

@@ -102,7 +102,7 @@ export function AlterationResolveDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            Resolve your {pending.is_cosmetic ? 'cosmetic ' : ''}
+            Resolve the {pending.is_cosmetic ? 'cosmetic ' : ''}
             {pending.tier_display} Mage Scar
           </DialogTitle>
           <DialogDescription>
@@ -127,10 +127,10 @@ export function AlterationResolveDialog({
         <Tabs defaultValue="library">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="library">Choose from the Library</TabsTrigger>
-            <TabsTrigger value="author">Author your own</TabsTrigger>
+            <TabsTrigger value="author">Write a new one</TabsTrigger>
           </TabsList>
 
-          {/* forceMount keeps both panels in the DOM so prose typed in "Author your own"
+          {/* forceMount keeps both panels in the DOM so prose typed in "Write a new one"
               survives a tab switch. The inactive panel is visually hidden via CSS. */}
           <TabsContent
             value="library"
@@ -140,8 +140,7 @@ export function AlterationResolveDialog({
             {libraryLoading && <p className="text-sm text-muted-foreground">Searching…</p>}
             {!libraryLoading && (library ?? []).length === 0 && (
               <p className="text-sm text-muted-foreground">
-                No library entries match this scar&apos;s tier and origin; author your own in the
-                other tab.
+                No library entries match this scar&apos;s tier and origin.
               </p>
             )}
             {(library ?? []).map((entry) => (

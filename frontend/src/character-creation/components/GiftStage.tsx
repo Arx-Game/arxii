@@ -440,11 +440,11 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         <FunnelStep
           n={4}
           total={stepCount}
-          name="Your Resonance"
+          name="Resonance"
           value={resonanceName}
           done={completion.resonance}
           gated={!completion.techniques}
-          gateReason="Choose your techniques first"
+          gateReason="Choose techniques first"
           open={completion.techniques && (!completion.resonance || resonancePicked)}
         >
           <StrengthStep

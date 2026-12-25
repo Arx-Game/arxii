@@ -976,7 +976,7 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   });
 
-  // Regression for #3771. A walk through a room with no scene unmounts "Your resonances",
+  // Regression for #3771. A walk through a room with no scene unmounts "Resonances",
   // so only the socket can mark the last charged room's reading stale.
   it('marks what is kindled stale when she walks into another room', async () => {
     const room = (dbref: string) => [

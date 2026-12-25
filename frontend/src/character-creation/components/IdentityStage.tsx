@@ -109,7 +109,7 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
           id="concept"
           type="text"
           {...register('concept')}
-          placeholder="A short tagline for your character..."
+          placeholder="A short tagline"
           maxLength={255}
         />
       </Field>

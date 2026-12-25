@@ -136,7 +136,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Both refreshes go through `readAgain` (`frontend/src/lib/readAgain.ts`), which cancels a read
   that is still running before it invalidates: an invalidate alone reuses a first read that has
   no data yet and keeps its answer from before the change.
-  "Your conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
+  "Conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
   where it allows one.

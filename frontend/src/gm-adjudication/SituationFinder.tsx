@@ -201,7 +201,7 @@ export function SituationFinder({ risk, actions, characterId }: SituationFinderP
         onChange={(e) => setQuery(e.target.value)}
       />
       <p className="text-sm font-semibold text-muted-foreground">
-        {trimmedQuery ? `Matches for "${trimmedQuery}"` : 'Kinds within your tier'}
+        {trimmedQuery ? `Matches for "${trimmedQuery}"` : 'Kinds within tier'}
       </p>
 
       {trimmedQuery !== '' && nothingMatched && (

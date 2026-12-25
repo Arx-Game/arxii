@@ -211,7 +211,7 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
       <span>
         {ware.item_name}
         <Badge variant="outline" className="ml-2">
-          unfinished: you describe it
+          unfinished: buyer describes it
         </Badge>
         <span className="ml-2 text-xs text-muted-foreground">by {ware.seller_name}</span>
       </span>
@@ -319,7 +319,7 @@ function FinishWareForm({
       />
       <Label htmlFor="finish-description">Description</Label>
       <Textarea
-        placeholder="Describe it in your own words; this prose is yours."
+        placeholder="Describe the piece"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
         id="finish-description"

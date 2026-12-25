@@ -150,7 +150,7 @@ function DateStamp({ entry }: { entry: JournalEntrySummary }) {
   );
 }
 
-/** After your death, for one black entry. Neither pill is pressed while the entry inherits. */
+/** After death, for one black entry. Neither pill is pressed while the entry inherits. */
 function AfterDeathPills({ entry }: { entry: JournalEntrySummary }) {
   const editEntry = useEditJournalEntry();
 
@@ -165,7 +165,7 @@ function AfterDeathPills({ entry }: { entry: JournalEntrySummary }) {
 
   return (
     <div className="jr-sans flex flex-wrap items-center gap-3 text-[.8125rem]">
-      <span className="jr-soft text-muted-foreground">After your death</span>
+      <span className="jr-soft text-muted-foreground">After death</span>
       <div className="flex flex-wrap gap-2">
         <PillButton
           pressed={entry.posthumous_override === 'reveal'}

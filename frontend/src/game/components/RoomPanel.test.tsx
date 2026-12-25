@@ -126,7 +126,7 @@ describe('RoomPanel Primum', () => {
     });
   });
 
-  it('lists what the viewer senses under "You sense"', () => {
+  it('lists what the viewer senses under "Sensed"', () => {
     renderWithProviders(
       <RoomPanel
         character="Aria"
@@ -142,7 +142,7 @@ describe('RoomPanel Primum', () => {
       />
     );
 
-    expect(screen.getByText('You sense')).toBeInTheDocument();
+    expect(screen.getByText('Sensed')).toBeInTheDocument();
     expect(screen.getByText('Fire Primum: Massive')).toBeInTheDocument();
   });
 
@@ -184,7 +184,7 @@ describe('RoomPanel Primum', () => {
       />
     );
 
-    expect(screen.queryByText('You sense')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sensed')).not.toBeInTheDocument();
   });
 
   it('draws out the picked Primum and keeps the answer when the lair empties', async () => {

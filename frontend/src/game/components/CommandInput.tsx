@@ -430,8 +430,8 @@ export function CommandInput({
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   // #3294 — pose as this bonded, present companion instead of yourself. Sticky
-  // (not one-shot like isEntrance) until the player clears it back to "Speak
-  // as yourself" — puppeting a companion is usually more than one line.
+  // (not one-shot like isEntrance) until the player clears it back to
+  // "as self" — puppeting a companion is usually more than one line.
   const [asCompanion, setAsCompanion] = useState<CompanionSummary | null>(null);
   // #2183 — optional technique+target attached to the next entrance pose.
   const [entranceTechnique, setEntranceTechnique] = useState<EntranceTechniqueSelection | null>(

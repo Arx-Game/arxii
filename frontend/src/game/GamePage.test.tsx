@@ -2700,7 +2700,7 @@ describe('GamePage', () => {
       await waitFor(() => {
         expect(screen.getByText(/reading history/i)).toBeInTheDocument();
       });
-      expect(screen.getByText(/draft preserved for your live conversation/i)).toBeInTheDocument();
+      expect(screen.getByText(/draft preserved for the live conversation/i)).toBeInTheDocument();
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('pose-avatar')).not.toBeInTheDocument();
 

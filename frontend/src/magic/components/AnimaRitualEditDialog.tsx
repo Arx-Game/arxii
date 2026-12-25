@@ -189,7 +189,7 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
       <div className="flex flex-wrap gap-4">
         <AnimaRitualPillPicker
           label="What you feel when you perform it"
-          hint="Primal resonances you hold"
+          hint="Primal resonances in the aura"
           resonances={choices.primal}
           selectedId={primalId}
           onSelect={setPrimalId}
@@ -198,7 +198,7 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
         />
         <AnimaRitualPillPicker
           label="What it does to the other person"
-          hint="Celestial and Abyssal resonances you hold"
+          hint="Celestial and Abyssal resonances in the aura"
           resonances={choices.outward}
           selectedId={outwardId}
           onSelect={setOutwardId}
@@ -364,7 +364,7 @@ export function AnimaRitualEditDialog({
                 <div className="flex flex-wrap gap-4" data-testid="anima-ritual-create-pickers">
                   <AnimaRitualPillPicker
                     label="What you feel when you perform it"
-                    hint="Primal resonances you hold"
+                    hint="Primal resonances in the aura"
                     resonances={choices.primal}
                     selectedId={primalId}
                     onSelect={setPrimalId}
@@ -373,7 +373,7 @@ export function AnimaRitualEditDialog({
                   />
                   <AnimaRitualPillPicker
                     label="What it does to the other person"
-                    hint="Celestial and Abyssal resonances you hold"
+                    hint="Celestial and Abyssal resonances in the aura"
                     resonances={choices.outward}
                     selectedId={outwardId}
                     onSelect={setOutwardId}

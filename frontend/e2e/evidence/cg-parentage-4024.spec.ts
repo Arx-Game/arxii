@@ -10,7 +10,7 @@ import { COPY, CRADLE, TAKEN_IN, mockCg } from './fixtures/cgLineage';
  * both of its Upbringings: "Raised in the Cradle" (no known parents: the note,
  * the explained tarot ritual, no family or parents) and "Taken In" (adoptive:
  * the note, the adoptive family heading, established-or-own with your own open,
- * and "Your adoptive parents").
+ * and "Adoptive parents").
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -28,8 +28,8 @@ test.describe('Upbringing parentage (#4024) on the production bundle', () => {
     await expect(page.getByText(CRADLE.parentage_note)).toBeVisible();
     await expect(page.getByText(COPY.tarot_no_parents_intro)).toBeVisible();
     await expect(page.getByText('Naming Ritual')).toBeVisible();
-    await expect(page.getByRole('heading', { name: /your family/i })).toHaveCount(0);
-    await expect(page.getByText(/your parents/i)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Family', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Parents', { exact: true })).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: shot('cradle-no-known-parents-1280.png'), fullPage: true });
     expect(errors).toEqual([]);
@@ -44,9 +44,9 @@ test.describe('Upbringing parentage (#4024) on the production bundle', () => {
 
     await expect(page.getByText(TAKEN_IN.parentage_note)).toBeVisible();
     await expect(page.getByRole('heading', { name: COPY.adoptive_family_heading })).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'Your own family' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'A new family' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'An established family' })).not.toBeChecked();
-    await expect(page.getByText('Your adoptive parents')).toBeVisible();
+    await expect(page.getByText('Adoptive parents')).toBeVisible();
     await expect(page.getByText(/Tree of Souls; the first parent/)).toHaveCount(0);
     // Adoptive parents pass nothing by blood: no species line or picker.
     await expect(page.getByText('First parent')).toBeVisible();

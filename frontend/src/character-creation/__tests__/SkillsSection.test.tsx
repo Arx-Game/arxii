@@ -286,7 +286,7 @@ describe('SkillsSection', () => {
         },
       });
 
-      expect(screen.getByText('From your Tradition training')).toBeInTheDocument();
+      expect(screen.getByText('From Tradition training')).toBeInTheDocument();
       expect(screen.getByLabelText('Occult')).toHaveTextContent('30');
       expect(screen.getByLabelText('Ritualism')).toHaveTextContent('10');
       expect(screen.queryByText(/your magic skills start untrained/i)).not.toBeInTheDocument();
@@ -301,7 +301,7 @@ describe('SkillsSection', () => {
         )
       ).toBeInTheDocument();
       expect(screen.queryByLabelText('Occult')).not.toBeInTheDocument();
-      expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
+      expect(screen.queryByText('From Tradition training')).not.toBeInTheDocument();
     });
 
     // #5394: the Path's skill starts at 10 with nothing spent on it, so the group lists
@@ -321,7 +321,7 @@ describe('SkillsSection', () => {
       expect(screen.getByLabelText('Occult')).toHaveTextContent('10');
       expect(screen.getByLabelText('Ritualism')).toHaveTextContent('0');
       expect(screen.queryByText(/your magic skills start untrained/i)).not.toBeInTheDocument();
-      expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
+      expect(screen.queryByText('From Tradition training')).not.toBeInTheDocument();
     });
 
     it("adds the training spent on the Path's skill to its 10", () => {
@@ -337,7 +337,7 @@ describe('SkillsSection', () => {
       });
 
       expect(screen.getByLabelText('Occult')).toHaveTextContent('20');
-      expect(screen.getByText('From your Tradition training')).toBeInTheDocument();
+      expect(screen.getByText('From Tradition training')).toBeInTheDocument();
     });
 
     it('reads both lines from the explanation copy when staff wrote them', () => {

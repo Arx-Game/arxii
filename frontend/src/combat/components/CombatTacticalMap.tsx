@@ -59,7 +59,7 @@ export interface CombatTacticalMapProps {
    * Cast-time position-targeting shape for the currently selected focused
    * technique (#2206), held by CombatPickProvider (combat/combatPick.ts) so
    * this map can highlight pickable nodes and consume clicks while a
-   * position-shaped technique is selected in the rail's "Your Turn" tab. Defaults to 'none'
+   * position-shaped technique is selected in the rail's "Turn" tab. Defaults to 'none'
    * (today's move-only behavior) when the caller omits it.
    */
   positionShape?: PositionTargetShape;

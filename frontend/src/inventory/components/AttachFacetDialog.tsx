@@ -130,7 +130,7 @@ export function AttachFacetDialog({ open, onOpenChange, itemInstanceId }: Attach
     if (quoteQuery.data != null && !quoteQuery.data.affordable) {
       return "Can't afford";
     }
-    return 'Attach (quality set by your Enchanting skill)';
+    return 'Attach';
   };
 
   return (

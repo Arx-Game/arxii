@@ -35,7 +35,7 @@ export function NaturalWeapons({ weapons }: { weapons: CharacterSheetNaturalWeap
   );
 }
 
-/** "5 slashing damage · Keenness, 1 of 1 · cannot be taken from you". */
+/** "5 slashing damage · Keenness, 1 of 1 · cannot be taken away". */
 function weaponLine(weapon: CharacterSheetNaturalWeapon): string {
   const damage = weapon.damage_type
     ? `${weapon.damage} ${weapon.damage_type.toLowerCase()} damage`
@@ -49,6 +49,6 @@ function weaponLine(weapon: CharacterSheetNaturalWeapon): string {
         : names
     );
   }
-  parts.push('cannot be taken from you');
+  parts.push('cannot be taken away');
   return parts.join(' · ');
 }

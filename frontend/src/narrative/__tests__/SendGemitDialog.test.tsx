@@ -85,7 +85,7 @@ describe('SendGemitDialog', () => {
     await user.click(screen.getByRole('button', { name: /broadcast gemit/i }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/server-wide announcement/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toBeInTheDocument();
   });
 
   it('disables submit when body is empty', async () => {

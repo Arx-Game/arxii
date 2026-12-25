@@ -1049,9 +1049,9 @@ describe('PersonaMenu', () => {
     });
   });
 
-  it('fires "At your table" with table_talk delivery (#903)', async () => {
+  it('fires "At the table" with table_talk delivery (#903)', async () => {
     const { user } = await openIntimidateSubmenu();
-    await user.click(screen.getByText('At your table'));
+    await user.click(screen.getByText('At the table'));
 
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith(

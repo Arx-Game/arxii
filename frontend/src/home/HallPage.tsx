@@ -65,7 +65,7 @@ export function HallPage() {
       return (
         <Plate className="p-4">
           <PlateHead as="h2" className="mb-3">
-            Your Characters
+            Characters
           </PlateHead>
           <CharactersLoadingSkeleton />
         </Plate>
@@ -76,7 +76,7 @@ export function HallPage() {
         <>
           <Plate className="p-4">
             <PlateHead as="h2" className="mb-3">
-              Your Characters
+              Characters
             </PlateHead>
             <WelcomePanel />
           </Plate>

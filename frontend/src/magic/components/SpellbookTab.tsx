@@ -120,7 +120,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
       {(unlocked.length > 1 || locked.length > 0) && (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Forms you can work
+            Available forms
           </p>
           {unlocked.map((form) => (
             <div key={form.variant_id ?? 'base'} data-testid="technique-form">
@@ -147,7 +147,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
       {(locked.length > 0 || technique.next_perk) && (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Not yet yours
+            Not yet unlocked
           </p>
           {locked.map((form) => (
             <p
@@ -522,7 +522,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
                   onClick={() => setGlimpseDialogOpen(true)}
                   data-testid="finish-glimpse-button"
                 >
-                  Finish your Glimpse
+                  Finish the Glimpse
                 </button>
               </div>
             </Stack>

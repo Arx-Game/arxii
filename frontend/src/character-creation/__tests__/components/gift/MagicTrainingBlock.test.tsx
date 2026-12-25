@@ -1,7 +1,7 @@
 /**
  * MagicTrainingBlock Component Tests (#4659)
  *
- * The Gift stage's "What <Tradition> taught you" block: the training breakdown,
+ * The Gift stage's "Training from <Tradition>" block: the training breakdown,
  * the spend ledger, and one Magic skill row per skill whose steppers PATCH the
  * whole `draft_data.magic_skills` map.
  */

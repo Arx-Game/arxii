@@ -144,7 +144,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                   </span>
                   {crisis.known_covertly && (
                     <span className="text-xs italic text-muted-foreground">
-                      known through your spies
+                      known through spies
                     </span>
                   )}
                 </li>

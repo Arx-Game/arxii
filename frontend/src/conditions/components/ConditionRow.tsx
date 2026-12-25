@@ -1,7 +1,7 @@
 /**
  * One of the acting character's conditions (#3771): its chip, "<name> · <stage>", and a
  * Break Free button where the server says one would roll (`can_break_free`). Used by the
- * "Your conditions" panel and the combat turn.
+ * "Conditions" panel and the combat turn.
  *
  * A feeling she carries (#5614, `is_feeling`) reads "<name> · Depth 2/3" and then her
  * reason, and a condition she may calm herself of (`can_calm`) has a Calm button.

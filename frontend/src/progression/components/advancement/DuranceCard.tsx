@@ -204,7 +204,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
                   One stands before us in Durance. Speak thy name and testament.
                 </p>
                 <Textarea
-                  placeholder="Your testament…"
+                  aria-label="Testament"
                   value={testament}
                   onChange={(e) => setTestament(e.target.value)}
                   data-testid="durance-testament-input"

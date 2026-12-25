@@ -93,7 +93,7 @@ describe('GameTopBar world menu (#3818)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open world menu' }));
 
-    expect(screen.getByRole('menuitem', { name: 'Your characters' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('menuitem', { name: 'Characters' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('menuitem', { name: 'Roster' })).toHaveAttribute('href', '/roster');
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
       'href',

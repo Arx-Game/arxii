@@ -44,7 +44,7 @@ export async function fetchGMAttention(): Promise<GMAttention> {
 
 /**
  * What is waiting on the GM (#4188). One query feeds the GMing trigger's
- * badge (`total`) and the Dashboard's "Waiting on you" strip (the rows), so
+ * badge (`total`) and the Dashboard's "Needs attention" strip (the rows), so
  * the two can never disagree (ADR-4188). `enabled` is the account's `is_gm`:
  * the endpoint 403s an account with no GMProfile, so nothing asks for it.
  */
