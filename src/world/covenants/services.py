@@ -1853,7 +1853,6 @@ def _fold_arrival_into_covenant_rite(
     )
 
 
-@transaction.atomic
 def fold_arrival_into_active_rites(
     *,
     character_sheet: CharacterSheet,
@@ -1864,23 +1863,24 @@ def fold_arrival_into_active_rites(
     severity (ratchet-up only), and emit a dramatic NarrativeMessage.
 
     Atomic. Safe to call even if the character is not a member of any covenant
-    or there is no active rite — both paths are no-ops.
+    or there is no active rite — both paths are no-ops. Every arrival passes here, so
+    the cached handler answers whether there is an engaged vow, with no query.
     """
-    # Find all covenants this character is currently engaged with.
-    engaged_covenants = list(
-        CharacterCovenantRole.objects.filter(
-            character_sheet=character_sheet,
-            engaged=True,
-            left_at__isnull=True,
-        )
-        .values_list("covenant_id", flat=True)
-        .distinct()
+    engaged_covenants = sorted(
+        {
+            membership.covenant_id
+            for membership in character_sheet.character.covenant_roles.active_memberships
+            if membership.engaged
+        }
     )
     if not engaged_covenants:
         return
 
-    for covenant_id in engaged_covenants:
-        _fold_arrival_into_covenant_rite(covenant_id, character_sheet=character_sheet, room=room)
+    with transaction.atomic():
+        for covenant_id in engaged_covenants:
+            _fold_arrival_into_covenant_rite(
+                covenant_id, character_sheet=character_sheet, room=room
+            )
 
 
 def _co_present_member_count(
