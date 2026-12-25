@@ -8,6 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInAPage } from '@/lib/pageReads';
 import * as api from './api';
 import type {
   AnimaRitualPatchBody,
@@ -179,11 +180,10 @@ export function useAnswerAnimaRitual() {
 /**
  * Polls every 5 s — inbox is the primary notification surface for pending invitations.
  * Matches the polling cadence used in magic/queries.ts for active-state checks.
- *
- * The header's badge passes `throwOnError: false`: it stands above every page, so an error
- * thrown there would replace the whole site (as `useUnreadMailCount` says).
  */
-export function useRitualSessionInbox({ throwOnError = true } = {}) {
+export function useRitualSessionInbox() {
+  // The header's badge reads this too, and never throws (`lib/pageReads`).
+  const inAPage = useInAPage();
   // Inbox is consumed by a header badge rendered on every page, so without
   // an auth guard it polls /api/magic/rituals/sessions/ unconditionally,
   // gets 403 on the login page, and `throwOnError` blows the page up via
@@ -195,7 +195,7 @@ export function useRitualSessionInbox({ throwOnError = true } = {}) {
     enabled: !!account,
     staleTime: 5_000,
     refetchInterval: 5_000,
-    throwOnError,
+    throwOnError: inAPage,
   });
 }
 

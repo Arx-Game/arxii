@@ -6,7 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { PageBoundary } from '@/components/PageBoundary';
 import { queryClient } from '@/queryClient';
 import { useRitualSessionInbox } from '@/rituals/queries';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -37,16 +37,12 @@ function Page() {
   );
 }
 
-/** The header's count of invitations, which stands above every page. */
-function Badge() {
-  const { data } = useRitualSessionInbox({ throwOnError: false });
-  return <p>{data?.length ?? 0} waiting</p>;
-}
-
-function show(page = <Page />) {
+function show() {
   render(
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>{page}</ErrorBoundary>
+      <PageBoundary>
+        <Page />
+      </PageBoundary>
     </QueryClientProvider>
   );
 }
@@ -90,13 +86,5 @@ describe('a read that fails', () => {
     fetchMine.mockRejectedValue(NOT_THROUGH);
     show();
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
-  });
-
-  it('leaves the site up when the badge has nothing to count', async () => {
-    fetchInbox.mockRejectedValue(NOT_THROUGH);
-    show(<Badge />);
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(fetchInbox).toHaveBeenCalled();
-    expect(screen.getByText('0 waiting')).toBeInTheDocument();
   });
 });

@@ -30,8 +30,10 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered
   by the root boundary may consume nothing mounted below it (no `useNavigate`, no app
   context); "Go home" there is `window.location.assign('/')` (#4195). `throwOnError: true` on
-  a query reaches one of them only while its page has nothing to show (`queryClient.ts`), and
-  a query that anything outside the routes uses, such as a header badge, never throws
+  a query reaches one of them only while its page has nothing to show (`queryClient.ts`). The
+  header, banners and notices stand outside the routes and never throw: a query that both they
+  and a page use asks `useInAPage()` (`lib/pageReads.ts`). The account query is the one
+  exception, and throws only while there is no account to show
 - **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
   before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
   list). It knows a roll is the viewer's own by its `roller_persona_id`

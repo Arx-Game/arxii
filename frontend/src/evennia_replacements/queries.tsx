@@ -115,7 +115,9 @@ export function useAccountQuery() {
   const result = useQuery({
     queryKey: ['account'],
     queryFn: fetchAccount,
-    throwOnError: true,
+    // The account belongs to no character, so a switch of character makes it no older. It
+    // replaces the page only while there is no account to show at all.
+    throwOnError: (_error, query) => query.state.data === undefined,
   });
 
   useEffect(() => {
