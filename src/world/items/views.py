@@ -26,7 +26,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
 from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import acting_entry
+from web.api.permissions import readable_sheet_ids
 from world.character_sheets.models import CharacterSheet
 from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
@@ -554,8 +554,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
 
         # A borrower reads what a lent NPC carries too: the fight page asks, and fails
         # whole on a refusal.
-        may_read = user.is_staff or _user_plays_pk(user, character.pk)
-        if not may_read and acting_entry(user, character.pk) is None:
+        if not user.is_staff and character.pk not in readable_sheet_ids(user):
             raise NotFound
 
         # Exclude consumed/destroyed rows so used-up items leave the inventory.

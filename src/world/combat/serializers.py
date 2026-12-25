@@ -2249,16 +2249,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             persona = view.acting_persona
         except PermissionDenied:
             return None
-        if persona is None:
-            return None
-        return next(
-            (
-                p
-                for p in obj.participants_cached
-                if p.character_sheet_id == persona.character_sheet_id
-            ),
-            None,
-        )
+        return None if persona is None else obj.seat_of(persona.character_sheet_id)
 
     def get_is_participant(self, obj: CombatEncounter) -> bool:
         """Whether the character the request acts as has a seat in this encounter."""

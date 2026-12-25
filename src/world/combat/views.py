@@ -1651,21 +1651,12 @@ class CombatEncounterViewSet(
     ) -> CombatParticipant | None:
         """The seat of the character the request acts as, or None.
 
-        ``acting_persona``, never another of the account's characters (#5593). Walks
-        ``participants_cached`` (prefetched on the encounter), so no new DB queries
-        when the encounter is warm.
+        ``acting_persona``, never another of the account's characters (#5593).
+        ``CombatEncounter.seat_of`` reads the prefetched participants, so there are no new
+        DB queries when the encounter is warm.
         """
         persona = self.acting_persona
-        if persona is None:
-            return None
-        return next(
-            (
-                p
-                for p in encounter.participants_cached
-                if p.character_sheet_id == persona.character_sheet_id
-            ),
-            None,
-        )
+        return None if persona is None else encounter.seat_of(persona.character_sheet_id)
 
     def _dispatch_combat_action(
         self,
