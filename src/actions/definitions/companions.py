@@ -321,6 +321,28 @@ def _resolve_order_ability(ability_id: int | None) -> tuple[Any | None, ActionRe
         return None, ActionResult(success=False, message="No such ability.")
 
 
+def _order_reply(actor: Any, companion: Any, order: Any) -> str:
+    """What the player is told about an order that was taken.
+
+    A target or ally is named as the fight shows them: an opponent or unit by its name, a
+    character by the face worn now, never the name behind a mask.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if order.order_kind == CompanionOrderKind.HOLD:
+        return f"You order {companion.name} to hold back."
+    target = order.target_opponent or order.target_unit
+    if order.order_kind == CompanionOrderKind.ATTACK_TARGET and target is not None:
+        return f"You order {companion.name} to attack {target.name}."
+    ally = order.defending_participant or order.target_ally
+    if order.order_kind == CompanionOrderKind.DEFEND_ALLY and ally is not None:
+        if ally.character_sheet_id == actor.sheet_data.pk:
+            return f"You order {companion.name} to defend you."
+        name = active_persona_for_sheet(ally.character_sheet).name
+        return f"You order {companion.name} to defend {name}."
+    return f"You give {companion.name} an order."
+
+
 def _order_companion_duel_scale(  # noqa: PLR0913 - split from a 22-complexity execute()
     actor: Any,
     companion: Any,
@@ -368,7 +390,7 @@ def _order_companion_duel_scale(  # noqa: PLR0913 - split from a 22-complexity e
         return ActionResult(success=False, message=exc.user_message)
     return ActionResult(
         success=True,
-        message=f"{companion.name} has been ordered to {order.get_order_kind_display()}.",
+        message=_order_reply(actor, companion, order),
         data={"order_id": order.pk},
     )
 
@@ -422,7 +444,7 @@ def _order_companion_battle_scale(  # noqa: PLR0913 - split from a 22-complexity
         return ActionResult(success=False, message=exc.user_message)
     return ActionResult(
         success=True,
-        message=f"{companion.name} has been ordered to {order.get_order_kind_display()}.",
+        message=_order_reply(actor, companion, order),
         data={"order_id": order.pk},
     )
 
@@ -446,7 +468,7 @@ class OrderCompanionAction(Action):
         companion_id = kwargs.get("companion_id")
         order_kind = kwargs.get("order_kind")
         if not companion_id or not order_kind:
-            return ActionResult(success=False, message="Pick a companion and an order kind.")
+            return ActionResult(success=False, message="Choose a companion and give it an order.")
 
         companion, failure = _resolve_owned_companion(actor, companion_id)
         if failure is not None:

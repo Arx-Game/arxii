@@ -145,5 +145,18 @@ For any probe or count in the diff:
   filter on a catalog function): find every probe and count that vouches for it
   and check they moved too.
 
-If the diff has no derived classifier, sentinel or readiness count in it, say so
-and stop.
+## Third shape: "which row is this" answered by the owner
+
+"Whose is this?" answered by the owner is right only while the owner has one of the
+thing. Three places picked a companion's order or its place in a fight by
+`summoned_by` (the owner) instead of the body the two rows share. With a second
+companion every order was ignored, and with a second ally an order was a server
+error (#5853). Every test built one companion and one ally.
+
+For a lookup in the diff (`.get(owner=...)`, `.filter(owner=...).first()`, a
+`MultipleObjectsReturned` caught and turned into "none"): name the link that
+identifies the row, check that one function reads it, and ask for a test with two
+of the thing and one unrelated sibling (here, a summon that is nobody's companion).
+
+If the diff has no derived classifier, sentinel, readiness count or one-of-many
+lookup in it, say so and stop.

@@ -24,20 +24,21 @@ def _try_companion_defend(
     If found, redirect the damage to the companion's CombatOpponent via
     ``apply_damage_to_opponent`` (which handles toughness, and defeat). The blow
     goes to the companion as it was before the ally's toughness took its share, so the
-    companion's own toughness mitigates it once (#5424). If the companion is defeated,
-    overflow damage passes through to the original target.
+    companion's own toughness mitigates it once (#5424). If the companion is defeated, what
+    is over the health it had left passes through to the original target.
 
     **Guard:** no-op when the encounter is not ``RESOLVING`` so that
     non-combat callers of :func:`apply_damage_to_participant` are unaffected.
     """
     from world.companions.constants import CompanionOrderKind  # noqa: PLC0415
     from world.companions.models import CompanionOrder  # noqa: PLC0415
+    from world.companions.services import companion_opponent  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.RESOLVING:
         return
 
-    order = (
+    orders = (
         CompanionOrder.objects.filter(
             defending_participant=participant,
             encounter=encounter,
@@ -45,20 +46,15 @@ def _try_companion_defend(
             order_kind=CompanionOrderKind.DEFEND_ALLY,
         )
         .select_related("companion")
-        .first()
+        .order_by("pk")
     )
-    if order is None:
+    # Several companions may have been told: the first still standing takes the blow.
+    places = (companion_opponent(order.companion, encounter) for order in orders)
+    defender = next((place for place in places if place is not None), None)
+    if defender is None:
         return
 
-    # Find the companion's materialized CombatOpponent
-    companion_opponent = CombatOpponent.objects.filter(
-        summoned_by=order.companion.owner,
-        encounter=encounter,
-        status=OpponentStatus.ACTIVE,
-    ).first()
-    if companion_opponent is None:
-        return
-
+    health_before = defender.health
     # Redirect damage to the companion. skip_guardian_shield=True: the
     # guardian already had a chance to interpose for `participant` above via
     # _try_interpose (same blow) — without this, the redirect re-enters
@@ -67,7 +63,7 @@ def _try_companion_defend(
     # hit (#2207 review finding I1). The companion's own DAMAGE_PRE_APPLY
     # trigger band still runs.
     _svc.apply_damage_to_opponent(
-        companion_opponent,
+        defender,
         pre_payload.before_mitigation(pre_payload.amount),
         damage_type=pre_payload.damage_type,
         skip_guardian_shield=True,
@@ -75,11 +71,11 @@ def _try_companion_defend(
     )
 
     # If companion survived, zero out the damage to the ally
-    if companion_opponent.status == OpponentStatus.ACTIVE:
+    if defender.status == OpponentStatus.ACTIVE:
         pre_payload.amount = 0
     else:
         # Companion defeated; overflow damage goes to the ally
-        pre_payload.amount = max(0, pre_payload.amount - companion_opponent.max_health)
+        pre_payload.amount = max(0, pre_payload.amount - health_before)
 
 
 def _fire_on_hit_pool(

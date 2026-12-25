@@ -33,7 +33,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.test import override_settings
+from django.db import transaction
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.create import create_object
@@ -65,11 +66,23 @@ from world.combat.constants import (
     OpponentStatus,
     OpponentTier,
     RiskLevel,
+    TargetSelection,
 )
-from world.combat.factories import CombatOpponentFactory, ThreatPoolFactory
-from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
-from world.combat.services import complete_encounter
-from world.combat.test_helpers import make_fight
+from world.combat.factories import (
+    CombatOpponentActionFactory,
+    CombatOpponentFactory,
+    ThreatPoolEntryFactory,
+    ThreatPoolFactory,
+)
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatOpponentAction,
+    CombatParticipant,
+    ThreatPool,
+)
+from world.combat.services import complete_encounter, resolve_round
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.companions.constants import CompanionAbilityKind, CompanionOrderKind
 from world.companions.content import ensure_companion_content
 from world.companions.defeat_content import (
@@ -114,7 +127,9 @@ from world.room_features.models import RoomFeatureKind, RoomFeatureProgressionDe
 from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.models import Interaction
 from world.scenes.narrator import NARRATOR_PERSONA_NAME
+from world.scenes.services import create_mask, set_active_persona
 from world.traits.factories import CheckOutcomeFactory
+from world.vitals.models import CharacterVitals
 
 COMPANIONS = "/api/companions/companions/"
 NO_SHAPE = "Old Grey is in no shape to fight."
@@ -524,17 +539,17 @@ class OrderingACompanion(KennelCase):
         )
 
         told = self.telnet(ysmay, "companion order Old Grey hold")
-        self.assertIn("Old Grey has been ordered to Hold.", told)
+        self.assertIn("You order Old Grey to hold back.", told)
         self.assertEqual(self.order(encounter=encounter).order_kind, CompanionOrderKind.HOLD)
 
         told = self.telnet(ysmay, "companion order Old Grey attack Goblin with Throat Bite")
-        self.assertIn("Old Grey has been ordered to Attack Target.", told)
+        self.assertIn("You order Old Grey to attack Goblin.", told)
         order = self.order(encounter=encounter)
         self.assertEqual(order.order_kind, CompanionOrderKind.ATTACK_TARGET)
         self.assertEqual((order.target_opponent_id, order.ability_id), (goblin.pk, bite.pk))
 
         told = self.telnet(ysmay, "companion order Old Grey defend Ysmay")
-        self.assertIn("Old Grey has been ordered to Defend Ally.", told)
+        self.assertIn("You order Old Grey to defend you.", told)
         order = self.order(encounter=encounter)
         self.assertEqual(order.order_kind, CompanionOrderKind.DEFEND_ALLY)
         self.assertEqual(order.defending_participant_id, seat.pk)
@@ -557,7 +572,7 @@ class OrderingACompanion(KennelCase):
         ysmay = self.ysmay()
         encounter = self.open_fight()
         self.assertIn(
-            "Old Grey is not deployed in this encounter.",
+            "Old Grey is not in this fight.",
             self.telnet(ysmay, "companion order Old Grey hold"),
         )
         ally = self.commit_grey(encounter)
@@ -568,14 +583,14 @@ class OrderingACompanion(KennelCase):
         stranger = CompanionAbilityFactory(archetype=CompanionArchetypeFactory(), name="Sting")
         attack, defend = CompanionOrderKind.ATTACK_TARGET, CompanionOrderKind.DEFEND_ALLY
         for body, reply in (
-            ({"order_kind": attack}, "ATTACK_TARGET requires a target."),
+            ({"order_kind": attack}, "Choose who Old Grey should attack."),
             ({"order_kind": attack, "target_id": ally.pk}, "Target is not an enemy."),
             ({"order_kind": attack, "target_id": fallen.pk}, "Target is no longer active."),
             (
                 {"order_kind": attack, "target_id": elsewhere.opponent.pk},
                 "Target is not in this encounter.",
             ),
-            ({"order_kind": defend}, "DEFEND_ALLY requires an ally to defend."),
+            ({"order_kind": defend}, "Choose who Old Grey should defend."),
             (
                 {"order_kind": defend, "ally_id": elsewhere.participant.pk},
                 "Ally is not in this encounter.",
@@ -588,13 +603,18 @@ class OrderingACompanion(KennelCase):
             with self.subTest(reply=reply):
                 answer = self.post(ysmay, self.grey(), "order", **body)
                 self.assertEqual((answer.status_code, answer.data["detail"]), (400, reply))
+        unnamed = self.web(ysmay, "order_companion", companion_id=self.grey_pk).detail
+        self.assertEqual(
+            (unnamed.success, unnamed.message),
+            (False, "Choose a companion and give it an order."),
+        )
         self.assertFalse(CompanionOrder.objects.exists())
 
     def test_a_companion_takes_orders_in_a_battle(self) -> None:
         ysmay = self.ysmay()
         battle = self.open_battle()
         self.assertIn(
-            "Old Grey is not deployed in this battle.",
+            "Old Grey is not in this battle.",
             self.telnet(ysmay, "companion order Old Grey hold"),
         )
         told = self.telnet(ysmay, "companion deploy Old Grey")
@@ -606,14 +626,17 @@ class OrderingACompanion(KennelCase):
         # Old Grey's place in the battle is his alone: a wolf left behind still cannot be ordered.
         self.another_companion("Skoll")
         self.assertIn(
-            "Skoll is not deployed in this battle.",
+            "Skoll is not in this battle.",
             self.telnet(ysmay, "companion order Skoll hold"),
         )
 
-        self.assertIn("ordered to Hold.", self.telnet(ysmay, "companion order Old Grey hold"))
+        self.assertIn(
+            "You order Old Grey to hold back.",
+            self.telnet(ysmay, "companion order Old Grey hold"),
+        )
         self.assertEqual(self.order(battle=battle).order_kind, CompanionOrderKind.HOLD)
         self.assertIn(
-            "ordered to Attack Target.",
+            f"You order Old Grey to attack {foe.name}.",
             self.telnet(ysmay, f"companion order Old Grey attack {foe.pk}"),
         )
         order = self.order(battle=battle)
@@ -883,3 +906,233 @@ class PromotingAnEnemy(KennelCase):
         self.ysmay().move_to(self.make_room("The Lane"), quiet=True)
         self.assertEqual(self.promote(), f"'{self.foe.pk}' not found.")
         self.assertFalse(Companion.objects.filter(name="Reed").exists())
+
+
+class TwoCompanionsInOneFight(KennelCase):
+    """One situation (#5853): Ysmay and Hobb against a Goblin and a Raider.
+
+    Old Grey and Ash are both bonded to Ysmay, and a Wisp she summoned is nobody's companion.
+    ``send`` puts companions into the fight. Every combatant with attacks goes for the
+    weakest opponent it may strike, so left alone they all go for the Goblin.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+        case = cls()
+        case.another_companion("Ash")
+        fight = make_fight(
+            pcs=[case.ysmay().sheet_data, case.hobb().sheet_data],
+            opponents=0,
+            room=case.room(),
+        )
+        pool = ThreatPoolFactory()
+        ThreatPoolEntryFactory(pool=pool, target_selection=TargetSelection.LOWEST_HEALTH)
+        cls.encounter_pk = fight.encounter.pk
+        cls.pool_pk = pool.pk
+        cls.goblin_pk = CombatOpponentFactory(
+            encounter=fight.encounter, name="Goblin", health=200, max_health=500
+        ).pk
+        cls.raider_pk = CombatOpponentFactory(
+            encounter=fight.encounter, name="Raider", health=400, max_health=500
+        ).pk
+        cls.wisp_pk = CombatOpponentFactory(
+            encounter=fight.encounter,
+            name="Wisp",
+            allegiance=CombatAllegiance.ALLY,
+            summoned_by=case.ysmay().sheet_data,
+            threat_pool=pool,
+        ).pk
+        flush_cache()
+
+    def encounter(self) -> CombatEncounter:
+        return CombatEncounter.objects.get(pk=self.encounter_pk)
+
+    def foe(self, pk: int) -> CombatOpponent:
+        return CombatOpponent.objects.get(pk=pk)
+
+    def companion(self, name: str) -> Companion:
+        return Companion.objects.get(name=name)
+
+    def send(self, *names: str) -> None:
+        for name in names:
+            self.assertIn("joins the fight", self.telnet(self.ysmay(), f"companion fight {name}"))
+            row = self.row(name)
+            row.threat_pool = ThreatPool.objects.get(pk=self.pool_pk)
+            row.save(update_fields=["threat_pool"])
+
+    def row(self, name: str) -> CombatOpponent:
+        """A companion's place in the fight."""
+        return CombatOpponent.objects.get(encounter_id=self.encounter_pk, name=name)
+
+    def struck_by(self, name: str) -> list[str]:
+        """Whom ``name`` attacked in the round that was just resolved."""
+        actions = CombatOpponentAction.objects.filter(opponent=self.row(name), round_number=1)
+        return [target.name for action in actions for target in action.opponent_targets.all()]
+
+    def resolve(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            resolve_round(self.encounter())
+
+    def on_the_web(self, companion: str, kind: str, **body: object) -> tuple[bool, str]:
+        """The order the combat page sends."""
+        detail = self.web(
+            self.ysmay(),
+            "order_companion",
+            companion_id=self.companion(companion).pk,
+            order_kind=kind,
+            **body,
+        ).detail
+        return detail.success, detail.message
+
+    @tag("regression")
+    def test_two_companions_each_do_what_telnet_told_them(self) -> None:
+        """Regression for #5853. With a second companion, no order was carried out."""
+        self.send("Old Grey", "Ash")
+        ysmay = self.ysmay()
+        self.assertIn(
+            "You order Old Grey to attack Raider.",
+            self.telnet(ysmay, "companion order Old Grey attack Raider"),
+        )
+        self.assertIn("You order Ash to hold back.", self.telnet(ysmay, "companion order Ash hold"))
+        self.resolve()
+        self.assertEqual(self.struck_by("Old Grey"), ["Raider"])
+        self.assertEqual(self.struck_by("Ash"), [])
+        # A summoned creature takes nobody's orders.
+        self.assertEqual(self.struck_by("Wisp"), ["Goblin"])
+        self.assertLess(self.foe(self.raider_pk).health, 400)
+
+    @tag("regression")
+    def test_two_companions_each_do_what_the_web_told_them(self) -> None:
+        """Regression for #5853."""
+        self.send("Old Grey", "Ash")
+        self.assertEqual(
+            self.on_the_web("Old Grey", CompanionOrderKind.HOLD),
+            (True, "You order Old Grey to hold back."),
+        )
+        self.assertEqual(
+            self.on_the_web("Ash", CompanionOrderKind.ATTACK_TARGET, target_id=self.raider_pk),
+            (True, "You order Ash to attack Raider."),
+        )
+        self.resolve()
+        self.assertEqual(self.struck_by("Old Grey"), [])
+        self.assertEqual(self.struck_by("Ash"), ["Raider"])
+        self.assertEqual(self.struck_by("Wisp"), ["Goblin"])
+
+    @tag("regression")
+    def test_a_companion_left_at_home_takes_no_order_and_gets_in_nobodys_way(self) -> None:
+        """Regression for #5853. Another ally in the fight answered for the one at home."""
+        self.send("Old Grey")
+        refused = "Ash is not in this fight."
+        self.assertIn(refused, self.telnet(self.ysmay(), "companion order Ash hold"))
+        self.assertEqual(self.on_the_web("Ash", CompanionOrderKind.HOLD), (False, refused))
+        self.assertFalse(CompanionOrder.objects.exists())
+        self.assertIn(
+            "You order Old Grey to attack Raider.",
+            self.telnet(self.ysmay(), "companion order Old Grey attack Raider"),
+        )
+        self.resolve()
+        self.assertEqual(self.struck_by("Old Grey"), ["Raider"])
+        self.assertEqual(self.struck_by("Wisp"), ["Goblin"])
+
+    @tag("regression")
+    def test_a_summon_does_not_obey_the_only_companion_order(self) -> None:
+        """Regression for #5853. A summon took the order of her one companion."""
+        self.telnet(self.ysmay(), "companion release Ash")
+        self.send("Old Grey")
+        self.telnet(self.ysmay(), "companion order Old Grey hold")
+        self.resolve()
+        self.assertEqual(self.struck_by("Old Grey"), [])
+        self.assertEqual(self.struck_by("Wisp"), ["Goblin"])
+
+    def raider_strikes_hobb(self) -> tuple[int, int]:
+        """Resolve a round in which the Raider hits Hobb; what Hobb and Ash lost."""
+        encounter = self.encounter()
+        seat = CombatParticipant.objects.get(
+            encounter=encounter, character_sheet=self.hobb().sheet_data
+        )
+        blow = CombatOpponentActionFactory(
+            opponent=self.foe(self.raider_pk),
+            round_number=encounter.round_number,
+            threat_entry=ThreatPoolEntryFactory(),
+        )
+        blow.targets.add(seat)
+        vitals = CharacterVitals.objects.get(character_sheet=self.hobb().sheet_data)
+        hobb_before, ash_before = vitals.health, self.row("Ash").health
+        self.resolve()
+        vitals.refresh_from_db()
+        return hobb_before - vitals.health, ash_before - self.row("Ash").health
+
+    def next_round(self) -> None:
+        encounter = self.encounter()
+        encounter.status = RoundStatus.DECLARING
+        encounter.round_number += 1
+        encounter.save(update_fields=["status", "round_number"])
+
+    @tag("regression")
+    def test_the_companion_told_to_defend_is_the_one_that_takes_the_blow(self) -> None:
+        """Regression for #5853. The owner's first ally took it."""
+        self.send("Old Grey", "Ash")
+        self.assertIn(
+            "You order Ash to defend Hobb.",
+            self.telnet(self.ysmay(), "companion order Ash defend Hobb"),
+        )
+        grey_before = self.row("Old Grey").health
+        hobb_lost, ash_lost = self.raider_strikes_hobb()
+        self.assertEqual(hobb_lost, 0)
+        self.assertGreater(ash_lost, 0)
+        self.assertEqual(self.row("Old Grey").health, grey_before)
+
+    @tag("regression")
+    def test_a_defender_that_falls_passes_on_what_it_could_not_take(self) -> None:
+        """Regression for #5853. The rest was counted from the companion's full health."""
+        self.send("Ash")
+        whole_blow, _ = self.raider_strikes_hobb()
+        self.assertGreater(whole_blow, 1)
+        self.next_round()
+        ash = self.row("Ash")
+        ash.health = 1
+        ash.save(update_fields=["health"])
+        seat = CombatParticipant.objects.get(
+            encounter_id=self.encounter_pk, character_sheet=self.hobb().sheet_data
+        )
+        self.on_the_web("Ash", CompanionOrderKind.DEFEND_ALLY, ally_id=seat.pk)
+        hobb_lost, _ = self.raider_strikes_hobb()
+        self.assertEqual(self.row("Ash").status, OpponentStatus.DEFEATED)
+        self.assertEqual(hobb_lost, whole_blow - 1)
+
+    @tag("regression")
+    def test_a_fallen_defender_leaves_the_blow_to_the_other_one_told(self) -> None:
+        """Regression for #5853. Only one defense order was ever looked at."""
+        self.send("Old Grey", "Ash")
+        for name in ("Ash", "Old Grey"):
+            self.telnet(self.ysmay(), f"companion order {name} defend Hobb")
+        for fallen, standing in (("Old Grey", "Ash"), ("Ash", "Old Grey")):
+            with self.subTest(fallen=fallen), transaction.atomic():
+                row = self.row(fallen)
+                row.status = OpponentStatus.DEFEATED
+                row.save(update_fields=["status"])
+                before = self.row(standing).health
+                hobb_lost, _ = self.raider_strikes_hobb()
+                self.assertEqual(hobb_lost, 0)
+                self.assertLess(self.row(standing).health, before)
+                transaction.set_rollback(True)
+            flush_cache()
+
+    @tag("regression")
+    def test_a_masked_ally_is_named_by_the_mask(self) -> None:
+        """Regression for #5853. The reply names her by the face she is shown."""
+        self.send("Old Grey")
+        mask = create_mask(self.hobb().sheet_data, name="Stag Mask")
+        set_active_persona(self.hobb().sheet_data, mask)
+        told = self.telnet(self.ysmay(), "companion order Old Grey defend Stag Mask")
+        self.assertIn("You order Old Grey to defend Stag Mask.", told)
+        self.assertNotIn("Hobb", told)
+        seat = CombatParticipant.objects.get(
+            encounter_id=self.encounter_pk, character_sheet=self.hobb().sheet_data
+        )
+        self.assertEqual(
+            self.on_the_web("Old Grey", CompanionOrderKind.DEFEND_ALLY, ally_id=seat.pk),
+            (True, "You order Old Grey to defend Stag Mask."),
+        )

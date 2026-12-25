@@ -234,6 +234,27 @@ companion emote <name or id> <text>      — pose as a bonded, present companion
 `name=` must be the final token on `bind` (it greedily consumes the rest of
 the line so names with spaces work).
 
+## Orders in a fight (#1921, #5853)
+
+A companion fights with its own body: its `CombatOpponent.objectdb` is `Companion.objectdb`.
+That link alone says which opponent is which companion.
+`world.companions.services.resolve_bonded_companion(opponent)` reads it from the opponent's side
+and `companion_opponent(companion, encounter)` from the companion's. A companion at home, a
+released one and a summon that is nobody's companion have no order to give or take.
+
+- **Taking an order** (`order_companion`): the companion needs an active place of its own in the
+  fight, whatever other allies its owner has there.
+- **Attack and hold** (`world/combat/services/npc/companion_orders.py`): applied while the round
+  is planned, to the ordered companion only. Planning reads only opponents with a
+  `threat_pool`, and `companion fight` sets none, so a companion sent in that way does not
+  attack at all, ordered or not.
+- **Defend** (`world/combat/services/damage/companion_defend.py`): the companion that was told
+  takes the blow. If it falls, the ally takes what is over the health it had left. With several
+  told to defend one ally, the first one still standing takes it.
+
+The reply names the target as the fight shows it, and a character by the face worn
+(`You order Old Grey to defend Stag Mask.`).
+
 ## Promotion after victory (#4091, ADR-4091)
 
 `world.companions.services.promote_summon_to_companion` (#2502) has a second validation path
@@ -290,7 +311,7 @@ new `Companion` row ([ABSENT]). See `docs/systems/magic.md`'s "Manifesting a bou
 - `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`): bind,
   list, emote, mount, dismount, release and the promotion of a summon, typed and from the web.
 - `integration_tests/test_a_companion_in_the_fight_journeys.py`: the REST endpoints, fight,
-  deploy and orders at both scales, Savaged, what a defeat costs at each risk, the promotion
+  deploy and orders at both scales (with two companions and a summon in one fight), Savaged, what a defeat costs at each risk, the promotion
   of a charmed enemy, and a Stables adding capacity.
 - `integration_tests/fuzz/test_companion_properties.py`: capacity from thread level and
   Stables, used capacity, who may ride what, whose companion an ally is, and what staff may
@@ -306,7 +327,7 @@ new `Companion` row ([ABSENT]). See `docs/systems/magic.md`'s "Manifesting a bou
   fight`/`companion deploy` + web `fight`/`deploy` endpoints, #1918), bridging
   companions into encounters/battles via `CompanionFightAction`/
   `DeployCompanionAction`. The deeper combat-participation logic (targeting,
-  companion orders, round-by-round control) remains future work.
+  round-by-round control) remains future work. Orders are described in "Orders in a fight".
 - Enthralling/dominating an existing full-Persona NPC or PC (`needs-design`) —
   also needs the delegated-consent extension above.
 - Other domains (necromancer, elemental, construct, spirit) reusing this
