@@ -20,6 +20,7 @@ from integration_tests.harness import JourneyCase
 from world.covenants.constants import BattleBinding, CovenantType
 from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFactory
 from world.covenants.models import Covenant
+from world.covenants.services import dissolve_covenant, leave_covenant
 from world.game_clock.factories import GameClockFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTable
@@ -296,6 +297,21 @@ class ACovenantsStoryAndItsReaders(JourneyCase):
         self.assertEqual(after.status_code, 200, after.content)
         self.assertEqual(after.json(), before.json())
         self.assertIn(self.log(self.dov_pk).status_code, (403, 404))
+
+    @tag("regression")
+    def test_a_member_who_quits_after_the_end_does_not_get_the_story_back(self) -> None:
+        """Regression for #5833. Only the dissolution that ends a war covenant's own story
+        keeps its members in; dissolving a standing covenant later lets nobody back."""
+        self.end_the_story()
+        covenant = Covenant.objects.get(pk=self.covenant_pk)
+        ysmay = self.who(self.ysmay_pk).sheet_data
+        leave_covenant(membership=covenant.memberships.get(character_sheet=ysmay, left_at=None))
+        self.assertIn(self.log(self.ysmay_pk).status_code, (403, 404))
+
+        dissolve_covenant(covenant=covenant)
+
+        refused = self.log(self.ysmay_pk)
+        self.assertIn(refused.status_code, (403, 404), refused.content)
 
     # -- a page that is not found ---------------------------------------------------
 

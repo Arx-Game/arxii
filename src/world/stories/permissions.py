@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
+from world.covenants.constants import BattleBinding
 from world.covenants.models import CharacterCovenantRole
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
@@ -1565,6 +1566,8 @@ def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q
         character_sheet_id__in=sheet_ids, left_at__isnull=True
     )
     sworn_at_the_end = Story.objects.filter(
+        covenant__battle_binding=BattleBinding.CAMPAIGN,
+        covenant__campaign_story_id=F("pk"),
         covenant__dissolved_at__isnull=False,
         covenant__memberships__character_sheet_id__in=sheet_ids,
         covenant__memberships__left_at__gte=F("completed_at"),
