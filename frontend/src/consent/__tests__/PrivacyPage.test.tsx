@@ -756,6 +756,17 @@ describe('PrivacyPage', () => {
       expect(upsertMutate).toHaveBeenCalledWith({ preference: 99, category: 20, mode: 'rivals' });
     });
 
+    it('shuts a category while the row is being saved', async () => {
+      const { createMutateAsync } = withNoRow();
+      createMutateAsync.mockReturnValue(new Promise(() => {}));
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+
+      await waitFor(() => expect(selects[0]).toBeDisabled());
+      expect(selects[1]).toBeEnabled();
+    });
+
     it('uses a row that was made since the page was read', async () => {
       const { createMutateAsync, upsertMutate } = withNoRow({ id: 12 });
       const selects = await openPage();

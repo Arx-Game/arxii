@@ -244,8 +244,10 @@ or on any group above it. A player rule on any ancestor still wins, nearest firs
 player's All Antagonism rule still covers all eleven groups beneath it. No query is added. The
 Privacy page resolves the same way (`resolveEffectiveMode` in
 `frontend/src/consent/consentModes.ts`). A player with no saved row sees every category with
-these defaults and both lists (#5839): opening the page writes nothing, and the first change
-saves the row (`ensurePreference` in `PrivacyPage.tsx`, one row for changes made together).
+these defaults and the same person lists as anybody else (#5839). Opening the page writes
+nothing. The first change to the switch or to a category's mode saves the row
+(`ensurePreference` in `PrivacyPage.tsx`, one row for changes made together); adding to a list
+saves it on the server, and removing from one saves nothing.
 
 **The blacklist refuses in every mode (#5412).** Previously the blacklist was read only under
 "Everyone except my blacklist", so `deny/blacklist` under the default "Everyone" wrote a row

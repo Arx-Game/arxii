@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Select,
   SelectContent,
@@ -47,6 +48,8 @@ export function CategoryConsentRow({
 }: Props) {
   const upsertRule = useUpsertCategoryRule();
   const deleteRule = useDeleteCategoryRule();
+  // Shut while the player's row is saved first, before the rule's own save begins.
+  const [savingRow, setSavingRow] = useState(false);
 
   // No rule of my own = inherit from the parent chain (the Select shows "Inherit …").
   const selectValue: string = rule?.mode ?? INHERIT_VALUE;
@@ -70,12 +73,17 @@ export function CategoryConsentRow({
       }
       // No rule yet → already inheriting; nothing to do.
     } else {
-      const preference = await ensurePreference();
-      upsertRule.mutate({
-        preference,
-        category: category.id,
-        mode: value as ConsentMode,
-      });
+      setSavingRow(true);
+      try {
+        const preference = await ensurePreference();
+        upsertRule.mutate({
+          preference,
+          category: category.id,
+          mode: value as ConsentMode,
+        });
+      } finally {
+        setSavingRow(false);
+      }
     }
   }
 
@@ -102,7 +110,7 @@ export function CategoryConsentRow({
         <Select
           value={selectValue}
           onValueChange={handleModeChange}
-          disabled={upsertRule.isPending || deleteRule.isPending}
+          disabled={savingRow || upsertRule.isPending || deleteRule.isPending}
         >
           <SelectTrigger className="w-64 shrink-0">
             <SelectValue />
