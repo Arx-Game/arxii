@@ -534,7 +534,7 @@ def gm_application_queue(gm: GMProfile) -> QuerySet[RosterApplication]:
             character__story_participations__story__primary_table__gm=gm,
             character__story_participations__story__primary_table__status=(GMTableStatus.ACTIVE),
         )
-        .select_related("character", "player_data__account")
+        .select_related("character__character", "player_data__account")
         .distinct()
     )
 
@@ -664,6 +664,7 @@ def claim_invite(invite: GMRosterInvite, account: AccountDB) -> RosterApplicatio
     """
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.roster.models.applications import RosterApplication  # noqa: PLC0415
+    from world.roster.models.choices import ApplicationStatus  # noqa: PLC0415
 
     invite.claimed_at = timezone.now()
     invite.claimed_by = account
@@ -672,11 +673,13 @@ def claim_invite(invite: GMRosterInvite, account: AccountDB) -> RosterApplicatio
     player_data, _ = PlayerData.objects.get_or_create(account=account)
     character = invite.roster_entry.character_sheet
 
-    # Use get_or_create to race-safely handle duplicate applications —
-    # RosterApplication has unique_together on (player_data, character).
+    # Use get_or_create to race-safely handle duplicate applications: only one
+    # PENDING application per (player_data, character) can exist. Withdrawn and
+    # answered ones stay beside it (#5751).
     app, created = RosterApplication.objects.get_or_create(
         player_data=player_data,
         character=character,
+        status=ApplicationStatus.PENDING,
         defaults={
             "application_text": f"Claiming invite from {invite.created_by.account.username}",
         },

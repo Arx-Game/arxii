@@ -262,8 +262,8 @@ test.describe('Login flow', () => {
 
     // Step 3: Login with the account just registered. The mock above did not
     // verify it in the DB, and email verification is mandatory, so the server
-    // refuses the login and the form says so. That is the contract: an
-    // unverified account does not get a session.
+    // refuses the login and the page that sends the mail again opens (#5751).
+    // That is the contract: an unverified account does not get a session.
     await page.goto(`${BASE_URL}/login`);
     await page.waitForLoadState('networkidle');
 
@@ -271,13 +271,13 @@ test.describe('Login flow', () => {
     await page.locator('input[type="password"]').fill(password);
     await page.getByRole('button', { name: /log in/i }).click();
 
-    await expect(page.getByRole('alert').filter({ hasText: /^Login failed$/ })).toBeVisible({
-      timeout: 10000,
-    });
-    expect(page.url()).toContain('/login');
+    await page.waitForURL('**/register/verify-email', { timeout: 10000 });
 
     // Step 4: Login with the seeded, genuinely verified account
     // (`just seed-test-account`) and land on the authenticated home.
+    await page.goto(`${BASE_URL}/login`);
+    await page.waitForLoadState('networkidle');
+
     await page.locator('input[type="text"]').fill('e2e_test_account');
     await page.locator('input[type="password"]').fill('TestPass123!');
     await page.getByRole('button', { name: /log in/i }).click();

@@ -23170,11 +23170,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Staff-only review queue for applications to existing roster characters.
+     * @description Staff review queue for applications to existing roster characters.
      *
      *     Distinct from character_creation's DraftApplication review (new player-made
      *     characters): this queue is players applying for staff-authored characters
-     *     on the Available shelf.
+     *     on the Available shelf. ``withdraw`` is the one action that belongs to the player
+     *     who applied, and to nobody else.
      */
     get: operations['roster_applications_list'];
     put?: never;
@@ -23193,11 +23194,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Staff-only review queue for applications to existing roster characters.
+     * @description Staff review queue for applications to existing roster characters.
      *
      *     Distinct from character_creation's DraftApplication review (new player-made
      *     characters): this queue is players applying for staff-authored characters
-     *     on the Available shelf.
+     *     on the Available shelf. ``withdraw`` is the one action that belongs to the player
+     *     who applied, and to nobody else.
      */
     get: operations['roster_applications_retrieve'];
     put?: never;
@@ -23219,6 +23221,23 @@ export interface paths {
     put?: never;
     /** @description Approve or deny one pending application. */
     post: operations['roster_applications_review_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/roster/applications/{id}/withdraw/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Take back one's own pending application, which frees its character slot (#5751). */
+    post: operations['roster_applications_withdraw_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -91508,6 +91527,27 @@ export interface operations {
         content: {
           'application/json': components['schemas']['RosterApplicationList'];
         };
+      };
+    };
+  };
+  roster_applications_withdraw_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Roster Application. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

@@ -614,18 +614,23 @@ class GMInviteClaimSerializer(serializers.Serializer):
                 msg = "This invite is private and does not match your account email."
                 raise serializers.ValidationError(msg)
 
-        # Reject if a finalized (non-pending) application already exists for
-        # this (player_data, character). The service will reuse a PENDING one.
+        # Reject if staff or a GM already answered an application for this
+        # (player_data, character), unless a newer one waits: the service reuses
+        # the PENDING one. A player who withdrew may apply again (#5751).
         try:
             player_data = PlayerData.objects.get(account=account)
         except PlayerData.DoesNotExist:
             player_data = None
         if player_data is not None:
-            existing = RosterApplication.objects.filter(
-                player_data=player_data,
-                character=invite.roster_entry.character_sheet,
-            ).first()
-            if existing is not None and existing.status != ApplicationStatus.PENDING:
+            statuses = set(
+                RosterApplication.objects.filter(
+                    player_data=player_data,
+                    character=invite.roster_entry.character_sheet,
+                ).values_list("status", flat=True)
+            )
+            if ApplicationStatus.PENDING not in statuses and statuses - {
+                ApplicationStatus.WITHDRAWN
+            }:
                 msg = (
                     "You already have a finalized application for this character. "
                     "Contact staff if you want to re-apply."
@@ -701,7 +706,7 @@ class GMApplicationActionSerializer(serializers.Serializer):
 class GMApplicationQueueSerializer(serializers.ModelSerializer):
     """Pending application surfaced to the overseeing GM."""
 
-    character_key = serializers.CharField(source="character.db_key", read_only=True)
+    character_key = serializers.CharField(source="character.character.db_key", read_only=True)
     applicant_username = serializers.CharField(
         source="player_data.account.username",
         read_only=True,

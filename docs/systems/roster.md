@@ -277,7 +277,7 @@ tenure whose character is neither `FROZEN` nor `RETIRED`, by an open `CharacterD
 and by a pending `RosterApplication`, so the slot is reserved the moment work starts.
 `assert_slot_available(account, wants_activity_requirement=...)` raises
 `SlotsFullError` (`slots_full` / `activity_slot_full`) with a message that names what
-to free. Callers: `can_create_character`, `RosterApplicationCreateSerializer`,
+to free, a pending application as an application (#5751). Callers: `can_create_character`, `RosterApplicationCreateSerializer`,
 `RosterApplication.approve` (re-checked with the application left out), the account
 payload (`character_slots`, and `can_create_characters` now also needs a free slot),
 telnet `@characters`.
@@ -559,7 +559,8 @@ The board and journal feeds did that until #5585.
   `{"closed": n}`. The way a tab with no socket of its own takes the character off
   the grid, and the "Every connection" choice from a tab that has one. Foreign or
   unknown ids are refused like `select`.
-- `POST /api/roster/entries/{id}/apply/` - Apply for a character (requires verified email)
+- `POST /api/roster/entries/{id}/apply/` - Apply for a character (requires verified email;
+  `message` of 50 to 2000 characters, which the form counts and states)
 - `POST /api/roster/entries/{id}/set_profile_picture/` - Wear a look (`tenure_media_id`), through `wear_look`: only a look that is not NSFW, not hidden, and is the current tenure's upload or the character's art. Its player or staff only
 - `POST /api/roster/entries/select/` - Set/clear the account's durable character selection
 - `POST /api/roster/entries/{id}/freeze/`, `/thaw/`, `/give-up/` - Slot actions on the
@@ -618,7 +619,7 @@ in the header (`UnreadMailBadge`), mark-read-on-open in `ReceivedMailList`. No t
 command. In-character letters are a different, built system (persona-addressed, delayed,
 can carry coin and items): see [missives.md](missives.md).
 
-### Applications (`/api/roster/applications/`) - staff review queue (#3265)
+### Applications (`/api/roster/applications/`) - staff review queue (#3265) and withdrawal (#5751)
 - `GET /api/roster/applications/` - List applications; `?status=` filters by
   `ApplicationStatus` (`pending`/`approved`/`denied`/`withdrawn`), defaulting to
   pending-only when omitted (`RosterApplicationFilterSet.qs`) so the queue opens on
@@ -628,8 +629,13 @@ can carry coin and items): see [missives.md](missives.md).
   "review_notes"}` drives `RosterApplication.approve()`/`.deny()`
 - `GET /api/roster/applications/pending-count/` - Count of pending applications, for
   the staff hub badge
+- `POST /api/roster/applications/{id}/withdraw/` - The player who applied takes back a
+  pending application (`RosterApplication.withdraw()`), which frees its slot (#5751). 204;
+  400 with a `detail` once staff have answered it. Gated by `IsApplicant`: nobody else
+  passes, staff included. The **Withdraw** button is on the pending notice of the character
+  page (`ApplicationSlot`), and the full Hall tile links there
 
-All four routes are staff-only, gated by `CanApproveApplications`
+The other four routes are staff-only, gated by `CanApproveApplications`
 (`PlayerData.can_approve_applications()` - staff only; #3726 removed the
 trust-evaluation placeholders that used to sit beside it). Distinct from `character_creation`'s DraftApplication review: this
 queue is players applying for staff-authored characters already on the Available

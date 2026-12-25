@@ -70,7 +70,7 @@ message, application annotation) on top of open signup.
 - `signup_allowed(email, token) -> bool` — the pure predicate the adapter calls;
   never distinguishes *why* a token fails (leak-analysis: no oracle for probing
   which emails hold invites — no invite, wrong email, expired, and revoked all
-  collapse to `False`).
+  collapse to `False`, and so does a token with characters no issued token holds, #5751).
 - `redeem_invite(token, email, account) -> AccountInvite | None` — validates
   binding + state, stamps `redeemed_at`/`redeemed_by`; called from the adapter's
   `save_user` immediately after account creation. `None` on any mismatch (a
@@ -194,7 +194,10 @@ retries the send, and staff can hand over a verification link directly (below).
 - The login/signup error paths in `frontend/src/evennia_replacements/api.ts`
   parse error bodies with `res.json().catch(() => null)` and give 5xx responses
   honest messages (#3193) — Django's HTML 500 page must never surface as a raw
-  `Unexpected token '<'` parser error.
+  `Unexpected token '<'` parser error. A login with the right password and an
+  unverified address answers 401 with a pending `verify_email` step; `postLogin`
+  returns `verify_email` for it and `LoginPage` goes to `/register/verify-email`,
+  where the mail can be sent again (#5751).
 
 ---
 

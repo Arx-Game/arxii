@@ -200,6 +200,11 @@ disables the feature, never refuses the converge — `secrets_vault`'s
   out of Sentry is a separate credential (`SENTRY_AUTH_TOKEN`, an internal-
   integration token) used only by CI and developer tooling, never by the game
   process — see `docs/operations/sentry-triage.md`.
+- `ARXII_STAFF_NOTIFICATION_EMAILS` — who gets the mail about a new roster
+  application or a new character: addresses separated by commas (#5751).
+  Set it as a secret and not as a Variable, because the addresses are
+  personal and the repository is public. A changed value reaches the server
+  on the next press of the button. Leave it unset to send no staff mail.
 
 **Pre-stored by the operator — ansible-step-only, never written to the app's
 own EnvironmentFile (#3153; a third category alongside "on-box runtime"

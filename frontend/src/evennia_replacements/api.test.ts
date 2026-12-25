@@ -167,6 +167,27 @@ describe('postLogin', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  // Regression for #5751. An unverified address read as "Login failed". The body is the one
+  // the server sends for the right password of an account with an unverified address.
+  it('says the address is still to be verified', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: vi.fn().mockResolvedValue({
+        status: 401,
+        data: {
+          flows: [{ id: 'login' }, { id: 'signup' }, { id: 'verify_email', is_pending: true }],
+        },
+        meta: { is_authenticated: false },
+      }),
+    });
+
+    await expect(postLogin({ login: 'testuser', password: 'secret' })).resolves.toEqual({
+      kind: 'verify_email',
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('throws error when user data fetch fails after successful login', async () => {
     mockFetch
       .mockResolvedValueOnce({
