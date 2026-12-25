@@ -65106,11 +65106,21 @@ components:
           type: boolean
         is_primary_home_here:
           type: boolean
+        visitor_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitorEntryRow'
+        resident_room:
+          allOf:
+          - $ref: '#/components/schemas/ResidentRoom'
+          nullable: true
       required:
       - building_id
       - is_owner
       - is_primary_home_here
       - is_tenant
+      - resident_room
+      - visitor_entries
     ForcedBurnBand:
       type: object
       description: One resist outcome and the share of her burn reach it forces into
@@ -94974,6 +94984,21 @@ components:
       - sineater_strain_taken
       - sinner_stage_at_end
       - sinner_stage_at_start
+    ResidentRoom:
+      type: object
+      description: What the panel needs for the resident standing in their own apartment
+        room.
+      properties:
+        exit_id:
+          type: integer
+        allows_forcing:
+          type: boolean
+        has_own_text:
+          type: boolean
+      required:
+      - allows_forcing
+      - exit_id
+      - has_own_text
     ResistEffortEnum:
       enum:
       - very_low
@@ -108290,6 +108315,18 @@ components:
       - being
       - body
       - recipient
+    VisitorEntryRow:
+      type: object
+      description: 'One room the Visitor''s Entry lists: whose it is, and the number
+        to go by.'
+      properties:
+        room_id:
+          type: integer
+        name:
+          type: string
+      required:
+      - name
+      - room_id
     VitalsFatigue:
       type: object
       description: All three fatigue pools.

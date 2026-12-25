@@ -37572,6 +37572,8 @@ export interface components {
       is_owner: boolean;
       is_tenant: boolean;
       is_primary_home_here: boolean;
+      visitor_entries: components['schemas']['VisitorEntryRow'][];
+      resident_room: components['schemas']['ResidentRoom'] | null;
     };
     /** @description One resist outcome and the share of her burn reach it forces into a cast (#5347). */
     ForcedBurnBand: {
@@ -53111,6 +53113,12 @@ export interface components {
       /** @description Return the SoulTetherRescue audit row PK. */
       readonly audit_row_id: number;
     };
+    /** @description What the panel needs for the resident standing in their own apartment room. */
+    ResidentRoom: {
+      exit_id: number;
+      allows_forcing: boolean;
+      has_own_text: boolean;
+    };
     /**
      * @description * `very_low` - Very Low Effort
      *     * `low` - Low Effort
@@ -59536,6 +59544,11 @@ export interface components {
       prayer?: number | null;
       clue?: number | null;
       episode?: number | null;
+    };
+    /** @description One room the Visitor's Entry lists: whose it is, and the number to go by. */
+    VisitorEntryRow: {
+      room_id: number;
+      name: string;
     };
     /** @description All three fatigue pools. */
     VitalsFatigue: {

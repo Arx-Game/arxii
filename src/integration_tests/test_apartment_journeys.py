@@ -690,3 +690,24 @@ class VisitorsEntryTests(ApartmentScenario):
             grant_apartment(character.character_sheet, site)
         with self.assertNumQueries(1):
             visitor_rooms(circle_id, persona)
+
+    def _panel(self, pk: int, room: ObjectDB) -> dict:
+        character = self.stand_in(pk, room)
+        client = self.api(self.account_of(character))
+        return client.get(f"/api/buildings/manager/for-room/{room.pk}/").json()
+
+    def test_the_room_panel_is_sent_the_entry_and_a_residents_controls(self) -> None:
+        in_circle = self._panel(self.hobb_pk, self.circle())
+        self.assertEqual(
+            in_circle["visitor_entries"],
+            [{"room_id": self.room_of(self.hobb_pk).pk, "name": "Hobb"}],
+        )
+        self.assertIsNone(in_circle["resident_room"])
+        self.assertEqual(self._panel(self.wren_pk, self.circle())["visitor_entries"], [])
+
+        at_home = self._panel(self.hobb_pk, self.bedroom(self.hobb_pk))
+        controls = at_home["resident_room"]
+        self.assertFalse(controls["allows_forcing"])
+        self.web(self.who(self.hobb_pk), "allow_door_forcing", exit_id=controls["exit_id"])
+        self.assertTrue(self.room_of(self.hobb_pk).allows_forcing)
+        self.assertIsNone(self._panel(self.wren_pk, self.bedroom(self.hobb_pk))["resident_room"])

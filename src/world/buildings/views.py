@@ -26,6 +26,7 @@ from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
 from web.api.mixins import ActingPersonaMixin
+from world.apartments.doors import resident_room_controls, visitor_rooms
 from world.buildings.models import (
     ArchitecturalStyle,
     Building,
@@ -192,6 +193,13 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
             "is_primary_home_here": any(
                 t.is_primary_home and t.tenant_persona_id == persona.pk for t in my_tenancies
             ),
+            # #5819: the Visitor's Entry, when this room is a Circle, and the resident's
+            # own controls, when it is their apartment room.
+            "visitor_entries": [
+                {"room_id": room.pk, "name": room.door.objectdb.db_key}
+                for room in visitor_rooms(profile.pk, persona)
+            ],
+            "resident_room": resident_room_controls(profile.pk, persona.character_sheet_id),
         }
         return Response(ForRoomResultSerializer(payload).data)
 

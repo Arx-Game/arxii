@@ -83,6 +83,27 @@ def visitor_rooms(circle_id: int, persona: Persona) -> list[ApartmentRoom]:
     )
 
 
+def resident_room_controls(room_id: int, sheet_id: int) -> dict[str, object] | None:
+    """What the room panel needs when a resident stands in their own apartment room.
+
+    None anywhere else. ``exit_id`` is the way out, which the door actions are aimed at.
+    """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    room = ApartmentRoom.objects.filter(room_profile_id=room_id, resident_id=sheet_id)
+    room = room.select_related("hall").first()
+    if room is None:
+        return None
+    way_out = ObjectDB.objects.filter(
+        db_location_id=room_id, db_destination_id=room.hall.room_profile_id
+    ).values_list("pk", flat=True)
+    return {
+        "exit_id": way_out[0],
+        "allows_forcing": room.allows_forcing,
+        "has_own_text": room.has_own_text,
+    }
+
+
 def _resident_is_active() -> Q:
     """The residents whose doors show: their player is about, and they are not gone.
 
