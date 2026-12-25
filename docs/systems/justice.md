@@ -253,7 +253,11 @@ rather than resetting to 0 on every fresh capture.
 **The trial waits on the captive** (`initiate_trial`) — an argument check by the accused.
 The service also rolls one for each of its `helpers`, but nothing fills that list: the trial
 request takes no helper, because nothing asks a character whether they will speak (#5690).
-Others help beforehand, with evidence (`submit_exculpatory`; a threshold releases outright; a manufactured
+Others help beforehand, with evidence (`submit_exculpatory`: a character submits once in a
+case, real or manufactured, whatever face they wear, and a player's other characters submit
+nothing for the one who is accused, though the accused may; real evidence carries a fixed
+weight; a manufactured submission is worth what the submitter's "Forge Evidence" check comes to,
+#5728; a threshold releases outright; a manufactured
 submission later exposed backfires on the SUBMITTER, never the accused). A FULL
 verdict's sentence (`_apply_sentence`) scales with prosecution weight through
 `_default_kind_and_amount`'s bands (FINE → HUMILIATION → EXILE/BRIG_TERM → terminal),
@@ -263,6 +267,8 @@ EXECUTION/BANISHMENT unless the terminal conditions independently hold (max weig
 an exhausted case, `failed_outs >= EXECUTION_MIN_FAILED_OUTS`), and even then
 `sentences.terminal_kind_for` downgrades EXECUTION to BANISHMENT for a PC who hasn't
 opted into lethal consequences (ADR-0233 amends ADR-0023's scope note for this fork).
+Evidence and the trial lock the case's row and then read its status (`_lock_open_case`), so
+evidence that comes while the trial is heard is refused.
 `initiate_trial` hands the resolved case to `sentences.schedule_sentence` and fires
 `notifications.notify_verdict_safely`.
 

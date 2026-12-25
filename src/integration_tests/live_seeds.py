@@ -2468,6 +2468,76 @@ _GLIMPSE_SPEC_ANSWERS = (
 
 
 @dataclass(frozen=True)
+class WantedBoardSeed:
+    """What `frontend/e2e/wanted-board-evidence.spec.ts` reads back (#5728)."""
+
+    character_name: str
+    held_name: str
+    case_id: int
+
+
+#: Names the wanted board spec shows on screen; all invented.
+WANTED_BOARD_SPEC_PLACE = "The Assize Steps"
+WANTED_BOARD_SPEC_HELPER = "Hobb Millrace"
+WANTED_BOARD_SPEC_HELD = ("wanted_board_held_player", "Ysmay Tollgate")
+
+
+def seed_wanted_board_spec(*, username: str) -> WantedBoardSeed:
+    """*username*'s character at a notice board, where another is held for trial (#5728).
+
+    Hobb stands in a room with a Notice Board. Ysmay awaits trial in that room's area, and her
+    case needs 50 to release her, so one piece of real evidence (10) leaves her held. Nobody
+    has submitted anything: a second run takes back what an earlier one submitted.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.areas.models import Area  # noqa: PLC0415
+    from world.areas.services import get_room_profile  # noqa: PLC0415
+    from world.justice.models import ExculpatoryEvidence, JusticeCase  # noqa: PLC0415
+    from world.realms.models import Realm  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
+    from world.room_features.seeds import ensure_notice_board_kind  # noqa: PLC0415
+    from world.societies.factories import SocietyFactory  # noqa: PLC0415
+
+    with transaction.atomic():
+        room = _attested_room(WANTED_BOARD_SPEC_PLACE)
+        area = Area.objects.filter(name=WANTED_BOARD_SPEC_PLACE).first() or AreaFactory(
+            name=WANTED_BOARD_SPEC_PLACE
+        )
+        profile = get_room_profile(room)
+        profile.area = area
+        profile.save()
+        RoomFeatureInstance.objects.get_or_create(
+            room_profile=profile, defaults={"feature_kind": ensure_notice_board_kind(), "level": 1}
+        )
+
+        helper = _played_character(
+            AccountDB.objects.get(username=username), WANTED_BOARD_SPEC_HELPER, room
+        )
+        held_account, held_name = WANTED_BOARD_SPEC_HELD
+        held = _played_character(_account_named(held_account), held_name, room)
+        persona = held.roster_entry.character_sheet.primary_persona
+        case = JusticeCase.objects.filter(persona=persona, area=area).first()
+        if case is None:
+            realm, _ = Realm.objects.get_or_create(name=WANTED_BOARD_SPEC_PLACE)
+            case = JusticeCase.objects.create(
+                persona=persona,
+                area=area,
+                society=SocietyFactory(name="The Assize Wardens", realm=realm),
+                prosecution_weight=100,
+            )
+        ExculpatoryEvidence.objects.filter(case=case).delete()
+
+    return WantedBoardSeed(
+        character_name=helper.roster_entry.character_sheet.character.db_key,
+        held_name=persona.name,
+        case_id=case.pk,
+    )
+
+
+@dataclass(frozen=True)
 class GlimpseSpecSeed:
     """What `frontend/e2e/glimpse-cards.spec.ts` reads back (#5292)."""
 

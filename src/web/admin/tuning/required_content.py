@@ -4152,6 +4152,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
     )
     from world.justice.constants import (  # noqa: PLC0415
+        FORGE_EVIDENCE_CHECK_NAME,
         GATHER_EVIDENCE_CHECK_NAME,
         SCRUTINIZE_EVIDENCE_CHECK_NAME,
     )
@@ -4674,6 +4675,17 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "CheckType.DoesNotExist instead of producing evidence for the deed."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(GATHER_EVIDENCE_CHECK_NAME,)),
+        ),
+        ContentDependency(
+            key="forge-evidence-check-type",
+            label="Forge Evidence check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/justice/pipeline.py submit_exculpatory()",
+            consequence=(
+                "Evidence manufactured for somebody held for trial rolls nothing. "
+                "Every forgery counts 4, however good its forger is."
+            ),
+            probe=NamedRowsProbe(label="CheckType", names=(FORGE_EVIDENCE_CHECK_NAME,)),
         ),
         ContentDependency(
             key="scrutinize-evidence-check-type",
