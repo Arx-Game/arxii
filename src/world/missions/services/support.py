@@ -29,11 +29,13 @@ from world.checks.types import ModifierBreakdown, ResolutionContext
 from world.conditions.services import get_effective_capability_value
 from world.mechanics.services import castable_technique_sources
 from world.mechanics.technique_casts import cast_for_roll, cast_link_points
+from world.missions.constants import MissionStatus
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.challenge_options import technique_to_cast
 from world.missions.services.resolution import (
     SUCCESS_LEVEL,
+    lock_run,
     mission_level,
     write_node_snapshots,
 )
@@ -401,6 +403,9 @@ def _roll_and_bank(  # noqa: PLR0913
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
 
     with transaction.atomic():
+        # Help sent twice at once: the second waits here and then finds the first.
+        if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
+            raise BeatActionError(_ERR_NODE_RESOLVED)
         declared = current_support_declarations(instance, node)
         if declared.filter(participant=participant).exists():
             raise BeatActionError(_ERR_ALREADY_DECLARED)

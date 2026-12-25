@@ -193,11 +193,13 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
     not-active / not-contract-holder raise ``AbandonMissionError`` (400).
     """
     participant = participant_for(instance, character)
-    if instance.status != MissionStatus.ACTIVE:
-        raise AbandonMissionError(_ERR_NOT_ACTIVE)
-    if not participant.is_contract_holder:
+    if not participant.is_contract_holder and instance.status == MissionStatus.ACTIVE:
         raise AbandonMissionError(_ERR_NOT_CONTRACT_HOLDER)
     with transaction.atomic():
+        # A choice may end the run at the same moment: what it won is not thrown away.
+        status, _node_id, _is_paused = lock_run(instance)
+        if status != MissionStatus.ACTIVE:
+            raise AbandonMissionError(_ERR_NOT_ACTIVE)
         instance.status = MissionStatus.ABANDONED
         instance.completed_at = timezone.now()
         instance.current_node = None
@@ -819,13 +821,25 @@ def _resolve_if_expired(
 
     Paused instances short-circuit to None first — see ``_resolve_group_if_ready``'s
     docstring for why this must happen before ``resolve_group_node`` is ever reached.
+
+    When what the group chose cannot begin now (a fight with no scene), the beat stays open:
+    everybody still reads it and may pick something else. Whoever answers last reads why.
     """
     if instance.is_paused:
         return None
     deadline = _group_window_deadline(instance, node)
-    if deadline is not None and timezone.now() >= deadline:
+    if deadline is None or timezone.now() < deadline:
+        return None
+    try:
         return _resolve_group(instance, node, reader)
-    return None
+    except BeatActionError:
+        return None
+
+
+def _refuse_during_a_fight(instance: MissionInstance) -> None:
+    """Raise when a fight holds the run: the fight settles the beat, so an answer is spent."""
+    if instance.is_paused and _fight_pause_on(instance):
+        raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
 
 
 def _resolve_group(
@@ -964,6 +978,7 @@ def submit_group_pick(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
+    _refuse_during_a_fight(instance)
     if not group_answers(instance, node).asks(participant.pk):
         raise BeatActionError(_ERR_HELP_IS_THE_PICK)
     entry = next(
@@ -1011,6 +1026,7 @@ def cast_group_vote(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
+    _refuse_during_a_fight(instance)
     answers = group_answers(instance, node)
     if answers.phase != PHASE_VOTE:
         raise BeatActionError(_ERR_VOTE_NOT_OPEN)

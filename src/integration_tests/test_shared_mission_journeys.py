@@ -99,16 +99,23 @@ from world.missions.models import (
     MissionOption,
     MissionOptionRoute,
     MissionRenownAward,
+    MissionSupportDeclaration,
     MissionTemplate,
 )
 from world.missions.services.cron import resolve_expired_group_votes
 from world.missions.services.encounter_option import complete_encounter_for_option
 from world.missions.services.external_acts import notify_external_act
 from world.missions.services.resolution import enter_node
-from world.missions.services.run import gm_assign_mission, share_mission, staff_assign_mission
+from world.missions.services.run import (
+    gm_assign_mission,
+    invite_to_mission,
+    share_mission,
+    staff_assign_mission,
+)
 from world.narrative.models import NarrativeMessageDelivery
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.scenario_services import build_scene_scenario_payload
 from world.seeds.checks import seed_check_resolution_tables
 from world.societies.constants import (
@@ -140,6 +147,12 @@ from world.stories.factories import (
 )
 from world.stories.models import Beat, StakeContractActivation, TransitionRequiredOutcome
 from world.traits.models import CheckOutcome
+from world.worship.factories import (
+    DevotionConfigFactory,
+    DevotionStandingFactory,
+    WorshippedBeingFactory,
+)
+from world.worship.favor_services import ensure_being_modifier_targets
 
 WADED = "<The water takes your boots and gives you the far bank.>"
 FERRIED = "<The ferryman asks no names and rows you over.>"
@@ -1695,6 +1708,160 @@ class HelpingFromTheWeb(_TheBrokenWeir):
         self.assertIn("1) [Hold the rope] (rolls <Steady Hands>, casts <Still Water>)", told)
 
 
+class LeavingABeatBeforeItIsAnswered(_TheBrokenWeir):
+    """A fight, or an act outside the mission, comes between the group and its answers."""
+
+    def make_the_ferry_an_act_elsewhere(self) -> None:
+        ferry = MissionOption.objects.get(pk=self.pks["ferry"])
+        ferry.option_kind = OptionKind.EXTERNAL_ACT
+        ferry.required_act = ExternalAct.TECHNIQUE_CAST
+        ferry.save()
+
+    def make_wading_a_fight(self) -> None:
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        seed_scaling_defaults()
+
+    @tag("regression")
+    def test_a_pick_is_not_kept_for_the_next_visit(self) -> None:
+        """Regression for a pick that stayed when an act elsewhere moved the group on.
+
+        When they came back, the card said that Ysmay had already picked."""
+        self.make_the_ferry_an_act_elsewhere()
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        notify_external_act(self.who("hobb").sheet_data, ExternalAct.TECHNIQUE_CAST)
+        self.assertEqual(self.card("hobb", run)["node_key"], "bank")
+        self.go_to(run, "weir")
+        card = self.card("hobb", run)
+        self.assertEqual([member["answer"] for member in card["members"]], ["none", "none"])
+        self.assertIsNone(card["expires_at"])
+
+    @tag("regression")
+    def test_an_act_during_the_fight_does_not_move_the_mission(self) -> None:
+        """Regression for a spell cast in the mission's own fight, which took the mission to
+        its next step before the fight was settled."""
+        self.make_the_ferry_an_act_elsewhere()
+        self.make_wading_a_fight()
+        SceneFactory(location_id=self.pks["room"])
+        run = self.start()
+        self.did("ysmay", run, "resolve", option_id=self.pks["wade"])
+        notify_external_act(self.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
+        held = MissionInstance.objects.get(pk=run.pk)
+        self.assertEqual((held.current_node_id, held.is_paused), (self.pks["weir"], True))
+
+    @tag("regression")
+    def test_no_pick_or_vote_is_taken_during_a_fight(self) -> None:
+        """Regression for an answer that was taken while the fight settled the beat."""
+        self.make_wading_a_fight()
+        SceneFactory(location_id=self.pks["room"])
+        run = self.start("hobb")
+        for act in (self.pick, self.vote):
+            for name in ("ysmay", "hobb"):
+                act(name, run, "wade")
+        for act in ("group-pick", "group-vote"):
+            refused = self.post("hobb", run, act, option_id=self.pks["ferry"])
+            self.assertEqual(
+                (refused.status_code, refused.json()),
+                (400, ["A fight is in progress; the scenario continues when it ends."]),
+            )
+
+    @tag("regression")
+    def test_a_fight_that_cannot_begin_leaves_the_card_open(self) -> None:
+        """Regression for a group whose card was refused for good once its window ran out.
+
+        They chose a fight and no scene was open. They read the card and choose again."""
+        self.make_wading_a_fight()
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        for ballot in run.group_ballots.all():
+            ballot.created_at = timezone.now() - timedelta(minutes=5)
+            ballot.save()
+        self.assertEqual(self.card("hobb", run)["node_key"], "weir")
+        self.assertIn("[Wade across]", self.telnet(self.who("hobb"), f"mission beat {run.pk}"))
+        self.pick("hobb", run, "wade")
+        self.vote("ysmay", run, "wade")
+        refused = self.post("hobb", run, "group-vote", option_id=self.pks["wade"])
+        self.assertEqual(
+            (refused.status_code, refused.json()),
+            (400, ["There is no active scene for this fight."]),
+        )
+        self.pick("ysmay", run, "ferry")
+        resolved = self.pick("hobb", run, "ferry")["resolved"]
+        self.assertEqual(resolved["story_text"], FERRIED)
+
+
+class ReadingWhoRolled(_TheBrokenWeir):
+    @tag("regression")
+    def test_a_roll_is_told_under_the_name_on_the_card(self) -> None:
+        """Regression for a roll line that named another face than the group's card did."""
+        run = self.start()
+        hobb = self.who("hobb")
+        mask = PersonaFactory(
+            character_sheet=hobb.sheet_data,
+            name="<Grey Mask>",
+            persona_type=PersonaType.TEMPORARY,
+        )
+        share_mission(run, hobb, invited_as=mask)
+        self.go_to(run, "mill")
+        names = [member["character_name"] for member in self.card("ysmay", run)["members"]]
+        self.assertEqual(names, ["Ysmay", "<Grey Mask>"])
+        with self.rolled(), self.captureOnCommitCallbacks(execute=True):
+            self.pick("ysmay", run, "door")
+            self.pick("hobb", run, "door")
+        read = self.story_of("ysmay")
+        self.assertRegex(read, r"\[<Force> · [^\]]+\] <Grey Mask>: Success\.")
+        self.assertNotIn("Hobb", read)
+
+    @tag("regression")
+    def test_a_call_on_favor_is_told_under_the_name_on_the_card(self) -> None:
+        """Regression for a call on favor that named another face than the group's card did."""
+        ysmay = self.who("ysmay")
+        mask = PersonaFactory(
+            character_sheet=ysmay.sheet_data,
+            name="<Grey Mask>",
+            persona_type=PersonaType.TEMPORARY,
+        )
+        DevotionConfigFactory(invocation_check_type=CheckTypeFactory(name="<Invocation>"))
+        being = WorshippedBeingFactory(name="<Ombrin>")
+        ensure_being_modifier_targets(being)
+        DevotionStandingFactory(character_sheet=ysmay.sheet_data, being=being, favor=10)
+        template = MissionTemplate.objects.get(pk=self.pks["template"])
+        run = staff_assign_mission(template, ysmay, persona=mask)
+        share_mission(run, self.who("hobb"))
+        self.go_to(run, "mill")
+        with self.rolled(), self.captureOnCommitCallbacks(execute=True):
+            self.did(
+                "ysmay", run, "group-pick", option_id=self.pks["door"], invoke_being_id=being.pk
+            )
+            self.pick("hobb", run, "door")
+        read = self.story_of("hobb")
+        self.assertRegex(read, r"<Grey Mask> [^\n]*<Ombrin>")
+        self.assertNotIn("Ysmay", read)
+
+
+class AbandoningAMissionThatHasEnded(_TheBrokenWeir):
+    @tag("regression")
+    def test_the_reward_stays_when_the_mission_ended_a_moment_before(self) -> None:
+        """Regression for a mission that was won and then written down as abandoned."""
+        self.make_wading_the_ending()
+        run = self.start("hobb")
+        for act in (self.pick, self.vote):
+            for name in ("ysmay", "hobb"):
+                act(name, run, "wade")
+        # Her request read the run while the last vote was still on its way.
+        run.status = MissionStatus.ACTIVE
+        late = self.post("ysmay", run, "abandon")
+        self.assertEqual(
+            (late.status_code, late.json()), (400, ["That mission is no longer in progress."])
+        )
+        run.status = MissionStatus.RESOLVED
+        self.did("hobb", run, "report", style="accurate")
+        self.assertEqual(self.purses(), [END_MONEY, END_MONEY, 0])
+
+
 class AnsweringAtTheSameMoment(TransactionTestCase):
     """Two answers arrive together, each on its own database connection.
 
@@ -1853,3 +2020,63 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         self.together("world.missions.services.external_acts.activate_stakes_for_party", cast, cast)
         self.weir.did("ysmay", run, "report", style="accurate")
         self.assertEqual(self.weir.purses(), [END_MONEY, 0, 0])
+
+    @tag("postgres", "regression")
+    def test_a_posting_taken_twice_at_once_is_given_once(self) -> None:
+        """Regression for a double click on a notice board that gave the mission twice."""
+        board = ObjectDBFactory(
+            db_key="<a wet notice board>",
+            db_typeclass_path="typeclasses.objects.Object",
+            location=self.weir.who("room"),
+        )
+        template = MissionTemplate.objects.get(pk=self.weir.pks["template"])
+        template.visibility = "open"
+        template.cooldown = timedelta(hours=1)
+        template.save()
+        giver = MissionGiverFactory(name="<Weir Board>", giver_kind=GiverKind.BOARD, target=board)
+        giver.templates.add(template)
+
+        def take() -> Any:
+            return self.weir.api(self.weir.account_of(self.weir.who("ysmay"))).post(
+                f"/api/missions/boards/{board.pk}/take/",
+                {"template_id": template.pk},
+                format="json",
+            )
+
+        answers = self.together("world.missions.services.run.staff_assign_mission", take, take)
+        self.assertEqual(sorted(answer.status_code for answer in answers), [201, 400])
+        self.assertEqual(MissionInstance.objects.count(), 1)
+
+    @tag("postgres", "regression")
+    def test_help_sent_twice_at_once_counts_once(self) -> None:
+        """Regression for a double click on help that rolled twice and eased the beat twice."""
+        run = self.weir.start("hobb")
+        rope = MissionNodeSupportOption.objects.get(node_id=self.weir.pks["weir"])
+
+        def helps() -> Any:
+            with self.weir.rolled():
+                return self.weir.post("hobb", run, "support", source_kind="gem", source_id=rope.pk)
+
+        answers = self.together("world.missions.services.support._support_roll", helps, helps)
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        self.assertEqual(MissionSupportDeclaration.objects.count(), 1)
+
+    @tag("postgres", "regression")
+    def test_an_invitation_accepted_twice_at_once_is_answered(self) -> None:
+        """Regression for a double click on Accept that got a server error."""
+        run = self.weir.start()
+        ysmay, hobb = (self.weir.who(name) for name in ("ysmay", "hobb"))
+        invite = invite_to_mission(
+            run, ysmay.sheet_data.primary_persona, hobb.sheet_data.primary_persona
+        )
+
+        def accept() -> Any:
+            return self.weir.api(self.weir.account_of(hobb)).post(
+                "/api/missions/journal/respond/",
+                {"invite_id": invite.pk, "response": "accept"},
+                format="json",
+            )
+
+        answers = self.together("world.missions.services.run.share_mission", accept, accept)
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        self.assertEqual(run.participants.count(), 2)
