@@ -75,7 +75,7 @@ from world.skills.factories import (
     SpecializationFactory,
 )
 from world.traits.factories import CheckOutcomeFactory
-from world.traits.models import CheckOutcome
+from world.traits.models import CheckOutcome, Trait
 
 #: Creation points Ysmay left unspent, and the experience each one became.
 UNSPENT, RATE = 10, 2
@@ -388,6 +388,15 @@ class TrainingSharesTheWeek(_Scenario):
                 again.json(),
                 [f"You are already training {name}. Change that training instead."],
             )
+
+    def test_a_skill_the_game_already_holds_can_be_typed(self) -> None:
+        """Regression for #5828. A running server has every trait in memory, and a skill read
+        after that is the same object, which is no ``Skill`` to ``isinstance``."""
+        self.assertEqual(type(Trait.objects.get(pk=self.skill_pk)), Trait)
+
+        self.typed("train skill add heraldry ap=5")
+
+        self.assertIn("Heraldry: 5 AP", self.typed("train skill"))
 
     def test_the_mentored_gain_is_what_the_formula_gives(self) -> None:
         """Regression for #5828. 5 x 5 AP + (5 + 20) x (20 + 20) / 30 x (2 + 1) = 125."""
