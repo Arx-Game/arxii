@@ -747,6 +747,32 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
                         resolve_round(self.fight_now())
 
     @tag("regression")
+    def test_a_taunt_does_not_bring_back_a_fighter_who_still_holds_a_cast(self) -> None:
+        """Regression for a refused Taunt that put the fighter who had left back in the fight."""
+        CheckTypeFactory(name="Taunt")
+        fight = self.fight_now()
+        fight.encounter_type = EncounterType.OPEN_ENCOUNTER  # one may leave it between rounds
+        fight.save(update_fields=["encounter_type"])
+        self.begin()
+        SustainedActionFactory(
+            encounter=self.fight_now(),
+            participant=self.seat(self.tobias),
+            sustained_kind=SustainedKind.TECHNIQUE,
+            technique=TechniqueFactory(windup_rounds=2),
+            declared_round=1,
+            resolves_round=3,
+        )
+        with self.commits():
+            self.telnet(self.orla, "encounter resolve")
+        self.telnet(self.tobias, "combat leave")
+        self.assertEqual(self.seat(self.tobias).status, ParticipantStatus.REMOVED)
+        self.begin()
+        self.assertDeclaring(2)
+
+        self.assertIn("you are still holding", self.telnet(self.tobias, "taunt Wynn"))
+        self.assertEqual(self.seat(self.tobias).status, ParticipantStatus.REMOVED)
+
+    @tag("regression")
     def test_a_round_does_not_wait_for_the_dead_or_the_busy(self) -> None:
         """Regression for #5753. One fighter who could not act blocked everybody else."""
         self.on_ready_pace()
