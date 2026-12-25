@@ -402,6 +402,34 @@ describe('an unsent letter', () => {
     expect(value(/^Message/)).toBe('Written before the recipient.');
   });
 
+  // Regression for a letter to Bea that stood addressed to Cal once he was chosen instead.
+  it('stays with the recipient it was written to when another is chosen', async () => {
+    const people = [
+      { id: 5, display_name: 'Bea' },
+      { id: 8, display_name: 'Cal' },
+    ];
+    serveLetters((url) => {
+      const typed = url.searchParams.get('search');
+      if (typed == null) return undefined;
+      return { ...emptyPage(), results: people.filter((p) => p.display_name.startsWith(typed)) };
+    });
+    renderWithProviders(<ComposeMailForm />);
+    const choose = async (name: string) => {
+      const search = screen.getByPlaceholderText('Search character');
+      await userEvent.clear(search);
+      await userEvent.type(search, name);
+      await userEvent.click(await screen.findByRole('button', { name }));
+    };
+    await choose('Bea');
+    await write('The quay', 'For Bea alone.');
+
+    await choose('Cal');
+    expect(value(/^Message/)).toBe('');
+
+    await choose('Bea');
+    expect(value(/^Message/)).toBe('For Bea alone.');
+  });
+
   // Regression for a reply to Cal that stood under Bea's name.
   it('does not show the recipient of an unsent letter over a reply', async () => {
     sessionStorage.clear();

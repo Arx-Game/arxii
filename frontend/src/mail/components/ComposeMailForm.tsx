@@ -123,12 +123,13 @@ function LetterForm({
 
   /** The player picks a recipient or a sender. */
   const address = (to: number | null, name: string, from: number | null) => {
-    // What was written before both were chosen goes along to the choice, unless a letter
-    // waits there already.
-    const unfinished = recipient == null || senderTenure == null;
+    // What was written before somebody was chosen goes along to the choice, unless a letter
+    // waits there already. A letter to somebody stays theirs when another is chosen.
+    const fillsAnEmptyPlace =
+      (recipient == null || to === recipient) && (senderTenure == null || from === senderTenure);
     const next = letterKey(to, from);
     const waiting = readStoredDraft(next);
-    if (!replyTo && unfinished && (draft.subject || draft.content)) {
+    if (!replyTo && fillsAnEmptyPlace && (draft.subject || draft.content)) {
       if (!waiting.subject && !waiting.content) {
         writeStoredDraft(next, draft);
         writeStoredDraft(letterKey(recipient, senderTenure), EMPTY_DRAFT);
