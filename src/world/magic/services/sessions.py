@@ -62,13 +62,17 @@ def _refuse_closed_invitations(
 ) -> None:
     """A block or mute with anybody invited refuses the whole draft, before any row (#5846)."""
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
 
-    for face in faces:
-        if request_closed_between(
-            sender_sheet=initiator, target_sheet=face.character_sheet, flag=True, scene=scene
-        ):
-            raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=face.name))
+    closed = closed_request_targets(
+        sender_sheet=initiator,
+        target_sheets=[face.character_sheet for face in faces],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        face = next(face for face in faces if face.character_sheet == closed[0])
+        raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=face.name))
 
 
 def draft_session(  # noqa: PLR0913

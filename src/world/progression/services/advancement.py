@@ -397,14 +397,16 @@ def _closed_to_trainer(
     The site drafts the session in the trainer's name, so ``draft_session`` alone would treat
     the trainer as the sender and flag the wrong player.
     """
-    from world.scenes.block_services import request_closed_between
+    from world.scenes.block_services import closed_request_targets
     from world.scenes.interaction_services import get_active_scene
 
-    return request_closed_between(
-        sender_sheet=inductee_sheet,
-        target_sheet=officiant_sheet,
-        flag=True,
-        scene=get_active_scene(room),
+    return bool(
+        closed_request_targets(
+            sender_sheet=inductee_sheet,
+            target_sheets=[officiant_sheet],
+            flag=True,
+            scene=get_active_scene(room),
+        )
     )
 
 

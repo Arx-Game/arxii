@@ -560,7 +560,7 @@ def invite_to_voyage(
     already invited or already a participant.
     """
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
     from world.scenes.name_search import face_reaches  # noqa: PLC0415
     from world.travel.models import VoyageInvite, VoyageParticipant  # noqa: PLC0415
 
@@ -578,9 +578,9 @@ def invite_to_voyage(
         raise VoyageError(user_message="You've already invited them.")
     if VoyageParticipant.objects.filter(voyage=voyage, persona=invitee_persona).exists():
         raise VoyageError(user_message="They're already part of this voyage.")
-    if request_closed_between(
+    if closed_request_targets(
         sender_sheet=leader_persona.character_sheet,
-        target_sheet=invitee_persona.character_sheet,
+        target_sheets=[invitee_persona.character_sheet],
         flag=True,
     ):
         raise VoyageError(user_message=NOT_RECEPTIVE_REFUSAL.format(target=invitee_persona.name))

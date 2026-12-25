@@ -56,7 +56,7 @@ persona later. `tools/lint_interaction_visible_to.py` rejects a bare `.visible_t
 
 **Requests one player makes and another answers (#5846).** A block or an IC mute closes
 these too, not only reads of `Interaction`. A new row of this shape (an invitation, offer,
-proposal or ask) asks `block_services.request_closed_between` in the service both web and
+proposal or ask) asks `block_services.closed_request_targets` in the service both web and
 telnet use, before anything is paid, rolled or written, refuses with
 `NOT_RECEPTIVE_REFUSAL` under the face the sender is shown, and leaves a waiting row out of
 the target's lists (`closed_waiting_ids`). A menu row for it is left out. Report a create

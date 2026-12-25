@@ -73,7 +73,7 @@ from world.scenes.action_constants import (
     ActionRequestStatus,
 )
 from world.scenes.action_models import SceneActionRequest
-from world.scenes.block_services import request_closed_between
+from world.scenes.block_services import closed_request_targets
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.interaction_services import (
     create_interaction,
@@ -1275,17 +1275,22 @@ def _refuse_closed_cast_targets(
     from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
     from world.scenes.action_services import not_receptive_refusal  # noqa: PLC0415
 
-    for persona in targets:
-        sheet = persona.character_sheet
-        if (
-            sheet.pk != caster.pk
-            and answers_for_itself(sheet)
-            and not share_a_fight(scene, caster, sheet)
-            and request_closed_between(
-                sender_sheet=caster, target_sheet=sheet, flag=True, scene=scene
-            )
-        ):
-            raise InvalidCastTarget(not_receptive_refusal(persona))
+    asked = [
+        persona
+        for persona in targets
+        if persona.character_sheet_id != caster.pk
+        and answers_for_itself(persona.character_sheet)
+        and not share_a_fight(scene, caster, persona.character_sheet)
+    ]
+    closed = closed_request_targets(
+        sender_sheet=caster,
+        target_sheets=[persona.character_sheet for persona in asked],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        persona = next(persona for persona in asked if persona.character_sheet == closed[0])
+        raise InvalidCastTarget(not_receptive_refusal(persona))
 
 
 def request_technique_cast(  # noqa: PLR0913

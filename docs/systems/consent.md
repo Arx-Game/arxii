@@ -372,15 +372,16 @@ A block or an IC mute also closes a trade, an offer of treatment, an anima ritua
 partner, an invitation to a ritual session, a voyage or a mission, and a cast that names
 another player's character. None of these reads a consent setting.
 
-One function answers for two characters, beside the block reading social actions use
-(`world/scenes/block_services.py`):
+One function answers for everybody a request names, beside the block reading social actions
+use (`world/scenes/block_services.py`):
 
 ```python
-request_closed_between(*, sender_sheet, target_sheet, flag=False, scene=None) -> bool
+closed_request_targets(*, sender_sheet, target_sheets, flag=False, scene=None) -> list
 ```
 
-It reads the faces the two are **wearing**. `flag=True` writes the staff flag for a blocked
-sender. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
+It reads the faces the characters are **wearing** and returns the closed targets, in the order
+given, from one block and mute read. `flag=True` writes the staff flag when the first of them
+blocked the sender. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
 shown, before anything is paid, rolled or written.
 
 | Request | Where it is asked |
@@ -399,9 +400,10 @@ staff flag is written for a student who reaches a trainer who blocked them.
 
 **Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
 `/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet
-`ritual sessions`), proposed trades, and the request a bare telnet `accept` or `deny` picks.
+`ritual sessions`), proposed trades, voyage invitations (`/api/travel/`, telnet `voyage`),
+mission invitations (the journal, web and telnet), and the request a bare telnet `accept` or
+`deny` picks.
 The rows stay, answering one by its number still works, and the sender's lists do not change.
-Voyage and mission invitations already waiting are still listed.
 
 ## Categories that ask before acting (#4187)
 

@@ -458,44 +458,53 @@ def social_control_excluded_target_ids(
     return excluded
 
 
-def request_closed_between(
+def closed_request_targets(
     *,
     sender_sheet: CharacterSheet,
-    target_sheet: CharacterSheet,
+    target_sheets: Iterable[CharacterSheet],
     flag: bool = False,
     scene: Any = None,
-) -> bool:
-    """True when a block or an IC mute closes a request from one character to another (#5846).
+) -> list[CharacterSheet]:
+    """The targets a block or an IC mute closes a request from ``sender_sheet`` to (#5846).
 
-    Read from the faces the two characters wear, never a face the caller names, so the answer
+    Read from the faces the characters wear, never a face the caller names, so the answer
     cannot say who is under a mask. The requests that are not social actions ask it: trades,
     treatment, anima rituals, ritual sessions, casts and invitations. Social actions ask
-    through ``social_actions_closed_to_sender``. The caller words the refusal with
-    ``NOT_RECEPTIVE_REFUSAL`` under the name the sender is shown.
+    through ``social_actions_closed_to_sender``. The closed sheets come back in the order
+    given, and one block and mute read serves all of them. The caller words the refusal with
+    ``NOT_RECEPTIVE_REFUSAL`` under the name the sender is shown for the first.
 
-    ``flag`` writes the staff flag for a blocked sender. A refusal passes it; a menu that
-    only reads which rows to offer does not.
+    ``flag`` writes the staff flag when that first target blocked the sender. A refusal
+    passes it; a menu that only reads which rows to offer does not.
     """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
+    sheets = list(target_sheets)
+    if not sheets:
+        return []
     sender = active_persona_for_sheet(sender_sheet)
-    target = active_persona_for_sheet(target_sheet)
-    if not social_control_excluded_target_ids(initiator_persona=sender, target_personas=[target]):
-        return False
-    if flag:
-        flag_blocked_contact_attempt(initiator_persona=sender, target_persona=target, scene=scene)
-    return True
+    faces = [active_persona_for_sheet(sheet) for sheet in sheets]
+    excluded = social_control_excluded_target_ids(initiator_persona=sender, target_personas=faces)
+    closed = [
+        (sheet, face) for sheet, face in zip(sheets, faces, strict=True) if face.pk in excluded
+    ]
+    if closed and flag:
+        flag_blocked_contact_attempt(
+            initiator_persona=sender, target_persona=closed[0][1], scene=scene
+        )
+    return [sheet for sheet, _face in closed]
 
 
-def closed_waiting_ids(rows: Iterable[tuple[int, Persona, Persona]]) -> set[int]:
+def closed_waiting_ids(rows: Iterable[tuple[int, Persona | None, Persona]]) -> set[int]:
     """The waiting requests a block or an IC mute keeps out of their target's lists (#5846).
 
-    Each row is ``(id, the sender's face, the face asked)``, as the request stored them. The
+    Each row is ``(id, the sender's face, the face asked)``, as the request stored them; a row
+    whose sender's face is gone has nobody to close it against. The
     rows stay in the database, and the sender's own lists are not filtered. The same Block and
     IC mute scope as ``social_control_excluded_target_ids``, read in three queries however
     many requests and senders there are, since a list has many senders and one reader.
     """
-    rows = list(rows)
+    rows = [(pk, sender, target) for pk, sender, target in rows if sender is not None]
     if not rows:
         return set()
 

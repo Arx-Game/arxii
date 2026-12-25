@@ -62,7 +62,7 @@ from world.items.trade.services import (
 from world.roster.services.activity import is_player_character
 from world.roster.services.presence import session_count
 from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
-from world.scenes.block_services import request_closed_between
+from world.scenes.block_services import closed_request_targets
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -173,8 +173,8 @@ def trade_is_closed(
     if not _answers_a_trade(target_sheet):
         return True
     actor_sheet = resolve_actor_sheet(actor)
-    return actor_sheet is not None and request_closed_between(
-        sender_sheet=actor_sheet, target_sheet=target_sheet
+    return actor_sheet is not None and bool(
+        closed_request_targets(sender_sheet=actor_sheet, target_sheets=[target_sheet])
     )
 
 

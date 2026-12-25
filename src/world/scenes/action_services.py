@@ -807,20 +807,20 @@ def _refuse_closed_requests(
     """
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
 
-    for target in targets:
-        if (
-            target is not None
-            and _target_answers_for_itself(target)
-            and request_closed_between(
-                sender_sheet=initiator_persona.character_sheet,
-                target_sheet=target.character_sheet,
-                flag=True,
-                scene=scene,
-            )
-        ):
-            raise ValidationError(not_receptive_refusal(target))
+    asked = [
+        target for target in targets if target is not None and _target_answers_for_itself(target)
+    ]
+    closed = closed_request_targets(
+        sender_sheet=initiator_persona.character_sheet,
+        target_sheets=[target.character_sheet for target in asked],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        target = next(t for t in asked if t.character_sheet == closed[0])
+        raise ValidationError(not_receptive_refusal(target))
 
 
 def _validated_aim_and_source(

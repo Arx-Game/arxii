@@ -281,13 +281,15 @@ def _shared_scene(actor: ObjectDB, target: ObjectDB) -> Scene | None:
 def _requests_closed(actor: ObjectDB, persona: Persona) -> bool:
     """True when a block or mute closes treatment and the anima ritual to the viewer (#5846)."""
     from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
-    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
 
     sheet = _sheet(actor)
     return (
         sheet is not None
         and answers_for_itself(persona.character_sheet)
-        and request_closed_between(sender_sheet=sheet, target_sheet=persona.character_sheet)
+        and bool(
+            closed_request_targets(sender_sheet=sheet, target_sheets=[persona.character_sheet])
+        )
     )
 
 

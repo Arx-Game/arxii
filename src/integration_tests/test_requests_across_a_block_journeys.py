@@ -54,26 +54,31 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
-from world.magic.models import CharacterAnima, RitualSession, Technique
+from world.magic.models import CharacterAnima, RitualSession, Technique, TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.anima_ritual_action import ANIMA_RITUAL_ACTION_KEY
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInvite
 from world.missions.services.run import staff_assign_mission
 from world.progression.exceptions import NoDuranceSiteError
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.factories import RosterEntryFactory, RosterFactory, RosterTenureFactory
+from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest, SceneActionTarget
 from world.scenes.block_services import create_block
-from world.scenes.factories import SceneFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import BlockContactFlag, Mute, Persona, Scene
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.modifier_values import seed_level_seam_tables
+from world.traits.factories import ensure_level_ladder
 from world.traits.models import CheckOutcome, ResultChart
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
 from world.travel.models import VoyageInvite
-from world.vitals.models import CharacterVitals
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 REQUESTS = "/api/action-requests/"
 CAST = "/api/action-requests/cast/"
@@ -165,13 +170,13 @@ class _ThreeInTheLantern(JourneyCase):
 
     # -- the block ------------------------------------------------------------------------
 
-    def tobin_blocks_maren(self, *, his: Persona | None = None, hers: Persona | None = None):
+    def tobin_blocks_maren(self, *, his: Persona | None = None, account_level: bool = True):
         create_block(
             blocker_account=self.account_of(self.tobin),
             blocker_persona=his or persona_of(self.tobin),
-            blocked_persona=hers or persona_of(self.maren),
+            blocked_persona=persona_of(self.maren),
             reason="journey",
-            account_level=True,
+            account_level=account_level,
         )
 
     def maren_blocks_tobin(self) -> None:
@@ -310,6 +315,8 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.tobin_blocks_maren()
         self.assert_all_refused(persona_of(self.tobin), "Tobin")
         self.assert_menu_closed(persona_of(self.tobin))
+        keys = {row["key"] for row in self.menu(persona_of(self.tobin))["items"]}
+        self.assertNotIn("challenge", keys)
         self.assertEqual(BlockContactFlag.objects.count(), 1)
 
     def test_she_has_blocked_the_target(self) -> None:
@@ -317,6 +324,8 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.maren_blocks_tobin()
         self.assert_all_refused(persona_of(self.tobin), "Tobin")
         self.assert_menu_closed(persona_of(self.tobin))
+        keys = {row["key"] for row in self.menu(persona_of(self.tobin))["items"]}
+        self.assertNotIn("challenge", keys)
         self.assertEqual(BlockContactFlag.objects.count(), 0)
 
     def test_the_target_has_muted_her(self) -> None:
@@ -366,7 +375,7 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.tobin_blocks_maren()
         face = persona_of(self.wren)
         keys = {row["key"] for row in self.menu(face)["items"]}
-        self.assertLessEqual({"propose_trade", "treat"}, keys)
+        self.assertLessEqual({"propose_trade", "treat", "challenge"}, keys)
         self.assertTrue(self.menu(face)["anima_ritual_available"])
         self.assertTrue(self.trade(face).success)
         response = self.post(REQUESTS, **self.treat_body(self.wren, face))
@@ -385,6 +394,35 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         response = self.post(CAST, **self.action_body(technique_id=self.ward.pk))
         self.assertEqual(response.status_code, 201, response.content)
 
+    def test_a_block_on_one_face_leaves_a_trade_between_the_others(self) -> None:
+        """Regression for #5846. Tobin blocked her under a second name only, and she trades
+        with the one he wears, whom that block does not name."""
+        other = PersonaFactory(
+            character_sheet=self.tobin.sheet_data,
+            name="Ferryman",
+            persona_type=PersonaType.ESTABLISHED,
+        )
+        self.tobin_blocks_maren(his=other, account_level=False)
+        result = self.trade(persona_of(self.tobin))
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(TradeSession.objects.count(), 1)
+
+    def test_a_character_that_does_not_answer_for_itself_takes_them(self) -> None:
+        """Regression for #5846. Tobin is a story character no staff member plays, so a
+        treatment and a cast reach them across a block as before."""
+        entry = self.tobin.sheet_data.roster_entry
+        entry.roster = RosterFactory(roster_type=RosterType.NPC)
+        entry.save(update_fields=["roster"])
+        self.maren_blocks_tobin()
+        face = persona_of(self.tobin)
+        response = self.post(REQUESTS, **self.treat_body(self.tobin, face))
+        self.assertEqual(response.status_code, 201, response.content)
+        response = self.post(
+            CAST, **self.action_body(technique_id=self.ward.pk, target_persona=face.pk)
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(has_condition(self.tobin, self.warded))
+
     def test_a_fight_both_are_in_goes_on(self) -> None:
         make_fight(
             pcs=[self.maren.sheet_data, self.tobin.sheet_data],
@@ -393,13 +431,48 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
             scene=self.scene,
             room=self.hall,
         )
+        mend = self._mend_for(self.tobin, health=20)
         self.tobin_blocks_maren()
-        response = self.post(
-            CAST,
-            **self.action_body(technique_id=self.ward.pk, target_persona=persona_of(self.tobin).pk),
-        )
-        self.assertEqual(response.status_code, 201, response.content)
+        for technique in (self.ward, mend):
+            body = self.action_body(
+                technique_id=technique.pk, target_persona=persona_of(self.tobin).pk
+            )
+            response = self.post(CAST, **body)
+            self.assertEqual(response.status_code, 201, response.content)
         self.assertTrue(has_condition(self.tobin, self.warded))
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobin.sheet_data)
+        self.assertGreater(vitals.health, 20)
+
+    def _mend_for(self, target: ObjectDB, *, health: int) -> Technique:
+        """A healing technique Maren knows, and a wound on ``target`` for it to mend."""
+        seed_level_seam_tables()
+        ensure_level_ladder()
+        torn = ConditionTemplateFactory(name="Torn Shoulder")
+        binding = TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=torn,
+            check_type=CheckTypeFactory(),
+            target_difficulty_level=0,
+            scene_required=False,
+            once_per_scene_per_helper=False,
+            mend_on_success=5,
+        )
+        mend = self._technique("Field Mend")
+        TechniqueTreatment.objects.create(
+            technique=mend, treatment_template=binding, target_kind=ConditionTargetKind.ALLY
+        )
+        wound = ConditionInstanceFactory(target=target, condition=torn, severity=1)
+        Wound.objects.create(
+            character_sheet=target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=30,
+        )
+        vitals = CharacterVitals.objects.get(character_sheet=target.sheet_data)
+        vitals.health = health
+        vitals.save(update_fields=["health"])
+        return mend
 
 
 @tag("regression")
@@ -470,6 +543,12 @@ class AWaitingRequestLeavesTheTargetsLists(_ThreeInTheLantern):
         """Regression for #5846."""
         self.tobin_blocks_maren()
         self.assert_left_out()
+        # One she sent before the block is still answered by its number.
+        with force_every_check_outcome(self.success):
+            self.telnet(self.tobin, f"accept {self.asked}")
+        self.assertNotEqual(
+            SceneActionRequest.objects.get(pk=self.asked).status, ActionRequestStatus.PENDING
+        )
 
     def test_after_a_mute_they_are_left_out(self) -> None:
         """Regression for #5846."""
@@ -497,6 +576,39 @@ class AnInvitationAcrossABlockIsNotSent(JourneyCase):
             blocked_persona=persona_of(self.maren),
             reason="journey",
         )
+
+    def invitations_shown_to_tobin(self) -> dict[str, Any]:
+        client = self.api_as(self.tobin)
+        return {
+            "voyage": len(client.get("/api/travel/invites/").json()),
+            "job": len(client.get("/api/missions/journal/pending-invites/").json()),
+            "typed voyage": "invited by" in self.telnet(self.tobin, "voyage status"),
+            "typed job": "[invite #" in self.telnet(self.tobin, "mission"),
+        }
+
+    def test_waiting_invitations_leave_the_targets_lists(self) -> None:
+        """Regression for #5846."""
+        template = MissionTemplateFactory(name="<a job>")
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        job = staff_assign_mission(template, self.maren)
+        self.telnet(self.maren, "voyage Stonebridge")
+        self.telnet(self.maren, "voyage invite Tobin")
+        response = self.api_as(self.maren).post(
+            f"/api/missions/journal/{job.pk}/invite/",
+            {"invitee_persona_id": persona_of(self.tobin).pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(
+            self.invitations_shown_to_tobin(),
+            {"voyage": 1, "job": 1, "typed voyage": True, "typed job": True},
+        )
+        self.tobin_blocks_maren()
+        self.assertEqual(
+            self.invitations_shown_to_tobin(),
+            {"voyage": 0, "job": 0, "typed voyage": False, "typed job": False},
+        )
+        self.assertEqual((VoyageInvite.objects.count(), MissionInvite.objects.count()), (1, 1))
 
     def test_a_voyage_invitation(self) -> None:
         """Regression for #5846."""

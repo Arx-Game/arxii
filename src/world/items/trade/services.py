@@ -37,7 +37,7 @@ from world.items.trade.exceptions import (
 )
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.notifications import notify_trade_changed_on_commit
-from world.scenes.block_services import request_closed_between
+from world.scenes.block_services import closed_request_targets
 from world.scenes.interaction_services import get_active_scene
 from world.scenes.name_search import worn_persona_of_sheet
 
@@ -99,9 +99,9 @@ def require_can_propose(
         raise SelfTradeNotAllowed
     if initiator_sheet.character.location != counterparty_sheet.character.location:
         raise RecipientNotAdjacent
-    if request_closed_between(
+    if closed_request_targets(
         sender_sheet=initiator_sheet,
-        target_sheet=counterparty_sheet,
+        target_sheets=[counterparty_sheet],
         flag=True,
         scene=get_active_scene(initiator_sheet.character.location),
     ):

@@ -128,15 +128,17 @@ def _pending_invites_for(character: ObjectDB) -> tuple[JournalInvite, ...]:
     ``_append_pending_invites`` query (commands/missions.py).
     """
     from world.missions.models import MissionInvite  # noqa: PLC0415
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
 
     rows = (
         MissionInvite.objects.filter(
             target_persona__character_sheet=character.sheet_data,
             response=MissionInvite.Response.PENDING,
         )
-        .select_related("instance__template", "target_persona")
+        .select_related("instance__template", "target_persona", "invited_by")
         .order_by("invited_at")
     )
+    hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in rows)
     return tuple(
         JournalInvite(
             invite_id=row.pk,
@@ -145,6 +147,7 @@ def _pending_invites_for(character: ObjectDB) -> tuple[JournalInvite, ...]:
             invited_as=row.target_persona.name,
         )
         for row in rows
+        if row.pk not in hidden
     )
 
 
