@@ -20,6 +20,7 @@ _EVENT_ERROR_MESSAGES: dict[str, str] = {
         "Any publicly listed room is open to you."
     ),
     "SCENE_ALREADY_ACTIVE": "A scene is already active here.",
+    "INVITE_NOT_YOUR_FACE": "You can only invite as one of your own characters.",
     "RSVP_NOT_PERSONA": "Only persona invitations can be RSVP'd.",
     "RSVP_NOT_YOURS": "That invitation is not yours to respond to.",
     "RSVP_CLOSED": "Cannot RSVP to an invitation for an active or finished event.",
@@ -62,6 +63,7 @@ class EventError(Exception):
     PRIVATE_IN_PUBLIC_ROOM = _EVENT_ERROR_MESSAGES["PRIVATE_IN_PUBLIC_ROOM"]
     ROOM_NOT_YOURS = _EVENT_ERROR_MESSAGES["ROOM_NOT_YOURS"]
     SCENE_ALREADY_ACTIVE = _EVENT_ERROR_MESSAGES["SCENE_ALREADY_ACTIVE"]
+    INVITE_NOT_YOUR_FACE = _EVENT_ERROR_MESSAGES["INVITE_NOT_YOUR_FACE"]
     RSVP_NOT_PERSONA = _EVENT_ERROR_MESSAGES["RSVP_NOT_PERSONA"]
     RSVP_NOT_YOURS = _EVENT_ERROR_MESSAGES["RSVP_NOT_YOURS"]
     RSVP_CLOSED = _EVENT_ERROR_MESSAGES["RSVP_CLOSED"]

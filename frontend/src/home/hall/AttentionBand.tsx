@@ -12,11 +12,9 @@
  * substitute. The absent-boards-surface seam is recorded at the plan level;
  * do not re-add a link here without a real destination.
  *
- * Invitation/offer "mine" matching mirrors `EventInvitations.tsx`'s own
- * persona-matching approach (`active_persona_id`/`primary_persona_id`,
- * NOT a full per-character persona fetch) — `EventInvitationFilter` has no
- * response/pending filter (#3412 T1 recon), so invitations are filtered
- * client-side from the flat `GET /api/events/invitations/` list.
+ * Invitations are the ones the server says can be answered, each under the
+ * character it names (`viewer_character_id`). Offers are matched by
+ * `active_persona_id`/`primary_persona_id`.
  */
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -30,6 +28,7 @@ import type { EventInvitation } from '@/events/types';
 import { usePendingMembershipOffersQuery, useRespondToMembershipOffer } from '@/societies/queries';
 import type { OrganizationMembershipOffer } from '@/societies/types';
 import type { MyRosterEntry } from '@/roster/types';
+import { urls } from '@/utils/urls';
 
 const invitationsKey = ['events', 'invitations', 'mine'] as const;
 
@@ -54,10 +53,25 @@ function InvitationRow({ invitation }: { invitation: EventInvitation }) {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const when = new Date(invitation.event_scheduled_real_time).toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
   return (
     <li className="flex items-center justify-between gap-2 py-1 text-sm">
-      {/* PLACEHOLDER copy */}
-      <span>Invited: {invitation.target_name || 'an event'}</span>
+      <span className="min-w-0">
+        <Link to={urls.event(invitation.event)} className="hover:underline">
+          {invitation.event_name}
+        </Link>
+        <span className="block text-muted-foreground">
+          {when}
+          {invitation.invited_by_name && `. Invited by ${invitation.invited_by_name}.`}
+        </span>
+      </span>
       <span className="flex gap-1">
         <Button
           type="button"
@@ -137,21 +151,14 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
   const invitationsByEntry = useMemo(() => {
     const map = new Map<number, EventInvitation[]>();
     for (const inv of invitationsPage?.results ?? []) {
-      if (
-        inv.response !== 'pending' ||
-        inv.target_type !== 'persona' ||
-        inv.target_persona == null
-      ) {
-        continue;
-      }
-      const entry = personaToEntry.get(inv.target_persona);
+      const entry = characters.find((c) => c.character_id === inv.viewer_character_id);
       if (!entry) continue;
       const list = map.get(entry.id) ?? [];
       list.push(inv);
       map.set(entry.id, list);
     }
     return map;
-  }, [invitationsPage, personaToEntry]);
+  }, [invitationsPage, characters]);
 
   const offersByEntry = useMemo(() => {
     const map = new Map<number, OrganizationMembershipOffer[]>();

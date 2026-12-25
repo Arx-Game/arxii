@@ -11,6 +11,15 @@
 
 ## Game Systems
 
+### Events
+
+Scheduled gatherings (`world/events`): an `Event` in a room, its `EventHost` faces,
+`EventInvitation`s and the lifecycle actions (`actions/definitions/events.py`), reached by
+`/api/events/` and the `event` command. Starting one creates its scene with owners; an
+invitation records who sent it, so a block or a mute hides it
+(`invitations_not_hidden`, `invited_event_ids`, `is_event_host`). Details:
+[scenes.md](scenes.md) "Events obey the invariant", [../roadmap/events.md](../roadmap/events.md).
+
 ### Magic
 
 - **Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B, ADR-3771-C, ADR-3771-D,

@@ -16337,6 +16337,10 @@ paths:
       description: ViewSet for managing event invitations.
       parameters:
       - in: query
+        name: answerable
+        schema:
+          type: boolean
+      - in: query
         name: event
         schema:
           type: number
@@ -16407,10 +16411,8 @@ paths:
       description: |-
         An invitee RSVPs accept/decline to their own persona invitation.
 
-        The invitee (not the host) is the actor here; object-level "is this your
-        invitation" is enforced inside the Action (the persona must be the
-        invitation's ``target_persona``), so the permission class only checks
-        authentication.
+        The one who answers is the character the invitation names, when this account plays
+        them now, whichever character the tab plays.
       parameters:
       - in: path
         name: id
@@ -63649,7 +63651,6 @@ components:
       required:
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventCreateRequest:
       type: object
@@ -63688,7 +63689,6 @@ components:
       required:
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventDetail:
       type: object
@@ -63915,6 +63915,27 @@ components:
           type: string
           nullable: true
           readOnly: true
+        event:
+          type: integer
+          readOnly: true
+        event_name:
+          type: string
+          readOnly: true
+        event_scheduled_real_time:
+          type: string
+          format: date-time
+          readOnly: true
+        invited_by_name:
+          type: string
+          readOnly: true
+        viewer_character_id:
+          type: integer
+          nullable: true
+          description: |-
+            The viewer's own character this invitation was sent to, else None.
+
+            Only that character's player is told: for anyone else it would name who wears a face.
+          readOnly: true
         can_bring_guests:
           type: boolean
         response:
@@ -63931,12 +63952,17 @@ components:
           format: date-time
           readOnly: true
       required:
+      - event
+      - event_name
+      - event_scheduled_real_time
       - id
       - invited_at
+      - invited_by_name
       - responded_at
       - response
       - target_name
       - target_type
+      - viewer_character_id
     EventInvitationRequest:
       type: object
       properties:

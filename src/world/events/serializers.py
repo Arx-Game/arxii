@@ -1,9 +1,8 @@
-from datetime import datetime
-
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from web.api.permissions import acting_entry
 from world.events.constants import InvitationTargetType
 from world.events.models import (
     Event,
@@ -27,6 +26,14 @@ class EventHostSerializer(serializers.ModelSerializer):
 
 class EventInvitationSerializer(serializers.ModelSerializer):
     target_name = serializers.SerializerMethodField()
+    event_name = serializers.CharField(source="event.name", read_only=True)
+    event_scheduled_real_time = serializers.DateTimeField(
+        source="event.scheduled_real_time", read_only=True
+    )
+    invited_by_name = serializers.CharField(
+        source="invited_by.name", read_only=True, default=None, allow_null=True
+    )
+    viewer_character_id = serializers.SerializerMethodField()
 
     class Meta:
         model = EventInvitation
@@ -37,16 +44,33 @@ class EventInvitationSerializer(serializers.ModelSerializer):
             "target_organization",
             "target_society",
             "target_name",
+            "event",
+            "event_name",
+            "event_scheduled_real_time",
+            "invited_by_name",
+            "viewer_character_id",
             "can_bring_guests",
             "response",
             "responded_at",
             "invited_at",
         ]
-        read_only_fields = ["id", "target_name", "response", "responded_at", "invited_at"]
+        read_only_fields = ["id", "target_name", "event", "response", "responded_at", "invited_at"]
 
     def get_target_name(self, obj: EventInvitation) -> str | None:
         target = obj.get_active_target()
         return target.name if target else None
+
+    def get_viewer_character_id(self, obj: EventInvitation) -> int | None:
+        """The viewer's own character this invitation was sent to, else None.
+
+        Only that character's player is told: for anyone else it would name who wears a face.
+        """
+        request = self.context.get("request")
+        face = obj.target_persona
+        if request is None or face is None or not request.user.is_authenticated:
+            return None
+        entry = acting_entry(request.user, face.character_sheet_id)
+        return entry.character_sheet_id if entry is not None else None
 
 
 class EventGrandeurContributionSerializer(serializers.ModelSerializer):
@@ -154,8 +178,9 @@ class EventDetailSerializer(serializers.ModelSerializer):
             obj.hosts_cached,
             sheet_ids=user.played_character_sheet_ids if signed_in else (),
             is_staff=bool(signed_in and user.is_staff),
+            viewer=user if signed_in else None,
         )
-        return EventInvitationSerializer(shown, many=True).data
+        return EventInvitationSerializer(shown, many=True, context=self.context).data
 
     def get_grandeur_total_spent(self, obj: Event) -> int:
         return sum(row.amount_spent for row in obj.grandeur_contributions_cached)
@@ -177,16 +202,12 @@ class EventDetailSerializer(serializers.ModelSerializer):
 class _EventScheduleMixin:
     """Shared validation for event scheduling fields."""
 
-    scheduled_ic_time = serializers.DateTimeField(required=False)
-
-    def validate_scheduled_real_time(self, value: datetime) -> datetime:
-        if value <= timezone.now():
-            msg = "Scheduled time must be in the future."
-            raise serializers.ValidationError(msg)
-        return value
-
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
+        when = attrs.get("scheduled_real_time")  # noqa: STRING_LITERAL
+        if when is not None and when <= timezone.now():
+            msg = "Scheduled time must be in the future."
+            raise serializers.ValidationError(msg)
         is_public = attrs.get("is_public")  # noqa: STRING_LITERAL
         if is_public is None:
             is_public = self.instance.is_public if self.instance is not None else True
@@ -195,9 +216,9 @@ class _EventScheduleMixin:
         else:
             location = self.instance.location if self.instance is not None else None
         if not is_public and location is not None and location.is_public:
-            raise serializers.ValidationError(
-                {"is_public": "A private event cannot be held in a publicly-listed room."}  # noqa: STRING_LITERAL
-            )
+            # No field name: the page shows this sentence as it is.
+            msg = "A private event cannot be held in a publicly-listed room."
+            raise serializers.ValidationError(msg)
         return attrs
 
 
@@ -239,6 +260,8 @@ class EventCreateSerializer(_EventScheduleMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Event
+        # The form sends no in-game date: the game clock gives it (``create_event``).
+        extra_kwargs = {"scheduled_ic_time": {"required": False}}
         fields = [
             "name",
             "description",

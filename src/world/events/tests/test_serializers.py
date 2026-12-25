@@ -39,7 +39,7 @@ class EventCreateSerializerPrivacyTest(TestCase):
 
         serializer = EventCreateSerializer(data=payload)
         self.assertFalse(serializer.is_valid())
-        self.assertIn("is_public", serializer.errors)
+        self.assertIn("non_field_errors", serializer.errors)
 
     def test_valid_when_public_event_in_public_room(self) -> None:
         """A public event in a publicly-listed room is fine."""
@@ -81,7 +81,7 @@ class EventUpdateSerializerPrivacyTest(TestCase):
             partial=True,
         )
         self.assertFalse(serializer.is_valid())
-        self.assertIn("is_public", serializer.errors)
+        self.assertIn("non_field_errors", serializer.errors)
 
     def test_valid_when_keeping_public_in_public_room(self) -> None:
         """Updating is_public=True on a public room event is fine."""

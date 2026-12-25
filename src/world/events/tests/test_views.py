@@ -285,7 +285,8 @@ class EventInviteBlockMuteVisibilityTestCase(APITestCase):
         blocked_data = blocked_response.data
         control_data = control_response.data
         self.assertEqual(set(blocked_data.keys()), set(control_data.keys()))
-        unique_fields = {"id", "invited_at"}
+        # The two invitations are to two different events.
+        unique_fields = {"id", "invited_at", "event", "event_name", "event_scheduled_real_time"}
         for field in set(blocked_data.keys()) - unique_fields:
             self.assertEqual(blocked_data[field], control_data[field], field)
 
