@@ -15,6 +15,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from actions.definitions.communication import EmitAction, PemitAction
@@ -62,7 +63,13 @@ from world.gm.models import (
     GuideProfile,
     TableUpdateRequest,
 )
-from world.gm.permissions import CanViewGMPromptQueue, IsGM, IsGMOrStaff
+from world.gm.permissions import (
+    CanViewGMPromptQueue,
+    CanWriteGMTable,
+    CanWriteGMTableMembership,
+    IsGM,
+    IsGMOrStaff,
+)
 from world.gm.prompt_services import (
     narration_location_for,
     prompt_visible_to,
@@ -104,6 +111,7 @@ from world.gm.serializers import (
 from world.gm.services import (
     TableRequestError,
     archive_table,
+    create_table,
     find_situations,
     gm_application_queue,
     gm_attention,
@@ -325,7 +333,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
     clears when nobody is logged in as the character, #5288).
 
-    Archive and transfer ownership are staff-only lifecycle actions.
+    A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+    Delete, archive and transfer ownership are staff-only lifecycle actions.
     """
 
     queryset = GMTable.objects.select_related("gm__account").order_by("-created_at")
@@ -333,7 +342,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
     filterset_class = GMTableFilter
     filter_backends = [DjangoFilterBackend]
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanWriteGMTable]
 
     def _annotate_counts(self, qs: QuerySet[GMTable]) -> QuerySet[GMTable]:
         """Annotate ``member_count`` and ``story_count`` once per queryset.
@@ -413,6 +422,12 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
         return context
 
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        """Open the table for the caller, whatever GM the body names (#5693)."""
+        serializer.instance = create_table(
+            self.request.user.gm_profile, **serializer.validated_data
+        )
+
     @action(detail=True, methods=["post"], permission_classes=[IsAdminUser])
     def archive(self, request: Request, pk: str | None = None) -> Response:
         table = self.get_object()
@@ -464,9 +479,14 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
         table = self.get_object()
-        if not may_read_table_hooks(request.user, table):
+        if not may_read_table_hooks(request.user, table, int(sheet_pk)):
             return Response(
-                {"detail": "Only the GM running this table reads its players' hooks."},
+                {
+                    "detail": (
+                        "Only the GM who runs this table can read its players' hooks. "
+                        "A GM cannot read the hooks of their own character."
+                    )
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
         sheet = get_object_or_404(CharacterSheet, pk=int(sheet_pk))
@@ -512,7 +532,14 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
 
-class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+class GMTableMembershipViewSet(
+    ActingPersonaMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.ListModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
     """GM table membership management.
 
     Staff sees all memberships. GMs (table owners) see all memberships at their
@@ -524,7 +551,8 @@ class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     → the roster tenure the account holds on that sheet (#5288).
 
     Creation uses the join_table service to apply temporary-persona validation.
-    Destroy is a soft-leave — the record remains with left_at set.
+    Destroy is a soft-leave — the record remains with left_at set. A membership is never
+    changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
     """
 
     queryset = GMTableMembership.objects.select_related("table__gm", "persona").order_by("-pk")
@@ -532,7 +560,7 @@ class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     filterset_class = GMTableMembershipFilter
     filter_backends = [DjangoFilterBackend]
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanWriteGMTableMembership]
 
     def get_queryset(self) -> QuerySet[GMTableMembership]:
         qs = super().get_queryset()

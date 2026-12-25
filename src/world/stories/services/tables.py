@@ -75,8 +75,7 @@ def offer_story_to_gm(
         msg = "Only a story with a Personal owner can be offered to a GM."
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
-        msg = "Withdraw from the current GM's table before offering this story to another GM."
-        raise StoryGMOfferError(msg)
+        raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
 
     with transaction.atomic():
         offer = StoryGMOffer.objects.create(
@@ -92,12 +91,14 @@ def offer_story_to_gm(
 def accept_story_offer(*, offer: StoryGMOffer, response_note: str = "") -> StoryGMOffer:
     """GM accepts the offer; story is assigned to the GM's first ACTIVE table.
 
-    Raises StoryGMOfferError if the offer is not PENDING or the GM has no
-    ACTIVE table to receive the story.
+    Raises StoryGMOfferError if the offer is not PENDING, the story already has a
+    table, or the GM has no ACTIVE table to receive it.
     """
     if offer.status != StoryGMOfferStatus.PENDING:
         msg = "Offer is no longer pending and cannot be accepted."
         raise StoryGMOfferError(msg)
+    if offer.story.primary_table_id is not None:
+        raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
     table = offer.offered_to.tables.filter(status=GMTableStatus.ACTIVE).first()
     if table is None:
         msg = "The receiving GM has no active table to assign the story to."

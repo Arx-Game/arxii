@@ -366,8 +366,10 @@ class GMTableSerializer(serializers.ModelSerializer):
             "story_count",
             "viewer_role",
         ]
+        # ``gm`` is whoever opened the table; staff hand it over through ``transfer_ownership``.
         read_only_fields = [
             "id",
+            "gm",
             "gm_username",
             "created_at",
             "archived_at",
@@ -469,6 +471,14 @@ class GMTableMembershipSerializer(serializers.ModelSerializer):
         if request is not None and obj.table.gm.account_id == request.user.pk:
             return sheet_id
         return sheet_id_for_viewer(self.context.get("view"), sheet_id=sheet_id, face=obj.persona)
+
+    def validate_table(self, table: GMTable) -> GMTable:
+        """A GM adds members to a table they run; staff add them to any (#5693)."""
+        user = self.context["request"].user
+        if not user.is_staff and table.gm.account_id != user.pk:
+            msg = "You can only add members to a table you run."
+            raise serializers.ValidationError(msg)
+        return table
 
 
 class GMRosterInviteSerializer(serializers.ModelSerializer):
