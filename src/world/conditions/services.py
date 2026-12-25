@@ -340,6 +340,16 @@ def _not_suppressed_q() -> Q:
     )
 
 
+def in_force_q() -> Q:
+    """Filter for condition instances that act on their bearer: not suppressed, not faded.
+
+    A condition that faded to nothing (``resolved_at``) is over everywhere (#5888). Its row
+    stays for the next application to reuse. The Python form is
+    ``world.conditions.handlers.is_active_at``.
+    """
+    return Q(resolved_at__isnull=True) & _not_suppressed_q()
+
+
 def _lazily_expired(instances: "Sequence[ConditionInstance]") -> list[ConditionInstance]:
     """The in-game-time instances among ``instances`` whose expiry has passed (#2537)."""
     now = timezone.now()
@@ -358,6 +368,7 @@ def get_active_conditions(
     category: "ConditionCategory | None" = None,
     condition: ConditionTemplate | None = None,
     include_suppressed: bool = False,
+    include_faded: bool = False,
 ) -> QuerySet[ConditionInstance]:
     """
     Get active condition instances on a target.
@@ -367,6 +378,8 @@ def get_active_conditions(
         category: Filter to specific category instance
         condition: Filter to specific condition template instance
         include_suppressed: Include suppressed conditions
+        include_faded: Include rows that faded to nothing, for a caller that reuses or
+            clears one. A faded condition is otherwise over.
 
     Returns:
         QuerySet of active ConditionInstance objects
@@ -378,8 +391,11 @@ def get_active_conditions(
         "source_item__template",
     )
 
+    # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
+    if not include_faded:
+        qs = qs.filter(resolved_at__isnull=True)
+
     if not include_suppressed:
-        # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
         qs = qs.filter(_not_suppressed_q())
 
     if category:
@@ -453,6 +469,7 @@ def get_condition_instance(
     condition: ConditionTemplate,
     *,
     include_suppressed: bool = False,
+    include_faded: bool = False,
 ) -> ConditionInstance | None:
     """
     Get a specific condition instance on a target.
@@ -461,12 +478,16 @@ def get_condition_instance(
         target: The ObjectDB instance
         condition: ConditionTemplate instance
         include_suppressed: Include suppressed conditions in search
+        include_faded: Include a row that faded to nothing (see ``get_active_conditions``)
 
     Returns:
         ConditionInstance or None
     """
     return get_active_conditions(
-        target, condition=condition, include_suppressed=include_suppressed
+        target,
+        condition=condition,
+        include_suppressed=include_suppressed,
+        include_faded=include_faded,
     ).first()
 
 
@@ -1475,6 +1496,7 @@ def _start_again(
         setattr(existing, name, value)
     existing.source_persona = params.source_persona or existing.face_of_source()
     existing.save()
+    existing.detected_by.clear()  # a concealment that starts again is pierced by nobody yet
     tell_condition_landed(existing)
     return ApplyConditionResult(
         success=True,
@@ -2078,10 +2100,10 @@ def advance_condition_stage(*, payload: object, condition_name: str) -> int | No
 
     target = payload.character  # type: ignore[union-attr]
     instance = get_condition_instance(target, template)
-    if instance is None or instance.resolved_at is not None:  # faded to nothing is not on them
+    if instance is None:
         apply_condition(target=target, condition=template)
         instance = get_condition_instance(target, template)
-        if instance is None or instance.resolved_at is not None:
+        if instance is None:
             return None  # application was cancelled or resisted
         # A freshly applied progressive condition already sits on its first
         # stage; entering the space IS the first step, so don't advance again.
@@ -2539,7 +2561,9 @@ def end_conditions(instances: "Iterable[ConditionInstance]") -> None:
             instance,
             instance_pk,
             notify_stories=False,
-            may_hold_death_back=instance.condition_id in holding_death_back,
+            # One that had already faded settled its death then, so it settles none now.
+            may_hold_death_back=instance.condition_id in holding_death_back
+            and instance.resolved_at is None,
         )
 
 
@@ -2671,7 +2695,9 @@ def remove_condition(
     Emits reactive events:
     - CONDITION_REMOVED (post-delete, frozen)
     """
-    instance = get_condition_instance(target, condition, include_suppressed=include_suppressed)
+    instance = get_condition_instance(
+        target, condition, include_suppressed=include_suppressed, include_faded=True
+    )
     if not instance:
         return False
 
@@ -2764,7 +2790,7 @@ def remove_conditions_by_category(
     Returns:
         List of removed ConditionTemplates
     """
-    instances = list(get_active_conditions(target, category=category))
+    instances = list(get_active_conditions(target, category=category, include_faded=True))
     end_conditions(instances)
     return [instance.condition for instance in instances]
 
@@ -3507,7 +3533,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
     return list(
         ConditionInstance.objects.filter(
-            Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now),
+            in_force_q(),
             target_id__in=ids,
         )
         .filter(
@@ -5021,7 +5047,7 @@ def _active_matching_instances(
     now = timezone.now()
     return (
         ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             template_q,
             target_id__in=target_ids,
         )
@@ -5528,6 +5554,7 @@ def _persist_advanced_severity(instance: ConditionInstance, was_resolved: bool) 
     instance.save(update_fields=update_fields)
     _invalidate_condition_handler(instance.target)
     if was_resolved and instance.resolved_at is None:
+        instance.detected_by.clear()  # a concealment that starts again is pierced by nobody yet
         _refresh_room_if_concealing(instance.target, instance.condition)
         # A condition that had faded to nothing and is gained again has landed again (#5560).
         _tell_bearer(instance, instance.condition.player_description)
@@ -5931,6 +5958,10 @@ def decay_condition_severity(
                 source=CorruptionRecoverySource.PASSIVE_DECAY,
                 _from_decay=True,
             )
+
+    if resolved and not previously_resolved:
+        # A condition that faded to nothing holds no death back any more (ADR-4098).
+        _resolve_deferred_death_on_expiry(instance.target, instance.condition)
 
     return SeverityDecayResult(
         previous_stage=previous_stage,

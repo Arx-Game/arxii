@@ -176,8 +176,6 @@ def _serialize_active_conditions(
         if not can_view_hidden:
             qs = qs.filter(condition__is_visible_to_others=True)
         instances = list(qs.order_by("-condition__display_priority"))
-    # One that faded to nothing is not on the target any more.
-    instances = [inst for inst in instances if inst.resolved_at is None]
     if hide_unaware:
         instances = [inst for inst in instances if inst.is_aware]
     # A worn item's name shows only to those who may see hidden conditions (the owner, GM,

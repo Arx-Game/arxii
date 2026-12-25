@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import timedelta
+from functools import partial
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from django.db import models
 
@@ -14,6 +17,9 @@ from world.game_clock.task_registry import (
     FrequencyType,
     register_task,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger("world.game_clock.tasks")
 
@@ -121,12 +127,20 @@ def weekly_rollover_task() -> None:
         ("fashion showcase settlement", _run_fashion_settlement),
     ]
 
-    for name, processor in processors:
+    _run_each("Weekly rollover", processors)
+
+
+def _run_each(label: str, jobs: list[tuple[str, Callable[[], object]]]) -> set[str]:
+    """Run every job, so one failure does not block the others. Returns the names that failed."""
+    failed: set[str] = set()
+    for name, job in jobs:
         try:
-            processor()
-            logger.info("Weekly rollover: %s complete", name)
+            job()
+            logger.info("%s: %s complete", label, name)
         except Exception:
-            logger.exception("Weekly rollover: %s failed", name)
+            logger.exception("%s: %s failed", label, name)
+            failed.add(name)
+    return failed
 
 
 def _run_fashion_settlement() -> None:
@@ -468,8 +482,17 @@ def batch_condition_expiration_cleanup() -> None:
             "source_technique",
         )
     )
-    end_conditions(expired)
-    logger.info("Condition expiration cleanup: %d expired conditions deleted", len(expired))
+    by_bearer: dict[str, list[ConditionInstance]] = defaultdict(list)
+    for instance in expired:
+        by_bearer[f"bearer {instance.target_id}"].append(instance)
+    # One bearer at a time, each in end_conditions' own transaction: an authored flow that
+    # fails on one removal keeps that bearer's conditions for the next run and nobody else's.
+    failed = _run_each(
+        "Condition expiration cleanup",
+        [(name, partial(end_conditions, held)) for name, held in by_bearer.items()],
+    )
+    ended = sum(len(held) for name, held in by_bearer.items() if name not in failed)
+    logger.info("Condition expiration cleanup: %d expired conditions deleted", ended)
 
 
 def batch_relationship_temp_condition_cleanup() -> None:

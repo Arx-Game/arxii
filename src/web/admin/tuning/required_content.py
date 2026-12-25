@@ -2924,7 +2924,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
 
     from world.conditions.constants import ControlLossFiresOn  # noqa: PLC0415
     from world.conditions.models import ConditionInstance, ControlLossTrigger  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
     from world.species.models import SpeciesGiftGrant  # noqa: PLC0415
 
@@ -2946,7 +2946,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
         # primary-key one-to-one onto ObjectDB), so the sheet id matches the instance's
         # ``target_id`` with no join.
         carries = ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             condition_id=condition_id,
             target_id=OuterRef("character_id"),
             resolved_at__isnull=True,

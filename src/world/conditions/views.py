@@ -393,7 +393,7 @@ class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
         filterset.queryset = get_active_conditions(
             character,
             include_suppressed=filterset.form.cleaned_data.get("awaiting_consent") is True,
-        ).filter(is_aware=True, resolved_at__isnull=True)  # one faded to nothing is not on her
+        ).filter(is_aware=True)
         conditions = filterset.qs.order_by(
             "-condition__display_priority",
             "condition__category__display_order",
@@ -427,7 +427,7 @@ class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
 
         conditions = list(
             get_active_conditions(character)
-            .filter(is_aware=True, resolved_at__isnull=True)
+            .filter(is_aware=True)
             .order_by(
                 "-condition__display_priority",
                 "condition__category__display_order",
@@ -525,7 +525,7 @@ class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
         # Only show visible conditions
         conditions = (
             get_active_conditions(target)
-            .filter(condition__is_visible_to_others=True, resolved_at__isnull=True)
+            .filter(condition__is_visible_to_others=True)
             .order_by(
                 "-condition__display_priority",
                 "condition__category__display_order",

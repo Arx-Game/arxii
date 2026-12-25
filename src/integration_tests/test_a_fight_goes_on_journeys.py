@@ -44,6 +44,14 @@ from actions.factories import (
 )
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from flows.constants import EventName
+from flows.consts import FlowActionChoices
+from flows.factories import (
+    FlowDefinitionFactory,
+    FlowStepDefinitionFactory,
+    TriggerDefinitionFactory,
+)
+from flows.models.triggers import TriggerDefinition
 from integration_tests.harness import ComesAndGoes, JourneyCase, Mailbox
 from integration_tests.test_soul_tether_consent_journeys import _TwoWillingSouls
 from world.areas.positioning.factories import (
@@ -128,12 +136,19 @@ from world.conditions.constants import (
     DurationType,
     StackBehavior,
 )
-from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionCheckModifierFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import (
     advance_condition_stage,
     apply_condition,
     decay_condition_severity,
+    passes_concealment_check,
+    register_detection,
     remove_condition,
 )
 from world.covenants.constants import DefenseStyle
@@ -2637,14 +2652,104 @@ class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
         self.assertEqual(offer.status, ActionRequestStatus.EXPIRED)
         self.assertTold(self.wynn, "so your offer to treat it has ended.")
 
+    def removal_flow(self) -> TriggerDefinition:
+        """An authored flow on ``CONDITION_REMOVED`` that raises when it runs."""
+        flow = FlowDefinitionFactory()
+        FlowStepDefinitionFactory(
+            flow=flow, action=FlowActionChoices.SET_CONTEXT_VALUE, variable_name="nobody"
+        )
+        return TriggerDefinitionFactory(
+            flow_definition=flow, event_name=EventName.CONDITION_REMOVED
+        )
+
+    def lapsed(self, character: ObjectDB, **authored: Any) -> int:
+        """A timed condition on ``character`` that is already past its end."""
+        template = ConditionTemplateFactory(
+            default_duration_type=DurationType.INGAME_TIME, **authored
+        )
+        with self.commits():
+            held = apply_condition(character, template).instance
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+        return held.pk
+
+    def left_of(self, rows: list[int]) -> list[int]:
+        return list(ConditionInstance.objects.filter(pk__in=rows).values_list("pk", flat=True))
+
+    @tag("regression")
+    def test_one_broken_flow_does_not_stop_the_hourly_cleanup(self) -> None:
+        """Regression for an authored flow that failed on one removal: the hourly cleanup
+        then ended no timed condition for anybody."""
+        snag = ConditionTemplateFactory(name="Snagged")
+        snag.reactive_triggers.add(self.removal_flow())
+        elsewhere = self.make_player("Ilse", room=self.make_room("The Loft"))
+        with self.commits():
+            apply_condition(elsewhere, snag)
+        rows = [self.lapsed(elsewhere), self.lapsed(self.wynn)]
+
+        with self.assertLogs("world.game_clock.tasks", level="ERROR"), self.commits():
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of(rows), rows[:1])
+
+    @tag("regression")
+    def test_a_removed_condition_with_its_own_removal_flow_still_ends(self) -> None:
+        """Regression for a condition that carries its own flow on removal: the flow's row
+        went with the condition and running it raised, so the condition never ended."""
+        template_flow = self.removal_flow()
+        template = ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+        template.reactive_triggers.add(template_flow)
+        with self.commits():
+            held = apply_condition(self.wynn, template).instance
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+        row = held.pk
+        # Something else happens to him, so his flows are read and held in memory.
+        apply_condition(self.wynn, ConditionTemplateFactory())
+
+        with self.commits():
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of([row]), [])
+
+    @tag("regression")
+    def test_a_faded_condition_runs_none_of_its_flows(self) -> None:
+        """Regression for a condition worn down to nothing whose authored flow still ran."""
+        snag = ConditionTemplateFactory(name="Snagged")
+        snag.reactive_triggers.add(self.removal_flow())
+        with self.commits():
+            held = apply_condition(self.wynn, snag).instance
+        decay_condition_severity(held, held.severity)
+        plain = ConditionTemplateFactory()
+        with self.commits():
+            apply_condition(self.wynn, plain)
+
+        with self.commits():
+            self.assertTrue(remove_condition(self.wynn, plain))
+
+    @tag("regression")
+    def test_it_fades_to_nothing(self) -> None:
+        """Regression for a condition worn down to nothing: the death it held back was
+        never settled, and it must wait for the last condition that holds it."""
+        held = [self.holding_on(name) for name in ("Last Stand", "Borrowed Time")]
+
+        decay_condition_severity(held[0], held[0].severity)
+        self.assertAlive()
+        decay_condition_severity(held[1], held[1].severity)
+
+        self.assertDead()
+
     @tag("regression")
     def test_the_hourly_cleanup_asks_no_more_for_five_than_for_one(self) -> None:
         """Regression for the shared step the hourly cleanup now takes: its cost must not grow
-        with the number of conditions when nothing follows."""
-        template = ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+        with the number of conditions one bearer has when nothing follows."""
+        templates = [
+            ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+            for _ in range(5)
+        ]
 
-        def cost_of(characters: list[ObjectDB]) -> int:
-            for character in characters:
+        def cost_of(character: ObjectDB, count: int) -> int:
+            for template in templates[:count]:
                 held = apply_condition(character, template).instance
                 held.expires_at = timezone.now() - timedelta(minutes=1)
                 held.save(update_fields=["expires_at"])
@@ -2652,13 +2757,9 @@ class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
                 batch_condition_expiration_cleanup()
             return len(queries)
 
-        cost_of([self.wynn, self.tobias, self.orla])  # Warm what is read once for good.
-        others = [
-            self.make_player(name, room=self.yard) for name in ("Ilse", "Cassian", "Dara", "Edda")
-        ]
-        cost_of(others)  # Each newcomer's own rows are read once too.
+        cost_of(self.wynn, 5)  # Warm what is read once for good.
 
-        self.assertEqual(cost_of([self.tobias, *others]), cost_of([self.wynn]))
+        self.assertEqual(cost_of(self.wynn, 5), cost_of(self.wynn, 1))
 
 
 class AConditionThatFadesToNothing(_AFightWithAGm):
@@ -2700,6 +2801,60 @@ class AConditionThatFadesToNothing(_AFightWithAGm):
         self.assertEqual((summary["total_conditions"], summary["conditions"]), (0, []))
         seen = self.gm.get(f"/api/conditions/character/observed/?target_id={self.tobias.pk}")
         self.assertEqual(seen.data, [])
+
+    @tag("regression")
+    def test_look_does_not_show_it(self) -> None:
+        """Regression for a condition worn down to nothing that ``look`` still showed."""
+        self.dazed.observer_description = "He sways on his feet."
+        self.dazed.save(update_fields=["observer_description"])
+        self.mark("Dazed")
+        self.assertIn("He sways on his feet.", self.telnet(self.orla, "look Tobias"))
+
+        self.fade(self.dazed)
+
+        for looker in (self.orla, self.tobias):
+            self.assertNotIn("He sways on his feet.", self.telnet(looker, "look Tobias"))
+
+    @tag("regression")
+    def test_his_roll_does_not_count_it(self) -> None:
+        """Regression for a condition worn down to nothing whose flat penalty still counted
+        on a roll that no screen of his showed."""
+        flee = FleeConfig.objects.get(pk=1).check_type
+        ConditionCheckModifierFactory(
+            condition=self.dazed,
+            check_type=flee,
+            modifier_value=-5,
+            scales_with_severity=False,
+        )
+        self.mark("Dazed")
+        self.fade(self.dazed)
+        self.begin()
+        self.flees(self.tobias, "Success")
+
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")) as rolls,
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+
+        self.assertEqual([c.extra_modifiers for c in rolls.calls if c.check_type == flee], [0])
+
+    @tag("regression")
+    def test_a_concealment_that_starts_again_is_pierced_by_nobody(self) -> None:
+        """Regression for a faded concealment that came back already seen through by
+        whoever had pierced it the last time."""
+        hidden = ConditionTemplateFactory(
+            name="Shrouded",
+            category=ConditionCategoryFactory(conceals_from_perception=True),
+        )
+        self.mark(hidden.name)
+        register_detection(self.wynn.sheet_data, self.tobias)
+        self.assertTrue(passes_concealment_check(self.wynn, self.tobias))
+        self.fade(hidden)
+
+        self.mark(hidden.name)
+
+        self.assertFalse(passes_concealment_check(self.wynn, self.tobias))
 
     @tag("regression")
     def test_applied_again_it_is_back(self) -> None:

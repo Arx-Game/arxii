@@ -1551,7 +1551,7 @@ class CharacterSheet(SharedMemoryModel):
             Prefetch(
                 "character__condition_instances",
                 queryset=ConditionInstance.objects.filter(
-                    is_suppressed=False
+                    is_suppressed=False, resolved_at__isnull=True
                 ).select_related("condition"),
                 to_attr="cached_active_condition_templates",
             )
@@ -1570,6 +1570,7 @@ class CharacterSheet(SharedMemoryModel):
             for ci in ConditionInstance.objects.filter(
                 target=self.character,
                 is_suppressed=False,
+                resolved_at__isnull=True,
             ).select_related("condition")
         }
 

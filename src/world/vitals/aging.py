@@ -167,7 +167,7 @@ def _deepen_frailty(
 ) -> None:  # noqa: OBJECTDB_PARAM
     """Grow (or first-apply) the character's Frailty by ``severity_delta``."""
     instance = get_condition_instance(character, template)
-    if instance is None or instance.resolved_at is not None:  # faded to nothing is not on them
+    if instance is None:
         apply_condition(
             character,
             template,

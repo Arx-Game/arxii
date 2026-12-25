@@ -110,6 +110,7 @@ class BattleViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
                             "condition", "current_stage"
                         ).filter(
                             is_suppressed=False,
+                            resolved_at__isnull=True,
                         ),
                         to_attr="cached_active_conditions",
                     ),

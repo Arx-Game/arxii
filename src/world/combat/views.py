@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from evennia.accounts.models import AccountDB
@@ -118,6 +117,7 @@ from world.combat.services.encounter.participant import SeatRefusedError
 from world.combat.services.encounter.pause import FightPausedError, toggle_pause
 from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
+from world.conditions.services import in_force_q
 from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
 from world.items.models import ItemInstance
@@ -595,7 +595,7 @@ class CombatEncounterViewSet(
 
         Keyed by the ObjectDB pk of each participant's character and each
         opponent's objectdb. The filter mirrors ``get_active_conditions``
-        (suppression, select_related); visibility filtering and display-priority
+        (suppression, fading, select_related); visibility filtering and display-priority
         ordering run in the serializer. Loaded per request and passed through
         serializer context (ADR-0260), never left on the idmapper-shared ObjectDB
         (ADR-0263).
@@ -604,12 +604,8 @@ class CombatEncounterViewSet(
         object_ids |= {
             o.objectdb_id for o in encounter.opponents_cached if o.objectdb_id is not None
         }
-        not_suppressed = Q(is_suppressed=False) | Q(
-            suppressed_until__isnull=False,
-            suppressed_until__lt=timezone.now(),
-        )
         rows = ConditionInstance.objects.filter(
-            not_suppressed, target_id__in=object_ids
+            in_force_q(), target_id__in=object_ids
         ).select_related(
             "condition", "condition__category", "current_stage", "source_item__template"
         )
