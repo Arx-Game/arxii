@@ -6582,8 +6582,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
   does. A paused run takes no step on an act. When the pause for an absent member ends,
-  `resume_external_acts` takes the step whose durable act the contract holder has done; a
-  cast has to be made again. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
+  `resume_external_acts` takes the step whose durable act the contract holder has done, or
+  another member did since the run began; a cast has to be made again. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
   (`world.stories`) links a `MissionTemplate` to a story with no reverse FK from missions

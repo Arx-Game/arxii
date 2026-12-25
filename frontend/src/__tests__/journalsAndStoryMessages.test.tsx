@@ -8,6 +8,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Toaster } from 'sonner';
 import { useLocation } from 'react-router-dom';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useBoardForOrgQuery } from '@/boards/queries';
@@ -399,5 +400,42 @@ describe('an unsent letter', () => {
     renderWithProviders(<ComposeMailForm />);
     expect(value(/^Search character/)).toBe('Bea');
     expect(value(/^Message/)).toBe('Written before the recipient.');
+  });
+
+  // Regression for a reply to Cal that stood under Bea's name.
+  it('does not show the recipient of an unsent letter over a reply', async () => {
+    sessionStorage.clear();
+    serveLetters((url) =>
+      url.searchParams.has('search')
+        ? { ...emptyPage(), results: [{ id: 5, display_name: 'Bea' }] }
+        : undefined
+    );
+    const form = renderWithProviders(<ComposeMailForm />);
+    await userEvent.type(screen.getByPlaceholderText('Search character'), 'Be');
+    await userEvent.click(await screen.findByRole('button', { name: 'Bea' }));
+    form.unmount();
+
+    const fromCal = {
+      id: 41,
+      sender_tenure: 8,
+      recipient_tenure: 6,
+      subject: 'The mill',
+      message: 'Is it for sale?',
+    } as never;
+    const PageOfLetters = () => {
+      const [replyTo, setReplyTo] = useState(null);
+      return (
+        <>
+          <ComposeMailForm replyTo={replyTo} />
+          <button onClick={() => setReplyTo(fromCal)}>Reply to Cal</button>
+        </>
+      );
+    };
+    renderWithProviders(<PageOfLetters />);
+    expect(value(/^Search character/)).toBe('Bea');
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Cal' }));
+
+    expect(value(/^Subject/)).toBe('Re: The mill');
+    expect(value(/^Search character/)).toBe('');
   });
 });

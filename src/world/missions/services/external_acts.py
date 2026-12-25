@@ -18,6 +18,9 @@ act ends the mission, its closing text goes to everybody on it (``tell_party_the
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
 import logging
 
 from django.db import transaction
@@ -50,16 +53,33 @@ from world.narrative.services import send_narrative_message
 logger = logging.getLogger(__name__)
 
 
-def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
-    if act == ExternalAct.THREAD_WOVEN:
-        return character_sheet.threads.filter(retired_at__isnull=True).exists()
-    if act == ExternalAct.COVENANT_SWORN:
-        return character_sheet.covenant_role_assignments.filter(left_at__isnull=True).exists()
-    if act == ExternalAct.ANIMA_RITUAL_LEARNED:
-        from world.magic.services.anima import get_character_anima_ritual  # noqa: PLC0415
+@contextmanager
+def _failures_logged(message: str, *args: object) -> Iterator[None]:
+    """Log what fails inside and go on: the act or the connection it follows stands (ADR-0112)."""
+    try:
+        yield
+    except Exception:  # log-and-continue by design (ADR-0112)
+        logger.exception(message, *args)
 
-        return get_character_anima_ritual(character_sheet.character) is not None
-    return False
+
+def _sheet_satisfies_durable_act(
+    character_sheet: CharacterSheet, act: str, *, since: datetime | None = None
+) -> bool:
+    """Whether the character has done *act*, and did it at or after *since* when that is given."""
+    if act == ExternalAct.THREAD_WOVEN:
+        done = character_sheet.threads.filter(retired_at__isnull=True)
+        when = "created_at__gte"
+    elif act == ExternalAct.COVENANT_SWORN:
+        done = character_sheet.covenant_role_assignments.filter(left_at__isnull=True)
+        when = "joined_at__gte"
+    elif act == ExternalAct.ANIMA_RITUAL_LEARNED:
+        from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
+
+        done = character_scene_action_rituals(character_sheet.pk)
+        when = "known_by_records__learned_at__gte"
+    else:
+        return False
+    return (done if since is None else done.filter(**{when: since})).exists()
 
 
 def _send_actor_story(
@@ -135,24 +155,45 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
     return deeds
 
 
+def _take_a_members_lasting_act(instance: MissionInstance, node: MissionNode) -> None:
+    """Resolve *node*'s lasting act for the first member who did it since the run began."""
+    option = node.options.filter(
+        option_kind=OptionKind.EXTERNAL_ACT, required_act__in=DURABLE_EXTERNAL_ACTS
+    ).first()
+    if option is None:
+        return
+    for member in instance.participants.select_related("character").order_by("pk"):
+        if _sheet_satisfies_durable_act(
+            member.character, option.required_act, since=instance.started_at
+        ):
+            activate_stakes_for_party(instance)
+            deed = resolve_option(instance, node, option, member)
+            _send_actor_story(member.character, instance, option, deed)
+            return
+
+
 def resume_external_acts(instance: MissionInstance) -> None:
     """Take the step of a resumed run whose lasting act was done while it was paused.
 
     A thread, a covenant oath or an anima ritual is not something to do a second time,
-    so the run takes the step as it would on reaching it (``fast_forward_external_acts``).
-    A cast is not kept: she casts again. Failures are logged and go no further, because
-    this runs while a player connects.
+    so the run takes the step as it would on reaching it (``fast_forward_external_acts``),
+    or for another member who did the act since the run began. What a member had done
+    before that does not count, as it does not when the run reaches a step. A cast is not
+    kept: she casts again. Failures are logged and go no further, because this runs while
+    a player connects.
     """
-    try:
-        with transaction.atomic():
-            status, node_id, is_paused = lock_run(instance)
-            node = instance.current_node
-            if is_paused or node is None or (status, node_id) != (MissionStatus.ACTIVE, node.pk):
-                return
-            fast_forward_external_acts(instance, node)
-            tell_party_the_ending(instance)
-    except Exception:  # log-and-continue by design (ADR-0112)
-        logger.exception("external-act resume failed for instance=%s", instance.pk)
+    with (
+        _failures_logged("external-act resume failed for instance=%s", instance.pk),
+        transaction.atomic(),
+    ):
+        status, node_id, is_paused = lock_run(instance)
+        node = instance.current_node
+        if is_paused or node is None or (status, node_id) != (MissionStatus.ACTIVE, node.pk):
+            return
+        fast_forward_external_acts(instance, node)
+        if instance.current_node == node:
+            _take_a_members_lasting_act(instance, node)
+        tell_party_the_ending(instance)
 
 
 def has_waiting_external_act(character_sheet: CharacterSheet, act: str) -> bool:
@@ -182,13 +223,11 @@ def notify_external_act(character_sheet: CharacterSheet, act: str) -> None:
     ``satisfy_external_act``, isolated so a DB error inside it can never poison the caller's
     own enclosing atomic block.
     """
-    try:
+    with _failures_logged("external-act satisfaction failed for act=%s", act):
         if not has_waiting_external_act(character_sheet, act):
             return
         with transaction.atomic():
             satisfy_external_act(character_sheet, act)
-    except Exception:  # log-and-continue by design (ADR-0112)
-        logger.exception("external-act satisfaction failed for act=%s", act)
 
 
 def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> None:

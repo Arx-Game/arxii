@@ -473,11 +473,11 @@ class _AStepThatWaitsForTheRitual(_TheTeacherIsPlaced):
         self.assertEqual(mission.current_node, self.step)
         self.assertNotIn(LEARNED, "\n".join(self.notices(self.wren)))
 
-    def assertMovedOn(self, mission) -> None:  # noqa: N802
-        """The mission is on its next step and she read the line staff wrote for this one."""
+    def assertMovedOn(self, mission, *, reader=None) -> None:  # noqa: N802
+        """The mission is on its next step and whoever did the act read staff's line for it."""
         mission.refresh_from_db()
         self.assertEqual(mission.current_node, self.after)
-        self.assertIn(LEARNED, "\n".join(self.notices(self.wren)))
+        self.assertIn(LEARNED, "\n".join(self.notices(reader or self.wren)))
 
 
 class AMissionStepWaitsForTheRitual(_AStepThatWaitsForTheRitual):
@@ -522,6 +522,33 @@ class APartyMemberIsAwayWhenSheLearnsHerRitual(ComesAndGoes, _AStepThatWaitsForT
         self.arrive(hobb)
 
         self.assertMovedOn(mission)
+
+    @tag("regression")
+    def test_a_member_without_the_contract_who_did_the_act_meanwhile_is_not_ignored(self) -> None:
+        """Regression for #5868: nobody makes a second ritual, so the step was lost to him."""
+        hobb = self.another("Hobb")
+        mission = staff_assign_mission(self.template, self.wren)
+        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
+        self.arrive(hobb)
+
+        self.create(hobb)
+
+        self.assertWaiting(mission)
+
+        self.arrive(self.wren)
+
+        self.assertMovedOn(mission, reader=hobb)
+
+    def test_what_a_member_did_before_the_mission_does_not_count(self) -> None:
+        hobb = self.another("Hobb")
+        self.create(hobb)
+        mission = staff_assign_mission(self.template, self.wren)
+        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
+
+        self.arrive(hobb)
+        self.arrive(self.wren)
+
+        self.assertWaiting(mission)
 
 
 class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):

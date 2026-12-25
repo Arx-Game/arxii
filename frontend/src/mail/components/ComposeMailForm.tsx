@@ -182,8 +182,9 @@ function LetterForm({
           </div>
         ) : (
           <TenureSearch
+            key={replyTo?.id ?? 'new'}
             value={recipient}
-            initialDisplay={recipientName}
+            initialDisplay={replyTo ? '' : recipientName}
             onChange={(id, name) => address(id, name ?? '', senderTenure)}
           />
         )}
