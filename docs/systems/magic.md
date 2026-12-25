@@ -8271,9 +8271,10 @@ of either name that staff already have is left as it is. On telnet the rite is i
 (`ritual Rite of Weaving`, then `thread weave`). The web sends one request: `POST /threads/`
 and the imbue form of `/rituals/perform/` both go through `perform_rite_and_finish`
 (`actions/definitions/ritual.py`), which runs the rite with its own checks and costs (the weave
-takes components from what the character carries, as telnet does) and then the finisher. A
-refused finisher undoes the rite, so nothing is pending or spent. A rite already waiting is
-finished without being performed again. A second live thread on one anchor is refused with
+takes components from what the character carries, as telnet does; imbuing takes the request's
+`components`) and then the finisher. A refused finisher undoes the rite, so nothing is pending
+or spent. A Rite of Weaving already waiting is finished without being performed again. A Rite
+of Imbuing already waiting still refuses the web request as "already in progress". A second live thread on one anchor is refused with
 "You already have a thread on that. Imbue it instead."
 
 **The answer to a ritual for one person** carries `message`, the line telnet prints, and the

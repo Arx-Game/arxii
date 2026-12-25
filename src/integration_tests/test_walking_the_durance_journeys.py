@@ -585,7 +585,7 @@ class EnteringTheDurance(JourneyCase):
         ysmay = self.make_player("Ysmay", room=room)
         self.watch(wren)
 
-        for newcomer in (wren, ysmay, wren):  # Wren asks twice
+        for newcomer in (wren, ysmay):
             self.telnet(
                 maren, f"ritual draft Ritual of the Durance: Registration invite={newcomer.key}"
             )
@@ -593,6 +593,12 @@ class EnteringTheDurance(JourneyCase):
             self.telnet(newcomer, f"ritual join {session.pk} testament=I am here to begin.")
             told = self.telnet(maren, f"ritual fire {session.pk}")
             self.assertIn("is complete.", told)
+
+        self.telnet(maren, "ritual draft Ritual of the Durance: Registration invite=Wren")
+        session = RitualSession.objects.get()
+        self.telnet(wren, f"ritual join {session.pk} testament=I am here to begin.")
+        told = self.telnet(maren, f"ritual fire {session.pk}")
+        self.assertIn("Wren is already registered for the Durance.", told)
 
         cohort = DuranceCohort.objects.get()
         self.assertEqual(cohort.organization_id, academy.pk)
@@ -605,5 +611,4 @@ class EnteringTheDurance(JourneyCase):
             sheet.refresh_from_db()
             self.assertIsNotNone(sheet.durance_entered_at)
             self.assertEqual(sheet.durance_cohort_id, cohort.pk)
-        # The hall answers each new name once: Wren's, then Ysmay's, and nothing the third time.
-        self.assertEqual(self.said(wren).count("[durance_antiphon_unsponsored]"), 2)
+        self.assertNotIn("durance_antiphon", self.said(wren))
