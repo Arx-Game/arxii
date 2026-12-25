@@ -1488,7 +1488,7 @@ class CharacterDraft(SharedMemoryModel):
     In-progress character creation state.
 
     Stores all staged data as JSON, allowing players to leave and return
-    without losing progress. Drafts expire after 2 months of account inactivity.
+    without losing progress.
     """
 
     # Stage enum imported from constants.py for easier external access

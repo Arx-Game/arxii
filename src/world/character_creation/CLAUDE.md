@@ -216,7 +216,6 @@ Builder - see `src/web/admin/CLAUDE.md`'s "Upbringing Builder" section.
 ### CharacterDraft
 - Stores in-progress character creation state
 - Tracks current stage and all selections
-- Expires after 2 months of account inactivity (staff exempt)
 - JSON blob for complex staged data (stats, skills, traits)
 
 ## Service Functions

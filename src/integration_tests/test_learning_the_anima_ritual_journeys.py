@@ -15,7 +15,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 from unittest import mock
 
-from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
@@ -23,7 +22,7 @@ from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
-from integration_tests.harness import AdminJourneyCase, ComesAndGoes, JourneyCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import difficulty_points
@@ -46,7 +45,6 @@ from world.missions.constants import ExternalAct, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
-    MissionParticipantFactory,
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
@@ -450,7 +448,7 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
         self.assertEqual(self.create(warden).data["detail"], NOT_HERE)
 
 
-class _AStepThatWaitsForTheRitual(_TheTeacherIsPlaced):
+class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -473,14 +471,12 @@ class _AStepThatWaitsForTheRitual(_TheTeacherIsPlaced):
         self.assertEqual(mission.current_node, self.step)
         self.assertNotIn(LEARNED, "\n".join(self.notices(self.wren)))
 
-    def assertMovedOn(self, mission, *, reader=None) -> None:  # noqa: N802
-        """The mission is on its next step and whoever did the act read staff's line for it."""
+    def assertMovedOn(self, mission) -> None:  # noqa: N802
+        """The mission is on its next step and she read the line staff wrote for this one."""
         mission.refresh_from_db()
         self.assertEqual(mission.current_node, self.after)
-        self.assertIn(LEARNED, "\n".join(self.notices(reader or self.wren)))
+        self.assertIn(LEARNED, "\n".join(self.notices(self.wren)))
 
-
-class AMissionStepWaitsForTheRitual(_AStepThatWaitsForTheRitual):
     def test_the_step_moves_on_when_she_learns_her_ritual(self) -> None:
         mission = staff_assign_mission(self.template, self.wren)
         self.assertWaiting(mission)
@@ -503,52 +499,6 @@ class AMissionStepWaitsForTheRitual(_AStepThatWaitsForTheRitual):
         mission = staff_assign_mission(self.template, self.wren)
 
         self.assertMovedOn(mission)
-
-
-class APartyMemberIsAwayWhenSheLearnsHerRitual(ComesAndGoes, _AStepThatWaitsForTheRitual):
-    @tag("regression")
-    def test_the_paused_mission_moves_on_only_once_the_party_is_back(self) -> None:
-        """Regression for a paused mission that still moved on when a member did the act
-        its step waited for."""
-        hobb = self.make_player("Hobb", room=self.hall)
-        mission = staff_assign_mission(self.template, self.wren)
-        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
-        self.arrive(self.wren)
-
-        self.create(self.wren)
-
-        self.assertWaiting(mission)
-
-        self.arrive(hobb)
-
-        self.assertMovedOn(mission)
-
-    @tag("regression")
-    def test_a_member_without_the_contract_who_did_the_act_meanwhile_is_not_ignored(self) -> None:
-        """Regression for #5868: nobody makes a second ritual, so the step was lost to him."""
-        hobb = self.another("Hobb")
-        mission = staff_assign_mission(self.template, self.wren)
-        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
-        self.arrive(hobb)
-
-        self.create(hobb)
-
-        self.assertWaiting(mission)
-
-        self.arrive(self.wren)
-
-        self.assertMovedOn(mission, reader=hobb)
-
-    def test_what_a_member_did_before_the_mission_does_not_count(self) -> None:
-        hobb = self.another("Hobb")
-        self.create(hobb)
-        mission = staff_assign_mission(self.template, self.wren)
-        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
-
-        self.arrive(hobb)
-        self.arrive(self.wren)
-
-        self.assertWaiting(mission)
 
 
 class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):

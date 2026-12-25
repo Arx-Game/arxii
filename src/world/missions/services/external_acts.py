@@ -18,9 +18,6 @@ act ends the mission, its closing text goes to everybody on it (``tell_party_the
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import datetime
 import logging
 
 from django.db import transaction
@@ -53,33 +50,16 @@ from world.narrative.services import send_narrative_message
 logger = logging.getLogger(__name__)
 
 
-@contextmanager
-def _failures_logged(message: str, *args: object) -> Iterator[None]:
-    """Log what fails inside and go on: the act or the connection it follows stands (ADR-0112)."""
-    try:
-        yield
-    except Exception:  # log-and-continue by design (ADR-0112)
-        logger.exception(message, *args)
-
-
-def _sheet_satisfies_durable_act(
-    character_sheet: CharacterSheet, act: str, *, since: datetime | None = None
-) -> bool:
-    """Whether the character has done *act*, and did it at or after *since* when that is given."""
+def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
     if act == ExternalAct.THREAD_WOVEN:
-        done = character_sheet.threads.filter(retired_at__isnull=True)
-        when = "created_at__gte"
-    elif act == ExternalAct.COVENANT_SWORN:
-        done = character_sheet.covenant_role_assignments.filter(left_at__isnull=True)
-        when = "joined_at__gte"
-    elif act == ExternalAct.ANIMA_RITUAL_LEARNED:
-        from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
+        return character_sheet.threads.filter(retired_at__isnull=True).exists()
+    if act == ExternalAct.COVENANT_SWORN:
+        return character_sheet.covenant_role_assignments.filter(left_at__isnull=True).exists()
+    if act == ExternalAct.ANIMA_RITUAL_LEARNED:
+        from world.magic.services.anima import get_character_anima_ritual  # noqa: PLC0415
 
-        done = character_scene_action_rituals(character_sheet.pk)
-        when = "known_by_records__learned_at__gte"
-    else:
-        return False
-    return (done if since is None else done.filter(**{when: since})).exists()
+        return get_character_anima_ritual(character_sheet.character) is not None
+    return False
 
 
 def _send_actor_story(
@@ -122,8 +102,7 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
     is a participant whose current node has a live ``EXTERNAL_ACT`` option for
     *act*, resolves it on that participant's behalf via ``resolve_option``, and
     sends the actor-only STORY narrative. An instance whose current node has no
-    matching option (wrong act, or no EXTERNAL_ACT option at all) is untouched, and
-    so is a paused one (``resume_external_acts`` takes its lasting acts up later).
+    matching option (wrong act, or no EXTERNAL_ACT option at all) is untouched.
     Returns the collected deeds (empty list when nothing matched).
     """
     deeds: list[MissionDeedRecord] = []
@@ -144,8 +123,7 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
             continue
         with transaction.atomic():
             # Two acts at the same moment: the second finds that the run has moved on (#5780).
-            # A paused run takes no step, as it takes no pick (``play.resolve_beat_option``).
-            if lock_run(instance) != (MissionStatus.ACTIVE, node.pk, False):
+            if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
                 continue
             activate_stakes_for_party(instance)
             deed = resolve_option(instance, node, option, participant)
@@ -153,50 +131,6 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
         _send_actor_story(character_sheet, instance, option, deed)
         tell_party_the_ending(instance)
     return deeds
-
-
-def _take_lasting_act(instance: MissionInstance, node: MissionNode) -> None:
-    """Resolve *node*'s lasting act for whoever of the party did it since the run began.
-
-    The contract holder comes first. It is an act of the run, so it locks the stakes in,
-    as the same act does while the run is not paused (``satisfy_external_act``).
-    """
-    option = node.options.filter(
-        option_kind=OptionKind.EXTERNAL_ACT, required_act__in=DURABLE_EXTERNAL_ACTS
-    ).first()
-    if option is None:
-        return
-    party = instance.participants.select_related("character")
-    for member in party.order_by("-is_contract_holder", "pk"):
-        if _sheet_satisfies_durable_act(
-            member.character, option.required_act, since=instance.started_at
-        ):
-            activate_stakes_for_party(instance)
-            deed = resolve_option(instance, node, option, member)
-            _send_actor_story(member.character, instance, option, deed)
-            return
-
-
-def resume_external_acts(instance: MissionInstance) -> None:
-    """Take the step of a resumed run whose lasting act was done while it was paused.
-
-    A thread, a covenant oath or an anima ritual is not something to do a second time,
-    so the run takes the step for the member who did the act since the run began. What
-    somebody had done before that does not count: the run looked at the contract holder's
-    sheet when it reached the step (``fast_forward_external_acts``). A cast is not kept:
-    she casts again. Failures are logged and go no further, because this runs while a
-    player connects.
-    """
-    with (
-        _failures_logged("external-act resume failed for instance=%s", instance.pk),
-        transaction.atomic(),
-    ):
-        status, node_id, is_paused = lock_run(instance)
-        node = instance.current_node
-        if is_paused or node is None or (status, node_id) != (MissionStatus.ACTIVE, node.pk):
-            return
-        _take_lasting_act(instance, node)
-        tell_party_the_ending(instance)
 
 
 def has_waiting_external_act(character_sheet: CharacterSheet, act: str) -> bool:
@@ -226,11 +160,13 @@ def notify_external_act(character_sheet: CharacterSheet, act: str) -> None:
     ``satisfy_external_act``, isolated so a DB error inside it can never poison the caller's
     own enclosing atomic block.
     """
-    with _failures_logged("external-act satisfaction failed for act=%s", act):
+    try:
         if not has_waiting_external_act(character_sheet, act):
             return
         with transaction.atomic():
             satisfy_external_act(character_sheet, act)
+    except Exception:  # log-and-continue by design (ADR-0112)
+        logger.exception("external-act satisfaction failed for act=%s", act)
 
 
 def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> None:
