@@ -6332,7 +6332,9 @@ register as additional kinds.
 - **Interaction state machine:** ephemeral `InteractionSession` (lives in caller's
   session for one interaction). `start_interaction(role, persona, character, npc_persona=None)`
   → `available_offers(session)` (single-predicate filtered) → `resolve_offer(session, offer)`
-  → `end_interaction(session)` (persists new affection for class-2+ NPCs).
+  → `end_interaction(session)`. For class-2+ NPCs `resolve_offer` adds each non-final
+  choice's rapport to `NPCStanding.affection` after its effect succeeds (a refused offer
+  moves nothing), and `end_interaction` writes no affection, only makes sure the row exists.
 - **Predicate engine reuse:** `world.predicates` (shared utility — see entry below).
   `min_npc_standing` and persona-scoped `has_item` leaves live there.
 - **Seeding:** `ensure_builders_guild_clerk_role()`, `ensure_great_archive_librarian_role()`

@@ -34,8 +34,11 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.currency.services import get_or_create_purse
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, OutfitFactory
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
     FunctionaryFactory,
+    MissionOfferDetailsFactory,
     NPCRoleFactory,
     NPCServiceOfferFactory,
     PermitOfferDetailsFactory,
@@ -192,8 +195,8 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
 
     @tag("regression")
     def test_a_typed_conversation_keeps_its_regard_at_each_choice(self) -> None:
-        """Regression for regard that a typed choice paid for and that a restart of the server
-        lost, because only ``hire end`` wrote it down."""
+        """Regression for #5593. A typed choice's regard was written down only by ``hire end``,
+        so a restart of the server lost it."""
         kestrel = self.who("kestrel")
         self.telnet(kestrel, "hire Harbor Clerk")
         self.telnet(kestrel, f"hire offer {self.chat.pk}")
@@ -238,6 +241,70 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
 
         standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
         self.assertEqual(standing.affection, 3)
+
+    def regard(self) -> int:
+        persona = self.sheet("kestrel").primary_persona
+        return NPCStanding.objects.get(persona=persona).affection
+
+    def lose_regard(self) -> None:
+        standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
+        adjust_npc_affection(standing.persona, standing.npc_persona, delta=-5)
+
+    @tag("regression")
+    def test_regard_lost_while_a_conversation_is_open_stays_lost(self) -> None:
+        """Regression for #5593. Ending a conversation wrote its own total over what the clerk
+        had come to feel while it was open."""
+        self.start("kestrel")
+        self.chat_as("kestrel")
+        self.lose_regard()
+
+        ended = self.post("kestrel", END)
+
+        self.assertEqual(ended.status_code, status.HTTP_200_OK, ended.data)
+        self.assertEqual(self.regard(), -2)
+
+    @tag("regression")
+    def test_a_final_choice_moves_the_regard_once(self) -> None:
+        """Regression for #5593. A final choice wrote the conversation's total over what the
+        clerk had come to feel while it was open."""
+        permit = NPCServiceOfferFactory(role=self.role, label="Take the permit", is_final=True)
+        PermitOfferDetailsFactory(offer=permit, building_kind=BuildingKindFactory())
+        self.start("kestrel")
+        self.chat_as("kestrel")
+        self.lose_regard()
+
+        taken = self.post("kestrel", RESOLVE, {"offer_id": permit.pk})
+
+        self.assertEqual(taken.status_code, status.HTTP_200_OK, taken.data)
+        self.assertTrue(taken.data["closed"], taken.data)
+        self.assertEqual(self.regard(), -2)
+
+    @tag("regression")
+    def test_a_refused_choice_moves_nothing(self) -> None:
+        """Regression for #5593. A choice the clerk did not grant kept its rapport in the
+        standing the server holds, and the next conversation wrote it down."""
+        errand = NPCServiceOfferFactory(
+            role=self.role,
+            kind=OfferKind.MISSION,
+            label="Cross the marsh",
+            is_final=False,
+            rapport_delta_success=3,
+        )
+        details = MissionOfferDetailsFactory(
+            offer=errand,
+            mission_template=MissionTemplateFactory(name="Cross the marsh", risk_tier=3),
+        )
+        MissionNodeFactory(template=details.mission_template, is_entry=True)
+        self.start("kestrel")
+        self.chat_as("kestrel")
+
+        refused = self.post("kestrel", RESOLVE, {"offer_id": errand.pk})
+
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.data)
+        self.assertEqual(self.regard(), 3)
+        self.assertEqual(self.start("kestrel").data["current_rapport"], 3)
+        self.post("kestrel", END)
+        self.assertEqual(self.regard(), 3)
 
 
 class PagesOfTwoTabs(TwoTabs):
