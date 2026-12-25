@@ -3335,8 +3335,8 @@ on NPC transactions at wanted, any public interaction at hunted, room arrival at
 max (hooks: `dispatch_offer_effect`, the interaction seam, `Character.at_post_move`;
 never offline, never private rooms). Evasion check → escape / seen (+heat) /
 captured (`resolve_guard_encounter`); capture brigs via captivity and opens a
-`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — argument
-checks by accused + helpers, nobody prosecutes); helpers can only help
+`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — the accused's
+argument check, nobody prosecutes); others can only help
 (`submit_exculpatory` — threshold releases outright; manufactured evidence
 exposed backfires on the SUBMITTER). Sentences scale with prosecution weight
 (fine/brig/humiliation/exile), a society's `SentenceLadderRung` can override the

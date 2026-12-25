@@ -16,3 +16,4 @@ e2e/life-points.spec.ts
 e2e/strength-and-cast-resonance.spec.ts
 e2e/glimpse-cards.spec.ts
 e2e/striking-features.spec.ts
+e2e/own-character-refusals.spec.ts
