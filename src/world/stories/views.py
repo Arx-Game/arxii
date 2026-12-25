@@ -399,15 +399,9 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     ViewSet for Story model.
     Provides CRUD operations with proper permissions and filtering.
 
-    Queryset scoping (Phase 5 Task 1.3):
-    - Staff: all stories.
-    - GM (table owner): all stories at their tables PLUS all owned stories.
-    - Authenticated user: stories they own, stories they actively participate in,
-      and all GLOBAL-owned stories (publicly browsable).
-    - Unauthenticated: none (permission class rejects).
-
-    GROUP-owned stories are visible if the user is an active GMTableMember at the
-    story's primary_table AND has an active StoryParticipation.
+    A list holds the stories the caller may read as the character the request acts as
+    (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+    see every story.
     """
 
     queryset = Story.objects.all()
@@ -424,56 +418,14 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     ordering = ["-updated_at"]
 
     def get_queryset(self) -> QuerySet[Story]:
-        """Return the scoped story queryset for the requesting user.
-
-        Visibility rules (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at tables they own.
-        - CHARACTER-owned: story.character_sheet is the character the user is acting as.
-        - GROUP-owned: that character holds a seat at the table that runs it.
-        - Participant: active StoryParticipation of the character the user is acting as.
-        - Story owner (M2M): user in story.owners.
-        - GLOBAL owner: visible to all authenticated users (public metaplot).
-
-        The character_sheet path covers personal stories that have no StoryParticipation
-        (the story "belongs to" the player by virtue of their character sheet FK).
-        """
         qs = super().get_queryset()
         user = self.request.user
-
         if not user.is_authenticated:
             return qs.none()
-
         if user.is_staff:
             return qs
-
-        # GM: all stories at tables they own.
-        # gm_profile is a reverse OneToOne — not present for non-GM accounts.
-        gm_q = models.Q()
-        if hasattr(user, "gm_profile"):
-            gm_profile = user.gm_profile
-            gm_q = models.Q(primary_table__gm=gm_profile)
-
-        # Stories the user owns (by account M2M).
-        owned_q = models.Q(owners=user)
-
-        # The stories of the character the user is acting as, found through the selection and
-        # not through db_account (#5288): their own, their table's and those they take part in.
-        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
-        character_q = models.Q(pk__in=own.values("pk"))
-
-        # GLOBAL-owned stories are publicly browsable by any authenticated user.
-        global_q = models.Q(owner=StoryOwner.GLOBAL)
-
-        # PUBLIC-privacy stories are discoverable by any authenticated user — this
-        # is required to allow players to find and apply to participate in stories.
-        # The existing IsStoryOwnerOrStaff._can_read_story grants PUBLIC stories to
-        # all authenticated users; the queryset must match that intent.
-        from world.stories.types import StoryPrivacy  # noqa: PLC0415
-
-        public_privacy_q = models.Q(privacy=StoryPrivacy.PUBLIC)
-
-        return qs.filter(gm_q | owned_q | character_q | global_q | public_privacy_q).distinct()
+        readable = stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
+        return qs.filter(pk__in=readable.values("pk"))
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""

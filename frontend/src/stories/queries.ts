@@ -263,7 +263,8 @@ export function useStoryList(params?: ListStoriesParams) {
  * Optionally filtered by owner. Used by BrowseStoriesPage.
  */
 export function useBrowseStories(owner?: string) {
-  const params: ListStoriesParams = owner ? { owner } : {};
+  // 100 is the most the server gives in one page.
+  const params: ListStoriesParams = { page_size: 100, ...(owner && { owner }) };
   return useQuery({
     queryKey: storiesKeys.storyList(params),
     queryFn: () => api.listStories(params),

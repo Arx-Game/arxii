@@ -240,6 +240,23 @@ describe('Header', () => {
     expect(found).toEqual(home ? [`${home}: /tables`] : []);
   });
 
+  // Regression for #5788. No page linked to the list of stories.
+  it.each([
+    ['a player', makeAccount(), ['/stories/browse']],
+    ['a GM', makeAccount({ is_gm: true }), ['/stories/browse']],
+    ['a signed-out visitor', null, []],
+  ])('gives %s the link to the list of stories', async (_who, account, found) => {
+    const { user } = setupUser();
+    render(
+      <Wrapper store={storeFor(account)}>
+        <Header />
+      </Wrapper>
+    );
+    await user.click(screen.getByRole('button', { name: /^Story/ }));
+    const links = screen.queryAllByRole('link', { name: 'Browse Stories' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(found);
+  });
+
   it('renders World dropdown links when opened', async () => {
     const { user } = setupUser();
     render(

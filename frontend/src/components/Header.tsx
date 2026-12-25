@@ -104,6 +104,7 @@ const dropdownGroups: NavDropdown[] = [
       { to: '/scenes', label: 'Scenes' },
       { to: '/events', label: 'Events' },
       { to: '/stories/my-active', label: 'My Stories', requires: 'auth' },
+      { to: '/stories/browse', label: 'Browse Stories', requires: 'auth' },
       { to: '/tables', label: 'Tables', requires: 'not-gm' },
       { to: '/books', label: 'Books', requires: 'auth' },
       { to: '/channels', label: 'Channels', requires: 'auth' },

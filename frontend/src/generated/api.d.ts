@@ -26671,15 +26671,9 @@ export interface paths {
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     get: operations['stories_list'];
     put?: never;
@@ -26687,15 +26681,9 @@ export interface paths {
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     post: operations['stories_create'];
     delete?: never;
@@ -26715,30 +26703,18 @@ export interface paths {
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     get: operations['stories_retrieve'];
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     put: operations['stories_update'];
     post?: never;
@@ -26746,15 +26722,9 @@ export interface paths {
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     delete: operations['stories_destroy'];
     options?: never;
@@ -26763,15 +26733,9 @@ export interface paths {
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
      *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
+     *     A list holds the stories the caller may read as the character the request acts as
+     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
+     *     see every story.
      */
     patch: operations['stories_partial_update'];
     trace?: never;

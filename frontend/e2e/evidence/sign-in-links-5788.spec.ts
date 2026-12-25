@@ -60,6 +60,15 @@ function account(isGM: boolean) {
   };
 }
 
+const STORIES = {
+  ...NONE,
+  count: 2,
+  results: [
+    { id: 1, title: 'The Long Night', owner: 'global', participants_count: 12 },
+    { id: 2, title: 'The Tanner and the Tide', owner: 'group', participants_count: 4 },
+  ],
+};
+
 async function answer(page: Page, viewer: 'visitor' | 'player' | 'gm') {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route('**/api/**', (route) => {
@@ -75,6 +84,7 @@ async function answer(page: Page, viewer: 'visitor' | 'player' | 'gm') {
     if (pathname.endsWith('/email/verify')) {
       return route.fulfill({ json: { detail: 'Email address is already verified' } });
     }
+    if (pathname === '/api/stories/') return route.fulfill({ json: STORIES });
     if (pathname === '/api/social-providers/') return route.fulfill({ json: { providers: [] } });
     if (pathname === '/api/gm/attention/') return route.fulfill({ json: WAITING });
     if (pathname === '/api/gm/dashboard/') return route.fulfill({ json: DASHBOARD });
@@ -129,6 +139,19 @@ for (const [viewer, menu, other] of [
     }
   });
 }
+
+test('the Story menu opens the list of stories', async ({ page }, info) => {
+  await answer(page, 'player');
+  await page.goto('/how-to-start');
+  const header = page.locator('header');
+  await header.getByRole('button', { name: 'Story' }).hover();
+  await header.getByRole('link', { name: 'Browse Stories' }).click();
+  await expect(page.getByRole('heading', { name: 'Browse Stories' })).toBeVisible();
+  await expect(page.getByText('The Long Night')).toBeVisible();
+  await page.mouse.move(640, 700);
+  await page.waitForTimeout(400);
+  await shoot(page, info, '05-browse-stories.png');
+});
 
 test('the GM Dashboard links to the Story Author', async ({ page }, info) => {
   await answer(page, 'gm');
