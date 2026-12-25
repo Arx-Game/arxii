@@ -637,7 +637,12 @@ def complete_defense_installation(
         raise RuntimeError(msg)
 
     if details.defense_kind == DefenseKind.EXIT_BARS:
-        _install_or_level_bars(details.target_exit_profile, details.target_level)
+        from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+        from world.apartments.doors import exits_bars_go_on  # noqa: PLC0415
+
+        ordered = details.target_exit_profile.objectdb
+        for half in exits_bars_go_on(ordered, project.owner_persona):
+            _install_or_level_bars(ExitProfile.get_or_create_for_exit(half), details.target_level)
     elif details.defense_kind == DefenseKind.ROOM_WARD:
         _install_or_level_ward(
             details.target_room_profile,

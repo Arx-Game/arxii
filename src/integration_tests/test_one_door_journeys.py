@@ -7,7 +7,9 @@ stranger. Each test tries the one door from the side it is about.
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
@@ -30,9 +32,13 @@ from world.locations.models import LocationTenancy
 from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.factories import PropertyFactory
 from world.mechanics.models import PropertyDurability
+from world.projects.constants import ProjectKind
+from world.projects.models import Project
+from world.projects.services import scan_active_projects
 from world.room_features.models import ExitBarsDetails
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory, StatTraitFactory
+from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
 NOT_YOUR_ROOM = "You don't own this room."
@@ -247,6 +253,76 @@ class TheDoorHolds(OneDoorCase):
                 break
         self.assertIn("You break through west!", told)
         self.assertEqual(self.walk(self.stranger, self.hall, "west"), self.let)
+
+
+class TheDoorWithAWayRound(OneDoorCase):
+    """The hall and a study, both the owner's, joined by a door and by a gallery."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.study, _ = room_in_building(self, "Study", self.area, size=None, grid=(1, 0, 0))
+        gallery, _ = room_in_building(self, "Gallery", self.area, size=None, grid=(1, 1, 0))
+        self.into = exit_between("north", self.hall, self.study)
+        self.back = exit_between("south", self.study, self.hall)
+        for name, start, end in (
+            ("stair", self.hall, gallery),
+            ("down", gallery, self.hall),
+            ("arch", gallery, self.study),
+            ("out", self.study, gallery),
+        ):
+            exit_between(name, start, end)
+
+    def assert_shut_both_ways(self) -> None:
+        self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.hall)
+        self.assertEqual(self.walk(self.stranger, self.study, "south"), self.study)
+
+    @tag("regression")
+    def test_one_lock_shuts_both_ways_and_unlocks_from_either_side(self) -> None:
+        """Regression for #5829. A way round does not turn the lock away from the room."""
+        for room, typed in ((self.hall, "north"), (self.study, "south")):
+            self.stand(self.owner, self.study)
+            self.assertEqual(self.telnet(self.owner, "lock south").count("You lock"), 1)
+            self.assert_shut_both_ways()
+            # A second look at the same door asks for no tenancy again.
+            with CaptureQueriesContext(connection) as asked:
+                self.assert_shut_both_ways()
+            self.assertEqual([q for q in asked if "locationtenancy" in q["sql"].lower()], [])
+            self.stand(self.owner, room)
+            self.assertIn(f"You unlock {typed}.", self.telnet(self.owner, f"unlock {typed}"))
+            self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.study)
+            self.assertEqual(self.walk(self.stranger, self.study, "south"), self.hall)
+
+    @tag("regression")
+    def test_bars_shut_both_ways_and_a_break_in_needs_one_of_them(self) -> None:
+        """Regression for #5829. Bars go on both exits of a door with a way round."""
+        self.stand(self.owner, self.study)
+        self.put_up_bars(self.owner, "south")
+        self.assert_shut_both_ways()
+        self.seed_a_blow(self.stranger)
+        self.stand(self.stranger, self.hall)
+        for _ in range(60):
+            told = self.telnet(self.stranger, "door break north")
+            if "You break through north!" in told:
+                break
+        self.assertIn("You break through north!", told)
+        self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.study)
+        # The bars broken in the hall go up again from the study, at the same level.
+        self.stand(self.owner, self.study)
+        self.put_up_bars(self.owner, "south")
+        self.assert_shut_both_ways()
+
+    def put_up_bars(self, character, exit_name: str) -> None:
+        """Type the order for bars, pay for the work and let it finish."""
+        told = self.telnet(character, f"defense install bars exit={exit_name}")
+        self.assertEqual(told.count("A project to raise this defense"), 1, told)
+        project = Project.objects.filter(kind=ProjectKind.ROOM_DEFENSE_INSTALLATION).latest("pk")
+        purse = get_or_create_purse(character.sheet_data)
+        purse.balance = project.threshold_target * 100
+        purse.save(update_fields=["balance"])
+        self.telnet(character, f"project/donate {project.pk}={project.threshold_target * 100}")
+        ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Failure")
+        scan_active_projects()
 
 
 class TheTrusteeAndTheOwner(OneDoorCase):

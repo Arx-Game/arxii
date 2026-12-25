@@ -214,11 +214,12 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+        from world.apartments.doors import exits_a_lock_moves  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         persona = active_persona_for_sheet(actor.sheet_data)
-        set_locked(exit_a_lock_moves(exit_obj, persona), True)
+        for half in exits_a_lock_moves(exit_obj, persona):
+            set_locked(half, True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
