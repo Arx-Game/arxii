@@ -541,7 +541,9 @@ def _present_character_sheets(room: ObjectDB) -> list[CharacterSheet]:
 
 
 @transaction.atomic
-def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRound | None:
+def ensure_round_for_acute_condition(
+    character_sheet: CharacterSheet, *, danger_is_new: bool = True
+) -> SceneRound | None:
     """Ensure an active scene round exists for the character's room and enrol all present
     characters. Returns the round, or None if the character has no room.
 
@@ -549,6 +551,10 @@ def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRo
     danger is no longer a separate round type, just an acute condition any active round
     ticks. When a round of any mode is already active (one active round per room), the
     peril simply rides that round. Caller guarantees the character is NOT in active combat.
+
+    Somebody who had left that round before the danger came is in it again. A caller that asks
+    again while the same danger lasts passes ``danger_is_new=False``, so a round left since then
+    stays left.
     """
     room = character_sheet.character.location
     if room is None:
@@ -568,8 +574,8 @@ def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRo
         rnd.refresh_from_db()
     for sheet in _present_character_sheets(room):
         SceneRoundParticipant.objects.get_or_create(scene_round=rnd, character_sheet=sheet)
-    # Somebody who had left the round before the danger came is in it again.
-    seat_in_round(rnd, character_sheet)
+    if danger_is_new:
+        seat_in_round(rnd, character_sheet)
     return rnd
 
 

@@ -2002,7 +2002,7 @@ React-side parity for `scene round` (telnet, #1445).
   any other round (web/telnet parity, #1328, #1476). While somebody in the round carries a
   danger condition, `SetRoundModeAction` takes changes only from the scene's GM or staff, as
   `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). The one in
-  danger cannot leave the round (`peril_rides_on`), and danger seats them again if they had
+  danger cannot leave the round (`peril_rides_on`), and a new danger seats them again if they had
   left (`seat_in_round`, which `JoinRoundAction` uses too). When
   `active_round.is_danger` is true the dialog shows a note that says so; it does **not** lock
   anything itself.

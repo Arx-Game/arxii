@@ -681,6 +681,7 @@ class CompanionEmoteAction(Action):
         from world.scenes.constants import InteractionMode  # noqa: PLC0415
         from world.scenes.interaction_services import (  # noqa: PLC0415
             idempotent_record_interaction,
+            record_interaction,
         )
         from world.scenes.line_rendering import render_line  # noqa: PLC0415
         from world.scenes.thread_services import coerce_reply_target  # noqa: PLC0415
@@ -745,6 +746,7 @@ class CompanionEmoteAction(Action):
             # cosmetic.
             _record_and_broadcast(
                 _broadcast,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
