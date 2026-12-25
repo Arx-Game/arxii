@@ -301,7 +301,7 @@ per `(character, skill)` and `(character, specialization)`.
 
 | Function | Purpose |
 |----------|---------|
-| `create_training_allocation(character, ap_amount, *, skill, specialization, mentor)` | Creates an allocation, validating the Tradition rule for a Magic skill (#5326, below) the weekly AP budget, and one training per skill or specialization (#5828). Naming a mentor only asks her: the row is saved with `mentor_accepted_at` empty and her character is told |
+| `create_training_allocation(character, ap_amount, *, skill, specialization, mentor)` | Creates an allocation, validating the Tradition rule for a Magic skill (#5326, below), the weekly AP budget, and one training per skill or specialization (#5828). Naming a mentor only asks her: the row is saved with `mentor_accepted_at` empty and her character is told |
 | `update_training_allocation(allocation, *, ap_amount, mentor)` | Updates an existing allocation; the rule is re-checked on every call, judging the allocation as it would stand afterward (clearing the mentor on a Magic skill is refused). A different mentor clears the agreement and asks the new one; the same mentor, or only the action points, keeps it |
 | `remove_training_allocation(allocation)` | Deletes an allocation; an agreed mentor is told the student no longer trains with her |
 | `accept_mentoring` / `decline_mentoring` / `stop_mentoring(allocation, by)`, `mentoring_for_account(account)`, `answerable_allocation_ids(account, allocations)` | `world/skills/mentoring.py` (#5326, "The mentor must agree" below) |

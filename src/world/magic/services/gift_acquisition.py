@@ -103,8 +103,12 @@ def spend_xp_on_gift_unlock(
 
     Raises:
         XPInsufficient: If the learner doesn't have enough XP.
+        ValueError: The learner already holds this unlock. Asked before the payment (#5828).
     """
     enforce_advancement_gate(learner)
+    if CharacterGiftUnlock.objects.filter(character=learner, unlock=unlock).exists():
+        msg = f"You have already unlocked {unlock.gift.name}."
+        raise ValueError(msg)
 
     xp_cost = compute_gift_unlock_xp_cost(unlock, learner)
 

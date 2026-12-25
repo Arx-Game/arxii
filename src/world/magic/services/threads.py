@@ -1269,7 +1269,8 @@ def accept_thread_weaving_unlock(
     Mirrors ``CodexTeachingOffer.accept`` but implemented as a module-level
     service function (Spec A §3.6).  Steps (in order inside the atomic txn):
 
-    1. Compute XP cost via ``compute_thread_weaving_xp_cost``.
+    1. Refuse an unlock the learner holds (``ValueError``), then compute the XP cost via
+       ``compute_thread_weaving_xp_cost``.
     2. Verify learner has enough XP; raise ``XPInsufficient`` if not.
     3. Deduct learner XP and record an ``XPTransaction``.
     4. Consume teacher's banked AP.
@@ -1295,6 +1296,9 @@ def accept_thread_weaving_unlock(
     from world.progression.services.xp_ledger import spend_xp_for_character  # noqa: PLC0415
 
     unlock = offer.unlock
+    if CharacterThreadWeavingUnlock.objects.filter(character=learner, unlock=unlock).exists():
+        msg = f"You have already learned to weave {unlock.display_name}."
+        raise ValueError(msg)
     xp_cost = compute_thread_weaving_xp_cost(unlock, learner)
 
     # Debits the account pool and credits the learner's lifetime spend (#3748).
