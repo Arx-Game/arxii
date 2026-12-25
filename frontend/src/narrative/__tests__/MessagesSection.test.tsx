@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { MessagesSection } from '../components/MessagesSection';
 
 vi.mock('../queries', () => ({
-  useMyMessages: vi.fn(),
+  useMessageList: vi.fn(),
   useAcknowledgeDelivery: vi.fn(),
 }));
 
@@ -66,12 +66,15 @@ const mockDeliveryRead = {
 
 function setupMocks(results = [mockDeliveryUnread, mockDeliveryRead]) {
   const mockMutate = vi.fn();
-  vi.mocked(queries.useMyMessages).mockReturnValue({
-    data: { count: results.length, next: null, previous: null, results },
+  vi.mocked(queries.useMessageList).mockReturnValue({
+    data: { pages: [{ count: results.length, next: null, previous: null, results }] },
+    hasNextPage: false,
+    fetchNextPage: vi.fn(),
+    isFetchingNextPage: false,
     isLoading: false,
     isSuccess: true,
     error: null,
-  } as unknown as ReturnType<typeof queries.useMyMessages>);
+  } as unknown as ReturnType<typeof queries.useMessageList>);
   vi.mocked(queries.useAcknowledgeDelivery).mockReturnValue({
     mutate: mockMutate,
     isPending: false,
@@ -93,7 +96,7 @@ describe('MessagesSection', () => {
 
   it('renders message rows when data is available', () => {
     setupMocks();
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     expect(screen.getByText('A story unfolds before your eyes.')).toBeInTheDocument();
     expect(screen.getByText('The atmosphere shifts around you.')).toBeInTheDocument();
@@ -101,58 +104,59 @@ describe('MessagesSection', () => {
 
   it('shows empty state when no messages', () => {
     setupMocks([]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     expect(screen.getByText(/no messages yet/i)).toBeInTheDocument();
   });
 
   it('shows loading skeletons when fetching', () => {
-    vi.mocked(queries.useMyMessages).mockReturnValue({
+    vi.mocked(queries.useMessageList).mockReturnValue({
       data: undefined,
       isLoading: true,
       isSuccess: false,
       error: null,
-    } as ReturnType<typeof queries.useMyMessages>);
+    } as ReturnType<typeof queries.useMessageList>);
     vi.mocked(queries.useAcknowledgeDelivery).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
     } as unknown as ReturnType<typeof queries.useAcknowledgeDelivery>);
 
-    const { container } = render(<MessagesSection />, { wrapper: createWrapper() });
+    const { container } = render(<MessagesSection characterId={42} />, {
+      wrapper: createWrapper(),
+    });
     // Skeletons use animate-pulse class
     expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
   });
 
-  it('calls useMyMessages with category filter when tab is changed', async () => {
+  it('calls useMessageList with category filter when tab is changed', async () => {
     const user = userEvent.setup();
     setupMocks([]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     await user.click(screen.getByRole('tab', { name: 'Story' }));
 
-    // After clicking Story tab, useMyMessages should have been called at least once
+    // After clicking Story tab, useMessageList should have been called at least once
     // with category='story' among all calls (initial render + tab switch re-render).
     await waitFor(() => {
-      const calls = vi.mocked(queries.useMyMessages).mock.calls;
+      const calls = vi.mocked(queries.useMessageList).mock.calls;
       const hasStoryCategoryCall = calls.some(
-        ([params]) => params !== undefined && 'category' in params && params.category === 'story'
+        ([characterId, params]) => characterId === 42 && params.category === 'story'
       );
       expect(hasStoryCategoryCall).toBe(true);
     });
   });
 
-  it('calls useMyMessages with acknowledged:false for Unread tab', async () => {
+  it('calls useMessageList with acknowledged:false for Unread tab', async () => {
     const user = userEvent.setup();
     setupMocks([]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     await user.click(screen.getByRole('tab', { name: 'Unread' }));
 
     await waitFor(() => {
-      const calls = vi.mocked(queries.useMyMessages).mock.calls;
+      const calls = vi.mocked(queries.useMessageList).mock.calls;
       const hasUnreadCall = calls.some(
-        ([params]) =>
-          params !== undefined && 'acknowledged' in params && params.acknowledged === false
+        ([characterId, params]) => characterId === 42 && params.acknowledged === false
       );
       expect(hasUnreadCall).toBe(true);
     });
@@ -160,21 +164,21 @@ describe('MessagesSection', () => {
 
   it('shows acknowledge button for unread messages', () => {
     setupMocks([mockDeliveryUnread]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('button', { name: /acknowledge/i })).toBeInTheDocument();
   });
 
   it('does not show acknowledge button for already-read messages', () => {
     setupMocks([mockDeliveryRead]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     expect(screen.queryByRole('button', { name: /acknowledge/i })).not.toBeInTheDocument();
   });
 
   it('renders Manage muted stories link', () => {
     setupMocks([]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     const link = screen.getByTestId('manage-mutes-link');
     expect(link).toBeInTheDocument();
@@ -185,7 +189,7 @@ describe('MessagesSection', () => {
   // NarrativeCategoryEnum (justice/weather/ability were missing).
   it('renders a filter tab for every NarrativeCategory plus All/Unread', () => {
     setupMocks([]);
-    render(<MessagesSection />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
 
     const expectedLabels = [
       'All',

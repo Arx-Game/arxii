@@ -19846,7 +19846,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List narrative message deliveries for the requesting account's character(s). */
+    /**
+     * @description List the story messages of one of the requester's characters.
+     *
+     *     The character is named by ``?character_sheet=``: the sheet page shows any of the
+     *     player's characters, not only the one the tab plays (ADR-5593, #5796).
+     */
     get: operations['narrative_my_messages_list'];
     put?: never;
     post?: never;
@@ -86072,7 +86077,7 @@ export interface operations {
   };
   narrative_my_messages_list: {
     parameters: {
-      query?: {
+      query: {
         acknowledged?: boolean;
         /**
          * @description * `story` - Story update
@@ -86097,6 +86102,7 @@ export interface operations {
           | 'system'
           | 'visions'
           | 'weather';
+        character_sheet: number;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */

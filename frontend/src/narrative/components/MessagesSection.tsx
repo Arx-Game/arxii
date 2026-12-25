@@ -1,5 +1,5 @@
 /**
- * Browseable history of narrative messages for the puppeted character.
+ * Browseable history of one character's story messages.
  * Shown as a section on the character sheet page.
  */
 
@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { useMyMessages } from '../queries';
+import { useMessageList } from '../queries';
 import { MessageRow, MessageRowSkeleton } from './MessageRow';
 import type { NarrativeCategory } from '../types';
 
@@ -34,26 +34,25 @@ function isNarrativeCategory(value: FilterTab): value is NarrativeCategory {
   return value !== 'all' && value !== 'unread';
 }
 
-export function MessagesSection() {
+export function MessagesSection({ characterId }: { characterId: number }) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
-  const [page, setPage] = useState(1);
 
   const queryParams = {
     ...(isNarrativeCategory(activeFilter) ? { category: activeFilter } : {}),
     ...(activeFilter === 'unread' ? { acknowledged: false as const } : {}),
-    page,
   };
 
-  const { data, isLoading } = useMyMessages(queryParams);
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useMessageList(
+    characterId,
+    queryParams
+  );
 
   const handleFilterChange = (value: string) => {
     setActiveFilter(value as FilterTab);
-    setPage(1);
   };
 
-  const results = data?.results ?? [];
-  const totalCount = data?.count ?? 0;
-  const hasMore = data?.next !== null && data?.next !== undefined;
+  const results = data?.pages.flatMap((page) => page.results) ?? [];
+  const totalCount = data?.pages[0]?.count ?? 0;
 
   const renderMessages = () => {
     if (isLoading) {
@@ -73,9 +72,9 @@ export function MessagesSection() {
         {results.map((delivery) => (
           <MessageRow key={delivery.id} delivery={delivery} />
         ))}
-        {hasMore && (
+        {hasNextPage && (
           <div className="mt-4 flex justify-center">
-            <Button variant="outline" onClick={() => setPage((p) => p + 1)}>
+            <Button variant="outline" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
               Load more ({totalCount - results.length})
             </Button>
           </div>

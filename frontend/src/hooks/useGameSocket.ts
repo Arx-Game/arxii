@@ -72,6 +72,7 @@ import { channelKeys } from '@/channels/queries';
 import { refreshKindledResonances, refreshReflectableDeeds } from '@/magic/queries';
 import { refreshPlaceState } from '@/conditions/queries';
 import { refreshMissionRuns } from '@/missions/queries';
+import { gemitKeys, refreshStoryMessages } from '@/narrative/queries';
 
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -652,6 +653,13 @@ function dispatchLegacyText(
     if (kwargs?.console === true) {
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
+    }
+    // A story message arrived (the narrative service alone sends a category), or a gemit.
+    if (kwargs?.type === 'narrative' && typeof kwargs.category === 'string') {
+      refreshStoryMessages(queryClient);
+    }
+    if (kwargs?.type === 'gemit') {
+      queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
     }
     // A line reporting a change to her conditions (#3771): the panel and cards read again.
     if (kwargs?.conditions_changed === true) {

@@ -71,7 +71,8 @@ class _Tavern(JourneyCase):
 
     def read(self, character: Any, **filters: str) -> list[str]:
         """The bodies on ``character``'s messages page."""
-        rows = self.page(character).get(MESSAGES, filters).data["results"]
+        query = {"character_sheet": character.pk, **filters}
+        rows = self.page(character).get(MESSAGES, query).data["results"]
         return [row["message"]["body"] for row in rows]
 
 
@@ -113,12 +114,12 @@ class BeingToldSomething(_Tavern):
         delivery.refresh_from_db()
         self.assertEqual(delivery.acknowledged_at, read_at)
 
-    def test_an_account_playing_nobody_has_an_empty_page(self) -> None:
+    def test_an_account_playing_nobody_reads_nobodys_messages(self) -> None:
         self.tell(self.ysmay, body="<a vision>")
 
-        page = self.api(AccountFactory()).get(MESSAGES)
+        page = self.api(AccountFactory()).get(MESSAGES, {"character_sheet": self.ysmay.pk})
 
-        self.assertEqual((page.status_code, page.data["count"]), (200, 0))
+        self.assertEqual(page.status_code, 404)
 
     def test_staff_may_mark_anyones_message_read(self) -> None:
         self.tell(self.ysmay, body="<a vision>")

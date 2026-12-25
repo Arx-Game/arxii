@@ -13,7 +13,7 @@ Implemented in Phase 4 Wave 1.
 
 **Phase 4 — message delivery:**
 
-- `getMyMessages(params?)` — `GET /api/narrative/my-messages/` with optional
+- `getMyMessages(characterId, params?)` — `GET /api/narrative/my-messages/` with optional
   filter params (`acknowledged`, `category`, `related_story`)
 - `acknowledgeMessage(deliveryId)` — `POST /api/narrative/deliveries/{id}/acknowledge/`
 
@@ -122,7 +122,7 @@ is surfaced in `MessagesSection`.
 
 ## Data Flow
 
-- **REST API**: `GET /api/narrative/my-messages/` (paginated, filterable) and
+- **REST API**: `GET /api/narrative/my-messages/?character_sheet=` (paginated, filterable) and
   `POST /api/narrative/deliveries/{id}/acknowledge/`
 - **Real-time**: WebSocket session channel delivers `|R[NARRATIVE]|n` tagged
   messages. The main text-feed component already splits and color-tags messages;
@@ -143,22 +143,13 @@ is surfaced in `MessagesSection`.
 
 ## Common Gotchas
 
-**Unread count is polled, not pushed (except via WS).** `useUnreadNarrativeCount()` hits
-`/api/narrative/my-messages/?acknowledged=false` on mount and after each
-acknowledge mutation. Real-time increments arrive via the WebSocket session
-channel and dispatch to the Redux store. If the WebSocket is not connected
-(no puppeted character), the count only updates on page load and after
-explicit acknowledge.
+**The count is the played character's.** `useUnreadNarrativeCount()` asks for the unread
+messages of the character the tab plays and keys the query by its id. `useGameSocket` refreshes
+it when a message arrives (`refreshStoryMessages`).
 
 **`MessagesSection` is not behind a ProtectedRoute.** The component is
 embedded inside the character sheet which already requires authentication;
 the component itself does not add another auth guard.
 
-**Backend recipients are character sheets, not accounts.** The narrative
-`NarrativeMessageDelivery` is keyed to `recipient_character_sheet`. Fix-on-sight
-(#3412): `/api/narrative/my-messages/` (`MyNarrativeMessagesView.get_queryset`)
-scopes delivery rows to `recipient_character_sheet__character__db_account=user`
-— every character sheet the account owns, not one puppeted character. There is
-no per-character filter yet, so `UnreadNarrativeBadge`'s count is always this
-account-wide total (the badge routes its _link_ to the selected character via
-`gameSlice.active`, but the count itself stays grouped).
+**Backend recipients are character sheets, not accounts.** `/api/narrative/my-messages/` takes
+`?character_sheet=<id>` and lists that character's deliveries only.

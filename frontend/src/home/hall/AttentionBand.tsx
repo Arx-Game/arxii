@@ -2,7 +2,7 @@
  * "Needs Attention" band (#3412 slice 2) — grouped by relatedness (see
  * MEMORY: notifications route by relatedness, never merge). An OOC group
  * (Mail) always shows first; a per-character group renders only for
- * a character with something pending (tidings, an event invitation, an org
+ * a character with something pending (story messages, an event invitation, an org
  * membership offer) — a character with nothing pending gets no group at all.
  *
  * No "boards" row (review fix, ruled, not negotiable): there is no global
@@ -210,10 +210,16 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
                 <ul className="divide-y">
                   {entry.unread_narrative_count > 0 && (
                     <li className="flex items-center justify-between py-1 text-sm">
-                      <Link to="/tidings" className="hover:underline">
-                        Tidings
+                      <Link
+                        to={`/characters/${entry.id}?section=growth`}
+                        className="hover:underline"
+                      >
+                        Story messages
                       </Link>
-                      <CountChip count={entry.unread_narrative_count} label="tidings waiting" />
+                      <CountChip
+                        count={entry.unread_narrative_count}
+                        label="unread story messages"
+                      />
                     </li>
                   )}
                   {invites.map((inv) => (

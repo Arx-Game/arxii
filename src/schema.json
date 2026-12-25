@@ -30851,8 +30851,11 @@ paths:
   /api/narrative/my-messages/:
     get:
       operationId: narrative_my_messages_list
-      description: List narrative message deliveries for the requesting account's
-        character(s).
+      description: |-
+        List the story messages of one of the requester's characters.
+
+        The character is named by ``?character_sheet=``: the sheet page shows any of the
+        player's characters, not only the one the tab plays (ADR-5593, #5796).
       parameters:
       - in: query
         name: acknowledged
@@ -30884,6 +30887,11 @@ paths:
           * `weather` - Weather
           * `ability` - Ability access
           * `justice` - Justice
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       - name: page
         required: false
         in: query

@@ -92,7 +92,11 @@ vi.mock('@/boards/queries', () => ({
   useBoardForOrgQuery: vi.fn(() => ({ data: undefined })),
 }));
 
-import { useOrganizationQuery, useStandingDeclarationsQuery } from '@/orgs/queries';
+import {
+  useHouseFeedQuery,
+  useOrganizationQuery,
+  useStandingDeclarationsQuery,
+} from '@/orgs/queries';
 import { useOrganizationMembershipsQuery } from '@/reputation/queries';
 
 const mockedUseOrganizationQuery = vi.mocked(useOrganizationQuery);
@@ -121,6 +125,38 @@ describe('OrgPageInner', () => {
     );
 
     expect(screen.getByText('The Gilded Compass')).toBeInTheDocument();
+  });
+
+  // Regression for #5796: the house's tidings printed the stored word for the kind.
+  it('shows the server’s label beside a house tiding', () => {
+    const house = {
+      family_name: 'Katta',
+      family_id: 3,
+      titles: [],
+      domains: [],
+      vassal_names: [],
+      open_crises: [],
+      facets: [],
+      features: [],
+      observances: [],
+      stature: null,
+    };
+    mockedUseOrganizationQuery.mockReturnValue({
+      data: { ...ORG, house } as unknown as Organization,
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useOrganizationQuery>);
+    vi.mocked(useHouseFeedQuery).mockReturnValueOnce({
+      data: [{ kind: 'stature', category: 'Standing Repriced', subject: 'Katta', headline: 'up' }],
+    } as unknown as ReturnType<typeof useHouseFeedQuery>);
+
+    render(
+      <MemoryRouter>
+        <OrgPageInner orgId={7} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Standing Repriced')).toBeInTheDocument();
   });
 
   it('renders the not-yet-public placeholder on query error (non-member / 404)', () => {

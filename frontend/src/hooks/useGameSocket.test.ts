@@ -968,6 +968,29 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
   });
 
+  // Regression for #5796: nothing on a page refreshed the number or the list.
+  it('refreshes the story messages and their numbers when a message arrives', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['text', ['A bell tolls.'], { type: 'narrative', category: 'story' }]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['narrative'] });
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['my-roster-entries'],
+    });
+  });
+
+  // Regression for #5796.
+  it('refreshes the gemits when one arrives', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['text', ['|G[GEMIT]|n Snow.'], { type: 'gemit' }]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['narrative', 'gemits'],
+    });
+  });
+
   it('refreshes nothing for an ordinary narrative line', async () => {
     (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
 
