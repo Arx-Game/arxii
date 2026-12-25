@@ -150,7 +150,8 @@ A row keeps its name when:
 - its name is a string in the server's code (`names_in_code`, read from the compiled files
   of everything but tests), or it is a default row;
 - the code builds the name from parts (`_COMPOSED_NAMES`). A new `name=f"..."` lookup on a
-  markable table has to be added there;
+  markable table has to be added there. A journey marks every table and runs the Big
+  Button's seeds again, and fails when a seed's name is missing;
 - a player or a GM made it (`_OWNED_ROWS`), somebody wrote it, or it has the mark;
 - the new name is too long for the column, or taken.
 

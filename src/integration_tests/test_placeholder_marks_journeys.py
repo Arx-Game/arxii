@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.http import HttpResponse
-from django.test import tag
+from django.test import override_settings, tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
@@ -52,7 +52,10 @@ from world.magic.seeds_touchstones import ensure_attunement_ritual
 from world.missions.factories import MissionTemplateFactory
 from world.scenes.factories import SceneFactory
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.default_rows import DEFAULT_ROWS
+from world.seeds.clusters import CLUSTER_SEEDERS
+from world.seeds.default_rows import DEFAULT_ROWS, create_missing_default_rows, default_specs
+from world.seeds.tests.content_stub import stub_content_root
+from world.seeds.tests.press_helpers import seed_dev_database_with_sample_topup
 from world.traits.models import CheckOutcome
 
 MARKS_URL = reverse("admin_authoring_placeholder_marks")
@@ -69,6 +72,8 @@ class _PressesTheMarkButtons:
     def press(self, action: str, *rows: str, table: str = "") -> HttpResponse:
         """Both presses: ask, then send the page's own form as it stands."""
         page = self.ask(action, *rows, table=table)
+        if page.status_code == 302:  # there was no row to change
+            return page
         self.assertEqual(page.status_code, 200)
         shown = page.context["plan"].digest
         return self.client.post(
@@ -281,6 +286,63 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
         self.assertGreater(len(names), 10)
         kept = names_to_keep()
         self.assertEqual({name for name in names if name.casefold() not in kept}, set())
+
+
+@tag("postgres")  # The seeds write through Postgres-only paths
+class SeedsAfterEveryRowIsMarked(_PressesTheMarkButtons, AdminJourneyCase):
+    """The warden marks every row of every table, then the seeds run again.
+
+    This is what catches the next seed that finds a row by a name built from parts: it
+    misses the marked row and makes a second one.
+    """
+
+    @staticmethod
+    def rows() -> dict[str, set[str]]:
+        return {
+            label: set(resolve_model_by_name(label).objects.values_list("name", flat=True))
+            for label in MARKABLE_TABLES
+        }
+
+    @tag("regression")
+    def test_a_second_run_of_the_seeds_makes_no_row(self) -> None:
+        """Regression for seeded dyes and blood gifts losing their names to the button."""
+        self.maxDiff = None  # name every row the seeds made again
+        with stub_content_root():
+            seed_dev_database_with_sample_topup()
+        # Twice, so a seed that waits for a later one has its row before anything is marked.
+        self.run_seeds()
+        marked = self.mark_every_table()
+
+        self.run_seeds()
+
+        self.assertEqual(self.made_since(marked), {})
+
+    def test_the_default_rows_button_makes_no_row_after_every_table_is_marked(self) -> None:
+        create_missing_default_rows({spec.group for spec in default_specs()})
+        marked = self.mark_every_table()
+
+        create_missing_default_rows({spec.group for spec in default_specs()})
+
+        self.assertEqual(self.made_since(marked), {})
+
+    @staticmethod
+    def run_seeds() -> None:
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            for seeder in CLUSTER_SEEDERS.values():
+                seeder()
+
+    def mark_every_table(self) -> dict[str, set[str]]:
+        for label in sorted(MARKABLE_TABLES):
+            self.press("mark", table=label)
+        marked = self.rows()
+        self.assertTrue(
+            any(name.startswith("PLACEHOLDER ") for names in marked.values() for name in names)
+        )
+        return marked
+
+    def made_since(self, marked: dict[str, set[str]]) -> dict[str, set[str]]:
+        made = {label: names - marked[label] for label, names in self.rows().items()}
+        return {label: names for label, names in made.items() if names}
 
 
 @tag("postgres")  # Finalizing a draft and casting use DISTINCT ON
