@@ -180,14 +180,20 @@ class BringingInTheHarvest(JourneyCase):
     def test_the_web_names_the_field_by_its_number(self) -> None:
         self.calm()
         self.grow(50)
-        # There is no field in the hall, so only the number can tell which one she means.
+        client = self.api(self.account_of(self.ysmay))
+        named = {"field_instance_id": self.field.pk}
+        in_the_field = self.ysmay.location
         self.ysmay.location = self.hall
         self.ysmay.save()
+        away = client.post("/api/agriculture/collect/", named, format="json")
+        self.assertEqual(away.status_code, 400, away.content)
+        self.assertEqual(away.json()["detail"], "There's no field here to collect from.")
+        self.assertEqual(self.waiting(), 50)
 
+        self.ysmay.location = in_the_field
+        self.ysmay.save()
         with force_check_outcome(self.clean):
-            response = self.api(self.account_of(self.ysmay)).post(
-                "/api/agriculture/collect/", {"field_instance_id": self.field.pk}, format="json"
-            )
+            response = client.post("/api/agriculture/collect/", named, format="json")
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["detail"], "You collected 50 food.")

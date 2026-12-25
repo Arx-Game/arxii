@@ -917,6 +917,8 @@ class RunningASpyNetwork(JourneyCase):
             scene=SceneFactory(location=self.profile),
         )
         self.telnet(self.ysmay, "consent category espionage=everyone")
+        # A lie about a player needs that player's All Antagonism setting (#5034).
+        self.telnet(self.maud, f"consent category {ANTAGONISM_CATEGORY_KEY}=everyone")
         with force_every_check_outcome(self.win):
             self.telnet(self.hobb, "network flip")
         for mode in (ClueResolution.AUTOMATIC, ClueResolution.RESEARCH):

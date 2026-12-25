@@ -496,14 +496,12 @@ class JobsAroundTrouble(RunningAJob):
         self.assertTrue(CrisisIntel.objects.filter(crisis=crisis, org=self.ledger).exists())
 
         hostile = OrgTaskFactory(
-            template=TaskTemplateFactory(name="Case Our Books", target_kind=HOUSE),
+            template=self.template(HOUSE, name="Case Our Books", organization_report=True),
             org=self.house("The Watching Rival"),
             target_kind=HOUSE,
             target_org=self.ledger,
         )
         TaskFulfillmentFactory(task=hostile, is_active=True)
-        # Sweeping her own house asks for her own consent (a bug, reported on the pull request).
-        self.telnet(self.ysmay, "consent category espionage=everyone")
         report = self.run_job(self.template(HOUSE, **sweep), target_org=self.ledger)
         self.assertIn("Case Our Books", report)
         self.assertIn("The Watching Rival", report)

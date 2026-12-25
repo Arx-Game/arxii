@@ -18,11 +18,12 @@ from world.scenes.factories import PersonaFactory
 from world.secrets.models import Secret
 from world.societies.factories import OrganizationFactory
 from world.tasking.counterplay_services import (
+    ConsentBlockedError,
     detect_listeners,
+    flip_listener,
+    plant_red_herring,
 )
-from world.tasking.listener_services import (
-    create_listener_post,
-)
+from world.tasking.listener_services import create_listener_post
 from world.traits.factories import CheckOutcomeFactory
 
 
