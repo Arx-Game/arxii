@@ -144,8 +144,8 @@ player who types a marked technique's name types the mark too.
 A row keeps its name when:
 
 - its table is not in `MARKABLE_TABLES`. Traits, check types, conditions, capabilities,
-  properties, resonances, modifier targets, codex entries, flows and tarot cards are among
-  those left out, because mission rules, flow steps, drafts and codex links in other rows
+  properties, resonances, modifier targets, codex entries, species, flows and tarot cards are among
+  those left out, because mission rules, room triggers, flow steps, drafts and codex links in other rows
   hold their names. Add a table only after checking that nothing stores its rows' names;
 - its name is a string in the server's code (`names_in_code`, read from the compiled files
   of everything but tests), or it is a default row;

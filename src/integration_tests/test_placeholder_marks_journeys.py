@@ -56,6 +56,7 @@ from world.seeds.clusters import CLUSTER_SEEDERS
 from world.seeds.default_rows import DEFAULT_ROWS, create_missing_default_rows, default_specs
 from world.seeds.tests.content_stub import stub_content_root
 from world.seeds.tests.press_helpers import seed_dev_database_with_sample_topup
+from world.species.factories import SpeciesFactory
 from world.traits.models import CheckOutcome
 
 MARKS_URL = reverse("admin_authoring_placeholder_marks")
@@ -215,6 +216,8 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
         hers = RitualFactory(name="Her Own Rite Zq", author_account=AccountFactory())
         invented = TechniqueFactory(name="Her Trick Zq", creator=CharacterSheetFactory())
         condition = ConditionTemplateFactory(name="Dazed Zq")
+        # A room's entry line for a species stores the species' name in its trigger.
+        species = SpeciesFactory(name="Fenfolk Zq")
         limit = Gift._meta.get_field("name").max_length
         long_name = GiftFactory(name="Zq" * (limit // 2))
         ItemTemplateFactory(name="PLACEHOLDER Sword Zq")
@@ -230,6 +233,7 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
             f"items.ItemTemplate:{sword.pk}",
             f"magic.Technique:{invented.pk}",
             f"conditions.ConditionTemplate:{condition.pk}",
+            f"species.Species:{species.pk}",
             f"magic.Gift:{long_name.pk}",
             f"missions.MissionTemplate:{mission.pk}",
         )
@@ -241,6 +245,7 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
         self.assertEqual(why["Her Own Rite Zq"], "A player or a GM made it.")
         self.assertEqual(why["Her Trick Zq"], "A player or a GM made it.")
         self.assertIn("by their name", why["Dazed Zq"])
+        self.assertIn("by their name", why["Fenfolk Zq"])
         self.assertIn("too long", why[long_name.name])
         self.assertEqual(why["Sword Zq"], "Another row is already called PLACEHOLDER Sword Zq.")
         self.assertEqual(

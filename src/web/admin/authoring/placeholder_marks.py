@@ -7,9 +7,9 @@ log shows it. It is not writing the row: ``written_by`` stays empty.
 A name can also be a key. ``plan_marks`` leaves a row out, with the reason, when:
 
 - its table is not in ``MARKABLE_TABLES``: only tables checked to be found by id, by slug or
-  by what a person types are there. The names of traits, conditions, resonances, codex
-  entries and the like are typed into mission rules, flows and links in other rows, and no
-  scan of the code can see that;
+  by what a person types are there. The names of traits, conditions, resonances, species,
+  codex entries and the like are stored in mission rules, room triggers, flows and links in
+  other rows, and no scan of the code can see that;
 - its name is written in the code (``names_in_code``), which covers the seeds, the required
   content and every ``get(name="...")``, or in the list of default rows;
 - the code puts its name together from parts (``_COMPOSED_NAMES``);
@@ -93,7 +93,6 @@ MARKABLE_TABLES = frozenset(
         "societies.HouseTemplate",
         "societies.RegionalEventKind",
         "societies.SuccessionLaw",
-        "species.Species",
         "worship.Pledge",
     }
 )
@@ -320,11 +319,11 @@ def plan_marks(
     return plan
 
 
-def _sync_items_of(template: ItemTemplate, guard: CacheGuard) -> None:
-    """Give the game objects of ``template``'s items its new name, which ``look`` shows."""
+def _sync_items_of(templates: list[ItemTemplate], guard: CacheGuard) -> None:
+    """Give the game objects of the templates' items the new names, which ``look`` shows."""
     items = ItemInstance.objects.filter(
-        template=template, custom_name="", game_object__isnull=False
-    ).select_related("game_object")
+        template__in=templates, custom_name="", game_object__isnull=False
+    ).select_related("game_object", "template")
     for item in items:
         guard.keep(item.game_object)
         sync_item_object_key(item)
@@ -339,10 +338,9 @@ def apply_marks(plan: MarkPlan, *, user_pk: int) -> None:
             for change in plan.changes:
                 change.row.name = change.after
                 change.row.save(update_fields=[NAME_FIELD])
-                if isinstance(change.row, ItemTemplate):
-                    _sync_items_of(change.row, guard)
                 record = change_record([FieldChange("Name", change.before, change.after)])
                 LogEntry.objects.log_actions(user_pk, [change.row], CHANGE, change_message=record)
+            _sync_items_of([c.row for c in plan.changes if isinstance(c.row, ItemTemplate)], guard)
     except BaseException:
         guard.restore()
         raise
