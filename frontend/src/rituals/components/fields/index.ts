@@ -1,7 +1,6 @@
 import type React from 'react';
 import type { FieldProps } from '@/rituals/types';
 import { TextField } from './TextField';
-import { TextAreaField } from './TextAreaField';
 import { IntField } from './IntField';
 import { SelectField } from './SelectField';
 import { UnknownFieldFallback } from './UnknownFieldFallback';
@@ -15,7 +14,6 @@ import { SoulTetherRolePickerField } from './SoulTetherRolePickerField';
 
 const REGISTRY: Record<string, React.ComponentType<FieldProps>> = {
   text: TextField,
-  textarea: TextAreaField,
   int: IntField,
   select: SelectField,
   character_search: CharacterSearchField,
@@ -37,7 +35,6 @@ export function registerFieldComponent(type: string, component: React.ComponentT
 
 export {
   TextField,
-  TextAreaField,
   IntField,
   SelectField,
   UnknownFieldFallback,

@@ -1,8 +1,7 @@
 """``execute_settlement`` journeys: debts-first, fall-throughs, sweep, claims (#1985)."""
 
-from django.test import TestCase, tag
+from django.test import TestCase
 
-from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import PosthumousJournalDisposition
 from world.currency.constants import ContractFormality, ContractStatus
@@ -18,7 +17,6 @@ from world.items.models import OwnershipEvent
 from world.journals.constants import PosthumousOverride
 from world.journals.factories import JournalEntryFactory
 from world.journals.models import JournalBequestGrant
-from world.locations.services import transfer_ownership
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.societies.factories import OrganizationFactory
 from world.vitals.constants import CharacterLifeState
@@ -105,16 +103,6 @@ class TestateJourneyTests(TestCase):
         self.assertEqual(self.ring.holder_character_sheet, self.spouse.character_sheet)
         self.assertEqual(get_or_create_purse(self.spouse.character_sheet).balance, 300)
         self.assertEqual(get_or_create_purse(self.sheet).balance, 0)
-
-    @tag("regression")
-    def test_a_settled_character_lives_nowhere(self):
-        """Regression for #5677. The residence outlived a settlement when a deed or a house's
-        lease, rather than a tenancy of their own, let the character live there."""
-        room = RoomProfileFactory()
-        transfer_ownership(room_profile=room, to_persona=self.sheet.primary_persona)
-        self.assertEqual(self.sheet.current_residence, room)
-        execute_settlement(self.sheet, via=SettlementDoor.READING)
-        self.assertIsNone(self.sheet.current_residence)
 
     def test_first_door_wins(self):
         execute_settlement(self.sheet, via=SettlementDoor.FUNERAL)

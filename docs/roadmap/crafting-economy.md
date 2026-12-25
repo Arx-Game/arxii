@@ -599,8 +599,7 @@ out-of-scope list stands as written on the issue.
   ship-as-sanctum, combat-bridge materialize) shipped; crew-as-NPCs, sea travel, cargo-as-goods,
   and mission integration remain. See [ships.md](../systems/ships.md).
 - Domain management — noble territory models, material generation, imports/exports
-- Trade system: player-to-player trade shipped (#2990), with its window on the game page
-  (#5758; [trade.md](../systems/trade.md)). NPC trade mechanics remain.
+- Trade system — player-to-player and NPC trade mechanics
 - Economy balancing — currency flow, material scarcity, price stabilization
 - Economy UI — shop management, domain overview, housing decoration
 

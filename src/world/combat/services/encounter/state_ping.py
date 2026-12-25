@@ -6,9 +6,8 @@ refetch they trigger can read the encounter from before the round committed. Thi
 ping goes out after the commit instead: a slim ``combat_encounter_state`` message,
 the same shape as the battles' ``battle_state`` ping, and the client refetches.
 
-Four writers send it: ``begin_declaration_phase`` when a round opens (#5753),
-``resolve_round`` when it resolves, the pause (``encounter.pause``, #5770), and the
-positioning primitive's single position writer for any move made outside a resolving round
+Two writers send it: ``resolve_round`` once per round, and the positioning
+primitive's single position writer for any move made outside a resolving round
 (a player's move, a GM placement, a forced move).
 """
 
@@ -29,13 +28,20 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter
 
 
-def watchers_of(encounter: CombatEncounter) -> list[ObjectDB]:
-    """Everyone who can have this fight's map open.
+def notify_encounter_changed(encounter: CombatEncounter) -> None:
+    """Send the ping to everyone who can have this fight's map open.
 
     That is everything in the encounter's room (fighters, the GM, bystanders), as the
     room's outcome lines are sent, plus every ACTIVE player character fighting in it
-    wherever they stand (an encounter with no room has only these).
+    wherever they stand (an encounter with no room has only these). ``msg`` reaches only
+    puppeted sessions, so an object nobody is playing gets nothing.
     """
+    payload = asdict(
+        CombatEncounterStatePayload(
+            encounter_id=encounter.pk,
+            round_number=encounter.round_number,
+        )
+    )
     recipients: dict[int, ObjectDB] = {}
     if encounter.room is not None:
         for obj in encounter.room.contents:
@@ -47,21 +53,7 @@ def watchers_of(encounter: CombatEncounter) -> list[ObjectDB]:
         character = participant.character_sheet.character
         if character is not None:
             recipients[character.pk] = character
-    return list(recipients.values())
-
-
-def notify_encounter_changed(encounter: CombatEncounter) -> None:
-    """Send the ping to everyone who can have this fight's map open (``watchers_of``).
-
-    ``msg`` reaches only puppeted sessions, so an object nobody is playing gets nothing.
-    """
-    payload = asdict(
-        CombatEncounterStatePayload(
-            encounter_id=encounter.pk,
-            round_number=encounter.round_number,
-        )
-    )
-    for obj in watchers_of(encounter):
+    for obj in recipients.values():
         obj.msg(combat_encounter_state=((), payload))
 
 

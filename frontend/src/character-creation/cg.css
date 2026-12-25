@@ -491,10 +491,6 @@
   color: var(--cg-muted);
   font-size: 0.9375rem;
 }
-/* Why a stage takes no input (#5773), over the stage's own number. */
-.interview .ledger-line.read-only-line {
-  margin: 0 0 1.25rem;
-}
 .interview .ledger-line a {
   text-decoration: underline;
   text-underline-offset: 3px;

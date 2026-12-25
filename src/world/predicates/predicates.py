@@ -476,11 +476,10 @@ def _resolve_is_member_of_org(ctx: ResolverContext, *, org: str) -> bool:
         return False
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    return (
-        OrganizationMembership.objects.active()
-        .filter(persona=ctx.presented_persona, organization__name=org)
-        .exists()
-    )
+    return OrganizationMembership.objects.filter(
+        persona=ctx.presented_persona,
+        organization__name=org,
+    ).exists()
 
 
 def _resolve_min_society_standing(ctx: ResolverContext, *, society: str, tier: str) -> bool:
@@ -605,11 +604,13 @@ def _resolve_min_org_rank(ctx: ResolverContext, *, org: str, rank: int) -> bool:
         return False
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    return (
-        OrganizationMembership.objects.active()
-        .filter(persona=ctx.presented_persona, organization__name=org, rank__tier__lte=rank)
-        .exists()
-    )
+    return OrganizationMembership.objects.filter(
+        persona=ctx.presented_persona,
+        organization__name=org,
+        left_at__isnull=True,
+        exiled_at__isnull=True,
+        rank__tier__lte=rank,
+    ).exists()
 
 
 def _resolve_min_resonance_level(ctx: ResolverContext, *, resonance: str, amount: int) -> bool:
@@ -642,11 +643,10 @@ def _resolve_is_member_of_society(ctx: ResolverContext, *, society: str) -> bool
         return False
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    return (
-        OrganizationMembership.objects.active()
-        .filter(persona=ctx.presented_persona, organization__society__name=society)
-        .exists()
-    )
+    return OrganizationMembership.objects.filter(
+        persona=ctx.presented_persona,
+        organization__society__name=society,
+    ).exists()
 
 
 def _resolve_has_species(ctx: ResolverContext, *, species_id: int) -> bool:

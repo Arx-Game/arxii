@@ -21,8 +21,6 @@ import {
   useRequestGMForCovenant,
   useWithdrawGroupStoryRequest,
 } from '@/covenants/queries';
-import { Refusal } from '@/covenants/components/Refusal';
-import { useRefusal } from '@/covenants/useRefusal';
 import type { ViewerCapabilities } from '@/covenants/api';
 
 export interface GroupStoryRequestPanelProps {
@@ -42,7 +40,6 @@ export function GroupStoryRequestPanel({
   const withdrawGM = useWithdrawGroupStoryRequest(covenantId, actorCharacterId ?? 0);
   const [message, setMessage] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const { refusal, send, clear } = useRefusal();
 
   // Only surface this panel to members who could plausibly act on it, or
   // when there's an existing open request worth showing to anyone who can see
@@ -53,20 +50,14 @@ export function GroupStoryRequestPanel({
 
   function handleSubmit() {
     if (actorCharacterId === null) return;
-    // A refusal leaves the form open with the message in it.
-    send(requestGM, message, () => {
-      setMessage('');
-      setShowForm(false);
+    requestGM.mutate(message, {
+      onSuccess: () => setMessage(''),
     });
-  }
-
-  function handleCancel() {
-    clear();
     setShowForm(false);
   }
 
   function handleWithdraw() {
-    if (openRequest) send(withdrawGM, openRequest.id);
+    if (openRequest) withdrawGM.mutate(openRequest.id);
   }
 
   const renderOpenRequest = () => {
@@ -113,7 +104,7 @@ export function GroupStoryRequestPanel({
             >
               {requestGM.isPending ? 'Posting…' : 'Post Request'}
             </Button>
-            <Button size="sm" variant="ghost" onClick={handleCancel}>
+            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
             </Button>
           </div>
@@ -137,10 +128,7 @@ export function GroupStoryRequestPanel({
       <CardHeader className="pb-3">
         <CardTitle className="text-base">Recruiting a GM</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {renderOpenRequest()}
-        <Refusal text={refusal} />
-      </CardContent>
+      <CardContent className="space-y-3">{renderOpenRequest()}</CardContent>
     </Card>
   );
 }

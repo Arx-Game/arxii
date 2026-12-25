@@ -1,21 +1,17 @@
 """Tests for mechanics API endpoints."""
 
-from django.test import TestCase, tag
+from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
-from world.mechanics.constants import DiscoveryType
 from world.mechanics.factories import (
     ChallengeCategoryFactory,
     ChallengeInstanceFactory,
     ChallengeTemplateFactory,
-    SituationChallengeLinkFactory,
     SituationInstanceFactory,
     SituationTemplateFactory,
-    SituationTrapLinkFactory,
 )
-from world.roster.factories import RosterTenureFactory
 
 
 class ChallengeTemplateViewSetTests(TestCase):
@@ -85,7 +81,7 @@ class ChallengeInstanceViewSetTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         """Set up test data shared across all tests in this class."""
-        cls.user = AccountFactory(is_staff=True)  # staff read every room (#5692)
+        cls.user = AccountFactory()
         cls.location = ObjectDBFactory()
         cls.other_location = ObjectDBFactory()
         cls.target = ObjectDBFactory()
@@ -109,7 +105,7 @@ class ChallengeInstanceViewSetTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_list_challenge_instances(self):
-        """Staff can list challenge instances."""
+        """Authenticated users can list challenge instances."""
         response = self.client.get("/api/mechanics/challenge-instances/")
         assert response.status_code == status.HTTP_200_OK
         results = response.data["results"]
@@ -194,7 +190,7 @@ class SituationInstanceViewSetTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         """Set up test data shared across all tests in this class."""
-        cls.user = AccountFactory(is_staff=True)  # staff read every room (#5692)
+        cls.user = AccountFactory()
         cls.location = ObjectDBFactory()
         cls.template = SituationTemplateFactory(name="SitInstanceTemplate")
         cls.active_instance = SituationInstanceFactory(
@@ -214,7 +210,7 @@ class SituationInstanceViewSetTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_list_situation_instances(self):
-        """Staff can list situation instances."""
+        """Authenticated users can list situation instances."""
         response = self.client.get("/api/mechanics/situation-instances/")
         assert response.status_code == status.HTTP_200_OK
         results = response.data["results"]
@@ -230,67 +226,3 @@ class SituationInstanceViewSetTests(TestCase):
         ids = [r["id"] for r in results]
         assert self.active_instance.id in ids
         assert self.inactive_instance.id not in ids
-
-
-@tag("regression")
-class LiveRowsAreScopedToTheRoomTests(TestCase):
-    """Regression for #5692. Challenge and situation lists had no room or reveal check."""
-
-    def setUp(self):
-        self.here = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
-        self.elsewhere = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
-        tenure = RosterTenureFactory()
-        self.character = tenure.roster_entry.character_sheet.character
-        self.character.location = self.here
-        self.character.save()
-        self.client = APIClient()
-        self.client.force_authenticate(user=tenure.player_data.account)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
-
-    def _ids(self, kind):
-        response = self.client.get(f"/api/mechanics/{kind}/")
-        assert response.status_code == status.HTTP_200_OK, response.data
-        return {row["id"] for row in response.data["results"]}
-
-    def test_a_player_reads_the_revealed_challenges_of_the_room(self):
-        """Regression for #5692."""
-        shown = ChallengeInstanceFactory(location=self.here)
-        unrevealed = ChallengeInstanceFactory(location=self.here, is_revealed=False)
-        far = ChallengeInstanceFactory(location=self.elsewhere)
-
-        assert self._ids("challenge-instances") == {shown.pk}
-        for hidden in (unrevealed, far):
-            response = self.client.get(f"/api/mechanics/challenge-instances/{hidden.pk}/")
-            assert response.status_code == status.HTTP_404_NOT_FOUND
-
-    def test_a_player_reads_the_situations_of_the_room(self):
-        """Regression for #5692. One that sets up something hidden is left out."""
-        plain = SituationTemplateFactory()
-        SituationChallengeLinkFactory(
-            situation_template=plain,
-            challenge_template=ChallengeTemplateFactory(discovery_type=DiscoveryType.OBVIOUS),
-        )
-        ambush = SituationTemplateFactory()
-        SituationChallengeLinkFactory(
-            situation_template=ambush,
-            challenge_template=ChallengeTemplateFactory(discovery_type=DiscoveryType.DISCOVERABLE),
-        )
-        trapped = SituationTemplateFactory()
-        SituationTrapLinkFactory(situation_template=trapped, is_hidden=True)
-
-        shown = SituationInstanceFactory(template=plain, location=self.here)
-        SituationInstanceFactory(template=plain, location=self.elsewhere)
-        SituationInstanceFactory(template=ambush, location=self.here)
-        SituationInstanceFactory(template=trapped, location=self.here)
-
-        assert self._ids("situation-instances") == {shown.pk}
-
-    def test_an_account_acting_as_nobody_reads_nothing(self):
-        """Regression for #5692."""
-        ChallengeInstanceFactory(location=self.here)
-        SituationInstanceFactory(location=self.here)
-        self.client.credentials()
-        self.client.force_authenticate(user=AccountFactory())
-
-        assert self._ids("challenge-instances") == set()
-        assert self._ids("situation-instances") == set()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readComposerLine, uniqueNames, withTargetAdded } from './composerLine';
+import { readComposerLine, uniqueNames } from './composerLine';
 import type { ComposerLineContext } from './composerLine';
 
 // Room-list names in the shapes `get_display_name(looker)` really produces:
@@ -305,19 +305,5 @@ describe('readComposerLine (#4346)', () => {
 describe('uniqueNames', () => {
   it('keeps the first spelling of each name, compared without case', () => {
     expect(uniqueNames(['Nyx', 'Bob', 'nyx', 'NYX', 'bob', 'Ana'])).toEqual(['Nyx', 'Bob', 'Ana']);
-  });
-});
-
-// Regression for #4793. A name of two words was taken for a line already begun, so the next
-// name followed it with no comma and addressed nobody.
-describe('withTargetAdded (#4793)', () => {
-  it('goes on with a list of names, and else adds a word to the line', () => {
-    const people = ['Bob', 'Ser Aldric', 'Nyx, the Black'];
-    const added = (draft: string) => withTargetAdded(draft, 'Bob', people);
-    expect(added('')).toBe('@Bob');
-    expect(added('@Ser Aldric')).toBe('@Ser Aldric, @Bob');
-    expect(added('@Nyx, the Black, @Ser Aldric ')).toBe('@Nyx, the Black, @Ser Aldric, @Bob');
-    expect(added('@Ser Aldric waves at')).toBe('@Ser Aldric waves at @Bob');
-    expect(added('She waves at')).toBe('She waves at @Bob');
   });
 });

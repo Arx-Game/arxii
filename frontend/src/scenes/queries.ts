@@ -215,7 +215,7 @@ export async function postInteractionReaction(
     body: JSON.stringify({ interaction: interactionId, emoji }),
   });
   // Toggle returns 201 (created) or 204 (removed) — both are success
-  if (!res.ok) await throwApiError(res, 'Failed to toggle reaction');
+  if (!res.ok && res.status !== 204) throw new Error('Failed to toggle reaction');
   return res.status === 204 ? null : res.json();
 }
 

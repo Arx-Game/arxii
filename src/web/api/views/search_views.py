@@ -1,5 +1,6 @@
 """Search-related API views."""
 
+from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
@@ -9,18 +10,29 @@ from evennia_extensions.models import RoomProfile
 from world.conditions.services import can_perceive
 from world.missions.constants import GiverKind
 from world.missions.target_queries import environmental_detail_candidates
-from world.scenes.presence import who_listing
+from world.roster.models import RosterEntry
 
 
 class OnlineCharacterSearchAPIView(APIView):
-    """The faces ``who`` shows this account, for the online character picker (#5692)."""
+    """Return characters online and visible to the request user."""
 
     def get(self, request, *args, **kwargs):
         """Return list of online characters matching search term."""
-        # In-memory session state, not a queryset
-        term = request.query_params.get("search", "").lower()  # noqa: USE_FILTERSET
-        names = [entry.name for entry in who_listing(request.user) if term in entry.name.lower()]
-        return Response([{"value": name, "label": name} for name in names])
+        # Autocomplete endpoint returning custom dicts, not a model queryset
+        term = request.query_params.get("search", "")  # noqa: USE_FILTERSET
+        connected = AccountDB.objects.get_connected_accounts()
+        qs = RosterEntry.objects.currently_played(player_data__account__in=connected)
+        if term:
+            qs = qs.filter(
+                character_sheet__character__db_key__icontains=term  # noqa: PERSON_LOOKUP - picker
+            )
+        names = (
+            qs.values_list("character_sheet__character__db_key", flat=True)
+            .distinct()
+            .order_by("character_sheet__character__db_key")
+        )
+        data = [{"value": name, "label": name} for name in names]
+        return Response(data)
 
 
 class RoomCharacterSearchAPIView(APIView):

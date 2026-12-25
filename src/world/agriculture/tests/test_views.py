@@ -4,7 +4,7 @@ from django.test import tag
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from evennia_extensions.factories import AccountFactory
 from world.agriculture.tests.test_action import _make_field
 from world.character_sheets.factories import CharacterSheetFactory
 from world.stories.tests.played_by import play_as
@@ -33,32 +33,6 @@ class CollectFoodViewTests(APITestCase):
         response = self.client.post(URL, {}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-
-    @tag("regression")
-    def test_a_field_is_collected_only_by_someone_standing_there(self) -> None:
-        """Regression for #5692. A field is collected by a character in the field's room.
-
-        The field keeps its food when the character is in another room or in none.
-        """
-        field = _make_field(pool=50, name="FarField")
-        elsewhere = RoomProfileFactory().objectdb
-        account = AccountFactory()
-        sheet = CharacterSheetFactory()
-        play_as(account, sheet, select=True)
-        self.client.force_authenticate(user=account)
-
-        for place in (elsewhere, None):
-            sheet.character.location = place
-            sheet.character.save()
-            response = self.client.post(URL, {"field_instance_id": field.pk}, format="json")
-            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
-            self.assertEqual(field.field_details.uncollected_pool, 50)
-
-        sheet.character.location = field.room_profile.objectdb
-        sheet.character.save()
-        response = self.client.post(URL, {"field_instance_id": field.pk}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertEqual(field.field_details.uncollected_pool, 0)
 
     def test_no_selected_character_is_404(self) -> None:
         self.client.force_authenticate(user=AccountFactory())

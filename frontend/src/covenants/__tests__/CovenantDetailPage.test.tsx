@@ -4,9 +4,10 @@
  * Covers:
  *   1. Existing behavior intact — covenant header + member roster render.
  *   2. Panels mounted: BattleStateBanner, RitesPanel, RolePowersPanel, RankManagementPanel.
- *   3. Kick button gating: shown when viewer has can_kick AND target tier > viewer tier.
- *   4. Kick button NOT shown when target has equal-or-lower tier number (higher authority).
- *   5. Rank badge rendered in each member row.
+ *   3. The viewer's OWN membership row shows Promote; other rows do not.
+ *   4. Kick button gating: shown when viewer has can_kick AND target tier > viewer tier.
+ *   5. Kick button NOT shown when target has equal-or-lower tier number (higher authority).
+ *   6. Rank badge rendered in each member row.
  *
  * Renders CovenantDetailInner directly (avoids router param plumbing).
  * Heavy children are stubbed to assert mounting + props.
@@ -70,6 +71,11 @@ vi.mock('@/covenants/components/RolePowersPanel', () => ({
   RolePowersPanel: (props: { covenantId: number }) => (
     <div data-testid="role-powers-panel">powers:{props.covenantId}</div>
   ),
+}));
+
+vi.mock('@/covenants/components/PromoteRoleDialog', () => ({
+  PromoteRoleDialog: (props: { open: boolean; covenantId: number }) =>
+    props.open ? <div data-testid="promote-dialog">promote:{props.covenantId}</div> : null,
 }));
 
 vi.mock('@/rituals/components/RitualSessionDraftDialog', () => ({
@@ -282,6 +288,23 @@ describe('CovenantDetailPage (CovenantDetailInner)', () => {
     render(<CovenantDetailInner covenantId={COVENANT_ID} />, { wrapper: createWrapper() });
 
     expect(screen.queryByText('Minor')).not.toBeInTheDocument();
+  });
+
+  it("shows a Promote button on the viewer's own active membership row only", () => {
+    mockDetail(makeCovenant());
+    mockMembers([
+      makeMembership({ id: 100, character_sheet: OWN_SHEET_ID }),
+      makeMembership({ id: 101, character_sheet: 999 }),
+    ]);
+
+    render(<CovenantDetailInner covenantId={COVENANT_ID} />, { wrapper: createWrapper() });
+
+    const rows = screen.getAllByTestId('member-row');
+    expect(rows).toHaveLength(2);
+
+    // Own row (sheet 42) has a Promote button.
+    const promoteButtons = screen.getAllByRole('button', { name: /^Promote$/i });
+    expect(promoteButtons).toHaveLength(1);
   });
 
   it("renders a Leave button on the viewer's own active membership row", () => {

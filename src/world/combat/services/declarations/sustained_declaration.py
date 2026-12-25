@@ -186,9 +186,4 @@ def try_declare_sustained_ritual(
         outcome_snapshot=outcome,
     )
     _broadcast_sustained_telegraph(sustained)
-    # Declaring the ritual makes its performer ready, and the web performs it without the
-    # dispatcher, which would ask (#5753).
-    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
-
-    ask_on_commit(encounter)
     return sustained

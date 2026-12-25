@@ -375,7 +375,7 @@ export async function submitDraftForReview(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ submission_notes: submissionNotes }),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to submit draft');
+  if (!res.ok) throw new Error('Failed to submit draft');
   return res.json();
 }
 
@@ -385,7 +385,9 @@ export async function addToRoster(
   const res = await apiFetch(`${BASE_URL}/drafts/${draftId}/add-to-roster/`, {
     method: 'POST',
   });
-  if (!res.ok) await throwApiError(res, 'Failed to add to roster');
+  if (!res.ok) {
+    throw new Error('Failed to add to roster');
+  }
   return res.json();
 }
 
@@ -944,7 +946,7 @@ export async function selectTradition(
 // Player-facing
 export async function unsubmitDraft(draftId: number): Promise<void> {
   const res = await apiFetch(`${BASE_URL}/drafts/${draftId}/unsubmit/`, { method: 'POST' });
-  if (!res.ok) await throwApiError(res, 'Failed to un-submit draft');
+  if (!res.ok) throw new Error('Failed to un-submit draft');
 }
 
 export async function resubmitDraft(draftId: number, comment?: string): Promise<void> {
@@ -953,12 +955,12 @@ export async function resubmitDraft(draftId: number, comment?: string): Promise<
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ comment: comment ?? '' }),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to resubmit draft');
+  if (!res.ok) throw new Error('Failed to resubmit draft');
 }
 
 export async function withdrawDraft(draftId: number): Promise<void> {
   const res = await apiFetch(`${BASE_URL}/drafts/${draftId}/withdraw/`, { method: 'POST' });
-  if (!res.ok) await throwApiError(res, 'Failed to withdraw draft');
+  if (!res.ok) throw new Error('Failed to withdraw draft');
 }
 
 export async function getDraftApplication(draftId: number): Promise<DraftApplicationDetail | null> {
@@ -996,7 +998,7 @@ export async function getApplicationDetail(id: number): Promise<DraftApplication
 
 export async function claimApplication(id: number): Promise<void> {
   const res = await apiFetch(`${BASE_URL}/applications/${id}/claim/`, { method: 'POST' });
-  if (!res.ok) await throwApiError(res, 'Failed to claim application');
+  if (!res.ok) throw new Error('Failed to claim application');
 }
 
 export async function approveApplication(id: number, comment?: string): Promise<void> {
@@ -1005,7 +1007,7 @@ export async function approveApplication(id: number, comment?: string): Promise<
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ comment: comment ?? '' }),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to approve application');
+  if (!res.ok) throw new Error('Failed to approve application');
 }
 
 export async function requestApplicationRevisions(id: number, comment: string): Promise<void> {
@@ -1014,7 +1016,7 @@ export async function requestApplicationRevisions(id: number, comment: string): 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ comment }),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to request revisions');
+  if (!res.ok) throw new Error('Failed to request revisions');
 }
 
 export async function denyApplication(id: number, comment: string): Promise<void> {
@@ -1023,7 +1025,7 @@ export async function denyApplication(id: number, comment: string): Promise<void
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ comment }),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to deny application');
+  if (!res.ok) throw new Error('Failed to deny application');
 }
 
 export async function addStaffComment(id: number, text: string): Promise<ApplicationComment> {

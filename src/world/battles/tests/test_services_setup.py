@@ -49,7 +49,7 @@ from world.battles.services import (
 from world.buildings.factories import BuildingFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import EncounterType, RiskLevel
-from world.combat.factories import ThreatPoolFactory, seed_scaling_defaults
+from world.combat.factories import ThreatPoolFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -292,7 +292,6 @@ class OpenChampionDuelTests(TestCase):
             slug="champion-svc-test",
         )
         cls.threat_pool = ThreatPoolFactory()
-        seed_scaling_defaults()
 
     def setUp(self):
         self.room = create_object("typeclasses.rooms.Room", key="Champion Duel Room", nohome=True)
@@ -315,8 +314,11 @@ class OpenChampionDuelTests(TestCase):
         enc = open_champion_duel(
             battle_place=self.place,
             challenger_participant=self.participant,
-            opponent_name="Warlord's Champion",
-            threat_pool=self.threat_pool,
+            opponent_kwargs={
+                "name": "Warlord's Champion",
+                "max_health": 300,
+                "threat_pool": self.threat_pool,
+            },
         )
         self.place.refresh_from_db()
         self.assertEqual(self.place.combat_encounter_id, enc.pk)
@@ -335,23 +337,32 @@ class OpenChampionDuelTests(TestCase):
             open_champion_duel(
                 battle_place=self.place,
                 challenger_participant=other_participant,
-                opponent_name="Warlord's Champion",
-                threat_pool=self.threat_pool,
+                opponent_kwargs={
+                    "name": "Warlord's Champion",
+                    "max_health": 300,
+                    "threat_pool": self.threat_pool,
+                },
             )
 
     def test_open_champion_duel_rejects_place_already_dueling(self) -> None:
         open_champion_duel(
             battle_place=self.place,
             challenger_participant=self.participant,
-            opponent_name="Warlord's Champion",
-            threat_pool=self.threat_pool,
+            opponent_kwargs={
+                "name": "Warlord's Champion",
+                "max_health": 300,
+                "threat_pool": self.threat_pool,
+            },
         )
         with self.assertRaises(PlaceAlreadyDuelingError):
             open_champion_duel(
                 battle_place=self.place,
                 challenger_participant=self.participant,
-                opponent_name="Second Boss",
-                threat_pool=self.threat_pool,
+                opponent_kwargs={
+                    "name": "Second Boss",
+                    "max_health": 300,
+                    "threat_pool": self.threat_pool,
+                },
             )
 
     def test_open_champion_duel_rejects_side_with_no_covenant(self) -> None:
@@ -369,8 +380,11 @@ class OpenChampionDuelTests(TestCase):
             open_champion_duel(
                 battle_place=self.place,
                 challenger_participant=other_participant,
-                opponent_name="Warlord's Champion",
-                threat_pool=self.threat_pool,
+                opponent_kwargs={
+                    "name": "Warlord's Champion",
+                    "max_health": 300,
+                    "threat_pool": self.threat_pool,
+                },
             )
 
 

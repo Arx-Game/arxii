@@ -73,25 +73,12 @@ def _worn_face(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
-def _leaves_building(exit_obj: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - an exit has no model
-    """Whether ``exit_obj`` leads from a room of a building to a place outside it."""
-    from world.areas.constants import AreaLevel  # noqa: PLC0415
-
-    here = exit_obj.location.room_profile_or_none
-    if here is None or here.area is None or here.area.level != AreaLevel.BUILDING:
-        return False
-    destination = exit_obj.destination
-    there = destination.room_profile_or_none if destination is not None else None
-    return there is not None and there.area_id != here.area_id
-
-
 @transaction.atomic
 def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -> tuple[bool, str]:
     """Show ``target`` out of ``actor``'s room and bar their re-entry.
 
-    Unresistable: no check, no roll. Moves the target through the first exit by
-    ``db_key``; in a building, an exit that leaves it comes before the rest, so nobody
-    is shown into another room of a house whose way out they are barred from (#5766).
+    Unresistable: no check, no roll. Picks the room's exits deterministically
+    (ordered by ``db_key``) and moves the target through the first one.
     Creates or reactivates an ``ExpulsionBar`` for (room, target's sheet).
 
     Returns ``(success, message)``.
@@ -107,7 +94,7 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     if barred_sheet is None:
         return False, "That's not someone who can be barred."
 
-    exits = sorted(room.exits, key=lambda each: (not _leaves_building(each), each.db_key))
+    exits = sorted(room.exits, key=lambda exit_obj: exit_obj.db_key)
     if not exits:
         return False, "There's no way to show them out."
     destination = exits[0].destination

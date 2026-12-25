@@ -117,15 +117,12 @@ class HireRole(Shape):
 @dataclass(frozen=True)
 class ContactFaceNamed(Shape):
     """A named NPC to deal with: someone standing here is their active face, else a face that
-    can be contacted (#5403). They must hold the role asked for (#5034), because their regard
-    for the character is the rapport the role's offers are read against. The value is the
-    ``Persona``."""
+    can be contacted (#5403). The value is the ``Persona``."""
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        from world.npc_services.functionaries import persona_holds_role  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
 
-        return isinstance(value, Persona) and persona_holds_role(value, bound["role"])
+        return isinstance(value, Persona)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         from world.scenes.known_faces import contact_faces_named  # noqa: PLC0415

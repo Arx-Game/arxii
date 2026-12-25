@@ -208,7 +208,7 @@ A thing the actor cannot see or reach reads "not found." and one that is seen bu
 reads "not a valid target.". A missing state (no vote open, no domain run) is "That cannot be
 done now." plus a reason, never "Choose a target first.", which is only for a target left out.
 
-Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in five groups:
+Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in four groups:
 
 - `COOLDOWN`, `SPENT_THIS_TURN`, `CLOSED`, `LACKS_PROPERTY` and `PROPERTY_BELOW`. An act tried again
   too soon is "That cannot be done now." with `COOLDOWN` ("<act> is still on cooldown for <N>
@@ -222,8 +222,6 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
   "Moving needs mobility.", "Handling things needs working hands.", "Speaking needs a
   voice.", "Looking needs sight.", "Following speech needs hearing." and "Doing that needs
   awareness."
-- `MISSION_ALREADY_HELD`, for a research lead whose mission the character has held: "That is not
-  a valid target. You have already been on <mission>." (#5710).
 
 A new reason is a new member and its template, never a line at the raise site.
 

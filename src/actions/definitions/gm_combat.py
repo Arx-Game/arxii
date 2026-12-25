@@ -246,9 +246,7 @@ class BeginEncounterRoundAction(Action):
             return error
 
         try:
-            began = begin_round_or_break_standoff(
-                encounter, initiated_by_pc_side=None, opened_by_a_person=True
-            )
+            began = begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
         if not began:
@@ -274,9 +272,7 @@ class ResolveEncounterRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.errors import ActionDispatchError  # noqa: PLC0415
-        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
-            resolve_or_put_back,
-        )
+        from world.combat.services import resolve_round  # noqa: PLC0415
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -288,7 +284,7 @@ class ResolveEncounterRoundAction(Action):
             )
 
         try:
-            resolve_or_put_back(encounter)
+            resolve_round(encounter)
         except (ValueError, ActionDispatchError) as err:
             return ActionResult(success=False, message=str(err))
         return ActionResult(success=True, message="The round resolves.")
@@ -762,9 +758,8 @@ class PauseEncounterAction(Action):
         if error:
             return error
 
-        from world.combat.services.encounter.pause import toggle_pause  # noqa: PLC0415
-
-        toggle_pause(encounter)
+        encounter.is_paused = not encounter.is_paused
+        encounter.save(update_fields=["is_paused"])
         if encounter.is_paused:
             return ActionResult(success=True, message="Encounter paused.")
         return ActionResult(success=True, message="Encounter resumed.")

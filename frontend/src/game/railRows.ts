@@ -3,8 +3,6 @@ import type { JoinedChannel } from '@/channels/types';
 import type { Interaction } from '@/scenes/types';
 import {
   groupThreads,
-  othersIn,
-  threadNameFor,
   type Thread,
   type ThreadPersona,
   type UseThreadingOpts,
@@ -32,8 +30,6 @@ export interface RailRow {
 }
 
 export interface RailGroups {
-  /** The conversations the `here` rows stand for, the scene's and the quiet room's. */
-  threads: Thread[];
   here: RailRow[];
   pages: RailRow[];
   /** Joined, unmuted channels in the player's order (#3299); empty when the sidebar holds them. */
@@ -50,10 +46,6 @@ export interface RailRowsInput {
   /** The room's own name, the room row's label (the composer names the scene instead). */
   roomName: string;
   viewerPersonaId: number | null;
-  /** Every face of the played character, so a row never names the player after a mask (#5759). */
-  ownPersonaIds: ReadonlySet<number>;
-  /** The people in the room: names someone who was whispered to and has not answered. */
-  people?: ThreadPersona[];
   lastSeenByThread: Record<string, number>;
   sceneBaselineId: number | null;
   /** Channels shown as rows (#3299): joined, unmuted, in the player's order; none when the sidebar has them. */
@@ -88,11 +80,12 @@ export function isChannelRowKey(key: string | null): key is string {
   return key !== null && key.startsWith('channel:');
 }
 
-function rowFromThread(
-  thread: Thread,
-  ownPersonaIds: ReadonlySet<number>,
-  roomName: string
-): RailRow {
+function othersIn(thread: Thread, viewerPersonaId: number | null): ThreadPersona[] {
+  const others = thread.participantPersonas.filter((p) => p.id !== viewerPersonaId);
+  return others.length > 0 ? others : thread.participantPersonas;
+}
+
+function rowFromThread(thread: Thread, viewerPersonaId: number | null, roomName: string): RailRow {
   if (thread.type === 'room') {
     return {
       key: 'room',
@@ -104,9 +97,7 @@ function rowFromThread(
     };
   }
   if (thread.type === 'whisper') {
-    const known = othersIn(thread, ownPersonaIds);
-    // A row always has a name, so one whose other party is unknown keeps its writers'.
-    const others = known.length > 0 ? known : thread.participantPersonas;
+    const others = othersIn(thread, viewerPersonaId);
     return {
       key: thread.key,
       kind: 'whisper',
@@ -119,7 +110,7 @@ function rowFromThread(
   return {
     key: thread.key,
     kind: thread.type === 'place' ? 'place' : 'thread',
-    label: threadNameFor(thread, ownPersonaIds),
+    label: thread.label,
     person: null,
     unreadCount: thread.unreadCount,
     latestTimestamp: thread.latestTimestamp,
@@ -199,16 +190,14 @@ export function buildRailRows(input: RailRowsInput): RailGroups {
     useReadReceipts: true,
     lastSeenByThread: input.lastSeenByThread,
     viewerPersonaId: input.viewerPersonaId,
-    people: input.people,
     // A quiet room has no scene baseline: everything that arrives is unread
     // until its row is read.
     sceneBaselineId: input.sceneBaselineId ?? 0,
   };
   const ambient = groupThreads(input.ambientInteractions, input.roomName, opts).threads;
   const byKey = new Map<string, RailRow>();
-  const threads = [...input.threads, ...ambient];
-  for (const thread of threads) {
-    const row = rowFromThread(thread, input.ownPersonaIds, input.roomName);
+  for (const thread of [...input.threads, ...ambient]) {
+    const row = rowFromThread(thread, input.viewerPersonaId, input.roomName);
     const existing = byKey.get(row.key);
     byKey.set(row.key, existing ? mergeRows(existing, row) : row);
   }
@@ -222,7 +211,6 @@ export function buildRailRows(input: RailRowsInput): RailGroups {
   };
   byKey.delete('room');
   return {
-    threads,
     here: [room, ...newestFirst([...byKey.values()])],
     pages: pageRows(input.notes, input.lastSeenByThread),
     channels: channelRows(input.channels ?? []),

@@ -76,7 +76,6 @@ from world.combat.constants import OpponentTier, RiskLevel
 from world.conditions.models import CapabilityType
 from world.mechanics.meters import available
 from world.mechanics.models import Property
-from world.roster.services.presence import pause_line, players_away
 from world.scenes.constants import RoundStatus
 from world.vitals.health import take_damage
 
@@ -85,7 +84,7 @@ if TYPE_CHECKING:
 
     from world.buildings.models import Building
     from world.character_sheets.models import CharacterSheet
-    from world.combat.models import CombatEncounter, ThreatPool
+    from world.combat.models import CombatEncounter
     from world.conditions.models import DamageType
     from world.covenants.models import Covenant
     from world.magic.models import Technique
@@ -1058,8 +1057,7 @@ def conclude_battle(*, battle: Battle, outcome: str) -> Battle:
 
     battle.outcome = outcome
     battle.concluded_at = timezone.now()
-    battle.is_paused = False
-    battle.save(update_fields=["outcome", "concluded_at", "is_paused"])
+    battle.save(update_fields=["outcome", "concluded_at"])
 
     # End the backing scene.
     scene = battle.scene
@@ -1099,96 +1097,27 @@ def conclude_battle(*, battle: Battle, outcome: str) -> Battle:
     return battle
 
 
-def _away_from(battle: Battle) -> dict[int, list[CharacterSheet]]:
-    """Whom a pause of this battle waits for, by player (``players_away``).
-
-    A large battle goes on without most of them: there only a character in the middle of an
-    Audere Majora crossing is waited for (#1899).
-    """
+def maybe_pause_battle_for_disconnect(character_sheet: CharacterSheet) -> None:
+    """Pause the character's live Battle on disconnect, unless it's large-scale
+    and the character isn't mid-Audere-Majora-crossing (#1899)."""
     from world.magic.audere_majora import is_mid_audere_majora_crossing  # noqa: PLC0415
 
-    fighters = [
-        participant.character_sheet
-        for participant in BattleParticipant.objects.filter(
-            battle=battle, status=BattleParticipantStatus.ACTIVE
-        )
-        .select_related("character_sheet__character")
-        .order_by("pk")
-    ]
-    away = players_away(fighters)
-    if len(fighters) < LARGE_SCALE_BATTLE_PARTICIPANT_THRESHOLD:
-        return away
-    crossing = {
-        player_id: [sheet for sheet in sheets if is_mid_audere_majora_crossing(sheet)]
-        for player_id, sheets in away.items()
-    }
-    return {player_id: sheets for player_id, sheets in crossing.items() if sheets}
-
-
-def battle_waiting_for(battle: Battle) -> list[str]:
-    """The names of the characters a paused battle waits for (#5770)."""
-    if not battle.is_paused:
-        return []
-    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
-
-    sheets = [sheet.pk for away in _away_from(battle).values() for sheet in away]
-    names = persona_names_for_sheets(sheets)
-    return [names[pk] for pk in sheets if pk in names]
-
-
-def battle_pause_line(battle: Battle) -> str:
-    """What telnet reads of the pause; empty while the battle is not paused."""
-    return pause_line("battle", battle_waiting_for(battle)) if battle.is_paused else ""
-
-
-def _set_battle_pause(battle: Battle, *, paused: bool) -> None:
-    """Write the pause, let the pages read the battle again, and tell telnet clients."""
-    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
-
-    battle.is_paused = paused
-    battle.save(update_fields=["is_paused"])
-    line = battle_pause_line(battle) or "The battle goes on."
-
-    def tell() -> None:
-        notify_battle_state_changed(battle)
-        for participant in battle.participants.select_related("character_sheet__character"):
-            send_text_to_non_web(participant.character_sheet.character, line)
-
-    transaction.on_commit(tell)
-
-
-def battle_goes_on_if_everyone_is_back(battle: Battle) -> None:
-    """End a pause once nobody it could wait for is away: the rule of a fight (#5770).
-
-    Nobody pauses a battle by hand, so every pause of one waits for a lost connection.
-    """
-    if battle.is_paused and not _away_from(battle):
-        _set_battle_pause(battle, paused=False)
-
-
-def settle_battle_pause(character_sheet: CharacterSheet, *, leaving: bool = False) -> None:
-    """A connection to ``character_sheet`` was lost for good, or came back (#1899, #5770).
-
-    The battle's half of ``world.combat.services.encounter.pause.settle_fight_pause``.
-    """
-    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
-
-    seats = BattleParticipant.objects.filter(
+    participant = BattleParticipant.objects.filter(
         character_sheet=character_sheet,
         status=BattleParticipantStatus.ACTIVE,
         battle__concluded_at__isnull=True,
-    ).select_related("battle")
-    for seat in seats:
-        battle = seat.battle
-        if not leaving:
-            was_paused = battle.is_paused
-            battle_goes_on_if_everyone_is_back(battle)
-            if was_paused and battle.is_paused:
-                _set_battle_pause(battle, paused=True)  # it waits for another
-            continue
-        player = current_player_of(character_sheet)
-        if player is not None and player.pk in _away_from(battle):
-            _set_battle_pause(battle, paused=True)
+    ).first()
+    if participant is None:
+        return
+    battle = participant.battle
+    participant_count = BattleParticipant.objects.filter(
+        battle=battle, status=BattleParticipantStatus.ACTIVE
+    ).count()
+    is_large_scale = participant_count >= LARGE_SCALE_BATTLE_PARTICIPANT_THRESHOLD
+    if is_large_scale and not is_mid_audere_majora_crossing(character_sheet):
+        return
+    battle.is_paused = True
+    battle.save(update_fields=["is_paused"])
 
 
 def maybe_conclude_on_timer(*, battle: Battle) -> BattleOutcome | None:
@@ -1242,8 +1171,7 @@ def open_champion_duel(
     *,
     battle_place: BattlePlace,
     challenger_participant: BattleParticipant,
-    opponent_name: str,
-    threat_pool: ThreatPool,
+    opponent_kwargs: dict,
     tier: str = OpponentTier.BOSS,
 ) -> CombatEncounter:
     """Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).
@@ -1259,9 +1187,8 @@ def open_champion_duel(
         challenger_participant: The Champion's ``BattleParticipant``. Must
             hold an engaged ``is_champion_role`` ``CovenantRole`` for the
             side's covenant.
-        opponent_name: The enemy's name. Its health and other numbers are never the
-            caller's: ``add_opponent`` computes them (``compute_opponent_stat_block``, #5729).
-        threat_pool: What the enemy does each round. Without one it would never strike.
+        opponent_kwargs: Forwarded to ``add_opponent`` via
+            ``create_lethal_duel`` (name, max_health, threat_pool, ...).
         tier: Opponent tier; forwarded to ``create_lethal_duel`` (defaults to
             BOSS — a Champion duel is definitionally against a significant
             enemy, not a mook).
@@ -1300,7 +1227,7 @@ def open_champion_duel(
     room = battle_place.battle.scene.room
     enc = create_lethal_duel(
         challenger_participant.character_sheet,
-        {"name": opponent_name, "threat_pool": threat_pool},
+        opponent_kwargs,
         room,
         tier=tier,
     )
@@ -1393,8 +1320,7 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
             set.
 
     Returns:
-        The newly created ``CombatEncounter``, between rounds: it has no opponent yet, and
-        a round opens only against one. The GM opens round one once it is populated.
+        The newly created ``CombatEncounter``, in DECLARING status.
     """
     from world.battles.place_encounter_wiring import (  # noqa: PLC0415
         install_place_encounter_trigger,
@@ -1413,7 +1339,7 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
         scene=battle_place.battle.scene,
         encounter_type=EncounterType.PARTY_COMBAT,
         risk_level=RiskLevel.LETHAL,
-        status=RoundStatus.BETWEEN_ROUNDS,
+        status=RoundStatus.DECLARING,
         on_chosen_ground=compute_on_chosen_ground(room),
     )
     assign_default_escalation_curve(enc)

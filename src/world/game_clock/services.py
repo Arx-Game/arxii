@@ -234,20 +234,6 @@ def get_real_time_for_ic_date(ic_dt: datetime) -> datetime | None:
     return clock.anchor_real_time + real_elapsed
 
 
-def get_real_time_after_ic_delay(delay: timedelta) -> datetime:
-    """The real time at which an in-game ``delay`` that starts now is over.
-
-    A running clock converts the delay by its speed. A paused clock has no speed to
-    convert with, and a game may have no clock: the delay then counts in real time, so
-    what waits on it still ends (#5712).
-    """
-    now = timezone.now()
-    clock = GameClock.get_active()
-    if clock is None or clock.paused or clock.time_ratio == 0:
-        return now + delay
-    return now + delay / clock.time_ratio
-
-
 # ---------------------------------------------------------------------------
 # Clock management services
 # ---------------------------------------------------------------------------

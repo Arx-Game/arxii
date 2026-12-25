@@ -1554,10 +1554,7 @@ def grant_tenancy(  # noqa: PLR0913
         notes=notes,
     )
     # Rent a room with no home yet → it becomes your home until you change it (#1514).
-    # A guest key is not a claim to live somewhere, and a trustee may never have slept
-    # there (#3902): the trustee chooses the room if it is their home.
-    if kind == LocationRole.TENANT:
-        maybe_default_residence(tenant_persona, room_profile)
+    maybe_default_residence(tenant_persona, room_profile)
     return tenancy
 
 
@@ -1707,7 +1704,7 @@ def end_room_tenancy(*, persona: Persona, tenancy: LocationTenancy) -> LocationT
 
 
 def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") -> LocationTenancy:
-    """Designate a room the persona may live in as their home (#670, #2036).
+    """Designate one of the persona's active room tenancies as their home (#670, #2036).
 
     The Arx-1 ``addhome``: one active primary home per persona (partial unique
     constraint); drives prestige-from-dwellings. Also syncs the character-level
@@ -1716,12 +1713,11 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
     multiple consumers.
 
     Accepts org-derived tenant standing, not only a direct persona tenancy (#2036):
-    when the persona has no direct TENANT-or-above row on this room (a guest key is not
-    one, #3902) but holds that standing (composed via org membership by
-    ``has_standing``), a personal tenancy is minted first. This is the only way "one
-    residence per character" stays meaningful when access to the room comes from a shared
-    family/org/Academy grant (multiple tenants of the same shared row can each declare
-    their own home).
+    when the persona has no direct tenancy row on this room but holds TENANT-or-above
+    standing (composed via org membership by ``has_standing``), a personal tenancy is
+    minted first — this is the only way "one residence per character"
+    stays meaningful when access to the room comes from a shared family/org/Academy
+    grant (multiple tenants of the same shared row can each declare their own home).
     ``notes`` is forwarded to the minted tenancy (e.g. authoring "may be charged rent").
     """
     try:
@@ -1731,11 +1727,7 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
         raise RoomEditError(msg) from exc
     now = timezone.now()
     tenancy = (
-        LocationTenancy.objects.filter(
-            tenant_persona=persona,
-            room_profile=profile,
-            kind__in=_kinds_at_or_above(LocationRole.TENANT),
-        )
+        LocationTenancy.objects.filter(tenant_persona=persona, room_profile=profile)
         .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
         .order_by("started_at")
         .first()
@@ -1793,12 +1785,11 @@ def end_tenancy(
     (eviction effective immediately) or in the future (planned end of
     lease).
 
-    Clears the tenant's declared ``current_residence`` when it is this room and nothing
-    else lets them live there (#2036) — a character shouldn't keep trickling resonance
-    from a room they may no longer live in. A planned end clears it now, because nothing
-    runs on the day the lease is up. Evennia ``home`` (the recall-fallback
-    location, #1514) is left alone — surviving eviction is existing, separate behavior
-    this fold-in doesn't widen.
+    Clears the tenant's declared ``current_residence`` when the ended tenancy was it
+    (#2036) — a character shouldn't keep trickling resonance from a room they no
+    longer have any standing in. Evennia ``home`` (the recall-fallback location, #1514)
+    is left alone — surviving eviction is existing, separate behavior this fold-in
+    doesn't widen.
     """
     tenancy.ends_at = ended_at if ended_at is not None else timezone.now()
     tenancy.save()
@@ -1807,28 +1798,12 @@ def end_tenancy(
 
 
 def _maybe_clear_residence_on_tenancy_end(tenancy: LocationTenancy) -> None:
-    """Clear ``current_residence`` when ``tenancy`` was the last thing that let them live there.
-
-    The residence is the character's, so another tenancy, a deed or an organization's grant
-    that any of their personas holds on the room keeps it (#5677).
-    """
+    """Clear ``current_residence`` when ``tenancy`` was the tenant's declared residence."""
     persona = tenancy.tenant_persona
     if persona is None or tenancy.room_profile_id is None:
         return
     sheet = persona.character_sheet
     if sheet.current_residence_id != tenancy.room_profile_id:
-        return
-    room = tenancy.room_profile.objectdb
-    lives_there_as = _kinds_at_or_above(LocationRole.TENANT)
-    # The ended row is skipped by key: a planned end still reads as running today.
-    if any(
-        is_owner(face, room)
-        or any(
-            other.pk != tenancy.pk and other.kind in lives_there_as
-            for other in tenancies_for(face, room)
-        )
-        for face in sheet.personas.all()
-    ):
         return
     from world.magic.services.gain import set_residence as set_current_residence  # noqa: PLC0415
 
@@ -2122,8 +2097,7 @@ def area_order_difficulty(
 
 
 def area_stat_total(area: Area | None, stat_key: str) -> int:
-    """Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862), each
-    at its value now.
+    """Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862).
 
     The area-scoped sibling of the per-room cascade resolve — for callers that
     hold an Area but no room (e.g. the justice pressure ladder reading
@@ -2136,7 +2110,7 @@ def area_stat_total(area: Area | None, stat_key: str) -> int:
     node = area
     while node is not None and seen < _AREA_ANCESTOR_WALK_CAP:
         rows = LocationValueModifier.objects.filter(area=node, stat_key=stat_key)
-        total += sum(row.current_value() for row in rows)
+        total += sum(row.value for row in rows)
         node = node.parent
         seen += 1
     return total

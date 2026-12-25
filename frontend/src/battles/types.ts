@@ -1,10 +1,7 @@
 import type { components } from '@/generated/api';
 
 export type Battle = components['schemas']['BattleList'];
-/** Cached battle fixtures may predate `waiting_for` (#5770). */
-export type BattleDetail = Omit<components['schemas']['BattleDetail'], 'waiting_for'> & {
-  waiting_for?: components['schemas']['BattleDetail']['waiting_for'];
-};
+export type BattleDetail = components['schemas']['BattleDetail'];
 export type BattleSide = components['schemas']['BattleSide'];
 export type BattlePlace = components['schemas']['BattlePlace'];
 export type BattleUnit = components['schemas']['BattleUnit'];

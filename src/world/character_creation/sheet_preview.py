@@ -62,6 +62,7 @@ from world.character_creation.constants import (
     TIE_ORGANIZATION_ID,
     TIES_KEY,
     ApplicationStatus,
+    FamilyPath,
     FinalTouchesPrompt,
     OriginStoryState,
     QuestionKind,
@@ -305,8 +306,8 @@ def _family(draft: CharacterDraft) -> tuple[Family | None, IdNameRef | None, str
     """The family the sheet will name and the surname the character's name takes.
 
     Mirrors ``_materialize_named_family`` then ``_build_character_full_name``: a claimed
-    family's name; a family or a house the draft founds (named only, it is made at approval,
-    so its id is -1 here); else the drawn tarot card's surname.
+    family's name; a family the draft founds (named only, it is made at approval, so its
+    id is -1 here); else the drawn tarot card's surname.
     """
     if draft.family is not None:
         return (
@@ -314,9 +315,10 @@ def _family(draft: CharacterDraft) -> tuple[Family | None, IdNameRef | None, str
             IdNameRef(id=draft.family.pk, name=draft.family.name),
             draft.family.name,
         )
-    name = draft.defined_family_name()
-    if name:
-        return None, IdNameRef(id=-1, name=name), name
+    if draft.resolve_family_path() == FamilyPath.NAMED:
+        name = str(draft.draft_data.get("new_family_name", "")).strip()
+        if name:
+            return None, IdNameRef(id=-1, name=name), name
     return None, None, draft._tarot_surname()  # noqa: SLF001 - the draft's own surname rule
 
 

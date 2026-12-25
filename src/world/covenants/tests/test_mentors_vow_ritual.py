@@ -64,7 +64,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
                     ref_covenant=self.covenant,
                 ),
             ],
-            initiator_participant_kwargs={},
+            initiator_participant_kwargs={"role": "mentor"},
             initiator_references=[],
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
@@ -73,7 +73,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
         sidekick_participant = session.participants.get(character_sheet=self.sidekick_sheet)
         accept_session(
             participant=sidekick_participant,
-            participant_kwargs={},
+            participant_kwargs={"role": "sidekick"},
             references=[],
         )
 
@@ -114,7 +114,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
                     ref_covenant=self.covenant,
                 ),
             ],
-            initiator_participant_kwargs={},
+            initiator_participant_kwargs={"role": "mentor"},
             initiator_references=[],
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
@@ -122,7 +122,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
         sidekick_participant = session.participants.get(character_sheet=in_sidekick)
         accept_session(
             participant=sidekick_participant,
-            participant_kwargs={},
+            participant_kwargs={"role": "sidekick"},
             references=[],
         )
 
@@ -146,7 +146,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
             session_kwargs={},
             invitee_sheets=[self.sidekick_sheet],
             session_references=[],  # no COVENANT ref
-            initiator_participant_kwargs={},
+            initiator_participant_kwargs={"role": "mentor"},
             initiator_references=[],
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
@@ -154,9 +154,42 @@ class MentorsVowRitualLifecycleTests(TestCase):
         sidekick_participant = session.participants.get(character_sheet=self.sidekick_sheet)
         accept_session(
             participant=sidekick_participant,
-            participant_kwargs={},
+            participant_kwargs={"role": "sidekick"},
             references=[],
         )
 
         with self.assertRaises(SessionTargetMissingError):
+            fire_session(session=session)
+
+    def test_fire_missing_role_kwargs_raises(self):
+        """fire_session raises if participants are missing role kwargs."""
+        from world.magic.exceptions import RequiredReferenceMissingError
+
+        vow_ritual = MentorsVowRitualFactory()
+
+        session = draft_session(
+            ritual=vow_ritual,
+            initiator=self.mentor_sheet,
+            proposed_terms="Missing role kwargs.",
+            session_kwargs={},
+            invitee_sheets=[self.sidekick_sheet],
+            session_references=[
+                RitualSessionReferenceSpec(
+                    kind=ReferenceKind.COVENANT,
+                    ref_covenant=self.covenant,
+                ),
+            ],
+            initiator_participant_kwargs={},  # no "role"
+            initiator_references=[],
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+
+        sidekick_participant = session.participants.get(character_sheet=self.sidekick_sheet)
+        accept_session(
+            participant=sidekick_participant,
+            participant_kwargs={},  # no "role"
+            references=[],
+        )
+
+        with self.assertRaises(RequiredReferenceMissingError):
             fire_session(session=session)

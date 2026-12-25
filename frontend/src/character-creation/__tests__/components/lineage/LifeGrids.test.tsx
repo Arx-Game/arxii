@@ -13,7 +13,6 @@ import { vi } from 'vitest';
 import { LifeGrids } from '../../../components/lineage/LifeGrids';
 import { ChapterLeaf } from '../../../folio';
 import { createMockDraft, mockBeginnings, mockBeginningsUnknownFamily } from '../../fixtures';
-import { ReadOnlyStageContext } from '../../../folio/readOnlyStage';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import { Stage, type BeatPoolEntry, type OffersResponse, type VisibleOffer } from '../../../types';
 import { characterCreationKeys } from '../../../queries';
@@ -814,15 +813,6 @@ describe('LifeGrids (the suggested life, #4865)', () => {
       <LifeGrids draft={createMockDraft({ selected_beginnings: mockBeginnings })} copy={{}} />
     );
     expect(loadMutate).toHaveBeenCalledTimes(1);
-  });
-
-  it('loads nothing into a character that staff are reviewing (#5773)', () => {
-    renderWithCharacterCreationProviders(
-      <ReadOnlyStageContext.Provider value>
-        <LifeGrids draft={createMockDraft({ selected_beginnings: mockBeginnings })} copy={{}} />
-      </ReadOnlyStageContext.Provider>
-    );
-    expect(loadMutate).not.toHaveBeenCalled();
   });
 
   it('loads nothing when the stamp names the beginning, or there is no beginning', () => {

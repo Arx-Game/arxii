@@ -14,11 +14,6 @@ export interface Thread {
   type: 'room' | 'place' | 'whisper' | 'target';
   label: string;
   participantPersonas: ThreadPersona[];
-  /**
-   * Who the lines were sent to: a whisper's receivers, the people a targeted pose names.
-   * Only those known by name; see `UseThreadingOpts.people`.
-   */
-  addressedPersonas?: ThreadPersona[];
   latestTimestamp: string;
   unreadCount: number;
 }
@@ -39,11 +34,6 @@ export interface UseThreadingOpts {
    * seen the moment it's first observed.
    */
   sceneBaselineId?: number | null;
-  /**
-   * The people in the room (`useRoomPeople`). A line names its receivers and targets by id
-   * alone, so someone who has written nothing yet is only known by name from here (#5759).
-   */
-  people?: ThreadPersona[];
 }
 
 export interface ThreadingState {
@@ -123,54 +113,12 @@ function getParticipantPersonas(interactions: Interaction[]): ThreadPersona[] {
   return [...seen.values()];
 }
 
-/** Who these lines were sent to, by the names in `known`; a face with no known name is left out. */
-function getAddressedPersonas(
-  type: Thread['type'],
-  interactions: Interaction[],
-  known: Map<number, ThreadPersona>
-): ThreadPersona[] {
-  if (type !== 'whisper' && type !== 'target') return [];
-  const ids = new Set(
-    interactions.flatMap((i) =>
-      type === 'whisper' ? i.receiver_persona_ids : i.target_persona_ids
-    )
-  );
-  return [...ids].flatMap((id) => known.get(id) ?? []);
-}
-
-/**
- * The people in a thread who are not the player: those who wrote in it, then those its lines
- * were sent to (#5759). Empty when nobody else is known by name. The rail names its rows by this
- * and the composer answers these people, so the two agree.
- *
- * @param ownPersonaIds every face of the played character (`useViewerPersonaIds`), not only the
- *   worn one: a player may have written under another face than the one worn now.
- */
-export function othersIn(thread: Thread, ownPersonaIds: ReadonlySet<number>): ThreadPersona[] {
-  const everyone = [...thread.participantPersonas, ...(thread.addressedPersonas ?? [])];
-  const others = everyone.filter((persona) => !ownPersonaIds.has(persona.id));
-  return others.filter((persona, i) => others.findIndex((p) => p.id === persona.id) === i);
-}
-
-export function formatPersonaNames(personas: Array<{ name: string }>): string {
+function formatPersonaNames(personas: Array<{ name: string }>): string {
   if (personas.length <= 3) return personas.map((p) => p.name).join(', ');
   return `${personas
     .slice(0, 3)
     .map((p) => p.name)
     .join(', ')}...`;
-}
-
-/**
- * What a conversation is called for the player in it: a whisper or a thread of poses by the others
- * in it, the room and a table by their own name. A conversation always has a name, so one whose
- * other party is unknown keeps its writers'. The rail and the scene page's list both read it.
- */
-export function threadNameFor(thread: Thread, ownPersonaIds: ReadonlySet<number>): string {
-  if (thread.type !== 'whisper' && thread.type !== 'target') return thread.label;
-  const others = othersIn(thread, ownPersonaIds);
-  if (others.length === 0) return thread.label;
-  const names = formatPersonaNames(others);
-  return thread.type === 'whisper' ? `Whisper: ${names}` : names;
 }
 
 function getThreadLabel(
@@ -258,9 +206,6 @@ export function groupThreads(
   const { lastSeenByThread, viewerPersonaId, sceneBaselineId } = opts;
   const groups = new Map<string, Interaction[]>();
   const keyMap = new Map<number, string>();
-  const known = new Map(
-    [...getParticipantPersonas(interactions), ...(opts.people ?? [])].map((p) => [p.id, p])
-  );
   for (const interaction of interactions) {
     const key = getThreadKey(interaction);
     keyMap.set(interaction.id, key);
@@ -275,7 +220,6 @@ export function groupThreads(
         type,
         label: getThreadLabel(key, type, threadInteractions, roomName),
         participantPersonas: getParticipantPersonas(threadInteractions),
-        addressedPersonas: getAddressedPersonas(type, threadInteractions, known),
         latestTimestamp: threadInteractions[threadInteractions.length - 1]?.timestamp ?? '',
         unreadCount: countUnread(
           threadInteractions,
@@ -308,7 +252,6 @@ export function useThreading(
   const viewerPersonaId = opts?.viewerPersonaId;
   const sceneBaselineId = opts?.sceneBaselineId;
   const useReadReceipts = opts?.useReadReceipts;
-  const people = opts?.people;
 
   const { threads, threadKeyMap, interactionsByThread } = useMemo(
     () =>
@@ -317,17 +260,8 @@ export function useThreading(
         viewerPersonaId,
         sceneBaselineId,
         useReadReceipts,
-        people,
       }),
-    [
-      interactions,
-      roomName,
-      lastSeenByThread,
-      viewerPersonaId,
-      sceneBaselineId,
-      useReadReceipts,
-      people,
-    ]
+    [interactions, roomName, lastSeenByThread, viewerPersonaId, sceneBaselineId, useReadReceipts]
   );
 
   const filteredInteractions = useMemo(() => {

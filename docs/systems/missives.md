@@ -78,10 +78,9 @@ callers show it as-is and never `str(exc)`.
   (the sender must hold them, no natural weapons, none already in transit), takes coin out
   of the sender's purse (a sink; the attachment row is the custody) and puts each item into
   row custody (off the body, game object dematerialized, no holder, the org vault's
-  `_take_into_custody` shape). The arrival time is the method's in-game delay
-  through `game_clock.services.get_real_time_after_ic_delay`: converted by the clock's speed
-  while it runs, and counted in real minutes while it is paused or absent (#5712). A
-  zero-delay method is due at once.
+  `_take_into_custody` shape). The arrival time is the IC delay through the game clock
+  (`get_real_time_for_ic_date`), falling back to real minutes when the clock is paused,
+  absent or zero-ratio; a zero-delay method is due at once.
 - Reading: `visible_missives_for(sheet)` (everything any of the character's faces sent, plus
   what any face received once `available_at` has passed and it is not `undeliverable`),
   `get_visible_missive` (one refusal for "not found" and "not yours"), `unread_count_for`,

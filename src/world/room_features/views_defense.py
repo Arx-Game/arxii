@@ -6,9 +6,7 @@ Action().run() via StartDefenseInstallationAction/FundRoomWardAction.
 from __future__ import annotations
 
 from http import HTTPMethod
-from typing import TYPE_CHECKING
 
-from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
@@ -35,39 +33,9 @@ from world.room_features.serializers_defense import (
     RoomAlarmDetailsSerializer,
     RoomWardDetailsSerializer,
 )
-from world.room_features.services import can_modify_room_features
-
-if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
-
-    from world.scenes.models import Persona
 
 
-class OwnDefensesMixin(ActingPersonaMixin):
-    """A room's defenses are read by whoever may build in it, and by staff (#5692).
-
-    The standing is the one installing a defense asks for (``can_modify_room_features``).
-    It walks ownership up the area tree, so it is asked in Python for each installed row.
-    """
-
-    def get_queryset(self) -> QuerySet:
-        queryset = super().get_queryset()
-        if self.request.user.is_staff:
-            return queryset
-        persona = self.acting_persona
-        if persona is None:
-            return queryset.none()
-        own = [row.pk for row in queryset if self._may_read(persona, self.defended_room(row))]
-        return queryset.filter(pk__in=own)
-
-    def _may_read(self, persona: Persona, room: ObjectDB | None) -> bool:
-        return room is not None and can_modify_room_features(persona, room)
-
-    def defended_room(self, row: RoomWardDetails | RoomAlarmDetails) -> ObjectDB | None:
-        return row.room_profile.objectdb
-
-
-class ExitBarsViewSet(OwnDefensesMixin, viewsets.ReadOnlyModelViewSet):
+class ExitBarsViewSet(viewsets.ReadOnlyModelViewSet):
     """Status endpoint for installed exit bars.
 
     ``pagination_class``/``filter_backends`` (#2177 whole-branch review,
@@ -79,31 +47,20 @@ class ExitBarsViewSet(OwnDefensesMixin, viewsets.ReadOnlyModelViewSet):
 
     serializer_class = ExitBarsDetailsSerializer
     permission_classes = [IsAuthenticated]
-    queryset = (
-        ExitBarsDetails.objects.active()
-        .select_related("exit_profile__objectdb")
-        .order_by("exit_profile_id")
-    )
+    queryset = ExitBarsDetails.objects.active().order_by("exit_profile_id")
     lookup_field = "exit_profile_id"
     lookup_value_regex = r"\d+"
     pagination_class = ItemTemplatePagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = ExitBarsFilter
 
-    def defended_room(self, row: ExitBarsDetails) -> ObjectDB | None:
-        return row.exit_profile.objectdb.location
 
-
-class RoomWardViewSet(OwnDefensesMixin, viewsets.ReadOnlyModelViewSet):
+class RoomWardViewSet(viewsets.ReadOnlyModelViewSet):
     """Status endpoint for installed room wards. See ``ExitBarsViewSet`` docstring."""
 
     serializer_class = RoomWardDetailsSerializer
     permission_classes = [IsAuthenticated]
-    queryset = (
-        RoomWardDetails.objects.active()
-        .select_related("room_profile__objectdb")
-        .order_by("room_profile_id")
-    )
+    queryset = RoomWardDetails.objects.active().order_by("room_profile_id")
     lookup_field = "room_profile_id"
     lookup_value_regex = r"\d+"
     pagination_class = ItemTemplatePagination
@@ -111,16 +68,12 @@ class RoomWardViewSet(OwnDefensesMixin, viewsets.ReadOnlyModelViewSet):
     filterset_class = RoomWardFilter
 
 
-class RoomAlarmViewSet(OwnDefensesMixin, viewsets.ReadOnlyModelViewSet):
+class RoomAlarmViewSet(viewsets.ReadOnlyModelViewSet):
     """Status endpoint for installed room alarms. See ``ExitBarsViewSet`` docstring."""
 
     serializer_class = RoomAlarmDetailsSerializer
     permission_classes = [IsAuthenticated]
-    queryset = (
-        RoomAlarmDetails.objects.active()
-        .select_related("room_profile__objectdb")
-        .order_by("room_profile_id")
-    )
+    queryset = RoomAlarmDetails.objects.active().order_by("room_profile_id")
     lookup_field = "room_profile_id"
     lookup_value_regex = r"\d+"
     pagination_class = ItemTemplatePagination

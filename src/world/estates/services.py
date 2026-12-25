@@ -839,14 +839,11 @@ def _end_residency_and_work(sheet: CharacterSheet) -> None:
     from world.currency.models import CharacterEmployment  # noqa: PLC0415
     from world.locations.models import LocationTenancy  # noqa: PLC0415
     from world.locations.services import end_tenancy  # noqa: PLC0415
-    from world.magic.services.gain import set_residence  # noqa: PLC0415
 
     for tenancy in LocationTenancy.objects.filter(
         tenant_persona__character_sheet=sheet, ends_at__isnull=True
     ):
         end_tenancy(tenancy)
-    # A deed or a house's lease outlives the tenancies above, and the dead live nowhere.
-    set_residence(sheet, None)
     CharacterEmployment.objects.filter(character_sheet=sheet, active=True).update_with_reason(
         reason="issue #3817: intentional atomic write", active=False
     )

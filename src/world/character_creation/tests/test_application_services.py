@@ -11,7 +11,6 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import ApplicationStatus, CommentType
 from world.character_creation.factories import (
-    BeginningTraditionFactory,
     CharacterDraftFactory,
     DraftApplicationFactory,
     make_unknown_upbringing,
@@ -781,7 +780,6 @@ class ApproveApplicationIntegrationTests(TestCase):
         cls.effect_type = EffectTypeFactory()
         cls.resonance = primal_resonance()
         cls.tradition = TraditionFactory()
-        BeginningTraditionFactory(beginning=cls.beginnings, tradition=cls.tradition)
 
         # Gift-stage validator fixtures (#2426): a gift available for (tradition, path)
         # with a pool technique. The stage asks for no stat and no skill (#5394).

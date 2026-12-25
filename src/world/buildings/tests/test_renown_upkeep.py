@@ -57,6 +57,7 @@ from world.buildings.upkeep_services import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.locations.constants import HolderType, LocationParentType, LocationRole
+from world.locations.models import LocationOwnership
 
 
 def _make_persona_with_wallet(gold: int = 0):
@@ -442,6 +443,7 @@ class ConditionServiceTests(TestCase):
 
 class PrestigeModulationTests(TestCase):
     def _home_in(self, building, owner):
+        from world.locations.constants import HolderType, LocationParentType
         from world.locations.models import LocationTenancy
 
         home = RoomProfileFactory(area=building.area)
@@ -675,6 +677,12 @@ class GrantedNotActivatedUpkeepExemptionTests(TestCase):
         building = _granted_building_with_upkeep(
             owner, weekly=10, activation_target_tier=ConditionTier.RAMSHACKLE
         )
+        LocationOwnership.objects.create(
+            parent_type=LocationParentType.AREA,
+            area=building.area,
+            holder_type=HolderType.PERSONA,
+            holder_persona=owner,
+        )
         project = start_building_activation(persona=owner, building=building)
         complete_building_activation(project)
         building.refresh_from_db()
@@ -701,6 +709,12 @@ class RefurbishGrantedNotActivatedGuardTests(TestCase):
         owner = _make_persona_with_wallet(gold=10_000)
         building = _granted_building_with_upkeep(
             owner, weekly=10, activation_target_tier=ConditionTier.RAMSHACKLE
+        )
+        LocationOwnership.objects.create(
+            parent_type=LocationParentType.AREA,
+            area=building.area,
+            holder_type=HolderType.PERSONA,
+            holder_persona=owner,
         )
         project = start_building_activation(persona=owner, building=building)
         complete_building_activation(project)

@@ -22,7 +22,6 @@ from django.utils import timezone
 from world.items.constants import SALVAGE_FRACTION, RecycleRequestStatus
 from world.items.exceptions import AccentNotPresent, NotItemOwner, RecycleNeedsGMApproval
 from world.items.models import ItemInstance, RecycleRequest
-from world.items.services.materialize import create_item_for_character
 from world.items.services.natural_weapons import require_removable
 from world.items.services.usage import destroy_consumed_item_instance
 
@@ -30,7 +29,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.gm.models import GMProfile
     from world.items.crafting.models import ItemAccent
-    from world.items.models import ItemTemplate
     from world.mechanics.models import ModifierTarget
 
 
@@ -121,9 +119,9 @@ def resolve_recycle_request(
     return request
 
 
-def _salvage_returns(item_instance: ItemInstance) -> list[tuple[ItemTemplate, int]]:
+def _salvage_returns(item_instance: ItemInstance) -> list[tuple[object, int]]:
     """(template, quantity) returns: SALVAGE_FRACTION of the recipe requirements."""
-    returns: list[tuple[ItemTemplate, int]] = []
+    returns: list[tuple[object, int]] = []
     for crafted in item_instance.crafted_recipes.select_related("recipe"):
         for req in crafted.recipe.material_requirements.select_related("item_template"):
             if req.item_template is None:
@@ -159,7 +157,11 @@ def recycle_item(*, item_instance: ItemInstance, actor_sheet: CharacterSheet) ->
 
     salvaged: list[tuple[str, int]] = []
     for template, amount in _salvage_returns(locked):
-        create_item_for_character(template, actor_sheet, quantity=amount)
+        ItemInstance.objects.create(
+            template=template,
+            holder_character_sheet=actor_sheet,
+            quantity=amount,
+        )
         salvaged.append((template.name, amount))
 
     _recompute_wearer_prestige(locked)

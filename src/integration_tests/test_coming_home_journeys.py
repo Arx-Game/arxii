@@ -56,23 +56,6 @@ class ComingHome(JourneyCase):
             ).exists()
         )
 
-        # Hobb is of the same house: the lodging is his home too, without taking hers, and the
-        # house's own row is nobody's home (#2036).
-        OrganizationMembershipFactory(
-            organization=house, persona=self.hobb.sheet_data.primary_persona
-        )
-        self.hobb.location = lodging
-        self.hobb.save()
-        self.assertIn("This is home now.", self.telnet(self.hobb, "home/set"))
-        homes = LocationTenancy.objects.filter(room_profile=profile, is_primary_home=True)
-        self.assertCountEqual(
-            [row.tenant_persona for row in homes],
-            [player.sheet_data.primary_persona for player in (self.ysmay, self.hobb)],
-        )
-        self.assertEqual(self.ysmay.sheet_data.current_residence_id, profile.pk)
-        self.hobb.location = self.lantern
-        self.hobb.save()
-
         # From the Lantern, `home` (and its alias) carries her back; the Lantern sees her go.
         self.ysmay.location = self.lantern
         self.ysmay.save()

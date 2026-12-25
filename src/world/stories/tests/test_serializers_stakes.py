@@ -797,8 +797,11 @@ class StakeOwnershipRepointTests(APITestCase):
         self.assertIn("permission", str(resp.data).lower())
 
     def test_owner_of_new_beat_only_cannot_repoint(self):
-        """Owning only the incoming beat finds no stake to change: a stake is listed for the
-        people running its current story (#5693)."""
+        """Owning only the incoming beat is rejected too — but earlier than the
+        serializer: DRF calls has_object_permission against the CURRENT (old)
+        object on PATCH, so IsStakeBeatStoryOwnerOrStaff denies with 403 before
+        validate()'s re-point check ever runs.
+        """
         stake = self._stake()
         self.client.force_authenticate(user=self.owner_b)
         resp = self.client.patch(
@@ -806,7 +809,8 @@ class StakeOwnershipRepointTests(APITestCase):
             {"beat": self.beat_b.pk},
             format="json",
         )
-        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("permission", str(resp.data).lower())
 
     def test_staff_can_repoint_across_foreign_beats(self):
         stake = self._stake()
@@ -865,7 +869,11 @@ class StakeResolutionOwnershipRepointTests(APITestCase):
         self.assertIn("permission", str(resp.data).lower())
 
     def test_owner_of_new_stake_only_cannot_repoint(self):
-        """Owning only the incoming stake finds no resolution to change (#5693)."""
+        """Owning only the incoming stake is rejected too — but earlier than the
+        serializer: DRF calls has_object_permission against the CURRENT (old)
+        object on PATCH, so IsStakeResolutionBeatStoryOwnerOrStaff denies with
+        403 before validate()'s re-point check ever runs.
+        """
         resolution = self._resolution()
         self.client.force_authenticate(user=self.owner_b)
         resp = self.client.patch(
@@ -873,7 +881,8 @@ class StakeResolutionOwnershipRepointTests(APITestCase):
             {"stake": self.stake_b.pk},
             format="json",
         )
-        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("permission", str(resp.data).lower())
 
     def test_staff_can_repoint_across_foreign_stakes(self):
         resolution = self._resolution()

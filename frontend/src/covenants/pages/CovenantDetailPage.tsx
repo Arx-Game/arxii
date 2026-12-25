@@ -45,12 +45,11 @@ import { useRituals } from '@/rituals/queries';
 import { RitualSessionDraftDialog } from '@/rituals/components/RitualSessionDraftDialog';
 import { BattleStateBanner } from '@/covenants/components/BattleStateBanner';
 import { GroupStoryRequestPanel } from '@/covenants/components/GroupStoryRequestPanel';
-import { Refusal } from '@/covenants/components/Refusal';
 import { RitesPanel } from '@/covenants/components/RitesPanel';
 import { RolePowersPanel } from '@/covenants/components/RolePowersPanel';
+import { PromoteRoleDialog } from '@/covenants/components/PromoteRoleDialog';
 import { RankManagementPanel } from '@/covenants/components/RankManagementPanel';
 import { TreasuryPanel } from '@/covenants/components/TreasuryPanel';
-import { useRefusal } from '@/covenants/useRefusal';
 import type { CharacterCovenantRole, CovenantRank, ViewerCapabilities } from '@/covenants/api';
 import type { RitualWithSchema, RitualInputSchema } from '@/rituals/types';
 
@@ -211,7 +210,7 @@ function MemberRow({
   const kick = useKickMember(covenantId);
   const assignRank = useAssignMemberToRank(covenantId);
   const isBusy = engage.isPending || disengage.isPending;
-  const { refusal, send } = useRefusal();
+  const [promoteOpen, setPromoteOpen] = useState(false);
 
   const role = membership.covenant_role;
   const characterSheetId = membership.character_sheet;
@@ -230,32 +229,32 @@ function MemberRow({
 
   function handleAssignRank(rankId: number) {
     if (rankId !== membership.rank.id) {
-      send(assignRank, { rankId, membershipId: membership.id });
+      assignRank.mutate({ rankId, membershipId: membership.id });
     }
   }
 
   function handleEngage() {
-    send(engage, membership.id);
+    engage.mutate(membership.id);
   }
 
   function handleDisengage() {
-    send(disengage, membership.id);
+    disengage.mutate(membership.id);
   }
 
   function handleLeave() {
-    send(leave, membership.id);
+    leave.mutate(membership.id);
   }
 
   function handleKick() {
-    send(kick, membership.id);
+    kick.mutate(membership.id);
   }
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-4 rounded-md border px-4 py-3${isBlocked ? 'opacity-50' : ''}`}
+      className={`flex items-center justify-between gap-4 rounded-md border px-4 py-3${isBlocked ? 'opacity-50' : ''}`}
       data-testid="member-row"
     >
-      <div className="min-w-0 flex-1 basis-56 space-y-0.5">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">
             {membership.display_name ?? `Character #${characterSheetId}`}
@@ -291,11 +290,10 @@ function MemberRow({
             ? ` · Left ${new Date(membership.left_at).toLocaleDateString()}`
             : ''}
         </p>
-        <Refusal text={refusal} />
       </div>
 
       {isOwnMembership && membership.is_active && (
-        <div className="flex max-w-full flex-col items-end gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1">
           <div className="flex items-center gap-2">
             {membership.engaged ? (
               <Button size="sm" variant="outline" onClick={handleDisengage} disabled={isBusy}>
@@ -316,6 +314,9 @@ function MemberRow({
                 {engage.isPending ? 'Engaging…' : 'Engage'}
               </Button>
             )}
+            <Button size="sm" variant="outline" onClick={() => setPromoteOpen(true)}>
+              Promote
+            </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
@@ -331,8 +332,7 @@ function MemberRow({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Leave this covenant?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    You lose your role and rank here, and you can only return if the covenant
-                    inducts you again.
+                    If this drops the covenant below 2 members, it will dissolve.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -345,11 +345,17 @@ function MemberRow({
           {!membership.can_engage && membership.engage_blocked_reason && !membership.engaged && (
             <p className="text-xs text-muted-foreground">{membership.engage_blocked_reason}</p>
           )}
+          <PromoteRoleDialog
+            covenantId={covenantId}
+            membership={membership}
+            open={promoteOpen}
+            onOpenChange={setPromoteOpen}
+          />
         </div>
       )}
 
       {canAssignRank && (
-        <div className="flex max-w-full flex-col items-end gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1">
           <label htmlFor={`assign-rank-${membership.id}`} className="sr-only">
             Assign rank for member {characterSheetId ?? membership.display_name}
           </label>
@@ -371,7 +377,7 @@ function MemberRow({
       )}
 
       {canKick && (
-        <div className="flex max-w-full flex-col items-end gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1">
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button

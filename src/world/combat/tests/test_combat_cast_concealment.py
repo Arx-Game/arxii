@@ -441,7 +441,7 @@ class HiddenFindAnnouncementTests(TestCase):
         """
         name, _ = self._cast_unseen(reveals_weakness=True)
         cast = CombatRoundAction.objects.get(interaction__isnull=False).interaction
-        mark_very_private(cast, self._accounts["caster"])
+        mark_very_private(cast, self._personas["caster"])
 
         picked = self._pick_weakness()
 

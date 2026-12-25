@@ -96,7 +96,6 @@ const OPEN_PLACE: BattlePlace = {
   footprint_radius: 1,
   controlled_by_id: null,
   encounter_scene_id: null,
-  has_encounter: false,
   encounter_roster: null,
   vehicle: null,
   fortifications: [],
@@ -115,8 +114,8 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     } as unknown as ReturnType<typeof useThreatPools>);
   });
 
-  it('renders nothing when the front is taken by a duel this reader may not see (#5700)', () => {
-    const place: BattlePlace = { ...OPEN_PLACE, has_encounter: true };
+  it('renders nothing when the place already has an open encounter', () => {
+    const place: BattlePlace = { ...OPEN_PLACE, encounter_scene_id: 42 };
     render(
       <PlaceDetailPanel
         place={place}
@@ -161,7 +160,7 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     expect(screen.getByTestId('champion-duel-section')).toBeInTheDocument();
   });
 
-  it('dispatches challenge_champion_duel with the front, the boss name and the threat pool', async () => {
+  it('dispatches challenge_champion_duel with battle_place_id + opponent_kwargs', async () => {
     const mockMutateAsync = vi.fn(() => Promise.resolve());
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutateAsync: mockMutateAsync,
@@ -189,13 +188,12 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       ref: { backend: 'registry', registry_key: 'challenge_champion_duel' },
       kwargs: {
         battle_place_id: 900,
-        boss: "Warlord's Champion",
-        threat_pool_id: 900,
+        opponent_kwargs: { name: "Warlord's Champion", max_health: 300, threat_pool: 900 },
       },
     });
   });
 
-  it('has no empty choice and sends the pool it shows (#5729)', async () => {
+  it('sends threat_pool: null when no threat pool is picked', async () => {
     const mockMutateAsync = vi.fn(() => Promise.resolve());
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutateAsync: mockMutateAsync,
@@ -215,7 +213,6 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       { wrapper: createWrapper() }
     );
 
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('No threat pool');
     await user.type(screen.getByTestId('champion-duel-name'), 'Boss');
     await user.click(screen.getByTestId('champion-duel-submit'));
 
@@ -223,40 +220,9 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       ref: { backend: 'registry', registry_key: 'challenge_champion_duel' },
       kwargs: {
         battle_place_id: 900,
-        boss: 'Boss',
-        threat_pool_id: 900,
+        opponent_kwargs: { name: 'Boss', max_health: 300, threat_pool: null },
       },
     });
-  });
-
-  it('asks the server when there is no pool, which says so (#5729)', async () => {
-    vi.mocked(useThreatPools).mockReturnValue({ data: [] } as unknown as ReturnType<
-      typeof useThreatPools
-    >);
-    const message = 'Name what the enemy fights with. Threat pools: none.';
-    vi.mocked(useDispatchPlayerAction).mockReturnValue({
-      mutateAsync: vi.fn(() =>
-        Promise.resolve({ backend: 'registry', deferred: false, message, success: false })
-      ),
-      isPending: false,
-    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
-
-    const user = userEvent.setup();
-    render(
-      <PlaceDetailPanel
-        place={OPEN_PLACE}
-        sides={[]}
-        units={[]}
-        participants={[CHAMPION_PARTICIPANT]}
-        sceneId={1}
-        battleId={7}
-      />,
-      { wrapper: createWrapper() }
-    );
-    await user.type(screen.getByTestId('champion-duel-name'), 'Boss');
-    await user.click(screen.getByTestId('champion-duel-submit'));
-
-    expect(await screen.findByTestId('champion-duel-feedback')).toHaveTextContent(message);
   });
 
   it('shows the server failure message on a business-rule rejection', async () => {

@@ -29,13 +29,6 @@ class ClueResolution(models.TextChoices):
     RESEARCH = "research", "Research project"
 
 
-# The target kinds a finished research project pays out (``research.resolve_research``). A
-# lead to any other kind cannot be researched, so ``search start`` neither lists nor takes it.
-RESEARCHABLE_CLUE_TARGET_KINDS = frozenset(
-    {ClueTargetKind.CODEX, ClueTargetKind.SECRET, ClueTargetKind.MISSION}
-)
-
-
 # The seeded CheckType the search action rolls (Perception + Investigation, #1145).
 # A name reference into staff-editable check data, resolved at action time.
 SEARCH_CHECK_TYPE_NAME = "Search"

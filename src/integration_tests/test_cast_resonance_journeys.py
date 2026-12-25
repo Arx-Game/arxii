@@ -29,7 +29,6 @@ from django.utils import timezone
 
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
-from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
@@ -75,7 +74,7 @@ from world.magic.seeds_cast import ensure_technique_cast_content
 from world.magic.specialization.models import TechniqueVariant
 from world.magic.specialization.services import provision_latent_gift_thread
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import SceneFactory
 from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import (
     attach_behavior_altering_condition,
@@ -419,8 +418,6 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
             risk_level=RiskLevel.MODERATE,
             room=self.room,
         )
-        # A GM runs the scene, so a declaration waits for the round to be resolved (#5753).
-        SceneParticipationFactory(scene=self.encounter.scene, account=AccountFactory(), is_gm=True)
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(

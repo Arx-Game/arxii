@@ -50,7 +50,6 @@ SQL_FILES = [
     "world/scenes/sql/partition_interaction_forward.sql",
     "world/scenes/sql/interaction_metadata_fk_forward.sql",
     "world/combat/sql/interaction_fk_composites_forward.sql",
-    "world/scenes/sql/lookup_indexes_forward.sql",
     "world/areas/sql/areaclosure.sql",
     "world/codex/sql/subjectbreadcrumb.sql",
     "world/societies/sql/character_legend_summary.sql",

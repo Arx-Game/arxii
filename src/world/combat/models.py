@@ -166,22 +166,6 @@ class CombatEncounter(AbstractRound):
         help_text="Minutes before auto-resolving in timed mode.",
     )
     is_paused = models.BooleanField(default=False)
-    paused_for_absence = models.BooleanField(
-        default=False,
-        db_default=False,
-        help_text=(
-            "The pause waits for a player who lost the connection and ends when they are "
-            "back (#5770). Clear on a pause a GM set, which only a GM ends."
-        ),
-    )
-    timer_restarted_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text=(
-            "When a pause for a lost connection last ended (#5770). The timer of the round "
-            "counts from here, while the round itself still began at round_started_at."
-        ),
-    )
     escalation_curve = models.ForeignKey(
         "arxii.EscalationCurve",
         on_delete=models.PROTECT,
@@ -279,10 +263,6 @@ class CombatEncounter(AbstractRound):
             "handler grades the deed's option route, never a beat."
         ),
     )
-
-    #: The declarations with which this round last failed to resolve, in memory only: the
-    #: round is tried again when they change (``maybe_resolve_on_ready``, #5753).
-    declarations_that_failed: tuple[object, ...] | None = None
 
     @cached_property
     def combat(self) -> "EncounterCombatHandler":

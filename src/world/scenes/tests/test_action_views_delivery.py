@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionDelivery
@@ -15,8 +15,7 @@ class ActionRequestDeliveryAPITests(APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.account = AccountFactory()
-        room = ObjectDBFactory(db_key="Shared Room", db_typeclass_path="typeclasses.rooms.Room")
-        cls.character = CharacterFactory(location=room)
+        cls.character = CharacterFactory()
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         cls.player_data = PlayerDataFactory(account=cls.account)
         cls.tenure = RosterTenureFactory(
@@ -26,7 +25,7 @@ class ActionRequestDeliveryAPITests(APITestCase):
         cls.identity = CharacterSheetFactory(character=cls.character)
         cls.persona = cls.identity.primary_persona
 
-        cls.target_character = CharacterFactory(location=room)
+        cls.target_character = CharacterFactory()
         cls.target_identity = CharacterSheetFactory(character=cls.target_character)
         cls.target_persona = cls.target_identity.primary_persona
 

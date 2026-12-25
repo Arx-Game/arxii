@@ -56,8 +56,8 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
   if (!scene.viewer_can_gm || !scene.is_active) return null;
 
   const noRound = round === null;
-  // A danger round is an ordinary STRICT round (#1466), started by an unfolding peril. The
-  // server refuses a scene owner's change while somebody is in danger (#5034); the note says so.
+  // A danger round is an ordinary STRICT round (#1466): fully reconfigurable, just
+  // started by an unfolding peril. We surface that context but never lock the controls.
   const isDanger = round?.is_danger ?? false;
 
   function handleSave() {
@@ -91,9 +91,8 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
           <div className="space-y-4">
             {isDanger && (
               <p className="text-xs text-muted-foreground">
-                This round was started by an unfolding danger, and it ends on its own once the peril
-                clears. While somebody in it is in danger, only the scene&apos;s GM or staff can
-                change its settings.
+                This round was started by an unfolding danger. It resolves each round and ends on
+                its own once the peril clears, but you can still adjust its settings below.
               </p>
             )}
 

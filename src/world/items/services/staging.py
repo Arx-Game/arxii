@@ -37,7 +37,5 @@ def stage_prop(item_template: ItemTemplate, room: ObjectDB) -> ObjectDB:  # noqa
         materialize_item_game_object_in_room,
     )
 
-    instance = ItemInstance.objects.create(
-        template=item_template, charges=item_template.max_charges
-    )
+    instance = ItemInstance.objects.create(template=item_template)
     return materialize_item_game_object_in_room(instance, room)

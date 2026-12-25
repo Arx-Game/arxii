@@ -1,13 +1,13 @@
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useRegister, useRegistrationStatus, useUsernameAvailable } from './queries';
+import { useRegister, useRegistrationStatus } from './queries';
 import { SITE_NAME } from '@/config';
 import { Input } from '@/components/ui/input';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useForm } from 'react-hook-form';
-import { fetchSocialProviders, initiateSocialLogin } from './api';
+import { checkUsername, checkEmail, fetchSocialProviders, initiateSocialLogin } from './api';
 
 type FormValues = {
   username: string;
@@ -25,15 +25,11 @@ export function RegisterPage() {
   const {
     register,
     handleSubmit,
-    watch,
-    formState: { errors },
+    formState: { errors, isValidating },
   } = useForm<FormValues>({
     mode: 'onChange',
     defaultValues: { invite_token: inviteFromLink },
   });
-
-  // Sign-up itself refuses a taken name, so a lookup that fails never stops the form (#5692).
-  const { isTaken: usernameTaken, isChecking } = useUsernameAvailable(watch('username'));
 
   // Registration is closed by default (#3054) — the notice below only shows on an
   // explicit `open: false` with no invite link, never while this is still loading.
@@ -60,7 +56,6 @@ export function RegisterPage() {
     }
   });
   const onSubmit = handleSubmit((data) => {
-    if (usernameTaken) return;
     // Transform form data to API format
     const apiData: {
       username: string;
@@ -103,12 +98,13 @@ export function RegisterPage() {
           <Input
             id="username"
             placeholder="Username"
-            {...register('username', { required: 'Username is required' })}
+            {...register('username', {
+              required: 'Username is required',
+              validate: async (value) => (await checkUsername(value)) || 'Username already taken',
+            })}
           />
-          {(errors.username || usernameTaken) && (
-            <p className="text-sm text-red-700 dark:text-red-400">
-              {errors.username?.message ?? 'Username already taken'}
-            </p>
+          {errors.username && (
+            <p className="text-sm text-red-700 dark:text-red-400">{errors.username.message}</p>
           )}
         </div>
         <div className="space-y-1">
@@ -117,7 +113,10 @@ export function RegisterPage() {
             id="email"
             placeholder="Email"
             type="email"
-            {...register('email', { required: 'Email is required' })}
+            {...register('email', {
+              required: 'Email is required',
+              validate: async (value) => (await checkEmail(value)) || 'Email already taken',
+            })}
           />
           {errors.email && (
             <p className="text-sm text-red-700 dark:text-red-400">{errors.email.message}</p>
@@ -161,12 +160,12 @@ export function RegisterPage() {
             <p className="text-sm text-red-700 dark:text-red-400">{errors.password2.message}</p>
           )}
         </div>
-        {isChecking && (
+        {isValidating && (
           <p role="status" className="text-sm text-muted-foreground">
             Checking your details...
           </p>
         )}
-        <SubmitButton className="w-full" isLoading={mutation.isPending} disabled={isChecking}>
+        <SubmitButton className="w-full" isLoading={mutation.isPending} disabled={isValidating}>
           Register
         </SubmitButton>
       </form>

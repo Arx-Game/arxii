@@ -54,7 +54,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
-    from world.character_sheets.models import CharacterSheet
     from world.companions.models import Companion
     from world.magic.models import FuryTier, SceneEntryEndorsement
     from world.scenes.models import SceneRound
@@ -1768,31 +1767,6 @@ def _get_account_for_character(character_id: int) -> int | None:
     return playing_accounts_for_sheets([character_id]).get(character_id)
 
 
-def scene_takes_pose_from(scene: Scene, *, sheet: CharacterSheet, account: AccountDB) -> bool:
-    """Whether ``sheet``'s character, played by ``account``, may pose in ``scene`` now (#5695).
-
-    A pose makes its writer a participant, and a participant reads the whole log, so the scene
-    must be the one running in the character's room. A scene no room answers with (a battle's,
-    or one held nowhere) takes poses only from those already in it. For a battle those are the
-    characters who enlisted in it, the fallen included, and the GM's account, wherever they
-    stand: a player who joined as one character does not bring another. For any other scene
-    they are its participants.
-    """
-    room = sheet.character.location
-    if get_active_scene(room) == scene:
-        return True
-    if not scene.is_active:
-        return False
-    from world.battles.models import Battle  # noqa: PLC0415 - battles imports scenes
-
-    battle = Battle.objects.filter(scene=scene).first()
-    if battle is not None:
-        return scene.is_gm(account) or battle.participants.filter(character_sheet=sheet).exists()
-    if scene.location_id is not None and (room is None or room.pk != scene.location_id):
-        return False
-    return any(part.account_id == account.pk for part in scene.participations_cached)
-
-
 def ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:
     """Add a character's account as a SceneParticipation if not already present.
 
@@ -1841,13 +1815,11 @@ def _ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:
 
 def mark_very_private(
     interaction: Interaction,
-    account: AccountDB,
-) -> bool:
+    persona: Persona,
+) -> None:
     """Mark an interaction as very_private. One-way operation.
 
-    The player who wrote the line and any player who was told it can escalate
-    (``InteractionQuerySet.of_party``); a later player of the same character cannot (#5741).
-    Returns whether the line is now very private by this player's word.
+    Any receiver or the writer can escalate.
 
     TODO: Callers should mark whole conversation threads at once, not single
     interactions. A future ``mark_thread_very_private()`` should find all
@@ -1855,24 +1827,28 @@ def mark_very_private(
     directions within a time window) and mark them all. Thread detection
     logic deferred as a UX concern -- the per-interaction primitive is correct.
     """
-    if not Interaction.objects.filter(pk=interaction.pk).of_party(account).exists():
-        return False
+    is_receiver = InteractionReceiver.objects.filter(
+        interaction=interaction,
+        persona__character_sheet_id=persona.character_sheet_id,
+    ).exists()
+    is_writer = interaction.persona_id == persona.pk
+
+    if not (is_receiver or is_writer):
+        return
 
     interaction.visibility = InteractionVisibility.VERY_PRIVATE
     interaction.save(update_fields=["visibility"])
-    return True
 
 
 def delete_interaction(
     interaction: Interaction,
-    account: AccountDB,
+    persona: Persona,
 ) -> bool:
-    """Hard-delete an interaction if this player wrote it, within the last 30 days.
+    """Hard-delete an interaction if the requester is the writer and within 30 days.
 
-    A later player of the same character did not write it (``written_by_player``, #5741).
     Returns True if deleted, False if not allowed.
     """
-    if not Interaction.objects.filter(pk=interaction.pk).written_by_player(account).exists():
+    if interaction.persona_id != persona.pk:
         return False
 
     age = timezone.now() - interaction.timestamp

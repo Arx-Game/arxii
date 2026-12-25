@@ -21,7 +21,7 @@ _Avoid_: membership tier, membership level (ambiguous with character level).
 _Avoid_: full member (descriptive only, not the field's display label), sworn member.
 
 **Minor Member**:
-`MembershipStanding.MINOR` — guest standing (#2992): rides the secondary-vow lane (#2641, ADR-0159) exclusively, at `SecondaryVowConfig` potency, and may engage that lane without an engaged primary of their own (the one waiver `validate_secondary_engage_rules` grants a MINOR row — a guest's minor vow may be their only lit vow). Pressing Engage asks for the primary lane, so for a minor member the button is off and says why; the secondary lane lights by itself beside a covenant mate. A change of role keeps the standing (#5794). Bypasses `add_member`'s level-band join gate (`assert_membership_level_allowed`). DURANCE-only — `CharacterCovenantRole.clean()` rejects MINOR standing on any other `CovenantType` (`MinorStandingDuranceOnlyError`), and rejects engaging the primary lane (`MinorStandingRequiresSecondaryEngageError`, raised up front by `set_engaged_membership`). A core member may voluntarily `step_back_to_minor`; a minor member may be sworn up via `swear_core` (re-runs the level-band gate). Counts for co-presence like any active member — a lone core member with an engaged minor guest is no longer dark for auto-engage purposes.
+`MembershipStanding.MINOR` — guest standing (#2992): rides the secondary-vow lane (#2641, ADR-0159) exclusively, at `SecondaryVowConfig` potency, and may engage that lane without an engaged primary of their own (the one waiver `validate_secondary_engage_rules` grants a MINOR row — a guest's minor vow may be their only lit vow). Bypasses `add_member`'s level-band join gate (`assert_membership_level_allowed`). DURANCE-only — `CharacterCovenantRole.clean()` rejects MINOR standing on any other `CovenantType` (`MinorStandingDuranceOnlyError`), and rejects engaging the primary lane (`MinorStandingRequiresSecondaryEngageError`, raised up front by `set_engaged_membership`). A core member may voluntarily `step_back_to_minor`; a minor member may be sworn up via `swear_core` (re-runs the level-band gate). Counts for co-presence like any active member — a lone core member with an engaged minor guest is no longer dark for auto-engage purposes.
 _Avoid_: guest, associate, hanger-on (none are this codebase's field vocabulary — the display label is "Minor Member").
 
 **War Covenant / Covenant of Battle**:
@@ -516,8 +516,7 @@ _Avoid_: covenant bank, covenant vault (this codebase's term is Covenant Treasur
 Deliberately a *separate* flag from `can_invite`: admitting a member into the
 covenant and petitioning an outside GM for oversight are different decisions,
 and conflating them would let a recruiter unilaterally commit the covenant to
-outside authority. The founder's rank holds it from the founding, and a leader gives it to any
-rank (#5794). See `world/stories/AGENT_GLOSSARY.md`'s "Group Story
+outside authority. See `world/stories/AGENT_GLOSSARY.md`'s "Group Story
 Request" for the request lifecycle this flag gates.
 _Avoid_: can_invite (a distinct, narrower authority — see above), recruiter flag.
 

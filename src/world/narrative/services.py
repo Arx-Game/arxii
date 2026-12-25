@@ -183,15 +183,15 @@ def _eligible_persona_ids(
     eligible: set[int] = set()
     if societies:
         eligible.update(
-            OrganizationMembership.objects.active()
-            .filter(organization__society__in=societies)
-            .values_list("persona_id", flat=True)
+            OrganizationMembership.objects.filter(organization__society__in=societies).values_list(
+                "persona_id", flat=True
+            )
         )
     if organizations:
         eligible.update(
-            OrganizationMembership.objects.active()
-            .filter(organization__in=organizations)
-            .values_list("persona_id", flat=True)
+            OrganizationMembership.objects.filter(organization__in=organizations).values_list(
+                "persona_id", flat=True
+            )
         )
     return eligible
 

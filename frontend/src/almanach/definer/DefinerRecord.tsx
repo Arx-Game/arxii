@@ -18,7 +18,6 @@ import { toast } from 'sonner';
 
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
 import { submitHouseClaim } from '@/character-creation/api';
-import { characterCreationKeys } from '@/character-creation/queries';
 import type { ClaimKinRelation } from '@/character-creation/types';
 
 import { REVIEW_NOTE, houseHeading } from '../copy';
@@ -165,11 +164,6 @@ export function DefinerRecord({
       reset();
       void queryClient.invalidateQueries({
         queryKey: ['character-creation', 'house-claim', characterDraftId],
-      });
-      // The claim finishes the Lineage stage, and the draft says so (#5773).
-      void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
-      void queryClient.invalidateQueries({
-        queryKey: characterCreationKeys.waitingSheet(characterDraftId),
       });
       onSubmitted(claim);
     },

@@ -10,8 +10,6 @@
 import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useState } from 'react';
 import { DefinerAlmanach } from '@/almanach/definer/DefinerAlmanach';
-import { houseHeading } from '@/almanach/copy';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -22,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { useHouseClaim, useUpdateDraft, useVacancies } from '../../queries';
+import { useUpdateDraft, useVacancies } from '../../queries';
 import { allowedFamilyPaths, resolveFamilyTemplate, Stage } from '../../types';
 import type {
   CGExplanations,
@@ -331,10 +329,6 @@ function ClaimedFamilyPath({
   const showHouseDefining =
     !draft.family && (template.claimable_kind_ids.length === 0 || claimsHouses);
   const selectedFamily = families?.find((f) => f.id === draft.family?.id);
-  // The house the player defined is still theirs to go back to after a click on another
-  // family (#5773); on this path nothing else clears that pick.
-  const { data: claim } = useHouseClaim(draft.id);
-  const definedHouse = draft.family && claim && claim.status !== 'rejected' ? claim : null;
 
   return (
     <div className="space-y-4">
@@ -401,15 +395,6 @@ function ClaimedFamilyPath({
       {draft.family && <InheritedFactsPanel family={selectedFamily} />}
       {draft.family && (
         <ClaimVacancies draft={draft} organizationFamilyId={draft.family.id} copy={copy} />
-      )}
-
-      {definedHouse && (
-        <Button
-          variant="outline"
-          onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}
-        >
-          {houseHeading(definedHouse.house_name)}
-        </Button>
       )}
 
       {showHouseDefining && <DefinerAlmanach draft={draft} />}

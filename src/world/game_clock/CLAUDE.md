@@ -63,16 +63,7 @@ names: it renders the `*_display` strings, and the CG birthday picker reads
 - `get_light_level()` — float 0.0-1.0 for atmospheric lighting
 - `get_ic_elapsed(start, end)` — in-game time that passed between two real moments
 - `get_ic_date_for_real_time(real_dt)` — convert a present or future real time to IC datetime
-- `get_real_time_for_ic_date(ic_dt)` — convert IC to real datetime; raises `ClockError` while
-  the clock is paused
-- `get_real_time_after_ic_delay(delay)` — the real time at which an in-game delay from now is over
-
-**A new deadline some in-game hours from now comes from `get_real_time_after_ic_delay`** (#5712),
-never from `get_real_time_for_ic_date`: a paused clock has no speed to convert with. The delay
-then counts in real time, and so it does with no clock. Letters (`messengers/services.py`) and
-toughing out a hazard (`actions/definitions/hazards.py`) use it. A condition that lasts for
-in-game hours does not (`conditions/services.py`, `_compute_ingame_time_expires`): it ends at
-the clock's set speed even while the clock is paused, and never ends with no clock.
+- `get_real_time_for_ic_date(ic_dt)` — convert IC to real datetime
 
 **Never convert a stored real time to an IC date and subtract** (#5674, ADR-5674). The
 conversion uses the clock's current anchor, which moves at every pause, resume, speed change
@@ -254,5 +245,5 @@ money bands rather than being one task.
 - **Any IC time query** — `get_ic_now()`
 - **Day/night mechanics** — `get_ic_phase()` or `get_light_level()`
 - **Seasonal mechanics** — `get_ic_season()`
-- **The in-game date of a planned event** — `get_ic_date_for_real_time()`
+- **Event scheduling** — `get_real_time_for_ic_date()`
 - **IC timestamps on models** — stamp `get_ic_now()` at creation, store as concrete value

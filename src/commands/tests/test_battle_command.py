@@ -39,9 +39,9 @@ class BattleStatusPausedLineTests(TestCase):
 
         out = self._run_status()
 
-        assert "The battle is paused." in out
+        assert "PAUSED" in out
 
     def test_status_omits_paused_line_when_not_paused(self) -> None:
         out = self._run_status()
 
-        assert "paused" not in out
+        assert "PAUSED" not in out

@@ -20,16 +20,12 @@ export const inventoryKeys = {
   equipped: (characterId: number) => ['equipped', characterId] as const,
 };
 
-/**
- * `throwOnError: false` is for a panel on a page that must outlive a failed read (the trade
- * window on the game page, #5758); the default throws to the route boundary.
- */
-export function useInventory(characterId: number | undefined, { throwOnError = true } = {}) {
+export function useInventory(characterId: number | undefined) {
   return useQuery({
     queryKey: inventoryKeys.inventory(characterId ?? -1),
     queryFn: () => listInventory(characterId as number),
     enabled: characterId != null,
-    throwOnError,
+    throwOnError: true,
   });
 }
 

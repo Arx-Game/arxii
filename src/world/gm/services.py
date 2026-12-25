@@ -384,6 +384,7 @@ def idle_tables(threshold_days: int = IDLE_TABLE_THRESHOLD_DAYS) -> QuerySet[GMT
     )
 
 
+@transaction.atomic
 def table_seats_sheet(table: GMTable, sheet: CharacterSheet) -> bool:
     """Whether any face of ``sheet`` holds an active membership at ``table`` (#4397)."""
     return GMTableMembership.objects.filter(
@@ -391,24 +392,17 @@ def table_seats_sheet(table: GMTable, sheet: CharacterSheet) -> bool:
     ).exists()
 
 
-def may_read_table_hooks(user: AccountDB | None, table: GMTable, sheet_id: int) -> bool:
+def may_read_table_hooks(user: AccountDB | None, table: GMTable) -> bool:
     """Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.
 
     A member of the table is not a reader; a player reads their own shelf, which hides what
-    they are not aware of (``secrets_owned_by``). So the GM never reads the hooks of a
-    character they play (#5693).
+    they are not aware of (``secrets_owned_by``).
     """
     if user is None or not user.is_authenticated:
         return False
-    if user.is_staff:
-        return True
-    return (
-        table.gm.account_id == user.pk
-        and not played_sheet_ids(user).filter(character_sheet_id=sheet_id).exists()
-    )
+    return bool(user.is_staff) or table.gm.account_id == user.pk
 
 
-@transaction.atomic
 def join_table(table: GMTable, persona: Persona) -> GMTableMembership:
     """Add a persona to a table. Idempotent — returns existing active
     membership if one exists. Rejects TEMPORARY personas.
@@ -568,7 +562,7 @@ def surrender_character_story(gm: GMProfile, story: Story) -> None:
     Clears the Story's ``primary_table`` so the story becomes orphaned.
 
     Semantics:
-    - ``detach_story_from_table`` sets the Story's ``primary_table`` to None.
+    - The Story's ``primary_table`` is set to None.
     - Existing ``StoryParticipation`` records remain ACTIVE — the character
       is still in the story, there's simply no one overseeing it.
     - ``actively_overseen()`` will exclude the character from default
@@ -583,10 +577,9 @@ def surrender_character_story(gm: GMProfile, story: Story) -> None:
     if story.primary_table is None or story.primary_table.gm != gm:
         msg = "You do not oversee this story."
         raise ValidationError(msg)
-    from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
-
     touch_gm_activity(gm)
-    detach_story_from_table(story=story)
+    story.primary_table = None
+    story.save(update_fields=["primary_table"])
     _notify_surrender(story, gm)
 
 

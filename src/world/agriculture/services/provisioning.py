@@ -69,19 +69,16 @@ def provision_army(covenant) -> float:
 def _deduct_proportional(
     stockpiles: list[FoodStockpile], total_available: int, needed: int
 ) -> None:
-    """Deduct exactly ``needed`` food proportionally across stockpiles.
-
-    ``needed`` is at most ``total_available``, the sum of what the stockpiles hold. Each one
-    gives its share of what is still owed out of what is still left. That share never
-    exceeds what it holds, and the last one owes exactly the rest (#5710).
-    """
-    owed = needed
-    left = total_available
-    for sp in stockpiles:
-        share = round(owed * sp.stored / left)
-        owed -= share
-        left -= sp.stored
-        sp.stored -= share
+    """Deduct ``needed`` food proportionally across stockpiles."""
+    remaining = needed
+    for i, sp in enumerate(stockpiles):
+        if i == len(stockpiles) - 1:
+            # Last stockpile gets the remainder to avoid rounding gaps.
+            deduct = remaining
+        else:
+            deduct = round(needed * (sp.stored / total_available))
+            remaining -= deduct
+        sp.stored = max(0, sp.stored - deduct)
         sp.save(update_fields=["stored"])
 
 

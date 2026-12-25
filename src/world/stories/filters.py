@@ -1,3 +1,4 @@
+from django.db import models
 from django.db.models import QuerySet
 import django_filters
 
@@ -84,8 +85,10 @@ class StoryFilter(django_filters.FilterSet):
         fields = ["status", "privacy", "owner"]
 
     def filter_search(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
-        """Search in titles; a description is the GM's text (``_gm_text_gate``, #5693)."""
-        return queryset.filter(title__icontains=value)
+        """Search in title and description"""
+        return queryset.filter(
+            models.Q(title__icontains=value) | models.Q(description__icontains=value),
+        )
 
     def filter_owners(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
         """Filter by owner username.

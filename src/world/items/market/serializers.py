@@ -13,7 +13,6 @@ from rest_framework import serializers
 
 from world.items.market.models import (
     CraftingServiceOffer,
-    FinishingPass,
     MarketSquare,
     MarketStall,
     StockListing,
@@ -49,18 +48,6 @@ class WareListingSerializer(serializers.ModelSerializer):
             "open_facet_slot",
             "listed_at",
         ]
-        read_only_fields = fields
-
-
-class FinishingPassSerializer(serializers.ModelSerializer):
-    """A bought piece that still waits for its name (#5757)."""
-
-    item_instance = serializers.IntegerField(source="listing.item_instance_id", read_only=True)
-    item_name = serializers.CharField(source="listing.item_instance.display_name", read_only=True)
-
-    class Meta:
-        model = FinishingPass
-        fields = ["id", "listing", "item_instance", "item_name"]
         read_only_fields = fields
 
 

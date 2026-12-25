@@ -16,11 +16,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Refusal } from '@/covenants/components/Refusal';
 import { useStandDownCovenant } from '@/covenants/queries';
 import { useRituals } from '@/rituals/queries';
 import { RitualSessionDraftDialog } from '@/rituals/components/RitualSessionDraftDialog';
-import { useRefusal } from '@/covenants/useRefusal';
 import type { CovenantWithBattleState } from '@/covenants/api';
 import type { RitualWithSchema } from '@/rituals/types';
 
@@ -65,7 +63,6 @@ export function BattleStateBanner({
 }: BattleStateBannerProps) {
   const navigate = useNavigate();
   const standDown = useStandDownCovenant(covenant.id);
-  const { refusal, send } = useRefusal();
   const { data: ritualsData, isLoading: ritualsLoading } = useRituals();
   const [riseDialogOpen, setRiseDialogOpen] = useState(false);
 
@@ -125,7 +122,6 @@ export function BattleStateBanner({
           <RitualSessionDraftDialog
             ritual={riseRitual}
             characterSheetId={characterSheetId}
-            sessionReferences={[{ kind: 'COVENANT', ref_covenant_id: covenant.id }]}
             open={riseDialogOpen}
             onOpenChange={setRiseDialogOpen}
             onSuccess={(session) => {
@@ -151,12 +147,11 @@ export function BattleStateBanner({
             {bindingChip}
           </div>
           <p className="text-sm text-muted-foreground">This battle covenant has risen to war.</p>
-          <Refusal text={refusal} />
         </div>
         <Button
           size="sm"
           variant="outline"
-          onClick={() => send(standDown, undefined)}
+          onClick={() => standDown.mutate()}
           disabled={!isActiveMember || standDown.isPending}
           title={!isActiveMember ? 'Only active members can stand the covenant down' : undefined}
           data-testid="battle-stand-down-button"

@@ -61,8 +61,7 @@ def _observe_hazard_safely(instance) -> None:
     )
     from world.species.sun_refuge import flee_to_sun_refuge  # noqa: PLC0415
 
-    # The reconcile just before this deletes the condition of whoever left the sun.
-    if instance.pk is None or instance.resolved_at is not None:
+    if instance.resolved_at is not None:
         return
     if instance.severity < BURNING_SEVERITY_THRESHOLD:
         return

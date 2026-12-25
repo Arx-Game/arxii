@@ -5,9 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from evennia.accounts.models import AccountDB
-from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
+from rest_framework.permissions import BasePermission
 
-from web.api.permissions import account_may_play
 from world.gm.constants import GMLevel, gm_level_index
 from world.gm.models import GMProfile
 
@@ -15,11 +14,7 @@ if TYPE_CHECKING:
     from rest_framework.request import Request
     from rest_framework.views import APIView
 
-    from world.gm.models import GMTable, GMTableMembership
-
 _LIST_ACTION = "list"
-_CREATE_ACTION = "create"
-_DESTROY_ACTION = "destroy"
 
 
 class IsGM(BasePermission):
@@ -61,50 +56,6 @@ class IsGMOrStaff(BasePermission):
         except GMProfile.DoesNotExist:
             return False
         return True
-
-
-class CanWriteGMTable(IsAuthenticated):
-    """Who writes a GM table (#5693); what a reader sees is the queryset's question.
-
-    A GM opens a table of their own. The table's GM and staff change it. Only staff delete one,
-    as only staff archive or transfer one.
-    """
-
-    message = "Only GMs open tables, and only the GM running a table or staff may change it."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        if not super().has_permission(request, view):
-            return False
-        return view.action != _CREATE_ACTION or request.user.gm_profile_or_none is not None
-
-    def has_object_permission(self, request: Request, view: APIView, obj: GMTable) -> bool:
-        if request.method in SAFE_METHODS or request.user.is_staff:
-            return True
-        return view.action != _DESTROY_ACTION and obj.gm.account_id == request.user.pk
-
-
-class CanWriteGMTableMembership(IsAuthenticated):
-    """Who seats and unseats a table's members (#5693).
-
-    GMs and staff add one (the serializer holds a GM to their own table, which is in the body).
-    The table's GM, staff and the character's own player end one.
-    """
-
-    message = "Only the GM running this table, staff or the character's own player may do this."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        if view.action == _CREATE_ACTION:
-            return IsGMOrStaff().has_permission(request, view)
-        return super().has_permission(request, view)
-
-    def has_object_permission(
-        self, request: Request, view: APIView, obj: GMTableMembership
-    ) -> bool:
-        if request.method in SAFE_METHODS or request.user.is_staff:
-            return True
-        return obj.table.gm.account_id == request.user.pk or account_may_play(
-            request.user, obj.persona.character_sheet_id
-        )
 
 
 class CanViewGMPromptQueue(BasePermission):

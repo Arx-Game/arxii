@@ -316,8 +316,7 @@ def _viewer_societies(viewer_persona: Persona | None):
     from world.societies.models import OrganizationMembership, Society  # noqa: PLC0415
 
     rows = list(
-        OrganizationMembership.objects.active()
-        .filter(persona=viewer_persona)
+        OrganizationMembership.objects.filter(persona=viewer_persona)
         .exclude(organization__society__isnull=True)
         .values_list(
             "organization__society_id",

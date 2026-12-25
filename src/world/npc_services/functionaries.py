@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
-    from world.scenes.models import Persona
 
 
 def functionaries_in_room(room_profile: RoomProfile) -> QuerySet[Functionary]:
@@ -78,29 +77,6 @@ def functionary_in_room(room_profile: RoomProfile, query: str) -> Functionary | 
     if partial.count() == 1:
         return partial.first()
     return None
-
-
-def persona_holds_role(persona: Persona, role: NPCRole) -> bool:
-    """Whether this named NPC is one who fills ``role`` (#5034).
-
-    A persona has no role of its own, so the rows that give it one are asked: an active
-    placement it is the identity of, the Court it is master of (whose steward role speaks for
-    it), and an active asset that came from a placement or a card naming the role. Any
-    other face answers False, whatever its regard for the person asking.
-    """
-    from world.assets.constants import AssetStatus  # noqa: PLC0415
-    from world.assets.models import NPCAsset  # noqa: PLC0415
-    from world.npc_services.summons import _resolve_npc_persona_for_role  # noqa: PLC0415
-
-    return (
-        Functionary.objects.filter(role=role, persona=persona, is_active=True).exists()
-        or _resolve_npc_persona_for_role(role) == persona
-        or NPCAsset.objects.filter(
-            Q(source_functionary__role=role) | Q(source_distinction_grant__npc_role=role),
-            asset_persona=persona,
-            status=AssetStatus.ACTIVE,
-        ).exists()
-    )
 
 
 def place_functionary(

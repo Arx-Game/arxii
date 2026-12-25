@@ -120,13 +120,20 @@ function TablesListInner() {
   const guestTables = byRole('guest');
   const otherTables = byRole('none');
 
+  // The GM profile ID needed for table creation. Since we can only determine
+  // this from the API (not the auth slice), we look it up from the first table
+  // owned by this user. If no tables exist yet, creation will use a placeholder
+  // that causes a 400 — Wave 11 should fetch GMProfile from a dedicated endpoint.
+  // For now, display the create button for any user who is already a GM.
+  const gmProfileId = gmTables[0]?.gm ?? 0;
+
   return (
     <div className="space-y-8">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div />
         {isGM && (
-          <TableFormDialog mode="create">
+          <TableFormDialog mode="create" gmProfileId={gmProfileId}>
             <Button size="sm">+ Create Table</Button>
           </TableFormDialog>
         )}

@@ -1,8 +1,11 @@
 """Narrative, GM-mediated item grants (#707).
 
-Touchstones and reagents are acquired through story: adventuring loot, a mission or
-stake reward, or a GM hand-awarding an item. This is the shared grant primitive those
-paths call.
+No merchant/shop system exists in this codebase — touchstones and reagents
+are acquired via story (adventuring loot, mission rewards, or a GM
+hand-awarding a specific item at a story-earned moment), not purchase.
+This is the shared grant primitive both the staff command and the Mission
+ITEM reward sink call. Mirrors mint_instrument's shape
+(world/currency/services.py:160-190).
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ def grant_touchstone_item_to_character(
     template: ItemTemplate,
     granted_by: AccountDB | None = None,  # noqa: ARG001
 ) -> ItemInstance:
-    """Put a new item of ``template`` in the inventory of ``character_sheet``.
+    """Create an ItemInstance of ``template``, held by ``character_sheet``.
 
     Args:
         character_sheet: The recipient.
@@ -36,9 +39,9 @@ def grant_touchstone_item_to_character(
     Returns:
         The newly created ItemInstance.
     """
-    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
+    from world.items.models import ItemInstance  # noqa: PLC0415
 
-    return create_item_for_character(template, character_sheet)
+    return ItemInstance.objects.create(template=template, holder_character_sheet=character_sheet)
 
 
 def item_grants_for(distinction: Distinction) -> list[DistinctionItemGrant]:
@@ -66,11 +69,22 @@ def apply_item_grants(char_dist: CharacterDistinction) -> list[ItemInstance]:
     from a path that can repeat (a staff grant in play, a re-sync). A retired template
     (``is_active=False``) is skipped, since retiring is how staff withdraw a template.
 
-    Returns the instances minted, empty when the distinction carries none.
+    Unlike a touchstone or a mission reward, a keepsake is a thing the character
+    carries (a pendant, a key, a sword), so each row is materialized as a physical
+    object in the character's inventory the way minted coin is: a row-only instance
+    never reaches the inventory, which lists objects located on the character (found
+    on the live server by #4398's real-testing pass). Returns the instances minted,
+    empty when the distinction carries none.
     """
-    return [
+    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+
+    grants = item_grants_for(char_dist.distinction)
+    minted = [
         grant_touchstone_item_to_character(
             character_sheet=char_dist.character, template=grant.item_template
         )
-        for grant in item_grants_for(char_dist.distinction)
+        for grant in grants
     ]
+    for instance in minted:
+        materialize_item_game_object(instance, char_dist.character)
+    return minted

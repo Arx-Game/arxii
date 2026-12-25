@@ -21,12 +21,7 @@ from world.scenes.constants import (
     SceneRoundParticipantStatus,
     SceneRoundStartReason,
 )
-from world.scenes.models import (
-    PendingSuddenHarm,
-    SceneActionDeclaration,
-    SceneRound,
-    SceneRoundParticipant,
-)
+from world.scenes.models import SceneActionDeclaration, SceneRound, SceneRoundParticipant
 from world.vitals.services import tick_round_for_targets
 
 if TYPE_CHECKING:
@@ -456,22 +451,6 @@ def _danger_persists(scene_round: SceneRound) -> bool:
         target_id__in=char_ids,
         condition_id__in=danger_ids,
     ).exists()
-
-
-def round_holds_danger(scene_round: SceneRound) -> bool:
-    """Whether someone's peril rides on this round, so it is not anybody's to cut short (#5034).
-
-    However the round began: danger can join one that people had opened before, and a round
-    that danger began is an ordinary one once the peril is over. A blow held for a friend to
-    take (#1316) counts too: it lands when the round resolves, and only then.
-    """
-    in_round = scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE)
-    return (
-        _danger_persists(scene_round)
-        or PendingSuddenHarm.objects.filter(
-            scene_round=scene_round, target_sheet__in=in_round.values("character_sheet")
-        ).exists()
-    )
 
 
 def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:

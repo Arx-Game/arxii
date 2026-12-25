@@ -233,20 +233,14 @@ def plant_red_herring(
     author) and a clue targeting it; the post's next harvest delivers the
     clue as if it were real. The lie is contestable later through the
     existing AccusationRebuttal loop — espionage disinformation and the
-    renown fake-accusation game are one mechanic, so the subject's All
-    Antagonism setting closes them to it too (``ConsentBlockedError``).
+    renown fake-accusation game are one mechanic.
     """
     from world.clues.constants import ClueResolution, ClueTargetKind  # noqa: PLC0415
     from world.clues.models import Clue  # noqa: PLC0415
-    from world.secrets.services import accusation_permitted, mint_accusation  # noqa: PLC0415
+    from world.secrets.services import mint_accusation  # noqa: PLC0415
 
     if post.flipped_controller_id != controller.pk:
         raise CounterplayError
-    # The gate every other door to mint_accusation asks: an accusation, a smear, a frame (#5034).
-    if not accusation_permitted(
-        framer_sheet=controller.character_sheet, target_sheet=subject_persona.character_sheet
-    ):
-        raise ConsentBlockedError
     secret = mint_accusation(
         accuser_persona=controller,
         # The face the lie names, never another face of the same character (#5403).

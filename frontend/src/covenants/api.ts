@@ -9,7 +9,7 @@
  * Uses apiFetch from @/evennia_replacements/api.
  */
 
-import { apiFetch } from '@/evennia_replacements/api';
+import { apiFetch, withQuery } from '@/evennia_replacements/api';
 import { parseDispatchBody, readErrorDetail } from '@/lib/errors';
 import type { components } from '@/generated/api';
 
@@ -55,6 +55,11 @@ export interface CovenantBattleFields {
 
 /** Covenant detail payload including the C1 battle-state fields. */
 export type CovenantWithBattleState = Covenant & CovenantBattleFields;
+
+/** CovenantRole payload including the parent_role FK added in C4. */
+export interface CovenantRoleWithParent extends CovenantRole {
+  parent_role: number | null;
+}
 
 // ---------------------------------------------------------------------------
 // Hand-written types for the powers / stand-down endpoints
@@ -118,6 +123,7 @@ export interface StandDownResult {
 
 const COVENANTS_URL = '/api/covenants/covenants';
 const CHARACTER_ROLES_URL = '/api/covenants/character-roles';
+const ROLES_URL = '/api/covenants/roles';
 const RANKS_URL = '/api/covenants/ranks';
 
 // ---------------------------------------------------------------------------
@@ -258,6 +264,50 @@ export async function standDownCovenant(covenantId: number): Promise<StandDownRe
 }
 
 // ---------------------------------------------------------------------------
+// Promotion mutation
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/covenants/character-roles/{id}/promote/
+ * Promote a membership into one of its current role's sub-roles. Returns the
+ * new CharacterCovenantRole row.
+ */
+export async function promoteMembership(
+  membershipId: number,
+  targetSubroleId: number
+): Promise<CharacterCovenantRole> {
+  const res = await apiFetch(`${CHARACTER_ROLES_URL}/${membershipId}/promote/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ target_subrole: targetSubroleId }),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to promote covenant role');
+  return res.json() as Promise<CharacterCovenantRole>;
+}
+
+// ---------------------------------------------------------------------------
+// CovenantRole lookup (unpaginated)
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/covenants/roles/?covenant_type=&parent_role=
+ * Returns the (unpaginated) CovenantRole lookup list. Pass `parent_role` to
+ * fetch a role's sub-roles for the promotion picker.
+ */
+export async function getCovenantRoles(params: {
+  covenant_type?: string;
+  parent_role?: number;
+}): Promise<CovenantRoleWithParent[]> {
+  const search = new URLSearchParams();
+  if (params.covenant_type != null) search.set('covenant_type', params.covenant_type);
+  if (params.parent_role != null) search.set('parent_role', String(params.parent_role));
+  const query = search.toString();
+  const res = await apiFetch(withQuery(`${ROLES_URL}/`, query));
+  if (!res.ok) throw new Error('Failed to load covenant roles');
+  return res.json() as Promise<CovenantRoleWithParent[]>;
+}
+
+// ---------------------------------------------------------------------------
 // Rank reads
 // ---------------------------------------------------------------------------
 
@@ -289,7 +339,6 @@ export async function createCovenantRank(data: {
   can_invite?: boolean;
   can_kick?: boolean;
   can_manage_ranks?: boolean;
-  can_request_gm?: boolean;
 }): Promise<CovenantRank> {
   const res = await apiFetch(`${RANKS_URL}/`, {
     method: 'POST',
@@ -312,7 +361,6 @@ export async function updateCovenantRank(
     can_invite: boolean;
     can_kick: boolean;
     can_manage_ranks: boolean;
-    can_request_gm: boolean;
   }>
 ): Promise<CovenantRank> {
   const res = await apiFetch(`${RANKS_URL}/${id}/`, {
@@ -388,6 +436,7 @@ export type GroupStoryRequestStatus = 'pending' | 'accepted' | 'withdrawn';
 export interface GroupStoryRequest {
   id: number;
   covenant: number;
+  requested_by_account: number;
   message: string;
   status: GroupStoryRequestStatus;
   claimed_by: number | null;

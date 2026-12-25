@@ -805,26 +805,6 @@ class SceneDetailSerializer(SceneListSerializer):
         return beat.risk if beat is not None else None
 
 
-#: Fields a scene takes when it starts and never in an edit.
-_START_ONLY_FIELDS = frozenset({"location_id"})
-
-
-class SceneUpdateSerializer(SceneDetailSerializer):
-    """An edit of a scene: its name, its description and its level (#5695).
-
-    Who reads a scene, where it was held and whether it is over are never edited: the room or
-    the event sets the privacy when the scene starts, and finishing it is its own action.
-    """
-
-    location_id = None
-
-    class Meta(SceneDetailSerializer.Meta):
-        fields = [
-            name for name in SceneDetailSerializer.Meta.fields if name not in _START_ONLY_FIELDS
-        ]
-        read_only_fields = ["date_finished", "is_active", "privacy_mode"]
-
-
 class ScenesSpotlightSerializer(serializers.Serializer):
     """
     Serializer for the spotlight endpoint that matches frontend expectations

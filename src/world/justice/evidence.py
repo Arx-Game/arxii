@@ -89,7 +89,7 @@ def gather_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceRes
     stealable); on failure it stays where it lies.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
+    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
 
     if evidence.state != EvidenceState.AT_SCENE:
         raise EvidenceError(_ALREADY_GATHERED)
@@ -104,12 +104,18 @@ def gather_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceRes
     if result.success_level < 0:
         return EvidenceResult(success=False, evidence_id=evidence.pk)
 
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
     sheet = _sheet_for(character)
     with transaction.atomic():
-        instance = create_item_for_character(_evidence_template(), sheet)
+        instance = ItemInstance.objects.create(
+            template=_evidence_template(),
+            holder_character_sheet=sheet,
+        )
         evidence.item_instance = instance
         evidence.state = EvidenceState.GATHERED
         evidence.save(update_fields=["item_instance", "state"])
+        materialize_item_game_object(instance, sheet)
     return EvidenceResult(success=True, evidence_id=evidence.pk)
 
 

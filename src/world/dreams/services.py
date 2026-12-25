@@ -51,30 +51,6 @@ def _character_location(sheet: CharacterSheet | None) -> ObjectDB | None:
     return character.location
 
 
-def active_dreamwalk_of(sheet: CharacterSheet) -> DreamwalkPresence | None:
-    """The stored dreamwalk of ``sheet``, with its host, or None.
-
-    Always reads the row. ``sheet.dreamwalk_presence`` stays remembered on the shared sheet
-    after the row is gone (#5710), so nothing reads the walk through it.
-    """
-    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
-
-    return DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
-
-
-def dreamwalk_host_of(sheet: CharacterSheet) -> CharacterSheet | None:
-    """The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.
-
-    The stored walk outlasts a host who wakes, and then the walker is back in their own dream.
-    """
-    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
-
-    presence = active_dreamwalk_of(sheet)
-    if presence is None or not perceives_dreamside(presence.host):
-        return None
-    return presence.host
-
-
 def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
     """The dreamspace this sheet perceives, honouring an active dreamwalk.
 
@@ -83,11 +59,14 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
     dream-engagement wake gate) must route through here so telnet and web
     never disagree.
     """
+    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
     if sheet is None:
         return None
-    host = dreamwalk_host_of(sheet)
-    if host is not None:
-        host_location = _character_location(host)
+    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
+    if presence is not None and perceives_dreamside(presence.host):
+        host_location = _character_location(presence.host)
         if host_location is not None:
             return get_dream_space(room=host_location)
     own_location = _character_location(sheet)
@@ -99,10 +78,10 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
 def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     """Other dreamside sheets resolving to the same dreamspace as ``sheet``.
 
-    Resolves the anchor sheet (the dreaming host being dreamwalked to, or ``sheet``
-    itself when not walking or once that host has woken, #5710), then a single
-    query for every sheet anchored on it (the anchor plus anyone dreamwalking
-    to the anchor) — no queries in a loop.
+    Resolves the anchor sheet (the host being dreamwalked to, or ``sheet``
+    itself when not walking), then a single query for every sheet anchored
+    on it (the anchor plus anyone dreamwalking to the anchor) — no queries
+    in a loop.
 
     Also includes dreamside sheets sharing the anchor's *waking* room
     (#3003 finding 3) — two characters asleep in the same physical room share
@@ -117,13 +96,14 @@ def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     from django.db.models import Q  # noqa: PLC0415
 
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.dreams.models import DreamReflection  # noqa: PLC0415
+    from world.dreams.models import DreamReflection, DreamwalkPresence  # noqa: PLC0415
     from world.vitals.services import perceives_dreamside  # noqa: PLC0415
 
     target = dreamspace_for(sheet)
     if target is None:
         return []
-    anchor = dreamwalk_host_of(sheet) or sheet
+    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
+    anchor = presence.host if presence is not None else sheet
     filters = Q(pk=anchor.pk) | Q(dreamwalk_presence__host=anchor)
 
     anchor_location = _character_location(anchor)
@@ -167,7 +147,9 @@ def announce_dreamwalk_arrival(walker: CharacterSheet) -> None:
 
 def end_dreamwalk(sheet: CharacterSheet) -> ObjectDB | None:
     """Clear any dreamwalk and return the host's location (the wake escape lever)."""
-    presence = active_dreamwalk_of(sheet)
+    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
+
+    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
     if presence is None:
         return None
     destination = _character_location(presence.host)

@@ -19,7 +19,6 @@ import { useParams } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
 
-import { PauseNotice } from '@/combat/components/PauseNotice';
 import { BattleActionPanel } from '../components/BattleActionPanel';
 import { BattleMapCanvas } from '../components/BattleMapCanvas';
 import { PlaceDetailPanel } from '../components/PlaceDetailPanel';
@@ -115,11 +114,6 @@ export function BattleMapPage() {
             </span>
           ))}
         </div>
-        {detail.is_paused && (
-          <div className="mt-2">
-            <PauseNotice what="battle" waitingFor={detail.waiting_for ?? []} />
-          </div>
-        )}
       </div>
 
       <div

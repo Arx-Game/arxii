@@ -29,7 +29,8 @@ def get_account_personas(request: Request) -> list[int]:
 
 
 class IsInteractionWriter(permissions.BasePermission):
-    """Only the player who wrote a line may delete it, not a later player of its character."""
+    """Only the writer can modify/delete their interaction."""
 
     def has_object_permission(self, request: Request, view: APIView, obj: Interaction) -> bool:
-        return Interaction.objects.filter(pk=obj.pk).written_by_player(request.user).exists()
+        persona_ids = get_account_personas(request)
+        return obj.persona_id in persona_ids

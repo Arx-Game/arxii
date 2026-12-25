@@ -3,8 +3,6 @@
 from django.test import TestCase
 from evennia.accounts.models import AccountDB
 
-from world.character_creation.constants import Parentage
-from world.character_creation.factories import OriginTemplateFactory
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.test_services import FinalizationTestMixin
 from world.character_sheets.models import Gender
@@ -39,17 +37,8 @@ class InventedParentsFinalizeTest(FinalizationTestMixin, TestCase):
         human_link = SpeciesFormTraitFactory(species=self.human, trait=self.hair)
         human_link.allowed_options.set([self.black, self.red])
 
-    def _named_family_draft(self, **draft_data):
-        """A draft on the path that asks for parents, a family of the player's own (#5773)."""
-        draft = self._create_base_draft(new_family_name="Weaver", **draft_data)
-        draft.selected_origin_template = OriginTemplateFactory(
-            beginning=self.beginnings, allows_name_family=True, parentage=Parentage.KNOWN
-        )
-        draft.save()
-        return draft
-
     def _finalize_with_parents(self, **extra):
-        draft = self._named_family_draft(
+        draft = self._create_base_draft(
             line_parent_name="Martha",
             other_parent_name="Bob",
             line_parent_gender_id=self.female.pk,
@@ -98,7 +87,7 @@ class InventedParentsFinalizeTest(FinalizationTestMixin, TestCase):
         self.assertEqual(pin.option, self.red)
 
     def test_same_gender_parents_use_tree_with_invoker(self):
-        draft = self._named_family_draft(
+        draft = self._create_base_draft(
             line_parent_name="Mara",
             other_parent_name="Sella",
             line_parent_gender_id=self.female.pk,
@@ -113,7 +102,7 @@ class InventedParentsFinalizeTest(FinalizationTestMixin, TestCase):
         self.assertEqual(invokers.first().parent.name, "Mara")
 
     def test_no_parent_names_creates_no_parents(self):
-        draft = self._named_family_draft()
+        draft = self._create_base_draft()
         character = finalize_character(draft, add_to_roster=True)
         child_node = Kinsperson.objects.get(sheet=character.sheet_data)
         self.assertFalse(ParentageEdge.objects.filter(child=child_node).exists())

@@ -20,6 +20,9 @@ from world.gm.constants import GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
 from world.narrative.models import NarrativeMessageDelivery
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.services import set_active_persona
 from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.exceptions import GroupStoryRequestError
 from world.stories.factories import GroupStoryRequestFactory
@@ -238,6 +241,28 @@ class ClaimGroupStoryRequestServiceTest(TestCase):
 
         assert not GMTableMembership.objects.filter(
             table=self.gm_table, persona=sheet.primary_persona
+        ).exists()
+
+    def test_temporary_active_persona_is_skipped_not_fatal(self):
+        """A member whose active_persona is TEMPORARY is skipped, not a fatal error."""
+        sheet = CharacterSheetFactory()
+        temp_persona = PersonaFactory(character_sheet=sheet, persona_type=PersonaType.TEMPORARY)
+        set_active_persona(sheet, temp_persona)
+        CharacterCovenantRoleFactory(character_sheet=sheet, covenant=self.covenant)
+
+        other_sheet = CharacterSheetFactory()
+        CharacterCovenantRoleFactory(character_sheet=other_sheet, covenant=self.covenant)
+
+        request = self._make_pending_request()
+        # Must not raise, despite one member's active persona being TEMPORARY.
+        claimed = claim_group_story_request(request=request, gm_profile=self.gm)
+        assert claimed.status == GroupStoryRequestStatus.ACCEPTED
+
+        assert not GMTableMembership.objects.filter(
+            table=self.gm_table, persona=temp_persona
+        ).exists()
+        assert GMTableMembership.objects.filter(
+            table=self.gm_table, persona=other_sheet.primary_persona
         ).exists()
 
     def test_rejects_non_pending_request(self):

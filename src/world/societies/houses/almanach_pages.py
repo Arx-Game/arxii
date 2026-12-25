@@ -54,7 +54,6 @@ from world.societies.houses.almanach_reads import (
 from world.societies.houses.constants import NPC_TIER_LABEL, NPC_TIER_NUMBER, KinLink, LifeStatus
 from world.societies.houses.demography import population_now
 from world.societies.houses.models import Domain, DomainGarrisonPost, DomainHolding, Title
-from world.societies.membership_services import active_membership_for_persona
 from world.societies.models import (
     CrewSlot,
     Organization,
@@ -315,8 +314,9 @@ def _openings_dict(openings: Openings) -> dict:
 
 def _boss_name(org: Organization) -> str:
     membership = (
-        OrganizationMembership.objects.active()
-        .filter(organization=org, rank__tier=1)
+        OrganizationMembership.objects.filter(
+            organization=org, left_at__isnull=True, exiled_at__isnull=True, rank__tier=1
+        )
         .select_related("persona")
         .first()
     )
@@ -644,7 +644,13 @@ def _house_block(node: Kinsperson, org: Organization | None) -> dict | None:
     role = ""
     rank = None
     if persona is not None:
-        membership = active_membership_for_persona(org, persona)
+        membership = (
+            OrganizationMembership.objects.filter(
+                organization=org, persona=persona, left_at__isnull=True
+            )
+            .select_related("rank")
+            .first()
+        )
         if membership is not None and membership.rank_id:
             role = membership.rank.name
             rank = membership.rank.tier
@@ -668,9 +674,9 @@ def _memberships(node: Kinsperson) -> list[dict]:
             "name": m.organization.name,
             "rank": m.rank.name if m.rank_id else "",
         }
-        for m in OrganizationMembership.objects.active()
-        .filter(persona=persona)
-        .select_related("organization", "rank")
+        for m in OrganizationMembership.objects.filter(
+            persona=persona, left_at__isnull=True, exiled_at__isnull=True
+        ).select_related("organization", "rank")
     ]
 
 

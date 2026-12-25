@@ -2,7 +2,6 @@ from django.contrib import admin
 
 from world.admin_utils import OneRowPerFormSet
 from world.mechanics.property_reader import forget_listed_properties
-from world.scenes.exceptions import SceneHoldsLinesError
 from world.scenes.models import (
     BlockContactFlag,
     DistinctionPersonaGrant,
@@ -103,17 +102,6 @@ class SceneAdmin(admin.ModelAdmin):
 
     participant_count.short_description = "Participants"
 
-    def get_deleted_objects(self, objs, request):
-        """Say why a scene cannot go, on its delete page and for the bulk action alike.
-
-        Both read this list, and neither deletes while ``protected`` holds anything. The rule
-        is ``SceneQuerySet.holding_private_lines`` (#5741).
-        """
-        deleted, counts, perms_needed, protected = super().get_deleted_objects(objs, request)
-        kept = Scene.objects.filter(pk__in=[scene.pk for scene in objs]).holding_private_lines()
-        reasons = [f"{scene}: {SceneHoldsLinesError.user_message}" for scene in kept]
-        return deleted, counts, perms_needed, [*protected, *reasons]
-
 
 @admin.register(DistinctionPersonaGrant)
 class DistinctionPersonaGrantAdmin(admin.ModelAdmin):
@@ -172,13 +160,6 @@ class InteractionAdmin(admin.ModelAdmin):
     list_filter = ["mode", "visibility"]
     search_fields = ["content"]
     inlines = [InteractionReceiverInlineForInteraction]
-
-    def get_readonly_fields(self, request, obj=None):
-        """A line stays in a scene that is not public: the scene keeps its readers (#5741)."""
-        fields = super().get_readonly_fields(request, obj)
-        if obj is not None and obj.scene is not None and not obj.scene.is_public:
-            return [*fields, "scene"]
-        return fields
 
 
 @admin.register(InteractionFavorite)

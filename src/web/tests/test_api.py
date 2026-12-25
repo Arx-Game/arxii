@@ -1,19 +1,26 @@
+from unittest.mock import patch
+
 from allauth.account.models import EmailConfirmationHMAC
-from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import (
+    CharacterFactory,
     EmailAddressFactory,
     EmailConfirmationFactory,
+)
+from world.roster.factories import (
+    PlayerDataFactory,
+    RosterEntryFactory,
+    RosterTenureFactory,
+    TenureDisplaySettingsFactory,
 )
 
 
 class WebAPITests(TestCase):
     def setUp(self):
-        cache.clear()  # the caller's allowance (AccountLookupThrottle)
         self.account = AccountDB.objects.create_user(
             username="tester",
             email="tester@test.com",
@@ -24,17 +31,35 @@ class WebAPITests(TestCase):
         url = reverse("api-register-availability")
         response = self.client.get(
             url,
-            {"username": "tester"},
+            {"username": "tester", "email": "tester@test.com"},
         )
         assert response.status_code == 200
-        assert response.json() == {"username": False}
+        data = response.json()
+        assert not data["username"]
+        assert not data["email"]
 
         response = self.client.get(
             url,
-            {"username": "newuser"},
+            {"username": "newuser", "email": "new@test.com"},
         )
         assert response.status_code == 200
-        assert response.json() == {"username": True}
+        data = response.json()
+        assert data["username"]
+        assert data["email"]
+
+    @patch("web.api.views.search_views.AccountDB.objects.get_connected_accounts")
+    def test_online_character_search_returns_results(self, mock_connected):
+        mock_connected.return_value = [self.account]
+        player_data = PlayerDataFactory(account=self.account)
+        character = CharacterFactory(db_key="Bob")
+        entry = RosterEntryFactory(character_sheet__character=character)
+        tenure = RosterTenureFactory(roster_entry=entry, player_data=player_data)
+        TenureDisplaySettingsFactory(tenure=tenure)
+        self.client.force_login(self.account)
+        url = reverse("api-online-characters")
+        response = self.client.get(url, {"search": "Bob"})
+        assert response.status_code == 200
+        assert response.json() == [{"value": "Bob", "label": "Bob"}]
 
 
 class EmailVerificationAPITests(TestCase):

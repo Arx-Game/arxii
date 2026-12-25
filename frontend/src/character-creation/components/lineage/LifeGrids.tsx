@@ -51,7 +51,6 @@ import {
   useLoadDefaultLife,
   useUpdateDraft,
 } from '../../queries';
-import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import { useChapterRail } from '../../folio';
 import { useShownPicks } from '../../useShownPicks';
 import {
@@ -134,13 +133,12 @@ export function LifeGrids({ draft, copy }: Props) {
   const beginningId = draft.selected_beginnings?.id ?? null;
   const loadedFor = draft.draft_data.life_loaded_for ?? null;
   const { mutate: loadMutate } = loadLife;
-  const readOnly = useReadOnlyStage();
   useEffect(() => {
-    if (readOnly || isLoading || beginningId === null) return;
+    if (isLoading || beginningId === null) return;
     if (loadedFor === beginningId || loadedForRef.current === beginningId) return;
     loadedForRef.current = beginningId;
     loadMutate();
-  }, [readOnly, isLoading, beginningId, loadedFor, loadMutate]);
+  }, [isLoading, beginningId, loadedFor, loadMutate]);
 
   const byStage = useMemo(() => {
     const groups = new Map<string, BeatPoolEntry[]>();

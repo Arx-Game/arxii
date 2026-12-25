@@ -15,12 +15,11 @@ atomic ``execute_trade`` swap (a two-phase ``select_for_update`` pattern).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona
@@ -130,12 +129,6 @@ class TradeSession(SharedMemoryModel):
             self.counterparty_face_name = self.counterparty_persona.name
         super().save(*args, **kwargs)
 
-    @PrunedCachedProperty
-    def cached_item_stakes(self) -> list[TradeItemStake]:
-        """What is on the table, oldest first. A stake put in or taken out drops the list
-        (``TradeItemStake.parent_cached_rows``), so an open trade is read as it stands (#5758)."""
-        return list(self.item_stakes.select_related("item_instance"))
-
     def face_of(self, sheet_id: int) -> Persona | None:
         """The face the party ``sheet_id`` trades as."""
         if sheet_id == self.initiator_sheet_id:
@@ -172,7 +165,7 @@ class TradeSession(SharedMemoryModel):
         raise ValueError(msg)
 
 
-class TradeItemStake(PopsParentRowsMixin, SharedMemoryModel):
+class TradeItemStake(SharedMemoryModel):
     """One item a party has put on the table in a ``TradeSession`` (#2990).
 
     No DB constraint blocking the same item staked in two sessions at once
@@ -181,8 +174,6 @@ class TradeItemStake(PopsParentRowsMixin, SharedMemoryModel):
     ``select_for_update`` at stake time, and ``execute_trade`` re-verifies
     again at execute time.
     """
-
-    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("session", "cached_item_stakes")]
 
     session = models.ForeignKey(
         TradeSession,

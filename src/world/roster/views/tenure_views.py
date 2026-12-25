@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from world.roster.filters import RosterTenureFilterSet
-from world.roster.models import RosterEntry, RosterTenure
+from world.roster.models import RosterTenure
 from world.roster.serializers import RosterTenureLookupSerializer
 
 
@@ -32,14 +32,10 @@ class RosterTenureViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     filterset_class = RosterTenureFilterSet
 
     def get_queryset(self) -> QuerySet[RosterTenure]:
-        """Tenures of the entries this caller may read about."""
-        return (
-            RosterTenure.objects.filter(
-                roster_entry__in=RosterEntry.objects.listed_for(self.request.user)
-            )
-            .select_related("roster_entry__character_sheet__character")
-            .order_by("-start_date")
-        )
+        """Return tenures with related data."""
+        return RosterTenure.objects.select_related(
+            "roster_entry__character_sheet__character",
+        ).order_by("-start_date")
 
     @action(detail=False, methods=[HTTPMethod.GET], url_path="mine")
     def mine(self, request: Request) -> Response:

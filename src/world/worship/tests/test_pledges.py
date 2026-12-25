@@ -35,14 +35,13 @@ from world.items.factories import (
     QualityTierFactory,
 )
 from world.items.models import ItemInstance
-from world.locations.constants import LocationRole
-from world.locations.services import grant_tenancy
 from world.magic.constants import GainSource, TargetKind
 from world.magic.factories import CharacterResonanceFactory, FacetFactory, RitualFactory
 from world.magic.models import ResonanceGrant, Thread
 from world.magic.services.gain import (
     outfit_trickle_tick,
     residence_trickle_tick,
+    set_residence,
     tag_room_resonance,
 )
 from world.magic.services.resonance import grant_resonance
@@ -410,11 +409,7 @@ class DeedTests(PledgeTestBase):
         take_pledge(self.sheet, self.pledge)
         CharacterResonanceFactory(character_sheet=self.sheet, resonance=self.favored.resonance)
         tag_room_resonance(self.profile, self.favored.resonance)
-        grant_tenancy(
-            kind=LocationRole.TENANT,
-            room_profile=self.profile,
-            tenant_persona=self.sheet.primary_persona,
-        )
+        set_residence(self.sheet, self.profile)
         credits_before = PledgeCredit.objects.count()
         favor_before = self._favor()
 

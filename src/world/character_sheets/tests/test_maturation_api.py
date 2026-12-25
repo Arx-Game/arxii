@@ -14,6 +14,7 @@ class MaturationApiTests(APITestCase):
     def _owned_sheet(self, account, *, matured=30):
         roster_entry = RosterEntryFactory()
         player_data, _ = PlayerData.objects.get_or_create(account=account)
+        # player_number=1 = the original creator — what can_edit_character_sheet gates on.
         RosterTenureFactory(player_data=player_data, roster_entry=roster_entry, player_number=1)
         sheet = roster_entry.character_sheet
         sheet.matured_years = matured

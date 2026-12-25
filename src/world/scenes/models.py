@@ -43,7 +43,6 @@ from world.scenes.constants import (
     SummaryAction,
     SummaryStatus,
 )
-from world.scenes.exceptions import SceneHoldsLinesError
 from world.scenes.fields import CompositeForeignKey
 from world.scenes.managers import InteractionManager, SceneManager
 from world.scenes.round_models import AbstractRound
@@ -311,9 +310,6 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
         self._forget_room_scene()
 
     def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
-        # The queryset's own delete asks the same (#5741).
-        if Scene.objects.filter(pk=self.pk).holding_private_lines().exists():
-            raise SceneHoldsLinesError
         result = super().delete(*args, **kwargs)
         self._forget_room_scene()
         return result

@@ -38,9 +38,6 @@ Builder #670, polish/renown-from-dwellings). Root terms live in
 - **Entry room** — `Building.entry_room`: the designated way in; eviction
   fallback and the root of exit-connectivity checks. Undroppable, otherwise an
   ordinary room. _Avoid:_ entry hall (that's just its PLACEHOLDER name).
-- **Way in** — an exit that leads into a building from outside it (#5766). A new
-  building gets one from a **street** of its ward: an outdoor, public, published room
-  that is part of no building. _Avoid:_ front door, facade.
 - **Building Extension** — the `BUILDING_EXTENSION` project kind: grow
   `space_budget` through the funded contribution pipe. Rooms *within* budget
   are instant and free.

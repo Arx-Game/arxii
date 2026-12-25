@@ -8,7 +8,9 @@ fight keeps its own rule: coming and going does not lift it.
 
 from __future__ import annotations
 
-from integration_tests.harness import ComesAndGoes
+from unittest.mock import MagicMock, patch
+
+from integration_tests.harness import JourneyCase
 from world.combat.constants import RiskLevel
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -23,8 +25,14 @@ from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory
 
 
-class _AMissionParty(ComesAndGoes):
-    """A mission run in the Quarry."""
+class _AMissionParty(JourneyCase):
+    """A mission run in the Quarry, and the ways a member arrives at and leaves the game.
+
+    A member's sessions are the account's: ``arrive`` connects the account the way a browser
+    tab does and runs the hook a puppeting session ends in; ``leave`` runs the hook an
+    unpuppeting session ends in while that session is still the account's (the Server drops
+    it afterwards), then drops it.
+    """
 
     def setUp(self) -> None:
         super().setUp()
@@ -39,10 +47,29 @@ class _AMissionParty(ComesAndGoes):
             authored_ic_framing="[Press on]",
         )
         self.template = template
+        self.sessions: dict[int, MagicMock] = {}
 
     def join(self, member) -> None:
         """Add ``member`` to the party."""
         MissionParticipantFactory(instance=self.instance, character=member.sheet_data)
+
+    def arrive(self, member) -> None:
+        """Connect ``member``'s account and run the hook a puppeting session ends in."""
+        self.sessions[member.pk] = self.connect_session(member.db_account)
+        self._patch_sessions(member, [self.sessions[member.pk]])
+        member.at_post_puppet()
+
+    def leave(self, member) -> None:
+        """Run the hook an unpuppeting session ends in, then drop the account's session."""
+        session = self.sessions.pop(member.pk)
+        self._patch_sessions(member, [])
+        member.at_post_unpuppet(session=session)
+        self._account_sessions[member.db_account.pk].remove(session)
+
+    def _patch_sessions(self, member, sessions) -> None:
+        patcher = patch.object(member.sessions, "all", return_value=sessions)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def is_paused(self) -> bool:
         response = self.api(self.account_of(self.ysmay)).get(

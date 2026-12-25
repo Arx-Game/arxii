@@ -25,7 +25,6 @@ import {
   RecordRail,
   stageEyebrow,
 } from '../folio';
-import { useReadOnlyStage } from '../folio/readOnlyStage';
 import { useCGExplanations, useStartingAreas, useUpdateDraft } from '../queries';
 import { Stage, STAGE_LABELS } from '../types';
 import type { CharacterDraft, StartingArea } from '../types';
@@ -41,8 +40,6 @@ interface OriginStageProps {
 }
 
 export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
-  // Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input.
-  const readOnly = useReadOnlyStage();
   const { data: areas, isLoading, error } = useStartingAreas();
   const { data: copy } = useCGExplanations();
   const updateDraft = useUpdateDraft();
@@ -169,16 +166,14 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
             );
           })}
         </EntryList>
-        {!readOnly && (
-          <PageTurn
-            next={{
-              label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
-              onClick: () => onStageSelect(Stage.HERITAGE),
-              disabled: !chosen,
-              reason: 'Choose a starting realm to continue.',
-            }}
-          />
-        )}
+        <PageTurn
+          next={{
+            label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
+            onClick: () => onStageSelect(Stage.HERITAGE),
+            disabled: !chosen,
+            reason: 'Choose a starting realm to continue.',
+          }}
+        />
       </ChapterLeaf>
       <ConfirmDialog
         open={pending !== null}

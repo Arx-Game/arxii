@@ -295,7 +295,7 @@ describes.
   principle ranges); staff approve/reject in **Django admin**
   (`HouseClaimAdmin` actions).
 - **Materialization at CG finalization** (`materialize_house_claim`, called
-  from `_found_defined_house` before the kinship bind): Family + org (+rank
+  from `_bind_house_claim` before the kinship bind): Family + org (+rank
   ladder, principle overrides) + fealty to the **containment liege** (the
   holder of the nearest HELD rung above the claimed title, `liege_for_title`;
   `HouseTemplate.liege` is the fallback only when no ancestor is held or the
@@ -308,27 +308,6 @@ describes.
   app-ins + an optional estate (`plan_estate`, under the realm's capital
   Area) + the house's ORG player channel (#3299). Approval alone creates nothing — an abandoned
   application leaves no ghost house.
-- **A claim is the draft's family until the house exists (#5773).** On the claimed path, with
-  no family picked, `CharacterDraft.defined_house()` is the pending or approved claim. Lineage
-  counts it as the family, and the surname, the waiting sheet, the staff summary and the
-  finished character's name read `CharacterDraft.defined_family_name()`. A refused claim counts for nothing and the
-  stage asks for another family; so does a claim whose name another family has taken since.
-  `creator.validate_claim_fits_draft` (vacant seat, the route's rank, realm, kind of family) runs
-  when the claim is filed and again on Lineage, since the player may change the beginning and
-  staff may seat the title in between. The house is reviewed before the character:
-  `finalize_character` refuses while the claim is pending (`HouseClaimPendingError`) or cannot
-  be built (`creator.validate_claim_can_be_built`: a land name taken since, no head of house, no
-  marriage kind; `HouseNotBuiltError`), before its first write, and staff read why. The answers
-  about the character's own family are written again once the house stands. A claim the player left for another
-  family or path is not built. A GM cannot finalize such a draft for a table, because that
-  path has no staff review.
-- **The seat the page offers is one the server takes (#5773).** The Definer Almanach lists the
-  realm of the starting area only. An area with no realm keeps the "Change realm" list, because
-  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) puts a
-  Claim button on a vacant chain top within the route's rank, of a kind of family the route offers.
-  When the seat on the browser's draft is no longer one of those, the page opens at the seat.
-  "The Seat" in the contents goes back to it at any time. What was written stays through a
-  change of seat; lands, picks and principles that the new charter does not take are not filed.
 - **`build_family_org` is the shared builder (#3648).** `materialize_house_claim`
   no longer assembles Family + org + rank ladder + facets + features + fealty
   itself; it calls `world.societies.houses.creator.build_family_org(template, name,

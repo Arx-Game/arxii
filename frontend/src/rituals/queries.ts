@@ -54,8 +54,6 @@ export function useRituals() {
   return useQuery({
     queryKey: ritualKeys.list(),
     queryFn: () => api.getRituals(),
-    // The forms list what the character holds and belongs to, which play changes (#5765).
-    refetchOnMount: 'always',
     throwOnError: true,
   });
 }

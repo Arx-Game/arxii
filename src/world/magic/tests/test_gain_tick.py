@@ -18,8 +18,6 @@ class ResidenceTrickleTickTests(TestCase):
         """Sheet with residence + matching aura tags gets a waiting trickle, not a balance."""
         from evennia_extensions.factories import RoomProfileFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.locations.constants import LocationRole
-        from world.locations.services import grant_tenancy
         from world.magic.factories import (
             CharacterResonanceFactory,
             ResonanceFactory,
@@ -28,6 +26,7 @@ class ResidenceTrickleTickTests(TestCase):
         from world.magic.services.gain import (
             get_resonance_gain_config,
             residence_trickle_tick,
+            set_residence,
             tag_room_resonance,
         )
 
@@ -39,9 +38,7 @@ class ResidenceTrickleTickTests(TestCase):
         CharacterResonanceFactory(character_sheet=sheet, resonance=r_matched)
         tag_room_resonance(rp, r_matched)
         tag_room_resonance(rp, r_tagged_only)
-        grant_tenancy(
-            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=sheet.primary_persona
-        )
+        set_residence(sheet, rp)
 
         cfg = get_resonance_gain_config()
         summary = residence_trickle_tick()
@@ -59,14 +56,13 @@ class ResidenceTrickleTickTests(TestCase):
         """Tagged resonance != claimed resonance → 0 grants."""
         from evennia_extensions.factories import RoomProfileFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.locations.constants import LocationRole
-        from world.locations.services import grant_tenancy
         from world.magic.factories import (
             CharacterResonanceFactory,
             ResonanceFactory,
         )
         from world.magic.services.gain import (
             residence_trickle_tick,
+            set_residence,
             tag_room_resonance,
         )
 
@@ -77,9 +73,7 @@ class ResidenceTrickleTickTests(TestCase):
 
         CharacterResonanceFactory(character_sheet=sheet, resonance=r_claimed)
         tag_room_resonance(rp, r_tagged)
-        grant_tenancy(
-            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=sheet.primary_persona
-        )
+        set_residence(sheet, rp)
 
         summary = residence_trickle_tick()
         self.assertEqual(summary.residence_grants_issued, 0)
@@ -88,14 +82,13 @@ class ResidenceTrickleTickTests(TestCase):
         """Two matching resonances yield two grants."""
         from evennia_extensions.factories import RoomProfileFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.locations.constants import LocationRole
-        from world.locations.services import grant_tenancy
         from world.magic.factories import (
             CharacterResonanceFactory,
             ResonanceFactory,
         )
         from world.magic.services.gain import (
             residence_trickle_tick,
+            set_residence,
             tag_room_resonance,
         )
 
@@ -108,9 +101,7 @@ class ResidenceTrickleTickTests(TestCase):
         CharacterResonanceFactory(character_sheet=sheet, resonance=r2)
         tag_room_resonance(rp, r1)
         tag_room_resonance(rp, r2)
-        grant_tenancy(
-            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=sheet.primary_persona
-        )
+        set_residence(sheet, rp)
 
         summary = residence_trickle_tick()
         self.assertEqual(summary.residence_grants_issued, 2)
@@ -168,14 +159,13 @@ class ResonanceDailyTickTests(TestCase):
         """Daily tick should aggregate residence trickle results."""
         from evennia_extensions.factories import RoomProfileFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.locations.constants import LocationRole
-        from world.locations.services import grant_tenancy
         from world.magic.factories import (
             CharacterResonanceFactory,
             ResonanceFactory,
         )
         from world.magic.services.gain import (
             resonance_daily_tick,
+            set_residence,
             tag_room_resonance,
         )
 
@@ -184,9 +174,7 @@ class ResonanceDailyTickTests(TestCase):
         resonance = ResonanceFactory()
         CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
         tag_room_resonance(rp, resonance)
-        grant_tenancy(
-            kind=LocationRole.TENANT, room_profile=rp, tenant_persona=sheet.primary_persona
-        )
+        set_residence(sheet, rp)
 
         summary = resonance_daily_tick()
         self.assertEqual(summary.residence_grants_issued, 1)

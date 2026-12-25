@@ -257,14 +257,7 @@ def combat_status_lines(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[str]:
     """Resource and risk state, the declared action and what is pending in the fight."""
-    from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
-    from world.combat.services.encounter.pause import pause_status_line  # noqa: PLC0415
-
     lines: list[str] = []
-    sheet = actor.character_sheet
-    seat = fighting_seat(sheet) if sheet is not None else None
-    if seat is not None and seat.encounter.is_paused:
-        lines.append(pause_status_line(seat.encounter))
     participant = declaring_participant(actor)
     if participant is None:
         lines.extend(_render_resource_state(actor, participant, None))

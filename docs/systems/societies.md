@@ -563,15 +563,6 @@ from world.societies.membership_services import (
 - `accept_invitation(offer, persona)` / `accept_application(offer, actor_persona)` promote the offer to a membership.
 - `leave_organization(membership)` records a voluntary departure (`left_at`).
 - `expel_member(target, actor)` records an expulsion (`left_at` and `exiled_at`).
-
-Leaving and expulsion keep the row, so a reader that asks who belongs now starts from
-`OrganizationMembership.objects.active()` (also `persona.organization_memberships.active()`),
-the one spelling of "neither left nor expelled" (#5692). Three readers use past memberships
-on purpose: the names in an organization's ledger (`currency.views._member_face_names`),
-`renown.recompute_members_prestige_from_orgs_for_orgs`, which redoes a former member's
-readout so the organization's share falls off it, and `OrganizationMembershipViewSet`,
-a player's own history (`?is_active=`). `secrets.services.reveal_leveraged_secret` also reads
-them: a revealed secret reaches the societies of the organizations its subject has left.
 - `promote_member(target, actor)` / `demote_member(target, actor)` move a member one tier, gated by `can_manage_ranks`.
 
 Every path that creates an `OrganizationMembership` applies the organization's

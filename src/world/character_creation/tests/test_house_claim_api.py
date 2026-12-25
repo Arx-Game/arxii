@@ -6,11 +6,7 @@ from rest_framework.test import APIClient
 
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
-from world.character_creation.factories import (
-    CharacterDraftFactory,
-    OriginTemplateFactory,
-    StartingAreaFactory,
-)
+from world.character_creation.factories import CharacterDraftFactory, OriginTemplateFactory
 from world.roster.constants import NOBLE_KIND_NAME
 from world.roster.factories import FamilyFactory, FamilyKindFactory
 from world.societies.factories import OrganizationFactory
@@ -70,7 +66,7 @@ class HouseClaimApiTests(TestCase):
             seat_domain=cls.seat,
             is_claimable=True,
         )
-        cls.draft = CharacterDraftFactory(selected_area=StartingAreaFactory(realm=cls.realm))
+        cls.draft = CharacterDraftFactory()
 
         # A real seat chain for the nested kin/lands round-trip (#3983 Plan
         # B): a duchy claim grants the duchy + its own county + its own seat

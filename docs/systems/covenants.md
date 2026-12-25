@@ -391,10 +391,7 @@ discipline" section for the no-double-announce proof.
   `can_manage_ranks` bool, `can_lead_rituals` bool (may lead this covenant's group
   rituals), `can_request_gm` bool (#2119 — may post an open `GroupStoryRequest` ask
   for a GM; deliberately separate from `can_invite`, see stories.md's "Player→GM
-  recruitment loop"). `constants.RANK_CAPABILITIES` lists the five rights for code that
-  copies all of them. The default ladder gives all five to the founder's rank (#5794); a
-  covenant from before then gets `can_request_gm` when its leader ticks the box.
-  Unique `(covenant, tier)` and `(covenant, name)`. Ordered by
+  recruitment loop"). Unique `(covenant, tier)` and `(covenant, name)`. Ordered by
   `["covenant", "tier"]`.
 
 ### Mentor's Vow models (#1165)
@@ -446,8 +443,8 @@ never a replacement for a real specialist (the specialist-supremacy invariant).
   doubling down on one vow is allocation, not a second vow), and its COVENANT_ROLE
   thread level is capped at the primary's (`SecondaryVowThreadExceedsPrimaryError`
   — a missing thread on either side counts as level 0). `set_engaged_membership`
-  takes a keyword-only `as_secondary: bool = False` and stamps the flag once the rules
-  are met. `clean()` asks them only of a row that is marked as secondary.
+  gains a keyword-only `as_secondary: bool = False` that stamps the flag before
+  validation.
 - **Layer split** — chassis layers (Layer 1 combat-identity blend, Layer 3
   defense/gear/stat scaling) read ONLY `currently_engaged_primary_roles()`; a
   secondary membership never contributes to them (zero chassis leak). Layer 2
@@ -491,11 +488,6 @@ ADR-0213 for the rationale.
   `MinorStandingRequiresSecondaryEngageError` up front when a MINOR-standing
   membership tries to engage with `as_secondary=False`, before any other
   engage-time work runs. `clean()` mirrors this at the model layer.
-  `handlers.engage_refusal(membership)` (#5794) is the one reason for the page's button, its
-  request and `EngageCovenantMembershipAction`: an ended membership, a minor member, a
-  dormant battle covenant, then whatever `can_engage_membership` misses. Auto-engage asks
-  `can_engage_membership` for both lanes, and when one minor vow is refused it offers the
-  next one.
 - **Solo-secondary waiver** — `validate_secondary_engage_rules` normally requires
   an engaged PRIMARY of the same covenant type before a secondary may engage
   (`SecondaryVowRequiresEngagedPrimaryError`). A MINOR-standing row is the one
@@ -516,8 +508,6 @@ ADR-0213 for the rationale.
   (existing behavior), then — independently — a vacant SECONDARY slot from
   MINOR-standing memberships. Manual engagement sticks per lane; a fill no-ops
   when that lane already has an engaged row for the Durance type.
-  A minor vow that the secondary rules refuse (the same role as the engaged primary, or a
-  deeper thread) stays dark without an error (#5794).
 - **Co-presence counts a minor guest** — a lone core member with an engaged
   minor guest is no longer "dark" for co-presence purposes; a Minor Member
   credits legend fully while engaged (no code needed — legend credit is already
@@ -591,8 +581,6 @@ ADR-0213 for the rationale.
   the level-band gate (see "Minor covenant membership" above).
 - `assign_covenant_role(sheet, role) -> CharacterCovenantRole`
 - `end_covenant_role(role_assignment) -> None`
-- `change_role(*, membership, new_role) -> CharacterCovenantRole` — ends the row and opens
-  one with the same rank, standing (#5794) and sworn face.
 - `swear_core(*, membership) -> None` — upgrades MINOR to CORE (re-runs the level-band
   gate); no-op for CORE rows (#2992).
 - `step_back_to_minor(*, membership) -> None` — steps CORE down to MINOR, un-engaging
@@ -614,15 +602,9 @@ ADR-0213 for the rationale.
   `world.mechanics.services`) — reads `CovenantRoleBonus`; returns
   `char_level × bonus_per_level`; 0 if no row
 - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-  `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
+  `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
   `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
-  `LastManagerRankError` if an op would leave zero active managers. Another member on the
-  same rank counts as a manager who is left when one member is moved. Each of these refuses
-  before it changes a row, so a refusal leaves the cached rank or membership as it was; a
-  name sent with flags is written with them or not at all. `delete_rank` moves ended
-  memberships too, because a membership keeps its rank (PROTECT) after the member
-  leaves (#5794). The check for a manager who is left locks the covenant's row, so two
-  leaders who move each other down at once cannot both succeed.
+  `LastManagerRankError` if an op would leave zero active managers.
   `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write with the actor
   check left out; staff edit mode calls it directly. The cross-covenant and lock-out
   rules still hold.
@@ -674,8 +656,9 @@ ADR-0213 for the rationale.
 - **`establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond`** —
   the service function wired to `MentorsVowRitualFactory` (in `world.magic.factories`).
   The ritual is a consensual BILATERAL_SERVICE ritual; the session's leader and
-  co-performer are the two bond parties. Unpacks the session and calls
-  `establish_mentor_bond` with the higher level as the mentor, whoever began the vow (#5765).
+  co-performer are the two bond parties. Unpacks the session, identifies which
+  participant is mentor vs. sidekick based on band position, and calls
+  `establish_mentor_bond`.
 
 ### The Sphinx of Black Quartz — vow-suitability oracle (#2640, ADR-0157)
 
@@ -771,16 +754,11 @@ adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
 3. Initiator: `ritual fire <id>` — calls `induct_member_via_session`, which creates the
    `CharacterCovenantRole` row.
 
-An induction takes in one person (#5765). Full (CORE) members may be invited too, to vouch: the
-fire passes over them, whatever role they answered with. `assert_initiator_can_induct` refuses a
-draft that invites a second face that no full member swore under (`OneInductionAtATimeError`).
-
 **Banner-call rise:**
 1. Initiator: `ritual draft "Call the Banners" invite=<char>[,<char>] covenant=<name>` —
    `BannerCallAdapter` emits a session-level COVENANT reference; no join tokens are required.
 2. Members: `ritual join <id>` — simply accept (no role kwargs needed).
-3. Initiator, who must be an active member (#5034): `ritual fire <id>` — calls
-   `rise_battle_covenant_via_session`, which flips the
+3. Initiator: `ritual fire <id>` — calls `rise_battle_covenant_via_session`, which flips the
    covenant risen and auto-engages all accepted participants.
 
 ### CmdSphinx (`sphinx`, #2640)
@@ -803,14 +781,6 @@ and the Actions (one copy, not two):
   — all active (`left_at IS NULL`) memberships for one character sheet, with related covenant,
   rank, and covenant_role pre-fetched.
 
-## Founding on the web
-
-The Rituals page opens `RitualSessionDraftDialog` for "Covenant Formation". The founder who
-begins it picks their own `CovenantRole` there, sent as `initiator_references`; each invited
-founder picks theirs when they accept (#5765). Induction, "Call the Banners" and the rites are
-begun from the covenant's page, which sends the COVENANT reference; their cards on the Rituals
-page link to the covenants.
-
 ## Induction Round-Trip
 
 The covenant induction flow is wired end-to-end through the UI:
@@ -819,8 +789,8 @@ The covenant induction flow is wired end-to-end through the UI:
    set so `assert_initiator_can_induct` can validate the initiator's rank at draft time.
 2. **Candidate accepts with role** — `RitualSessionResponseDialog` renders the
    `candidate_only` `CovenantRolePickerField` (from `input_schema.participant_fields`),
-   reads `covenant_type` off the COVENANT reference in `session.session_references` for the
-   role picker's filter (the candidate is no member yet and may not read the covenant), and converts the `emits_reference: "COVENANT_ROLE"`
+   resolves the COVENANT reference from `session.session_references` to populate the
+   role picker's `covenant_type` filter, and converts the `emits_reference: "COVENANT_ROLE"`
    field value into a typed `RitualSessionReference` in the accept request's `references`
    array.
 3. **Initiator fires** — `POST /api/magic/ritual-sessions/{id}/fire/` dispatches the
@@ -1082,10 +1052,10 @@ same covenant lends nothing (#5288). The covenant list (`/api/covenants/covenant
 its detail and `stand_down` actions) holds the acting character's covenants only, read off the
 same memberships; staff see every covenant. The list endpoint passes its page aggregates
 and treasury balances to the serializer as explicit context. The frontend
-renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls. A refusal
-on the treasury, a member row, the rank ladder or the GM request is shown the same way
-(#5794): the api function throws the server's reason, the panel sends through `useRefusal`
-(`frontend/src/covenants/useRefusal.ts`) and shows it with `Refusal`.
+renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls; a rejected
+dispatch (e.g. a rank-unauthorized withdrawal) surfaces through `dispatchTreasuryResult`,
+which throws on `success === false` so the mutation's `onError` fires instead of silently
+clearing the input on a business-rule rejection.
 
 ### Exceptions
 
@@ -1743,9 +1713,6 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 - `CannotKickEqualOrHigherRankError`, `NotAuthorizedToKickError`, `CannotKickSelfError` (kick service)
 - `NotAuthorizedToManageRanksError`, `LastManagerRankError`, `CrossCovenantRankError`,
   `IncompleteRankReorderError`, `CannotTransferToDepartedMemberError` (rank management)
-- `CommandSeatTakenError` (two holders of one seat at the banners, #5765) →
-  `SupremeCommanderEngagedError`, `ChampionEngagedError` (raised by
-  `set_engaged_membership`, #5794)
 - `MentorBondError` (bond creation / cap enforcement)
 - `VowGateError` (membership level gate: `add_member` refused)
 - `MinorStandingRequiresSecondaryEngageError`, `MinorStandingDuranceOnlyError` (minor

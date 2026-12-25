@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE, RefusalReason
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Record
 from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import Shape, best_named
@@ -73,41 +73,13 @@ def _held_clues(
     return [record.clue for record in held]
 
 
-def _wants_research(clue: Clue) -> bool:
-    """Whether a lab can work on this lead, and a finished project can pay it out."""
-    from world.clues.constants import (  # noqa: PLC0415
-        RESEARCHABLE_CLUE_TARGET_KINDS,
-        ClueResolution,
-    )
-
-    return (
-        clue.resolution_mode == ClueResolution.RESEARCH
-        and clue.target_kind in RESEARCHABLE_CLUE_TARGET_KINDS
-    )
-
-
 def researchable_clues(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[Clue]:
-    """The held leads that want researching at a lab, in the order ``search start`` lists them.
+    """The held leads that want researching at a lab, in the order ``search start`` lists them."""
+    from world.clues.constants import ClueResolution  # noqa: PLC0415
 
-    A lead to a mission the actor has already held is used up: research pays a mission out
-    once to each character (#5710).
-    """
-    from world.missions.models import MissionParticipant  # noqa: PLC0415
-
-    leads = [clue for clue in _held_clues(actor) if _wants_research(clue)]
-    missions = {clue.target_mission_id for clue in leads if clue.target_mission_id is not None}
-    if not missions:
-        return leads
-    # The rule is ``world.clues.services.target_already_known``'s, which answers for one clue;
-    # this asks the same for the whole list in one query. Change both together.
-    already_held = set(
-        MissionParticipant.objects.filter(
-            character_id=actor.pk, is_contract_holder=True, instance__template_id__in=missions
-        ).values_list("instance__template_id", flat=True)
-    )
-    return [clue for clue in leads if clue.target_mission_id not in already_held]
+    return [clue for clue in _held_clues(actor) if clue.resolution_mode == ClueResolution.RESEARCH]
 
 
 @dataclass(frozen=True)
@@ -139,32 +111,25 @@ class HeldLead(Shape):
 
 @dataclass(frozen=True)
 class WantsResearch(Requirement):
-    """The lead is one that is researched at a lab: a research-mode lead about a secret, a
-    codex entry or a mission. One a lab cannot work on is a found lead the act cannot
-    use, and so is a lead to a mission the actor has already held, which the refusal says."""
+    """The lead is one that is researched at a lab: a research-mode lead about a secret or a
+    codex entry. A lead the actor already has in full, or one a lab cannot work on, is a found
+    lead the act cannot use."""
 
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
 
     def check(
         self,
-        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the lead alone
         value: object,
     ) -> Miss | None:
-        from world.clues.constants import ClueTargetKind  # noqa: PLC0415
+        from world.clues.constants import ClueResolution, ClueTargetKind  # noqa: PLC0415
         from world.clues.models import Clue  # noqa: PLC0415
-        from world.clues.services import target_already_known  # noqa: PLC0415
 
-        if not isinstance(value, Clue) or not _wants_research(value):
+        if not isinstance(value, Clue):
             return (None, {})
-        sheet = actor.character_sheet
-        entry = None if sheet is None else sheet.roster_entry_or_none
-        if (
-            value.target_kind == ClueTargetKind.MISSION
-            and entry is not None
-            and target_already_known(value, entry)
-        ):
-            return (RefusalReason.MISSION_ALREADY_HELD, {"mission": value.target_mission.name})
-        return None
+        researchable = value.resolution_mode == ClueResolution.RESEARCH
+        about = value.target_kind in (ClueTargetKind.SECRET, ClueTargetKind.CODEX)
+        return None if researchable and about else (None, {})
 
 
 @dataclass

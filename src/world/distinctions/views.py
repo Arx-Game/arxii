@@ -28,7 +28,6 @@ from world.character_creation.offers import (
     reconcile_offer_picks,
     visible_offers,
 )
-from world.character_creation.permissions import DraftNotUnderReview
 from world.codex.models import DistinctionCodexGrant
 from world.distinctions.filters import DistinctionCategoryFilter, DistinctionFilter
 from world.distinctions.models import (
@@ -205,7 +204,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
     # Schema default read shape — drf-spectacular uses this for
     # introspection on viewsets.ViewSet; per-action decorators override.
     serializer_class = DraftDistinctionEntrySerializer
-    permission_classes = [IsAuthenticated, DraftNotUnderReview]
+    permission_classes = [IsAuthenticated]
 
     def _get_draft(self, draft_id: int) -> CharacterDraft:
         """

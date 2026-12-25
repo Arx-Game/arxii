@@ -25,7 +25,6 @@ from world.items.trade.exceptions import (
     SelfTradeNotAllowed,
     TradeAlreadyResolved,
     TradeCoinOverBalance,
-    TradeCoinShort,
     TradeItemAlreadyStaked,
     TradeItemUnavailable,
     TradeNotActive,
@@ -333,7 +332,7 @@ class ExecuteTradeTests(TradeTestBase):
             from_purse=get_or_create_purse(self.alice_sheet),
         )
 
-        with self.assertRaises(TradeCoinShort):
+        with self.assertRaises(ValidationError):
             confirm(session, self.alice_sheet)
 
         session.refresh_from_db()

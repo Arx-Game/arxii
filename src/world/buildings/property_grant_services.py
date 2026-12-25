@@ -51,14 +51,12 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     Creates a BUILDING-level Area under the profile's ward (or the shared
     placeholder ward if unset), a Building at ``profile.initial_condition_tier``,
     and one entry room — the same minimal shape ``complete_building_construction``
-    produces, minus the permit/project — and gives *persona* the deed and a way in
-    from the ward (``hand_over_building``, #5766). Stamps ``property_granted_at`` always;
+    produces, minus the permit/project. Stamps ``property_granted_at`` always;
     stamps ``property_activated_at`` immediately too when the profile carries
     no activation arc (``activation_target_tier is None``).
     """
     from world.areas.constants import AreaLevel  # noqa: PLC0415
     from world.areas.models import Area  # noqa: PLC0415
-    from world.buildings.handover_services import hand_over_building  # noqa: PLC0415
     from world.buildings.models import Building, BuildingSizeTier  # noqa: PLC0415
     from world.buildings.services import create_entry_room  # noqa: PLC0415
 
@@ -66,7 +64,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     now = timezone.now()
     with transaction.atomic():
         area = Area.objects.create(
-            name=f"{profile.building_kind.name} at {ward.name}",
+            name=f"{profile.name} grant for {persona.name}",
             level=AreaLevel.BUILDING,
             parent=ward,
         )
@@ -77,6 +75,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
             target_size=1,
             target_grandeur=1,
             space_budget=BuildingSizeTier.objects.get(tier=1).space_budget,
+            owner_persona=persona,
             granted_via_profile=profile,
             property_granted_at=now,
             property_activated_at=(now if profile.activation_target_tier is None else None),
@@ -84,7 +83,6 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
         room = create_entry_room(building, "Entry Hall")
         building.entry_room = room
         building.save(update_fields=["entry_room"])
-        hand_over_building(building, persona, notes=f"granted by {profile.name}")
     return building
 
 

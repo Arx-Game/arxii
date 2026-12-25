@@ -129,7 +129,7 @@ Four REGISTRY actions, all `category="movement"`:
 
 | Action | Key | Target | Description |
 |--------|-----|--------|-------------|
-| `StartVoyageAction` | `start_voyage` | SINGLE | Set destination, compute route, create Voyage. A `ship_id` must name a ship the actor owns (`IsShipOwnerPrerequisite`, #5034) |
+| `StartVoyageAction` | `start_voyage` | SINGLE | Set destination, compute route, create Voyage |
 | `AdvanceLegAction` | `advance_voyage_leg` | SELF | Pay AP for next leg, move group to next hub |
 | `CompleteVoyageAction` | `complete_voyage` | SELF | Pay remaining AP, fast-forward to destination |
 | `AbandonVoyageAction` | `abandon_voyage` | SELF | End voyage at current hub |

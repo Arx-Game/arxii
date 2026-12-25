@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any
 from core_management.permissions import is_staff_observer
 from typeclasses.characters import Character
 from typeclasses.mixins import perceived_by
-from world.conditions.services import can_perceive
 from world.scenes.models import Persona
 from world.scenes.persona_display import identity_revealed_to_viewer, resolve_display_for_viewer
 from world.scenes.real_person import gm_tool_asking
@@ -78,20 +77,6 @@ def finds_by_real_name(viewer: ObjectDB) -> bool:
     if gm_tool_asking() or is_staff_observer(viewer):
         return True
     return isinstance(viewer, Character) and viewer.is_story_runner
-
-
-def perceives(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
-) -> bool:
-    """``can_perceive``, with the exemption today's room search gives (``perceived_by``).
-
-    Staff, and a GM acting as one, find a concealed character as they find one by real name,
-    so their tools can name a hidden character. Where the target is is still checked.
-    """
-    if finds_by_real_name(actor):
-        return target.location in (actor.location, actor)
-    return can_perceive(actor, target)
 
 
 def face_reaches(viewer: ObjectDB, persona: Persona) -> bool:

@@ -3,13 +3,18 @@
  * realm ladder: the same `LevelBar`/`LadderTable` Plan A's staff page uses
  * (`useLadder(realmId, DEFINER_LADDER_MODE)`, opened to any authenticated player by
  * Plan B Task 3), plus a trailing Claim column `LadderTable`'s new
- * `trailingCell` prop adds. A row claims when the definer may take it
- * (`canClaim`, `./steps`); a held rung reads `held`, a rung bundled into its
- * parent's claim (`comes_with`) reads a dash — never a button either way.
+ * `trailingCell` prop adds. A row claims when it's `claimable`, currently
+ * `unclaimed`, and its tier ranks at or under the definer's Upbringing
+ * ceiling (`permittedRank`, `./steps`); a held rung reads `held`, a rung
+ * bundled into its parent's claim (`comes_with`) reads a dash — never a
+ * button either way.
  *
- * It shows one realm, the starting area's: the server refuses a house in any
- * other (#5773). A starting area with no realm takes a house in any, so the
- * heading then offers "Change realm" (`onSelectRealm`).
+ * The heading's "Change tier"/"Change realm" controls reuse the plate's own
+ * `.switcher`/`.switcher-list` markup (`AlmanachPage.tsx`'s `RealmSwitcher`,
+ * exported for this reuse) but NOT that component directly: its `onClick`
+ * hard-navigates to `/staff/almanach/realms/:id`, a staff-only route a
+ * definer can't reach — this file's own tiny switcher calls back into the
+ * definer draft instead (`onSelectRealm`). See Task 4's report.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -25,17 +30,17 @@ import {
 } from '../ladder/tree';
 import { useLadder, useRealms } from '../queries';
 import { DEFINER_LADDER_MODE, type LadderRow } from '../types';
+import { TIER_RANK } from './steps';
 
 export interface SeatPickerProps {
   realmId: number;
-  /** Whether the definer may take this row as their seat (`canClaim`, `./steps`). */
-  isOpen: (row: LadderRow) => boolean;
+  /** The definer's Claim ceiling as a `TIER_RANK` number (`permittedRank`, `./steps`). */
+  permittedRank: number;
   /** The row carrying the plate's `.sel` highlight — owned by the caller
    * (`DefinerAlmanach`) so the right rail can react to the same pick. */
   selectedTitleId: number | null;
   onSelectRow: (row: LadderRow) => void;
-  /** Left out when the starting area names the realm. */
-  onSelectRealm?: (realmId: number) => void;
+  onSelectRealm: (realmId: number) => void;
   onClaim: (row: LadderRow) => void;
 }
 
@@ -45,10 +50,17 @@ function capitalize(word: string): string {
 
 function trailingCell(
   row: LadderRow,
-  isOpen: (row: LadderRow) => boolean,
+  permitted: number,
   onClaim: (row: LadderRow) => void
 ): ReactNode {
-  if (isOpen(row)) {
+  const rank = TIER_RANK[row.tier] ?? 0;
+  // A row internal to another rung's chain (`chain_top_id !== title_id`)
+  // never gets its own Claim button, whether or not it is itself named yet
+  // — `comes_with` alone can't gate this: it reports "" for an undefined
+  // chain top, which used to let the top's own internal county/barony rows
+  // fall through to the Claim branch (#3983 final review I5).
+  const isChainTop = row.chain_top_id === row.title_id;
+  if (isChainTop && row.claimable && row.state === STATES.unclaimed && rank <= permitted) {
     const label = row.is_defined ? `${CLAIM} ${row.name}` : CLAIM;
     return (
       <button type="button" className="btn quiet sm" onClick={() => onClaim(row)}>
@@ -56,7 +68,7 @@ function trailingCell(
       </button>
     );
   }
-  if (row.chain_top_id !== row.title_id) {
+  if (!isChainTop) {
     return <abbr title="none">—</abbr>;
   }
   if (row.state !== STATES.unclaimed) {
@@ -67,7 +79,7 @@ function trailingCell(
 
 export function SeatPicker({
   realmId,
-  isOpen,
+  permittedRank,
   selectedTitleId,
   onSelectRow,
   onSelectRealm,
@@ -76,7 +88,6 @@ export function SeatPicker({
   const { data: realmsPayload } = useRealms();
   const realms = realmsPayload?.results ?? [];
   const realm = realms.find((r) => r.id === realmId);
-  const realmName = realm?.name ?? `Realm ${realmId}`;
   const { data: payload } = useLadder(realmId, DEFINER_LADDER_MODE);
   const rows = payload?.rows ?? [];
   const unclaimedByTier = payload?.unclaimed_by_tier ?? {};
@@ -131,39 +142,35 @@ export function SeatPicker({
           )}
         </span>{' '}
         of{' '}
-        {onSelectRealm ? (
-          <span className="switcher">
-            <button
-              type="button"
-              className="lnk"
-              aria-label="Change realm"
-              aria-haspopup="listbox"
-              aria-expanded={realmOpen}
-              onClick={() => setRealmOpen((open) => !open)}
-            >
-              {realmName}
-            </button>
-            {realmOpen && (
-              <ul className="switcher-list" role="listbox" aria-label="Realms">
-                {realms.map((r) => (
-                  <li key={r.id} role="option" aria-selected={r.id === realmId}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRealmOpen(false);
-                        onSelectRealm(r.id);
-                      }}
-                    >
-                      {r.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </span>
-        ) : (
-          realmName
-        )}
+        <span className="switcher">
+          <button
+            type="button"
+            className="lnk"
+            aria-label="Change realm"
+            aria-haspopup="listbox"
+            aria-expanded={realmOpen}
+            onClick={() => setRealmOpen((open) => !open)}
+          >
+            {realm?.name ?? `Realm ${realmId}`}
+          </button>
+          {realmOpen && (
+            <ul className="switcher-list" role="listbox" aria-label="Realms">
+              {realms.map((r) => (
+                <li key={r.id} role="option" aria-selected={r.id === realmId}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRealmOpen(false);
+                      onSelectRealm(r.id);
+                    }}
+                  >
+                    {r.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </span>
         {liegeName !== '' && <span className="tier">vassal of {houseHeading(liegeName)}</span>}
       </h3>
       <LevelBar
@@ -177,7 +184,7 @@ export function SeatPicker({
         pressedTier={effectivePressedTier}
         selectedTitleId={selectedTitleId}
         onSelectRow={onSelectRow}
-        trailingCell={(row) => trailingCell(row, isOpen, onClaim)}
+        trailingCell={(row) => trailingCell(row, permittedRank, onClaim)}
       />
       <div className="savebar">
         <span className="note">{REVIEW_NOTE}</span>

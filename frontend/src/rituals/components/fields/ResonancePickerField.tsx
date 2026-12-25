@@ -4,9 +4,8 @@
  * Calls GET /api/magic/character-resonances/?character_sheet=<pk> — scoped
  * to the authenticated user server-side AND narrowed to the active
  * character_sheet so users with alts see only the relevant character's
- * resonances. Each option's value is the number of the Resonance itself, which is what
- * every ritual service reads, and not of the row that records the character holding it
- * (#5765). Label is the resonance's name.
+ * resonances. Each option's value is the CharacterResonance row id
+ * (NOT the Resonance type id). Label is the resonance type name.
  *
  * NOTE: This file contains a one-off fetch hook. When Task 3.1 creates
  * frontend/src/magic/queries.ts, move useCharacterResonances there and
@@ -75,7 +74,7 @@ export function ResonancePickerField({
         </SelectTrigger>
         <SelectContent>
           {resonances.map((cr) => (
-            <SelectItem key={cr.id} value={String(cr.resonance)}>
+            <SelectItem key={cr.id} value={String(cr.id)}>
               {cr.resonance_name}
             </SelectItem>
           ))}

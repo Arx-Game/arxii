@@ -44,55 +44,19 @@ const application: DraftApplicationDetail = {
   },
 };
 
-let approveError: Error | null = null;
-let revisionsSentAt = 0;
 vi.mock('@/staff/queries', () => {
-  const mutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 });
+  const mutation = () => ({ mutate: vi.fn(), isPending: false });
   return {
     useApplicationDetail: () => ({ data: application, isLoading: false }),
     useAddStaffComment: mutation,
-    useApproveApplication: () => ({
-      ...mutation(),
-      isError: approveError !== null,
-      error: approveError,
-      submittedAt: 1,
-    }),
-    useRequestRevisions: () => ({ ...mutation(), submittedAt: revisionsSentAt }),
+    useApproveApplication: mutation,
     useClaimApplication: mutation,
     useDenyApplication: mutation,
+    useRequestRevisions: mutation,
   };
 });
 
-function renderPage() {
-  renderWithProviders(
-    <Routes>
-      <Route path="/staff/applications/:id" element={<StaffApplicationDetailPage />} />
-    </Routes>,
-    { initialEntries: ['/staff/applications/1'] }
-  );
-}
-
 describe('StaffApplicationDetailPage', () => {
-  beforeEach(() => {
-    approveError = null;
-    revisionsSentAt = 0;
-  });
-
-  it('shows why the server refused to approve (#5773)', () => {
-    approveError = new Error('Cannot finalize: incomplete stages: Lineage');
-    renderPage();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Cannot finalize: incomplete stages: Lineage'
-    );
-  });
-
-  it('drops the refusal once a later action went through (#5773)', () => {
-    approveError = new Error('Cannot finalize: incomplete stages: Lineage');
-    revisionsSentAt = 2;
-    renderPage();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
   it('shows the Path, magic, stats, skills and cards (#5746)', () => {
     renderWithProviders(
       <Routes>

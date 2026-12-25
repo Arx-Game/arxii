@@ -587,16 +587,17 @@ describe('RitualSessionResponseDialog', () => {
     ...sampleSessionDetail,
     id: SESSION_ID,
     // Cast: runtime shape is reference array, generated type is string
-    session_references: [
-      { kind: 'COVENANT', ref_covenant_id: COVENANT_ID, covenant_type: 'durance' },
-    ] as unknown as string,
+    session_references: [{ kind: 'COVENANT', ref_covenant_id: COVENANT_ID }] as unknown as string,
   };
 
   it('renders covenant role picker as candidate and accept emits COVENANT_ROLE reference', async () => {
-    // Stub apiFetch for the roles list; the covenant itself is closed to the candidate (#5765)
+    // Stub apiFetch for covenant detail + roles list
     vi.mocked(apiFetch).mockImplementation((url: string) => {
       if (url === `/api/covenants/covenants/${COVENANT_ID}/`) {
-        return Promise.resolve({ ok: false, status: 404 } as Response);
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: COVENANT_ID, covenant_type: 'DURANCE', name: 'Test Covenant' }),
+        } as Response);
       }
       if (url.includes('/api/covenants/roles/')) {
         return Promise.resolve({

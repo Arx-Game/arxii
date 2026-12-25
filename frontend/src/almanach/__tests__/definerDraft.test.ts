@@ -4,18 +4,7 @@ import { vi } from 'vitest';
 import type { HouseTemplateOption } from '@/character-creation/api';
 import { toClaimPayload, useDefinerDraft, type DefinerDraft } from '../definer/definerDraft';
 
-const AXES = ['mercy', 'method', 'status', 'change', 'allegiance', 'power'];
-/** A charter that asks question 1 and lets every principle run from -5 to 5. */
-const template = {
-  id: 3,
-  charter_questions: [{ id: 1, name: 'Quiddity', sets_patron: false, options: [] }],
-  ...Object.fromEntries(
-    AXES.flatMap((axis) => [
-      [`${axis}_min`, -5],
-      [`${axis}_max`, 5],
-    ])
-  ),
-} as unknown as HouseTemplateOption;
+const template = { id: 3, charter_questions: [] } as unknown as HouseTemplateOption;
 
 function baseDraft(): DefinerDraft {
   return {
@@ -125,16 +114,6 @@ test('toClaimPayload maps kin, lands, and the estate to the nested claim shape e
     estate: { name: 'Casa Candela', description: 'A quiet townhouse above the harbor.' },
     observances: [{ ic_month: 10, ic_day: 18, name: 'Founding Night', lore: 'The first fire.' }],
   });
-});
-
-test('what was written for another seat’s charter is not filed (#5773)', () => {
-  const strict = { ...template, allegiance_max: 1, power_min: 2 };
-  const draft = { ...baseDraft(), facet_picks: { 1: [5], 8: [40] } };
-  const payload = toClaimPayload(draft, strict);
-  expect(payload.facets).toEqual([{ definition: 1, options: [5] }]);
-  // The slider shows a principle inside the charter's range, and that is what goes up.
-  expect(payload.allegiance).toBe(1);
-  expect(payload.power).toBe(2);
 });
 
 test('useDefinerDraft starts empty and renders even when localStorage throws', () => {

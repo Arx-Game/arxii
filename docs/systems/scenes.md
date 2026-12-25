@@ -137,18 +137,7 @@ itself is a general scenes primitive, not magic-specific — any future feature 
 from #1341 — are a private bookmark and an account-keyed emoji reaction, not a claim of
 in-character presence. Being able to react to a scene your character wasn't present for
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
-`world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
-read (#5695, #5741). `InteractionQuerySet.markable_by` is the check. On the website
-`ReadableInteractionField` (`interaction_serializers.py`) asks it, and answers a line it refuses and
-a missing one with the same words, "You can't react to that line or favorite it." On telnet the
-numbered pose list (`visible_poses_of_faces`, `world/magic/services/gain.py`) asks it, so `endorse
-poses`, `endorse pose` and every `react` verb reach only lines the player may read. A number keeps
-counting the lines left out. A pick already made keeps its number (`pose_number_in_scene`), so
-`endorse accept`, `endorse decline` and `endorse withdraw` still find it after the pose is hidden.
-An endorsement sent by the website asks `create_pose_endorsement`, which has its own rule: the
-endorser took part in the scene. A whisper also needs a receiver row there, so a GM or staff member
-does not list other people's whispers. `markable_by` is `visible_to` and not `readable_by`, because
-a player who has been blocked must not learn of the block from a refusal (#2996).
+`world/scenes/reaction_services.py`) is perception-gated.
 
 ### The actor in the line (#3858, ADR-0299)
 
@@ -171,15 +160,11 @@ typed, and threading, muting, comprehension and search keep reading it.
 - **Web, REST:** `InteractionListSerializer.line` (`get_line`), from the per-viewer
   name `get_persona` resolves (#1109) and the per-viewer content `get_content`
   produces (a muted row stays blank).
-- **Telnet:** `broadcast_pose` (`src/actions/definitions/communication.py`) sends a pose for
-  both `PoseAction` and the web's `submit-pose` (#5759). It broadcasts `render_line("{caller}",
-  POSE, text, place_name=..., actor_name=<persona name>)` through `message_location`, whose
+- **Telnet:** `PoseAction` broadcasts `render_line("{caller}", POSE, text,
+  place_name=..., actor_name=<persona name>)` through `message_location`, whose
   mapping resolves `{caller}` per looker; `actor_name` is what the already-named
   check reads, since the placeholder can never match typed text. Whisper, mutter
-  and the companion emote use the formatter too. Every typed word goes in through
-  `as_written` (`src/core/message_text.py`, #5759), so a brace, a dollar sign or a backslash
-  is shown as typed and never read as a marker. In a line the game writes itself, a brace
-  that names no key of its `mapping` stays as text (`fill_template`). Say keeps `$You() $conj(say)`
+  and the companion emote use the formatter too. Say keeps `$You() $conj(say)`
   (the speaker's second-person echo, #2993 M2).
 - **Readers:** `ActorLine` (`frontend/src/scenes/components/ActorLine.tsx`) renders
   `line ?? content` as the body in `PoseUnit` and `ExplorationReader`, setting the
@@ -353,14 +338,6 @@ carries a required scene). However, non-scene interactions legitimately remain
 sceneless — the `scene__isnull=True` branch in `Interaction.objects.visible_to`
 (`world/scenes/managers.py`) treats them as public-visible and this is intentional,
 unchanged behaviour.
-
-**Deleting a scene (#5741):** a line outlives its scene and a line in no scene is public, so a scene
-that is not public and holds lines is not deleted. `SceneQuerySet.holding_private_lines` is the rule.
-`Scene.delete` and `SceneQuerySet.delete` raise `SceneHoldsLinesError` (`world/scenes/exceptions.py`),
-the API answers 409 with its `user_message`, and `SceneAdmin.get_deleted_objects` shows the same line on
-the delete page and for the bulk action. One such scene in a bulk delete stops all of it. The admin page
-of a line shows its scene read-only while that scene is not public. Cutting a pre-scene line back out
-(`truncate_precaptured`) is not affected: that line returns to what it was before the scene.
 
 **Events obey the invariant:** The rule is enforced at config time (create/edit)
 and at start time. `Event.is_public` is *calendar visibility* (a different axis
@@ -972,12 +949,8 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 - `GET /api/scenes/` - List scenes (public + participant's private scenes)
 - `POST /api/scenes/` - Create scene (auto-creates owner participation, auto-generates unique name)
 - `GET /api/scenes/{id}/` - Scene detail with messages and personas
-- `PUT/PATCH /api/scenes/{id}/` - Update a scene's `name`, `description` and `level` (owner/staff; a
-  scene GM may also PATCH `level` alone, #5405). Every other field is read-only in an edit
-  (`SceneUpdateSerializer`, #5695): the room or the event sets `privacy_mode` when the scene starts,
-  and no endpoint changes it, the location or whether the scene is over by an edit
-- `DELETE /api/scenes/{id}/` - Delete scene (staff only, #5695; 409 for a scene that is not public and
-  holds lines, #5741)
+- `PUT/PATCH /api/scenes/{id}/` - Update scene (owner/staff; a scene GM may also PATCH `level` alone, #5405)
+- `DELETE /api/scenes/{id}/` - Delete scene (owner/staff only)
 - `POST /api/scenes/{id}/finish/` - Finish an active scene (owner/GM/staff)
 - `GET /api/scenes/spotlight/` - Active scenes + recently finished (last 7 days)
 - `GET /api/scenes/{id}/highlight-reel/` - Highlight reel (#1241, re-ranked #2161): one
@@ -1098,19 +1071,7 @@ who spoke in that scene, masks included.
 ### Action Requests (`/api/action-requests/`)
 - `GET /api/action-requests/` - List requests where the caller is initiator or primary target
 - `POST /api/action-requests/` - Dispatch a new action request (single- or multi-target)
-- `POST /api/action-requests/cast/` - Cast a technique in a scene
-- `GET /api/action-requests/boon-options/` - What the initiator could ask a target for
 - `POST /api/action-requests/{id}/respond/` - Accept or deny a primary-target request; also handles additional-target consent when `target_persona_id` is included in the payload
-
-**Who a target may be (#5431):** a persona id sent with a request, a cast or a boon-options read,
-and each of the `delivery_receiver_ids` who are to hear a whispered action, must name somebody the
-initiator can see where they stand, or the initiator. "Can see" is `perceives`
-(`world/scenes/name_search.py`), the rule of the people-here list, so a GM or staff character may
-name a hidden person that list offers. The face is the one
-worn there now; staff, and somebody who knows who is under it, may name another of that person's
-faces (`face_reaches`). The rule holds in a battle too, whose scene has no room. Any other id gets
-one 400, `You can't see them from here.`, whether it names a person elsewhere, a hidden person, a
-face not worn or nobody (`actions.target_resolution.character_in_front_of`).
 
 **Filters:** `scene`, `status`, `initiator`, `target`, `role` (#2166 — `incoming`/
 `outgoing`, mirroring `world.combat.filters.DuelChallengeFilter.role` verbatim;
@@ -1274,16 +1235,7 @@ character they now hold was in the scene) counts only for what happened inside t
 `RosterTenure` on that character, so a roster character's next player reads none of the previous
 player's private-scene poses, while an account that was in the scene (a `SceneParticipation` row, a
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
-(`CanViewInteraction` was removed), so it opens exactly what the list shows.
-
-Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) ask two
-things (#5741): the line is this player's own, and the player still plays that character. The next
-player of the character may do neither, and a player who has left may do neither. `InteractionQuerySet.written_by_player` finds
-the lines a player wrote, and `of_party` adds the ones they were told. The account recorded on the line
-decides. A line with no account recorded goes to the account whose tenure covers its time
-(`in_own_tenure`, which reads share). Anyone else gets a 403.
-
-Muted faces stay in:
+(`CanViewInteraction` was removed), so it opens exactly what the list shows. Muted faces stay in:
 their rows come back with the text blanked
 (`get_content`), and the detail endpoint is the one deliberate reveal. The journeys in
 `src/integration_tests/test_play_reader_authorization_journeys.py` hold each rule (block, mute,
@@ -1799,15 +1751,13 @@ candidate interactions; declining reveals nothing to the scene or its participan
 
 **Truncation** — the starter (or staff)'s cutoff control, gated by `actor_owns_scene`
 via the new `TruncatePrecaptureAction` (`key="truncate_precapture"`). "Pre-scene-captured" needs
-no separate flag: the captured lines are simply `scene.interactions.filter(timestamp__lt=
+no separate flag: `list_precaptured(scene)` is simply `scene.interactions.filter(timestamp__lt=
 scene.date_started)` — a live in-scene pose is always recorded with `scene` already set at write
 time, so its timestamp is always `>= date_started` by construction; only capture ever backdates a
 pose's `scene` FK below that line, and it never rewrites the original timestamp. Truncating
 ("start scene from here") detaches (`scene=None`, never deletes) every captured pose before the
 chosen one. Web: `POST /api/scenes/{id}/truncate-precapture/` (`{interaction_id}`) plus `GET
-/api/scenes/{id}/precapture/` for the listing, both `IsSceneOwnerOrStaff`-gated. The listing
-(`list_precaptured`) holds only room-heard lines (`room_heard_q`), so table talk or a private line is
-never in it, and a line left out of it is not counted among the dropped (#5695). Surfaced by
+/api/scenes/{id}/precapture/` for the listing, both `IsSceneOwnerOrStaff`-gated, surfaced by
 `frontend/src/scenes/components/PrecapturePanel.tsx` on `SceneDetailPage` (owner-only). Telnet:
 `scene capture` lists (1-indexed), `scene capture <n>` truncates before the nth pose
 (`commands/scene.py`) — `TruncatePrecaptureAction` resolves an explicit `scene_id` kwarg first
@@ -1855,8 +1805,7 @@ Changes the mode and/or knobs of the active scene round. Guard order in `execute
 2. The room must have an active scene (requires scene context — start one first).
 3. The actor must be a scene admin per `actor_can_administer_scene`.
 4. The room must have an active round to modify.
-5. While somebody in the round is in danger, the actor must be the scene's GM or staff (#5034).
-6. `set_scene_round_mode` validates the mode transition (STRICT-exit blocked by pending deferred
+5. `set_scene_round_mode` validates the mode transition (STRICT-exit blocked by pending deferred
    declarations).
 
 `costs_turn = False` — mode changes do not consume a round action.
@@ -1919,11 +1868,9 @@ React-side parity for `scene round` (telnet, #1445).
   max actions per round (Input), and repeat-target lock (Switch). All controls are
   editable for every round, including danger rounds — since #1466 a danger round is an
   ordinary STRICT round and `set_scene_round_mode` accepts knob/mode changes for it like
-  any other round (web/telnet parity, #1328, #1476). While somebody in the round carries a
-  danger condition, `SetRoundModeAction` takes changes only from the scene's GM or staff, as
-  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). When
-  `active_round.is_danger` is true the dialog shows a note that says so; it does **not** lock
-  anything itself.
+  any other round (web/telnet parity, #1328, #1476). When `active_round.is_danger` is
+  true the dialog shows a non-blocking informational note explaining the round was started
+  by an unfolding peril and auto-ends when it clears; it does **not** lock anything.
 - On Save, dispatches `useSetRoundMode` → `POST /api/scenes/{id}/set-round-mode/` with a
   `SetRoundModePayload`; closes the dialog on success.
 
@@ -2090,14 +2037,12 @@ renders name + avatar + a "not on the public roster" notice with no sheet data a
 no `FriendButton`. Never resolve through `receiver_persona_ids`, scene
 participation, or any other non-public linkage.
 
-**Backend — which scene takes a pose, and place presence:** a pose makes its writer a
-participant, and a participant reads the whole log, so `submit_pose` (`interaction_views.py`)
-asks `scene_takes_pose_from` (`interaction_services.py`, #5695) about the `scene_id` it is given
-and refuses (400, `detail`) any other. The scene must be the one running
-in the character's room (`get_active_scene`). A running scene that resolver leaves out (a
-battle's, or one with no location) takes poses only from those already in it: for a battle, the
-characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
-that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
+**Backend — pose co-location + place presence:** `PoseSubmitSerializer.validate`
+(`interaction_serializers.py`) rejects (400) a pose submitted with a `scene_id`
+whose scene has a room (`scene.location` set) that doesn't match the actor
+character's current location — a wrong-room pose is now a validation error instead
+of silently recording under the wrong scene. A scene with no location (`location`
+is `None`) skips the check. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
 requesting account's owned personas has a `PlacePresence` row at that place;
 reading the account's `cached_persona_ids` (one query per account per process, #3597)
@@ -2647,7 +2592,7 @@ closed-then-reopened tab. Key points:
 
 | Permission Class | Used For | Rule |
 |-----------------|----------|------|
-| `IsSceneOwnerOrStaff` | Scene edit | Owner participation or staff |
+| `IsSceneOwnerOrStaff` | Scene edit/delete | Owner participation or staff |
 | `IsSceneGMOrOwnerOrStaff` | Scene finish + set-round-mode | GM or owner participation, or staff |
 | `IsMessageSenderOrStaff` | Message edit/delete | Persona's account matches user AND scene is active |
 | `CanCreatePersonaInScene` | Persona creation | User must own the participation referenced |

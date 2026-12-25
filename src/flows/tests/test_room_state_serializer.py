@@ -628,11 +628,7 @@ class StartSceneTellsTheRoomTests(TestCase):
         onlooker.db_account = account
         onlooker.save()
 
-        # The announcement goes out when the scene is committed (#5753).
-        with (
-            patch.object(onlooker.account, "msg") as told,
-            self.captureOnCommitCallbacks(execute=True),
-        ):
+        with patch.object(onlooker.account, "msg") as told:
             assert StartSceneAction().run(actor=starter).success
 
         scene_frames = [c.kwargs["scene"] for c in told.call_args_list if "scene" in c.kwargs]

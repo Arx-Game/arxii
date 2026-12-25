@@ -7,17 +7,13 @@
  *   button that expands a RitualSceneActionDetailPanel with check spec + edit
  *   controls. It has no Perform button: the ritual is a scene with a partner, so
  *   it is performed from the partner's menu in a scene (#5280).
- * - begun_on_covenant_page: a link to the covenants, whose page has the ritual's button.
- * - A ritual for one person (participation_rule SINGLE_ACTOR): "Perform", which opens
- *   RitualPerformDialog.
- * - Any other rule: "Begin Session", which opens RitualSessionDraftDialog to invite the
- *   others. The server refuses to perform such a ritual alone (#5765).
+ * - All other kinds: "Perform" button that opens RitualPerformDialog.
  *
  * Pattern mirrors TableCard.tsx.
  */
 
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { RitualPerformDialog } from './RitualPerformDialog';
@@ -44,11 +40,11 @@ function isSceneAction(ritual: RitualWithSchema): boolean {
 }
 
 /**
- * True for every rule but the one for a single person, so a rule that is added later invites
- * the others too.
+ * BILATERAL rituals (e.g. Soul Tether formation, Covenant Induction) require
+ * the multi-participant session flow rather than a single-actor perform.
  */
-function needsOthers(ritual: RitualWithSchema): boolean {
-  return ritual.participation_rule !== 'SINGLE_ACTOR';
+function isBilateral(ritual: RitualWithSchema): boolean {
+  return (ritual.participation_rule as string) === 'BILATERAL';
 }
 
 // ---------------------------------------------------------------------------
@@ -61,35 +57,7 @@ export function RitualCard({ ritual, characterSheetId, onSuccess }: RitualCardPr
   const [detailOpen, setDetailOpen] = useState(false);
 
   const sceneAction = isSceneAction(ritual);
-  const group = needsOthers(ritual);
-
-  function renderAction() {
-    if (sceneAction) {
-      return (
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          onClick={() => setDetailOpen((prev) => !prev)}
-          data-testid="ritual-manage-button"
-        >
-          Manage
-        </Button>
-      );
-    }
-    if (ritual.begun_on_covenant_page) {
-      return (
-        <Button asChild variant="outline" size="sm" className="shrink-0">
-          <Link to="/covenants">Covenants</Link>
-        </Button>
-      );
-    }
-    return (
-      <Button variant="outline" size="sm" className="shrink-0" onClick={() => setDialogOpen(true)}>
-        {group ? 'Begin Session' : 'Perform'}
-      </Button>
-    );
-  }
+  const bilateral = isBilateral(ritual);
 
   return (
     <>
@@ -108,7 +76,26 @@ export function RitualCard({ ritual, characterSheetId, onSuccess }: RitualCardPr
               )}
             </div>
 
-            {renderAction()}
+            {sceneAction ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setDetailOpen((prev) => !prev)}
+                data-testid="ritual-manage-button"
+              >
+                Manage
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setDialogOpen(true)}
+              >
+                {bilateral ? 'Begin Session' : 'Perform'}
+              </Button>
+            )}
           </div>
 
           {/* SCENE_ACTION detail panel (expanded inline) */}
@@ -124,7 +111,8 @@ export function RitualCard({ ritual, characterSheetId, onSuccess }: RitualCardPr
         </CardContent>
       </Card>
 
-      {!sceneAction && group && (
+      {/* BILATERAL rituals use the multi-participant session draft flow */}
+      {!sceneAction && bilateral && (
         <RitualSessionDraftDialog
           ritual={ritual}
           characterSheetId={characterSheetId}
@@ -138,7 +126,8 @@ export function RitualCard({ ritual, characterSheetId, onSuccess }: RitualCardPr
         />
       )}
 
-      {!sceneAction && !group && (
+      {/* Single-actor perform dialog — only for non-SCENE_ACTION, non-BILATERAL rituals */}
+      {!sceneAction && !bilateral && (
         <RitualPerformDialog
           ritual={ritual}
           characterSheetId={characterSheetId}

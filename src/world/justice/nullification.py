@@ -35,9 +35,8 @@ def nullify_accusation(secret: Secret) -> AccusationNullification:
        (already-minted heat decays out on its own — the mud takes time to dry).
     4. **The falseness becomes a fact** — when the accusation has an author, mint an
        ACTION_ANCHORED authorship secret *about the framer* (granted to NO ONE) and
-       plant its own, harder counter-clue in the hubs where the rumor circulated,
-       from its hottest area on, up to ``ACCUSATION_CLUE_HUB_CAP`` hubs in all — the
-       author-unmask trail that arms the consent-gated denounce/backfire.
+       plant its own, harder counter-clue in the hubs where the rumor circulated —
+       the author-unmask trail that arms the consent-gated denounce/backfire.
     """
     from world.secrets.models import SecretGossip  # noqa: PLC0415
     from world.secrets.services import reverse_secret_exposure  # noqa: PLC0415
@@ -48,9 +47,7 @@ def nullify_accusation(secret: Secret) -> AccusationNullification:
 
     reverse_secret_exposure(secret)
 
-    # Hottest first: the authorship trail has a few hubs to lie in, and fills them from the
-    # area where the rumor was loudest (#5710).
-    gossip_rows = list(SecretGossip.objects.filter(secret=secret).order_by("-heat", "pk"))
+    gossip_rows = list(SecretGossip.objects.filter(secret=secret))
     for row in gossip_rows:
         if row.heat:
             row.heat = 0

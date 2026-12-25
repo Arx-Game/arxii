@@ -19,7 +19,6 @@ import { CheckLine } from '@/checks/CheckLine';
 import { CheckContextChips } from '@/quirks/components/CheckContextChips';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { useResultHeld } from '@/checks/wheelHold';
-import { ApiError } from '@/lib/errors';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -224,12 +223,6 @@ function CheckLines({
 // Reactions footer (mirrors SceneMessages pattern)
 // ---------------------------------------------------------------------------
 
-/** The server's own words; a refusal about the line comes under its field name, left out here. */
-function refusalOf(error: Error): string {
-  const sentences = error instanceof ApiError ? error.fieldErrors?.interaction : undefined;
-  return sentences?.join(' ') ?? error.message;
-}
-
 interface ReactionsFooterProps {
   interaction: Interaction;
   sceneId: string;
@@ -245,7 +238,6 @@ function ReactionsFooter({ interaction, sceneId }: ReactionsFooterProps) {
         toast.success(data.bump_message);
       }
     },
-    onError: (error: Error) => toast.error(refusalOf(error)),
   });
   // Staff-editable catalog (#1699); valenced entries also nudge the author's regard.
   const { data: catalog } = useQuery({
@@ -482,8 +474,6 @@ export function PoseUnit({
   const resultHeld = useResultHeld(interaction.timestamp);
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
-  const addTarget =
-    onAddTarget && !isSelfPose ? () => onAddTarget(interaction.persona.name) : undefined;
 
   // -------------------------------------------------------------------------
   // State 3: standalone ACTION (not linked to any pose)
@@ -500,10 +490,15 @@ export function PoseUnit({
             personaId={interaction.persona.id}
             personaName={interaction.persona.name}
             leftClick
-            poseActions={addTarget && { onAddTarget: addTarget }}
             onAttachAction={onAttachAction}
           >
-            <span className="cursor-pointer text-sm font-medium">{interaction.persona.name}</span>
+            <span
+              onDoubleClick={() => onAddTarget?.(interaction.persona.name)}
+              className="cursor-pointer text-sm font-medium"
+              title="Double-click to add as target"
+            >
+              {interaction.persona.name}
+            </span>
           </PersonaMenu>
           <span className="text-xs text-muted-foreground">
             {new Date(interaction.timestamp).toLocaleString()}
@@ -591,7 +586,7 @@ export function PoseUnit({
   // The actor is in the sentence (#3858), the avatar is an indent (a float: the
   // first line starts beside it, the rest wrap back under it), the time shows
   // on hover, and nothing else sits on the line. Left-click on the avatar is
-  // the play menu (Reply, Kudos, Add @Name, then the persona's actions); the right button
+  // the play menu (Reply, Kudos, then the persona's actions); the right button
   // is the sorting menu, owned by FeedBlockFrame, so the persona menu's own
   // right-click is off here.
   // -------------------------------------------------------------------------
@@ -603,7 +598,7 @@ export function PoseUnit({
   );
   const posedAt = new Date(interaction.timestamp);
   // The play menu (#4128): on the avatar and, since #4791, on the name that
-  // opens the line, so both carry the same pose and persona items. A
+  // opens the line, so both carry the same Reply, Kudos and persona items. A
   // companion pose's name is the companion's, and its menu is the owner's, as
   // the avatar's is (#3294: a companion has no face or menu of its own).
   const playMenu: Omit<PersonaMenuProps, 'children'> = {
@@ -616,10 +611,10 @@ export function PoseUnit({
       onReply: onReply ? () => onReply(interaction) : undefined,
       onKudos: kudos.give,
       kudosDisabled: !kudos.canGive,
-      onAddTarget: addTarget,
     },
     onAttachAction,
   };
+  const addTarget = onAddTarget ? () => onAddTarget(interaction.persona.name) : undefined;
   return (
     <div
       className="group relative -mx-2 rounded-md py-1 pl-2 pr-20 [display:flow-root] hover:bg-muted/40"
@@ -627,7 +622,12 @@ export function PoseUnit({
       data-persona-id={interaction.persona.id}
       data-persona-name={interaction.persona.name}
     >
-      <span className="float-left mr-2 flex" data-testid="pose-avatar" data-pose-avatar>
+      <span
+        className="float-left mr-2 flex"
+        data-testid="pose-avatar"
+        data-pose-avatar
+        onDoubleClick={addTarget}
+      >
         {readOnly ? avatar : <PersonaMenu {...playMenu}>{avatar}</PersonaMenu>}
       </span>
       <time
@@ -666,7 +666,7 @@ export function PoseUnit({
               readOnly
                 ? undefined
                 : (name) => (
-                    <span data-testid="pose-actor" data-pose-actor>
+                    <span data-testid="pose-actor" data-pose-actor onDoubleClick={addTarget}>
                       <PersonaMenu {...playMenu}>{name}</PersonaMenu>
                     </span>
                   )

@@ -87,7 +87,7 @@ from world.magic.services.kindling import award_scene_act
 from world.magic.tests.test_style_presentation import _make_worn_style_setup
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.models import Missive
-from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
+from world.npc_services.factories import NPCRoleFactory
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
 from world.room_features.constants import RoomFeatureServiceStrategy
@@ -358,9 +358,7 @@ class TypedRealNameJourneyTests(_StagCase):
         self.assertEqual(self.scene.interactions.order_by("pk").last().persona, self.stag)
 
     def test_a_real_name_reaches_the_primary_face_and_never_the_mask(self) -> None:
-        FunctionaryFactory(
-            role=NPCRoleFactory(name="Broker"), persona=self.rook_sheet.primary_persona
-        )
+        NPCRoleFactory(name="Broker")
         hired = self.told("hire Broker as Rook")
         self.assertIn("You begin speaking with Rook.", hired)
         self.assertNotIn("Stag", hired)

@@ -151,7 +151,6 @@ def end_standoff_into_fight(
     encounter: CombatEncounter,
     *,
     initiated_by_pc_side: bool | None,
-    opened_by_a_person: bool = False,
     attack_sink: list[str] | None = None,
 ) -> bool:
     """Every live group goes to FIGHTING and round one begins.
@@ -191,7 +190,7 @@ def end_standoff_into_fight(
         encounter.opened_from_parley = True
         update_fields.append("opened_from_parley")
     encounter.save(update_fields=update_fields)
-    begin_declaration_phase(encounter, opened_by_a_person=opened_by_a_person)
+    begin_declaration_phase(encounter)
     if initiated_by_pc_side is False:
         if attack_sink is not None:
             attack_sink.append(attack_line(attackers))
@@ -221,14 +220,9 @@ def _announce_attack(encounter: CombatEncounter, attackers: list[StandoffGroup])
 
 
 def begin_round_or_break_standoff(
-    encounter: CombatEncounter,
-    *,
-    initiated_by_pc_side: bool | None,
-    opened_by_a_person: bool = False,
+    encounter: CombatEncounter, *, initiated_by_pc_side: bool | None
 ) -> bool:
     """Start a round; if the encounter is still in its standoff, that breaks the standoff.
-
-    ``opened_by_a_person`` is a GM's or staff's Begin Round (``begin_declaration_phase``).
 
     True when a round began (or the standoff broke into one); False when the standoff had
     already ended by another hand and nothing was written.
@@ -236,10 +230,6 @@ def begin_round_or_break_standoff(
     from world.combat.services import begin_declaration_phase  # noqa: PLC0415
 
     if is_in_standoff(encounter):
-        return end_standoff_into_fight(
-            encounter,
-            initiated_by_pc_side=initiated_by_pc_side,
-            opened_by_a_person=opened_by_a_person,
-        )
-    begin_declaration_phase(encounter, opened_by_a_person=opened_by_a_person)
+        return end_standoff_into_fight(encounter, initiated_by_pc_side=initiated_by_pc_side)
+    begin_declaration_phase(encounter)
     return True

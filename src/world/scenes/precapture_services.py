@@ -39,14 +39,11 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 
 from world.scenes.action_constants import ActionRequestStatus
-from world.scenes.managers import room_heard_q
 from world.scenes.models import Interaction, PrecaptureConsentRequest, Scene
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
-
-    from world.scenes.managers import InteractionQuerySet
 
 # How far back a candidate pre-scene interaction may date from scene start. An
 # implementation constant, not a tuning knob — it only keeps the candidate list
@@ -175,8 +172,8 @@ def respond_to_precapture_consent(request: PrecaptureConsentRequest, *, accept: 
     return attached
 
 
-def _captured_lines(scene: Scene) -> InteractionQuerySet:
-    """Every line pre-scene capture attached to ``scene``, oldest first.
+def list_precaptured(scene: Scene) -> QuerySet[Interaction]:
+    """Pre-scene-captured interactions on ``scene``, oldest first.
 
     "Pre-scene-captured" == attached to this scene but authored before it started
     (``timestamp < scene.date_started``). No separate "was captured" flag is needed:
@@ -188,16 +185,6 @@ def _captured_lines(scene: Scene) -> InteractionQuerySet:
     ever touch pre-scene-captured rows, never a live in-scene pose.
     """
     return scene.interactions.filter(timestamp__lt=scene.date_started).order_by("timestamp", "pk")
-
-
-def list_precaptured(scene: Scene) -> InteractionQuerySet:
-    """The captured lines a starter chooses a cutoff from, oldest first.
-
-    Capture attaches everything its writers said in the window, asides included. The list
-    holds only what everybody in the scene reads (``room_heard_q``), so running a scene
-    never shows somebody else's table talk or private line (#5695).
-    """
-    return _captured_lines(scene).filter(room_heard_q())
 
 
 def truncate_precaptured(
@@ -212,9 +199,7 @@ def truncate_precaptured(
     ``position`` (telnet: 1-indexed into the same oldest-first ordering ``scene capture``
     just printed) must be given. Detaching sets ``scene=None`` — the interaction reverts
     to plain unattached RP, exactly the state it was in before capture; it is never
-    deleted. A line the list leaves out detaches with the rest but is not in the returned
-    count, so the count never tells of an aside. Returns the count of listed lines detached
-    (0 if there was nothing to drop).
+    deleted. Returns the count detached (0 if there was nothing to drop).
 
     Raises ``ValueError`` if there's nothing captured, ``interaction_id`` doesn't belong
     to this scene's captured set, or ``position`` is out of range.
@@ -237,8 +222,8 @@ def truncate_precaptured(
         msg = "Specify interaction_id or position."
         raise ValueError(msg)
 
-    every_line = list(_captured_lines(scene))
-    for interaction in every_line[: every_line.index(captured[keep_index])]:
+    to_detach = captured[:keep_index]
+    for interaction in to_detach:
         interaction.scene = None
         interaction.save(update_fields=["scene"])
-    return keep_index
+    return len(to_detach)

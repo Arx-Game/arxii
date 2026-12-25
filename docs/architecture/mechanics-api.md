@@ -249,9 +249,6 @@ same change. Also move the existing inline `ModifierTargetFilter` class from
 
 - **Queryset**: `ChallengeInstance.objects.select_related("template", "location",
   "target_object")`
-- **Scope** (`ActingRoomMixin`, #5692): staff read every row; a player reads the revealed
-  challenges of the room the acting character stands in, and none without one. A challenge
-  set on a person is left out for players, since the row carries that person's own name
 - **FilterSet fields**: `location` (id), `is_active`, `is_revealed`,
   `template` (id), `situation_instance` (id)
 - **Pagination**: `PageNumberPagination(page_size=20, max_page_size=100)`
@@ -268,9 +265,6 @@ same change. Also move the existing inline `ModifierTargetFilter` class from
 ### SituationInstanceViewSet
 
 - **Queryset**: `SituationInstance.objects.select_related("template", "location")`
-- **Scope** (`ActingRoomMixin`, #5692): the same room rule. A situation has no reveal state
-  of its own, so a player's list leaves out one whose template sets up a hidden trap or a
-  challenge that has to be discovered
 - **FilterSet fields**: `location` (id), `is_active`, `created_by` (id)
 - **Pagination**: `PageNumberPagination(page_size=20, max_page_size=100)`
 

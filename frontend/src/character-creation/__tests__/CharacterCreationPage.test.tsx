@@ -12,7 +12,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { distinctionKeys } from '@/hooks/useDistinctions';
-import { getDraftApplication, getStartingAreas, updateDraft } from '../api';
+import { getDraftApplication } from '../api';
 import { CharacterCreationPage } from '../CharacterCreationPage';
 import { Stage } from '../types';
 import {
@@ -92,12 +92,6 @@ vi.mock('../api', () => ({
 }));
 
 describe('CharacterCreationPage', () => {
-  // The page asks about the application before it draws a stage (#5773), so a stage's own
-  // list is asked for again by then and has to be answered.
-  beforeEach(() => {
-    vi.mocked(getStartingAreas).mockResolvedValue(mockStartingAreas);
-  });
-
   describe('Loading State', () => {
     it('shows loading spinner initially', () => {
       const queryClient = createTestQueryClient();
@@ -413,61 +407,6 @@ describe('CharacterCreationPage', () => {
       );
       expect(dialog).toHaveTextContent(/^.*This deletes everything you have chosen so far/);
       expect(dialog).not.toHaveTextContent(/withdraws/);
-    });
-  });
-
-  describe('A character that waits for staff (#5773)', () => {
-    async function openAt(stage: Stage, status: string) {
-      vi.mocked(getDraftApplication).mockResolvedValue({ status } as never);
-      vi.mocked(updateDraft).mockClear();
-      const queryClient = createTestQueryClient();
-      seedCharacterCreationQueries(queryClient, {
-        canCreate: mockCanCreateYes,
-        draft: { ...mockCompleteDraft, current_stage: stage },
-        startingAreas: mockStartingAreas,
-        explanations: mockCGExplanations,
-      });
-      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
-        queryClient,
-        account: mockPlayerAccount,
-      });
-      await screen.findByRole('navigation', { name: /character creation stages/i });
-    }
-
-    afterEach(() => {
-      vi.mocked(getDraftApplication).mockResolvedValue(null);
-    });
-
-    it.each([
-      ['submitted', 'Submitted for review. To edit, un-submit on Review.'],
-      ['in_review', 'Staff are reviewing this character. You can edit it if they send it back.'],
-    ])('shows the answers, takes no input and says why while %s', async (status, why) => {
-      await openAt(Stage.ORIGIN, status);
-      expect(screen.getByRole('status', { name: 'Editing' })).toHaveTextContent(why);
-      const name = screen.getByLabelText(/first name/i);
-      expect(name).toHaveValue('Testchar');
-      expect(name).toBeDisabled();
-      // The pages still turn, by the door and by the list, and save nothing else.
-      const next = screen.getAllByRole('button', { name: /^next:/i });
-      expect(next).toHaveLength(1);
-      expect(next[0]).toBeEnabled();
-      await userEvent.click(next[0]);
-      expect(updateDraft).toHaveBeenCalledTimes(1);
-      expect(updateDraft).toHaveBeenCalledWith(mockCompleteDraft.id, {
-        current_stage: Stage.HERITAGE,
-      });
-    });
-
-    it('offers no door that clears the life', async () => {
-      await openAt(Stage.LINEAGE, 'submitted');
-      expect(screen.getByRole('button', { name: /^next:/i })).toBeEnabled();
-      expect(screen.queryByRole('button', { name: /^restart: clear/i })).not.toBeInTheDocument();
-    });
-
-    it('takes input again once it is sent back', async () => {
-      await openAt(Stage.ORIGIN, 'revisions_requested');
-      expect(screen.getByLabelText(/first name/i)).toBeEnabled();
-      expect(screen.queryByRole('status', { name: 'Editing' })).not.toBeInTheDocument();
     });
   });
 

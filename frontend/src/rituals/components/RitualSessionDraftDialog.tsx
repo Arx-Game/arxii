@@ -1,10 +1,9 @@
 /**
  * RitualSessionDraftDialog — initiator drafts a new ritual session.
  *
- * Renders the ritual's session-level `fields` array (from input_schema), the
- * `participant_fields` the initiator fills in for their own part (#5765), and an invitee
- * picker (multi-select via InviteePicker — a local multi-character search built inline
- * because CharacterSearchField only supports single selection).
+ * Renders the ritual's session-level `fields` array (from input_schema) plus
+ * an invitee picker (multi-select via InviteePickerField — a local multi-character
+ * search built inline because CharacterSearchField only supports single selection).
  *
  * Submits via useDraftRitualSession(). On success, closes and calls onSuccess
  * with the session id so the caller can navigate to the detail page.
@@ -29,9 +28,7 @@ import { useDraftRitualSession } from '@/rituals/queries';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
 import { useAppSelector } from '@/store/hooks';
 import type { RoomStateObject } from '@/hooks/types';
-import { allAnswered, splitAnswers, withoutOutdated } from '../answers';
-import type { FieldValues } from '../answers';
-import type { RitualWithSchema } from '../types';
+import type { RitualWithSchema, RitualInputSchema } from '../types';
 import type { RitualSessionDraft } from '../api';
 
 // ---------------------------------------------------------------------------
@@ -40,15 +37,14 @@ import type { RitualSessionDraft } from '../api';
 
 export interface RitualSessionDraftDialogProps {
   ritual: RitualWithSchema;
-  /** The initiator's character sheet id: the resonance picker lists what this character
-   *  holds. The server begins the ritual as the character the tab plays. */
+  /** The initiator's character sheet id. The backend infers the initiator from the
+   *  authenticated session — this is kept for caller symmetry with RitualPerformDialog. */
   characterSheetId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: (session: RitualSessionDraft) => void;
   /** Session-level references to include in the draft POST body (e.g. a COVENANT reference
-   *  for induction rituals). Sent with the ones the form asks for; a field that would ask for
-   *  a reference given here is not shown. */
+   *  for induction rituals). Passed directly as `session_references`. */
   sessionReferences?: Array<Record<string, unknown>>;
 }
 
@@ -183,36 +179,51 @@ function InviteePicker({ selected, onAdd, onRemove, disabled }: InviteePickerPro
 }
 
 // ---------------------------------------------------------------------------
+// Required-field validation (mirrors RitualPerformDialog)
+// ---------------------------------------------------------------------------
+
+function hasAllRequired(
+  schema: RitualInputSchema | null,
+  values: Record<string, string | number | null>
+): boolean {
+  if (!schema) return true;
+  return schema.fields
+    .filter((f) => f.required === true)
+    .every((f) => {
+      const v = values[f.name];
+      if (v === null || v === undefined) return false;
+      if (typeof v === 'string') return v.trim().length > 0;
+      return true;
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
 export function RitualSessionDraftDialog({
   ritual,
-  characterSheetId,
+  characterSheetId: _characterSheetId,
   open,
   onOpenChange,
   onSuccess,
   sessionReferences,
 }: RitualSessionDraftDialogProps) {
-  const given = sessionReferences ?? [];
-  const fields = (ritual.input_schema?.fields ?? []).filter(
-    (f) => !given.some((reference) => reference.kind === f.emits_reference)
-  );
-  // What every participant chooses, less what is asked of the invited candidate alone.
-  const ownFields = (ritual.input_schema?.participant_fields ?? []).filter(
-    (f) => f.applies_to !== 'candidate_only'
-  );
+  const schema = ritual.input_schema as RitualInputSchema | null;
 
-  const [values, setValues] = useState<FieldValues>({});
-  const [ownValues, setOwnValues] = useState<FieldValues>({});
+  const initialValues = (): Record<string, string | number | null> => {
+    if (!schema) return {};
+    return Object.fromEntries(schema.fields.map((f) => [f.name, null]));
+  };
+
+  const [values, setValues] = useState<Record<string, string | number | null>>(initialValues);
   const [invitees, setInvitees] = useState<Array<{ id: number; name: string }>>([]);
   const [proposedTerms, setProposedTerms] = useState('');
 
   const draftMutation = useDraftRitualSession();
 
   function resetForm() {
-    setValues({});
-    setOwnValues({});
+    setValues(initialValues());
     setInvitees([]);
     setProposedTerms('');
     draftMutation.reset();
@@ -234,28 +245,27 @@ export function RitualSessionDraftDialog({
     setInvitees((prev) => prev.filter((p) => p.id !== id));
   }
 
-  function handleValuesChange(next: FieldValues) {
-    const changed = Object.keys(next).filter((name) => next[name] !== values[name]);
-    setValues(withoutOutdated(fields, next, changed));
-    setOwnValues((own) => withoutOutdated(ownFields, own, changed));
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    const session = splitAnswers(fields, values);
-    const own = splitAnswers(ownFields, ownValues);
-    const session_references = [...given, ...(session.references ?? [])];
+    // Build session_kwargs from schema field values
+    const session_kwargs: Record<string, unknown> = {};
+    if (schema) {
+      for (const f of schema.fields) {
+        const v = values[f.name];
+        if (v !== null && v !== undefined) {
+          session_kwargs[f.name] = v;
+        }
+      }
+    }
 
     draftMutation.mutate(
       {
         ritual_id: ritual.id,
         proposed_terms: proposedTerms,
         invitee_persona_ids: invitees.map((p) => p.id),
-        session_kwargs: session.kwargs,
-        session_references: session_references.length > 0 ? session_references : undefined,
-        initiator_participant_kwargs: own.kwargs,
-        initiator_references: own.references,
+        session_kwargs: Object.keys(session_kwargs).length > 0 ? session_kwargs : undefined,
+        session_references: sessionReferences,
       },
       {
         onSuccess: (session) => {
@@ -267,8 +277,7 @@ export function RitualSessionDraftDialog({
   }
 
   const canSubmit =
-    allAnswered(fields, values) &&
-    allAnswered(ownFields, ownValues) &&
+    hasAllRequired(schema, values) &&
     !draftMutation.isPending &&
     // At least one invitee required to form a session
     invitees.length > 0;
@@ -280,7 +289,7 @@ export function RitualSessionDraftDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent {...NO_DESCRIPTION} className="sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{ritual.name}</DialogTitle>
@@ -324,21 +333,15 @@ export function RitualSessionDraftDialog({
               disabled={isPending}
             />
 
-            <RitualForm
-              schema={{ fields }}
-              values={values}
-              onChange={handleValuesChange}
-              disabled={isPending}
-              characterSheetId={characterSheetId}
-            />
-            <RitualForm
-              schema={{ fields: ownFields }}
-              values={ownValues}
-              otherValues={values}
-              onChange={setOwnValues}
-              disabled={isPending}
-              characterSheetId={characterSheetId}
-            />
+            {/* Dynamic session-level fields (if any) */}
+            {schema && schema.fields.length > 0 && (
+              <RitualForm
+                schema={schema}
+                values={values}
+                onChange={setValues}
+                disabled={isPending}
+              />
+            )}
           </div>
 
           <DialogFooter className="mt-6">

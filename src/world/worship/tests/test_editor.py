@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, tag
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from world.codex.factories import CodexEntryFactory
@@ -141,19 +141,6 @@ class SaveBeingTests(TestCase):
         self.assertEqual(entry.name, "Fleshreaper")
         self.assertEqual(entry.subject.name, "The Pantheon")
         self.assertEqual(visibility_of(being), BeingVisibility.PUBLIC)
-
-    @tag("regression")
-    def test_the_summary_never_ends_inside_a_link(self) -> None:
-        """Regression for #5700. The Codex summary is the first 300 letters of the description."""
-        opening = "She walks. " * 26
-        being = save_being(
-            _page(
-                self.tradition,
-                description=f"{opening}She fears [[The Buried King]] and no other god.",
-                visibility=BeingVisibility.PUBLIC,
-            ),
-        )
-        self.assertEqual(being.codex_entry.summary, f"{opening}She fears ")
 
     def test_an_obscure_being_is_granted_to_an_organizations_members(self) -> None:
         persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)

@@ -46,12 +46,11 @@ import { RecordSoFar } from './RecordSoFar';
 import { SeatPicker } from './SeatPicker';
 import { SubmittedPlate } from './SubmittedPlate';
 import {
-  canClaim,
   DEFINER_CONTENTS,
-  fittingTemplates,
   grantsOf,
   landBaseLine,
   landFactsOf,
+  permittedRank,
   type DefinerStep,
 } from './steps';
 import { urls } from '@/utils/urls';
@@ -232,9 +231,9 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const { data: claim } = useHouseClaim(draft.id);
   const { data: realmsPayload } = useRealms();
   const realms = realmsPayload?.results ?? [];
-  const { data: titles } = useClaimableTitles();
+  const { data: titles = [] } = useClaimableTitles();
   const {
-    draft: written,
+    draft: fd,
     set,
     addKin,
     updateKin,
@@ -243,11 +242,8 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
     reset,
   } = useDefinerDraft(draft.id);
 
-  // The starting area's realm: the server refuses a house in any other (#5773). An area
-  // with no realm takes a house in any, so the player chooses one.
-  const areaRealmId = draft.selected_area?.realm_id ?? null;
-  const effectiveRealmId = areaRealmId ?? written.realm_id ?? realms[0]?.id ?? null;
-  const [openStep, setStep] = useState<DefinerStep>(written.title_id != null ? 'house' : 'seat');
+  const effectiveRealmId = fd.realm_id ?? draft.selected_area?.realm_id ?? realms[0]?.id ?? null;
+  const [step, setStep] = useState<DefinerStep>(fd.title_id != null ? 'house' : 'seat');
   const [justSubmitted, setJustSubmitted] = useState<HouseClaimStatus | null>(null);
   // Which barony's own page `DefinerLandsLeaf` has disclosed — lifted up
   // here (rather than kept as that leaf's own internal state) so the
@@ -260,43 +256,19 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const unclaimedByTier = ladderPayload?.unclaimed_by_tier ?? {};
   const { data: charter } = useCharter(effectiveRealmId);
 
-  const upbringing = draft.selected_origin_template ?? null;
-  const isOpen = (row: LadderRow) => canClaim(row, upbringing, titles);
-  const storedRow = rows.find((row) => row.title_id === written.title_id);
-  // The seat on the browser's draft may be one the definer can no longer take: they changed
-  // the starting area or the beginning, or somebody else has it. The page then opens at the
-  // seat, and everything else they wrote waits for the next one.
-  const seatLost =
-    written.title_id != null &&
-    ladderPayload != null &&
-    titles != null &&
-    !(storedRow && isOpen(storedRow));
-  const step: DefinerStep = seatLost ? 'seat' : openStep;
-  const seatId = seatLost ? null : written.title_id;
-  const seatRow = seatId != null ? storedRow : undefined;
-  // The contents rail's "The Land" entry nests the claimed chain plus its
-  // loose extras (plate F-IV's own `.contents` sub-list, `founder.html:f4`)
-  // — `grantsOf` already returns chain-first-then-extras, the exact order
-  // the plate shows. Empty (and so hidden) until a seat is picked.
-  const landGrants = seatId != null ? grantsOf(rows, seatId) : [];
-  // Lands written for another seat stay on the browser's draft and out of this house.
-  const fd = {
-    ...written,
-    lands: Object.fromEntries(
-      Object.entries(written.lands).filter(([id]) =>
-        landGrants.some((row) => row.title_id === Number(id))
-      )
-    ),
-  };
+  const rank = permittedRank(draft.selected_origin_template?.max_claim_tier);
+  const seatRow =
+    fd.title_id != null ? rows.find((row) => row.title_id === fd.title_id) : undefined;
 
-  const title = titles?.find((t) => t.id === seatId);
+  const title = titles.find((t) => t.id === fd.title_id);
   // `fd.template_id` can be persisted `null` (M8, final review) when
   // `handleClaim` ran before `useClaimableTitles()` resolved — falling back
-  // to the title's own first fitting template keeps that draft usable instead
-  // of showing "Loading…" on every later visit forever. One of a kind that the
-  // upbringing no longer offers gives way the same way (#5773).
-  const templates = fittingTemplates(title, upbringing);
-  const template = templates.find((t) => t.id === fd.template_id) ?? templates[0];
+  // to the title's own first template keeps that draft usable instead of
+  // showing "Loading…" on every later visit forever.
+  const template =
+    fd.template_id != null
+      ? title?.templates.find((t) => t.id === fd.template_id)
+      : title?.templates[0];
   const { label: quiddityLabel, text: quiddityName } = charterAnswerOf(template, fd.facet_picks);
   const features = (template?.features ?? []).map((feature) => ({
     name: feature.name,
@@ -308,7 +280,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   }));
   const produces = template?.holdings.map((holding) => holding.name) ?? [];
 
-  const landFacts = seatId != null ? landFactsOf(rows, seatId) : null;
+  const landFacts = fd.title_id != null ? landFactsOf(rows, fd.title_id) : null;
   const landLineShort = landFacts ? landBaseLine(landFacts, fd.lands) : '';
   const landLineFull = landFacts
     ? `${landLineShort} · ${
@@ -317,7 +289,12 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
     : '';
   const estateLine = estateLineOf(fd.estate_name, charter?.capital_name);
 
-  const landOpenTargetId = openBaronyId ?? seatId;
+  // The contents rail's "The Land" entry nests the claimed chain plus its
+  // loose extras (plate F-IV's own `.contents` sub-list, `founder.html:f4`)
+  // — `grantsOf` already returns chain-first-then-extras, the exact order
+  // the plate shows. Empty (and so hidden) until a seat is picked.
+  const landGrants = fd.title_id != null ? grantsOf(rows, fd.title_id) : [];
+  const landOpenTargetId = openBaronyId ?? fd.title_id;
 
   const handleOpenLandRung = (row: LadderRow) => {
     setStep('land');
@@ -334,18 +311,21 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
     rows.find((row) => row.parent_title_id == null) ??
     null;
 
+  const handleSelectRealm = (id: number) => {
+    set('realm_id', id);
+  };
+
   const handleSelectRow = (row: LadderRow) => {
     setSelectedTitleId(row.title_id);
   };
 
   const handleClaim = (row: LadderRow) => {
-    const claimedTitle = titles?.find((t) => t.id === row.title_id);
-    const templateId = fittingTemplates(claimedTitle, upbringing)[0]?.id ?? null;
+    const claimedTitle = titles.find((t) => t.id === row.title_id);
+    const templateId = claimedTitle?.templates[0]?.id ?? null;
     set('title_id', row.title_id);
     set('realm_id', effectiveRealmId);
     set('template_id', templateId);
     setSelectedTitleId(row.title_id);
-    setOpenBaronyId(null);
     setStep('house');
   };
 
@@ -372,16 +352,16 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
         <main className="chapter">
           <SeatPicker
             realmId={effectiveRealmId}
-            isOpen={isOpen}
+            permittedRank={rank}
             selectedTitleId={selectedRow?.title_id ?? null}
             onSelectRow={handleSelectRow}
-            onSelectRealm={areaRealmId == null ? (id) => set('realm_id', id) : undefined}
+            onSelectRealm={handleSelectRealm}
             onClaim={handleClaim}
           />
         </main>
       );
     }
-    if (!template || !ladderPayload) {
+    if (!template) {
       return (
         <main className="chapter">
           <p className="meta">Loading…</p>
@@ -513,7 +493,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
               <span className="label">{group.label}</span>
               <ol>
                 {group.entries.map((entry) => {
-                  const reachable = entry.step === 'seat' || seatId != null;
+                  const reachable = entry.step === 'seat' || fd.title_id != null;
                   let className: string | undefined;
                   if (entry.step === step) {
                     className = 'cur';
@@ -522,13 +502,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
                   }
                   return (
                     <li key={entry.step} className={className}>
-                      {entry.step === 'seat' ? (
-                        <button type="button" onClick={() => setStep('seat')}>
-                          {entry.label}
-                        </button>
-                      ) : (
-                        entry.label
-                      )}
+                      {entry.label}
                       {entry.step === 'land' && landGrants.length > 0 && (
                         <ol>
                           {landGrants.map((row) => {

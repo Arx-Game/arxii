@@ -10,11 +10,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from world.character_creation.factories import (
-    BeginningTraditionFactory,
-    make_unknown_upbringing,
-    single_resonance_weights,
-)
+from world.character_creation.factories import make_unknown_upbringing, single_resonance_weights
 from world.character_creation.models import Beginnings, CharacterDraft, StartingArea
 from world.character_sheets.models import Gender
 from world.classes.factories import PathFactory
@@ -140,7 +136,6 @@ class FinalizationTestMixin:
         target.effect_type = EffectTypeFactory()
         target.resonance = primal_resonance()
         target.tradition = TraditionFactory()
-        BeginningTraditionFactory(beginning=target.beginnings, tradition=target.tradition)
 
         # Gift-stage validator fixtures (#2426): a gift available for (tradition, path)
         # with a pool technique. The skill and the stat are for the tests that spend

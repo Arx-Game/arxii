@@ -31,8 +31,6 @@ export interface TradeSession {
   viewer_is_initiator: boolean;
   initiator_name: string;
   counterparty_name: string;
-  /** The face the other side trades as: what the room list names them by. */
-  partner_persona_id: number | null;
   status: TradeStatus;
   initiator_confirmed: boolean;
   counterparty_confirmed: boolean;
@@ -52,12 +50,19 @@ interface PaginatedTradeSessionList {
 
 const TRADE_SESSIONS_URL = '/api/items/trade-sessions';
 
-/** GET /api/items/trade-sessions/ — the open trades of this tab's character. */
-export async function getOpenTradeSessions(): Promise<TradeSession[]> {
-  const res = await apiFetch(`${TRADE_SESSIONS_URL}/?status=proposed&status=active`);
+/** GET /api/items/trade-sessions/ — the viewer's own open + past trades. */
+export async function getTradeSessions(): Promise<TradeSession[]> {
+  const res = await apiFetch(`${TRADE_SESSIONS_URL}/`);
   if (!res.ok) throw new Error('Failed to load trade sessions');
   const body = (await res.json()) as TradeSession[] | PaginatedTradeSessionList;
   return Array.isArray(body) ? body : body.results;
+}
+
+/** GET /api/items/trade-sessions/{id}/ */
+export async function getTradeSession(sessionId: number): Promise<TradeSession> {
+  const res = await apiFetch(`${TRADE_SESSIONS_URL}/${sessionId}/`);
+  if (!res.ok) throw new Error('Failed to load trade session');
+  return res.json() as Promise<TradeSession>;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,13 +85,13 @@ async function dispatchTradeAction(
   return { message: message ?? '', data };
 }
 
-/** Propose a trade to a face in the room, a mask included; returns the new session id. */
+/** Propose a trade with a co-located character; returns the new session id. */
 export async function proposeTrade(
   actorCharacterId: number,
-  targetPersonaId: number
+  targetCharacterId: number
 ): Promise<number> {
   const { data } = await dispatchTradeAction(actorCharacterId, 'propose_trade', {
-    target_persona_id: targetPersonaId,
+    target: targetCharacterId,
   });
   const sessionId = data?.session_id;
   if (typeof sessionId !== 'number') throw new Error('Trade proposed, but no session id returned.');

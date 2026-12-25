@@ -120,7 +120,6 @@ const SAFE_FRAME_TYPES = new Set([
   'missive_arrived',
   'channel_message',
   'channel_message_removed',
-  'trade_state',
   'hazard_prompt',
   'request_room_state',
   'state_resync',

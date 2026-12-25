@@ -54,8 +54,6 @@ from world.items.factories import (
     TemplateSlotFactory,
 )
 from world.items.services.equip import equip_item
-from world.locations.constants import LocationRole
-from world.locations.services import grant_tenancy
 from world.magic.constants import (
     GainSource,
     KindlingActKind,
@@ -91,6 +89,7 @@ from world.magic.services import preview_resonance_pull, spend_resonance_for_pul
 from world.magic.services.gain import (
     get_resonance_gain_config,
     residence_trickle_tick,
+    set_residence,
     tag_room_resonance,
     waiting_trickles,
 )
@@ -497,9 +496,7 @@ class TricklesWaitForTheRitual(_World, HypothesisTestCase):
         room = RoomProfileFactory()
         for key in keys:
             tag_room_resonance(room, self.resonances[key])
-        grant_tenancy(
-            kind=LocationRole.TENANT, room_profile=room, tenant_persona=sheet.primary_persona
-        )
+        set_residence(sheet, room)
         return sheet, get_resonance_gain_config().residence_daily_trickle_per_resonance
 
     @settings(max_examples=25, deadline=None)

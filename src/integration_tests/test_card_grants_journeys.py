@@ -16,18 +16,8 @@ from __future__ import annotations
 
 import json
 
-from django.test import tag
-
 from evennia_extensions.factories import AccountFactory
-from evennia_extensions.models import RoomProfile
-from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import JourneyCase
-from world.areas.constants import AreaLevel
-from world.areas.factories import AreaFactory
-from world.buildings.constants import ConditionTier
-from world.buildings.factories import BuildingKindFactory, PropertyGrantProfileFactory
-from world.buildings.models import Building
-from world.buildings.seeds import ensure_building_size_tiers
 from world.character_creation.constants import (
     PRESTIGE_STORY_MAX_LENGTH,
     FinalTouchesPrompt,
@@ -35,7 +25,7 @@ from world.character_creation.constants import (
     OfferChapter,
 )
 from world.character_creation.factories import DistinctionOfferFactory
-from world.character_creation.services import finalize_character, submit_draft_for_review
+from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.checks.factories import CheckTypeAspectFactory, CheckTypeFactory
 from world.checks.services import collect_check_modifiers
@@ -282,50 +272,3 @@ class TheCardGrantsAtFinalize(FinalizationTestMixin, JourneyCase):
         character = finalize_character(self.draft, add_to_roster=True)
         primary = character.sheet_data.primary_persona
         self.assertIsNotNone(active_membership_for_persona(self.closed_house, primary))
-
-
-@tag("regression")
-class TheHouseABeginningGives(FinalizationTestMixin, JourneyCase):
-    """Regression for #5766. The house of a new character had no deed and no way in."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self._flush_common_caches()
-        ensure_room_size_tiers()
-        ensure_building_size_tiers()
-        self.account = AccountFactory()
-        self._setup_finalization_base(self, prefix="Housed", height_min=700, height_max=800)
-        ward = AreaFactory(name="Lantern Ward", level=AreaLevel.WARD)
-        self.street = self.make_room("Lantern Street")
-        RoomProfile.objects.update_or_create(
-            objectdb=self.street, defaults={"area": ward, "is_outdoor": True}
-        )
-        self.area.default_starting_room = self.street.room_profile
-        self.area.save()
-        self.beginnings.property_grant_profile = PropertyGrantProfileFactory(
-            building_kind=BuildingKindFactory(name="Cottage"),
-            ward_area=ward,
-            activation_target_tier=ConditionTier.RAMSHACKLE,
-            activation_cost_floor_coppers=100,
-        )
-        self.beginnings.save()
-
-    def test_an_approved_character_walks_into_their_house_and_starts_work_on_it(self) -> None:
-        """Regression for #5766. Approved, she walks in, commissions the work and digs a room."""
-        application = submit_draft_for_review(self._create_base_draft(first_name="Ione"))
-        staff = self.api(AccountFactory(is_staff=True))
-        base = f"/api/character-creation/applications/{application.pk}"
-        self.assertEqual(staff.post(f"{base}/claim/").status_code, 200)
-        approved = staff.post(f"{base}/approve/")
-        self.assertEqual(approved.status_code, 200, approved.content)
-
-        house = Building.objects.get(granted_via_profile=self.beginnings.property_grant_profile)
-        ione = house.owner_persona.character_sheet.character
-        self.assertEqual(ione.location, self.street)
-        self.telnet(ione, "cottage")
-        self.assertEqual(ione.location, house.entry_room.objectdb)
-        told = self.web(ione, "start_building_activation")
-        self.assertIn("Activation commissioned", told.detail.message)
-        self.assertIn("Kitchen dug.", self.telnet(ione, "room/dig north=Kitchen"))
-        self.telnet(ione, "out")
-        self.assertEqual(ione.location, self.street)

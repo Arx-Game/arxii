@@ -224,10 +224,7 @@ class RosterEntry(SharedMemoryModel):
 
     @property
     def first_tenure(self) -> RosterTenure | None:
-        """The first player's tenure (player_number=1), or None.
-
-        Credit only. Who may act for the character is ``current_tenure`` (#5766).
-        """
+        """The original creator's tenure (player_number=1), or None."""
         return next(
             (t for t in self.cached_tenures if t.player_number == 1),
             None,

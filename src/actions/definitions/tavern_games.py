@@ -201,10 +201,7 @@ class RollGameAction(_TavernGameAction):
 
 @dataclass
 class LeaveGameAction(_TavernGameAction):
-    """Leave the table; the ante comes back unless the actor has rolled this hand.
-
-    Kwarg ``session``, left out on telnet.
-    """
+    """Leave the table; refunds the seat's ante. Kwarg ``session``, left out on telnet."""
 
     key: str = "tavern_game_leave"
     name: str = "Leave Tavern Game"
@@ -222,15 +219,10 @@ class LeaveGameAction(_TavernGameAction):
         if refusal is not None:
             return refusal
         try:
-            refunded = leave_session(session=session, persona=persona)
+            leave_session(session=session, persona=persona)
         except TavernGameError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        message = (
-            "You leave the table and take back your ante."
-            if refunded
-            else "You leave the table. Your ante stays in the pot."
-        )
-        return ActionResult(success=True, message=message)
+        return ActionResult(success=True, message="You leave the table and take back your ante.")
 
 
 @dataclass

@@ -322,10 +322,10 @@ class LocationValueModifier(PopsParentRowsMixin, DiscriminatorMixin, SharedMemor
         past zero). Also returns 0 unconditionally when ``value`` is 0
         (you can't decay or grow from zero).
 
-        Decay/growth advances in whole points, truncated toward zero: a half-day
-        produces nothing at ``change_per_day=-1`` and one point at
-        ``change_per_day=-2``. Callers wanting finer resolution can use
-        seconds-grained ``applied_at`` updates.
+        Partial days truncate toward zero — a half-day with
+        ``change_per_day=-1`` produces no decay. This is intentional:
+        decay/growth advances in whole-day steps. Callers wanting finer
+        resolution can use seconds-grained ``applied_at`` updates.
         """
         if self.value == 0 or self.change_per_day == 0:
             return self.value

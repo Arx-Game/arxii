@@ -23,8 +23,6 @@ settings file:
 
 from evennia.server.serversession import ServerSession as BaseServerSession
 
-from server.conf.screen_size import flags_in_range
-
 # The send-command whose options carry every per-session text-frame tag.
 TEXT_KEY = "text"
 
@@ -38,31 +36,13 @@ class ServerSession(BaseServerSession):
     to the game server. All communication between game and account goes
     through their session(s).
 
-    Wired by ``settings.SERVER_SESSION_CLASS``. It keeps the client's screen size in range
-    (#5699) wherever protocol flags reach the session: from the Portal, from the options the
-    account saved, and from a command. It also merges per-session text-frame options: while
-    ``ndb.text_frame_options`` holds a dict, every ``text`` frame leaving this session
-    carries those options merged into its own.
+    Wired by ``settings.SERVER_SESSION_CLASS``. Its one override merges per-session
+    text-frame options: while ``ndb.text_frame_options`` holds a dict, every
+    ``text`` frame leaving this session carries those options merged into its own.
     The ``text`` inputfunc sets ``{"console": True}`` for a staff console line
     (#3857); ``Character.at_post_puppet`` sets ``{"on_entry": True}`` around the
     joining session's look (#3933). The frame's own keys win over the session's.
     """
-
-    def load_sync_data(self, sessdata):
-        """Take what the Portal sends, with the screen size in range."""
-        if "protocol_flags" in sessdata:  # noqa: STRING_LITERAL - Evennia's own key
-            flags = flags_in_range(sessdata["protocol_flags"])
-            sessdata = {**sessdata, "protocol_flags": flags}
-        super().load_sync_data(sessdata)
-
-    def at_sync(self):
-        """Evennia reads the account's saved options here; keep their screen size in range."""
-        super().at_sync()
-        self.protocol_flags.update(flags_in_range(self.protocol_flags))
-
-    def update_flags(self, **kwargs):
-        """Set protocol flags, with the screen size in range."""
-        super().update_flags(**flags_in_range(kwargs))
 
     def data_out(self, **kwargs):
         """Merge the session's text-frame options into a ``text`` frame."""

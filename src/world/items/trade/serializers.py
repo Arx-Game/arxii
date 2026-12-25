@@ -41,8 +41,7 @@ class TradeSessionSerializer(serializers.ModelSerializer):
     initiator_name = serializers.SerializerMethodField()
     counterparty_name = serializers.SerializerMethodField()
     viewer_is_initiator = serializers.SerializerMethodField()
-    partner_persona_id = serializers.SerializerMethodField()
-    item_stakes = TradeItemStakeSerializer(source="cached_item_stakes", many=True, read_only=True)
+    item_stakes = TradeItemStakeSerializer(many=True, read_only=True)
 
     class Meta:
         model = TradeSession
@@ -51,7 +50,6 @@ class TradeSessionSerializer(serializers.ModelSerializer):
             "viewer_is_initiator",
             "initiator_name",
             "counterparty_name",
-            "partner_persona_id",
             "status",
             "initiator_confirmed",
             "counterparty_confirmed",
@@ -65,16 +63,6 @@ class TradeSessionSerializer(serializers.ModelSerializer):
 
     def get_viewer_is_initiator(self, obj: TradeSession) -> bool:
         return obj.initiator_sheet_id == self.context.get("viewer_sheet_id")
-
-    def get_partner_persona_id(self, obj: TradeSession) -> int | None:
-        """The face the other side trades as, which the room list names them by (#5758).
-
-        The page looks for it among the people in the room. A mask's own number, never the
-        character's, and none once that face is gone.
-        """
-        if self.get_viewer_is_initiator(obj):
-            return obj.counterparty_persona_id
-        return obj.initiator_persona_id
 
     def get_initiator_name(self, obj: TradeSession) -> str:
         """The face the proposer trades as (#5403)."""

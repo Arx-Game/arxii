@@ -32,7 +32,7 @@ WIRED]** as of #1985.
 - **`execute_settlement(sheet, via=…)`** — THE one idempotent execution path, atomic
   + `select_for_update`, PENDING-only (first door wins). Order: resolve the **estate
   heir** → debts → bequests (kind-major, `order` within kind) → residuary sweep →
-  contract party substitution → end tenancies, residence and employment → mint claims → journal
+  contract party substitution → end tenancies/employment → mint claims → journal
   reveal + WRITINGS bequest grant (#3287, see below). PARKED
   (escheat unresolvable while assets need a home) rolls back to ZERO estate
   mutations — a staff queue, never a half-estate.

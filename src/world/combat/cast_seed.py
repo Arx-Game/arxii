@@ -41,7 +41,6 @@ from world.combat.services import (
     declare_action,
     join_encounter,
 )
-from world.combat.services.encounter.participant import duel_is_closed_to
 from world.covenants.mentorship import effective_combat_level
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
@@ -148,22 +147,6 @@ def refuse_caster_removed_by_gm(scene: Scene, caster_sheet: CharacterSheet) -> N
         raise CasterRemovedFromFight
 
 
-def refuse_cast_into_a_duel(
-    scene: Scene, caster_sheet: CharacterSheet, target_sheet: CharacterSheet
-) -> None:
-    """Refuse a hostile cast in a duel's scene unless both are the duelists (#5753).
-
-    Called up front for the same reason as ``refuse_caster_removed_by_gm``.
-    """
-    encounter = _feedable_encounter(scene)
-    if encounter is not None and any(
-        duel_is_closed_to(encounter, sheet) for sheet in (caster_sheet, target_sheet)
-    ):
-        from world.magic.exceptions import DuelTakesNobodyElse  # noqa: PLC0415
-
-        raise DuelTakesNobodyElse
-
-
 def encounter_requiring_risk_acknowledgement(
     scene: Scene,
     character_sheet: CharacterSheet,
@@ -257,15 +240,13 @@ def seed_or_feed_encounter_from_benign_intervention(
     )
     if not target_embattled:
         return None
-    # A protective cast still lands for a caster a GM removed (#4794) or on somebody in a
-    # duel (#5753); it just never seats the caster in the fight.
+    # A protective cast still lands for a caster a GM removed; it just never seats
+    # them back in the fight (#4794).
     if CombatParticipant.objects.filter(
         encounter=encounter,
         character_sheet=caster_sheet,
         status=ParticipantStatus.REMOVED_BY_GM,
     ).exists():
-        return None
-    if duel_is_closed_to(encounter, caster_sheet):
         return None
     participant = _caster_participant(encounter, caster_sheet)
     acknowledge_encounter_risk(encounter, caster_sheet)
@@ -346,7 +327,6 @@ def seed_or_feed_encounter_from_cast(  # noqa: PLR0913 - cast context + entrance
         The seeded or fed CombatEncounter, in DECLARING status with the caster's
         opening action declared.
     """
-    refuse_cast_into_a_duel(scene, caster_sheet, target_sheet)
     encounter = _feedable_encounter(scene)
     if encounter is None:
         encounter = CombatEncounter.objects.create(
@@ -379,9 +359,11 @@ def seed_or_feed_encounter_from_cast(  # noqa: PLR0913 - cast context + entrance
         objectdb=target_sheet.character,
     ).first()
     if existing_opponent is not None and existing_opponent.status != OpponentStatus.ACTIVE:
-        from world.magic.exceptions import TargetOutOfFight  # noqa: PLC0415
-
-        raise TargetOutOfFight
+        msg = (
+            f"Cannot target {worn_name(target_sheet)}: already "
+            f"{existing_opponent.get_status_display().lower()} in this encounter."
+        )
+        raise ValueError(msg)
     opponent = existing_opponent or add_opponent(
         encounter, **_opponent_kwargs_from_sheet(target_sheet)
     )

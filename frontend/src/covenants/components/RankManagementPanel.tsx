@@ -23,8 +23,6 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import type { ViewerCapabilities, CovenantRank } from '@/covenants/api';
-import { Refusal } from '@/covenants/components/Refusal';
-import { useRefusal } from '@/covenants/useRefusal';
 import {
   useCovenantRanks,
   useCreateRank,
@@ -51,7 +49,6 @@ interface EditState {
   can_invite: boolean;
   can_kick: boolean;
   can_manage_ranks: boolean;
-  can_request_gm: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -126,25 +123,18 @@ interface RankRowProps {
   covenantId: number;
 }
 
-/** What the form holds when it opens: the rank as the server last sent it. */
-function savedState(rank: CovenantRank): EditState {
-  return {
+function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [editState, setEditState] = useState<EditState>({
     name: rank.name,
     can_invite: rank.can_invite ?? false,
     can_kick: rank.can_kick ?? false,
     can_manage_ranks: rank.can_manage_ranks ?? false,
-    can_request_gm: rank.can_request_gm ?? false,
-  };
-}
-
-function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [editState, setEditState] = useState<EditState>(() => savedState(rank));
+  });
 
   const updateRank = useUpdateRank(covenantId);
   const deleteRank = useDeleteRank(covenantId);
   const reorderRanks = useReorderRanks(covenantId);
-  const { refusal, send, clear } = useRefusal();
 
   const otherRanks = allRanks.filter((r) => r.id !== rank.id);
   const isFirst = index === 0;
@@ -157,7 +147,7 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
     const tmp = ids[index - 1];
     ids[index - 1] = ids[index];
     ids[index] = tmp;
-    send(reorderRanks, { orderedRankIds: ids });
+    reorderRanks.mutate({ orderedRankIds: ids });
   }
 
   function handleMoveDown() {
@@ -166,17 +156,21 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
     const tmp = ids[index + 1];
     ids[index + 1] = ids[index];
     ids[index] = tmp;
-    send(reorderRanks, { orderedRankIds: ids });
+    reorderRanks.mutate({ orderedRankIds: ids });
   }
 
   function handleSaveEdit() {
-    send(updateRank, { id: rank.id, data: editState }, () => setEditing(false));
+    updateRank.mutate({ id: rank.id, data: editState }, { onSuccess: () => setEditing(false) });
   }
 
-  function handleToggleEdit() {
-    setEditState(savedState(rank));
-    clear();
-    setEditing(!editing);
+  function handleCancelEdit() {
+    setEditState({
+      name: rank.name,
+      can_invite: rank.can_invite ?? false,
+      can_kick: rank.can_kick ?? false,
+      can_manage_ranks: rank.can_manage_ranks ?? false,
+    });
+    setEditing(false);
   }
 
   return (
@@ -201,11 +195,6 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
               can_manage_ranks
             </Badge>
           )}
-          {rank.can_request_gm && (
-            <Badge variant="outline" className="text-xs">
-              can_request_gm
-            </Badge>
-          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button
@@ -226,13 +215,13 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
           >
             Down
           </Button>
-          <Button size="sm" variant="outline" onClick={handleToggleEdit}>
+          <Button size="sm" variant="outline" onClick={() => setEditing((v) => !v)}>
             {editing ? 'Cancel' : 'Edit'}
           </Button>
           <DeleteConfirm
             rank={rank}
             otherRanks={otherRanks}
-            onConfirm={(reassignTo) => send(deleteRank, { rankId: rank.id, reassignTo })}
+            onConfirm={(reassignTo) => deleteRank.mutate({ rankId: rank.id, reassignTo })}
             isPending={deleteRank.isPending}
           />
         </div>
@@ -273,14 +262,6 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
               />
               can_manage_ranks
             </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={editState.can_request_gm}
-                onChange={(e) => setEditState((s) => ({ ...s, can_request_gm: e.target.checked }))}
-              />
-              can_request_gm
-            </label>
           </div>
           <div className="flex gap-2">
             <Button
@@ -290,13 +271,12 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
             >
               {updateRank.isPending ? 'Saving…' : 'Save'}
             </Button>
-            <Button size="sm" variant="outline" onClick={handleToggleEdit}>
+            <Button size="sm" variant="outline" onClick={handleCancelEdit}>
               Cancel
             </Button>
           </div>
         </div>
       )}
-      <Refusal text={refusal} />
     </div>
   );
 }
@@ -309,7 +289,6 @@ export function RankManagementPanel({ covenantId, viewerCapabilities }: RankMana
   const [newName, setNewName] = useState('');
   const { data: ranksPage } = useCovenantRanks(covenantId);
   const createRank = useCreateRank(covenantId);
-  const { refusal, send } = useRefusal();
 
   if (!viewerCapabilities.can_manage_ranks) return null;
 
@@ -320,7 +299,10 @@ export function RankManagementPanel({ covenantId, viewerCapabilities }: RankMana
   function handleCreate() {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    send(createRank, { covenant: covenantId, name: trimmed, tier: nextTier }, () => setNewName(''));
+    createRank.mutate(
+      { covenant: covenantId, name: trimmed, tier: nextTier },
+      { onSuccess: () => setNewName('') }
+    );
   }
 
   return (
@@ -366,7 +348,6 @@ export function RankManagementPanel({ covenantId, viewerCapabilities }: RankMana
             {createRank.isPending ? 'Creating…' : 'Create'}
           </Button>
         </div>
-        <Refusal text={refusal} />
       </CardContent>
     </Card>
   );

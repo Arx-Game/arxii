@@ -1,5 +1,6 @@
 """Tests for the CG house creator (#1884 Phase D): gates, review, materialization."""
 
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import AccountFactory
@@ -294,7 +295,7 @@ class ReviewTests(HouseCreatorTestData):
         self.assertEqual(claim.status, HouseClaimStatus.APPROVED)
         self.assertEqual(claim.reviewed_by, reviewer)
 
-        other = CharacterDraftFactory(selected_area=self.starting_area)
+        other = CharacterDraftFactory()
         second_title = Title.objects.create(
             name="Barony of Elsewhere",
             tier=TitleTier.BARONY,
@@ -767,26 +768,26 @@ class FinalizeRefusalTests(HouseCreatorTestData):
         name_rung(stolen, f"{key}stone")
         return claim
 
-    def test_a_name_taken_after_submit_builds_nothing(self) -> None:
+    def test_a_name_taken_after_submit_rolls_the_whole_claim_back(self) -> None:
         claim = self._approved_claim_whose_land_name_gets_stolen("Rollback")
         sheet = CharacterSheetFactory()
-        with self.assertRaises(HousesServiceError):
+        with self.assertRaises(IntegrityError):
             materialize_house_claim(claim, sheet=sheet)
         assert not Organization.objects.filter(name="House Rollbackwarden").exists()
         assert not Family.objects.filter(name="Rollbackwarden").exists()
 
     def test_the_bind_seam_leaves_the_character_houseless(self) -> None:
-        """``bind_house_claim`` is the writer that finalize builds the house through. It
-        reports the refusal as its own, and puts back the ``family`` that materialize had
-        already stamped on the identity-mapped sheet."""
-        from world.character_creation.estate_writer import bind_house_claim
-        from world.character_creation.sheet_writers import SheetWriteError
+        """``_bind_house_claim`` is the CG-finalize seam that owns this
+        refusal (a private of ``character_creation.services``, imported here
+        because this module owns the claim fixtures): it swallows the
+        refusal, and puts back the ``family`` that materialize had already
+        stamped on the identity-mapped sheet."""
+        from world.character_creation.services import _bind_house_claim
 
-        claim = self._approved_claim_whose_land_name_gets_stolen("Bind")
+        self._approved_claim_whose_land_name_gets_stolen("Bind")
         sheet = CharacterSheetFactory()
 
-        with self.assertRaises(SheetWriteError):
-            bind_house_claim(sheet, claim)
+        _bind_house_claim(self.draft, sheet)
 
         assert sheet.family is None, "no dangling FK left on the shared instance"
         assert not Organization.objects.filter(name="House Bindwarden").exists()

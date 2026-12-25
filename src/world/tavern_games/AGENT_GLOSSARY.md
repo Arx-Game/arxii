@@ -19,13 +19,11 @@ the root `AGENT_GLOSSARY_MAP.md`.
   currency sink), never a parallel money path.
 - **Pot** - the session's escrowed coppers (an integer field on `GameSession`,
   not a purse or treasury). Credited to the winner at resolve (a currency
-  mint). A player who leaves before rolling takes their ante out of it; once a
-  player has rolled, their ante stays in it.
+  mint), or refunded seat-by-seat on leave/abandon.
 - **Resolve** - the internal step that picks a winner once every seated
   persona has rolled: highest roll takes the pot; a tie among the leaders
   resets every seat's roll and the whole table rolls again. Not a player
-  action - it fires automatically when a player rolls or leaves. The last player
-  still seated takes a pot that holds someone else's ante without a roll.
+  action - it fires automatically at the end of `roll`.
 - **Loss cap** - the weekly ceiling (`TavernGamblingConfig.weekly_loss_cap`) on
   coppers a character may ante in one IC week, tracked per
   (character_sheet, game_week) in `GamblingLossLedger.total_lost`. Every ante

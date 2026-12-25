@@ -17,15 +17,6 @@ export function SelectField({ field, value, onChange, disabled }: FieldProps) {
     }
   };
 
-  if (!field.choices?.length) {
-    return (
-      <div className="space-y-2">
-        <Label>{field.label}</Label>
-        <p className="text-sm text-muted-foreground">You have nothing to choose here.</p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-2">
       <Label htmlFor={field.name}>{field.label}</Label>
@@ -34,7 +25,7 @@ export function SelectField({ field, value, onChange, disabled }: FieldProps) {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {field.choices.map((choice) => (
+          {field.choices?.map((choice) => (
             <SelectItem key={choice.value} value={String(choice.value)}>
               {choice.label}
             </SelectItem>

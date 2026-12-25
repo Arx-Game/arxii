@@ -893,8 +893,7 @@ materially different query from `eligible_advanced_paths_for` (see "Path Selecto
 
 ### Per-Character XP Ledger (#3748)
 - `GET /api/character-sheets/{id}/xp-ledger/` — what this character earned and what was
-  spent on them. **Owner-only** (`_check_ownership`: whoever plays the character now, and
-  staff, #5766): XP is the player's business, not
+  spent on them. **Owner-only** (`_check_ownership`): XP is the player's business, not
   something a visitor reads off a public sheet. Lives on the sheet viewset, not
   `/api/progression/`, because the question is per-character; the account dashboard above
   stays the account-wide view.

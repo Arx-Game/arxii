@@ -90,15 +90,16 @@ def user_leads_template(user: _User, template: MissionTemplate) -> bool:
     ``world.stories.permissions.account_may_route_beat``'s ownership walk,
     but starting from the template side.
     """
-    from world.stories.permissions import user_leads_story  # noqa: PLC0415
-
-    if user is None:
+    if user is None or not user.is_authenticated:
+        return False
+    gm_profile = user.gm_profile_or_none
+    if gm_profile is None:
         return False
     try:
         story = template.story_scenario.story
     except ObjectDoesNotExist:
         return False
-    return user_leads_story(user, story)
+    return bool(story.primary_table_id and story.primary_table.gm_id == gm_profile.pk)
 
 
 class IsStaffOrScenarioOwner(BasePermission):

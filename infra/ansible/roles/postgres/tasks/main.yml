@@ -85,9 +85,8 @@
 # A schema grant rather than making the app role the database owner: ownership
 # would also confer DROP DATABASE, which this role deliberately never wants
 # (see "create-if-absent, NEVER drop" above). CREATE+USAGE is what migrations
-# actually need — the app then owns every table it creates. One migration
-# installs an extension (pg_trgm, #5802). It is a trusted extension, so the
-# database-level CREATE granted above is enough and no superuser is involved.
+# actually need — the app then owns every table it creates. No migration in
+# this repo needs CREATE EXTENSION or any other superuser-only operation.
 - name: Grant CREATE/USAGE on schema public (PG15+ revoked it from PUBLIC)
   community.postgresql.postgresql_privs:
     db: "{{ postgres_db_name }}"

@@ -163,8 +163,6 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
 | `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
-| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692) |
-| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address |
 | `/api/auth/browser/v1/auth/signup` | POST | Public (gated) | allauth headless signup — the frontend posts `{username, email, password, invite_token?}` here; `invite_token` is omitted entirely when the signup form's Invite Code field is empty |
 
 ---
@@ -177,11 +175,6 @@ retries the send, and staff can hand over a verification link directly (below).
   the form only on an explicit `open: false` with no invite param present (never
   while the status fetch is still loading — a slow/failed check doesn't block
   signup).
-  The form asks whether a username is taken once typing pauses (`useUsernameAvailable`),
-  and a lookup that fails or is refused never stops a sign-up: the signup endpoint makes
-  the same check. An address already in use reaches the "Check Your Email" page like any
-  other, and allauth mails its owner that the account exists (at most one mail to an address
-  every three minutes).
 - `frontend/src/staff/pages/StaffInvitesPage.tsx` (routed at `/staff/invites`,
   linked from the Staff Hub) — issue form (email + optional note), status-filter
   tabs, per-invite resend-email/copy-link/revoke actions. Mirrors
@@ -225,9 +218,6 @@ exists for invites. See ADR-0216 for why this is an HTTPS API call and not SMTP.
 - `NEW_ACCOUNT_REGISTRATION_ENABLED = False` (`src/server/conf/settings.py`) closes
   Evennia's telnet `create` command — the only other account-creation door besides
   the web signup form, which the adapter gates separately.
-- `ACCOUNT_LOOKUP_RATE = "10/min"` (`src/server/conf/settings.py`) is what one caller
-  address may ask of the two lookups above together (`web.api.throttles.AccountLookupThrottle`,
-  #5692).
 - The telnet connect screen (`src/server/conf/connection_screens.py`) points a
   telnet-only visitor at the website and reminds a newly-created account to run
   `account email <address>` to satisfy the mandatory email-verification gate.
@@ -380,22 +370,6 @@ question on #4119.
   middleware has run, so mounting them again needs a ban check of their own.
 
 Tests: `integration_tests/test_ban_and_boot_journeys.py`.
-
-### A browser's saved sign-in (#5699)
-
-The game websocket signs a browser in from its cookie. `SecureWebSocketClient.get_client_session`
-(`server/portal/secure_websocket.py`) first asks Django the questions every web request is asked:
-the account is active, and its password is still the one the browser signed in with. Otherwise
-the connection opens signed out. The Portal is a process of its own, so it reads the account from
-the database each time. A `connect` typed on the socket signs in that socket and never the
-browser. If the saved game account is not the website's, the Portal clears it: that connection
-opens signed out, and the next page load and connection sign in as the website account.
-
-When the database does not answer, a connection that is opening fails and the web client tries
-again. A close always finishes: the Server is told and the socket is closed.
-
-Tests: `server/portal/tests/test_saved_sign_in.py`,
-`integration_tests/test_client_input_journeys.py`.
 
 ### Admin
 

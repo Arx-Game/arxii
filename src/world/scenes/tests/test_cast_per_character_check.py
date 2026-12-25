@@ -24,11 +24,7 @@ from django.test import TestCase
 from evennia import create_object
 from evennia.accounts.models import AccountDB
 
-from world.character_creation.factories import (
-    BeginningTraditionFactory,
-    make_unknown_upbringing,
-    single_resonance_weights,
-)
+from world.character_creation.factories import make_unknown_upbringing, single_resonance_weights
 from world.character_creation.models import Beginnings, CharacterDraft, StartingArea
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import DEFAULT_STATS
@@ -147,7 +143,6 @@ class CastUsesPathMagicCheckTests(TestCase):
         ResonanceFactory()
         cls.resonance = primal_resonance()
         cls.tradition = TraditionFactory()
-        BeginningTraditionFactory(beginning=cls.beginnings, tradition=cls.tradition)
         # An ordinary skill the draft spends points on.
         cls.skill = SkillFactory(name="CastPCRitualism")
 

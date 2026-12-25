@@ -110,7 +110,6 @@ Describes the player's current location. The payload includes the room, nearby o
   "room_state",
   [],
   {
-    "character_name": "Ysmay",
     "room": { "dbref": "#1", "name": "Courtyard", "thumbnail_url": null, "commands": [] },
     "objects": [
       { "dbref": "#2", "name": "Bench", "thumbnail_url": null, "commands": ["sit"] }
@@ -121,12 +120,6 @@ Describes the player's current location. The payload includes the room, nearby o
   }
 ]
 ```
-
-`character_name` is the character whose room this is, as `puppet_changed` names it. A web
-client that is still waiting for its own character's room ignores a frame that names another
-character: a new connection is first put on the account's remembered character, which may be
-the one in another window, and `state_sequence` counts per character (#5759). A
-`command_error` for a failed entry carries the same field.
 
 Clients should display placeholder icons when `thumbnail_url` is null.
 

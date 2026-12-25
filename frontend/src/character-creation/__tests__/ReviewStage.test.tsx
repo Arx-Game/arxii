@@ -40,29 +40,15 @@ let skillBudget: SkillPointBudget | undefined;
 let markings: DraftMarking[] = [];
 
 const submit = vi.fn();
-const resubmit = vi.fn();
-let resubmitError: Error | null = null;
-let submittedLast = 0;
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
   return {
     ...actual,
-    useSubmitDraft: () => ({
-      mutate: submit,
-      isPending: false,
-      isError: false,
-      submittedAt: submittedLast,
-    }),
-    useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
-    useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
-    useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
-    useResubmitDraft: () => ({
-      mutate: resubmit,
-      isPending: false,
-      isError: resubmitError !== null,
-      error: resubmitError,
-      submittedAt: resubmitError ? 1 : 0,
-    }),
+    useSubmitDraft: () => ({ mutate: submit, isPending: false, isError: false }),
+    useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+    useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+    useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+    useResubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
     useDraftApplication: vi.fn(() => ({ data: null })),
     // No query data: cgRemaining/conversionRate fall back to the draft prop's
     // own cg_points_remaining, so each test controls it via the draft fixture
@@ -207,9 +193,6 @@ function renderReview(
 describe('ReviewStage', () => {
   beforeEach(() => {
     submit.mockClear();
-    resubmit.mockClear();
-    resubmitError = null;
-    submittedLast = 0;
     mockNavigate.mockClear();
     draftDistinctions = [];
     reviewSheet = undefined;
@@ -683,73 +666,6 @@ describe('ReviewStage', () => {
     });
   });
 
-  describe('resubmitting (#5773)', () => {
-    beforeEach(() => {
-      vi.mocked(useDraftApplication).mockReturnValue({
-        data: {
-          status: 'revisions_requested',
-          reviewer_name: null,
-          expires_at: null,
-          comments: [],
-        },
-      } as unknown as ReturnType<typeof useDraftApplication>);
-    });
-
-    it('names the unfinished stage and links to it, as the first submission does', async () => {
-      const onStageSelect = vi.fn();
-      renderReview(
-        {
-          ...mockCompleteDraft,
-          stage_completion: { ...mockCompleteDraft.stage_completion, [Stage.GIFT]: false },
-        },
-        { onStageSelect }
-      );
-      const again = screen.getByRole('button', { name: 'Resubmit for review' });
-      expect(again).toHaveAttribute('aria-disabled', 'true');
-      expect(again).toHaveAccessibleDescription(/^Finish this stage before submitting: Gift/);
-      await userEvent.click(again);
-      expect(resubmit).not.toHaveBeenCalled();
-      const door = document.getElementById('incomplete-link')!;
-      expect(door).toHaveFocus();
-      await userEvent.click(door);
-      expect(onStageSelect).toHaveBeenCalledWith(Stage.GIFT);
-    });
-
-    it('sends a finished character with its note', async () => {
-      renderReview(mockCompleteDraft);
-      await userEvent.type(screen.getByLabelText('Notes for staff (optional)'), 'Eyes changed');
-      await userEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
-      expect(resubmit).toHaveBeenCalledWith({
-        draftId: mockCompleteDraft.id,
-        comment: 'Eyes changed',
-      });
-    });
-
-    it("prints the server's own reason when it refuses", () => {
-      resubmitError = new Error('Draft is not complete enough to submit.');
-      renderReview(mockCompleteDraft);
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Draft is not complete enough to submit.'
-      );
-      expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
-    });
-  });
-
-  it('forgets a refusal once a later door is answered (#5773)', () => {
-    vi.mocked(useDraftApplication).mockReturnValue({
-      data: { status: 'submitted', reviewer_name: null, expires_at: null, comments: [] },
-    } as unknown as ReturnType<typeof useDraftApplication>);
-    resubmitError = new Error('Draft is not complete enough to submit.');
-    submittedLast = 2;
-    renderReview(mockCompleteDraft);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('does not promise that a submitted stage can be reopened (#5773)', () => {
-    renderReview(mockCompleteDraft);
-    expect(screen.queryByText(/reopen any stage/i)).not.toBeInTheDocument();
-  });
-
   describe('approved testament', () => {
     it('keeps a door into the world and navigates to /game on click', async () => {
       vi.mocked(useDraftApplication).mockReturnValue({
@@ -835,13 +751,16 @@ describe('ReviewStage', () => {
       expect(screen.queryByRole('link', { name: 'Review Sheet' })).not.toBeInTheDocument();
     });
 
-    it('names no date on a denied or withdrawn draft: nothing is deleted on it (#5773)', async () => {
+    it('keeps the expiry date on a denied or withdrawn draft', async () => {
       const expires = '2026-12-31T12:00:00Z';
+      const date = new Date(expires).toLocaleDateString();
       withStatus('denied', expires);
       const { unmount } = renderReview(mockCompleteDraft);
-      expect(await screen.findByText('Testchar denied.')).toBeInTheDocument();
+      expect(
+        await screen.findByText(`Testchar denied. Draft expires on ${date}.`)
+      ).toBeInTheDocument();
       unmount();
-      withStatus('withdrawn', expires);
+      withStatus('withdrawn');
       renderReview(mockCompleteDraft);
       expect(await screen.findByText('Testchar withdrawn.')).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Review Sheet' })).not.toBeInTheDocument();

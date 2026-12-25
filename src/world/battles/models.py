@@ -88,8 +88,7 @@ class Battle(SharedMemoryModel):
     is_paused = models.BooleanField(
         default=False,
         help_text=(
-            "Waits for a player who lost the connection (#1899); cleared when everyone "
-            "still fighting is back (#5770). See settle_battle_pause."
+            "Set when a participant disconnects (#1899) — see maybe_pause_battle_for_disconnect."
         ),
     )
     afk_peril_override = models.BooleanField(

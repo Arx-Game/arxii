@@ -447,8 +447,7 @@ Key service functions for scene round lifecycle:
   relationships-app label UI.
 
 ### `interaction_views.py`
-- **`InteractionViewSet`**: Interaction read + delete + mark_private. The last two are for the player
-  the line belongs to (`written_by_player`, `of_party`), not a later player of the character (#5741).
+- **`InteractionViewSet`**: Interaction read + delete + mark_private
 - **`InteractionFavoriteViewSet`**: Toggle favorites — routes through
   `world.scenes.reaction_toggle_services.toggle_interaction_favorite` (the sole mutator), the same
   seam telnet `CmdReact` reaches via `ToggleFavoriteAction` (#1341).

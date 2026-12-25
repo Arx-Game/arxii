@@ -5,14 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.db import transaction
-
 from actions.base import Action
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
+from world.scenes.constants import SceneAction
+from world.scenes.services import broadcast_scene_message
 from world.stories.models import Beat
 
 # Repeated failure messages, extracted to satisfy S1192 (duplicate string literals).
@@ -75,15 +75,16 @@ class StartSceneAction(Action):
 
             # The name the starter typed (``scene start <name>``) or sent; until
             # #3657's journey asked, it was parsed and then dropped here.
-            # One transaction: ``create_scene_in_room`` announces the scene when it commits,
-            # and the announcement tells each page whether its player owns the scene.
-            with transaction.atomic():
-                scene = ensure_scene_for_location(room, name=kwargs.get("name") or None)
-                add_present_as_co_owners(scene, room)
-                enroll_present_table_gms(scene, room)
-                # #3069 sub-item 4: fold prior unattached RP into the scene right as it
-                # starts — the single seam both telnet and web reach for scene creation.
-                capture = capture_prescene_interactions(scene, room)
+            scene = ensure_scene_for_location(room, name=kwargs.get("name") or None)
+            add_present_as_co_owners(scene, room)
+            enroll_present_table_gms(scene, room)
+            # #3069 sub-item 4: fold prior unattached RP into the scene right as it
+            # starts — the single seam both telnet and web reach for scene creation.
+            capture = capture_prescene_interactions(scene, room)
+            # Tell everyone in the room it began (#4418): #3069 moved web Start Scene
+            # onto this action and the START push was left behind, so only the
+            # starter's own page knew there was a scene.
+            broadcast_scene_message(scene, SceneAction.START)
             message = "A scene begins."
             if capture.pending_consent_count:
                 plural = "s" if capture.pending_consent_count != 1 else ""

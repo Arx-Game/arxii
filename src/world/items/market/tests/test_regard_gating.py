@@ -166,14 +166,16 @@ class WareListingUnaffectedTests(TestCase):
 
     def test_ware_purchase_never_touches_regard(self) -> None:
         from world.items.market.services import list_ware, purchase_ware
-        from world.items.services.materialize import create_item_for_character
+        from world.items.models import ItemInstance
 
         crafter = _persona("Crafter")
         buyer = _persona("Buyer", gold=5000)
         stall = MarketStall.objects.create(square=_square(), name="PC Stall", owner_persona=crafter)
         template = ItemTemplateFactory(name="Unfinished Plate")
-        instance = create_item_for_character(
-            template, crafter.character_sheet, crafter_character_sheet=crafter.character_sheet
+        instance = ItemInstance.objects.create(
+            template=template,
+            holder_character_sheet=crafter.character_sheet,
+            crafter_character_sheet=crafter.character_sheet,
         )
         listing = list_ware(stall=stall, seller=crafter, item_instance=instance, price=500)
         finishing_pass = purchase_ware(listing=listing, buyer=buyer)

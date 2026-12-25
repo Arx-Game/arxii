@@ -23,8 +23,6 @@ export interface DraftKey {
 export interface DraftMode {
   command: string;
   targets: string[];
-  /** The face behind `targets[0]`; a whisper goes to it (#5759). */
-  targetPersonaId?: number;
 }
 
 export interface Draft {

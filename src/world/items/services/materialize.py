@@ -1,12 +1,13 @@
-"""Create items for characters, and give a row-only ItemInstance its Evennia object (#1909).
+"""Materialize a row-only ItemInstance as a physical Evennia object (#1909).
 
-The inventory lists an item by where its game object is, and dropping, giving, stowing
-and stealing read the same place. So an item a character gets is created by
-``create_item_for_character``, which makes the row and the object together (#5757).
-
-A row-only ItemInstance (``game_object`` null) is in no inventory. That is right for
-something no character carries: a building permit, a stone still in a mine, an item in the
-custody of an org vault or a letter. A mined stone keeps no object when it is collected.
+Row-only ItemInstances (``game_object`` null) are an established pattern for
+narrative grants and permits (``narrative_grants.py``) — those items live in
+menus and detail panes, not rooms. Physical money is different: a minted coin
+cache must be droppable, givable, stowable, and stealable, all of which route
+through ``ItemState.is_in_possession`` / ``is_reachable_by`` and therefore
+require a real ``ObjectDB`` with a location. The mint services call this
+right after creating the instance so coin is born physical in the minter's
+inventory.
 """
 
 from __future__ import annotations
@@ -16,8 +17,6 @@ from typing import TYPE_CHECKING
 from evennia.utils.create import create_object
 
 if TYPE_CHECKING:
-    from typing import Any
-
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -95,28 +94,6 @@ def set_item_name(instance: ItemInstance, name: str) -> None:
     sync_item_object_key(instance)
 
 
-def create_item_for_character(
-    template: ItemTemplate, sheet: CharacterSheet, **fields: Any
-) -> ItemInstance:
-    """Create an item of ``template`` and put it in the inventory of ``sheet`` (#5757).
-
-    Every new item a character is given comes from here. A consumable starts with all the uses
-    its template names, and the item has its game object from the start, so the character
-    can use, wear, drop and give it. ``fields`` are the other columns of the instance
-    (``quantity``, ``quality_tier``, the crafter). The caller owns the transaction.
-    """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-
-    instance = ItemInstance.objects.create(
-        template=template,
-        holder_character_sheet=sheet,
-        charges=template.max_charges,
-        **fields,
-    )
-    materialize_item_game_object(instance, sheet)
-    return instance
-
-
 def materialize_item_game_object(
     instance: ItemInstance,
     holder_sheet: CharacterSheet,
@@ -127,9 +104,10 @@ def materialize_item_game_object(
     ObjectDB) and the character's ``carried_items`` cache is invalidated so
     the next inventory read sees the new item.
 
-    Returns ``None`` (leaving the instance row-only) when the sheet has no
-    character object to place the item on — a defensive guard;
-    ``CharacterSheet.character`` is the PK so a live sheet always has one.
+    Returns ``None`` (leaving the instance row-only, the narrative-grant
+    behavior) when the sheet has no character object to place the item on —
+    a defensive guard; ``CharacterSheet.character`` is the PK so a live sheet
+    always has one.
     """
     character = holder_sheet.character
     if character is None:

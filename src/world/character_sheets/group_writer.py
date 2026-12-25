@@ -389,8 +389,8 @@ def change_membership(  # noqa: PLR0913 - keyword-only; one argument per change
         raise _covenant_refusal(exc) from exc
     finally:
         if not written:
-            # A write that fails half way is rolled back in the database, not on the
-            # identity-mapped instance.
+            # A refused engage stamps ``is_secondary`` before it validates; the
+            # rollback restores the row, not the identity-mapped instance.
             membership.flush_from_cache(force=True)
     return membership
 

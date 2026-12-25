@@ -5,7 +5,7 @@
  * confirm state per side. An item picker sourced from `useInventory` (your
  * `carried_items`) lets you stage anything you're holding; staging or
  * changing the coin amount resets both confirms server-side, so the panel
- * just re-renders off the next frame/invalidation rather than tracking that
+ * just re-renders off the next poll/invalidation rather than tracking that
  * itself. The server says which side is the viewer's (`viewer_is_initiator`,
  * `offered_by_me`) and sends no sheet id.
  */
@@ -16,23 +16,21 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCoppers } from '@/lib/currency';
 import { useInventory } from '@/inventory/hooks/useInventory';
-import type { TradeItemStake, TradeSession } from '../api';
+import type { TradeItemStake } from '../api';
 import {
   useAcceptTrade,
   useCancelTrade,
   useConfirmTrade,
   useSetTradeCoin,
   useStageTradeItem,
+  useTradeSession,
   useUnstageTradeItem,
 } from '../queries';
 
 export interface TradePanelProps {
-  /** An open trade, as `TradeWindow` read it. */
-  session: TradeSession;
+  sessionId: number;
   /** ObjectDB pk of the viewer's active character. */
   actorCharacterId: number;
-  /** The other side is not in the room under the face they trade as (#5758). */
-  partnerAway?: boolean;
 }
 
 function parseNonNegativeAmount(text: string): number | null {
@@ -47,6 +45,7 @@ interface SideProps {
   confirmed: boolean;
   stakes: TradeItemStake[];
   isMine: boolean;
+  isActive: boolean;
   onUnstage?: (stakeId: number) => void;
   unstageBusy?: boolean;
 }
@@ -57,6 +56,7 @@ function TradeSide({
   confirmed,
   stakes,
   isMine,
+  isActive,
   onUnstage,
   unstageBusy,
 }: SideProps) {
@@ -76,7 +76,7 @@ function TradeSide({
         {stakes.map((stake) => (
           <li key={stake.id} className="flex items-center justify-between text-sm">
             <span>{stake.item_name}</span>
-            {isMine && onUnstage && (
+            {isMine && isActive && onUnstage && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -95,26 +95,24 @@ function TradeSide({
   );
 }
 
-export function TradePanel({ session, actorCharacterId, partnerAway }: TradePanelProps) {
-  const sessionId = session.id;
+export function TradePanel({ sessionId, actorCharacterId }: TradePanelProps) {
+  const { data: session } = useTradeSession(sessionId);
   const [coinText, setCoinText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const accept = useAcceptTrade(actorCharacterId, sessionId);
   const stage = useStageTradeItem(actorCharacterId, sessionId);
-  const unstage = useUnstageTradeItem(actorCharacterId);
+  const unstage = useUnstageTradeItem(actorCharacterId, sessionId);
   const setCoin = useSetTradeCoin(actorCharacterId, sessionId);
   const confirm = useConfirmTrade(actorCharacterId, sessionId);
   const cancel = useCancelTrade(actorCharacterId, sessionId);
 
-  const isActive = session.status === 'active';
-  const { data: inventory, isError: inventoryFailed } = useInventory(
-    isActive ? actorCharacterId : undefined,
-    { throwOnError: false }
-  );
+  const isActive = session?.status === 'active';
+  const { data: inventory } = useInventory(isActive ? actorCharacterId : undefined);
+
+  if (!session) return null;
 
   const viewerIsInitiator = session.viewer_is_initiator;
-  const partnerName = viewerIsInitiator ? session.counterparty_name : session.initiator_name;
   const myStakes = session.item_stakes.filter((s) => s.offered_by_me);
   const theirStakes = session.item_stakes.filter((s) => !s.offered_by_me);
   const myCoppers = viewerIsInitiator ? session.initiator_coppers : session.counterparty_coppers;
@@ -147,43 +145,27 @@ export function TradePanel({ session, actorCharacterId, partnerAway }: TradePane
 
   return (
     <Card data-testid="trade-panel">
-      <CardHeader className="p-3 pb-2">
-        <CardTitle className="text-base">Trade with {partnerName}</CardTitle>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">
+          Trade with {viewerIsInitiator ? session.counterparty_name : session.initiator_name}
+        </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3 p-3 pt-0">
-        {partnerAway && (
-          <p className="text-sm text-muted-foreground" data-testid="trade-partner-away">
-            {partnerName} is not here.
-          </p>
+      <CardContent className="space-y-3">
+        {session.status === 'proposed' && !viewerIsInitiator && (
+          <Button
+            size="sm"
+            disabled={accept.isPending}
+            onClick={() => runMutation(() => accept.mutateAsync())}
+            data-testid="accept-trade-button"
+          >
+            {accept.isPending ? 'Accepting…' : 'Accept Trade'}
+          </Button>
         )}
         {session.status === 'proposed' && viewerIsInitiator && (
           <p className="text-sm text-muted-foreground">Waiting for them to accept.</p>
         )}
-        {session.status === 'proposed' && (
-          <div className="flex gap-2">
-            {!viewerIsInitiator && (
-              <Button
-                size="sm"
-                disabled={accept.isPending}
-                onClick={() => runMutation(() => accept.mutateAsync())}
-                data-testid="accept-trade-button"
-              >
-                {accept.isPending ? 'Accepting…' : 'Accept Trade'}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={cancel.isPending}
-              onClick={() => runMutation(() => cancel.mutateAsync())}
-              data-testid="decline-trade-button"
-            >
-              {viewerIsInitiator ? 'Cancel' : 'Decline'}
-            </Button>
-          </div>
-        )}
 
-        {isActive && (
+        {(session.status === 'active' || session.status === 'completed') && (
           <div className="flex flex-col gap-3 sm:flex-row">
             <TradeSide
               title="Your Offer"
@@ -191,6 +173,7 @@ export function TradePanel({ session, actorCharacterId, partnerAway }: TradePane
               confirmed={myConfirmed}
               stakes={myStakes}
               isMine
+              isActive={isActive}
               onUnstage={(stakeId) => runMutation(() => unstage.mutateAsync(stakeId))}
               unstageBusy={unstage.isPending}
             />
@@ -200,6 +183,7 @@ export function TradePanel({ session, actorCharacterId, partnerAway }: TradePane
               confirmed={theirConfirmed}
               stakes={theirStakes}
               isMine={false}
+              isActive={isActive}
             />
           </div>
         )}
@@ -256,12 +240,7 @@ export function TradePanel({ session, actorCharacterId, partnerAway }: TradePane
               </div>
             )}
 
-            {inventoryFailed && (
-              <p className="text-sm text-destructive">Items could not be loaded.</p>
-            )}
-
-            {/* In reach on a phone, where the rest of the card scrolls behind it (#5758). */}
-            <div className="sticky bottom-0 flex gap-2 border-t bg-card py-2">
+            <div className="flex gap-2">
               <Button
                 size="sm"
                 disabled={confirm.isPending || myConfirmed}
@@ -281,6 +260,17 @@ export function TradePanel({ session, actorCharacterId, partnerAway }: TradePane
               </Button>
             </div>
           </>
+        )}
+
+        {session.status === 'completed' && (
+          <p className="text-sm text-green-600" data-testid="trade-completed">
+            Trade complete.
+          </p>
+        )}
+        {session.status === 'cancelled' && (
+          <p className="text-sm text-muted-foreground" data-testid="trade-cancelled">
+            Trade cancelled.
+          </p>
         )}
 
         {error && (

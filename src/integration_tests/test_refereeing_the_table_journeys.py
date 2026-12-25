@@ -18,7 +18,6 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
@@ -41,7 +40,7 @@ from world.magic.factories import (
     TechniqueFactory,
     UltimateTechniqueFactory,
 )
-from world.magic.models import CharacterGift, CharacterTechnique, TechniqueProgress, Thread
+from world.magic.models import CharacterGift, CharacterTechnique, Thread
 from world.mechanics.models import ModifierTarget
 from world.narrative.models import NarrativeMessage
 from world.progression.models import (
@@ -448,42 +447,6 @@ class RewardingAPlayerByFiat(_TheLongTable):
             ).value,
             STAT_POINT_VALUE,
         )
-
-    @tag("regression")
-    def test_a_technique_in_training_is_granted_into_its_own_place(self) -> None:
-        """Regression for #5765. The gift allows three. She knows two and has the third in
-        training: the GM may grant that one, and a fourth is still refused."""
-        gift = GiftFactory(name="Emberwork", kind=GiftKind.MINOR)
-        resonance = ResonanceFactory()
-        gift.resonances.add(resonance)
-        sheet = self.ysmay.sheet_data
-        CharacterGift.objects.create(character=sheet, gift=gift)
-        Thread.objects.create(
-            owner=sheet,
-            resonance=resonance,
-            target_kind=TargetKind.GIFT,
-            target_gift=gift,
-            level=0,
-        )
-        first, second, third = (
-            TechniqueFactory(gift=gift, name=name)
-            for name in ("Ember Lance", "Cinder Veil", "Ash Step")
-        )
-        TechniqueFactory(gift=gift, name="Coal Heart")
-        for technique in (first, second):
-            CharacterTechnique.objects.create(character=sheet, technique=technique)
-        TechniqueProgress.objects.create(
-            character_sheet=sheet,
-            technique=third,
-            total_required=10,
-            source=AccessChangeSource.ACADEMY_TRAINING,
-        )
-        full = "You have reached the maximum techniques for this gift"
-        self.assertIn(full, self.telnet(self.ravenna, "gm award Ysmay technique=Coal Heart"))
-        told = self.telnet(self.ravenna, "gm award Ysmay technique=Ash Step")
-        self.assertIn("Granted Ash Step to Ysmay.", told)
-        self.assertIn(full, self.telnet(self.ravenna, "gm award Ysmay technique=Coal Heart"))
-        self.assertEqual(CharacterTechnique.objects.filter(character=sheet).count(), 3)
 
     def test_a_technique_is_granted_from_a_gift_she_holds(self) -> None:
         gift = GiftFactory(name="Emberwork", kind=GiftKind.MINOR)

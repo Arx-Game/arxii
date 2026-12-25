@@ -16,7 +16,6 @@ from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
-from world.achievements.constants import AccessChangeSource
 from world.action_points.models import ActionPointPool
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckType, CheckTypeTrait
@@ -29,11 +28,9 @@ from world.currency.services import (
     mint_favor_token,
     transfer,
 )
-from world.magic.constants import GiftKind, MagicActivity, TargetKind
+from world.magic.constants import GiftKind, MagicActivity
 from world.magic.factories import (
-    CharacterGiftFactory,
     CharacterGiftUnlockFactory,
-    CharacterTechniqueFactory,
     GiftFactory,
     GiftUnlockFactory,
     MagicActivitySkillFactory,
@@ -42,7 +39,6 @@ from world.magic.factories import (
     TechniqueFactory,
     TechniqueStyleFactory,
     TechniqueTeachingOfferFactory,
-    ThreadFactory,
 )
 from world.magic.models import CharacterTechnique, TechniqueProgress, TrainingOutcomeAward
 from world.npc_services.constants import OfferKind
@@ -384,163 +380,3 @@ class TrainingAtTheAcademy(JourneyCase):
         result = self.web(learner, "train_technique", technique_id=self.technique.pk)
         self.assertTrue(result.detail.success, result.detail.message)
         return result.detail.data
-
-
-@tag("regression")
-class TheLastTechniqueAGiftAllows(JourneyCase):
-    """Regression for #5765. A gift at this depth allows three techniques. Ysmay knows two and
-    has the third in training, one point from the end: the last session teaches it, on the web
-    and at the command line, and a refused session spends nothing."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.hall = self.make_room("The Practice Hall")
-        self.gift = GiftFactory(name="Emberwork", kind=GiftKind.MINOR)
-        resonance = ResonanceFactory()
-        self.gift.resonances.add(resonance)
-        self.first, self.second, self.third, self.fourth = (
-            TechniqueFactory(gift=self.gift, name=name)
-            for name in ("Ember Lance", "Cinder Veil", "Ash Step", "Coal Heart")
-        )
-        ensure_level_ladder()
-        CheckTypeFactory(name="Technique Training")
-        self.success, _ = CheckOutcome.objects.get_or_create(
-            name="Success", defaults={"success_level": 1}
-        )
-        TrainingOutcomeAward.objects.update_or_create(
-            outcome_tier=self.success, defaults={"dev_point_multiplier": 1}
-        )
-        self.ysmay = self.make_player("Ysmay", room=self.hall)
-        self.sheet = self.ysmay.sheet_data
-        CharacterGiftFactory(character=self.sheet, gift=self.gift)
-        ThreadFactory(
-            owner=self.sheet,
-            resonance=resonance,
-            target_trait=None,
-            target_kind=TargetKind.GIFT,
-            target_gift=self.gift,
-            level=0,
-        )
-        for technique in (self.first, self.second):
-            CharacterTechniqueFactory(character=self.sheet, technique=technique)
-        self.pool = ActionPointPool.get_or_create_for_character(self.ysmay)
-        self.pool.current = STARTING_AP
-        self.pool.save()
-
-    def _in_training(self, technique) -> TechniqueProgress:
-        return TechniqueProgress.objects.create(
-            character_sheet=self.sheet,
-            technique=technique,
-            points_accumulated=9,
-            total_required=10,
-            source=AccessChangeSource.ACADEMY_TRAINING,
-        )
-
-    def _known(self) -> set[str]:
-        return set(
-            CharacterTechnique.objects.filter(character=self.sheet).values_list(
-                "technique__name", flat=True
-            )
-        )
-
-    def _assert_ap(self, expected: int) -> None:
-        """What the pages read (the cached pool) and what the table holds agree."""
-        cached = ActionPointPool.get_or_create_for_character(self.ysmay).current
-        stored = ActionPointPool.objects.values_list("current", flat=True).get(pk=self.pool.pk)
-        self.assertEqual((cached, stored), (expected, expected))
-
-    def _train_on_the_web(self, technique, ap: int = 1):
-        with force_check_outcome(self.success):
-            return self.web(
-                self.ysmay, "train_technique", technique_id=technique.pk, ap_to_invest=ap
-            ).detail
-
-    def test_the_last_session_teaches_it_on_the_web(self) -> None:
-        self._in_training(self.third)
-        result = self._train_on_the_web(self.third)
-        self.assertTrue(result.success, result.message)
-        self.assertEqual(result.message, "Your training pays off — you've learned Ash Step!")
-        self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
-        self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet).exists())
-        self._assert_ap(STARTING_AP - 1)
-
-    def test_the_last_session_teaches_it_at_the_command_line(self) -> None:
-        self._in_training(self.third)
-        with force_check_outcome(self.success):
-            told = strip_ansi(self.telnet(self.ysmay, "train technique Ash Step=1"))
-        self.assertIn("you've learned Ash Step!", told)
-        self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
-        self._assert_ap(STARTING_AP - 1)
-
-    def test_a_fourth_cannot_be_started_while_the_third_is_in_training(self) -> None:
-        self._in_training(self.third)
-        CharacterGiftUnlockFactory(character=self.sheet, unlock=GiftUnlockFactory(gift=self.gift))
-        wren = self.make_player("Wren", room=self.hall)
-        offer = TechniqueTeachingOfferFactory(
-            teacher=wren.sheet_data.roster_entry.tenures.get(end_date__isnull=True),
-            technique=self.fourth,
-            learn_ap_cost=5,
-            banked_ap=0,
-        )
-        told = strip_ansi(self.telnet(self.ysmay, f"learn technique {offer.pk}"))
-        self.assertIn("You have reached the maximum techniques for this gift", told)
-        self.assertFalse(TechniqueProgress.objects.filter(technique=self.fourth).exists())
-        # Teaching starts the third as well, and its last session finishes it.
-        TechniqueProgress.objects.all().delete()
-        offer.technique = self.third
-        offer.save()
-        told = strip_ansi(self.telnet(self.ysmay, f"learn technique {offer.pk}"))
-        self.assertNotIn("maximum", told)
-        meter = TechniqueProgress.objects.get(technique=self.third)
-        left = meter.total_required - meter.points_accumulated
-        result = self._train_on_the_web(self.third, ap=left)
-        self.assertTrue(result.success, result.message)
-        self.assertIn("Ash Step", self._known())
-
-    def test_a_technique_known_and_still_in_training_takes_one_place(self) -> None:
-        """Regression for #5765. She learned Cinder Veil by another road while she trained it.
-        It counted twice, so the gift was full with two techniques."""
-        self._in_training(self.second)
-        CharacterGiftUnlockFactory(character=self.sheet, unlock=GiftUnlockFactory(gift=self.gift))
-        wren = self.make_player("Wren", room=self.hall)
-        offer = TechniqueTeachingOfferFactory(
-            teacher=wren.sheet_data.roster_entry.tenures.get(end_date__isnull=True),
-            technique=self.third,
-            learn_ap_cost=5,
-            banked_ap=0,
-        )
-
-        told = strip_ansi(self.telnet(self.ysmay, f"learn technique {offer.pk}"))
-
-        self.assertNotIn("maximum", told)
-        meter = TechniqueProgress.objects.get(technique=self.third)
-        result = self._train_on_the_web(
-            self.third, ap=meter.total_required - meter.points_accumulated
-        )
-        self.assertTrue(result.success, result.message)
-        self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
-
-    def test_a_session_that_is_refused_spends_no_action_points(self) -> None:
-        # Staff handed her a third technique some other way, so the gift is full without the
-        # one in training.
-        CharacterTechniqueFactory(character=self.sheet, technique=self.fourth)
-        meter = self._in_training(self.third)
-        result = self._train_on_the_web(self.third)
-        self.assertFalse(result.success)
-        self.assertIn("You have reached the maximum techniques for this gift", result.message)
-        self._assert_ap(STARTING_AP)
-        meter.refresh_from_db()
-        self.assertEqual(meter.points_accumulated, 9)
-
-        # She learned the one in training by another road: her last session is refused too.
-        CharacterTechnique.objects.get(character=self.sheet, technique=self.fourth).delete()
-        CharacterTechniqueFactory(character=self.sheet, technique=self.third)
-        result = self._train_on_the_web(self.third)
-        self.assertFalse(result.success)
-        self.assertIn("already knows Ash Step", result.message)
-        self._assert_ap(STARTING_AP)

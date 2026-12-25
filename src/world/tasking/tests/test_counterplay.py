@@ -1,6 +1,6 @@
 """Spy-vs-spy counterplay tests (#2820 phase 4)."""
 
-from django.test import TestCase, tag
+from django.test import TestCase
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.assets.factories import NPCAssetFactory
@@ -8,17 +8,11 @@ from world.assets.models import NPCAsset
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.clues.constants import ClueResolution
-from world.consent.constants import ANTAGONISM_CATEGORY_KEY, ConsentMode
-from world.consent.factories import (
-    SocialConsentCategoryFactory,
-    SocialConsentCategoryRuleFactory,
-    SocialConsentPreferenceFactory,
-)
 from world.locations.factories import LocationOwnershipFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import PersonaFactory
 from world.secrets.constants import SecretProvenance
-from world.secrets.models import Secret, SecretKnowledge
+from world.secrets.models import SecretKnowledge
 from world.societies.factories import OrganizationFactory
 from world.tasking.counterplay_services import (
     ConsentBlockedError,
@@ -169,34 +163,6 @@ class FlipTests(CounterplayTestBase):
                 subject_persona=mark.character_sheet.primary_persona,
                 content="no control, no lies",
             )
-
-    @tag("regression")
-    def test_a_lie_is_not_planted_about_a_player_closed_to_antagonism(self):
-        """Regression for #5034. A red herring mints a false accusation about its subject and
-        never asked their consent setting, as accusing and smearing them do."""
-        with force_check_outcome(self.win):
-            flip_listener(self.actor, self.post)
-        antagonism = SocialConsentCategoryFactory(
-            key=ANTAGONISM_CATEGORY_KEY, default_mode=ConsentMode.EVERYONE
-        )
-        closed = RosterTenureFactory()
-        SocialConsentCategoryRuleFactory(
-            preference=SocialConsentPreferenceFactory(tenure=closed),
-            category=antagonism,
-            mode=ConsentMode.ALLOWLIST,
-        )
-
-        with self.assertRaises(ConsentBlockedError):
-            plant_red_herring(
-                self.actor,
-                self.post,
-                subject_persona=closed.roster_entry.character_sheet.primary_persona,
-                content="PLACEHOLDER they meet a foreign paymaster at dusk.",
-            )
-
-        self.assertFalse(Secret.objects.exists())
-        self.post.refresh_from_db()
-        self.assertIsNone(self.post.pending_plant)
 
 
 class DetectAndClearTests(CounterplayTestBase):

@@ -3,11 +3,7 @@
 from rest_framework.routers import DefaultRouter
 
 from world.items.makeover_views import MakeoverConsentRequestViewSet
-from world.items.market.views import (
-    FinishingPassViewSet,
-    MarketSquareViewSet,
-    ServiceOfferViewSet,
-)
+from world.items.market.views import MarketSquareViewSet, ServiceOfferViewSet
 from world.items.trade.views import TradeSessionViewSet
 from world.items.views import (
     EquippedItemViewSet,
@@ -37,7 +33,6 @@ router.register("makeover-requests", MakeoverConsentRequestViewSet, basename="ma
 router.register("styles", StyleViewSet, basename="style")
 router.register("market-squares", MarketSquareViewSet, basename="market-square")
 router.register("service-offers", ServiceOfferViewSet, basename="service-offer")
-router.register("finishing-passes", FinishingPassViewSet, basename="finishing-pass")
 router.register("interaction-types", InteractionTypeViewSet, basename="interaction-type")
 router.register("reclamation-claims", ReclamationClaimViewSet, basename="reclamation-claim")
 router.register("templates", ItemTemplateViewSet, basename="item-template")

@@ -2,49 +2,54 @@
  * Player<->player negotiated trade React Query hooks (#2990).
  */
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { inventoryKeys } from '@/inventory/hooks/useInventory';
-import { readAgain } from '@/lib/readAgain';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 
 export const tradeKeys = {
   all: ['trade-sessions'] as const,
-  /** `characterId` splits the cache; the server reads the tab's `X-Character-ID`. */
-  open: (characterId: number | null) => [...tradeKeys.all, 'open', characterId] as const,
+  list: () => [...tradeKeys.all, 'list'] as const,
+  detail: (sessionId: number) => [...tradeKeys.all, 'detail', sessionId] as const,
 };
 
-/** Read again all that a finished swap moved: the things held, the things worn, the purse. */
-export function readSwapAgain(queryClient: QueryClient): void {
-  readAgain(queryClient, inventoryKeys.all);
-  readAgain(queryClient, ['equipped']);
-  readAgain(queryClient, ['status', 'purse']);
+/** The viewer's own open + past trade sessions. */
+export function useTradeSessions() {
+  return useQuery({ queryKey: tradeKeys.list(), queryFn: api.getTradeSessions });
 }
 
-/** The character's open trades. A `trade_state` frame refetches them (#5758). */
-export function useOpenTradeSessions(characterId: number | null) {
+/** One trade session; polls while it's still negotiable so both sides see live updates. */
+export function useTradeSession(sessionId: number | null) {
   return useQuery({
-    queryKey: tradeKeys.open(characterId),
-    queryFn: api.getOpenTradeSessions,
-    enabled: characterId !== null,
+    queryKey: tradeKeys.detail(sessionId ?? -1),
+    queryFn: () => api.getTradeSession(sessionId as number),
+    enabled: sessionId !== null,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'proposed' || status === 'active' ? 3000 : false;
+    },
   });
 }
 
-/** This side's own change: the frame reports it too, unless the socket is down. */
-function useInvalidateTrade() {
+function useInvalidateTrade(sessionId: number) {
   const qc = useQueryClient();
-  return () => readAgain(qc, tradeKeys.all);
+  return () => {
+    qc.invalidateQueries({ queryKey: tradeKeys.detail(sessionId) }).catch(() => {});
+    qc.invalidateQueries({ queryKey: tradeKeys.list() }).catch(() => {});
+  };
 }
 
 export function useProposeTrade(actorCharacterId: number) {
-  const invalidate = useInvalidateTrade();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (targetPersonaId: number) => api.proposeTrade(actorCharacterId, targetPersonaId),
-    onSuccess: invalidate,
+    mutationFn: (targetCharacterId: number) =>
+      api.proposeTrade(actorCharacterId, targetCharacterId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: tradeKeys.list() }).catch(() => {});
+    },
   });
 }
 
 export function useAcceptTrade(actorCharacterId: number, sessionId: number) {
-  const invalidate = useInvalidateTrade();
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: () => api.acceptTrade(actorCharacterId, sessionId),
     onSuccess: invalidate,
@@ -52,7 +57,7 @@ export function useAcceptTrade(actorCharacterId: number, sessionId: number) {
 }
 
 export function useStageTradeItem(actorCharacterId: number, sessionId: number) {
-  const invalidate = useInvalidateTrade();
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: (itemGameObjectId: number) =>
       api.stageTradeItem(actorCharacterId, sessionId, itemGameObjectId),
@@ -60,8 +65,8 @@ export function useStageTradeItem(actorCharacterId: number, sessionId: number) {
   });
 }
 
-export function useUnstageTradeItem(actorCharacterId: number) {
-  const invalidate = useInvalidateTrade();
+export function useUnstageTradeItem(actorCharacterId: number, sessionId: number) {
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: (stakeId: number) => api.unstageTradeItem(actorCharacterId, stakeId),
     onSuccess: invalidate,
@@ -69,7 +74,7 @@ export function useUnstageTradeItem(actorCharacterId: number) {
 }
 
 export function useSetTradeCoin(actorCharacterId: number, sessionId: number) {
-  const invalidate = useInvalidateTrade();
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: (amount: number) => api.setTradeCoin(actorCharacterId, sessionId, amount),
     onSuccess: invalidate,
@@ -77,19 +82,15 @@ export function useSetTradeCoin(actorCharacterId: number, sessionId: number) {
 }
 
 export function useConfirmTrade(actorCharacterId: number, sessionId: number) {
-  const qc = useQueryClient();
-  const invalidate = useInvalidateTrade();
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: () => api.confirmTrade(actorCharacterId, sessionId),
-    onSuccess: ({ completed }) => {
-      invalidate();
-      if (completed) readSwapAgain(qc);
-    },
+    onSuccess: invalidate,
   });
 }
 
 export function useCancelTrade(actorCharacterId: number, sessionId: number) {
-  const invalidate = useInvalidateTrade();
+  const invalidate = useInvalidateTrade(sessionId);
   return useMutation({
     mutationFn: () => api.cancelTrade(actorCharacterId, sessionId),
     onSuccess: invalidate,

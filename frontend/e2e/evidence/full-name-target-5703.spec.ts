@@ -20,7 +20,7 @@ test('a pose opening with a full name is sent to that person, and an unknown one
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockRestRoutes(page);
-  const [connection] = await reachReadySession(page, { characters: [NYX, ALDRIC, MASK] });
+  const [connection] = await reachReadySession(page, { people: [NYX, ALDRIC, MASK] });
   const posed: Array<Record<string, unknown>> = [];
   await page.route('**/api/interactions/submit-pose/', async (route) => {
     posed.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -55,7 +55,7 @@ test('the person a pose is addressed to sees it marked, and a pose to a mask is 
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockRestRoutes(page);
-  const [connection] = await reachReadySession(page, { characters: [NYX, MASK] });
+  const [connection] = await reachReadySession(page, { people: [NYX, MASK] });
 
   pushForeignPose(connection, {
     id: 910,

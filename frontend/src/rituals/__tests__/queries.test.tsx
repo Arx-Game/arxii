@@ -60,7 +60,6 @@ const mockRitual = {
   min_participants: null,
   max_participants: null,
   is_imbuing: false,
-  begun_on_covenant_page: false,
 };
 
 describe('Rituals Query Hooks', () => {

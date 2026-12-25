@@ -236,9 +236,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   const { data: pools = [] } = useThreatPools();
 
   const [name, setName] = useState('');
-  // The first pool until the player picks one: an enemy with none would never strike (#5729).
-  const [pickedPoolId, setPickedPoolId] = useState<number | null>(null);
-  const threatPoolId = pickedPoolId ?? pools[0]?.id;
+  const [threatPoolId, setThreatPoolId] = useState<number | ''>('');
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   // Set on a successful dispatch; the effect below navigates once the
   // invalidated battleKeys.detail refetch populates place.encounter_scene_id
@@ -254,7 +252,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   }, [awaitingEncounter, place.encounter_scene_id, navigate]);
 
   const showSection = Boolean(
-    !place.has_encounter && myParticipant?.is_champion && characterId !== null
+    place.encounter_scene_id == null && myParticipant?.is_champion && characterId !== null
   );
 
   if (!showSection) return null;
@@ -266,8 +264,11 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
     dispatchAction(
       registryRef('challenge_champion_duel', {
         battle_place_id: place.id,
-        boss: trimmedName,
-        threat_pool_id: threatPoolId,
+        opponent_kwargs: {
+          name: trimmedName,
+          max_health: 300,
+          threat_pool: threatPoolId === '' ? null : threatPoolId,
+        },
       })
     )
       .then((result) => {
@@ -277,7 +278,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
         }
         setFeedback({ text: result.message ?? 'The duel is joined!', error: false });
         setName('');
-        setPickedPoolId(null);
+        setThreatPoolId('');
         queryClient.invalidateQueries({ queryKey: battleKeys.detail(battleId) });
         queryClient.invalidateQueries({ queryKey: battleKeys.forScene(sceneId) });
         setAwaitingEncounter(true);
@@ -315,11 +316,12 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
       />
       <select
         className={SELECT_CLASS}
-        value={threatPoolId ?? ''}
-        onChange={(e) => setPickedPoolId(Number(e.target.value))}
-        aria-label="Threat pool"
+        value={threatPoolId}
+        onChange={(e) => setThreatPoolId(e.target.value === '' ? '' : Number(e.target.value))}
+        aria-label="Threat pool (optional)"
         data-testid="champion-duel-threat-pool"
       >
+        <option value="">No threat pool</option>
         {pools.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

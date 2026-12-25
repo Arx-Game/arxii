@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.db.models import QuerySet
 
-from world.scenes.constants import PlaceStatus, SceneAction, ScenePrivacyMode
+from world.scenes.constants import PlaceStatus, ScenePrivacyMode
 from world.scenes.models import Scene
 from world.scenes.place_models import Place, PlacePresence
 
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.events.models import Event
     from world.scenes.models import Persona
 
 
@@ -37,32 +36,6 @@ def active_places(*, room_id: int | None = None) -> QuerySet[Place]:
     if room_id is not None:
         places = places.filter(room_id=room_id)
     return places
-
-
-def create_scene_in_room(
-    room: ObjectDB,
-    *,
-    name: str,
-    privacy_mode: ScenePrivacyMode,
-    event: Event | None = None,
-) -> Scene:
-    """Create the active scene of a room, and announce it to the people there (#5753).
-
-    Every new scene that is held in a room is created here, so every one is announced. The
-    announcement goes out when the transaction commits: whoever creates the scene marks its
-    owners in the same transaction, and each page is told whether its player is one.
-    """
-    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
-    from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
-
-    scene = Scene.objects.create(name=name, room=room, privacy_mode=privacy_mode, event=event)
-    # The room remembers its active scene (``get_active_scene``), "none" included:
-    # a line spoken here before the scene began left "none" cached, and until
-    # #3657's journey asked, the new scene went unseen by every lookup after it
-    # (lines not recorded in it, its GM refused the GM verbs) until a reload.
-    invalidate_active_scene_cache(room)
-    transaction.on_commit(lambda: broadcast_scene_message(scene, SceneAction.START))
-    return scene
 
 
 def ensure_scene_for_location(
@@ -97,9 +70,19 @@ def ensure_scene_for_location(
             ScenePrivacyMode.PUBLIC if room_is_publicly_listed(room) else ScenePrivacyMode.PRIVATE
         )
 
-    scene = create_scene_in_room(
-        room, name=name or f"Scene at {room.key}", privacy_mode=privacy_mode
+    scene_name = name or f"Scene at {room.key}"
+    scene = Scene.objects.create(
+        name=scene_name,
+        room=room,
+        privacy_mode=privacy_mode,
     )
+    # The room remembers its active scene (``get_active_scene``), "none" included:
+    # a line spoken here before the scene began left "none" cached, and until
+    # #3657's journey asked, the new scene went unseen by every lookup after it
+    # (lines not recorded in it, its GM refused the GM verbs) until a reload.
+    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+
+    invalidate_active_scene_cache(room)
 
     # Auto-engage Durance covenant for room occupants when a new scene starts (Slice B §4.10)
     from world.covenants.services import evaluate_scene_engagement  # noqa: PLC0415

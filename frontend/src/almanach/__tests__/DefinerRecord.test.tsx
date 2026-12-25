@@ -6,13 +6,11 @@
  * nameless kin reading "a <relation>, to be defined". Submit posts the
  * nested `toClaimPayload` shape through `submitHouseClaim`.
  */
-import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
-import { characterCreationKeys } from '@/character-creation/queries';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DefinerRecord } from '../definer/DefinerRecord';
 import type { DefinerDraft } from '../definer/definerDraft';
@@ -164,7 +162,6 @@ test('Submit for review posts the nested claim payload and reports success up', 
   const onSubmitted = vi.fn();
   const reset = vi.fn();
   vi.mocked(submitHouseClaim).mockResolvedValue(claimStatus());
-  const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
 
   renderWithProviders(
     <DefinerRecord
@@ -199,7 +196,4 @@ test('Submit for review posts the nested claim payload and reports success up', 
     expect(reset).toHaveBeenCalled();
     expect(onSubmitted).toHaveBeenCalledWith(claimStatus());
   });
-  // The house finishes the Lineage stage, which the draft's own answer says (#5773).
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: characterCreationKeys.draft() });
-  invalidate.mockRestore();
 });

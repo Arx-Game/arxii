@@ -41,13 +41,7 @@ from world.items.exceptions import (
     CraftingStationBroken,
     CraftingStationRequired,
 )
-from world.items.models import (
-    EquippedItem,
-    ItemInstance,
-    ItemStyle,
-    ItemTemplate,
-    QualityTier,
-)
+from world.items.models import EquippedItem, ItemInstance, ItemStyle, ItemTemplate
 from world.items.services.materials import meets_quality_tier
 from world.items.services.primum_items import stamp_primum_substances
 from world.room_features.constants import RoomFeatureServiceStrategy
@@ -63,11 +57,12 @@ if TYPE_CHECKING:
         CraftingMaterialRequirement,
         LabStationDetails,
     )
+    from world.items.models import QualityTier
     from world.traits.models import CheckOutcome
 
 
-def _resolve_active_lab_station(room: ObjectDB | None) -> LabStationDetails | None:
-    """Resolve the LabStationDetails of ``room``, where the work is done, or None (#1234).
+def _resolve_active_lab_station(crafter_character: ObjectDB) -> LabStationDetails | None:
+    """Resolve the LabStationDetails for the crafter's current room, or None (#1234).
 
     Uses ``RoomFeatureInstance.objects.filter(...).active().first()`` — NOT
     ``room_profile.feature_instance``, which is a single-object OneToOneField
@@ -77,9 +72,10 @@ def _resolve_active_lab_station(room: ObjectDB | None) -> LabStationDetails | No
     from world.items.crafting.models import LabStationDetails  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
-    if room is None:
+    location = crafter_character.location
+    if location is None:
         return None
-    room_profile = RoomProfile.objects.filter(objectdb=room).first()
+    room_profile = RoomProfile.objects.filter(objectdb=location).first()
     if room_profile is None:
         return None
     instance = (
@@ -349,7 +345,7 @@ def build_crafting_quote(
     # 6.5. Station status (#1234) ---
     station_status: StationStatus | None = None
     if recipe.requires_station:
-        station = _resolve_active_lab_station(crafter_character.location)
+        station = _resolve_active_lab_station(crafter_character)
         station_status, station_broken = _station_status_snapshot(station)
         if station_broken:
             affordable = False
@@ -428,17 +424,20 @@ def _check_recipe_knowledge(
         raise RecipeNotKnown
 
 
-def _gate_station(recipe: CraftingRecipe, room: ObjectDB | None) -> LabStationDetails | None:
-    """Resolve and validate the Lab station of ``room`` when ``recipe.requires_station`` (#1234).
+def _gate_station(
+    recipe: CraftingRecipe,
+    crafter_character: ObjectDB,
+) -> LabStationDetails | None:
+    """Resolve and validate the Lab station when ``recipe.requires_station`` (#1234).
 
     Raises ``CraftingStationRequired`` if none is installed, or
     ``CraftingStationBroken`` if at 0 durability. Returns the resolved station
     (or None when no station is required).
     """
-    _gate_required_feature(recipe, room)
+    _gate_required_feature(recipe, crafter_character)
     if not recipe.requires_station:
         return None
-    station = _resolve_active_lab_station(room)
+    station = _resolve_active_lab_station(crafter_character)
     if station is None:
         raise CraftingStationRequired
     if station.is_broken:
@@ -446,8 +445,8 @@ def _gate_station(recipe: CraftingRecipe, room: ObjectDB | None) -> LabStationDe
     return station
 
 
-def _gate_required_feature(recipe: CraftingRecipe, room: ObjectDB | None) -> None:
-    """Require an active feature of ``recipe.required_feature_kind`` in ``room`` (#2862).
+def _gate_required_feature(recipe: CraftingRecipe, crafter_character: ObjectDB) -> None:
+    """Require an active room feature of ``recipe.required_feature_kind`` (#2862).
 
     Generalizes the LAB hardcode: a recipe may name any RoomFeatureKind (e.g.
     the Workshop of Iniquity gating illicit refinement). Presence-only — no
@@ -459,6 +458,7 @@ def _gate_required_feature(recipe: CraftingRecipe, room: ObjectDB | None) -> Non
 
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
+    room = crafter_character.location
     try:
         room_profile = room.room_profile if room is not None else None
     except (AttributeError, ObjectDoesNotExist):
@@ -889,29 +889,6 @@ def _record_crafted_recipe(
     return crafted_recipe
 
 
-@dataclass(frozen=True)
-class PreparedCraft:
-    """An attempt that passed every check and has not begun (``prepare_craft``, #5757)."""
-
-    kind: CraftingRecipeKind
-    recipe: CraftingRecipe
-    crafter_account: AccountDB
-    crafter_character: ObjectDB
-    room: ObjectDB | None
-    item_instance: ItemInstance | None
-    target: object | None
-    output_overrides: dict | None
-    accents: list
-    styles: list
-    station: LabStationDetails | None
-    staged: StagedCost
-
-    @property
-    def ambition_count(self) -> int:
-        """How many accents and styles the crafter works in, which every roll pays for."""
-        return len(self.accents) + len(self.styles)
-
-
 @transaction.atomic
 def run_crafting_recipe(  # noqa: PLR0913
     *,
@@ -924,39 +901,7 @@ def run_crafting_recipe(  # noqa: PLR0913
     accent_targets: list | None = None,
     optional_requirement_ids: Collection[int] = (),
 ) -> CraftRunResult:
-    """Run a crafting attempt where the crafter stands: ``prepare_craft``, then ``perform_craft``.
-
-    A caller that takes a payment for the work calls the two itself and takes it between
-    them, so that a refused attempt was never paid for (``run_service_craft``).
-    """
-    return perform_craft(
-        prepare_craft(
-            kind=kind,
-            crafter_account=crafter_account,
-            crafter_character=crafter_character,
-            room=crafter_character.location,
-            item_instance=item_instance,
-            target=target,
-            output_overrides=output_overrides,
-            accent_targets=accent_targets,
-            optional_requirement_ids=optional_requirement_ids,
-        )
-    )
-
-
-def prepare_craft(  # noqa: PLR0913
-    *,
-    kind: CraftingRecipeKind,
-    crafter_account: AccountDB,
-    crafter_character: ObjectDB,
-    room: ObjectDB | None,
-    item_instance: ItemInstance | None = None,
-    target: object | None = None,
-    output_overrides: dict | None = None,
-    accent_targets: list | None = None,
-    optional_requirement_ids: Collection[int] = (),
-) -> PreparedCraft:
-    """Check everything a crafting attempt can be refused for, and change nothing.
+    """Run a crafting attempt end-to-end for ``kind`` against ``target``.
 
     ``accent_targets`` (#2878) are styleable ``ModifierTarget`` rows the
     crafter chose to work into the piece. Each subtracts
@@ -970,44 +915,50 @@ def prepare_craft(  # noqa: PLR0913
     When one is a Primum item, the finished item (or the item a facet or style is worked
     into) carries its substance, set by the Primum's quality.
 
+    Pipeline (all inside one transaction):
+
     1. Resolve the recipe for ``kind``; raise ``CraftingNotConfigured`` if it is
        missing or has no ``check_type``. For ITEM_CREATE, resolve by
        ``(kind, output_item_template)`` from ``output_overrides``.
     2. Pre-validate via the kind's handler — BEFORE rolling, so a
        full/duplicate item never wastes a roll.
     3. Station gate (#1234) — if ``recipe.requires_station``, resolve the active
-       Lab station in ``room``; raise ``CraftingStationRequired`` if none is
-       installed, or ``CraftingStationBroken`` if it is at 0 durability.
+       Lab station in the crafter's room; raise ``CraftingStationRequired`` if
+       none is installed, or ``CraftingStationBroken`` if it is at 0 durability.
     4. Stage and assert affordability of AP / Anima / materials. Raises
        ``CraftingCostUnaffordable`` before any roll occurs.
+    5. Roll the recipe's check.
+    6. Station wear (#1234) — if a station was resolved in step 3, decrement its
+       durability by 1, unconditionally (regardless of roll outcome).
+    7. Select a weighted consequence from the recipe's pool for the rolled tier.
+    8. Consume cost per the selected consequence's consumption policy (or the
+       recipe default when the tier has no authored consequence).
+    9. Apply the consequence's effects.
+    10. On sufficient success level, resolve the skill-capped quality tier and
+        apply via the handler (attach for FACET/STYLE, create for ITEM_CREATE).
 
     Args:
         kind: Which recipe drives this attempt.
         crafter_account: The account performing the craft (provenance).
         crafter_character: The ObjectDB whose traits roll the check + hold AP/Anima.
-        room: Where the work is done: the crafter's own room, or the shop for work
-            ordered there. Its station is the one that counts.
         item_instance: The item receiving the attachment (None for ITEM_CREATE).
         target: The Facet or Style to attach (None for ITEM_CREATE).
         output_overrides: Dict for ITEM_CREATE carrying output_template,
             custom_name, custom_description. None for attach kinds.
 
     Returns:
-        A ``PreparedCraft`` for ``perform_craft``, in the same transaction.
+        A ``CraftRunResult`` describing the outcome.
 
     Raises:
-        CraftingNotConfigured: No recipe for ``kind``, it has no ``check_type``, or no
-            ``QualityTier`` rows exist.
+        CraftingNotConfigured: No recipe for ``kind``, or it has no ``check_type``.
         CraftingStationRequired: The recipe requires a station and none is
-            installed in ``room``.
+            installed in the crafter's room.
         CraftingStationBroken: The recipe requires a station and the one
-            installed in ``room`` is at 0 durability.
+            installed in the crafter's room is at 0 durability.
         CraftingCostUnaffordable: The crafter cannot afford the recipe cost.
     """
     # --- 1. Resolve the recipe ---
     recipe = _resolve_recipe_for_run(kind=kind, output_overrides=output_overrides)
-    if not QualityTier.objects.exists():
-        raise CraftingNotConfigured
 
     # Recipe-knowledge gate (#2242) — a gated recipe needs a learned pattern.
     _check_recipe_knowledge(recipe, crafter_character)
@@ -1029,16 +980,18 @@ def prepare_craft(  # noqa: PLR0913
     )
     from world.items.crafting.constants import ACCENT_CRAFT_COST_BASE  # noqa: PLC0415
 
+    difficulty = difficulty_points(recipe.base_difficulty_level)
     ambition_count = len(accents_requested) + len(styles_requested)
     accent_cost_multiplier = ACCENT_CRAFT_COST_BASE**ambition_count
 
     # --- 2. Pre-validate (never waste a roll) ---
-    get_handler(kind).pre_validate(
+    handler = get_handler(kind)
+    handler.pre_validate(
         item_instance=item_instance, target=target, output_overrides=output_overrides
     )
 
     # --- 3. Station gate (#1234) — before affordability-staging ---
-    station = _gate_station(recipe, room)
+    station = _gate_station(recipe, crafter_character)
 
     # --- 4. Stage + assert affordability (before rolling) ---
     crafter_sheet = _resolve_crafter_sheet(crafter_character, item_instance)
@@ -1046,52 +999,9 @@ def prepare_craft(  # noqa: PLR0913
         recipe=recipe,
         crafter_character=crafter_character,
         crafter_character_sheet=crafter_sheet,
-        item_instance=item_instance,
         cost_multiplier=accent_cost_multiplier,
         optional_requirement_ids=optional_requirement_ids,
     )
-    return PreparedCraft(
-        kind=kind,
-        recipe=recipe,
-        crafter_account=crafter_account,
-        crafter_character=crafter_character,
-        room=room,
-        item_instance=item_instance,
-        target=target,
-        output_overrides=output_overrides,
-        accents=accents_requested,
-        styles=styles_requested,
-        station=station,
-        staged=staged,
-    )
-
-
-def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> CraftRunResult:
-    """Do the work ``prepare_craft`` checked: roll, wear the station, spend, attach.
-
-    5. Roll the recipe's check.
-    6. Station wear (#1234) — decrement the durability of the station from step 3 by 1,
-       unconditionally (regardless of roll outcome).
-    7. Select a weighted consequence from the recipe's pool for the rolled tier.
-    8. Consume cost per the selected consequence's consumption policy (or the
-       recipe default when the tier has no authored consequence).
-    9. Apply the consequence's effects, in ``craft.room``.
-    10. On sufficient success level, resolve the skill-capped quality tier and
-        apply via the handler (attach for FACET/STYLE, create for ITEM_CREATE).
-
-    The caller owns the transaction, which is the one ``prepare_craft`` ran in.
-    ``spare_crafter`` leaves out of step 9 all that would land on the crafter.
-
-    Returns:
-        A ``CraftRunResult`` describing the outcome.
-    """
-    recipe = craft.recipe
-    crafter_character = craft.crafter_character
-    item_instance = craft.item_instance
-    output_overrides = craft.output_overrides
-    staged = craft.staged
-    ambition_count = craft.ambition_count
-    difficulty = difficulty_points(recipe.base_difficulty_level)
 
     # --- 5. Roll (thread edge + accent ambition penalty, #2886) ---
     from world.items.crafting.quality import thread_count_for_skill  # noqa: PLC0415
@@ -1110,7 +1020,7 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
     )
 
     # --- 6. Station wear (#1234) — unconditional, regardless of roll outcome ---
-    _apply_station_wear(craft.station)
+    _apply_station_wear(station)
 
     # --- 7. Select a weighted consequence for the rolled tier ---
     rows = list(
@@ -1144,15 +1054,11 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
     )
 
     # --- 9. Apply the consequence's effects ---
-    apply_resolution(
-        pending,
-        ResolutionContext(character=crafter_character, place=craft.room),
-        spare_roller=spare_crafter,
-    )
+    apply_resolution(pending, ResolutionContext(character=crafter_character))
 
     # --- 10. Resolve quality + apply via the handler ---
     tier = _resolve_outcome_tier(
-        kind=craft.kind,
+        kind=kind,
         recipe=recipe,
         crafter_character=crafter_character,
         check_result=check_result,
@@ -1164,10 +1070,10 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
         # can resolve the CharacterSheet for provenance stamping.
         if output_overrides is not None:
             output_overrides["crafter_character"] = crafter_character
-        row = get_handler(craft.kind).apply(
-            crafter_account=craft.crafter_account,
+        row = handler.apply(
+            crafter_account=crafter_account,
             item_instance=item_instance,
-            target=craft.target,
+            target=target,
             quality_tier=tier,
             output_overrides=output_overrides,
         )
@@ -1196,14 +1102,14 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
     # --- 10c. Roll the expressive layers' own checks: accents (#2878) + styles (#2985) ---
     accents, styles = _resolve_expressive_layers(
         recipe=recipe,
-        crafter_account=craft.crafter_account,
+        crafter_account=crafter_account,
         crafter_character=crafter_character,
         item_instance=item_instance,
         row=row,
         attached=attached,
         tier=tier,
-        accents_requested=craft.accents,
-        styles_requested=craft.styles,
+        accents_requested=accents_requested,
+        styles_requested=styles_requested,
         difficulty=difficulty,
         ambition_count=ambition_count,
     )

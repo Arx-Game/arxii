@@ -49,16 +49,12 @@ function describeUnreachableTargets(names: string[]): string {
  * checks physical presence only (room-heard), except `tt` (Tabletalk), which
  * is Place-scoped and additionally requires the target share the actor's own
  * current Place.
- *
- * `firstTargetId` is the face behind the first name (`ComposerMode.targetPersonaId`). A pose
- * names a mask and the room list describes it, so that one is found by id (#5759).
  */
 export function tagReachability(
   targetNames: string[],
   roomCharacters: RoomStateObject[],
   mode: string,
-  venue: ViewerVenue,
-  firstTargetId?: number
+  venue: ViewerVenue
 ): TagRefusal {
   if (targetNames.length === 0 || mode === 'whisper' || mode === 'page') {
     return REACHABLE;
@@ -67,15 +63,13 @@ export function tagReachability(
   const byLowerName = new Map(
     roomCharacters.map((character) => [character.name.toLowerCase(), character])
   );
-  const occupantOf = (name: string) =>
-    firstTargetId !== undefined && name === targetNames[0]
-      ? roomCharacters.find((character) => character.persona_id === firstTargetId)
-      : byLowerName.get(name.toLowerCase());
 
   // Present in the room but not yet in the scene (#3867): a room-heard address
   // waits for their first pose. Checked before the place rule below because a
   // threshold character has no seat in the scene either way.
-  const threshold = targetNames.filter((name) => occupantOf(name)?.in_scene === false);
+  const threshold = targetNames.filter(
+    (name) => byLowerName.get(name.toLowerCase())?.in_scene === false
+  );
   if (threshold.length > 0) {
     return {
       reachable: false,
@@ -85,7 +79,7 @@ export function tagReachability(
   }
 
   const unreachable = targetNames.filter((name) => {
-    const character = occupantOf(name);
+    const character = byLowerName.get(name.toLowerCase());
     if (!character) {
       // Not physically in the room at all: unreachable regardless of mode.
       return true;

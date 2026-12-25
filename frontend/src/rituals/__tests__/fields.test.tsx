@@ -636,8 +636,8 @@ describe('Field Components', () => {
 
       render(
         <Wrapper>
-          {/* 3 is the resonance's own number, not the holding row's 20 (#5765) */}
-          <ResonancePickerField field={field} value={3} onChange={onChange} />
+          {/* value=20 pre-selects "Fire" — label should appear in trigger */}
+          <ResonancePickerField field={field} value={20} onChange={onChange} />
         </Wrapper>
       );
 

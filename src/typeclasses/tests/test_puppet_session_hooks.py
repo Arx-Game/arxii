@@ -176,7 +176,6 @@ class LifecycleOutputTests(TestCase):
                 "error": "Your location could not be confirmed.",
                 "command": "puppet",
                 "code": "no_location",
-                "character_name": char.key,
             }
         )
         self.assertFalse(any("command_error" in call.kwargs for call in second.msg.call_args_list))
@@ -206,7 +205,6 @@ class LifecycleOutputTests(TestCase):
                 "error": "Your surroundings could not be loaded.",
                 "command": "puppet",
                 "code": "state_unavailable",
-                "character_name": char.key,
             }
         )
         char.execute_cmd.assert_called_once_with("look", session=joining)

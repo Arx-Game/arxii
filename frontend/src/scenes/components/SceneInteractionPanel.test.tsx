@@ -1,13 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DEFAULT_PLAY_PREFERENCES, savePlayPreferences } from '@/game/playPreferences';
-import type { ComposerMode } from '@/game/components/CommandInput';
 import { store } from '@/store/store';
 import { SceneInteractionPanel } from './SceneInteractionPanel';
-import type { ThreadPersona } from '../hooks/useThreading';
 import type { Interaction } from '../types';
 import type { CheckLineData } from '@/checks/types';
 
@@ -73,27 +70,15 @@ function row(id: number, content: string, checkLines: CheckLineData[]): Interact
   };
 }
 
-function renderPanel(onComposerModeChange?: (mode: ComposerMode) => void) {
+function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <SceneInteractionPanel
-          sceneId="1"
-          roomName="Room"
-          onComposerModeChange={onComposerModeChange}
-        />
+        <SceneInteractionPanel sceneId="1" roomName="Room" />
       </QueryClientProvider>
     </Provider>
   );
-}
-
-const mockRoomPeople = vi.fn<() => ThreadPersona[]>(() => []);
-vi.mock('../hooks/useRoomPeople', () => ({ useRoomPeople: () => mockRoomPeople() }));
-
-/** A line Alice, the player, sent to Ben (20), who has written nothing. */
-function sentToBen(overrides: Partial<Interaction>): Interaction {
-  return { ...row(1, '<A line to Ben>', []), ...overrides };
 }
 
 describe('SceneInteractionPanel', () => {
@@ -125,33 +110,4 @@ describe('SceneInteractionPanel', () => {
     expect(screen.getByText(/<Her own roll>/)).toBeInTheDocument();
     expect(screen.getByText(/<A plain pose>/)).toBeInTheDocument();
   });
-
-  it.each([
-    ['a whisper', { mode: 'whisper', receiver_persona_ids: [20] }, 'Whisper: Ben'],
-    ['a pose', { target_persona_ids: [20] }, 'Ben'],
-  ])(
-    'Regression for #5759: %s nobody has answered is listed under the person it was sent to',
-    async (_what, overrides, name) => {
-      mockViewerPersonaIds.mockReturnValue(new Set([10]));
-      mockRoomPeople.mockReturnValue([
-        { id: 10, name: 'Alice' },
-        { id: 20, name: 'Ben' },
-      ]);
-      mockInteractions.mockReturnValue([sentToBen(overrides as Partial<Interaction>)]);
-      const onComposerModeChange = vi.fn();
-      renderPanel(onComposerModeChange);
-
-      const list = screen.getByRole('navigation', { name: 'Thread sidebar' });
-      const names = within(list)
-        .getAllByRole('button')
-        .map((button) => button.textContent);
-      expect(names).toEqual(['All', name]);
-
-      // The box names the same person.
-      await userEvent.click(within(list).getByRole('button', { name }));
-      expect(onComposerModeChange).toHaveBeenCalledWith(
-        expect.objectContaining({ targets: ['Ben'] })
-      );
-    }
-  );
 });

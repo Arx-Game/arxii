@@ -17,7 +17,6 @@ from world.magic.constants import TargetKind
 from world.magic.factories import (
     AffinityFactory,
     CharacterAuraFactory,
-    CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
     ResonanceFactory,
     ThreadFactory,
@@ -143,8 +142,7 @@ class MaskedTieJourneyTests(_StagCase):
     @override_settings(SEED_SAMPLE_CONTENT=True)
     def test_a_tether_does_not_form_with_a_face_whose_owner_is_unknown(self) -> None:
         wire_soul_tether_content()
-        ruin = ResonanceFactory(name="Ruin", affinity=AffinityFactory(name="Abyssal"))
-        CharacterResonanceFactory(character_sheet=self.rook_sheet, resonance=ruin)
+        ResonanceFactory(name="Ruin", affinity=AffinityFactory(name="Abyssal"))
         set_aura_split(
             CharacterAuraFactory(character=self.rook_sheet),
             celestial="0",

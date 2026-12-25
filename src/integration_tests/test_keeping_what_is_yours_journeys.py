@@ -204,9 +204,6 @@ class KeepingACompanion(JourneyCase):
         row = Interaction.objects.get(attributed_companion=skree)
         self.assertEqual(row.content, "ruffles its feathers.")
         self.assertEqual(row.persona_id, self.sheet.primary_persona.pk)
-        # What a player writes is never read as a template (#5759).
-        self.telnet(self.ysmay, "companion emote Skree=eyes the {mouse} { and $You().")
-        self.assertTold(self.hobb, "Skree eyes the {mouse} { and $You().")
         skree.objectdb.location = self.yard
         self.assertIn(
             "Skree is not here.",

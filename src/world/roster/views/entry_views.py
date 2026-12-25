@@ -21,6 +21,7 @@ from rest_framework.serializers import BaseSerializer
 from world.combat.models import CombatOpponent
 from world.roster.filters import RosterEntryFilterSet
 from world.roster.models import RosterEntry, RosterTenure, TenureMedia
+from world.roster.models.choices import RosterType
 from world.roster.permissions import IsPlayerOrStaff
 from world.roster.serializers import (
     DisconnectResultSerializer,
@@ -63,10 +64,21 @@ class RosterEntryViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = RosterEntryPagination
 
     def get_queryset(self) -> QuerySet[RosterEntry]:
-        """The entries this caller may read about (``RosterEntryQuerySet.listed_for``)."""
-        return (
-            RosterEntry.objects.listed_for(self.request.user)
-            .select_related(
+        """Return a queryset of roster entries.
+
+        NPC-shelf entries are excluded from general visibility (#3426): staff
+        always see every entry; a non-staff caller sees an NPC-shelf entry
+        only when they hold an active tenure on it, or own it
+        (``created_by_account``: a GM's story NPC, a template included, #4418).
+        ``RosterViewSet`` already hides the NPC *shelf itself*
+        (``Roster.is_public=False``) from anonymous/non-staff shelf listings
+        (#2728) -- this closes the companion gap where individual
+        ``RosterEntry`` rows on that shelf were still reachable regardless,
+        via this AllowAny viewset, outing an unrevealed story's cast.
+        """
+
+        queryset = (
+            RosterEntry.objects.select_related(
                 "character_sheet",
                 "character_sheet__character",
                 "roster",
@@ -82,6 +94,26 @@ class RosterEntryViewSet(viewsets.ReadOnlyModelViewSet):
             )
             .order_by("character_sheet__character__db_key")
         )
+
+        user = self.request.user
+        if user.is_authenticated and user.is_staff:
+            return queryset
+
+        hidden_npc_entries = Q(roster__roster_type=RosterType.NPC)
+        if user.is_authenticated:
+            try:
+                player_data = user.player_data
+            except AttributeError:
+                player_data = None
+            if player_data is not None:
+                own_npc_entry_ids = RosterTenure.objects.filter(
+                    player_data=player_data,
+                    start_date__isnull=False,
+                    end_date__isnull=True,
+                ).values_list("roster_entry_id", flat=True)
+                hidden_npc_entries &= ~Q(pk__in=own_npc_entry_ids)
+            hidden_npc_entries &= ~Q(created_by_account=user)
+        return queryset.exclude(hidden_npc_entries)
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         if self.action == "mine":

@@ -18,7 +18,6 @@ from world.covenants.exceptions import (
     CannotKickEqualOrHigherRankError,
     CannotKickSelfError,
     CannotTransferToDepartedMemberError,
-    CommandSeatTakenError,
     CrossCovenantRankError,
     DuplicateFounderError,
     IncompleteRankReorderError,
@@ -51,6 +50,7 @@ from world.covenants.services import (
     end_covenant_role,
     kick_member,
     leave_covenant,
+    rename_rank,
     reorder_ranks,
     set_engaged_membership,
     set_rank_capabilities,
@@ -625,7 +625,7 @@ class SetEngagedMembershipTests(TestCase):
             rank=rank,
             engaged=False,
         )
-        with self.assertRaises(CommandSeatTakenError):
+        with self.assertRaises(ValidationError):
             set_engaged_membership(membership=challenger)
 
 
@@ -1652,6 +1652,17 @@ class RankManagementTests(TestCase):
             can_lead_rituals=True,
         )
         self.assertTrue(rank.can_lead_rituals)
+
+    # --- rename_rank ---
+
+    def test_rename_rank_requires_manage_ranks(self) -> None:
+        with self.assertRaises(NotAuthorizedToManageRanksError):
+            rename_rank(rank=self.base_rank, actor=self.base_member, name="Renamed")
+
+    def test_rename_rank_succeeds(self) -> None:
+        rename_rank(rank=self.base_rank, actor=self.manager_member, name="Initiate")
+        self.base_rank.refresh_from_db()
+        self.assertEqual(self.base_rank.name, "Initiate")
 
     # --- set_rank_capabilities ---
 

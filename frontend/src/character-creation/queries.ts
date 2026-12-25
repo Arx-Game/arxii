@@ -933,9 +933,6 @@ export function useDraftApplication(draftId: number | undefined) {
     queryKey: characterCreationKeys.application(draftId!),
     queryFn: () => getDraftApplication(draftId!),
     enabled: !!draftId,
-    // Staff answer from their own browser, and the stages stay read-only until this says so
-    // (#5773): asked again whenever the player comes back to the page.
-    staleTime: 0,
   });
 }
 

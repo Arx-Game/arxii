@@ -91,7 +91,6 @@ from commands.evennia_overrides.builder import (
     CmdSetHome,
     CmdUnlink,
 )
-from commands.evennia_overrides.client_settings import CmdNick, CmdOption
 from commands.evennia_overrides.communication import (
     CmdEmit,
     CmdMutter,
@@ -279,8 +278,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # swallowed the player's `account` (account cmdset, lower priority).
             # CmdAccounts below is the same listing without the alias.
             "@accounts",
-            # #5699: the account's `nick` serves a character too; this copy outranked it.
-            "nick",
         ):
             self.remove(cmdname)
 
@@ -430,6 +427,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdFriends,
             # #1463 — public presence/navigation: who's about, in coloured area paths.
             CmdWhere,
+            # #1463 — online roster: who's online, by active persona, coarse idle.
+            CmdWho,
             # #1463 — self-presence toggles: transient away + persistent quiet/hidden mode.
             CmdAfk,
             CmdHide,
@@ -700,12 +699,6 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
             "rss2chan",
             "grapevine2chan",
             "discord2chan",
-            # #5699: Evennia's who (alias doing) lists accounts. CmdWho below lists
-            # characters, for a player with one in play and for a player with none.
-            "who",
-            # #5699: the overrides below hold a nick and a screen size to a limit.
-            "nick",
-            "option",
         ):
             self.remove(cmdname)
 
@@ -724,10 +717,6 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
         self.add(CmdAccount())
         self.add(CmdSheet())
         self.add(CmdPage())
-        # #1463 — online roster: who's online, by active persona, coarse idle.
-        self.add(CmdWho())
-        self.add(CmdNick())
-        self.add(CmdOption())
         self.add(CmdPromptReply())
         # #2122 — own-status-only roster check (browsing stays web-first).
         self.add(CmdRoster())

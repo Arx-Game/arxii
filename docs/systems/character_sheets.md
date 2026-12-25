@@ -313,12 +313,6 @@ section. An empty field keeps a slot. A save calls
   description and the Glimpse (#4224, stored on the aura). The description lives on `CharacterSheet.additional_desc` but its versions
   hang off the true profile, so one timeline covers the character; `set_physical_description`
   writes through `update_profile_text`. Blanking a field saves an empty version.
-- **Who may act for a character** is one rule, `plays_character_now(user, roster_entry)`: the
-  account of the current tenure (#5766). `can_edit_character_sheet` adds staff and gates the
-  payload's `can_edit`, the stat and maturation points, the XP ledger and the origin-story
-  edits; the standoff profile takes the rule without staff. A character nobody plays belongs
-  to staff. `RosterEntry.first_tenure` and `player_number == 1` say who played first, which
-  is credit and never permission.
 - **Restore** writes a past version back as a new one; nothing is deleted.
 - **History is tenure-scoped for players** (ADR-3988, amending #2631): staff see every
   version; the current player sees those written since their own current tenure began, so

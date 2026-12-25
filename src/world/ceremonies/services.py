@@ -661,10 +661,6 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     _require_open(ceremony)
     if ceremony.ceremony_type.key == CeremonyTypeKey.WEDDING:
         _require_wedding_consent(ceremony)
-    honorees = _once_per_character(ceremony.honorees.select_related("honoree_sheet"))
-    # What the rite binds comes first (#5710): a refusal must leave no roll, deed or favor
-    # behind, because the rite stays open and can be finished again.
-    _bind_honorees(ceremony, honorees)
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
@@ -697,6 +693,7 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     )  # percent; floor keeps a botched rite from zeroing the honors (PLACEHOLDER)
 
     offering_legend_total = sum(o.item_legend_value for o in ceremony.offerings.all())
+    honorees = _once_per_character(ceremony.honorees.select_related("honoree_sheet"))
     speeches = list(ceremony.speeches.all())
     honoree_base = config.base_honoree_prestige + offering_legend_total
     total_awarded = 0
@@ -728,9 +725,7 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     officiant_bump = _pay_officiant_favor(officiant_sheet, ceremony.being, rites_outcome)
     _pay_rite_award(ceremony, officiant_sheet, rites_outcome, rite_award, check_type)
 
-    if ceremony.ceremony_type.key == CeremonyTypeKey.FUNERAL:
-        for honoree in honorees:
-            execute_will(honoree.honoree_sheet)
+    _run_type_specific_finish(ceremony, honorees)
 
     ceremony.quality_level = quality_level
     ceremony.status = CeremonyStatus.COMPLETED
@@ -811,12 +806,12 @@ def _pay_rite_award(
     )
 
 
-def _bind_honorees(ceremony: Ceremony, honorees: list[CeremonyHonoree]) -> None:
-    """Record what the rite makes of its honorees: a marriage or a crowning.
+def _run_type_specific_finish(ceremony: Ceremony, honorees: list[CeremonyHonoree]) -> None:
+    """The per-type finish payload, after the shared renown pass above."""
+    if ceremony.ceremony_type.key == CeremonyTypeKey.FUNERAL:
+        for honoree in honorees:
+            execute_will(honoree.honoree_sheet)
 
-    Either may be refused with a ``CeremonyError``. ``finish_ceremony`` calls this before
-    it pays anything, so a refused rite pays nothing (#5710).
-    """
     if ceremony.ceremony_type.key == CeremonyTypeKey.WEDDING:
         _solemnize_wedding_honorees(honorees)
 
@@ -932,8 +927,6 @@ def _record_coronation(ceremony: Ceremony, honoree: CeremonyHonoree) -> None:
     """
     from world.ceremonies.models import Coronation  # noqa: PLC0415
 
-    if Coronation.objects.filter(ceremony=ceremony).exists():
-        return  # an earlier try at this rite crowned them and then failed (#5710)
     try:
         Coronation.objects.create(
             ceremony=ceremony,

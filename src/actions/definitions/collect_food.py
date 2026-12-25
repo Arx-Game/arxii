@@ -15,22 +15,33 @@ if TYPE_CHECKING:
     from world.room_features.models import RoomFeatureInstance
 
 
-def _field_here(actor: ObjectDB, field_instance_id: Any) -> RoomFeatureInstance | None:
-    """The Field in the room ``actor`` stands in, or None (#5692).
+def _resolve_field_instance(actor: ObjectDB, field_instance_id: Any) -> RoomFeatureInstance | None:
+    """Resolve the Field ``RoomFeatureInstance`` to collect from.
 
-    A room holds one feature. ``field_instance_id`` (web) only says which Field the player
-    meant: an id that is not this room's finds nothing.
+    Web dispatch passes ``field_instance_id`` (a pk); telnet stands in the room
+    and we resolve that room's active FIELD feature. The REST dispatch path does
+    no ObjectDB/instance resolution (see ``actions/CLAUDE.md``), so we resolve
+    here — the same ``execute()`` works for a telnet ``.run()`` passing a
+    pre-resolved ``field_instance`` and a REST call passing a raw id.
     """
     from world.room_features.constants import RoomFeatureServiceStrategy  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
     fields = RoomFeatureInstance.objects.active().filter(
-        feature_kind__service_strategy=RoomFeatureServiceStrategy.FIELD,
-        room_profile_id=actor.location.pk,
+        feature_kind__service_strategy=RoomFeatureServiceStrategy.FIELD
     )
     if field_instance_id is not None:
-        fields = fields.filter(pk=field_instance_id)
-    return fields.first()
+        return fields.filter(pk=field_instance_id).first()
+
+    location = actor.location
+    if location is None:
+        return None
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+
+    room_profile = RoomProfile.objects.filter(objectdb=location).first()
+    if room_profile is None:
+        return None
+    return fields.filter(room_profile=room_profile).first()
 
 
 @dataclass
@@ -42,10 +53,10 @@ class CollectFoodAction(Action):
     check, applies the band percentage, and lands food into the domain's
     ``FoodStockpile`` (capped at Granary capacity).
 
-    The collector stands in the Field's room, on telnet (``harvest``) and the web alike.
-
-    kwargs:
-        field_instance_id: int — optional; the Field the web request names.
+    kwargs (resolved in priority order):
+        field_instance: RoomFeatureInstance — a pre-resolved Field (telnet ``.run()``).
+        field_instance_id: int — a Field feature pk (web/REST dispatch).
+        (neither) — the active FIELD feature in ``actor.location`` (telnet ``harvest``).
     """
 
     key: str = "collect_food"
@@ -62,9 +73,15 @@ class CollectFoodAction(Action):
     ) -> ActionResult:
         from world.agriculture.services import collect_field_food  # noqa: PLC0415
 
-        if actor.location is None:
+        field_instance = kwargs.get("field_instance")
+        if (
+            field_instance is None
+            and kwargs.get("field_instance_id") is None
+            and actor.location is None
+        ):
             return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
-        field_instance = _field_here(actor, kwargs.get("field_instance_id"))
+        if field_instance is None:
+            field_instance = _resolve_field_instance(actor, kwargs.get("field_instance_id"))
         if field_instance is None:
             return ActionResult(
                 success=False,

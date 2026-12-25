@@ -56,12 +56,11 @@ class StagedCost:
     crafter_character_sheet: CharacterSheet | None = None
 
 
-def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one attempt
+def stage_and_assert_affordable(
     *,
     recipe: CraftingRecipe,
     crafter_character: ObjectDB,
     crafter_character_sheet: CharacterSheet,
-    item_instance: ItemInstance | None = None,
     cost_multiplier: int = 1,
     optional_requirement_ids: Collection[int] = (),
 ) -> StagedCost:
@@ -79,7 +78,6 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         recipe: The ``CraftingRecipe`` being attempted.
         crafter_character: The ``ObjectDB`` character (holds AP pool + Anima row).
         crafter_character_sheet: The ``CharacterSheet`` (holds inventory).
-        item_instance: The piece being worked on, which is never one of its own materials.
         cost_multiplier: Accent ambition multiplier on AP and Anima (#2886).
         optional_requirement_ids: Pks of the recipe's ``is_optional`` requirements the crafter
             chose to bring (#5125). An optional requirement not named here is skipped entirely:
@@ -139,7 +137,6 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
             Q(template_id__in=required_template_ids)
             | Q(template__material_category_id__in=required_category_ids)
         )
-        .exclude(pk=item_instance.pk if item_instance is not None else None)
         .select_related("quality_tier", "template")
     )
     try:

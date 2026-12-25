@@ -12,7 +12,6 @@
 import { useEffect } from 'react';
 import { CodexLine, Entry, EntryDoors, EntryList } from '../../folio';
 import { useCGExplanations, useCGGifts, useUpdateDraft } from '../../queries';
-import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import type { CharacterDraft } from '../../types';
 
 interface GiftSelectorProps {
@@ -43,7 +42,6 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
     });
   };
 
-  const readOnly = useReadOnlyStage();
   // Clear a stale gift pick (and its now-orphaned technique picks) once the
   // fetched gift list has settled and no longer contains it — e.g. after a
   // tradition switch, the previously chosen gift may not belong to the new
@@ -52,7 +50,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   // cached list while a refetch (triggered by the tradition switch) is
   // still in flight.
   useEffect(() => {
-    if (readOnly || isFetching || !gifts) return;
+    if (isFetching || !gifts) return;
     if (selectedGiftId === null) return;
     if (gifts.some((gift) => gift.id === selectedGiftId)) return;
     updateDraft.mutate({

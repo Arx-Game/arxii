@@ -154,13 +154,6 @@ def template() -> NamedRow:
     return NamedRow(BattleUnitTemplate, active_templates)
 
 
-def threat_pool() -> NamedRow:
-    """What an enemy fights with, by name."""
-    from world.combat.models import ThreatPool  # noqa: PLC0415
-
-    return NamedRow(ThreatPool, lambda _actor: ThreatPool.objects.all())
-
-
 @dataclass(frozen=True)
 class BattleAim:
     """What a declared battle action is aimed at, in the words of the service that takes it."""

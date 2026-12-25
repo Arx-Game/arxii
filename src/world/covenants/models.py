@@ -953,7 +953,7 @@ class CharacterCovenantRole(PopsParentRowsMixin, SharedMemoryModel):
         )
 
     def _validate_secondary_engage_rules(self) -> None:
-        """Secondary-vow engage-time validation (#2641), for a row marked as secondary.
+        """Secondary-vow engage-time validation (#2641).
 
         Requires an engaged primary of the same covenant type, forbids the
         secondary sharing its anchor role with that primary, and caps the

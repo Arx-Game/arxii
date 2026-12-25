@@ -47,15 +47,6 @@ vi.mock('@/magic/queries', async () => {
   return { ...actual, useCharacterGifts: vi.fn() };
 });
 
-// The played character wears a face (70) other than the primary one (7).
-vi.mock('@/roster/useBrowsingIdentity', () => ({
-  useBrowsingIdentity: () => ({
-    entryId: 1,
-    name: 'Maren',
-    entry: { id: 1, name: 'Maren', character_id: 42, active_persona_id: 70, primary_persona_id: 7 },
-  }),
-}));
-
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
@@ -313,7 +304,7 @@ describe('WonOverRows', () => {
     });
   });
 
-  it('Regression for #5759: Settle is sent as the face the player acts as', async () => {
+  it('Settle posts a settle action request for a persona-backed row', async () => {
     const user = userEvent.setup();
     const namedRow: WonOverRow = {
       ...baseRow,
@@ -333,7 +324,6 @@ describe('WonOverRows', () => {
       expect(createActionRequest).toHaveBeenCalledWith('7', {
         action_key: 'settle',
         target_persona_id: 99,
-        initiator_persona: 70,
       });
     });
   });

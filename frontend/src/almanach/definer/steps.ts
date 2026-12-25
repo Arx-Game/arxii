@@ -9,9 +9,6 @@
  * file scope) — six literal entries, unlikely to drift since `TitleTier`
  * itself is a closed, rarely-touched enum.
  */
-import type { ClaimableTitle, HouseTemplateOption } from '@/character-creation/api';
-import type { OriginTemplate } from '@/character-creation/types';
-
 import { STATES } from '../copy';
 import type { LadderRow } from '../types';
 
@@ -37,43 +34,9 @@ export function permittedRank(maxClaimTier: string | undefined): number {
   return TIER_RANK[maxClaimTier] ?? 99;
 }
 
-/** The charters of `title` whose kind of family `upbringing` offers. An upbringing that names
- * no kinds offers them all. */
-export function fittingTemplates(
-  title: ClaimableTitle | undefined,
-  upbringing: OriginTemplate | null
-): HouseTemplateOption[] {
-  const kinds = upbringing?.claimable_kind_ids ?? [];
-  return (title?.templates ?? []).filter((t) => kinds.length === 0 || kinds.includes(t.kind));
-}
-
-/**
- * Whether the definer may take `row` as their seat: what the server asks of it when the house
- * is filed (`validate_claim_fits_draft`), less the realm, since the page lists one realm only.
- * `titles` is undefined until it is loaded; until then a named kind of family is not known to
- * fit.
- */
-export function canClaim(
-  row: LadderRow,
-  upbringing: OriginTemplate | null,
-  titles: ClaimableTitle[] | undefined
-): boolean {
-  const kindFits =
-    !upbringing?.claimable_kind_ids?.length ||
-    fittingTemplates(
-      titles?.find((title) => title.id === row.title_id),
-      upbringing
-    ).length > 0;
-  // A row internal to another rung's chain (`chain_top_id !== title_id`) is never claimed by
-  // itself, whether or not it is named yet: `comes_with` cannot gate this, because it reads ""
-  // for an undefined chain top (#3983 final review I5).
-  return (
-    row.chain_top_id === row.title_id &&
-    row.claimable &&
-    row.state === STATES.unclaimed &&
-    (TIER_RANK[row.tier] ?? 0) <= permittedRank(upbringing?.max_claim_tier) &&
-    kindFits
-  );
+/** Whether `row`'s own tier is at or under the definer's Claim ceiling. */
+export function withinClaimGate(row: LadderRow, permitted: number): boolean {
+  return (TIER_RANK[row.tier] ?? 0) <= permitted;
 }
 
 /** One chapter entry inside a Definer Almanach contents-rail group

@@ -21,11 +21,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class WhoAction(Action):
-    """List the characters who are online, each with a coarse idle indicator.
-
-    The web runs it for a character. The telnet command runs it for the account
-    (``actor=None, account=...``), which may have no character in play (#5699).
-    """
+    """List the characters who are online, each with a coarse idle indicator."""
 
     key: str = "who"
     name: str = "Who"
@@ -35,15 +31,14 @@ class WhoAction(Action):
 
     def execute(
         self,
-        actor: ObjectDB | None,
+        actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from actions.definitions.account_commands import account_of  # noqa: PLC0415
         from world.scenes.presence import who_listing  # noqa: PLC0415
 
         # Viewer's account drives quiet-mode exemptions: people on your allowlist still show.
-        entries = who_listing(account_of(kwargs) if actor is None else actor.active_account)
+        entries = who_listing(actor.active_account)
         if not entries:
             return ActionResult(success=True, message="No one is online.")
         lines = ["|wOnline:|n"]

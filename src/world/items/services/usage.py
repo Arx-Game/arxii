@@ -40,7 +40,6 @@ from world.items.exceptions import (
 )
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent
 from world.items.services.natural_weapons import require_removable
-from world.items.trade.services import take_off_the_table
 from world.items.types import UseItemResult
 from world.scenes.action_constants import ActionRequestStatus
 
@@ -64,9 +63,9 @@ def hard_delete_item_instance(item_instance: ItemInstance) -> None:
         item_instance.delete()
 
 
-def unequip_everywhere(item_instance: ItemInstance) -> None:
-    """Take an item off whoever wears it, from every slot: unequip through the canonical
-    service, which also invalidates the wearer's equipped_items handler."""
+def _unequip_everywhere(item_instance: ItemInstance) -> None:
+    """An item leaving play is no longer worn: unequip through the canonical service,
+    which also invalidates the wearer's equipped_items handler."""
     from world.items.services.equip import unequip_item  # noqa: PLC0415
 
     for equipped in EquippedItem.objects.filter(item_instance=item_instance).select_related(
@@ -85,7 +84,7 @@ def release_item_for_custody(item_instance: ItemInstance) -> None:
     weapon (#4898), worn or not.
     """
     require_removable(item_instance)
-    unequip_everywhere(item_instance)
+    _unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)
@@ -149,18 +148,16 @@ def destroy_consumed_item_instance(
     compare the holder" check and no container-chain walk can treat it as anyone's.
     The last holder is the event's ``from_character_sheet`` (read it with
     ``provenance.last_holder``). A destroyed container's contents are never destroyed
-    with it: they spill to where the container was (``_spill_contents``). An item staked
-    in an open trade is taken off the table, which takes both confirms back (#5758).
+    with it: they spill to where the container was (``_spill_contents``).
     """
     # A natural weapon (#4898) is never used up, worn or not: refuse before any write.
     require_removable(item_instance)
     if preserve is None:
         preserve = item_instance.differs_from_template
-    unequip_everywhere(item_instance)
+    _unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)
-    take_off_the_table(item_instance)
     if preserve:
         _take_out_of_play(item_instance, event_type=event_type, note=note)
     else:
@@ -285,8 +282,8 @@ def _invalidate_caches(item_instance: ItemInstance) -> None:
 def consume_item_charges(*, item_instance: ItemInstance, amount: int = 1) -> ItemInstance:
     """Spend ``amount`` charges atomically (row-locked). Logs ACTIVATED; at 0
     charges logs CONSUMED and destroys the instance — soft-delete if it carries
-    per-instance data (``differs_from_template``), else hard-delete. Either way it
-    leaves an open trade (#5758). Raises NoChargesRemaining when already empty."""
+    per-instance data (``differs_from_template``), else hard-delete. Raises
+    NoChargesRemaining when already empty."""
     locked = ItemInstance.objects.select_for_update().get(pk=item_instance.pk)
     if locked.charges <= 0:
         raise NoChargesRemaining
@@ -306,8 +303,6 @@ def consume_item_charges(*, item_instance: ItemInstance, amount: int = 1) -> Ite
         destroy_consumed_item_instance(
             locked, preserve=preserve, note="Consumed: final charge spent."
         )
-    else:
-        take_off_the_table(locked)
     return locked
 
 

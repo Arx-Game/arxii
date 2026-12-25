@@ -342,13 +342,11 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
 
     def test_the_soul_tether_gate_reads_her_true_aura_not_the_mask(self) -> None:
         # Her mask is Abyssal, but her true aura holds no Abyss, so the gate refuses her.
-        resonance = ResonanceFactory()
-        CharacterResonanceFactory(character_sheet=self.sheet, resonance=resonance)
         set_aura_split(self.sheet.aura, celestial="100.00", primal="0.00", abyssal="0.00")
         corvin = self.make_player("Corvin", room=self.room)
         _true_aura(corvin.sheet_data, celestial="0.00", primal="80.00", abyssal="20.00")
         response = _tether_over_the_web(
-            self, sinner=self.ysmay, sineater=corvin, resonance=resonance
+            self, sinner=self.ysmay, sineater=corvin, resonance=ResonanceFactory()
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
         self.assertIn(

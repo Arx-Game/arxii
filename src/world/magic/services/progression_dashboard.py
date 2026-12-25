@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from world.character_sheets.models import CharacterSheet
 from world.classes.models import PathStage
 from world.codex.constants import CodexKnowledgeStatus
-from world.codex.models import CharacterCodexKnowledge, CodexEntry
-from world.codex.services import readable_texts
+from world.codex.models import CharacterCodexKnowledge
 from world.magic.constants import MagicMilestoneKind, MilestoneDiscoveryTier, MilestoneEligibility
 from world.magic.models import MagicProgressionMilestone
 from world.magic.models.anima import CharacterAnima
@@ -55,13 +54,10 @@ class _Prefetched:
     motif_exists: bool
     anima_exists: bool
     gift_count: int
-    summary_by_entry_id: dict[int, str]  # as this character may read each one (#5700)
 
 
-def _prefetch_facts(
-    sheet: CharacterSheet, entries: list[CodexEntry], *, is_staff: bool
-) -> _Prefetched:
-    """Load all per-sheet facts in one pass before the loop."""
+def _prefetch_facts(sheet: CharacterSheet) -> _Prefetched:
+    """Load all per-sheet 'already-have' facts in one pass before the loop."""
     resonance_exists = CharacterResonance.objects.filter(character_sheet=sheet).exists()
     weaving_exists = CharacterThreadWeavingUnlock.objects.filter(character=sheet).exists()
     motif_exists = Motif.objects.filter(character=sheet).exists()
@@ -75,22 +71,12 @@ def _prefetch_facts(
 
     gift_count = CharacterGift.objects.filter(character=sheet).count()
 
-    roster_entry = sheet.roster_entry_or_none
-    summaries = readable_texts(
-        [(entry.summary, entry.subject) for entry in entries],
-        [] if roster_entry is None else [roster_entry],
-        is_staff=is_staff,
-    )
-
     return _Prefetched(
         resonance_exists=resonance_exists,
         weaving_exists=weaving_exists,
         motif_exists=motif_exists,
         anima_exists=anima_exists,
         gift_count=gift_count,
-        summary_by_entry_id={
-            entry.pk: summary for entry, summary in zip(entries, summaries, strict=True)
-        },
     )
 
 
@@ -185,7 +171,7 @@ def _build_milestone_view(
         eligibility, missing, xp_cost = _resolve_eligibility(
             sheet, milestone, current_stage, prefetched
         )
-        summary = prefetched.summary_by_entry_id[entry.pk] if entry is not None else ""
+        summary = entry.summary if entry is not None else ""
         title = entry.name if entry is not None else milestone.get_kind_display()
     else:
         # UNCOVERED: teaser only
@@ -241,9 +227,7 @@ def _build_stage_view(  # noqa: PLR0913
     )
 
 
-def build_progression_dashboard(
-    sheet: CharacterSheet, *, is_staff: bool = False
-) -> list[StageView]:
+def build_progression_dashboard(sheet: CharacterSheet) -> list[StageView]:
     """Return one StageView per PathStage (all six, ascending), with milestones
     gated by Codex discovery tier and eligibility checks.
 
@@ -254,17 +238,13 @@ def build_progression_dashboard(
 
     # Load all milestones in a single query.
     all_milestones = list(
-        MagicProgressionMilestone.objects.select_related("codex_entry__subject").order_by(
+        MagicProgressionMilestone.objects.select_related("codex_entry").order_by(
             "stage", "sort_order", "kind"
         )
     )
 
     # Prefetch per-sheet "already-have" facts before the loop.
-    prefetched = _prefetch_facts(
-        sheet,
-        [m.codex_entry for m in all_milestones if m.codex_entry is not None],
-        is_staff=is_staff,
-    )
+    prefetched = _prefetch_facts(sheet)
 
     # Prefetch codex knowledge in one query so _knowledge_tier has no per-milestone DB hit.
     knowledge_status_by_entry_id = _knowledge_status_map(roster_entry)

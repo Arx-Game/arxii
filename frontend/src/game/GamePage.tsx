@@ -1,7 +1,8 @@
 import { poseReceiptKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { GameLayout } from './components/GameLayout';
 import { GameTopBar } from './components/GameTopBar';
 import { GameWindow } from './components/GameWindow';
@@ -59,10 +60,10 @@ import {
   restoreAllFeed,
   restoreDismissedFeed,
 } from '@/store/gameSlice';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
-import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
-import { useRoomPeople } from '@/scenes/hooks/useRoomPeople';
 import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
+import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
 import { usePlayPreferences } from './playPreferences';
 import {
@@ -76,7 +77,11 @@ import {
 import { feedItemKey } from './feedChips';
 import { normalizeFind } from './feedFind';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
-import { channelRowComposerMode, tabKeyToComposerMode } from '@/scenes/hooks/threadToComposerMode';
+import {
+  channelRowComposerMode,
+  threadToComposerMode,
+  tabKeyToComposerMode,
+} from '@/scenes/hooks/threadToComposerMode';
 import { usePendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlinkedActions';
 import { NpcOfferCard } from '@/gm/npcs/NpcOfferCard';
 import { NpcNotesCard } from '@/gm/npcs/NpcNotesCard';
@@ -87,15 +92,15 @@ import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
 import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
-import { TradeWindow } from '@/trade';
 import { PlaceBar } from '@/scenes/components/PlaceBar';
 import { TavernGameWidget } from '@/scenes/components/TavernGameWidget';
 import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
-import { fetchPlaces } from '@/scenes/actionQueries';
-import { useAttachedAction } from '@/scenes/attachedActionRequest';
+import { createActionRequest, fetchPlaces } from '@/scenes/actionQueries';
 import { fetchScene } from '@/scenes/queries';
+import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
+import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
 import { newestId } from '@/scenes/arrivalOrder';
@@ -135,8 +140,11 @@ function deriveRoomTabLabel(focus: FocusEntry, roomName: string | undefined): st
 }
 
 /** The composer mode All resets to when it is selected. */
-function roomComposerMode(roomName: string): ComposerMode {
-  return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+function roomComposerMode(threads: Thread[], roomName: string): ComposerMode {
+  const roomThread = threads.find((t) => t.key === 'room');
+  return roomThread
+    ? threadToComposerMode(roomThread, roomName)
+    : { command: 'pose', targets: [], label: `Pose → ${roomName}` };
 }
 
 /** The feed props GameWindow takes, present only when we are inside a scene. */
@@ -431,8 +439,6 @@ interface GameCenterProps {
   /** The active character's pk, for the nudges held for her answer (#5347). */
   characterId: number | null;
   gameWindow: ComponentProps<typeof GameWindow>;
-  /** Who the character sees in the room, for the trade window (#5758); null until known. */
-  present: ComponentProps<typeof TradeWindow>['present'];
   /** The encounter whose battle map leads the center column while a fight is on (#4670). */
   mapEncounterId?: number;
 }
@@ -442,13 +448,11 @@ function GameCenter({
   accountId,
   characterId,
   gameWindow,
-  present,
   mapEncounterId,
 }: GameCenterProps) {
   return (
     <>
       <NudgeConsentPrompt characterId={characterId} />
-      <TradeWindow characterId={characterId} present={present} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
@@ -836,14 +840,11 @@ export function GamePage() {
   const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, active);
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
-  const ownPersonaIds = useViewerPersonaIds();
-  const roomPeople = useRoomPeople();
   const threading = useThreading(allInteractions, roomName, {
     useReadReceipts: true,
     lastSeenByThread: threadLastSeen,
     viewerPersonaId: personaId,
     sceneBaselineId,
-    people: roomPeople,
   });
 
   // The conversation rail's rows (#4129): the scene's threads, the quiet
@@ -883,8 +884,6 @@ export function GamePage() {
         // The row names the room; the composer's label names the scene.
         roomName: roomData?.name ?? roomName,
         viewerPersonaId: personaId,
-        ownPersonaIds,
-        people: roomPeople,
         lastSeenByThread: threadLastSeen,
         sceneBaselineId,
       }),
@@ -897,8 +896,6 @@ export function GamePage() {
       roomData?.name,
       roomName,
       personaId,
-      ownPersonaIds,
-      roomPeople,
       threadLastSeen,
       sceneBaselineId,
     ]
@@ -986,10 +983,10 @@ export function GamePage() {
   // row keeps the choice of pose, say or emit: every one of them is the room's.
   const effectiveComposerMode = useMemo(() => {
     if (activeThreadTab === null) {
-      return composerMode ?? roomComposerMode(roomName);
+      return composerMode ?? roomComposerMode(threading.threads, roomName);
     }
     if (activeThreadTab === 'room') {
-      return composerMode ?? roomComposerMode(roomName);
+      return composerMode ?? roomComposerMode(threading.threads, roomName);
     }
     if (isChannelRowKey(activeThreadTab)) {
       return channelRowComposerMode(
@@ -999,16 +996,13 @@ export function GamePage() {
     }
     return tabKeyToComposerMode(
       activeThreadTab,
-      // The rail's own threads: the quiet room's whispers are answered too (#5759).
-      railGroups.threads,
+      threading.threads,
       roomName,
-      ownPersonaIds,
       isPageRowKey(activeThreadTab) ? selectedRow?.label : undefined
     );
   }, [
     activeThreadTab,
-    railGroups.threads,
-    ownPersonaIds,
+    threading.threads,
     roomName,
     composerMode,
     selectedRow?.label,
@@ -1023,10 +1017,10 @@ export function GamePage() {
       if (!active) return;
       dispatch(setActiveThreadTab({ character: active, threadKey: key }));
       if (key === null || key === 'room') {
-        setComposerMode(roomComposerMode(roomName));
+        setComposerMode(roomComposerMode(threading.threads, roomName));
       }
     },
-    [active, dispatch, roomName]
+    [active, dispatch, threading.threads, roomName]
   );
 
   // The information-flow menu on a person's row (#4129, decision 5): the same
@@ -1072,14 +1066,9 @@ export function GamePage() {
   } = usePlayReference();
 
   const handleWhisper = useCallback(
-    ({ id, name }: PoseUnitAvatarClickPersona) => {
+    (name: string) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
-      setComposerMode({
-        command: 'whisper',
-        targets: [name],
-        targetPersonaId: id,
-        label: `Whisper → ${name}`,
-      });
+      setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
       setCardPersona(null);
     },
     [active, dispatch]
@@ -1163,9 +1152,9 @@ export function GamePage() {
     useDetachedActionIds();
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
-  const { actionAttachment, handleSubmitAction, handleActionAttach, handleActionDetach } =
-    useAttachedAction(sceneId, personaId, activeEntry?.character_id ?? null);
+  const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
   const queryClient = useQueryClient();
+  const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleDismissOutcome = useCallback(() => {
     if (sceneData?.id != null) {
@@ -1178,8 +1167,68 @@ export function GamePage() {
     setLingeringEncounterId(0);
   }, [queryClient, sceneData?.id, railEncounterId]);
 
+  const submitAction = useMutation({
+    mutationFn: ({
+      action,
+      context,
+      interactionRequestId,
+    }: {
+      action: ActionAttachmentInfo;
+      clientRequestId: string;
+      context?: AttachedActionFields;
+      /** The send the action goes with (#5381); absent for a line that went as raw text. */
+      interactionRequestId?: string;
+    }) =>
+      createActionRequest(sceneId ?? '', {
+        action_key: action.actionKey,
+        target_persona_id: action.targetPersonaId,
+        technique_id: action.techniqueId,
+        // The view refuses a social action with no initiator persona (#4353).
+        initiator_persona: personaId ?? undefined,
+        // What the roll is about, the reverie spent on it, and the action's set-up:
+        // effort, thread pull and aim (#5381).
+        ...context,
+        // The server stores the action with this send, so its readers read that the
+        // action is being tried until the target answers.
+        interaction_request_id: interactionRequestId,
+      }),
+    onSuccess: (_result, variables) => {
+      attachedActionGuard.current.succeed(variables.clientRequestId);
+      setActionAttachment(null);
+      refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
+    },
+    onError: (error: Error, variables) => {
+      attachedActionGuard.current.fail(variables.clientRequestId);
+      toast.error(error.message);
+      // Keep the attachment so the user can retry.
+    },
+  });
+
+  const handleSubmitAction = useCallback(
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
+      const correlationId =
+        clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
+      if (!attachedActionGuard.current.start(correlationId)) return;
+      submitAction.mutate({
+        action,
+        clientRequestId: correlationId,
+        context,
+        interactionRequestId: clientRequestId,
+      });
+    },
+    [submitAction]
+  );
+
   const handleTargetConsumed = useCallback(() => {
     setPendingTarget(null);
+  }, []);
+
+  const handleActionAttach = useCallback((action: ActionAttachmentInfo) => {
+    setActionAttachment(action);
+  }, []);
+
+  const handleActionDetach = useCallback(() => {
+    setActionAttachment(null);
   }, []);
 
   const liveGameWindowHandlers = reference
@@ -1316,7 +1365,6 @@ export function GamePage() {
               accountId={account.id}
               characterId={activeCharacterId}
               gameWindow={gameWindowProps}
-              present={roomData ? [...roomData.characters, ...roomData.objects] : null}
               mapEncounterId={combatMapId(showCombatRail, railEncounterId)}
             />
           }
