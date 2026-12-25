@@ -102,7 +102,8 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
     is a participant whose current node has a live ``EXTERNAL_ACT`` option for
     *act*, resolves it on that participant's behalf via ``resolve_option``, and
     sends the actor-only STORY narrative. An instance whose current node has no
-    matching option (wrong act, or no EXTERNAL_ACT option at all) is untouched.
+    matching option (wrong act, or no EXTERNAL_ACT option at all) is untouched, and
+    so is a paused one (``resume_external_acts`` takes its lasting acts up later).
     Returns the collected deeds (empty list when nothing matched).
     """
     deeds: list[MissionDeedRecord] = []
@@ -123,7 +124,8 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
             continue
         with transaction.atomic():
             # Two acts at the same moment: the second finds that the run has moved on (#5780).
-            if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
+            # A paused run takes no step, as it takes no pick (``play.resolve_beat_option``).
+            if lock_run(instance) != (MissionStatus.ACTIVE, node.pk, False):
                 continue
             activate_stakes_for_party(instance)
             deed = resolve_option(instance, node, option, participant)
@@ -131,6 +133,26 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
         _send_actor_story(character_sheet, instance, option, deed)
         tell_party_the_ending(instance)
     return deeds
+
+
+def resume_external_acts(instance: MissionInstance) -> None:
+    """Take the step of a resumed run whose lasting act was done while it was paused.
+
+    A thread, a covenant oath or an anima ritual is not something to do a second time,
+    so the run takes the step as it would on reaching it (``fast_forward_external_acts``).
+    A cast is not kept: she casts again. Failures are logged and go no further, because
+    this runs while a player connects.
+    """
+    try:
+        with transaction.atomic():
+            status, node_id, is_paused = lock_run(instance)
+            node = instance.current_node
+            if is_paused or node is None or (status, node_id) != (MissionStatus.ACTIVE, node.pk):
+                return
+            fast_forward_external_acts(instance, node)
+            tell_party_the_ending(instance)
+    except Exception:  # log-and-continue by design (ADR-0112)
+        logger.exception("external-act resume failed for instance=%s", instance.pk)
 
 
 def has_waiting_external_act(character_sheet: CharacterSheet, act: str) -> bool:

@@ -8,6 +8,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import TenureSearch from '@/components/TenureSearch';
 import MyTenureSelect from '@/components/MyTenureSelect';
+import {
+  EMPTY_DRAFT,
+  readStoredDraft,
+  useDraftStore,
+  writeStoredDraft,
+  type DraftKey,
+} from '@/game/useDraftStore';
+import { selectBrowsingEntryId } from '@/store/gameSlice';
+import { useAppSelector } from '@/store/hooks';
 
 interface Props {
   replyTo?: PlayerMail | null;
@@ -29,31 +38,71 @@ interface Props {
   fixedSenderTenureId?: number;
 }
 
-export function ComposeMailForm({
+/**
+ * An unsent letter is kept in the store that keeps unsent poses, until it is sent or the
+ * player empties it. It belongs to the character who writes: the sender once one is
+ * chosen, and the character being played until then. A reply is kept under the letter it
+ * answers, which was addressed to one character.
+ */
+export function ComposeMailForm(props: Props) {
+  // Another character gets a form of their own.
+  const entryId = useAppSelector(selectBrowsingEntryId) ?? 0;
+  return <LetterForm key={entryId} entryId={entryId} {...props} />;
+}
+
+function LetterForm({
+  entryId,
   replyTo,
   onSent,
   initialRecipientTenureId,
   initialRecipientDisplay,
   fixedSenderTenureId,
-}: Props) {
-  const [recipient, setRecipient] = useState<number | null>(initialRecipientTenureId ?? null);
-  const [senderTenure, setSenderTenure] = useState<number | null>(fixedSenderTenureId ?? null);
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
+}: Props & { entryId: number }) {
+  const accountId = useAppSelector((state) => state.auth?.account?.id) ?? 0;
+  const addressedKey: DraftKey = {
+    accountId,
+    personaId: entryId,
+    conversationKey: `mail:addressed:${initialRecipientTenureId ?? 'any'}`,
+  };
+  const [addressed] = useState(() => readStoredDraft(addressedKey).addressed);
+  const [recipient, setRecipient] = useState<number | null>(
+    initialRecipientTenureId ?? addressed?.recipient ?? null
+  );
+  const [recipientName, setRecipientName] = useState(addressed?.display ?? '');
+  const [senderTenure, setSenderTenure] = useState<number | null>(
+    fixedSenderTenureId ?? addressed?.sender ?? null
+  );
   const sendMail = useSendMail();
   const queryClient = useQueryClient();
+
+  const letterKey = (to: number | null, from: number | null): DraftKey => {
+    if (replyTo) {
+      return { accountId, personaId: 0, conversationKey: `mail:reply:${replyTo.id}` };
+    }
+    return from == null
+      ? { accountId, personaId: entryId, conversationKey: `mail:to:${to ?? 'nobody'}` }
+      : { accountId, personaId: 0, conversationKey: `mail:from:${from}:to:${to ?? 'nobody'}` };
+  };
+  const { draft, update, discard } = useDraftStore(letterKey(recipient, senderTenure));
+
+  let prefill = { subject: '', message: '' };
+  if (replyTo) {
+    const quoted = replyTo.message
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n');
+    prefill = {
+      subject: replyTo.subject.startsWith('Re:') ? replyTo.subject : `Re: ${replyTo.subject}`,
+      message: `\n\n${quoted}`,
+    };
+  }
+  const subject = draft.subject ?? prefill.subject;
+  const message = draft.subject === undefined ? prefill.message : draft.content;
 
   useEffect(() => {
     if (replyTo) {
       setRecipient(replyTo.sender_tenure);
       setSenderTenure(replyTo.recipient_tenure);
-      const subj = replyTo.subject.startsWith('Re:') ? replyTo.subject : `Re: ${replyTo.subject}`;
-      setSubject(subj);
-      const quoted = replyTo.message
-        .split('\n')
-        .map((line) => `> ${line}`)
-        .join('\n');
-      setMessage(`\n\n${quoted}`);
     }
   }, [replyTo]);
 
@@ -72,32 +121,56 @@ export function ComposeMailForm({
     }
   }, [fixedSenderTenureId]);
 
+  /** The player picks a recipient or a sender. */
+  const address = (to: number | null, name: string, from: number | null) => {
+    // What was written before both were chosen goes along to the choice, unless a letter
+    // waits there already.
+    const unfinished = recipient == null || senderTenure == null;
+    const next = letterKey(to, from);
+    const waiting = readStoredDraft(next);
+    if (!replyTo && unfinished && (draft.subject || draft.content)) {
+      if (!waiting.subject && !waiting.content) {
+        writeStoredDraft(next, draft);
+        writeStoredDraft(letterKey(recipient, senderTenure), EMPTY_DRAFT);
+      }
+    }
+    if (!replyTo) {
+      writeStoredDraft(addressedKey, {
+        ...EMPTY_DRAFT,
+        addressed: { recipient: to, display: name, sender: from },
+      });
+    }
+    setRecipient(to);
+    setRecipientName(name);
+    setSenderTenure(from);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!recipient || !senderTenure) return;
-    sendMail.mutate(
-      {
+    // Not `mutate` callbacks: those are dropped when the form closes while the letter is on
+    // its way, and a sent letter would then still be here to send a second time.
+    sendMail
+      .mutateAsync({
         recipient_tenure: recipient,
         sender_tenure: senderTenure,
         subject,
         message,
         in_reply_to: replyTo?.id,
-      },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: ['mail'] });
-          // Restore to the fixed pre-fill (if any) rather than blanking it —
-          // a reused mounted form (dialog stays mounted while closed, see
-          // JournalComposerDialog) must stay valid to send again.
-          setRecipient(initialRecipientTenureId ?? null);
-          setSenderTenure(fixedSenderTenureId ?? null);
-          setSubject('');
-          setMessage('');
-          onSent?.();
-        },
-        onError: (err: Error) => toast.error(err.message),
-      }
-    );
+      })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['mail'] });
+        discard();
+        if (!replyTo) writeStoredDraft(addressedKey, EMPTY_DRAFT);
+        // Restore to the fixed pre-fill (if any) rather than blanking it —
+        // a reused mounted form (dialog stays mounted while closed, see
+        // JournalComposerDialog) must stay valid to send again.
+        setRecipient(initialRecipientTenureId ?? null);
+        setRecipientName('');
+        setSenderTenure(fixedSenderTenureId ?? null);
+        onSent?.();
+      })
+      .catch((err: Error) => toast.error(err.message));
   };
 
   return (
@@ -108,17 +181,28 @@ export function ComposeMailForm({
             <span className="text-sm font-medium">To: {initialRecipientDisplay}</span>
           </div>
         ) : (
-          <TenureSearch value={recipient} onChange={(id) => setRecipient(id)} />
+          <TenureSearch
+            value={recipient}
+            initialDisplay={recipientName}
+            onChange={(id, name) => address(id, name ?? '', senderTenure)}
+          />
         )}
         {fixedSenderTenureId == null && (
-          <MyTenureSelect value={senderTenure} onChange={setSenderTenure} />
+          <MyTenureSelect
+            value={senderTenure}
+            onChange={(id) => address(recipient, recipientName, id)}
+          />
         )}
       </div>
-      <Input placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <Input
+        placeholder="Subject"
+        value={subject}
+        onChange={(e) => update({ subject: e.target.value, content: message })}
+      />
       <Textarea
         placeholder="Message (Markdown supported)"
         value={message}
-        onChange={(e) => setMessage(e.target.value)}
+        onChange={(e) => update({ subject, content: e.target.value })}
       />
       <SubmitButton disabled={!recipient || !senderTenure} isLoading={sendMail.isPending}>
         Send

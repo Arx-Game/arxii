@@ -1133,6 +1133,7 @@ def settle_mission_pause(
     count is bounded by one character's concurrent missions, so the extra queries are cheap.
     """
     from world.missions.models import MissionInstance, MissionParticipant  # noqa: PLC0415
+    from world.missions.services.external_acts import resume_external_acts  # noqa: PLC0415
 
     instance_ids = MissionParticipant.objects.filter(
         character_id__in=_sheet_ids_played_with(character_sheet),
@@ -1148,6 +1149,8 @@ def settle_mission_pause(
         if instance.is_paused != absent:
             instance.is_paused = absent
             instance.save(update_fields=["is_paused"])
+            if not absent:
+                resume_external_acts(instance)
 
 
 def _is_here(sheet: CharacterSheet, leaving_session: object) -> bool:

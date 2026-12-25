@@ -30,6 +30,7 @@ from world.roster.models.choices import CreationProvenance
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.social_actions import ensure_social_action_templates
+from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.societies.factories import OrganizationFactory
 from world.traits.models import CheckOutcome
 
@@ -262,3 +263,16 @@ class CraftingAPieceWithAMinimumQuality(JourneyCase):
         cap.save(update_fields=["max_quality_tier"])
 
         self.assertIsNone(self.quote()["minimum_quality_tier"])
+
+    @tag("regression")
+    def test_the_quote_counts_her_specialization(self) -> None:
+        """Regression for a quote that left out the crafter's specialization and so named a
+        lower best quality than her craft reaches."""
+        recipe = CraftingRecipe.objects.get(output_item_template=self.template)
+        recipe.specialization = SpecializationFactory(name="Blades")
+        recipe.save(update_fields=["specialization"])
+        CharacterSpecializationValueFactory(
+            character=self.mira.sheet_data, specialization=recipe.specialization, value=50
+        )
+
+        self.assertEqual(self.quote()["max_quality_tier"]["name"], "Fine")

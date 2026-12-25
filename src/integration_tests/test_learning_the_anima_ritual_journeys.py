@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 from unittest import mock
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
@@ -22,7 +23,7 @@ from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
-from integration_tests.harness import AdminJourneyCase, JourneyCase
+from integration_tests.harness import AdminJourneyCase, ComesAndGoes, JourneyCase
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import difficulty_points
@@ -45,6 +46,7 @@ from world.missions.constants import ExternalAct, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionParticipantFactory,
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
@@ -448,7 +450,7 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
         self.assertEqual(self.create(warden).data["detail"], NOT_HERE)
 
 
-class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
+class _AStepThatWaitsForTheRitual(_TheTeacherIsPlaced):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -477,6 +479,8 @@ class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
         self.assertEqual(mission.current_node, self.after)
         self.assertIn(LEARNED, "\n".join(self.notices(self.wren)))
 
+
+class AMissionStepWaitsForTheRitual(_AStepThatWaitsForTheRitual):
     def test_the_step_moves_on_when_she_learns_her_ritual(self) -> None:
         mission = staff_assign_mission(self.template, self.wren)
         self.assertWaiting(mission)
@@ -497,6 +501,25 @@ class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
         self.create(self.wren)
 
         mission = staff_assign_mission(self.template, self.wren)
+
+        self.assertMovedOn(mission)
+
+
+class APartyMemberIsAwayWhenSheLearnsHerRitual(ComesAndGoes, _AStepThatWaitsForTheRitual):
+    @tag("regression")
+    def test_the_paused_mission_moves_on_only_once_the_party_is_back(self) -> None:
+        """Regression for a paused mission that still moved on when a member did the act
+        its step waited for."""
+        hobb = self.make_player("Hobb", room=self.hall)
+        mission = staff_assign_mission(self.template, self.wren)
+        MissionParticipantFactory(instance=mission, character=hobb.sheet_data)
+        self.arrive(self.wren)
+
+        self.create(self.wren)
+
+        self.assertWaiting(mission)
+
+        self.arrive(hobb)
 
         self.assertMovedOn(mission)
 

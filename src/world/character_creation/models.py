@@ -1805,7 +1805,16 @@ class CharacterDraft(SharedMemoryModel):
 
         # Expire after 2 months of no updates
         expiry_threshold = timezone.now() - timedelta(days=60)
-        return self.updated_at < expiry_threshold
+        if self.updated_at >= expiry_threshold:
+            return False
+
+        # A draft that waits for staff is not the player's to touch, so it never expires.
+        # An approval marks its application approved before it makes the character.
+        if self.is_under_review:
+            return False
+        return not DraftApplication.objects.filter(
+            draft=self, status=ApplicationStatus.APPROVED
+        ).exists()
 
     @property
     def is_under_review(self) -> bool:
