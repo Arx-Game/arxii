@@ -389,6 +389,25 @@ def _assert_unlock_purchased(character: ObjectDB, unlock: ClassLevelUnlock) -> N
         )
 
 
+def _closed_to_trainer(
+    inductee_sheet: CharacterSheet, officiant_sheet: CharacterSheet, room: ObjectDB
+) -> bool:
+    """A block or mute between her and a site's trainer, read with her as the one asking (#5846).
+
+    The site drafts the session in the trainer's name, so ``draft_session`` alone would treat
+    the trainer as the sender and flag the wrong player.
+    """
+    from world.scenes.block_services import request_closed_between
+    from world.scenes.interaction_services import get_active_scene
+
+    return request_closed_between(
+        sender_sheet=inductee_sheet,
+        target_sheet=officiant_sheet,
+        flag=True,
+        scene=get_active_scene(room),
+    )
+
+
 def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -> RitualSession:
     """Open a Durance session at a training site, with its trainer-of-record as officiant.
 
@@ -437,6 +456,8 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
                 target_level=target_level,
             )
         except OfficiantIneligibleError:
+            continue
+        if _closed_to_trainer(inductee_sheet, site.officiant, room):
             continue
         ritual = Ritual.objects.get(service_function_path=_DURANCE_SERVICE_PATH)
         try:
@@ -487,6 +508,8 @@ def convene_durance_registration_at_site(
 
     profile = get_room_profile(room)
     for site in DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True):
+        if _closed_to_trainer(inductee_sheet, site.officiant, room):
+            continue
         ritual = Ritual.objects.get(service_function_path=_DURANCE_REGISTRATION_SERVICE_PATH)
         try:
             return draft_session(

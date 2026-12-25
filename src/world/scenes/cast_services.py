@@ -1268,8 +1268,9 @@ def _refuse_closed_cast_targets(
 ) -> None:
     """Refuse a cast naming a player's character across a block or mute (#5846).
 
-    A fight both are already in goes on as it is, healing included. Area casts name nobody,
-    and a character that does not answer for itself takes the cast as before.
+    A fight both are already in goes on as it is, healing included. A cast that names nobody,
+    an area cast among them, is not asked, and a character that does not answer for itself
+    takes the cast as before.
     """
     from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
     from world.scenes.action_services import not_receptive_refusal  # noqa: PLC0415
@@ -1407,8 +1408,12 @@ def request_technique_cast(  # noqa: PLR0913
         target_personas=[target_persona] if target_persona is not None else [],
     )
 
-    if technique.target_type != ActionTargetType.AREA:
-        _refuse_closed_cast_targets(scene, initiator_persona.character_sheet, picked)
+    # Whoever the cast names: the one it is aimed at, whatever the technique reaches, and
+    # for a group the people picked (#5846).
+    named = [target_persona] if target_persona is not None else []
+    if technique.target_type == ActionTargetType.FILTERED_GROUP:
+        named += supplied_personas or []
+    _refuse_closed_cast_targets(scene, initiator_persona.character_sheet, named)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(

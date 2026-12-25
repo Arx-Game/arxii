@@ -1352,12 +1352,14 @@ class SceneActionTargetViewSet(viewsets.ReadOnlyModelViewSet):
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionTarget.objects.none()
-        hidden = closed_waiting_ids(
-            (row.pk, row.action_request.initiator_persona, row.target_persona)
-            for row in SceneActionTarget.objects.filter(
-                target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
-            ).select_related("action_request__initiator_persona", "target_persona")
-        )
+        hidden: set[int] = set()
+        if self.action == "list":
+            hidden = closed_waiting_ids(
+                (row.pk, row.action_request.initiator_persona, row.target_persona)
+                for row in SceneActionTarget.objects.filter(
+                    target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
+                ).select_related("action_request__initiator_persona", "target_persona")
+            )
         return (
             SceneActionTarget.objects.filter(target_persona_id__in=persona_ids)
             .exclude(pk__in=hidden)

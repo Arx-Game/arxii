@@ -389,12 +389,15 @@ shown, before anything is paid, rolled or written.
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
-(`combat.cast_seed.share_a_fight`), an area cast and a cast on oneself are not asked.
+(`combat.cast_seed.share_a_fight`), a cast that names nobody (an area cast among them) and a
+cast on oneself are not asked. A training site asks with the student as the sender, so the
+staff flag is written for a student who reaches a trainer who blocked them.
 
 **Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
 `/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet
 `ritual sessions`), proposed trades, and the request a bare telnet `accept` or `deny` picks.
 The rows stay, answering one by its number still works, and the sender's lists do not change.
+Voyage and mission invitations already waiting are still listed.
 
 ## Categories that ask before acting (#4187)
 

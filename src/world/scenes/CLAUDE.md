@@ -55,8 +55,9 @@ excerpts from them are the rules and traps that apply when editing the files nam
   flag a blocked request wrote is still written. Every other request one player makes and
   another answers (trade, treatment, anima ritual, ritual session, cast, invitation) asks
   `block_services.request_closed_between` in its service, before anything is paid or written,
-  and leaves a waiting one out of the target's lists with `closed_waiting_ids` (#5846; the
-  table of callers is in `docs/systems/consent.md`). A new request of this shape asks it too.
+  and a list of waiting ones leaves such a row out with `closed_waiting_ids` (#5846; the
+  callers, and the lists not yet filtered, are in `docs/systems/consent.md`). A new request
+  of this shape asks both.
   The cron-clear
   (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
   Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has

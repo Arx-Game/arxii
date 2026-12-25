@@ -25,6 +25,7 @@ from django.test import override_settings, tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
+from actions.constants import ActionTargetType
 from actions.definitions.conditions import TreatConditionAction
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
@@ -333,6 +334,34 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.assert_all_refused(mask, "Figure", shown="a person wearing a Figure")
         self.assert_menu_closed(mask)
 
+    def test_an_area_technique_aimed_at_him_names_him(self) -> None:
+        """Regression for #5846. An area technique may be aimed at one person."""
+        self.tobin_blocks_maren()
+        for technique in (self.ward, self.lash):
+            technique.target_type = ActionTargetType.AREA
+            technique.save(update_fields=["target_type"])
+            with self.subTest(technique=technique.name):
+                body = self.action_body(
+                    technique_id=technique.pk, target_persona=persona_of(self.tobin).pk
+                )
+                response = self.post(CAST, **body)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn(TOBIN_REFUSES, str(response.json()))
+        self.assertEqual(self.rows_written(), (0, 0, 0, 0))
+
+    def test_a_second_target_list_does_not_hide_the_one_aimed_at(self) -> None:
+        """Regression for #5846. A request naming him and, beside him, only herself."""
+        self.tobin_blocks_maren()
+        body = self.action_body(
+            technique_id=self.ward.pk,
+            target_persona=persona_of(self.tobin).pk,
+            target_persona_ids=[persona_of(self.maren).pk],
+        )
+        response = self.post(CAST, **body)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(self.rows_written(), (0, 0, 0, 0))
+        self.assertFalse(has_condition(self.tobin, self.warded))
+
     def test_somebody_with_no_block_is_asked_as_before(self) -> None:
         self.tobin_blocks_maren()
         face = persona_of(self.wren)
@@ -500,21 +529,38 @@ class AnInvitationAcrossABlockIsNotSent(JourneyCase):
 class ATrainerWhoBlockedHerIsNotAsked(DuranceCase):
     """Regression for #5846. The training site drafts the rite with its trainer."""
 
-    def test_the_site_opens_no_rite_with_them(self) -> None:
-        """Regression for #5846. It reads as a hall with no trainer for her."""
-        self.buy(self.wren)
+    def block_between_them(self, *, by_the_trainer: bool) -> None:
         trainer = CharacterSheet.objects.get(pk=self.tamsin_pk).character
+        tenure = RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=trainer.sheet_data), end_date=None
+        )
+        sides = [
+            (tenure.player_data.account, persona_of(trainer)),
+            (self.account_of(self.wren), persona_of(self.wren)),
+        ]
+        (account, own), (_other, theirs) = sides if by_the_trainer else sides[::-1]
         create_block(
-            blocker_account=RosterTenureFactory(
-                roster_entry=RosterEntryFactory(character_sheet=trainer.sheet_data), end_date=None
-            ).player_data.account,
-            blocker_persona=persona_of(trainer),
-            blocked_persona=persona_of(self.wren),
-            reason="journey",
+            blocker_account=account, blocker_persona=own, blocked_persona=theirs, reason="journey"
         )
 
+    def assert_no_rite_and_nothing_names_them(self) -> None:
         told = self.telnet(self.wren, "durance convene")
-
         self.assertIn(NoDuranceSiteError.user_message, told)
         self.assertNotIn("Tamsin", told)
         self.assertFalse(RitualSession.objects.exists())
+
+    def test_the_site_opens_no_rite_with_them(self) -> None:
+        """Regression for #5846. It reads as a hall with no trainer, and staff are told that
+        she reached somebody who blocked her."""
+        self.buy(self.wren)
+        self.block_between_them(by_the_trainer=True)
+        self.assert_no_rite_and_nothing_names_them()
+        flag = BlockContactFlag.objects.get()
+        self.assertEqual(flag.blocked_account_id, self.account_of(self.wren).pk)
+
+    def test_a_trainer_she_blocked_is_not_flagged_for_reaching_her(self) -> None:
+        """Regression for #5846. She asked, so the trainer contacted nobody."""
+        self.buy(self.wren)
+        self.block_between_them(by_the_trainer=False)
+        self.assert_no_rite_and_nothing_names_them()
+        self.assertEqual(BlockContactFlag.objects.count(), 0)
