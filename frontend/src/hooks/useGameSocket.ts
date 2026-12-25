@@ -99,6 +99,9 @@ const connecting = new Set<string>();
 // froze the feed until the user manually re-clicked their character tab.
 const reconnectAttempts: Record<string, number> = {};
 const reconnectTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+// The timed retries end about a minute after a connection is lost. The browser says when
+// the network is back, so each lost connection also waits for that, for as long as it takes.
+const onlineRetries: Record<string, () => void> = {};
 // A successful websocket is not entry-ready until the server has confirmed this
 // socket's own character and sent that character's room. The request sent on open
 // can be lost: the Portal takes two new connections a second and queues the rest,
@@ -222,8 +225,7 @@ export function __resetGameSocketModuleStateForTests(): void {
   Object.keys(sockets).forEach((character) => delete sockets[character]);
   connecting.clear();
   Object.keys(reconnectAttempts).forEach((character) => delete reconnectAttempts[character]);
-  Object.values(reconnectTimers).forEach((timer) => clearTimeout(timer));
-  Object.keys(reconnectTimers).forEach((character) => delete reconnectTimers[character]);
+  waitingToReconnect().forEach(cancelReconnectTimer);
   Object.values(entryRecoveryTimers).forEach((timer) => clearTimeout(timer));
   Object.keys(entryRecoveryTimers).forEach((character) => delete entryRecoveryTimers[character]);
   Object.keys(connectionReadiness).forEach((character) => delete connectionReadiness[character]);
@@ -243,6 +245,16 @@ function cancelReconnectTimer(character: string): void {
     clearTimeout(timer);
     delete reconnectTimers[character];
   }
+  const onlineRetry = onlineRetries[character];
+  if (onlineRetry) {
+    window.removeEventListener('online', onlineRetry);
+    delete onlineRetries[character];
+  }
+}
+
+/** The characters whose lost connection still means to come back by itself. */
+function waitingToReconnect(): string[] {
+  return [...new Set([...Object.keys(reconnectTimers), ...Object.keys(onlineRetries)])];
 }
 
 function clearEntryRecovery(character: string): void {
@@ -852,7 +864,7 @@ export function useGameSocket() {
     // Explicit disconnect: cancel any pending reconnects first so a closing
     // socket doesn't immediately resurrect itself. The close code is not a
     // reliable intent signal, so mark each socket before closing it.
-    [...connecting, ...Object.keys(reconnectTimers)].forEach(clearReconnect);
+    [...connecting, ...waitingToReconnect()].forEach(clearReconnect);
     Object.entries(sockets).forEach(([character, socket]) => {
       const generation = connectionGenerations[character] ?? 0;
       connectionDiagnostics.localClose(character, generation, 'disconnect_all');
@@ -1065,7 +1077,7 @@ export function useGameSocket() {
           // back in (#5679).
           if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
             const others = new Set([
-              ...Object.keys(reconnectTimers),
+              ...waitingToReconnect(),
               ...Object.keys(sockets),
               ...connecting,
             ]);
@@ -1082,7 +1094,7 @@ export function useGameSocket() {
           // Only reset game state if this was the last active connection. One still on
           // its way back (waiting to retry, or saving before its socket) keeps its session.
           const remainingConnections =
-            Object.keys(sockets).length + Object.keys(reconnectTimers).length + connecting.size;
+            Object.keys(sockets).length + waitingToReconnect().length + connecting.size;
           if (remainingConnections === 0) {
             dispatch(resetGame());
           }
@@ -1104,6 +1116,13 @@ export function useGameSocket() {
             lifecycleState: attempt > MAX_RECONNECT_ATTEMPTS ? 'entry-error' : 'reconnecting',
           })
         );
+        const onlineRetry = () => {
+          // What failed without a network says nothing about now: a fresh budget.
+          reconnectAttempts[character] = 0;
+          connect(character, true).catch(swallowReconnectError);
+        };
+        onlineRetries[character] = onlineRetry;
+        window.addEventListener('online', onlineRetry);
         if (attempt > MAX_RECONNECT_ATTEMPTS) {
           connectionDiagnostics.reconnect('reconnect_exhausted', { attempt }, generation);
           return;

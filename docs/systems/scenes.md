@@ -2241,7 +2241,9 @@ command too (#4346); `@` with someone in the room addresses them (in a scene the
 composer sends the names as the pose endpoint's `target_names` and keeps them in
 the text; a say and table talk carry `target_names` on their action). The target is the
 longest name of someone here that the line spells out in full, else one word, on the web
-and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). Only people the writer
+and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). One word reaches the one person
+who has it in their name (`@Bram` for Bram Holloway) and nobody when two people have it
+(`name_search.someone_called`). Only people the writer
 perceives, by names the writer may know, are matched (`name_search.people_here` and
 `names_here`), so an unseen person's name answers as a name nobody has. A mask answers to its
 own name and to the words the room list shows for it. A person present
@@ -2645,7 +2647,13 @@ with receivers, or at a place, to the writer and those people alone (`_record_ep
 In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
 the command. A companion's pose goes to the room, so the composer refuses to send one there.
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
-that is so for an answer as for any other table talk.
+that is so for an answer as for any other table talk. For the people at the place that line is
+the echo of the row (`echo_to`), so no page shows table talk twice.
+
+Private words are recorded before anyone hears them: a whisper or a mutter that is refused (a
+block, an IC mute) reaches nobody, on telnet either. `idempotent_record_interaction(broadcast=...)`
+tells the telnet listeners the line after the ledger row and before the row's own push, so
+"This happened to you." always follows the line it is about.
 
 On the scene page, Tabletalk follows `viewer_place_id` in the live room state while the
 character stands in the scene's room, so a seat taken by a typed command or in another client

@@ -888,6 +888,21 @@ describe('useGameSocket remote close recovery (#4007)', () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(MockWebSocket.instances).toHaveLength(7);
+
+    // Regression for a page that stayed disconnected after a minute without a network.
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(8);
+    // One try for one return of the network, and none once the player has left.
+    act(() => {
+      MockWebSocket.instances.at(-1)?.dispatch('close', { code: 1006 });
+      result.current.disconnectAll();
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(8);
   });
 });
 

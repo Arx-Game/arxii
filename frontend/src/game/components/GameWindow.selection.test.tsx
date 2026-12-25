@@ -47,7 +47,12 @@ vi.mock('@/scenes/components/SceneMessages', () => ({
 import { GameWindow } from './GameWindow';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
-import { resetGame, startSession, setSessionConnectionStatus } from '@/store/gameSlice';
+import {
+  resetGame,
+  startSession,
+  setSessionConnectionStatus,
+  setSessionLifecycle,
+} from '@/store/gameSlice';
 import { readTabIdentity } from '@/store/browsingIdentity';
 import type { MyRosterEntry } from '@/roster/types';
 
@@ -148,5 +153,27 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Bianca'));
     expect(store.getState().game.browsingEntryId).toBe(2);
     expect(readTabIdentity()?.entryId).toBe(2);
+  });
+
+  it('offers Reconnect in a scene once the automatic retries have ended', async () => {
+    // Regression for a scene that showed nothing but a red dot after a minute offline.
+    store.dispatch(setSessionLifecycle({ character: 'Aria', lifecycleState: 'entry-error' }));
+    renderWithProviders(
+      <GameWindow
+        characters={[aria, bianca]}
+        onModeChange={vi.fn()}
+        personaId={null}
+        sceneFeed={{
+          sceneId: '7',
+          interactions: [],
+          hasNextPage: false,
+          fetchNextPage: vi.fn(),
+        }}
+      />
+    );
+
+    expect(screen.getByText('Connection lost.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Aria'));
   });
 });

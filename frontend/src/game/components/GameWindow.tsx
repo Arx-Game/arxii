@@ -194,6 +194,8 @@ interface GameWindowStatusProps {
   reference?: GameWindowProps['reference'];
   onReturnToLive?: () => void;
   awaitingRoom: boolean;
+  /** A scene is on screen. A quiet room's reader has its own retry button; a scene's has none. */
+  showsScene: boolean;
   effectiveLifecycle?: GameLifecycleState;
   session: Session;
   visibleDiagnostics: string[];
@@ -211,6 +213,7 @@ function GameWindowStatus({
   reference,
   onReturnToLive,
   awaitingRoom,
+  showsScene,
   effectiveLifecycle,
   session,
   visibleDiagnostics,
@@ -222,9 +225,14 @@ function GameWindowStatus({
   onRetryLocation,
   attentionOptionsFor,
 }: GameWindowStatusProps) {
-  const entryCopy = session.isConnected
-    ? 'Waiting for a location.'
-    : 'Connection lost. Reconnecting…';
+  // The page stopped trying by itself, so it says so and offers the button.
+  const gaveUp = !awaitingRoom && showsScene && effectiveLifecycle === 'entry-error';
+  let entryCopy = 'Connection lost. Reconnecting…';
+  if (gaveUp) {
+    entryCopy = session.isConnected ? 'Connection error.' : 'Connection lost.';
+  } else if (session.isConnected) {
+    entryCopy = 'Waiting for a location.';
+  }
   let retryLabel = 'Reconnect';
   if (session.roomStateResyncStatus === 'pending') {
     retryLabel = 'Refreshing…';
@@ -250,7 +258,7 @@ function GameWindowStatus({
           </button>
         </div>
       )}
-      {awaitingRoom && (
+      {(awaitingRoom || gaveUp) && (
         <div
           className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground"
           role="status"
@@ -866,6 +874,7 @@ export function GameWindow({
             reference={reference}
             onReturnToLive={onReturnToLive}
             awaitingRoom={awaitingRoom}
+            showsScene={Boolean(sceneFeed)}
             effectiveLifecycle={effectiveLifecycle}
             session={session}
             visibleDiagnostics={visibleDiagnostics}

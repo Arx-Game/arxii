@@ -552,21 +552,23 @@ def _record_say_submission(  # noqa: PLR0913
         target_personas=target_personas,
         language=language,
         reply_to=reply_to,
+        broadcast=broadcast,
     )
     if result.conflict:
         return ActionResult(
             success=False, message="This request id was already used for different text."
         )
-    if not result.replayed:
-        broadcast()
     return None
 
 
-def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interaction | None:
-    """Record a line, telling the room only once the row is accepted (#5703).
+def _record_and_broadcast(
+    broadcast: Callable[[], None], *, record_fn: Callable[..., Any] | None = None, **row: Any
+) -> Any:
+    """Record a line, telling its listeners only once the row is accepted (#5703).
 
-    A line addressed to someone it cannot reach is refused while it is recorded, so the room
-    must not have heard it by then. The room line still goes out before the row's own push,
+    ``record_fn`` is ``record_interaction`` unless a whisper or a mutter names its own recorder.
+    A line addressed to someone it cannot reach is refused while it is recorded, so nobody
+    must have heard it by then. The room line still goes out before the row's own push,
     which carries the "This happened to you." mark. A speaker with no persona leaves no row,
     and the room hears them all the same.
     """
@@ -576,10 +578,19 @@ def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interact
         heard.append(True)
         broadcast()
 
-    interaction = record_interaction(**row, on_before_push=_tell_room)
+    interaction = (record_fn or record_interaction)(**row, on_before_push=_tell_room)
     if not heard:
         broadcast()
     return interaction
+
+
+def _hearers_of_row(actor: ObjectDB, place: Place | None) -> frozenset[int] | None:
+    """The characters whose web page gets the row of a line spoken at ``place``: the writer and
+    everyone at the place. None when the whole room gets it."""
+    if place is None:
+        return None
+    seated = place.listeners.values_list("persona__character_sheet_id", flat=True)
+    return frozenset({actor.pk, *seated})
 
 
 def broadcast_pose(
@@ -594,8 +605,8 @@ def broadcast_pose(
 
     sheet = actor.character_sheet
     actor_name = active_persona_for_sheet(sheet).name if sheet is not None else actor.key
-    # Place-scoped interactions are receiver-scoped while this room line is not,
-    # so it stays untagged there until room delivery is place-aware (#3933).
+    # The row of a pose at a place goes to its writer and the people at the place, so the line
+    # is its echo for them alone; everyone else in the room reads the plain line (#3933).
     message_location(
         caller_state,
         render_line(
@@ -606,7 +617,8 @@ def broadcast_pose(
             # Escaped as the text is, so a pose that opens with the name still matches it.
             actor_name=as_written(actor_name),
         ),
-        echo_of=InteractionMode.POSE if place is None else None,
+        echo_of=InteractionMode.POSE,
+        echo_to=_hearers_of_row(actor, place),
     )
 
 
@@ -651,15 +663,14 @@ def _record_pose_submission(  # noqa: PLR0913
         place=place,
         reply_to=reply_to,
         on_created=on_created,
+        broadcast=broadcast,
     )
     if result.conflict:
         return ActionResult(
             success=False, message="This request id was already used for different text."
         )
-    if not result.replayed:
-        broadcast()
-        if after_first_acceptance is not None:
-            after_first_acceptance(result.interaction)
+    if not result.replayed and after_first_acceptance is not None:
+        after_first_acceptance(result.interaction)
     return None
 
 
@@ -1374,17 +1385,16 @@ class EmitAction(Action):
 
         target_personas = _characters_to_active_personas(targets) if targets else None
 
-        # Broadcast raw text — no funcparser, no name prepend.
-        # A place-scoped row is receiver-scoped (record_interaction fills its
-        # receivers from PlacePresence) while this room line is not, so the line
-        # stays untagged there until room delivery is place-aware (#3933).
+        # Broadcast raw text — no funcparser, no name prepend. At a place it is the echo of
+        # the row for the people there alone, as in ``broadcast_pose``.
         linker = _prompt_linker(prompt)
 
         def tell_the_room() -> None:
             message_location(
                 caller_state,
                 as_written(text),
-                echo_of=InteractionMode.EMIT if place is None else None,
+                echo_of=InteractionMode.EMIT,
+                echo_to=_hearers_of_row(actor, place),
             )
 
         client_request_id = kwargs.get("client_request_id")
@@ -1465,14 +1475,11 @@ class MutterAction(Action):
         if error is not None:
             return error
         sdm = context.scene_data if context else SceneDataManager()
-        _deliver_mutter(
-            actor,
-            receivers,
-            text=text,
-            fragment=mutter_fragment(text),
-            sdm=sdm,
-        )
-        record_mutter_interaction(
+        fragment = mutter_fragment(text)
+        # Recorded first, as a whisper is: a refused mutter is heard by nobody.
+        _record_and_broadcast(
+            lambda: _deliver_mutter(actor, receivers, text=text, fragment=fragment, sdm=sdm),
+            record_fn=record_mutter_interaction,
             character=actor,
             receivers=receivers,
             content=text,
@@ -1681,21 +1688,19 @@ class WhisperAction(Action):
                 content=text,
                 language=language,
                 reply_to=reply_to,
+                # On first acceptance only (#3760): a retry must not double-deliver.
+                broadcast=lambda: _deliver_whisper(caller_state, target_state, text, language),
             )
             if result.conflict:
                 return ActionResult(
                     success=False, message="This request id was already used for different text."
                 )
-            # Broadcast AFTER recording, gated on `not result.replayed` -- same
-            # fix as submit_pose (#3760): a retry must not double-deliver even
-            # though the DB side is correctly deduped.
-            if not result.replayed:
-                _deliver_whisper(caller_state, target_state, text, language)
         else:
-            # Record + push: creates DB record and sends structured WebSocket payload.
-            # Web clients use this for the scene feed display.
-            _deliver_whisper(caller_state, target_state, text, language)
-            record_whisper_interaction(
+            # Recorded before anyone hears it: a refused whisper (a block, an IC mute) must not
+            # have reached the target's telnet line by then.
+            _record_and_broadcast(
+                lambda: _deliver_whisper(caller_state, target_state, text, language),
+                record_fn=record_whisper_interaction,
                 character=actor,
                 target=target,
                 content=text,
