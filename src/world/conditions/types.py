@@ -348,6 +348,8 @@ class InteractionResult:
     pending: list[PendingInteractionResult] = field(default_factory=list)
     #: Why the arriving condition was taken as it arrived; blank when it was not.
     consumed_because: str = ""
+    #: The deleted rows with the number each one had, for ``_after_removal``.
+    taken_off: list[tuple[int, "ConditionInstance"]] = field(default_factory=list)
 
 
 @dataclass

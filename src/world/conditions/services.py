@@ -1102,13 +1102,16 @@ def _remove_interaction_instance(
     ctx: _BulkConditionContext,
     result: InteractionResult,
 ) -> None:
-    """Remove an existing condition and update the bulk context consistently."""
+    """Remove an existing condition and update the bulk context consistently.
+
+    What a removal sets off waits in ``taken_off`` until the arrival is finished.
+    """
     removed_condition = instance.condition
     removed_target_id = instance.target_id
     result.removed.append(removed_condition)
+    result.taken_off.append((instance.pk, instance))
     had_triggers = bool(removed_condition.reactive_handler.reactive_trigger_definitions)
     instance.delete()
-    _refresh_room_if_concealing(target, removed_condition)
     # Its Trigger rows went with it; the cached handler must not fire them again.
     if had_triggers and target.trigger_handler is not None:
         target.trigger_handler.refresh()
@@ -1216,6 +1219,24 @@ def _process_interactions_from_context(
             result.consumed_because = _consumed_because(interaction, incoming_condition)
             break
     return result
+
+
+def _finish_interactions(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    result: ApplyConditionResult,
+    interaction_results: InteractionResult,
+    fired_rows: set[int],
+) -> bool:
+    """Land the results the rows gave, then run what each removal sets off.
+
+    In that order, so that a result which also holds a death back still does. Returns
+    whether there was anything to do.
+    """
+    if interaction_results.pending:
+        _apply_pending_results(target, result, interaction_results, fired_rows)
+    for instance_pk, instance in interaction_results.taken_off:
+        _after_removal(target, instance, instance_pk)
+    return bool(interaction_results.pending or interaction_results.taken_off)
 
 
 def _apply_pending_results(
@@ -1819,8 +1840,7 @@ def apply_condition(  # noqa: PLR0913
             location=target_location,
         )
 
-    if interaction_results.pending:
-        _apply_pending_results(target, result, interaction_results, params.fired_rows)
+    _finish_interactions(target, result, interaction_results, params.fired_rows)
 
     return result
 
@@ -1958,8 +1978,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         # or re-inserts, a spent marker.
         ctx.forget_spent_instances(app.target.pk)
 
-    if interaction_results.pending:
-        _apply_pending_results(app.target, result, interaction_results, params.fired_rows)
+    if _finish_interactions(app.target, result, interaction_results, params.fired_rows):
         ctx.reload()
 
     return result
@@ -2422,11 +2441,21 @@ def _teardown_removed_condition_instance(
     branch) do not go through this helper.
     """
     instance_pk = instance.pk
+    instance.delete()
+    _after_removal(target, instance, instance_pk)
+    return instance.condition
+
+
+def _after_removal(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    instance_pk: int,
+) -> None:
+    """What every removal sets off once ``instance``, which had ``instance_pk``, is deleted."""
     condition = instance.condition
     source = instance.source_character or instance.source_technique
     target_location = target.location
 
-    instance.delete()
     _invalidate_condition_handler(target)
     if target_location is not None:
         emit_event(
@@ -2442,7 +2471,6 @@ def _teardown_removed_condition_instance(
     _notify_stories_condition_expired(target, condition)
     _refresh_room_if_concealing(target, condition)
     _resolve_deferred_death_on_expiry(target, condition)
-    return condition
 
 
 def spend_condition_use(

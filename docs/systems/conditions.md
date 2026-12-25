@@ -321,8 +321,9 @@ the bearer's consent like any condition it lands. What the row took off is gone 
 so declining the result does not bring it back.
 
 A transform or merge row with no `result_condition` does nothing, and the admin refuses to save
-one. An interaction removal deletes the instance outright: no `CONDITION_REMOVED`, no stories
-hook, and no resolving of a death the condition was deferring.
+one. A condition a row takes off sets off what any other removal does (`_after_removal`):
+`CONDITION_REMOVED`, the stories hook, and a death that the condition was deferring. That runs
+last, after the arriving condition and any result have landed.
 
 ### Gear conditions (#5074) [BUILT & WIRED]
 

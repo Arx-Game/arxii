@@ -24,7 +24,10 @@ from world.conditions.services import bulk_apply_conditions
 from world.conditions.types import BulkConditionApplication
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
+from world.mechanics.factories import PropertyFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.vitals.constants import CharacterLifeState
+from world.vitals.models import CharacterVitals
 
 EMPOWERED = "Empowered"
 WEAKENED = "Weakened"
@@ -135,6 +138,24 @@ class TwoConditionsMeet(JourneyCase):
             ),
             [STEADIED],
         )
+
+    def test_a_death_held_back_by_the_one_taken_off_comes_due(self) -> None:
+        """Regression for #5854. A row takes a condition off like any other removal does."""
+        self.empowered.properties.add(PropertyFactory(name="death_deferred"))
+        self.mark(EMPOWERED)
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.ysmay.sheet_data, death_certain_pending=True
+        )
+        ConditionConditionInteractionFactory(
+            condition=self.weakened,
+            other_condition=self.empowered,
+            outcome=Outcome.REMOVE_OTHER,
+            trigger=Trigger.ON_SELF_APPLIED,
+        )
+        self.mark(WEAKENED)
+        self.assertEqual(set(self.she_reads()), {WEAKENED})
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
 
     def test_a_result_that_goes_on_to_merge_again_is_not_said_to_have_failed(self) -> None:
         """Regression for #5854."""
