@@ -387,7 +387,7 @@ has climbed to). There is no fixed boundary and no "region" rung:
   to surface a `heat ≥ 1` secret you don't hold, weighted by heat → **fact-only** grant),
   **`suppress_gossip`** (lower heat — the only path back to 0). `heat = 0` = not findable; once
   gossiped it lingers at the floor.
-- **Decay:** `gossip_decay_tick` (daily `game_clock` task) drops heat by 1 toward `GOSSIP_DECAY_FLOOR`, in the table and on the rows held in memory (`core.identity_map.copy_column_onto_held_rows`).
+- **Decay:** `gossip_decay_tick` (daily `game_clock` task) drops heat by 1 toward `GOSSIP_DECAY_FLOOR`.
 - **Authoring guardrail:** you spread only secrets you **hold** (or that are **about you**) — no
   authoring gossip about others.
 - **Public threshold:** at `heat ≥ GOSSIP_PUBLIC_THRESHOLD` the gossip goes **public** (one-shot):
