@@ -2912,6 +2912,7 @@ def process_damage_interactions(
     ).select_related("condition", "applies_condition")
 
     instance_map = {i.condition_id: i for i in active_instances}
+    taken_off: list[tuple[int, ConditionInstance]] = []
 
     for interaction in interactions:
         instance = instance_map.get(interaction.condition_id)
@@ -2926,9 +2927,8 @@ def process_damage_interactions(
         # Handle condition removal
         if interaction.removes_condition:
             result.removed_conditions.append(instance)
-            removed_condition = instance.condition
+            taken_off.append((instance.pk, instance))
             instance.delete()
-            _refresh_room_if_concealing(target, removed_condition)
             del instance_map[interaction.condition_id]
 
         # Handle applying new condition
@@ -2946,10 +2946,10 @@ def process_damage_interactions(
             result.applied_conditions.append(apply_result.instance)
         result.applied_conditions.extend(apply_result.applied_conditions)
 
-    # Invalidate once after all interactions — covers removed conditions.
-    # apply_condition (above) also invalidates, but if only removals occurred
-    # (no applies), the cache must still be cleared.
-    _invalidate_condition_handler(target)
+    # apply_condition and _after_removal each clear the bearer's cached conditions. The
+    # removals wait for every row, so one that lands and also holds a death back counts.
+    for instance_pk, instance in taken_off:
+        _after_removal(target, instance, instance_pk)
 
     return result
 

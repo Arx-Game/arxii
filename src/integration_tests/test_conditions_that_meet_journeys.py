@@ -23,10 +23,12 @@ from world.conditions.constants import (
 )
 from world.conditions.factories import (
     ConditionConditionInteractionFactory,
+    ConditionDamageInteractionFactory,
     ConditionTemplateFactory,
+    DamageTypeFactory,
 )
 from world.conditions.models import ConditionConditionInteraction, ConditionInstance
-from world.conditions.services import bulk_apply_conditions
+from world.conditions.services import bulk_apply_conditions, process_damage_interactions
 from world.conditions.types import BulkConditionApplication
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
@@ -160,6 +162,28 @@ class TwoConditionsMeet(JourneyCase):
             trigger=Trigger.ON_SELF_APPLIED,
         )
         self.mark(WEAKENED)
+        self.assertEqual(set(self.she_reads()), {WEAKENED})
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
+
+    def test_a_death_held_back_by_the_one_a_blow_ends_comes_due(self) -> None:
+        """Regression for #5854. A blow takes a condition off like any other removal does.
+
+        Every source of damage asks this service first, so it is asked as they do.
+        """
+        self.empowered.properties.add(PropertyFactory(name="death_deferred"))
+        fire = DamageTypeFactory(name="Fire")
+        ConditionDamageInteractionFactory(
+            condition=self.empowered,
+            damage_type=fire,
+            removes_condition=True,
+            applies_condition=self.weakened,
+        )
+        self.mark(EMPOWERED)
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.ysmay.sheet_data, death_certain_pending=True
+        )
+        process_damage_interactions(self.ysmay, fire)
         self.assertEqual(set(self.she_reads()), {WEAKENED})
         vitals.refresh_from_db()
         self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
