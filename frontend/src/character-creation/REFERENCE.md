@@ -26,7 +26,11 @@ character-creation/
 ├── queries.ts               # React Query hooks
 ├── cg.css                   # Scoped under `.interview`; realm is an ink, paper
 │                              #   pinned to Arx (#3540)
-├── CharacterCreationPage.tsx # Main page component
+├── CharacterCreationPage.tsx # Main page component. While the application is submitted or
+│                              #   in review (#5773) it draws the stage inside a disabled
+│                              #   `fieldset` under one line that says why, saves nothing on
+│                              #   a blur or a turn of the page, and draws the doors itself,
+│                              #   outside the fieldset
 ├── WaitingSheetPage.tsx     # The waiting sheet (#5206), `/characters/create/sheet`: a
 │                              #   submitted draft's sheet in the in-game plate, section row
 │                              #   and panels, read from `useWaitingSheet` (`GET
@@ -69,6 +73,8 @@ character-creation/
 │   │                        #   Help (#5346): the `<h1>` is a `HelpWord` (`titleKey`, `introKey`
 │   │                        #   name its `CGExplanation` rows), the panel opens at the top of the
 │   │                        #   side panel (`HelpPanelSlot`), and staff get `HelpEditSwitch`
+│   ├── readOnlyStage.ts     # `useReadOnlyStage()`: staff are reviewing the character, so
+│   │                        #   the saves a stage makes when it opens stay out (#5773)
 │   ├── chapterRail.ts       # `useChapterRail()`: the slot at the foot of the right-hand
 │   │                        #   panel that a stage's own list portals into (#5148)
 │   ├── RecordRail.tsx       # Marginalia: the "CG selections" rows + a Note aside. The rows
@@ -381,8 +387,11 @@ character-creation/
     │                        #   carry the first name (#5206, owner ruling 2026-11-25):
     │                        #   "<name> submitted and awaiting review.", "<name> in
     │                        #   review.", "<name> sent back for revisions.", "<name>
-    │                        #   approved.", "<name> denied." / "<name> withdrawn." (plus
-    │                        #   "Draft expires on <date>." when set). The submitted plate's
+    │                        #   approved.", "<name> denied." / "<name> withdrawn.", with
+    │                        #   no date (#5773: nothing is deleted on one). Submit and
+    │                        #   Resubmit are one `SubmitDoor`, closed with the first
+    │                        #   unfinished stage named beside it. A refused request
+    │                        #   prints the server's reason. The submitted plate's
     │                        #   links are "Review Sheet" (the waiting sheet) then "View
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
     │                        #   The `review_banner_submitted` copy key is no longer read.
