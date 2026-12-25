@@ -221,8 +221,8 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `cached_selected_entry` (the durable selection with its sheet and character, #4413; what
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
-(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older `cached_primary_persona_ids`
-and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
+(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older
+`played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
 `RosterTenure` save clears them all; `CharacterCodexKnowledge` and `Persona`
 each walk `... -> current_tenure -> player_data -> account` on
 save/delete. "Available" (active roster, not retired) stays one definition:

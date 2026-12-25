@@ -103,7 +103,7 @@ class EventInvitationViewSetTestCase(APITestCase):
 
 
 class AccountPersonaCacheInvalidationTestCase(APITestCase):
-    """Account.cached_primary_persona_ids invalidates on RosterTenure save.
+    """Account.cached_persona_ids invalidates on RosterTenure save.
 
     The cached_property lives on the SharedMemoryModel-cached Account
     instance, which persists across requests in the same process. Without
@@ -118,7 +118,7 @@ class AccountPersonaCacheInvalidationTestCase(APITestCase):
     def test_new_tenure_invalidates_persona_cache(self) -> None:
         account = AccountFactory()
         # First read: empty (no tenures yet). This populates the cache.
-        self.assertEqual(account.cached_primary_persona_ids, [])
+        self.assertEqual(account.cached_persona_ids, [])
 
         # CharacterSheetFactory auto-creates a PRIMARY persona via post_generation.
         sheet = CharacterSheetFactory()
@@ -130,7 +130,7 @@ class AccountPersonaCacheInvalidationTestCase(APITestCase):
         # Cache should have been invalidated by the tenure save; second read
         # reflects the new persona without an explicit refresh.
         self.assertEqual(
-            account.cached_primary_persona_ids,
+            account.cached_persona_ids,
             [sheet.primary_persona.id],
         )
 
@@ -155,14 +155,14 @@ class AccountPersonaCacheInvalidationTestCase(APITestCase):
             roster_entry__character_sheet=sheet,
         )
         # Cache populates with the persona id while the tenure is active.
-        self.assertEqual(len(account.cached_primary_persona_ids), 1)
+        self.assertEqual(len(account.cached_persona_ids), 1)
 
         # End the tenure; saving fires the related-cache cascade.
         tenure.end_date = timezone.now()
         tenure.save()
 
         # Cache invalidated; recompute reflects the now-ended tenure.
-        self.assertEqual(account.cached_primary_persona_ids, [])
+        self.assertEqual(account.cached_persona_ids, [])
 
 
 class EventInviteBlockMuteVisibilityTestCase(APITestCase):

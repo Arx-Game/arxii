@@ -19,7 +19,7 @@ _EVENT_ERROR_MESSAGES: dict[str, str] = {
         "To hold an event in that room you need a tenancy there. "
         "Any publicly listed room is open to you."
     ),
-    "SCENE_ALREADY_ACTIVE": "A scene is already active here.",
+    "SCENE_ALREADY_ACTIVE": "A scene is already active here. The event can start once it ends.",
     "INVITE_NOT_YOUR_FACE": "You can only invite as one of your own characters.",
     "RSVP_NOT_PERSONA": "Only persona invitations can be RSVP'd.",
     "RSVP_NOT_YOURS": "That invitation is not yours to respond to.",

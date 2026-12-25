@@ -27,7 +27,7 @@ from world.scenes.models import Block, Persona, Scene, SceneParticipation
 
 EVENTS = "/api/events/"
 INVITATIONS = "/api/events/invitations/"
-ROOM_BUSY = "A scene is already active here."
+ROOM_BUSY = "A scene is already active here. The event can start once it ends."
 PRIVATE_IN_PUBLIC = "A private event cannot be held in a publicly-listed room."
 
 
