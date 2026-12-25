@@ -4432,8 +4432,10 @@ GM at a given level may author (#2000, ADR-0097).
   `get_display_name` append an unconditional `(GM)` tag
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
-  players tables where an active persona holds membership; `archive`/`transfer_ownership`
-  staff-only actions), `GMTableMembershipViewSet`, `GMRosterInviteViewSet`,
+  players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
+  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
+  staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
   queue), `GMInviteClaimView`, `DemandRansomView`, `GMSummonOfferViewSet`
   (`/api/gm/summon-offers/`, read-only, #3071, see "GM summon" below),

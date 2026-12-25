@@ -96,7 +96,7 @@ describe('TableFormDialog (create)', () => {
   it('opens dialog on trigger click', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -110,7 +110,7 @@ describe('TableFormDialog (create)', () => {
   it('submit button disabled when name is empty', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -131,7 +131,7 @@ describe('TableFormDialog (create)', () => {
 
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -142,7 +142,7 @@ describe('TableFormDialog (create)', () => {
     await user.click(screen.getByRole('button', { name: /create table/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'My New Table', gm: 5 }),
+      { name: 'My New Table', description: '' },
       expect.any(Object)
     );
   });
@@ -150,7 +150,7 @@ describe('TableFormDialog (create)', () => {
   it('closes dialog on cancel', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
