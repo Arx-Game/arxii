@@ -799,9 +799,16 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class StoryParticipationViewSet(viewsets.ModelViewSet):
+class StoryParticipationViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for StoryParticipation model.
+    ViewSet for StoryParticipation model. A row is made by applying to the story
+    (``StoryViewSet.apply_to_participate``), never here.
     Manages character participation in stories.
 
     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -1051,9 +1058,16 @@ class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         )
 
 
-class EpisodeSceneViewSet(StoryScopedMixin, viewsets.ModelViewSet):
+class EpisodeSceneViewSet(
+    StoryScopedMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for EpisodeScene model.
+    ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
     Manages the connection between episodes and scenes.
     """
 

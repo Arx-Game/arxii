@@ -14761,7 +14761,7 @@ paths:
     get:
       operationId: episode_scenes_list
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: query
@@ -14809,33 +14809,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEpisodeSceneList'
           description: ''
-    post:
-      operationId: episode_scenes_create
-      description: |-
-        ViewSet for EpisodeScene model.
-        Manages the connection between episodes and scenes.
-      tags:
-      - episode-scenes
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EpisodeSceneRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EpisodeScene'
-          description: ''
   /api/episode-scenes/{id}/:
     get:
       operationId: episode_scenes_retrieve
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14858,7 +14836,7 @@ paths:
     put:
       operationId: episode_scenes_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14887,7 +14865,7 @@ paths:
     patch:
       operationId: episode_scenes_partial_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14915,7 +14893,7 @@ paths:
     delete:
       operationId: episode_scenes_destroy
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -43856,7 +43834,8 @@ paths:
     get:
       operationId: story_participations_list
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43917,35 +43896,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedStoryParticipationList'
           description: ''
-    post:
-      operationId: story_participations_create
-      description: |-
-        ViewSet for StoryParticipation model.
-        Manages character participation in stories.
-
-        Lists the caller's own characters' rows and those of the stories the caller runs
-        (#5693); staff see every row.
-      tags:
-      - story-participations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StoryParticipationRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoryParticipation'
-          description: ''
   /api/story-participations/{id}/:
     get:
       operationId: story_participations_retrieve
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43971,7 +43927,8 @@ paths:
     put:
       operationId: story_participations_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44002,7 +43959,8 @@ paths:
     patch:
       operationId: story_participations_partial_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44033,7 +43991,8 @@ paths:
     delete:
       operationId: story_participations_destroy
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs

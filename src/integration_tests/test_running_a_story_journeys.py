@@ -1296,6 +1296,37 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertEqual(started.status_code, 200, started.content)
 
     @tag("regression")
+    def test_a_private_session_is_not_scheduled_in_a_listed_room(self) -> None:
+        """Regression for a private session in a publicly listed room. It was scheduled, and
+        the host was refused only when it was time to start."""
+        story, first = self.running_covenant_story()
+        request = self.session_request(story, first)
+        answer = self.gm.post(
+            f"/api/session-requests/{request.pk}/create-event/",
+            {
+                "name": "The First Knock",
+                "scheduled_real_time": (timezone.now() + timedelta(days=7)).isoformat(),
+                "host_persona": self.wick.sheet_data.primary_persona.pk,
+                "location_id": RoomProfileFactory(is_public=True).pk,
+                "is_public": False,
+            },
+            format="json",
+        )
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertIn("A private event cannot be held in a publicly-listed room.", str(answer.data))
+        self.assertEqual(
+            SessionRequest.objects.get(pk=request.pk).status, SessionRequestStatus.OPEN
+        )
+
+    @tag("regression")
+    def test_neither_a_part_in_a_story_nor_a_scene_of_it_is_posted_bare(self) -> None:
+        """Regression for two requests that crashed for everybody: a part in a story is applied
+        for at the story, and a scene joins an episode when it is played."""
+        for route in ("story-participations", "episode-scenes"):
+            with self.subTest(route=route):
+                self.assertEqual(self.write(self.stranger, route, {}).status_code, 405)
+
+    @tag("regression")
     def test_the_gm_of_the_table_is_told_what_staff_decided_about_the_canon(self) -> None:
         """Regression for a canon decision its GM never heard of. Staff's answer went to the
         owners of the story, and a GM who claimed it is not one."""
