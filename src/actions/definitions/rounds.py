@@ -310,10 +310,7 @@ class StartRoundAction(Action):
         elif rnd.status == RoundStatus.BETWEEN_ROUNDS:
             rnd = start_scene_round(rnd)
 
-        SceneRoundParticipant.objects.get_or_create(
-            scene_round=rnd,
-            character_sheet=sheet,
-        )
+        seat_in_round(rnd, sheet)
         return ActionResult(success=True, message="A round begins.")
 
 

@@ -863,9 +863,12 @@ class PacingTheRoom(JourneyCase):
         """Regression for a join that said "You join the round." and gave no seat, because the
         seat of somebody who had left stayed marked as left."""
         self.web(self.ysmay, "start_round")
-        for key in ("join_round", "leave_round", "join_round"):
-            self.assertTrue(self.web(self.hobb, key).detail.success)
-        self.assertEqual(self.web(self.hobb, "pass_round").detail.message, "You pass.")
+        self.web(self.hobb, "join_round")
+        for back in ("join_round", "start_round"):
+            with self.subTest(back=back):
+                for key in ("leave_round", back):
+                    self.assertTrue(self.web(self.hobb, key).detail.success)
+                self.assertEqual(self.web(self.hobb, "pass_round").detail.message, "You pass.")
 
     @tag("regression")
     def test_the_one_in_danger_does_not_leave_the_round(self) -> None:
