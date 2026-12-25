@@ -103,6 +103,12 @@ class CrossoverAuthorityError(CrossoverError):
     _SAFE_MESSAGE = "You are not authorized to act on this crossover invite."
 
 
+class CrossoverEventAuthorityError(CrossoverAuthorityError):
+    """Raised when a GM invites a story to an event they do not run (#5034)."""
+
+    _SAFE_MESSAGE = "Only the event's host, a GM of its scene, or staff may invite a story to it."
+
+
 class CrossoverStateError(CrossoverError):
     """Raised when a lifecycle transition is attempted from an ineligible state
     (not PENDING, duplicate pending, episode mismatch, no episode to link)."""

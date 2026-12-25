@@ -31,6 +31,7 @@ from world.battles.models import (
     BlueprintFortification,
     Fortification,
 )
+from world.combat.models import CombatEncounter
 from world.conditions.thumbnail_services import persona_face_url
 from world.mechanics.models import Property
 from world.scenes.name_search import worn_name
@@ -84,6 +85,7 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
     footprint_radius = serializers.FloatField()
     controlled_by_id = serializers.IntegerField(read_only=True, allow_null=True)
     encounter_scene_id = serializers.SerializerMethodField()
+    has_encounter = serializers.SerializerMethodField()
     encounter_roster = serializers.SerializerMethodField()
     vehicle = serializers.SerializerMethodField()
     # Sourced from the "cached_fortifications" to_attr the view's Prefetch
@@ -105,14 +107,34 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
             "footprint_radius",
             "controlled_by_id",
             "encounter_scene_id",
+            "has_encounter",
             "encounter_roster",
             "vehicle",
             "fortifications",
         ]
 
+    def _viewable_encounter(self, obj: BattlePlace) -> CombatEncounter | None:
+        """This front's bridged CombatEncounter, when the reader may view its scene (#5700).
+
+        The encounter has a scene of its own, so seeing the battle does not settle it. The
+        battle's GM sees every front of it.
+        """
+        encounter = obj.combat_encounter
+        reader = self.context["request"].user
+        if encounter is None or not (
+            encounter.scene.is_viewable_by(reader) or obj.battle.scene.is_gm(reader)
+        ):
+            return None
+        return encounter
+
     def get_encounter_scene_id(self, obj: BattlePlace) -> int | None:
         """The scene backing this front's bridged CombatEncounter, if any (#1236)."""
-        return obj.combat_encounter.scene_id if obj.combat_encounter_id else None
+        encounter = self._viewable_encounter(obj)
+        return None if encounter is None else encounter.scene_id
+
+    def get_has_encounter(self, obj: BattlePlace) -> bool:
+        """Whether a fight is bound to this front, for every reader of the battle (#5700)."""
+        return obj.combat_encounter_id is not None
 
     def get_encounter_roster(self, obj: BattlePlace) -> dict | None:
         """Compact front-fight roster: status/outcome/participants/opponents (#2008).
@@ -121,9 +143,9 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
         and opponents per bound place — battles carry a small, bounded number of
         fronts, so this is not an unbounded-loop N+1.
         """
-        if not obj.combat_encounter_id:
+        encounter = self._viewable_encounter(obj)
+        if encounter is None:
             return None
-        encounter = obj.combat_encounter
         return {
             "status": encounter.get_status_display(),
             "outcome": encounter.get_outcome_display() if encounter.outcome else None,

@@ -8,7 +8,7 @@ assert what a player's standoff would do.
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import CauseKind, OpponentStatus, OpponentTier
@@ -16,6 +16,7 @@ from world.combat.models import CombatEncounter, CombatParticipant
 from world.combat.morale import apply_morale_damage
 from world.missions.factories import MissionParticipantFactory
 from world.missions.services.resolution import resolve_option
+from world.scenes.factories import SceneParticipationFactory
 from world.standoffs.factories import StandoffApproachFactory, StandoffGroupFactory
 from world.standoffs.models import StandoffConfig
 from world.standoffs.services.force import cause_fires, group_force, party_force
@@ -163,6 +164,11 @@ class WoundedPartyTests(SpawnedPredationBase):
 
 class IntimidationTests(SpawnedPredationBase):
     MOOKS = 3
+
+    def setUp(self) -> None:
+        super().setUp()
+        # A GM runs the scene, so the fight waits before round one for the press (#5753).
+        SceneParticipationFactory(scene=self.scene, account=AccountFactory(), is_gm=True)
 
     def test_an_intimidation_press_that_breaks_morale_stops_the_group_firing(self) -> None:
         encounter = self._spawn(open_standoff=False)

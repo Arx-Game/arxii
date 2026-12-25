@@ -16,12 +16,19 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from django.conf import settings
+
 from world.roster.email_service import EmailServiceBase
 
 if TYPE_CHECKING:
     from world.character_creation.models import DraftApplication
 
 logger = logging.getLogger(__name__)
+
+
+def _application_url() -> str:
+    """Where a player reads and changes their application, as an address a mail reader can open."""
+    return f"{settings.SITE_URL}/characters/create/application"
 
 
 class CGEmailService(EmailServiceBase):
@@ -63,8 +70,7 @@ class CGEmailService(EmailServiceBase):
                 message=(
                     f"Your character application for {character_name} has been "
                     "submitted for staff review. You'll get another email when "
-                    "it's reviewed. Check status any time at "
-                    "/characters/create/application."
+                    f"it's reviewed. Check status any time at {_application_url()}"
                 ),
                 recipient_list=[email],
             )
@@ -81,16 +87,19 @@ class CGEmailService(EmailServiceBase):
         return ok
 
     @classmethod
-    def send_application_approved(cls, application: DraftApplication) -> bool:
+    def send_application_approved(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant. Approval deletes the draft and its Review page, so the player
+        can read the reviewer's comment only in this email."""
         email = cls._applicant_email(application)
         if not email:
             return False
         character_name = cls._character_name(application)
+        message = f"{character_name} has been approved! Log in and enter the game to start playing."
+        if comment and comment.strip():
+            message += f"\n\nThe reviewer wrote:\n\n{comment}"
         return cls._send_email(
             subject=f"Application approved: {character_name}",
-            message=(
-                f"{character_name} has been approved! Log in and enter the game to start playing."
-            ),
+            message=message,
             recipient_list=[email],
         )
 
@@ -104,13 +113,14 @@ class CGEmailService(EmailServiceBase):
             subject=f"Application denied: {character_name}",
             message=(
                 f"Your application for {character_name} was not approved. "
-                "See the reviewer comments on your application page."
+                f"Read the reviewer's comments at {_application_url()}"
             ),
             recipient_list=[email],
         )
 
     @classmethod
-    def send_revisions_requested(cls, application: DraftApplication) -> bool:
+    def send_revisions_requested(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant their character was sent back, with the reviewer's comment."""
         email = cls._applicant_email(application)
         if not email:
             return False
@@ -118,9 +128,9 @@ class CGEmailService(EmailServiceBase):
         return cls._send_email(
             subject=f"Revisions requested: {character_name}",
             message=(
-                f"A reviewer requested revisions to your application for "
-                f"{character_name}. See their comments and resubmit at "
-                "/characters/create/application."
+                f"A reviewer requested revisions to your application for {character_name}.\n\n"
+                f"The reviewer wrote:\n\n{comment}\n\n"
+                f"Make your changes and resubmit at {_application_url()}"
             ),
             recipient_list=[email],
         )

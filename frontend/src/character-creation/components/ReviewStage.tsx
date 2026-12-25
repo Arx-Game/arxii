@@ -30,6 +30,7 @@ import type { DraftDistinctionEntry } from '@/types/distinctions';
 import { ExternalLink } from 'lucide-react';
 import { visibilityWord } from '@/quirks/components/sheet/words';
 import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
+import { ApplicationThread } from './ApplicationThread';
 import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
 import { MARKINGS_QUERY_KEY } from './MarkingsEditor';
@@ -142,6 +143,11 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
 
   const appStatus = application.data?.status ?? null;
   const hasApplication = application.data != null;
+  // What staff wrote and what happened to the application (#5746). Read-only here: the
+  // player answers in "Notes for staff" when resubmitting.
+  const thread = application.data ? (
+    <ApplicationThread application={application.data} readOnly />
+  ) : null;
 
   const cgRemaining = cgPoints.data?.remaining ?? draft.cg_points_remaining;
   const conversionRate = cgPoints.data?.xp_conversion_rate ?? 2;
@@ -407,6 +413,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <p className="ledger-line">
               {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
             </p>
+            {thread}
             <Link className="quiet-link" to="/characters/create/application">
               View Application
             </Link>
@@ -442,6 +449,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <TerminalActions />
           </>
         )}
+        {appStatus !== 'revisions_requested' && thread}
         {(submitDraft.isError ||
           addToRoster.isError ||
           unsubmit.isError ||

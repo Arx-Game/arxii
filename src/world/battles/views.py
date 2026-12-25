@@ -81,7 +81,7 @@ class BattleViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
             Prefetch(
                 "places",
                 queryset=BattlePlace.objects.select_related(
-                    "battle", "combat_encounter"
+                    "battle", "combat_encounter__scene"
                 ).prefetch_related(
                     Prefetch(
                         "fortifications",

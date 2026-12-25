@@ -97,7 +97,7 @@ def _consent_blocked(target_sheet: CharacterSheet, actor_sheet: CharacterSheet) 
     return _tenure_blocks_actor(target_tenure, actor_tenure, category=None)
 
 
-def _presented_name(actor: ObjectDB, target: ObjectDB) -> str:
+def presented_name(actor: ObjectDB, target: ObjectDB) -> str:
     """The face ``actor`` sees on ``target``: a mask's sdesc, never the real key (#4030)."""
     from flows.scene_data_manager import SceneDataManager  # noqa: PLC0415
 
@@ -174,7 +174,7 @@ def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
     if refusal is not None:
         return refusal
     if target is not None and _challenge_closed(actor, target):
-        return NOT_RECEPTIVE_REFUSAL.format(target=_presented_name(actor, target))
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     return None
 
 
@@ -270,7 +270,7 @@ class ChallengeAction(Action):
         challenge = create_challenge(actor_sheet, target_sheet, actor.db_location)
         return ActionResult(
             success=True,
-            message=f"You issue a duel challenge to {_presented_name(actor, target)}.",
+            message=f"You issue a duel challenge to {presented_name(actor, target)}.",
             data={"challenge_id": challenge.pk},
         )
 
@@ -715,7 +715,8 @@ class ProposeLethalDuelAction(Action):
     ``create_lethal_duel`` ever runs. A GM can never force this open.
 
     Gated to the current scene's GM/owner or staff — mirrors the web
-    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate.
+    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate - and to the GM's
+    danger limit (``lethal_duel_problem``, #5729).
     """
 
     key: str = "propose_lethal_duel"
@@ -751,10 +752,14 @@ class ProposeLethalDuelAction(Action):
     ) -> ActionResult:
         from commands.exceptions import CommandError  # noqa: PLC0415
         from commands.utils.gm_resolution import (  # noqa: PLC0415
+            resolve_account_or_none,
             resolve_character_sheet_in_room,
             resolve_model_by_pk_or_name,
         )
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
         from world.combat.models import ThreatPool  # noqa: PLC0415
         from world.scenes.place_services import ensure_scene_for_location  # noqa: PLC0415
 
@@ -765,6 +770,9 @@ class ProposeLethalDuelAction(Action):
         scene = ensure_scene_for_location(room)
         if not _actor_may_gm_scene(actor, scene):
             return ActionResult(success=False, message="Only the scene's GM or staff can do that.")
+        problem = lethal_duel_problem(resolve_account_or_none(actor))
+        if problem:
+            return ActionResult(success=False, message=problem)
 
         opponent_name = kwargs.get("opponent") or opponent_name
         threat_pool_id = kwargs.get("pool") or threat_pool_id

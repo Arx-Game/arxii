@@ -5,9 +5,12 @@ player, the room and the scene's feed were told."""
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
+from uuid import uuid4
 
-from django.test import tag
+from django.test import override_settings, tag
+from rest_framework.response import Response
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -16,6 +19,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall, CheckCallTarget, CheckType
+from world.combat.interpose_content import ensure_interpose_content
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
@@ -26,10 +31,12 @@ from world.scenes.constants import (
     RoundStatus,
     SceneRoundMode,
     SceneRoundParticipantStatus,
+    SceneRoundStartReason,
 )
-from world.scenes.factories import PlaceFactory
+from world.scenes.factories import PlaceFactory, SceneGMParticipationFactory
 from world.scenes.models import (
     Interaction,
+    PendingSuddenHarm,
     Scene,
     SceneActionDeclaration,
     SceneParticipation,
@@ -38,12 +45,31 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.scenes.narrator import narrate_room_outcome
+from world.scenes.round_services import ensure_round_for_acute_condition
+from world.scenes.services import active_persona_for_sheet
+from world.scenes.sudden_harm import arm_or_apply_sudden_harm
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
+from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.peril_designations import designate_unset_peril_conditions
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
+
+SUBMIT_POSE = "/api/interactions/submit-pose/"
+
+#: Lines a player may write that Python's or Evennia's templates would read as their own.
+LOOKS_LIKE_A_TEMPLATE = (
+    "leaves a {smile} behind.",
+    "opens a { and never closes it.",
+    "closes a } nobody opened.",
+    "writes {{twice}} and {0} and {caller}.",
+    "pays $5, and $$5, and $You() $conj(wave).",
+    "draws a \\ and two \\\\ and \\$pron(your) and \\{.",
+    "ends with a backslash \\",
+)
 
 
 def active_scene(room) -> Scene | None:
@@ -289,6 +315,139 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertTold(self.hobb, "Ysmay waves.")
         self.assertEqual(feed_of(self.scene), [(InteractionMode.POSE, "waves.")])
+
+    def assert_heard_as_written(self, listener, before: int, needle: str) -> None:
+        """``listener`` was told ``needle`` in one of the lines since ``before``."""
+        lines = self.mailbox(listener).lines[before:]
+        self.assertTrue(any(needle in line for line in lines), f"{needle!r} not in {lines!r}")
+
+    @tag("regression")
+    def test_a_line_reads_exactly_as_she_typed_it(self) -> None:
+        """Regression for #5759. Every way of speaking shows and saves her own characters: a
+        curly brace, a dollar sign and a backslash mean nothing to the game."""
+        for written in LOOKS_LIKE_A_TEMPLATE:
+            for verb, mode, heard, echoed in (
+                ("pose ", InteractionMode.POSE, "Ysmay {}", "Ysmay {}"),
+                ("say ", InteractionMode.SAY, 'Ysmay says "{}"', 'You say "{}"'),
+                ("emit ", InteractionMode.EMIT, "{}", "{}"),
+                (
+                    "whisper Hobb=",
+                    InteractionMode.WHISPER,
+                    'Ysmay whispers, "{}"',
+                    'You whisper to Hobb, "{}"',
+                ),
+                (
+                    "mutter Hobb=",
+                    InteractionMode.MUTTER,
+                    'Ysmay mutters, "{}"',
+                    'You mutter to Hobb, "{}"',
+                ),
+            ):
+                with self.subTest(verb=verb, written=written):
+                    before = len(self.mailbox(self.hobb).lines)
+                    told = self.telnet(self.ysmay, f"{verb}{written}")
+                    self.assertIn(echoed.replace("{}", written), told)
+                    self.assert_heard_as_written(self.hobb, before, heard.replace("{}", written))
+                    self.assertIn((mode, written), feed_of(self.scene))
+
+    @tag("regression")
+    def test_a_pose_from_the_scene_page_reads_as_written(self) -> None:
+        """Regression for #5759. The scene page's own pose is saved and heard as written, once.
+        The other ways the web sends a line are in ``fuzz.test_player_words_fuzz``."""
+        client = self.api(self.account_of(self.ysmay))
+        for written in LOOKS_LIKE_A_TEMPLATE:
+            with self.subTest(written=written):
+                before = len(self.mailbox(self.hobb).lines)
+                posed = self.pose_from_the_scene_page(client, written)
+                self.assertEqual(posed.status_code, 201, posed.content)
+                self.assertEqual(posed.json()["content"], written)
+                self.assert_heard_as_written(self.hobb, before, f"Ysmay {written}")
+        self.assertEqual({row[1] for row in feed_of(self.scene)}, set(LOOKS_LIKE_A_TEMPLATE))
+
+    def pose_from_the_scene_page(self, client: APIClient, content: str) -> Response:
+        """Ysmay sends *content* the way the web client sends a pose into a scene."""
+        return client.post(
+            SUBMIT_POSE,
+            {
+                "client_request_id": str(uuid4()),
+                "content": content,
+                "scene_id": self.scene.pk,
+                "persona_id": active_persona_for_sheet(self.ysmay.sheet_data).pk,
+            },
+            format="json",
+        )
+
+    @tag("regression")
+    def test_a_pose_from_the_scene_page_opens_with_the_name_each_reader_knows(self) -> None:
+        """Regression for #5759. On telnet a pose sent from a scene on the web reads as the same
+        pose typed there: her name in front, once, and the mask's name while she wears one. The
+        web page draws the saved pose, so the telnet line is marked as its echo there."""
+        client = self.api(self.account_of(self.ysmay))
+        echo = {"type": "pose", "interaction_echo": True}
+        for content, heard in (
+            ("waves.", "Ysmay waves."),
+            ("'s cup is empty.", "Ysmay's cup is empty."),
+            ("Ysmay sits.", "Ysmay sits."),
+        ):
+            with self.subTest(content=content):
+                self.assertEqual(self.pose_both_ways(client, content), [(heard, echo)] * 2)
+
+        self.telnet(self.ysmay, "persona mask Owl Mask")
+        self.assertEqual(
+            self.pose_both_ways(client, "waves."),
+            [("a person wearing an Owl Mask waves.", echo)] * 2,
+        )
+
+    def pose_both_ways(self, client: APIClient, content: str) -> list[object]:
+        """What Hobb was sent as text when Ysmay typed *content*, then sent it from the web."""
+        calls = self.mailbox(self.hobb).calls
+        before = len(calls)
+        self.telnet(self.ysmay, f"pose {content}")
+        self.assertEqual(self.pose_from_the_scene_page(client, content).status_code, 201)
+        return [args[0] for args, _kwargs in calls[before:] if args[0] is not None]
+
+    @tag("regression")
+    def test_a_line_the_game_tells_the_room_keeps_a_players_braces(self) -> None:
+        """Regression for #5759. A finished line can hold a name or words a player wrote."""
+        line = "Ysmay {the $Quick} blinks to the { arch."
+        narrate_room_outcome(self.lantern, line)
+        self.assertTold(self.hobb, line)
+
+    @tag("regression")
+    def test_a_room_state_names_the_character_whose_room_it_is(self) -> None:
+        """Regression for #5759. A window with a sibling open for another character tells its
+        own room from the other's by this name, the one ``puppet_changed`` carries."""
+        with patch.object(type(self.ysmay), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.ysmay.send_room_state()
+        frames = [
+            kwargs["room_state"][1]
+            for _args, kwargs in self.mailbox(self.ysmay).calls
+            if "room_state" in kwargs
+        ]
+        self.assertEqual(frames[-1]["character_name"], self.ysmay.key)
+
+    @tag("regression")
+    def test_a_line_at_a_table_with_a_brace_in_its_name(self) -> None:
+        """Regression for #5759. The place's name is a player's words too, and so is hers: a
+        pose that opens with a name of that kind is not given a second one."""
+        PlaceFactory(name="The {Long} Table", room=self.lantern.room_profile)
+        self.telnet(self.ysmay, "places join The {Long} Table")
+        self.telnet(self.ysmay, "tt deals {three} cards.")
+        self.assertTold(self.hobb, "At The {Long} Table, Ysmay deals {three} cards.")
+
+        face = active_persona_for_sheet(self.ysmay.sheet_data)
+        face.name = "Ysmay {the $Quick}"
+        face.save()
+        before = len(self.mailbox(self.hobb).lines)
+        self.telnet(self.ysmay, "pose Ysmay {the $Quick} bows.")
+        lines = self.mailbox(self.hobb).lines[before:]
+        self.assertIn("Ysmay {the $Quick} bows.", lines)
+
+        # "$You()" is filled with the name before the braces are read, so a say and every
+        # other room line in her name went the same way.
+        self.assertIn('You say "Good evening."', self.telnet(self.ysmay, "say Good evening."))
+        self.assertTold(self.hobb, 'Ysmay {the $Quick} says "Good evening."')
 
 
 class RollingAtTheTable(JourneyCase):
@@ -644,6 +803,107 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.ysmay, "end_round").detail.message, "The round ends.")
         rnd.refresh_from_db()
         self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_only_the_scenes_gm_ends_a_round_danger_began(self) -> None:
+        """Regression for #5034. A round that danger began keeps someone's peril moving, and any
+        onlooker could end it. It ends by itself when the danger is over."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+
+        # Hobb was here when the scene began, so he co-owns it; that is not enough.
+        self.assert_not_cut_short(rnd)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertTrue(self.web(garrow, "set_round_mode", max_actions_per_round=2).detail.success)
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
+
+        # Once nobody is in danger, a round that danger began is an ordinary one.
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+        peril.delete()
+        self.assertTrue(
+            self.web(self.hobb, "set_round_mode", max_actions_per_round=2).detail.success
+        )
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+        rnd.refresh_from_db()
+        self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_danger_that_joins_an_open_round_keeps_it_going(self) -> None:
+        """Regression for #5034. Danger can join a round that somebody opened before, and then
+        that round is what keeps the peril moving."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.OPT_IN)
+        self.assertTrue(self.web(self.hobb, "force_resolve_round").detail.success)
+
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        self.assertEqual(ensure_round_for_acute_condition(self.ysmay.sheet_data), rnd)
+        self.assert_not_cut_short(rnd)
+
+        peril.delete()
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+
+    @tag("regression")
+    def test_a_blow_on_its_way_keeps_its_round(self) -> None:
+        """Regression for #5034. A blow that a friend may still take waits in the round, and the
+        blow was gone when an onlooker ended that round."""
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_interpose_content()
+        self.telnet(self.ysmay, "scene start")
+        vitals = CharacterVitalsFactory(
+            character_sheet=self.ysmay.sheet_data, health=100, max_health=100
+        )
+        amount = get_scene_round_defaults_config().sudden_harm_interpose_threshold
+        arm_or_apply_sudden_harm(self.ysmay, amount, None, source_description="a falling beam")
+        rnd = self.current_round()
+        self.assertTrue(PendingSuddenHarm.objects.filter(scene_round=rnd).exists())
+        self.assert_not_cut_short(rnd)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.health, 100 - amount)
+
+    def assert_not_cut_short(self, rnd: SceneRound) -> None:
+        """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""
+        rnd.refresh_from_db()
+        number, pace = rnd.round_number, rnd.advance_quorum_pct
+        for key, settings in (
+            ("end_round", {}),
+            ("force_resolve_round", {}),
+            ("set_round_mode", {"advance_quorum_pct": pace - 1}),
+        ):
+            with self.subTest(key=key):
+                refused = self.web(self.hobb, key, **settings)
+                self.assertFalse(refused.detail.success)
+                self.assertIn("is in danger", refused.detail.message)
+                self.assertIn("the scene's GM or staff", refused.detail.message)
+        self.assertIn(
+            "is in danger", self.telnet(self.hobb, f"scene round strict quorum={pace - 1}")
+        )
+        rnd.refresh_from_db()
+        self.assertEqual(
+            (rnd.status, rnd.round_number, rnd.advance_quorum_pct),
+            (RoundStatus.DECLARING, number, pace),
+        )
 
     def test_the_owner_opens_the_round_at_her_own_pace(self) -> None:
         self.telnet(self.ysmay, "scene start The Lantern Hour")

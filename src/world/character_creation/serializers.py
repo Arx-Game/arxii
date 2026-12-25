@@ -39,6 +39,7 @@ from world.character_creation.constants import (
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
     RETIRED_BACKGROUND_KEYS,
+    SERVER_OWNED_DRAFT_KEYS,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     TIE_KIND,
     TIE_ORGANIZATION_ID,
@@ -99,6 +100,7 @@ from world.character_creation.types import StageValidationErrors
 from world.character_creation.validators import resonance_weights_error, stat_value_error
 from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Pronouns
 from world.classes.models import Path, PathStage
+from world.codex.serializers import VisibleEntryIdField, visible_grant_entry_ids
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
 from world.forms.constants import (
@@ -162,6 +164,15 @@ class PerspectiveEntrySerializer(serializers.Serializer):
     summary = serializers.CharField()
     lore_content = serializers.CharField()
     subject_name = serializers.CharField(source="subject.name")
+
+    def to_representation(self, instance: Any) -> dict:
+        """The view reads each text for this player: a link can name an entry they cannot open.
+
+        ``context["texts_by_entry"]`` holds the summary and the lore as they may read them (#5700).
+        """
+        data = super().to_representation(instance)
+        data["summary"], data["lore_content"] = self.context["texts_by_entry"][instance.pk]
+        return data
 
 
 class HeritageAnchorSerializer(serializers.ModelSerializer):
@@ -300,8 +311,8 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return obj.art.cloudinary_url if obj.art_id else None
 
     def get_codex_entry_ids(self, obj: Beginnings) -> list[int]:
-        """Get codex entry IDs granted by this beginnings choice."""
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        """Ids of the granted codex entries the reader may open."""
+        return visible_grant_entry_ids(self, obj)
 
     def get_not_yet_implemented(self, obj: Beginnings) -> bool:
         """Whether this Beginnings has no active route yet, so Lineage cannot be finished."""
@@ -359,7 +370,7 @@ class SpeciesSerializer(serializers.ModelSerializer):
 
     parent_name = serializers.CharField(source="parent.name", read_only=True, allow_null=True)
     stat_bonuses = serializers.SerializerMethodField()
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
 
     class Meta:
         model = Species
@@ -481,11 +492,11 @@ class PathSerializer(serializers.ModelSerializer):
         return [pa.aspect.name for pa in obj.cached_path_aspects]
 
     def get_codex_entry_ids(self, obj: Path) -> list[int]:
-        """Get codex entry IDs granted by this path.
+        """Ids of the granted codex entries the reader may open.
 
         Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
         """
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        return visible_grant_entry_ids(self, obj)
 
 
 class SchoolingLineSerializer(serializers.Serializer):
@@ -628,16 +639,16 @@ class TraditionSerializer(serializers.ModelSerializer):
         return obj.pk in self.context.get("unfinished_tradition_ids", frozenset())
 
     def get_codex_entry_ids(self, obj) -> list[int]:
-        """Get codex entry IDs granted by this tradition.
+        """Ids of the granted codex entries the reader may open.
 
         Read from the ``cached_codex_grants`` attr populated by the
-        ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-        every caller (no per-request filter), so attaching to the shared
-        Tradition instance is safe.
+        ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+        grant for every caller, so attaching it to the shared Tradition instance
+        is safe; what this reader may open is cut here, per response.
         """
         # cached_codex_grants is a cached_property (never None) — the shared
         # Prefetch/query interface, #2386.
-        return [grant.entry_id for grant in obj.cached_codex_grants]
+        return visible_grant_entry_ids(self, obj)
 
     def _beginning_tradition(self, obj) -> BeginningTradition | None:
         """The BeginningTradition row for this tradition on the request's Beginning.
@@ -731,7 +742,7 @@ class CGGiftOptionSerializer(serializers.ModelSerializer):
     ``world.magic.services.cg_catalog.get_gift_options``).
     """
 
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
     favored = serializers.SerializerMethodField()
 
     class Meta:
@@ -814,7 +825,7 @@ class CGTechniqueOptionSerializer(serializers.ModelSerializer):
     """
 
     category = serializers.CharField(source="effect_type.category", read_only=True)
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
     is_tradition_technique = serializers.SerializerMethodField()
     is_species_technique = serializers.SerializerMethodField()
     # #2898: CG was the thinnest surface of the four — no cost, no reach, no
@@ -2360,7 +2371,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """
         return {str(slot_id): anchor for slot_id, anchor in obj.derived_anchors().items()}
 
-    def validate_selected_area(self, value):
+    def validate_selected_area_id(self, value):
         """Ensure user can access the selected area."""
         if value is None:
             return value
@@ -2374,7 +2385,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_beginnings(self, value):
+    def validate_selected_beginnings_id(self, value):
         """Ensure beginnings is valid for selected area."""
         if value is None:
             return value
@@ -2393,7 +2404,16 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             msg = "This beginnings option is not available for the selected starting area."
             raise serializers.ValidationError(msg)
 
-        if not value.is_active:
+        # A draft with no area has none to compare, so the beginning's own area is asked
+        # the area's rule too (#5034).
+        request = self.context.get("request")
+        area_is_open = (
+            request is None
+            or get_accessible_starting_areas(request.user)
+            .filter(pk=value.starting_area_id)
+            .exists()
+        )
+        if not value.is_active or not area_is_open:
             msg = "You do not have access to this beginnings option."
             raise serializers.ValidationError(msg)
 
@@ -2402,7 +2422,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_selected_base_species(self, obj: CharacterDraft) -> dict | None:
         """The base species the draft carries (#5612), or None."""
         base = obj.layered_base_species
-        return SpeciesSerializer(base).data if base is not None else None
+        return SpeciesSerializer(base, context=self.context).data if base is not None else None
 
     def validate_selected_base_species_id(self, value):
         """Life Before Undeath must be one the beginning allows (#5612)."""
@@ -2415,7 +2435,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_species(self, value):
+    def validate_selected_species_id(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
             return value
@@ -2644,10 +2664,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(error)
 
     def validate_draft_data(self, value):
-        """Validate draft_data fields, including stat allocations and goals."""
+        """Validate draft_data fields, including stat allocations and goals.
+
+        The keys only the server writes are dropped first (#5034); ``update`` merges what
+        is left, so the draft keeps its own.
+        """
         if not isinstance(value, dict):
             msg = "draft_data must be a dictionary"
             raise serializers.ValidationError(msg)
+        value = {key: held for key, held in value.items() if key not in SERVER_OWNED_DRAFT_KEYS}
 
         stats = value.get("stats")
         if stats is not None:
@@ -3442,6 +3467,13 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "gender": None,
                 "age": None,
                 "stage_completion": {},
+                "path": None,
+                "tradition": None,
+                "gift": None,
+                "techniques": [],
+                "stats": {},
+                "skills": [],
+                "cards": [],
             }
         return {
             "id": draft.id,
@@ -3459,6 +3491,37 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "gender": draft.selected_gender.display_name if draft.selected_gender else None,
             "age": draft.age,
             "stage_completion": draft.get_stage_completion(),
+            **self._sheet_summary(draft),
+        }
+
+    def _sheet_summary(self, draft: CharacterDraft) -> dict:
+        """Path, magic, stats, skills and cards, read off the character the draft builds.
+
+        The same payload as the player's Review stage (``build_waiting_sheet``), so the
+        reviewer judges what the player checked (#5746).
+        """
+        from world.character_creation.sheet_preview import build_waiting_sheet  # noqa: PLC0415
+
+        sheet = build_waiting_sheet(draft)
+        magic = sheet["magic"]
+        gift = magic["gifts"][0] if magic and magic["gifts"] else None
+        skills = []
+        for entry in sheet["skills"]:
+            name = entry["skill"]["name"]
+            if entry["value"] > 0:
+                skills.append({"name": name, "value": entry["value"]})
+            skills.extend(
+                {"name": f"{name}: {spec['name']}", "value": spec["value"]}
+                for spec in entry["specializations"]
+            )
+        return {
+            "path": draft.selected_path.name if draft.selected_path else None,
+            "tradition": draft.selected_tradition.name if draft.selected_tradition else None,
+            "gift": gift["name"] if gift else None,
+            "techniques": [t["name"] for t in gift["techniques"]] if gift else [],
+            "stats": sheet["stats"],
+            "skills": skills,
+            "cards": [{"name": c["name"], "rank": c["rank"]} for c in sheet["distinctions"]],
         }
 
 

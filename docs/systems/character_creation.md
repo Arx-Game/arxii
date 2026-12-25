@@ -183,7 +183,8 @@ draft.magic_training_pool               # MagicTrainingPool (property, #4659): b
 ```python
 from world.character_creation.models import DraftApplication
 
-application.is_locked     # True when submitted or in_review
+application.is_locked     # True when submitted or in_review; permissions.DraftNotUnderReview
+                          # then refuses every draft edit but a turn of the page (#5034)
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
 ```
@@ -953,6 +954,12 @@ key, because a staff-authored sentence cannot carry the character's name. The su
 links "Review Sheet" (the waiting sheet) and then "View Application" (the thread), and the
 revisions view puts "Review Sheet" beside Resubmit.
 
+Once an application exists, the Review stage (which is what `/characters/create/application`
+shows) lists its thread: the submission notes, every comment and every status change
+(`ApplicationThread`, read-only for the player, who answers in "Notes for staff" when
+resubmitting). The list is `DraftApplication.cached_comments`, cleared on a comment's save or
+delete through `DraftApplicationComment.related_cache_fields`.
+
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the
 same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
 (the `review` action on `CharacterDraftViewSet`, `WaitingSheetSerializer`, the draft's own
@@ -994,9 +1001,13 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
-- `send_application_denied` — called from `deny_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's
+  comment if there is one, because approval deletes the draft and the player reaches the
+  thread only through the draft (#5687)
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
+- `send_application_denied` — called from `deny_application`; names the application page, which
+  still lists the reviewer's comment because a denial keeps the draft
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`
 itself) — `EmailServiceBase` was split out of `RosterEmailService` in the same change so sibling
@@ -1056,6 +1067,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/form-options/{species_id}/` - Form traits for a species; each
   option carries `color_hex`, the colour the page draws for a colour option (#5241)
 - `GET /api/character-creation/can-create/` - Eligibility check
+- `codex_entry_ids` (beginnings, traditions, paths) and `codex_entry_id` (species, gifts,
+  technique options, naming ritual, and the resonances of `/api/magic/`), here and nested in a draft, hold only entries the
+  reader may open through `/api/codex/` (#5689; the rule is in `codex.md`, Visibility Rules)
 - `GET /api/character-creation/beginnings/{id}/perspectives/` - That beginning's
   `is_perspective=True` codex grants, ungated by codex knowledge (CG shop window,
   ADR-0224, #3281)
@@ -1095,7 +1109,10 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   strength, and at most one Celestial or Abyssal pick, what she does to others, each with at least
   one point, checked by `resonance_weights_error` with "Pick the feeling that gives you strength.",
   "Pick one feeling." and "Pick one resonance for what you do to others, or none."; a draft saved
-  under the old rule reads the Gift stage incomplete),
+  under the old rule reads the Gift stage incomplete. A side pressed with no resonance picked for
+  it is not in the list: `GiftStage` says "Pick a resonance for ..." under that side, reads the
+  step unfinished and keeps the player on the stage until a card or "Neither" is picked, #5746;
+  a reload still reads the saved list),
   `magic_skills` (skill id to the training points spent),
   `glimpse_story`) are stored in `draft_data` JSON via draft PATCH — see `GiftStage` (frontend)
   and `compute_magic_errors` (validation). The three Anima Check keys (`anima_check_stat_id`,
@@ -1140,7 +1157,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 
 ### Staff Review
 - `GET /api/character-creation/applications/` - List all applications (filterable by status)
-- `GET /api/character-creation/applications/{id}/` - Application detail with thread
+- `GET /api/character-creation/applications/{id}/` - Application detail with thread and
+  `draft_summary`, which names the Path, tradition, gift, techniques, stats, skills and cards as
+  `build_waiting_sheet` builds them (#5746)
 - `POST /api/character-creation/applications/{id}/claim/` - Claim for review
 - `POST /api/character-creation/applications/{id}/approve/` - Approve
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions

@@ -21,6 +21,7 @@ from world.stories.services.stakes import (
     activate_stakes_contract,
     staked_unsatisfied_beats_for_scene,
 )
+from world.stories.tests.played_by import event_hosted_by
 
 
 class MultiStoryStakesE2ETest(TestCase):
@@ -99,7 +100,6 @@ class BattleClimaxSchedulingTest(TestCase):
     """
 
     def test_battle_climax_links_multiple_stories_episodes_to_one_event_scene(self) -> None:
-        from world.events.factories import EventFactory
         from world.gm.factories import GMProfileFactory
         from world.stories.constants import CrossoverInviteStatus
         from world.stories.services.crossover import (
@@ -117,7 +117,7 @@ class BattleClimaxSchedulingTest(TestCase):
         ep_a = EpisodeFactory(chapter__story=story_a)
         ep_b = EpisodeFactory(chapter__story=story_b)
         # One shared event.
-        event = EventFactory()
+        event = event_hosted_by(gm_a.account)
         # GM A invites both stories (in practice each story's Lead GM accepts
         # their own invite; here GM A sends, each story's owner accepts).
         invite_a = create_crossover_invite(
@@ -136,7 +136,6 @@ class BattleClimaxSchedulingTest(TestCase):
 
     def test_battle_scene_links_all_accepted_episodes_on_spawn(self) -> None:
         from world.events.constants import EventStatus
-        from world.events.factories import EventFactory
         from world.events.services import start_event
         from world.gm.factories import GMProfileFactory
         from world.scenes.models import Scene
@@ -153,7 +152,7 @@ class BattleClimaxSchedulingTest(TestCase):
         story_b.owners.add(gm_b.account)
         ep_a = EpisodeFactory(chapter__story=story_a)
         ep_b = EpisodeFactory(chapter__story=story_b)
-        event = EventFactory(status=EventStatus.SCHEDULED, is_public=True)
+        event = event_hosted_by(gm_a.account, status=EventStatus.SCHEDULED, is_public=True)
         invite_a = create_crossover_invite(
             from_gm=gm_a, event=event, to_story=story_a, proposed_episode=ep_a
         )

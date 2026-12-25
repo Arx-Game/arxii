@@ -104,15 +104,13 @@ class SpreadTaleAction(Action):
     target_type: TargetType = TargetType.SELF
 
     @staticmethod
-    def _resolve_account(actor: ObjectDB, scene: Any, kwargs: dict[str, Any]) -> Any:
-        """Resolve the requesting account, or None if it isn't a scene participant."""
-        account = actor.account
-        if account is None:
-            requester_id = kwargs.get("requester_account_id")
-            if requester_id is not None:
-                from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    def _resolve_account(actor: ObjectDB, scene: Any) -> Any:
+        """The account telling the tale, or None if it isn't a scene participant.
 
-                account = AccountDB.objects.filter(pk=requester_id).first()
+        The one logged in as the actor, else the one that plays her now, because a page can
+        tell a tale as a character nobody is logged in as. Never read from the kwargs (#5690).
+        """
+        account = actor.account or actor.active_account
         if account is None or not scene.participants.filter(pk=account.pk).exists():
             return None
         return account
@@ -139,7 +137,7 @@ class SpreadTaleAction(Action):
         scene = kwargs.get("scene") or get_active_scene(actor.location)
         if scene is None:
             return ActionResult(success=False, message="There is no active scene here.")
-        account = self._resolve_account(actor, scene, kwargs)
+        account = self._resolve_account(actor, scene)
         if account is None:
             return ActionResult(success=False, message="You are not a participant in this scene.")
 

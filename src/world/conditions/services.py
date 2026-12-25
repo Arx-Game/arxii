@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import F, Q, QuerySet, Sum
 from django.utils import timezone
 
+from evennia_extensions.cached_property import fill_cold_lists
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import (
@@ -555,13 +556,14 @@ def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -
     ``detected_by`` (#5403). Rows not read since their last change are filled together in
     one query, so a repeat look reads nothing.
     """
-    cold = [row for row in rows if "cached_detections" not in row.__dict__]  # noqa: STRING_LITERAL - the cached property's own name
-    if cold:
-        found: dict[int, list[ConditionInstanceDetection]] = {row.pk: [] for row in cold}
-        for detection in ConditionInstanceDetection.objects.filter(conditioninstance__in=cold):
-            found[detection.conditioninstance_id].append(detection)
-        for row in cold:
-            row.cached_detections = found[row.pk]
+    fill_cold_lists(
+        rows,
+        "cached_detections",
+        lambda pks: (
+            (detection.conditioninstance_id, detection)
+            for detection in ConditionInstanceDetection.objects.filter(conditioninstance_id__in=pks)
+        ),
+    )
     return {
         row.pk
         for row in rows

@@ -37,6 +37,7 @@ const base = {
   notes: [] as FeedNote[],
   roomName: 'Quiet courtyard',
   viewerPersonaId: 7,
+  ownPersonaIds: new Set([7]) as ReadonlySet<number>,
   lastSeenByThread: {},
   sceneBaselineId: null,
 };
@@ -81,6 +82,43 @@ describe('buildRailRows', () => {
     ]);
     expect(groups.here[2].person).toEqual({ id: 99, name: 'Nyx', thumbnailUrl: '/nyx.png' });
     expect(groups.here[1].person).toBeNull();
+  });
+
+  it('names a whisper nobody has answered after the person it was sent to (#5759)', () => {
+    const groups = buildRailRows({
+      ...base,
+      people: [{ id: 99, name: 'Nyx', thumbnailUrl: '/nyx.png' }],
+      ambientInteractions: [
+        ambient({
+          id: 40,
+          persona: { id: 7, name: 'Tehom', thumbnail_url: '' } as Interaction['persona'],
+          receiver_persona_ids: [99],
+        }),
+      ],
+    });
+    expect(groups.here[1]).toMatchObject({
+      kind: 'whisper',
+      label: 'Nyx',
+      person: { id: 99, name: 'Nyx', thumbnailUrl: '/nyx.png' },
+    });
+    // The composer answers from this list, the quiet room's whispers included.
+    expect(groups.threads.map((each) => each.key)).toEqual(['whisper:7,99']);
+  });
+
+  it("never names a row after the player's own mask (#5759)", () => {
+    const groups = buildRailRows({
+      ...base,
+      ownPersonaIds: new Set([7, 8]),
+      ambientInteractions: [
+        ambient({ id: 40, receiver_persona_ids: [8] }),
+        ambient({
+          id: 41,
+          persona: { id: 8, name: 'Grey Mask', thumbnail_url: '' } as Interaction['persona'],
+          receiver_persona_ids: [99],
+        }),
+      ],
+    });
+    expect(groups.here[1].label).toBe('Nyx');
   });
 
   it("groups the quiet room's ambient interactions the same way and counts them unread until read", () => {

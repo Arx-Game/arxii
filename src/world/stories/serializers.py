@@ -7,9 +7,12 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
+from evennia_extensions.models import RoomProfile
 from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.events.models import Event
+from world.events.services import may_hold_event_in, validate_location_gap
+from world.events.types import EventError
 from world.gm.constants import GMTableStatus
 from world.gm.models import GMProfile, GMTable
 from world.gm.serializers import GMProfileSerializer
@@ -2477,10 +2480,13 @@ class CreateEventFromSessionRequestInputSerializer(serializers.Serializer):
 
     Context required:
         session_request (SessionRequest): the request being scheduled.
+        request (Request): who schedules it, for the rooms staff and GMs may use.
 
     Validates:
         - session_request.status == OPEN.
         - host_persona exists (PrimaryKeyRelatedField).
+        - the host, if the requester plays them, or the requester may hold an event in the
+          room (#5034), and the room is free then.
 
     Stores ``host_persona`` instance in validated_data.
     """
@@ -2498,6 +2504,15 @@ class CreateEventFromSessionRequestInputSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"non_field_errors": "Only OPEN session requests can be scheduled."}
             )
+        location = RoomProfile.objects.filter(pk=attrs["location_id"]).first()
+        account = self.context["request"].user
+        host = attrs["host_persona"]
+        # A host somebody else plays lends the GM no room of theirs.
+        standing_of = host if account_may_play(account, host.character_sheet_id) else None
+        if location is None or not may_hold_event_in(location, standing_of, account=account):
+            raise serializers.ValidationError({"location_id": EventError.ROOM_NOT_YOURS})
+        if not validate_location_gap(location.pk, attrs["scheduled_real_time"]):
+            raise serializers.ValidationError({"scheduled_real_time": EventError.LOCATION_GAP})
         return attrs
 
 

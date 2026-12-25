@@ -32,7 +32,7 @@ WIRED]** as of #1985.
 - **`execute_settlement(sheet, via=…)`** — THE one idempotent execution path, atomic
   + `select_for_update`, PENDING-only (first door wins). Order: resolve the **estate
   heir** → debts → bequests (kind-major, `order` within kind) → residuary sweep →
-  contract party substitution → end tenancies/employment → mint claims → journal
+  contract party substitution → end tenancies, residence and employment → mint claims → journal
   reveal + WRITINGS bequest grant (#3287, see below). PARKED
   (escheat unresolvable while assets need a home) rolls back to ZERO estate
   mutations — a staff queue, never a half-estate.
@@ -86,6 +86,11 @@ provenance never leaks. Blocked bequests fall through the estate-heir chain.
 
 `wills/`, `bequests/`, `executors/` — own-character CRUD (404-not-filtered; staff
 see all); serializer-enforced freeze + kind/target coherence (mirrors `clean()`).
+Reading and writing a will need the same account: one that may play its character now, a
+borrower included (`account_may_play`), or staff. A write also needs an unsealed will
+(`check_will_writable`, #5690). A will or
+character the account may not write answers as a missing one. A saved row keeps its will, and
+a will keeps its character, whatever an edit names.
 `settlements/` — read-only, executors + staff. `claims/` — read-only, claimant only.
 
 ## Journal afterlife (#3287)

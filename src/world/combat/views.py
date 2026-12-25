@@ -106,11 +106,12 @@ from world.combat.services import (
     remove_opponent,
     remove_participant,
     resolve_opponent_level,
-    resolve_round,
     scan_round_combos,
     update_encounter_settings,
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
+from world.combat.services.encounter.participant import SeatRefusedError
+from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
@@ -228,9 +229,17 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
         """
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
+
+        problem = lethal_duel_problem(cast(AccountDB, request.user))
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = ProposeLethalDuelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -689,7 +698,9 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         """Begin a new declaration phase."""
         encounter = self.get_object()
         try:
-            began = begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
+            began = begin_round_or_break_standoff(
+                encounter, initiated_by_pc_side=None, opened_by_a_person=True
+            )
         except ValueError:
             return Response(
                 {"detail": _ERR_INVALID_STATUS},
@@ -712,7 +723,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         """
         encounter = self.get_object()
         try:
-            resolve_round(encounter)
+            resolve_or_put_back(encounter)
         except ActionDispatchError as exc:
             return Response(
                 {"detail": exc.user_message},
@@ -744,6 +755,11 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 encounter,
                 sheet,
                 covenant_role=covenant_role,
+            )
+        except SeatRefusedError as exc:
+            return Response(
+                {"detail": exc.user_message},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         except Exception:
             logger.exception(

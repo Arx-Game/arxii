@@ -1178,6 +1178,92 @@ def seed_one_scale_spec(*, username: str) -> OneScaleSeed:
 
 
 @dataclass(frozen=True)
+class SecondPlayerSeed:
+    """What `frontend/e2e/second-player.spec.ts` reads back (#5766)."""
+
+    roster_entry_id: int
+    sheet_id: int
+
+
+#: A level 3 character of 30 years who was given up by one player and taken by another.
+SECOND_PLAYER_SPEC_CHARACTER = "Perrin Handover"
+SECOND_PLAYER_SPEC_STATS = ("strength", "agility")
+SECOND_PLAYER_SPEC_STAT_VALUE = 20
+SECOND_PLAYER_SPEC_XP = 40
+#: Its own class. Each seed step is a new process, and the class factory numbers its names
+#: from "Class 0" in every one, so a class left to the factory collides with another step's.
+SECOND_PLAYER_SPEC_CLASS = "Handover Class"
+
+
+def seed_second_player_spec(*, username: str, former_username: str) -> SecondPlayerSeed:
+    """A character *former_username* played first and *username* plays now (#5766).
+
+    She is "Perrin Handover".
+
+    Level 3 earns two stat points, 30 years earn three maturation points, and 40 XP were
+    earned on the character. A second call changes nothing that exists.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from django.utils import timezone  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.classes.models import CharacterClass  # noqa: PLC0415
+    from world.progression.seeds import seed_maturation_stat_caps  # noqa: PLC0415
+    from world.progression.services.xp_ledger import record_character_earn  # noqa: PLC0415
+    from world.progression.types import ProgressionReason  # noqa: PLC0415
+    from world.roster.factories import (  # noqa: PLC0415
+        RosterEntryFactory,
+        RosterTenureFactory,
+    )
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
+
+    with transaction.atomic():
+        seed_maturation_stat_caps()
+        entry = RosterEntry.objects.filter(
+            character_sheet__character__db_key=SECOND_PLAYER_SPEC_CHARACTER
+        ).first()
+        if entry is None:
+            character = CharacterFactory(db_key=SECOND_PLAYER_SPEC_CHARACTER)
+            sheet = CharacterSheetFactory(character=character, matured_years=30)
+            entry = RosterEntryFactory(character_sheet=sheet)
+            for number, name, ended in (
+                (1, former_username, timezone.now()),
+                (2, username, None),
+            ):
+                account = AccountDB.objects.get(username=name)
+                player_data, _ = PlayerData.objects.get_or_create(account=account)
+                RosterTenureFactory(
+                    roster_entry=entry,
+                    player_data=player_data,
+                    player_number=number,
+                    end_date=ended,
+                )
+            character_class, _ = CharacterClass.objects.get_or_create(name=SECOND_PLAYER_SPEC_CLASS)
+            CharacterClassLevelFactory(
+                character=sheet, character_class=character_class, level=3, is_primary=True
+            )
+            for name in SECOND_PLAYER_SPEC_STATS:
+                trait, _ = Trait.objects.get_or_create(
+                    name=name, defaults={"trait_type": TraitType.STAT}
+                )
+                CharacterTraitValue.objects.create(
+                    character=sheet, trait=trait, value=SECOND_PLAYER_SPEC_STAT_VALUE
+                )
+            record_character_earn(
+                sheet,
+                SECOND_PLAYER_SPEC_XP,
+                ProgressionReason.SYSTEM_AWARD,
+                "Seeded for the second player live spec.",
+            )
+    return SecondPlayerSeed(roster_entry_id=entry.pk, sheet_id=entry.character_sheet_id)
+
+
+@dataclass(frozen=True)
 class MissiveSpecSeed:
     """What `frontend/e2e/missives.spec.ts` reads back (#3289)."""
 
@@ -1328,6 +1414,90 @@ def seed_missive_spec(*, username: str) -> MissiveSpecSeed:
         addressed_face_name=sheet.primary_persona.name,
         worn_face_name=MISSIVE_SPEC_WORN_FACE,
         writer_face_name=MISSIVE_SPEC_WRITER_FACE,
+    )
+
+
+@dataclass(frozen=True)
+class TradeSpecSeed:
+    """What `frontend/e2e/trade-window.spec.ts` reads back (#5758)."""
+
+    trader_name: str
+    trader_id: int
+    trader_item: str
+    masked_name: str
+    masked_id: int
+    mask_name: str
+    masked_item: str
+    partner_name: str
+    partner_id: int
+    partner_item: str
+
+
+#: Two characters of one account, one of them masked, and the other account's character, who
+#: trades with both. Each holds one thing and 500 coppers in the same yard.
+TRADE_SPEC_ROOM = "The Barter Yard"
+TRADE_SPEC_TRADER = ("Tessaly Vane", "moth brooch")
+TRADE_SPEC_MASKED = ("Ilse Garrow", "glass thimble")
+TRADE_SPEC_MASK = "Owl Mask"
+TRADE_SPEC_PARTNER = ("Corvin Swale", "tin whistle")
+TRADE_SPEC_PURSE = 500
+
+
+def seed_trade_spec(*, username: str, partner_username: str) -> TradeSpecSeed:
+    """Three characters who can trade in one room, played by two accounts."""
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.factories import ObjectDBFactory  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
+    from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.services import create_mask  # noqa: PLC0415
+
+    cast = (
+        (TRADE_SPEC_TRADER, username),
+        (TRADE_SPEC_MASKED, username),
+        (TRADE_SPEC_PARTNER, partner_username),
+    )
+    tenures: dict[str, RosterTenure] = {}
+    with transaction.atomic():
+        room = _attested_room(TRADE_SPEC_ROOM)
+        first_run = not room.contents
+        for (name, item_name), played_by in cast:
+            account = AccountDB.objects.get(username=played_by)
+            tenures[name] = _played_character(account, name, room)
+            if not first_run:
+                continue
+            sheet = tenures[name].roster_entry.character_sheet
+            transfer(
+                amount=TRADE_SPEC_PURSE,
+                reason="trade spec seed",
+                to_purse=get_or_create_purse(sheet),
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=item_name),
+                game_object=ObjectDBFactory(db_key=item_name, location=sheet.character),
+                holder_character_sheet=sheet,
+            )
+            if name == TRADE_SPEC_MASKED[0]:
+                create_mask(sheet, name=TRADE_SPEC_MASK)
+        for (name, _item), _by in (cast[0], cast[2]):
+            set_selected_entry(tenures[name].player_data, tenures[name].roster_entry)
+
+    trader, masked, partner = (
+        tenures[name].roster_entry.character_sheet for (name, _item), _by in cast
+    )
+    return TradeSpecSeed(
+        trader_name=TRADE_SPEC_TRADER[0],
+        trader_id=trader.character_id,
+        trader_item=TRADE_SPEC_TRADER[1],
+        masked_name=TRADE_SPEC_MASKED[0],
+        masked_id=masked.character_id,
+        mask_name=TRADE_SPEC_MASK,
+        masked_item=TRADE_SPEC_MASKED[1],
+        partner_name=TRADE_SPEC_PARTNER[0],
+        partner_id=partner.character_id,
+        partner_item=TRADE_SPEC_PARTNER[1],
     )
 
 
@@ -2383,6 +2553,76 @@ _GLIMPSE_SPEC_ANSWERS = (
 
 
 @dataclass(frozen=True)
+class WantedBoardSeed:
+    """What `frontend/e2e/wanted-board-evidence.spec.ts` reads back (#5728)."""
+
+    character_name: str
+    held_name: str
+    case_id: int
+
+
+#: Names the wanted board spec shows on screen; all invented.
+WANTED_BOARD_SPEC_PLACE = "The Assize Steps"
+WANTED_BOARD_SPEC_HELPER = "Hobb Millrace"
+WANTED_BOARD_SPEC_HELD = ("wanted_board_held_player", "Ysmay Tollgate")
+
+
+def seed_wanted_board_spec(*, username: str) -> WantedBoardSeed:
+    """*username*'s character at a notice board, where another is held for trial (#5728).
+
+    Hobb stands in a room with a Notice Board. Ysmay awaits trial in that room's area, and her
+    case needs 50 to release her, so one piece of real evidence (10) leaves her held. Nobody
+    has submitted anything: a second run takes back what an earlier one submitted.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.areas.models import Area  # noqa: PLC0415
+    from world.areas.services import get_room_profile  # noqa: PLC0415
+    from world.justice.models import ExculpatoryEvidence, JusticeCase  # noqa: PLC0415
+    from world.realms.models import Realm  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
+    from world.room_features.seeds import ensure_notice_board_kind  # noqa: PLC0415
+    from world.societies.factories import SocietyFactory  # noqa: PLC0415
+
+    with transaction.atomic():
+        room = _attested_room(WANTED_BOARD_SPEC_PLACE)
+        area = Area.objects.filter(name=WANTED_BOARD_SPEC_PLACE).first() or AreaFactory(
+            name=WANTED_BOARD_SPEC_PLACE
+        )
+        profile = get_room_profile(room)
+        profile.area = area
+        profile.save()
+        RoomFeatureInstance.objects.get_or_create(
+            room_profile=profile, defaults={"feature_kind": ensure_notice_board_kind(), "level": 1}
+        )
+
+        helper = _played_character(
+            AccountDB.objects.get(username=username), WANTED_BOARD_SPEC_HELPER, room
+        )
+        held_account, held_name = WANTED_BOARD_SPEC_HELD
+        held = _played_character(_account_named(held_account), held_name, room)
+        persona = held.roster_entry.character_sheet.primary_persona
+        case = JusticeCase.objects.filter(persona=persona, area=area).first()
+        if case is None:
+            realm, _ = Realm.objects.get_or_create(name=WANTED_BOARD_SPEC_PLACE)
+            case = JusticeCase.objects.create(
+                persona=persona,
+                area=area,
+                society=SocietyFactory(name="The Assize Wardens", realm=realm),
+                prosecution_weight=100,
+            )
+        ExculpatoryEvidence.objects.filter(case=case).delete()
+
+    return WantedBoardSeed(
+        character_name=helper.roster_entry.character_sheet.character.db_key,
+        held_name=persona.name,
+        case_id=case.pk,
+    )
+
+
+@dataclass(frozen=True)
 class GlimpseSpecSeed:
     """What `frontend/e2e/glimpse-cards.spec.ts` reads back (#5292)."""
 
@@ -2541,13 +2781,13 @@ def seed_glimpse_spec(*, username: str) -> GlimpseSpecSeed:  # noqa: PLR0915 - d
                 character=sheet
             )
             CharacterGlimpseTag.objects.filter(aura=aura).delete()
-            aura.__dict__.pop("cached_glimpse_tags", None)
+            del aura.cached_glimpse_tags
             aura.glimpse_story = ""
             aura.glimpse_memory = memory
             aura.save()
             refresh_glimpse_state(aura)
             CharacterDistinction.objects.filter(character=sheet).delete()
-            sheet.__dict__.pop("cached_distinctions", None)
+            del sheet.cached_distinctions
             # A character out of creation is on a path, and the sheet's editor offers the
             # answers that path can give: the draft's own, so not The Choosing's.
             CharacterPathHistory.objects.get_or_create(character=sheet, path=draft.selected_path)
@@ -8651,6 +8891,129 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         stat_target_id=stat_target.pk,
         stat_name=CARD_WORDS_STAT,
         stat_hover_text=CARD_WORDS_STAT_HOVER,
+    )
+
+
+#: The own-character spec's (#5690) accounts, characters, place and rows; all invented.
+OWN_CHARACTER_PLAYER = "e2e_own_player"
+OWN_CHARACTER_OTHER = "e2e_own_other"
+OWN_CHARACTER_STAFF = "e2e_own_staff"
+OWN_CHARACTER_ROOM = "The Long Gallery"
+OWN_CHARACTER_SCENE = "Supper in the Long Gallery"
+OWN_CHARACTER_DEED = "The Lamps of Harbor Row"
+
+
+@dataclass(frozen=True)
+class OwnCharacterSeed:
+    """What `frontend/e2e/own-character-refusals.spec.ts` reads back (#5690)."""
+
+    player_username: str
+    other_username: str
+    staff_username: str
+    staff_password: str
+    ysmay_id: int
+    ysmay_entry_id: int
+    hobb_id: int
+    isolde_entry_id: int
+    isolde_tenure_id: int
+    orla_id: int
+    orla_entry_id: int
+    orla_tenure_id: int
+    perrin_id: int
+    perrin_entry_id: int
+    perrin_tenure_id: int
+    npc_summons_id: int
+
+
+def seed_own_character_spec() -> OwnCharacterSeed:
+    """Two players and the rows each request of #5690 names, for a server on a fresh database.
+
+    One player has Ysmay, Isolde, Orla and Perrin, and the other has Hobb. A scene runs in the Long
+    Gallery with Hobb's player in it and nobody else, and every character stands there. An NPC has
+    sent Ysmay a summons. Ysmay knows a tale and is held for trial. Isolde and Orla each have a
+    will, and Perrin has none. The staff account can end a tenure in the admin, which is how the
+    spec gives a character up while a page of theirs is open.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.estates.models import Will  # noqa: PLC0415
+    from world.justice.constants import ADVOCACY_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.justice.models import JusticeCase  # noqa: PLC0415
+    from world.missions.factories import MissionNodeFactory  # noqa: PLC0415
+    from world.npc_services.constants import OfferKind  # noqa: PLC0415
+    from world.npc_services.factories import (  # noqa: PLC0415
+        MissionOfferDetailsFactory,
+        NPCServiceOfferFactory,
+    )
+    from world.npc_services.summons import create_summons  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+    from world.societies.factories import LegendEntryFactory, SocietyFactory  # noqa: PLC0415
+
+    def account_named(username: str) -> AccountDB:
+        seed_test_account(username=username, email=f"{username}@example.com")
+        return AccountDB.objects.get(username=username)
+
+    with transaction.atomic():
+        player = account_named(OWN_CHARACTER_PLAYER)
+        other = account_named(OWN_CHARACTER_OTHER)
+        staff = account_named(OWN_CHARACTER_STAFF)
+        staff_password = secrets.token_urlsafe(18)
+        staff.set_password(staff_password)
+        staff.is_staff = True
+        staff.is_superuser = True
+        staff.save()
+
+        room = _attested_room(OWN_CHARACTER_ROOM)
+        ysmay = _played_character(player, "Ysmay", room)
+        isolde = _played_character(player, "Isolde", room)
+        orla = _played_character(player, "Orla", room)
+        perrin = _played_character(player, "Perrin", room)
+        hobb = _played_character(other, "Hobb", room)
+        for account, tenure in ((player, ysmay), (other, hobb)):
+            set_selected_entry(PlayerData.objects.get(account=account), tenure.roster_entry)
+        _attested_scene(room, ((other, False, True),), name=OWN_CHARACTER_SCENE)
+
+        ysmays_sheet = ysmay.roster_entry.character_sheet
+        isoldes_sheet = isolde.roster_entry.character_sheet
+        offer = NPCServiceOfferFactory(kind=OfferKind.MISSION)
+        details = MissionOfferDetailsFactory(offer=offer)
+        MissionNodeFactory(template=details.mission_template, is_entry=True)
+        npc_summons = create_summons(offer, ysmays_sheet.primary_persona)
+        LegendEntryFactory(
+            persona=ysmays_sheet.primary_persona, title=OWN_CHARACTER_DEED, base_value=50
+        )
+        CheckTypeFactory(name=ADVOCACY_CHECK_TYPE_NAME)
+        JusticeCase.objects.create(
+            persona=ysmays_sheet.primary_persona,
+            area=AreaFactory(name="Lower Harbor"),
+            society=SocietyFactory(name="The Harbor Watch"),
+            prosecution_weight=20,
+        )
+        for sheet in (isoldes_sheet, orla.roster_entry.character_sheet):
+            Will.objects.create(character_sheet=sheet, testament_text="All to the crows.")
+
+    return OwnCharacterSeed(
+        player_username=OWN_CHARACTER_PLAYER,
+        other_username=OWN_CHARACTER_OTHER,
+        staff_username=OWN_CHARACTER_STAFF,
+        staff_password=staff_password,
+        ysmay_id=ysmays_sheet.pk,
+        ysmay_entry_id=ysmay.roster_entry_id,
+        hobb_id=hobb.roster_entry.character_sheet_id,
+        isolde_entry_id=isolde.roster_entry_id,
+        isolde_tenure_id=isolde.pk,
+        orla_id=orla.roster_entry.character_sheet_id,
+        orla_entry_id=orla.roster_entry_id,
+        orla_tenure_id=orla.pk,
+        perrin_id=perrin.roster_entry.character_sheet_id,
+        perrin_entry_id=perrin.roster_entry_id,
+        perrin_tenure_id=perrin.pk,
+        npc_summons_id=npc_summons.pk,
     )
 
 

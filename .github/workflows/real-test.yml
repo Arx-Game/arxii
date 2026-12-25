@@ -214,6 +214,21 @@ jobs:
           from integration_tests.live_seeds import seed_channels_spec
           print(seed_channels_spec(username='e2e_channels_reader'))
           "
+      - name: Seed the second-player spec's accounts and character
+        # #5766: Perrin Handover was played first by e2e_first_player, who gave the character
+        # up, and is played now by e2e_second_player. Its ids go to the JSON file the spec
+        # reads (SECOND_PLAYER_SEED in frontend/e2e/second-player.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from world.seeds.test_account import seed_test_account
+          print(seed_test_account(username='e2e_first_player', email='e2e_first_player@example.com', password='TestPass123!'))
+          print(seed_test_account(username='e2e_second_player', email='e2e_second_player@example.com', password='TestPass123!'))
+          from integration_tests.live_seeds import seed_second_player_spec
+          hands_seed = seed_second_player_spec(username='e2e_second_player', former_username='e2e_first_player')
+          open('/tmp/second-player-seed.json', 'w').write(json.dumps(dataclasses.asdict(hands_seed)))
+          print(hands_seed)
+          "
       - name: Seed the fight the thrown-strike spec reads
         # #5026: a character with a throwable dagger and a fire weapon technique, an
         # archer two positions away, and admin rows. The ids go to a JSON file the spec
@@ -305,6 +320,21 @@ jobs:
           open('/tmp/strength-fight-seed.json', 'w').write(json.dumps(dataclasses.asdict(fight_seed)))
           print({k: v for k, v in dataclasses.asdict(fight_seed).items() if k != 'staff_password'})
           "
+      - name: Seed the wanted board spec's character, notice board and case
+        # #5728: the wanted board spec signs in as its own account, e2e_wanted_board_account,
+        # because it enters the world as a character who stands at a notice board. Its names
+        # go to the JSON file the spec reads (WANTED_BOARD_SEED in
+        # frontend/e2e/wanted-board-evidence.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from world.seeds.test_account import seed_test_account
+          print(seed_test_account(username='e2e_wanted_board_account', email='e2e_wanted_board@example.com', password='TestPass123!'))
+          from integration_tests.live_seeds import seed_wanted_board_spec
+          board_seed = seed_wanted_board_spec(username='e2e_wanted_board_account')
+          open('/tmp/wanted-board-seed.json', 'w').write(json.dumps(dataclasses.asdict(board_seed)))
+          print(board_seed)
+          "
       - name: Seed the Glimpse spec's own account, draft, characters and staff
         # #5292: the Glimpse spec signs in as its own account, e2e_glimpse_account,
         # because it needs that account's creation draft at the Gift stage and two
@@ -339,6 +369,35 @@ jobs:
           striking_seed = seed_striking_features_spec(username='e2e_striking_account', viewer_username='e2e_striking_viewer')
           open('/tmp/striking-seed.json', 'w').write(json.dumps(dataclasses.asdict(striking_seed)))
           print(dataclasses.asdict(striking_seed))
+          "
+      - name: Seed the own-character spec's accounts, characters and rows
+        # #5690: the own-character spec signs in as two players and a staff account of its
+        # own, because its last test ends the tenure of one character. Its ids go to the
+        # JSON file the spec reads (OWN_CHARACTER_SEED in
+        # frontend/e2e/own-character-refusals.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from integration_tests.live_seeds import seed_own_character_spec
+          own_seed = seed_own_character_spec()
+          open('/tmp/own-character-seed.json', 'w').write(json.dumps(dataclasses.asdict(own_seed)))
+          print({k: v for k, v in dataclasses.asdict(own_seed).items() if k != 'staff_password'})
+          "
+      - name: Seed the trade spec's own two accounts and their characters
+        # #5758: the trade spec plays both sides of a trade in two browser contexts, so it
+        # signs in as two accounts of its own, e2e_trade_account and e2e_trade_partner. Its
+        # names and ids go to the JSON file the spec reads (TRADE_SEED in
+        # frontend/e2e/trade-window.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from world.seeds.test_account import seed_test_account
+          print(seed_test_account(username='e2e_trade_account', email='e2e_trade@example.com', password='TestPass123!'))
+          print(seed_test_account(username='e2e_trade_partner', email='e2e_trade_partner@example.com', password='TestPass123!'))
+          from integration_tests.live_seeds import seed_trade_spec
+          trade_seed = seed_trade_spec(username='e2e_trade_account', partner_username='e2e_trade_partner')
+          open('/tmp/trade-seed.json', 'w').write(json.dumps(dataclasses.asdict(trade_seed)))
+          print(trade_seed)
           "
       - name: Seed the leave-table spec's own account and table
         # #5764: the leave-table spec signs in as its own account, e2e_leave_table_account,

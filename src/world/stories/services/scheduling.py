@@ -29,6 +29,8 @@ from world.stories.exceptions import ProgressionRequirementNotMetError
 from world.stories.models import SessionRequest
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+
     from world.events.models import Event
     from world.scenes.models import Persona
     from world.stories.types import AnyStoryProgress
@@ -110,6 +112,7 @@ def create_event_from_session_request(  # noqa: PLR0913
     location_id: int,
     description: str = "",
     is_public: bool = True,
+    account: AccountDB | None = None,
 ) -> Event:
     """Turn an OPEN SessionRequest into a scheduled Event.
 
@@ -126,12 +129,14 @@ def create_event_from_session_request(  # noqa: PLR0913
         location_id: RoomProfile PK where the session takes place.
         description: Optional event description.
         is_public: Whether the event appears on the public calendar.
+        account: Who schedules it, for the rooms staff and GMs may use.
 
     Returns:
         The newly created Event.
 
     Raises:
-        EventError: If the location time slot is unavailable (from events.services).
+        EventError: If the host may not hold an event in the room, or the location time
+            slot is unavailable (from events.services).
 
     Defensive assertion: CreateEventFromSessionRequestInputSerializer validates OPEN status
     for API callers. Race condition: assertion fires if status changes between validation
@@ -155,6 +160,7 @@ def create_event_from_session_request(  # noqa: PLR0913
             host_persona=host_persona,
             description=description,
             is_public=is_public,
+            account=account,
         )
         session_request.event = event
         session_request.status = SessionRequestStatus.SCHEDULED

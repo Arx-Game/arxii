@@ -7328,7 +7328,7 @@ paths:
 
         Returns character sheet data for a single character. The response
         includes a `can_edit` flag based on whether the requesting user is
-        the original creator or staff.
+        the character's present player or staff.
       parameters:
       - in: path
         name: id
@@ -11042,7 +11042,8 @@ paths:
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
       tags:
       - combat
       requestBody:
@@ -13521,7 +13522,8 @@ paths:
         ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
         Read: ReadOnlyModelViewSet (list + retrieve).
-        Create: POST /api/crossover-invites/ — any GM may invite another story.
+        Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+          its scene, or staff) invites a story into it.
         State transitions: custom @action endpoints:
           POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
           POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -13612,7 +13614,8 @@ paths:
         ViewSet for CrossoverInvite — co-GM consent to link stories to a shared event (#2002).
 
         Read: ReadOnlyModelViewSet (list + retrieve).
-        Create: POST /api/crossover-invites/ — any GM may invite another story.
+        Create: POST /api/crossover-invites/ — a GM who runs the event (its host, a GM of
+          its scene, or staff) invites a story into it.
         State transitions: custom @action endpoints:
           POST /api/crossover-invites/{id}/accept/   — invited story's Lead GM
           POST /api/crossover-invites/{id}/decline/   — invited story's Lead GM
@@ -20655,7 +20658,7 @@ paths:
         - Present as a list (even empty): exact links are created; auto-link skipped.
 
         Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-        the raw text via ``message_location`` (telnet visibility), records through the
+        the named line via ``broadcast_pose`` (telnet visibility), records through the
         shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
         covenant engagement), and flags blocked-contact attempts for any resolved
         directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are
@@ -22141,17 +22144,21 @@ paths:
       - in: query
         name: status
         schema:
-          type: string
-          enum:
-          - active
-          - cancelled
-          - completed
-          - proposed
+          type: array
+          items:
+            type: string
+            enum:
+            - active
+            - cancelled
+            - completed
+            - proposed
         description: |-
           * `proposed` - Proposed
           * `active` - Active
           * `completed` - Completed
           * `cancelled` - Cancelled
+        explode: true
+        style: form
       tags:
       - items
       security:
@@ -25997,7 +26004,11 @@ paths:
   /api/magic/rituals/sessions/{id}/fire/:
     post:
       operationId: magic_rituals_sessions_fire_create
-      description: Initiator-only fire. Returns {result_kind, result_id} envelope.
+      description: |-
+        Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
       parameters:
       - in: path
         name: id
@@ -39005,7 +39016,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SceneDetailRequest'
+              $ref: '#/components/schemas/SceneUpdateRequest'
       security:
       - cookieAuth: []
       responses:
@@ -39013,7 +39024,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SceneDetail'
+                $ref: '#/components/schemas/SceneUpdate'
           description: ''
     patch:
       operationId: scenes_partial_update
@@ -39031,7 +39042,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedSceneDetailRequest'
+              $ref: '#/components/schemas/PatchedSceneUpdateRequest'
       security:
       - cookieAuth: []
       responses:
@@ -39039,7 +39050,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SceneDetail'
+                $ref: '#/components/schemas/SceneUpdate'
           description: ''
     delete:
       operationId: scenes_destroy
@@ -50735,6 +50746,11 @@ components:
           description: The scene backing this front's bridged CombatEncounter, if
             any (#1236).
           readOnly: true
+        has_encounter:
+          type: boolean
+          description: Whether a fight is bound to this front, for every reader of
+            the battle (#5700).
+          readOnly: true
         encounter_roster:
           type: object
           additionalProperties: {}
@@ -50767,6 +50783,7 @@ components:
       - encounter_scene_id
       - footprint_radius
       - fortifications
+      - has_encounter
       - id
       - name
       - vehicle
@@ -52037,7 +52054,7 @@ components:
           type: array
           items:
             type: integer
-          description: Get codex entry IDs granted by this beginnings choice.
+          description: Ids of the granted codex entries the reader may open.
           readOnly: true
         heritage:
           allOf:
@@ -77189,6 +77206,7 @@ components:
           description: When this summons lapses if unanswered. Null = no expiry.
         created_by:
           type: integer
+          readOnly: true
           nullable: true
           description: The GM who created this summons. Null for staff-created.
         created_at:
@@ -77203,6 +77221,7 @@ components:
           description: When the summons was accepted, declined, or expired.
       required:
       - created_at
+      - created_by
       - id
       - offer
       - offer_label
@@ -77253,10 +77272,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
       required:
       - offer
       - target_persona
@@ -87720,10 +87735,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
     PatchedOutfitRenameRequest:
       type: object
       description: |-
@@ -88006,9 +88017,13 @@ components:
           minLength: 1
         check_config:
           $ref: '#/components/schemas/RitualCheckConfigPatchRequest'
-    PatchedSceneDetailRequest:
+    PatchedSceneUpdateRequest:
       type: object
-      description: Full scene representation with personas
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
       properties:
         name:
           type: string
@@ -88016,25 +88031,6 @@ components:
           maxLength: 255
         description:
           type: string
-        location_id:
-          type: integer
-          writeOnly: true
-          nullable: true
-        date_finished:
-          type: string
-          format: date-time
-          nullable: true
-        is_active:
-          type: boolean
-        privacy_mode:
-          allOf:
-          - $ref: '#/components/schemas/PrivacyModeEnum'
-          description: |-
-            Privacy floor for all interactions in this scene
-
-            * `public` - Public
-            * `private` - Private
-            * `ephemeral` - Ephemeral
         level:
           type: integer
           maximum: 30
@@ -88826,6 +88822,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -88880,6 +88885,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -89454,7 +89474,7 @@ components:
           items:
             type: integer
           description: |-
-            Get codex entry IDs granted by this path.
+            Ids of the granted codex entries the reader may open.
 
             Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
           readOnly: true
@@ -95550,8 +95570,14 @@ components:
             client-side path filter matched a field that was never sent, so the
             Imbue button could not succeed on any server.
           readOnly: true
+        begun_on_covenant_page:
+          type: boolean
+          description: True for a rite that has its own button on the covenant's page
+            (#5765).
+          readOnly: true
       required:
       - author_account_id
+      - begun_on_covenant_page
       - check_config
       - client_hosted
       - description
@@ -96248,8 +96274,9 @@ components:
       description: |-
         Serialize roster tenure information.
 
-        No nested media (#4151): this is served to anyone by the roster list, and art is
-        shown only to accounts. A character's pictures come from its Gallery endpoint.
+        This is served to anyone by the roster list. So it has no nested media (#4151): art is
+        shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+        has nothing that staff keep about a tenure (#5792); staff read that in the admin.
       properties:
         id:
           type: integer
@@ -96279,28 +96306,13 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        approved_by:
-          type: integer
-          readOnly: true
-          nullable: true
-        tenure_notes:
-          type: string
-          readOnly: true
-          description: Notes about this specific tenure
-        photo_folder:
-          type: string
-          readOnly: true
-          description: Cloudinary folder for this tenure's photos
       required:
       - applied_date
-      - approved_by
       - approved_date
       - end_date
       - id
-      - photo_folder
       - player_number
       - start_date
-      - tenure_notes
     RosterTenureLookup:
       type: object
       description: Lightweight serializer for searching tenures.
@@ -97490,6 +97502,205 @@ components:
       - content
       - persona
       - scene
+    SceneUpdate:
+      type: object
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+        date_started:
+          type: string
+          format: date-time
+          readOnly: true
+        location:
+          type: string
+          readOnly: true
+        participants:
+          type: string
+          readOnly: true
+        is_owner:
+          type: string
+          readOnly: true
+        viewer_can_gm:
+          type: boolean
+          readOnly: true
+        viewer_can_name_tag_resonance:
+          type: boolean
+          description: |-
+            Whether the viewer may choose the resonance a dramatic-moment tag pays (#5327).
+
+            The scene's GM and staff only, by ``is_scene_gm_or_staff``: a scene owner who is not
+            the GM still sees ``viewer_can_gm`` and may tag, but with the moment type's resonance
+            or one the character already has, so the tag dialog offers her no picker.
+          readOnly: true
+        running_beat:
+          type: string
+          readOnly: true
+        date_finished:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        privacy_mode:
+          allOf:
+          - $ref: '#/components/schemas/PrivacyModeEnum'
+          readOnly: true
+          description: |-
+            Privacy floor for all interactions in this scene
+
+            * `public` - Public
+            * `private` - Private
+            * `ephemeral` - Ephemeral
+        is_ephemeral:
+          type: boolean
+          readOnly: true
+        personas:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionSummary'
+          readOnly: true
+        position_adjacency:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionAdjacencyItem'
+          readOnly: true
+        position_nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionNode'
+          readOnly: true
+        position_edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionEdge'
+          readOnly: true
+        persona_positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonaPosition'
+          readOnly: true
+        active_round:
+          allOf:
+          - $ref: '#/components/schemas/SceneRound'
+          nullable: true
+          readOnly: true
+        declared_risk:
+          type: string
+          nullable: true
+          description: |-
+            Player-visible declared risk tier for the scene header badge (#3433).
+
+            Precedence: ``scene.running_beat.risk`` (#3425) -> the active (not-yet-
+            completed) combat encounter's ``story_beat.risk`` -> the scene's PENDING
+            ``DecisiveCheckMarker``'s beat risk -> ``None``. Reads
+            ``story_beat.risk`` (``RenownRisk``, the narrative stakes tier) --
+            NEVER ``CombatEncounter.risk_level`` (the combat ``RiskLevel`` enum
+            that drives the acknowledgement gate; a different field one hop away).
+            Returns the tier string only -- never the beat's id/name/internals,
+            which stay on the GM/staff-gated ``running_beat`` field above.
+            ``RenownRisk.NONE`` renders nothing: undeclared risk is not "safe".
+          readOnly: true
+        clock:
+          allOf:
+          - $ref: '#/components/schemas/SceneClock'
+          nullable: true
+          readOnly: true
+        art_url:
+          type: string
+          nullable: true
+          readOnly: true
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
+        beat_level:
+          type: integer
+          nullable: true
+          description: |-
+            The running beat's target level, used while the scene has none of its own (#5405).
+
+            A beat internal, so only a viewer who may set the level reads it.
+          readOnly: true
+        viewer_can_set_level:
+          type: boolean
+          description: Staff, or an account that GMs this scene and holds a GM rank
+            (#5405).
+          readOnly: true
+        has_unseen_presence:
+          type: boolean
+          description: |-
+            Whether someone in the scene's room is hidden from this viewer now (#5534).
+
+            The same marker the room panel and telnet show, never who, so the scene page never
+            lets anyone watch unannounced. The viewer is the account's own character in the
+            room when it has one (a hider is not told of himself); an account with no character
+            there has detected nobody. A finished scene has nobody watching it live.
+          readOnly: true
+      required:
+      - active_round
+      - art_url
+      - beat_level
+      - clock
+      - date_finished
+      - date_started
+      - declared_risk
+      - has_unseen_presence
+      - id
+      - is_active
+      - is_ephemeral
+      - is_owner
+      - location
+      - participants
+      - persona_positions
+      - personas
+      - position_adjacency
+      - position_edges
+      - position_nodes
+      - positions
+      - privacy_mode
+      - running_beat
+      - viewer_can_gm
+      - viewer_can_name_tag_resonance
+      - viewer_can_set_level
+    SceneUpdateRequest:
+      type: object
+      description: |-
+        An edit of a scene: its name, its description and its level (#5695).
+
+        Who reads a scene, where it was held and whether it is over are never edited: the room or
+        the event sets the privacy when the scene starts, and finishing it is its own action.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
     SchoolingLine:
       type: object
       description: 'One standard schooling stance under a tradition that opens stances
@@ -103916,6 +104127,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -103970,6 +104190,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -104006,6 +104241,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -104060,6 +104304,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -105809,6 +106068,15 @@ components:
           type: string
           description: The face the invited party trades as (#5403).
           readOnly: true
+        partner_persona_id:
+          type: integer
+          nullable: true
+          description: |-
+            The face the other side trades as, which the room list names them by (#5758).
+
+            The page looks for it among the people in the room. A mask's own number, never the
+            character's, and none once that face is gone.
+          readOnly: true
         status:
           allOf:
           - $ref: '#/components/schemas/TradeSessionStatusEnum'
@@ -105852,6 +106120,7 @@ components:
       - initiator_coppers
       - initiator_name
       - item_stakes
+      - partner_persona_id
       - resolved_at
       - status
       - viewer_is_initiator
@@ -105896,12 +106165,12 @@ components:
           items:
             type: integer
           description: |-
-            Get codex entry IDs granted by this tradition.
+            Ids of the granted codex entries the reader may open.
 
             Read from the ``cached_codex_grants`` attr populated by the
-            ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-            every caller (no per-request filter), so attaching to the shared
-            Tradition instance is safe.
+            ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+            grant for every caller, so attaching it to the shared Tradition instance
+            is safe; what this reader may open is cut here, per response.
           readOnly: true
         state:
           type: string

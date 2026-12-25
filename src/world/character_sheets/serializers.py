@@ -454,8 +454,8 @@ def _resolve_vacancy(
         ]
         membership = memberships[0] if memberships else None
     else:
-        held = OrganizationMembership.objects.filter(
-            persona__character_sheet=sheet, vacancy__isnull=False, left_at__isnull=True
+        held = OrganizationMembership.objects.active().filter(
+            persona__character_sheet=sheet, vacancy__isnull=False
         )
         if face is not None:
             held = held.filter(persona=face)
@@ -624,15 +624,7 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
 
     Query-free: reads the prefetched ``cached_tenures`` (via ``current_tenure``).
     """
-    if user is None or not user.is_authenticated:
-        return False
-    if user.is_staff:
-        return True
-    roster_entry = sheet.roster_entry_or_none
-    if roster_entry is None:
-        return False
-    current = roster_entry.current_tenure
-    return current is not None and current.player_data.account_id == user.pk
+    return user is not None and can_edit_character_sheet(user, sheet.roster_entry_or_none)
 
 
 def _viewer_access_level(
@@ -1734,9 +1726,9 @@ _PERSONAS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
             # of zero. Nesting here costs exactly the one query this adds.
             Prefetch(
                 "organization_memberships",
-                queryset=OrganizationMembership.objects.filter(
-                    left_at__isnull=True, exiled_at__isnull=True, vacancy__isnull=False
-                ).select_related("vacancy"),
+                queryset=OrganizationMembership.objects.active()
+                .filter(vacancy__isnull=False)
+                .select_related("vacancy"),
                 to_attr="cached_vacancy_memberships",
             ),
         ),
@@ -1890,9 +1882,8 @@ def _build_standing(
         return empty
 
     membership_rows = (
-        OrganizationMembership.objects.filter(
-            persona=active, left_at__isnull=True, exiled_at__isnull=True
-        )
+        OrganizationMembership.objects.active()
+        .filter(persona=active)
         .select_related("organization", "rank", "vacancy")
         .order_by("organization__name")
     )
@@ -2135,9 +2126,9 @@ def _build_keyring(sheet: CharacterSheet, *, privileged: bool) -> list[KeyringEn
     if not persona_ids:
         return []
     org_ids = set(
-        OrganizationMembership.objects.filter(
-            persona_id__in=persona_ids, left_at__isnull=True, exiled_at__isnull=True
-        ).values_list("organization_id", flat=True)
+        OrganizationMembership.objects.active()
+        .filter(persona_id__in=persona_ids)
+        .values_list("organization_id", flat=True)
     )
     now = timezone.now()
     grants = (

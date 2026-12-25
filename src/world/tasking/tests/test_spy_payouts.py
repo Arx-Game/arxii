@@ -446,6 +446,9 @@ class ThreatLoopPayoutTests(SpyPayoutTestBase):
             duration=timedelta(days=1),
             target_kind=TaskTargetKind.ORG,
         )
+        TaskOutcomeRouteFactory(
+            template=hostile_template, outcome_tier=self.win, organization_report=True
+        )
         hostile = OrgTaskFactory(template=hostile_template, org=rival, target_org=self.org)
         TaskFulfillmentFactory(task=hostile, is_active=True)
 
