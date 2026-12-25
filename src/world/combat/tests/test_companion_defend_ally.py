@@ -90,9 +90,8 @@ class CompanionDefendAllyTests(TestCase):
         self.assertEqual(self.ally_opponent.health, 50 - 14)
 
     def test_defend_ally_companion_defeated_overflow_to_ally(self):
-        """If the companion is defeated, overflow damage hits the ally."""
-        # Companion has 50 HP. A 60-damage hit.
-        # Companion dies at 50 HP; overflow = max(0, 60 - 50) = 10 to ally.
+        """What is over the health the companion had left hits the ally (#5853)."""
+        # The companion has 10 of its 50 health, so a 60-damage hit leaves 50 over.
         self.ally_opponent.health = 10
         self.ally_opponent.save(update_fields=["health"])
 
@@ -104,19 +103,12 @@ class CompanionDefendAllyTests(TestCase):
             defending_participant=self.participant,
         )
 
-        # Apply 60 damage: the companion dies at 10 HP
         result = apply_damage_to_participant(self.participant, 60)
 
-        # The ally should take the overflow: 60 - 55 = 5 (companion absorbed 55 of 60)
-        # But actually: companion has 10 HP, takes 55 damage -> dies, overflow = 55 - 10 = 45
-        # So ally takes 60 - 10 = 50 (companion absorbed its 10 HP worth)
-        # Wait — the logic is: pre_payload.amount = max(0, amount - companion.max_health)
-        # max_health is 50, so overflow = max(0, 60 - 50) = 10
         self.ally_opponent.refresh_from_db()
         self.assertEqual(self.ally_opponent.status, OpponentStatus.DEFEATED)
 
-        # The ally takes the overflow (60 - 50 = 10)
-        self.assertEqual(result.damage_dealt, 10)
+        self.assertEqual(result.damage_dealt, 50)
 
     def test_no_defend_order_damage_normal(self):
         """Without a DEFEND_ALLY order, damage applies normally to the ally."""
