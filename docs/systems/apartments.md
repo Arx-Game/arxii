@@ -91,3 +91,7 @@ It fills only what an exit does not hold, so writes drop it as before. It serves
 
 `StartingArea.grants_residence_tenancy` is still a column and controls nothing; it is removed
 in the next pull request of #5819.
+
+A mission's site grants its rooms once the ending is saved, and only when the run ended in
+success (`beat_outcome_for_route`, or a track step's own outcome). A failed or abandoned run
+grants nothing.

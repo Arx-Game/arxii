@@ -26,7 +26,13 @@ from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import RoomProfile, RoomSizeTier
 from integration_tests.harness import JourneyCase, untouched_post
 from world.apartments import services as apartment_services
-from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE, ApartmentPiece, Wing
+from world.apartments.constants import (
+    DOOR_NOT_FORCEABLE_MESSAGE,
+    FLOORS_PER_BUILDING,
+    SLOTS_PER_HALL,
+    ApartmentPiece,
+    Wing,
+)
 from world.apartments.models import ApartmentHall, ApartmentRoom, ApartmentSite
 from world.apartments.services import discarding_rooms_on_failure, grant_apartment
 from world.areas.constants import AreaLevel
@@ -39,14 +45,17 @@ from world.character_sheets.models import CharacterSheet, Gender
 from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
 from world.locations.models import LocationTenancy
+from world.missions.constants import ConflictMode, OptionKind
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
-from world.missions.services.run import staff_assign_mission
+from world.missions.services.run import share_mission, staff_assign_mission
 from world.roster.services.activity import mark_character_active
 from world.seeds.modifier_values import seed_location_stat_bounds
+from world.stories.constants import BeatOutcome
 
 BEDROOM = "[PLACEHOLDER] Bedroom"
 BEDROOM_TEXT = "[PLACEHOLDER] A bedroom."
@@ -143,7 +152,7 @@ class TheDoorTests(ApartmentScenario):
         self.assertIn(DOOR_NOT_FORCEABLE_MESSAGE, self.telnet(wren, "door pick Ysmay"))
         self.assertIn(DOOR_NOT_FORCEABLE_MESSAGE, self.telnet(wren, "door break Ysmay"))
         self.assertNotIn(door, things_to_strike(self.hall()))
-        self.assertIn("isn't your apartment door", self.telnet(wren, "door allow Ysmay"))
+        self.assertIn("at your own apartment door", self.telnet(wren, "door allow Ysmay"))
 
         ysmay = self.stand_in(self.ysmay_pk, self.hall())
         self.assertIn("can now be picked", self.telnet(ysmay, "door allow Ysmay"))
@@ -234,14 +243,15 @@ class AbsentResidentTests(ApartmentScenario):
         mark_character_active(CharacterSheet.objects.get(pk=self.ysmay_pk))
         self.assertIn("Ysmay", self._payload_exits(self.who(self.wren_pk)))
 
-    def test_a_captured_residents_door_still_shows(self) -> None:
+    def test_a_captured_or_comatose_residents_door_still_shows(self) -> None:
         sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
-        sheet.lifecycle_state = LifecycleState.CAPTURED
-        sheet.save()
         wren = self.stand_in(self.wren_pk, self.hall())
-
-        self.assertIn("Ysmay", self.telnet(wren, "look"))
-        self.assertIn("Ysmay", self._payload_exits(wren))
+        for state in (LifecycleState.CAPTURED, LifecycleState.COMA):
+            with self.subTest(state=state):
+                sheet.lifecycle_state = state
+                sheet.save()
+                self.assertIn("Ysmay", self.telnet(wren, "look"))
+                self.assertIn("Ysmay", self._payload_exits(wren))
 
         sheet.lifecycle_state = LifecycleState.DEAD
         sheet.save()
@@ -357,12 +367,42 @@ class MissionTests(ApartmentScenario):
 
         for _ in range(2):
             run = staff_assign_mission(template, ysmay)
-            self.telnet(ysmay, f"mission resolve {run.pk} option=1")
+            with self.captureOnCommitCallbacks(execute=True):
+                self.telnet(ysmay, f"mission resolve {run.pk} option=1")
 
         [room] = ApartmentRoom.objects.filter(site=watch, resident_id=self.ysmay_pk)
         self.assertEqual(room.slot, 1)
         self.assertEqual(ysmay.home, home)
         self.assertEqual(CharacterSheet.objects.get(pk=self.ysmay_pk).current_residence_id, home.pk)
+
+    def _run_of_two(self, beat_outcome: str) -> ApartmentSite:
+        """Ysmay and Hobb end a shared mission whose only route records ``beat_outcome``."""
+        template = MissionTemplateFactory(name=f"The gate, {beat_outcome}")
+        node = MissionNodeFactory(
+            template=template, key="entry", is_entry=True, conflict_mode=ConflictMode.GROUP_VOTE
+        )
+        option = MissionOptionFactory(node=node, option_kind=OptionKind.BRANCH)
+        MissionOptionRouteFactory(option=option, target_node=None, beat_outcome=beat_outcome)
+        site = ApartmentSite.objects.create(circle_id=_circle(self), mission_template=template)
+        ysmay, hobb = self.who(self.ysmay_pk), self.who(self.hobb_pk)
+        run = staff_assign_mission(template, ysmay)
+        share_mission(run, hobb)
+        with self.captureOnCommitCallbacks(execute=True):
+            for step in ("pick", "vote"):
+                for each in (ysmay, hobb):
+                    self.telnet(each, f"mission {step} {run.pk} option=1")
+        run.refresh_from_db()
+        self.assertIsNone(run.current_node)
+        return site
+
+    def test_every_member_of_a_run_that_succeeds_gets_a_room(self) -> None:
+        site = self._run_of_two(BeatOutcome.SUCCESS)
+        residents = ApartmentRoom.objects.filter(site=site).values_list("resident_id", flat=True)
+        self.assertCountEqual(residents, [self.ysmay_pk, self.hobb_pk])
+
+    def test_a_run_that_fails_gives_nobody_a_room(self) -> None:
+        site = self._run_of_two(BeatOutcome.FAILURE)
+        self.assertFalse(ApartmentRoom.objects.filter(site=site).exists())
 
 
 class ApprovalTests(FinalizationTestMixin, JourneyCase):
@@ -405,6 +445,15 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
         self.assertEqual(first.character.home, rooms[0].room_profile.objectdb)
         self.assertEqual(first.current_residence_id, rooms[0].room_profile_id)
 
+    def test_a_beginning_with_no_site_approves_and_gives_no_room(self) -> None:
+        self.site.delete()
+        self.assertTrue(self.area.grants_residence_tenancy)
+        sheet = self._approve("Aveline", "player_one")
+
+        self.assertFalse(ApartmentRoom.objects.exists())
+        self.assertFalse(LocationTenancy.objects.exists())
+        self.assertEqual(sheet.character.location, self.square)
+
 
 class ManyResidentsTests(JourneyCase):
     """Halls filling, and the cost of looking and granting at 1 and at 180 residents."""
@@ -431,6 +480,36 @@ class ManyResidentsTests(JourneyCase):
         self.telnet(visitor, "look")
         looking = self._count(lambda: self.telnet(visitor, "look"))
         return granting, looking
+
+    def test_a_full_building_is_followed_by_a_second_off_the_same_circle(self) -> None:
+        circle_pk = _circle(self)
+        self.circle = ObjectDB.objects.get(pk=circle_pk)
+        site = ApartmentSite.objects.create(circle_id=circle_pk, beginnings=BeginningsFactory())
+        first = grant_apartment(self._sheet(1), site).hall
+        # The last hall of building 1, full, stands for the 3,600 residents before this one.
+        ApartmentHall.objects.create(
+            site=site,
+            building_number=1,
+            area=first.area,
+            floor=FLOORS_PER_BUILDING,
+            wing=Wing.NORTHWEST,
+            room_profile=get_room_profile(self.make_room("The last hall")),
+            bedroom_count=SLOTS_PER_HALL,
+        )
+
+        room = grant_apartment(self._sheet(3601), site)
+
+        room = ApartmentRoom.objects.select_related("hall").get(pk=room.pk)
+        self.assertEqual(
+            (room.hall.building_number, room.hall.floor, room.hall.wing, room.slot),
+            (2, 1, Wing.CENTRAL, 1),
+        )
+        self.assertNotEqual(room.hall.area_id, first.area_id)
+        visitor = self.make_player("Visitor", room=self.circle)
+        self.telnet(visitor, "[PLACEHOLDER] Apartment building 2")
+        told = self.telnet(visitor, "look")
+        self.assertIn("Lodger3601", told)
+        self.assertNotIn("Lodger1,", told)
 
     def test_halls_fill_in_order_and_the_cost_does_not_grow(self) -> None:
         circle_pk = _circle(self)

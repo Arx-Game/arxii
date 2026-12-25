@@ -92,7 +92,7 @@ from world.missions.models import (
     MissionTrackProgress,
 )
 from world.missions.services._situation import mission_situation_ctx
-from world.missions.services.beat import on_mission_complete_for_beat
+from world.missions.services.beat import beat_outcome_for_route, on_mission_complete_for_beat
 from world.missions.services.challenge_options import (
     challenge_options_for_character,
     technique_to_cast,
@@ -744,8 +744,12 @@ def _finish_terminal(
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
     # Apartment seam (#5819): a mission a site names gives each member a bedroom there.
     from world.apartments.services import grant_for_mission  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome  # noqa: PLC0415
 
-    grant_for_mission(instance)
+    # A run that ended in failure earns none. The rooms are made once the ending is saved, so
+    # an ending that rolls back leaves none behind in memory.
+    if (beat_outcome or beat_outcome_for_route(route)[0]) != BeatOutcome.FAILURE:
+        transaction.on_commit(lambda: grant_for_mission(instance))
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.
     from world.societies.houses.crisis_services import (  # noqa: PLC0415

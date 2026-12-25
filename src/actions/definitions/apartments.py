@@ -19,7 +19,7 @@ from world.apartments.doors import apartment_behind, apartment_left_by
 from world.apartments.models import ApartmentRoom
 from world.apartments.services import restore_template_text
 
-_NOT_YOUR_DOOR = "That isn't your apartment door."
+_NOT_YOUR_DOOR = "You can only do that at your own apartment door."
 
 
 @dataclass
@@ -97,6 +97,8 @@ class RestoreRoomTemplateAction(Action):
             room_profile_id=None if here is None else here.pk, resident_id=actor.pk
         ).first()
         if room is None:
-            return ActionResult(success=False, message="You aren't in your own apartment room.")
+            return ActionResult(success=False, message="Go to your own apartment room first.")
         restore_template_text(room)
-        return ActionResult(success=True, message="Your room is as it was.")
+        return ActionResult(
+            success=True, message="Your room has its original name and description again."
+        )
