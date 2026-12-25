@@ -444,6 +444,15 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         if not user.is_authenticated:
             return qs.none()
 
+        if self.action == "list":
+            qs = qs.annotate(
+                active_participants_count=models.Count(
+                    "participants",
+                    filter=models.Q(participants__is_active=True),
+                    distinct=True,
+                )
+            )
+
         if user.is_staff:
             return qs
 

@@ -43281,12 +43281,7 @@ export interface components {
       /** Format: date-time */
       readonly sent_at: string;
     };
-    /**
-     * @description One delivery, with whether the reader may open the story it is about.
-     *
-     *     The view decides that once for all its rows and passes the ids in the context as
-     *     ``openable_story_ids`` (``openable_story_ids`` in ``views``).
-     */
+    /** @description One delivery, with whether the reader may open the story it is about. */
     NarrativeMessageDelivery: {
       readonly id: number;
       readonly message: components['schemas']['NarrativeMessage'];
@@ -56647,6 +56642,8 @@ export interface components {
       readonly progress: {
         [key: string]: unknown;
       } | null;
+      /** @description Whether the reader may send this story's OOC notice, so the page need not guess. */
+      readonly can_send_ooc: boolean;
       /** Format: date-time */
       readonly created_at: string;
       /** Format: date-time */

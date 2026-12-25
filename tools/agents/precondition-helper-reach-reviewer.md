@@ -44,6 +44,15 @@ spend is quoted beside it. A spend belongs on `deduct_anima` followed by
 reactive spend the player did not choose may fizzle when its Soulfray consent was not
 given (#3573); say which consent field it reads.
 
+**A refusal the caller does not turn into words is the same fault (#5837).** A GM marking a
+covenant's legend beat read "An unexpected error occurred": the pool guard raised a societies
+error that no serializer asked about and no view caught. A second offer of a story reached the
+database's unique constraint the same way, and resolving a story with no current episode read
+an attribute of `None`. For every service a request reaches, name what it raises for each row
+the request can send, and where that becomes a sentence on the web and on telnet. A guard that
+fires after a `SharedMemoryModel` row was changed is a finding too: the rollback restores the
+database and leaves the cached row changed, so ask the guard before the write.
+
 **What to check in the diff.** For every helper that raises on a subset of its input type,
 new or newly called:
 

@@ -1470,6 +1470,11 @@ def user_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bo
     return gm_profile is not None and story.primary_table.gm_id == gm_profile.pk
 
 
+def user_may_send_story_ooc(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
+    """Who may send a story's OOC notice: its Lead GM and staff."""
+    return user.is_authenticated and (user.is_staff or user_leads_story(user, story))
+
+
 def user_owns_or_leads_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
     """Whether ``user`` runs ``story``: owns it (``story.owners``) or leads it.
 

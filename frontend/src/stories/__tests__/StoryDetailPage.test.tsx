@@ -58,6 +58,7 @@ vi.mock('../queries', () => ({
   useContributeToBeat: vi.fn(),
   // Required by BeatRow → MarkBeatDialog for gm_marked beats (Wave 6)
   useMarkBeat: vi.fn(),
+  useSendStoryOOC: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   // Wave 5: ChangeMyGMDialog hooks
   useDetachStoryFromTable: vi.fn(),
   useOfferStoryToGM: vi.fn(),
@@ -95,6 +96,7 @@ const mockStory = {
   completed_at: null,
   primary_table: null,
   progress: null,
+  can_send_ooc: false,
 };
 
 const mockActiveEntry = {
@@ -468,4 +470,23 @@ describe('BeatRow outcome states', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     });
   }
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('offers "Send OOC notice" as the server says: %s (#5837)', (canSend, buttons) => {
+    setupMocks();
+    vi.mocked(queries.useStory).mockReturnValue({
+      data: { ...mockStory, primary_table: 4, can_send_ooc: canSend },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useStory>);
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.queryAllByRole('button', { name: 'Send OOC notice' })).toHaveLength(buttons);
+  });
 });

@@ -621,7 +621,12 @@ export async function resolveEpisode(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to resolve episode');
+  if (!res.ok) {
+    // The response carries the server's sentence, which EpisodeReadyCard shows.
+    const err = new Error('Failed to resolve episode') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<EpisodeResolution>;
 }
 
@@ -1055,7 +1060,12 @@ export async function offerStoryToGM(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to offer story to GM');
+  if (!res.ok) {
+    // The response carries the server's sentence, which ChangeMyGMDialog shows.
+    const err = new Error('Failed to offer story to GM') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<StoryGMOffer>;
 }
 

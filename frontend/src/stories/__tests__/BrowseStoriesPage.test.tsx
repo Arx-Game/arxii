@@ -198,4 +198,19 @@ describe('BrowseStoriesPage', () => {
 
     expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
   });
+
+  it('prints the number of participants on each card (#5837)', () => {
+    setupMock({
+      ...emptyResponse,
+      count: 2,
+      results: [
+        makeStory({ id: 1, title: 'A Knights Tale', participants_count: 1 }),
+        makeStory({ id: 2, title: 'Siege of Iron Keep', participants_count: 3 }),
+      ],
+    });
+    render(<BrowseStoriesPage />, { wrapper: createWrapper() });
+
+    expect(screen.getByText('1 participant')).toBeInTheDocument();
+    expect(screen.getByText('3 participants')).toBeInTheDocument();
+  });
 });

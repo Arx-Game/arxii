@@ -77042,11 +77042,8 @@ components:
       - sent_by_person
     NarrativeMessageDelivery:
       type: object
-      description: |-
-        One delivery, with whether the reader may open the story it is about.
-
-        The view decides that once for all its rows and passes the ids in the context as
-        ``openable_story_ids`` (``openable_story_ids`` in ``views``).
+      description: One delivery, with whether the reader may open the story it is
+        about.
       properties:
         id:
           type: integer
@@ -102420,6 +102417,11 @@ components:
             The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
             ``current_episode_id`` is null until the story is started.
           readOnly: true
+        can_send_ooc:
+          type: boolean
+          description: Whether the reader may send this story's OOC notice, so the
+            page need not guess.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -102441,6 +102443,7 @@ components:
             an archived covenant doesn''t cascade-delete its stories.'
       required:
       - active_gms
+      - can_send_ooc
       - chapters_count
       - character_sheet
       - completed_at

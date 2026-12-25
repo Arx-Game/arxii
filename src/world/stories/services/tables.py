@@ -11,7 +11,11 @@ from evennia.accounts.models import AccountDB
 from world.gm.constants import GMTableStatus
 from world.gm.models import GMProfile, GMTable
 from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryOwner
-from world.stories.exceptions import GroupStoryRequestError, StoryGMOfferError
+from world.stories.exceptions import (
+    GroupStoryRequestError,
+    StoryGMOfferError,
+    StoryGMOfferWaitingError,
+)
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
 from world.stories.services.progress import activate_running_story
 
@@ -74,6 +78,13 @@ def detach_story_from_table(*, story: Story) -> Story:
 # ---------------------------------------------------------------------------
 
 
+def offer_is_waiting(story: Story, gm: GMProfile) -> bool:
+    """Whether an offer of ``story`` to ``gm`` still waits for an answer."""
+    return StoryGMOffer.objects.filter(
+        story=story, offered_to=gm, status=StoryGMOfferStatus.PENDING
+    ).exists()
+
+
 def offer_story_to_gm(
     *,
     story: Story,
@@ -87,8 +98,8 @@ def offer_story_to_gm(
     - story.owner == CHARACTER
     - story.primary_table is None (must withdraw from current GM first)
 
-    A DB-level partial unique constraint prevents duplicate PENDING offers
-    for the same (story, GM) pair; IntegrityError will surface if violated.
+    A second offer to the same GM while one waits raises
+    ``StoryGMOfferWaitingError`` before the insert.
 
     On success: creates StoryGMOffer with status=PENDING; sends a
     NarrativeMessage to the GM so they see the offer in their feed.
@@ -98,6 +109,8 @@ def offer_story_to_gm(
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
         raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
+    if offer_is_waiting(story, offered_to):
+        raise StoryGMOfferWaitingError
 
     with transaction.atomic():
         offer = StoryGMOffer.objects.create(

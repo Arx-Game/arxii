@@ -26,6 +26,7 @@ from commands.utils.gm_resolution import resolve_account_or_none
 from core.message_text import as_written
 from world.gm.models import GMProfile
 from world.societies.constants import RenownRisk
+from world.societies.exceptions import LegendError
 from world.stories.constants import (
     BeatOutcome,
     GroupStoryRequestStatus,
@@ -45,7 +46,7 @@ from world.stories.permissions import (
 )
 from world.stories.services.beats import record_gm_marked_outcome
 from world.stories.services.completion import complete_story
-from world.stories.services.episodes import resolve_episode
+from world.stories.services.episodes import resolve_episode, resolve_refusal
 from world.stories.services.maturity import promote_episode_maturity
 from world.stories.services.progress import get_active_progress_for_story
 
@@ -295,6 +296,10 @@ class ResolveEpisodeAction(Action):
         if progress is None:
             return ActionResult(success=False, message=_NO_PROGRESS)
 
+        refusal = resolve_refusal(progress, episode)
+        if refusal is not None:
+            return ActionResult(success=False, message=refusal)
+
         try:
             gm_profile = account.gm_profile
         except (GMProfile.DoesNotExist, AttributeError):
@@ -444,6 +449,8 @@ class MarkBeatAction(Action):
                 resolved_by=gm_profile,
                 danger_declared_after=danger,
             )
+        except LegendError as exc:
+            return ActionResult(success=False, message=exc.user_message)
         except (StoryError, ValueError) as exc:
             return ActionResult(success=False, message=str(exc))
 
