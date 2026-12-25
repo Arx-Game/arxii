@@ -206,7 +206,8 @@ NPC/automated by design tenet (#2378).
   Full compensating reputation reversal (`secrets.reverse_secret_exposure`), gossip heat
   zeroed, the claim retracted (`AccusationCrimeClaim.retracted_at` — no further accrual;
   existing heat decays), and the falseness minted as an ACTION_ANCHORED **authorship
-  secret about the framer** (granted to no one) with its own counter-clue — the
+  secret about the framer** (granted to no one) with its own counter-clue, in three hubs at
+  most across every area the rumor reached, the hottest area first (#5710) — the
   author-unmask trail, at the framer's level plus one for each grade of the charge above the
   first (#5405).
 - **Denounce** (`denounce.py`, `models.DenounceRecord`): the consent-gated backfire.

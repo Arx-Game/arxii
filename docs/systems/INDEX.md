@@ -7933,7 +7933,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     Mirrors `CurrencyTransfer`.
 - **Services** (`world.agriculture.services`):
   - `field_production_tick()` — daily cron; accrues `base_production × level ×
-    multiplier` into each active Field's `uncollected_pool`.
+    multiplier` into each active Field's `uncollected_pool`. Its `food_accrued` is what
+    grew in that run, not what waits in the fields (#5710).
   - `collect_field_food(character, field_instance)` — active collection dispatch;
     emits `FOOD_PRE_COLLECT` (cancellable, #2218), zeroes pool, rolls a Food
     Collection check at effective difficulty (base + pool bonus + reactive
@@ -7954,7 +7955,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `provision_army(covenant)` (#2375) — called at battle covenant mobilization
     (`rise_battle_covenant_via_session`). Counts engaged members, computes
     `needed = engaged_count × army_food_per_member`, deducts from the covenant's
-    org's domains' `FoodStockpile` reserves (proportionally), and stores the
+    org's domains' `FoodStockpile` reserves (proportionally, exactly the needed amount
+    when the reserves cover it, #5710), and stores the
     resulting `provisioning_ratio` (0.0–1.0) on `Covenant`. `add_unit()` reads this
     ratio and reduces the `MilitaryUnit`'s starting morale/strength by
     `(1 - ratio) × max_penalty`, capped at config knobs, never below 1. Cleared at
@@ -11726,7 +11728,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   via `create_solo_deed` — `_mint_ceremony_deed` takes optional `archetypes`/`scene` kwargs,
   #2361; officiant cut; funeral → `execute_will` NO-OP seam for #1985; WEDDING
   refuses to marry until every `WeddingConsentOffer` is ACCEPTED, then marries the
-  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232);
+  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232).
+  The marriage or the crowning is recorded before the roll and the honors, so a refused rite
+  pays nothing and stays open (#5710);
   CORONATION (open precondition: exactly one honoree holding
   `title`) mints the permanent `Coronation` record; conversion → `convert_public_worship` per
   confirmed honoree, tags the deed with the existing "Treacherous Scandal"
