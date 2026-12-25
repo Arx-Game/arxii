@@ -51,15 +51,14 @@ export const gemitKeys = {
 export function useMyMessages(characterId: number | null, filters?: MyMessagesQueryParams) {
   // The badge that consumes this hook is rendered unconditionally in the
   // global Header, so without an auth guard the query fires on the login
-  // page itself, gets 403, and `throwOnError: true` blows the page up via
-  // the error boundary. Guard on the cached account so unauthenticated
-  // page loads stay quiet.
+  // page itself and gets 403. No `throwOnError`: a character the account can
+  // no longer play is answered 404, and a count in the header must fail
+  // silent rather than take the page down.
   const account = useAppSelector((s) => s.auth.account);
   return useQuery({
     queryKey: narrativeKeys.myMessages(characterId, filters),
     queryFn: () => getMyMessages(characterId as number, filters),
     enabled: !!account && characterId !== null,
-    throwOnError: true,
   });
 }
 

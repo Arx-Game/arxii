@@ -218,7 +218,11 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
                       </Link>
                       <CountChip
                         count={entry.unread_narrative_count}
-                        label="unread story messages"
+                        label={
+                          entry.unread_narrative_count === 1
+                            ? 'unread story message'
+                            : 'unread story messages'
+                        }
                       />
                     </li>
                   )}

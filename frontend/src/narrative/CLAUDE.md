@@ -39,8 +39,9 @@ React Query hooks:
 **Phase 4 — message delivery:**
 
 - `narrativeKeys` — query key factory (`all`, `myMessages(params)`)
-- `useMyMessages(params?)` — paginated hook with `throwOnError: true`
-- `useUnreadNarrativeCount()` — derived hook: calls `getMyMessages({ acknowledged: false })`
+- `useMyMessages(characterId, filters?)` — the first page of one character's messages
+- `useMessageList(characterId, filters)` — the same, a page added on each "Load more"
+- `useUnreadNarrativeCount()` — derived hook: the played character's unacknowledged messages
   and returns `data?.count ?? 0`; drives the nav badge
 - `useAcknowledgeMessage()` — mutation that invalidates the `myMessages` cache
   and updates the unread count

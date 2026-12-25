@@ -1459,7 +1459,8 @@ class CatchingUpOnTidings(JourneyCase):
         self.assertEqual(rows.status_code, 200, rows.content)
         self.assertEqual(
             [(row["kind"], row["subject"], row["category"]) for row in rows.json()],
-            [("verdict", names["Jailed"], None)],
+            # A row with no category of its own is named for its kind (#5796).
+            [("verdict", names["Jailed"], "Verdict")],
         )
 
 

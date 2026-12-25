@@ -3493,7 +3493,7 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `hub_feed_for_room(room, *, limit)` (civic-hub scope: `societies_for_area` ancestor walk) both
   delegate to it. Returns `PublicFeedItem` dataclasses (`kind` / `headline` / `subject` /
   `occurred_at` / `category`), newest first. The web is sent `PublicFeedItem.label` as
-  `category` (the category, else the kind's words), so no page names a row itself (#5796). Merges **deeds** (`societies.LegendEntry` filtered by
+  `category` (the category, else the kind's words), so every page shows the server's words (#5796). Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
 - **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
