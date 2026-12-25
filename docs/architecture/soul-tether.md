@@ -483,7 +483,7 @@ The rescue ritual is a single `Ritual` row authored under Spec A's machinery (`d
 - Sineater is the Sinner's tethered partner on at least one bond (`is_soul_tether=True`, `soul_tether_role=SINEATER`). This is checked first, so a refusal tells nobody the corruption of a character they have no tether with (#5765).
 - Sinner has at least one Corruption ConditionInstance at stage 3+.
 - The Sineater has not fallen (`SineaterFallenError`, §3.1).
-- Both are in the same active scene. The scene is found from where the two characters stand (`shared_active_scene`, by character, not by pairing player accounts), so an NPC Sineater a GM runs can perform the rescue; a scene passed in must be that one. A Sinner under a face the Sineater does not know counts as absent, and no list or command names them (`knows_who_wears`, #5765).
+- Both are in the same active scene. The scene is found from where the two characters stand (`shared_active_scene`, by character, not by pairing player accounts), so an NPC Sineater a GM runs can perform the rescue; a scene passed in must be that one. A mask changes nothing: the tether binds the people (ADR-5403-D), so the rescue list names the face the Sinner wears now.
 - Neither in active `CharacterEngagement`.
 - One ritual per `(sineater, sinner)` pair per scene.
 

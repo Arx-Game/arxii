@@ -22,6 +22,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from flows.constants import EventName
@@ -453,25 +454,31 @@ def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet)
 
 
 def rescuable_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
-    """The Sinners this Sineater could be asked to pull back now, and may know as theirs (#5765).
+    """The Sinners this Sineater could be asked to pull back now (#5765).
 
-    A tether carried by this Sineater, a Sinner far enough gone, and a face whose wearer the
-    Sineater knows: under any other, naming the Sinner here would say who is behind it.
+    A tether binds the people, so a Sinner is here whatever face they wear (ADR-5403-D).
     """
-    bonds = CharacterRelationship.objects.filter(
-        target=sineater_sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
-    ).select_related("source__character")
-    found = []
-    for sinner in (bond.source for bond in bonds):
-        if not knows_who_wears(sineater_sheet, sinner):
-            continue
-        try:
-            resonance = bond_resonance(sinner, sineater_sheet)
-        except RescueValidationError:
-            continue
-        if sinner.get_corruption_stage(resonance) >= _RESCUE_MIN_STAGE:
-            found.append(sinner)
-    return found
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    # The live thread of the Sinner's half of each whole bond, as ``bond_resonance`` reads one.
+    threads = Thread.objects.filter(
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        retired_at__isnull=True,
+        owner=F("target_capstone__relationship__source"),
+        target_capstone__is_ritual_capstone=True,
+        target_capstone__relationship__target=sineater_sheet,
+        target_capstone__relationship__is_soul_tether=True,
+        target_capstone__relationship__soul_tether_role=SoulTetherRole.SINNER,
+    ).select_related("owner__character")
+    bound = {thread.owner: thread.resonance_id for thread in threads}
+    far_gone = set(
+        ConditionInstance.objects.filter(
+            target_id__in=[sinner.pk for sinner in bound],
+            current_stage__stage_order__gte=_RESCUE_MIN_STAGE,
+        ).values_list("target_id", "condition__corruption_resonance_id")
+    )
+    return [sinner for sinner, resonance in bound.items() if (sinner.pk, resonance) in far_gone]
 
 
 def ensure_sineater_thread(
@@ -1183,16 +1190,10 @@ def _rescue_scene(
 ) -> Any:
     """The active scene the rescue happens in, or ``RescueValidationError``.
 
-    A scene passed in must be the one both characters are in; none passed means that one. A
-    Sinner under a face the Sineater does not know is refused as one who is not there, so the
-    rescue never says who wears it (#5765).
+    A scene passed in must be the one both characters are in; none passed means that one.
     """
     shared = shared_active_scene(sinner_sheet, sineater_sheet)
-    if (
-        shared is None
-        or (scene is not None and scene.pk != shared.pk)
-        or not knows_who_wears(sineater_sheet, sinner_sheet)
-    ):
+    if shared is None or (scene is not None and scene.pk != shared.pk):
         msg = "Both characters must be in the same scene for the rescue ritual."
         raise RescueValidationError(msg)
     return shared

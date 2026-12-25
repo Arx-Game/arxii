@@ -81,6 +81,7 @@ from world.magic.models.sessions import RitualSession
 from world.magic.seeds_sanctum import ensure_sanctification_covenant_ritual
 from world.magic.seeds_touchstones import ATTUNEMENT_RITUAL_NAME, ensure_attunement_ritual
 from world.magic.services.resonance import grant_resonance
+from world.magic.services.soul_tether import rescuable_sinners
 from world.progression.models import (
     CharacterPathHistory,
     CharacterUnlock,
@@ -92,7 +93,7 @@ from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterTenure
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
-from world.scenes.services import create_mask, set_active_persona
+from world.scenes.services import create_mask
 from world.seeds.character_creation import ensure_durance_registration_ritual
 from world.seeds.default_rows import create_missing_default_rows, default_specs
 from world.seeds.tests.content_stub import stub_content_root
@@ -120,8 +121,6 @@ NOT_IN_HER_AURA = (
     "Cancel this ritual and begin again with one that is."
 )
 NO_CHOICE = "A required choice was not provided."
-NOT_HERE_TO_RESCUE = "'the face' not found."
-NOT_TOGETHER = "Both characters must be in the same scene for the rescue ritual."
 #: The field types the web client can draw (``frontend/src/rituals/components/fields/index.ts``).
 DRAWN_TYPES = {
     "text",
@@ -992,7 +991,7 @@ class BindingASoulTether(_SeededRituals):
         CharacterResonanceFactory(
             character_sheet=self.corvin.sheet_data, resonance=self.dusk, balance=1000
         )
-        scene = place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
+        place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
         ritual = Ritual.objects.get(name="soul_tether_rescue")
         pick = {"sinner_sheet_id": self.ysmay.sheet_data.pk}
         # Below stage 3 there is nobody to rescue.
@@ -1000,29 +999,23 @@ class BindingASoulTether(_SeededRituals):
         refused = self.corvin_page.send_perform(ritual.pk, pick)
         self.assertEqual(refused.status_code, 400, refused.content)
         with_corruption_at_stage(self.ysmay.sheet_data, self.dusk, stage=3)
-        # A mask hides who wears it, so the list does not say that the wearer is his Sinner.
-        create_mask(self.ysmay.sheet_data, name="the Stag")
-        self.assertEqual(self.corvin_page.offered("soul_tether_rescue"), [])
-        refused = self.corvin_page.send_perform(ritual.pk, pick)
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(refused.json()["detail"], NO_CHOICE)
-        # Nor does his command say it: the wearer is answered as any masked stranger is.
-        create_mask(self.wren.sheet_data, name="the Hound")
-        for face in ("Stag", "Hound"):
-            told = strip_ansi(self.telnet(self.corvin, f"sineater rescue the {face}"))
-            self.assertEqual(told.replace(face, "face"), NOT_HERE_TO_RESCUE)
-        self.assertEqual(BOUND_SINNER.offered(self.corvin, {}), [])
-        refused = self._ask_the_rescue_route(self.ysmay, scene)
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(refused.json(), [NOT_TOGETHER])
-        set_active_persona(self.ysmay.sheet_data, self.ysmay.sheet_data.primary_persona)
-        self.assertEqual(BOUND_SINNER.offered(self.corvin, {}), [self.ysmay.sheet_data])
         self.assertEqual(self.corvin_page.offered("soul_tether_rescue"), ["Ysmay"])
+        # The tether binds the people, so it holds whatever she wears (ADR-5403-D).
+        create_mask(self.ysmay.sheet_data, name="Stag mask")
+        [shown] = self.corvin_page.offered("soul_tether_rescue")
+        self.assertIn("Stag mask", shown)
+        self.assertEqual(BOUND_SINNER.offered(self.corvin, {}), [self.ysmay.sheet_data])
+        with self.assertNumQueries(2):
+            self.assertEqual(rescuable_sinners(self.corvin.sheet_data), [self.ysmay.sheet_data])
+        # Nobody else under a mask is his to rescue.
+        create_mask(self.wren.sheet_data, name="Hound mask")
+        told = strip_ansi(self.telnet(self.corvin, "sineater rescue Hound mask"))
+        self.assertEqual(told, "'Hound mask' not found.")
         with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
-            response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
+            response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": shown})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(SoulTetherRescue.objects.get().sinner_sheet, self.ysmay.sheet_data)
-        self.assertIn("Ysmay", response.json()["message"])
+        self.assertIn("Stag mask", response.json()["message"])
 
     def test_a_refused_rescue_says_nothing_of_a_strangers_corruption(self) -> None:
         """Regression for #5765. No tether binds Wren to him, whatever her corruption is."""
