@@ -49,10 +49,18 @@ runs the command and fails when the two sides differ.
 
 - **A deliberate disconnect with no reason, or a reason the client does not
   know.** It reaches the browser as a plain 1000 and is reconnected. Evennia's
-  `boot` is the standing example: it calls
-  `disconnect_session_from_account(session)` with no reason at all, so by the
-  same path a booted web player is back a second later. Say what the client
-  does with the close, in which file and line.
+  `boot` was the second case (#5679): it calls
+  `disconnect_session_from_account(session)` with no reason at all, so a booted
+  web player was back a second later. Ours goes through
+  `ServerSessionHandler.end_session` (`src/server/conf/sessionhandler.py`), which
+  sends the line and the reason; a new deliberate close should too. Say what the
+  client does with the close, in which file and line.
+- **A session ended while the way back in stays open.** A close the client obeys
+  is no barrier: the browser still holds its cookie. If the close is meant to keep
+  the player out, check that every way in refuses them (`is_banned` in
+  `src/evennia_extensions/ban_list.py`: web sign-in, web requests, the websocket,
+  telnet, and a session the Portal hands to a restarted Server, which Evennia restores
+  without calling `login`).
 - **A new reason added on one side only.** A reason the Server starts sending
   needs a client case and a row in the parity test; a string added to
   `SERVER_QUIT_CLOSE_REASONS` needs something on the Server that sends it. The
