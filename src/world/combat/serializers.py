@@ -2219,6 +2219,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """The names of the fighters a paused fight waits for (#5770)."""
         return waiting_for(obj)
 
+    @extend_schema_field(serializers.BooleanField())
     def get_other_duelist_away(self, obj: CombatEncounter) -> bool:
         """For a duelist: whether the other duelist is away (#5840). False for anyone else."""
         from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
