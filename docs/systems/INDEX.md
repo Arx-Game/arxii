@@ -10532,7 +10532,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
-    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    after every action a fighter takes; no action asks on its own. It waits for a player whom
+    the opening cast struck and who has not joined, except when everybody else flees. A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
     Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
@@ -11144,7 +11145,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   COMPLETED), `OpponentTier`, `ClashFlavor`, `EncounterOutcome`
 - **API:** `/api/combat/` — GM lifecycle (begin_round, resolve_round, add/remove
   participant, add opponent, pause), player actions (declare, ready, interpose, cover,
-  yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley),
+  yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley; a
+  player action acts as the tab's character, `acting_persona`, and is refused with 403 when
+  that character has no seat),
   duel challenge endpoints. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the

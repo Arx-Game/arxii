@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from core.outgoing import sent_on_commit
-from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
+from world.combat.constants import CombatManeuver, OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
     CombatParticipant,
@@ -177,6 +177,10 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     - one still busy with a technique or ritual declared in an earlier round, who may
       declare nothing until it is done.
 
+    The player whom the opening cast struck is waited for as well, until they join
+    (``_a_player_has_no_seat_yet``), but not when everybody else flees: nobody strikes them
+    then, and a flight is the only way out of a fight that they never join.
+
     The answer is False while a fighter decides an Audere Majora crossing, which
     ``resolve_round`` refuses to run through.
     """
@@ -198,7 +202,9 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
             resolves_round__gte=encounter.round_number,
         ).values_list("participant_id", flat=True)
     )
-    if settled != set(able_ids) or _a_player_has_no_seat_yet(encounter):
+    if settled != set(able_ids):
+        return False
+    if _a_player_has_no_seat_yet(encounter) and not _everybody_flees(encounter, able_ids):
         return False
     seated = CombatParticipant.objects.filter(
         encounter=encounter, status=ParticipantStatus.ACTIVE
@@ -206,6 +212,15 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     return not any_character_mid_audere_majora_crossing(
         fighter.character_sheet for fighter in seated
     )
+
+
+def _everybody_flees(encounter: CombatEncounter, able_ids: list[int]) -> bool:
+    fleeing = CombatRoundAction.objects.filter(
+        participant_id__in=able_ids,
+        round_number=encounter.round_number,
+        maneuver=CombatManeuver.FLEE,
+    )
+    return fleeing.count() == len(able_ids)
 
 
 def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:

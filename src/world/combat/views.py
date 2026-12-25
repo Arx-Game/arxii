@@ -1655,13 +1655,17 @@ class CombatEncounterViewSet(
         request: Request,
         encounter: CombatEncounter,
     ) -> CombatParticipant | None:
-        """Get the requesting user's active participant from cached data.
+        """The seat of the character this request acts as (``acting_persona``), or None.
 
-        Walks ``participants_cached`` (prefetched on the encounter) and
-        reads ``viewer_character_ids`` from the per-request cache — no
-        new DB queries when the encounter is warm.
+        One player may have two characters in the fight, each in its own tab. Only a request
+        that acts as no character takes whichever of the account's characters is seated.
+        Walks ``participants_cached`` (prefetched on the encounter), so it adds no query for
+        a warm encounter.
         """
-        character_ids = self._viewer_character_ids(request)
+        persona = self.acting_persona
+        character_ids = (
+            self._viewer_character_ids(request) if persona is None else {persona.character_sheet_id}
+        )
         return next(
             (
                 p

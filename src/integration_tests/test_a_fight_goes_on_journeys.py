@@ -34,6 +34,7 @@ from django.test import TransactionTestCase, override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
+from rest_framework.test import APIClient
 
 from actions.factories import (
     ActionTemplateFactory,
@@ -71,6 +72,7 @@ from world.combat.constants import (
     ActionCategory,
     ClashActionSlot,
     CombatAllegiance,
+    CombatManeuver,
     EncounterOutcome,
     EncounterType,
     OpponentStatus,
@@ -105,6 +107,7 @@ from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
     CombatParticipant,
+    CombatRoundAction,
     FleeConfig,
 )
 from world.combat.services import (
@@ -152,6 +155,7 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
+from world.roster.factories import RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus, SceneAction
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
@@ -1152,6 +1156,22 @@ class AFightACastBegan(_TheYard):
         self.assertDeclaring(2)
 
     @tag("regression")
+    def test_a_caster_can_flee_when_the_target_never_joins(self) -> None:
+        """Regression for a fight the caster could not get out of. A flight waited for the
+        target too, who may never join, and nothing else ends such a fight."""
+        self.begin_with_a_cast()
+
+        self.flees(self.wynn, "Failure")
+        self.assertDeclaring(2)
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assertEqual(struck.health, struck.max_health)
+
+        self.flees(self.wynn, "Success")
+
+        self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
     def test_a_player_who_fled_it_can_no_longer_be_struck(self) -> None:
         """Regression for #5753. The row the cast made of him stayed in the fight."""
         self.begin_with_a_cast()
@@ -1787,6 +1807,56 @@ class ABattleWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _TheYard):
         self.arrive(self.wynn)
 
         self.assertShows(paused=False, waiting_for=[])
+
+
+class TwoCharactersOfOnePlayerInOneFight(_AFightWithAGm):
+    """Wynn's player also plays Tobias, each in a browser tab of its own."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.player = self.account_of(self.wynn)
+        entry = self.tobias.sheet_data.roster_entry
+        tenure = entry.tenures.get(end_date__isnull=True)
+        tenure.end_date = timezone.now()
+        tenure.save(update_fields=["end_date"])
+        RosterTenureFactory(roster_entry=entry, player_data=self.player.player_data, end_date=None)
+        self.begin()
+
+    def tab_of(self, character: ObjectDB) -> APIClient:
+        client = self.api(self.player)
+        client.credentials(HTTP_X_CHARACTER_ID=str(character.pk))
+        return client
+
+    @tag("regression")
+    def test_each_tab_acts_as_its_own_character(self) -> None:
+        """Regression for a fight page that acted for the player's other character. The
+        buttons of the second tab took whichever of the two was seated first."""
+        for actor in (self.tobias, self.wynn):
+            with self.commits():
+                answer = self.tab_of(actor).post(f"/api/combat/{self.fight_pk}/flee/")
+            self.assertEqual(answer.status_code, 200, answer.content)
+            declared = CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE)
+            self.assertEqual(
+                [action.participant.character_sheet_id for action in declared], [actor.pk]
+            )
+            for action in declared:
+                action.delete()
+
+    @tag("regression")
+    def test_a_tab_whose_character_is_not_in_the_fight_acts_for_nobody(self) -> None:
+        """Regression for a fight page that acted for the player's other character."""
+        seat = self.seat(self.tobias)
+        with self.commits():
+            self.gm.post(
+                f"/api/combat/{self.fight_pk}/remove_participant/",
+                {"participant_id": seat.pk},
+                format="json",
+            )
+
+        answer = self.tab_of(self.tobias).post(f"/api/combat/{self.fight_pk}/flee/")
+
+        self.assertEqual(answer.status_code, 403)
+        self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
 
 
 class _ABrawl(_AFightWithAGm):
