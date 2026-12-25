@@ -215,7 +215,7 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
                   {entry.unread_narrative_count > 0 && (
                     <li className="flex items-center justify-between py-1 text-sm">
                       <Link
-                        to={`/characters/${entry.id}?section=growth`}
+                        to={`/characters/${entry.id}?section=growth#messages`}
                         className="hover:underline"
                       >
                         Story messages

@@ -19,14 +19,14 @@ vi.mock('../queries', () => ({
 
 import * as queries from '../queries';
 
-function createWrapper() {
+function createWrapper(address = '/') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
       </QueryClientProvider>
     );
   };
@@ -100,6 +100,29 @@ describe('MessagesSection', () => {
 
     expect(screen.getByText('A story unfolds before your eyes.')).toBeInTheDocument();
     expect(screen.getByText('The atmosphere shifts around you.')).toBeInTheDocument();
+  });
+
+  // Regression for #5796: the number in the header opened the sheet far above the messages.
+  it('moves to the messages once when the address names them', () => {
+    const moved = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    setupMocks();
+    const { rerender } = render(<MessagesSection characterId={42} />, {
+      wrapper: createWrapper('/characters/1?section=growth#messages'),
+    });
+    rerender(<MessagesSection characterId={42} />);
+
+    expect(moved).toHaveBeenCalledTimes(1);
+    expect(moved.mock.contexts[0]).toBe(screen.getByRole('region', { name: 'Messages' }));
+    moved.mockRestore();
+  });
+
+  it('stays where it is when the address does not name the messages', () => {
+    const moved = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    setupMocks();
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+
+    expect(moved).not.toHaveBeenCalled();
+    moved.mockRestore();
   });
 
   it('shows empty state when no messages', () => {

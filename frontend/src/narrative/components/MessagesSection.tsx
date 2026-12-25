@@ -3,8 +3,8 @@
  * Shown as a section on the character sheet page.
  */
 
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useMessageList } from '../queries';
@@ -47,6 +47,17 @@ export function MessagesSection({ characterId }: { characterId: number }) {
     queryParams
   );
 
+  // The numbers in the Hall and the header link to `#messages`, and the list is the last thing
+  // on the sheet's Growth section. Each visit moves there once, when the list has its rows.
+  const sectionRef = useRef<HTMLElement>(null);
+  const shownVisit = useRef<string | null>(null);
+  const { hash, key: visit } = useLocation();
+  useEffect(() => {
+    if (hash !== '#messages' || isLoading || shownVisit.current === visit) return;
+    shownVisit.current = visit;
+    sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [hash, visit, isLoading]);
+
   const handleFilterChange = (value: string) => {
     setActiveFilter(value as FilterTab);
   };
@@ -84,7 +95,7 @@ export function MessagesSection({ characterId }: { characterId: number }) {
   };
 
   return (
-    <section aria-labelledby="messages-section-heading">
+    <section ref={sectionRef} aria-labelledby="messages-section-heading">
       <div className="mb-4 flex items-center justify-between">
         <h2 id="messages-section-heading" className="refsheet-heading">
           Messages

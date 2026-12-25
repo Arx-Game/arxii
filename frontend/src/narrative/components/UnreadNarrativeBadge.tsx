@@ -19,7 +19,9 @@ export function UnreadNarrativeBadge() {
   if (count === 0) return null;
 
   const targetCharacterId = activeEntry?.id ?? myEntries?.[0]?.id;
-  const to = targetCharacterId ? `/characters/${targetCharacterId}?section=growth` : '/roster';
+  const to = targetCharacterId
+    ? `/characters/${targetCharacterId}?section=growth#messages`
+    : '/roster';
 
   return (
     <Link to={to} aria-label={`${count} unread story ${count === 1 ? 'message' : 'messages'}`}>

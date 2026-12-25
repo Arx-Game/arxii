@@ -156,7 +156,7 @@ describe('story messages', () => {
 
     expect(await screen.findByRole('link', { name: 'Story messages' })).toHaveAttribute(
       'href',
-      '/characters/2?section=growth'
+      '/characters/2?section=growth#messages'
     );
   });
 

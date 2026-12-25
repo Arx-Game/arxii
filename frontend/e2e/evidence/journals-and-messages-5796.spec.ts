@@ -10,7 +10,14 @@ import { ENTRY_ID, GROWTH_ANSWERS, listOf, MINE, open, SHEET_ID } from '../suppo
 
 const delivery = (id: number, body: string) => ({
   id,
-  message: { id, body, category: 'story', sent_at: '2026-12-20T19:00:00Z' },
+  message: {
+    id,
+    body,
+    category: 'story',
+    sender_account: null,
+    related_story: null,
+    sent_at: '2026-12-20T19:00:00Z',
+  },
   delivered_at: '2026-12-20T19:00:00Z',
   acknowledged_at: null,
 });
@@ -98,10 +105,11 @@ test('the Hall row opens the messages, and more are added below', async ({ page 
   await picture(page, info, 'the-hall-row');
 
   await row.click();
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeInViewport();
   await page.getByRole('button', { name: /load more/i }).click();
   await expect(page.getByText('The bell tolled twice.')).toBeVisible();
   await expect(page.getByText('A light on the water.')).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/characters/${ENTRY_ID}\\?section=growth`));
+  await expect(page).toHaveURL(new RegExp(`/characters/${ENTRY_ID}\\?section=growth#messages`));
   await picture(page, info, 'the-messages-on-the-sheet');
 });
 

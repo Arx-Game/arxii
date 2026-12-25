@@ -191,7 +191,7 @@ Recipients resolve by story scope:
 The React surface lives in `frontend/src/narrative/`: `MessagesSection.tsx` +
 `MessageRow.tsx` (the messages of the sheet's own character, "Load more" adding below),
 `UnreadNarrativeBadge.tsx` (unread count of the character that is played, linking to her sheet at
-`?section=growth`, as the Hall's "Story messages" row does). `useGameSocket` refreshes the
+`?section=growth#messages`, as the Hall's "Story messages" row does). `useGameSocket` refreshes the
 messages, their counts and the gemits when a message or gemit arrives.
 `SendGemitDialog.tsx`, and per-category muting via `CategoryMuteToggles.tsx` /
 `MuteSettingsPage.tsx`. Acknowledge goes through

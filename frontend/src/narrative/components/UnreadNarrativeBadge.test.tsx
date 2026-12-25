@@ -63,7 +63,7 @@ describe('UnreadNarrativeBadge', () => {
     mockUnreadCount.mockReturnValue(3);
     renderBadge(makeStore(2));
     const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/characters/2?section=growth');
+    expect(link).toHaveAttribute('href', '/characters/2?section=growth#messages');
   });
 
   // Regression for #5796: the link opens the section that holds the Messages.
@@ -71,14 +71,14 @@ describe('UnreadNarrativeBadge', () => {
     mockUnreadCount.mockReturnValue(1);
     renderBadge(makeStore(1));
     const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/characters/1?section=growth');
+    expect(link).toHaveAttribute('href', '/characters/1?section=growth#messages');
   });
 
   it('falls back to the first owned character when nothing is selected', () => {
     mockUnreadCount.mockReturnValue(2);
     renderBadge(makeStore(null));
     const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/characters/1?section=growth');
+    expect(link).toHaveAttribute('href', '/characters/1?section=growth#messages');
   });
 
   it('falls back to the roster when the account owns no characters', () => {
