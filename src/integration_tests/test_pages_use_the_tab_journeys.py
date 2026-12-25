@@ -191,6 +191,20 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
         self.assertEqual(standing.affection, 3)
 
     @tag("regression")
+    def test_a_typed_conversation_keeps_its_regard_at_each_choice(self) -> None:
+        """Regression for regard that a typed choice paid for and that a restart of the server
+        lost, because only ``hire end`` wrote it down."""
+        kestrel = self.who("kestrel")
+        self.telnet(kestrel, "hire Harbor Clerk")
+        self.telnet(kestrel, f"hire offer {self.chat.pk}")
+
+        standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
+        self.assertEqual(standing.affection, 3)
+        self.telnet(kestrel, "hire end")
+        standing.refresh_from_db()
+        self.assertEqual(standing.affection, 3, "ending adds nothing twice")
+
+    @tag("regression")
     def test_regard_lost_after_a_conversation_was_left_stays_lost(self) -> None:
         """Regression for #5593. Replacing the conversation wrote back its own total, and what
         the clerk had come to feel since was undone."""

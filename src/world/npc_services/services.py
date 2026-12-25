@@ -738,7 +738,8 @@ def resolve_offer(
     session. The effect IS the payoff — rapport is not adjusted on final
     actions. Non-final actions roll the offer's ``check_type`` if set (or
     treat as auto-success otherwise) and apply ``rapport_delta_success`` /
-    ``rapport_delta_failure`` accordingly; session stays open.
+    ``rapport_delta_failure`` accordingly, to the session and to the NPC's lasting
+    affection; session stays open.
 
     Re-verifies eligibility at grant time so a stale UI can't grant an
     offer the PC no longer qualifies for. Raises a ``ResolveOfferError``
@@ -779,6 +780,10 @@ def resolve_offer(
     # Non-final: roll check (if configured), apply delta, leave session open.
     delta, _succeeded = _apply_check(offer, character=session.character)
     session.current_rapport += delta
+    # Kept at once: a reload leaves the conversation without ending it. ``end_interaction``
+    # then writes the same value, so nothing is added twice.
+    if delta and session.npc_persona is not None:
+        adjust_npc_affection(session.persona, session.npc_persona, delta=delta)
     result = dispatch_offer_effect(offer, session.persona)
     session.results.append(result)
     return result

@@ -81,7 +81,6 @@ from world.npc_services.serializers import (
 from world.npc_services.services import (
     InteractionSession,
     RecordedProfileError,
-    adjust_npc_affection,
     complete_recorded_profile,
     serialize_npc_session_state,
 )
@@ -326,7 +325,6 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
         body.is_valid(raise_exception=True)
         character = self._acting_character()
         session = _rehydrate(request, character.pk)
-        rapport_before = session.current_rapport
 
         result = resolve_npc_offer.run(
             actor=character,
@@ -342,12 +340,6 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
         if result.data["session"].closed:
             request.session.pop(_session_key(character.pk), None)
         else:
-            # The regard a choice moves is kept by the request that made it, because a
-            # reload leaves the conversation without ending it. ``start`` then has nothing
-            # to add, so nothing can be added twice.
-            moved = result.data["session"].current_rapport - rapport_before
-            if moved and session.npc_persona is not None:
-                adjust_npc_affection(session.persona, session.npc_persona, delta=moved)
             _stash(request, result.data["session"])
         return Response(
             serialize_npc_session_state(
