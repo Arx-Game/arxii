@@ -97,12 +97,10 @@ def _validate_no_pending_sustained(
     Excludes a TECHNIQUE row with ``declared_round == round_number``: that row
     is THIS round's own in-progress commitment, not a prior one blocking a new
     declaration — a player amending their current round's declaration must
-    still reach ``_sync_sustained_technique_declaration``'s delete-then-recreate
-    idempotence, never this gate. A RITUAL row is never excluded this way even
-    when ``declared_round == round_number``: a ritual is declared through
-    ``try_declare_sustained_ritual`` (``PerformRitualAction``), a completely
-    different seam from ``declare_action`` — there is no sync step here that
-    will replace it, so a same-round ritual commitment must still block a
+    pass this gate, and ``upsert_round_action`` then deletes that row. A RITUAL row is
+    never excluded this way even when ``declared_round == round_number``: a ritual is
+    declared through ``try_declare_sustained_ritual`` (``PerformRitualAction``), and
+    nothing here replaces it, so a same-round ritual commitment must still block a
     combat declaration (Fix 2b; conducting a ritual and swinging a sword in the
     same round is not allowed, D2).
     """

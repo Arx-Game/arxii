@@ -1185,6 +1185,24 @@ class AFightACastBegan(_TheYard):
         """Regression for a flight that a compulsion replaced with an attack on the target,
         who had not joined the fight."""
         self.begin_with_a_cast()
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assert_a_compelled_flight_strikes_nobody(struck)
+
+    @tag("regression")
+    def test_a_compulsion_never_strikes_her_own_companion(self) -> None:
+        """Regression for a flight that a compulsion replaced with an attack on the companion
+        at the caster's side, once the target who had not joined was left out."""
+        self.begin_with_a_cast()
+        grey = CombatOpponentFactory(
+            encounter=self.fight_now(),
+            name="Grey",
+            threat_pool=None,
+            allegiance=CombatAllegiance.ALLY,
+            summoned_by=self.wynn.sheet_data,
+        )
+        self.assert_a_compelled_flight_strikes_nobody(grey)
+
+    def assert_a_compelled_flight_strikes_nobody(self, spared: CombatOpponent) -> None:
         compulsion = CompulsionFactory()
         CompulsionForbiddenActionFactory(compulsion=compulsion)
         CompulsionResistBandFactory(
@@ -1193,14 +1211,13 @@ class AFightACastBegan(_TheYard):
             result=CompulsionResult.COMPULSION_ACTS,
         )
         apply_condition(self.wynn, compulsion.condition)
-        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
 
         self.flees(self.wynn, "Failure")
 
         self.assertDeclaring(2)
-        self.assertFalse(CombatRoundAction.objects.filter(focused_opponent_target=struck).exists())
-        struck.refresh_from_db()
-        self.assertEqual(struck.health, struck.max_health)
+        self.assertFalse(CombatRoundAction.objects.filter(focused_opponent_target=spared).exists())
+        spared.refresh_from_db()
+        self.assertEqual(spared.health, spared.max_health)
 
     @tag("regression")
     def test_a_caster_can_flee_while_the_opening_cast_winds_up(self) -> None:
@@ -1218,6 +1235,43 @@ class AFightACastBegan(_TheYard):
 
         self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
         self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
+    def test_a_guard_replaces_the_opening_cast_as_it_winds_up(self) -> None:
+        """Regression for a maneuver that left the wind-up it replaced in place. The guard
+        never happened, and the one of the next round made that round fail."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+
+        self.guard(self.wynn)
+        self.assertFalse(SustainedAction.objects.exists())
+        self.guard(self.tobias)
+        self.assertDeclaring(2)
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertDeclaring(3)
+
+    @tag("regression")
+    def test_a_guard_waits_until_the_opening_cast_has_landed(self) -> None:
+        """Regression for a round that failed for everybody. A maneuver was accepted while the
+        cast of the round before was still held, and the two broke the round together."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.guard(self.tobias)
+        self.assertDeclaring(2)
+
+        for tries in ("combat_interpose", "combat_flee"):
+            with self.subTest(tries=tries):
+                refused = self.web(self.wynn, tries).detail
+                self.assertFalse(refused.success)
+                self.assertIn("you are still holding", refused.message)
+        self.guard(self.tobias)
+        self.assertDeclaring(3)
+        self.guard(self.wynn)
 
     @tag("regression")
     def test_a_player_who_fled_it_can_no_longer_be_struck(self) -> None:

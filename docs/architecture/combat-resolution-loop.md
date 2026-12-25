@@ -1455,19 +1455,19 @@ already supplies the gradation the NPC-side ramp exists to fake.
 
 ```
 declare_action (PC declaration, still DECLARING)
-  _validate_no_pending_sustained → raise ValueError if a not-yet-matured
+  upsert_round_action (every maneuver and flight goes through it too)
+    _validate_no_pending_sustained → raise ValueError if a not-yet-matured
     SustainedAction is still pending (resolves_round__gte round_number — a row
     maturing THIS round still blocks; D2 — sustaining occupies your action).
     Excludes only a TECHNIQUE row with declared_round == round_number (this
-    round's own in-progress declaration, replaced by the sync step below); a
+    round's own in-progress declaration, deleted by upsert_round_action); a
     same-round RITUAL row is never excluded — a ritual is declared through a
-    different seam entirely, so there's no sync step to replace it here.
+    different seam entirely, so nothing here replaces it.
   focused_action.windup_rounds > 0?
     yes → _sync_sustained_technique_declaration
-            → delete any same-round TECHNIQUE-kind SustainedAction first
-              (re-declare, never stack — scoped to TECHNIQUE so a same-round
-              RITUAL commitment, which the guard above already blocked
-              anyway, is never silently stranded)
+            (upsert_round_action has deleted any same-round TECHNIQUE-kind
+             SustainedAction, whatever the new declaration is; a RITUAL one,
+             which the guard above already blocked anyway, stays)
             → roll_sustained_absorption_budget(participant)
                  perform_check_with_modifiers(character, Concentration CheckType)
                  budget = clamp(2 + result.success_level, 0, 4)   # D3

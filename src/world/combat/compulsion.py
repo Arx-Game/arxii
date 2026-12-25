@@ -772,13 +772,14 @@ def _first_active_opponent(
 ) -> CombatOpponent | None:
     """The first active opponent in the participant's encounter, never the character.
 
-    Never the player whom the opening cast struck and who has not joined
-    (``opponent_yet_to_join``): a compulsion must not hurt somebody who is away (ADR-0004).
+    Never one who fights on the characters' side, such as a companion of theirs. Never the
+    player whom the opening cast struck and who has not joined (``opponent_yet_to_join``): a
+    compulsion must not hurt somebody who is away (ADR-0004).
 
     A caller that already holds every opponent row of the encounter passes them as
     ``loaded`` and they are not queried again.
     """
-    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.constants import CombatAllegiance, OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.combat.services.encounter.readiness import opponent_yet_to_join  # noqa: PLC0415
 
@@ -791,6 +792,7 @@ def _first_active_opponent(
                 row
                 for row in loaded
                 if row.status == OpponentStatus.ACTIVE
+                and row.allegiance == CombatAllegiance.ENEMY
                 and row.objectdb_id != own_pk
                 and row.pk != unjoined_pk
             ),
@@ -801,6 +803,7 @@ def _first_active_opponent(
         CombatOpponent.objects.filter(
             encounter_id=participant.encounter_id,
             status=OpponentStatus.ACTIVE,
+            allegiance=CombatAllegiance.ENEMY,
         )
         .exclude(objectdb=participant.character_sheet.character)
         .exclude(pk=unjoined_pk)
