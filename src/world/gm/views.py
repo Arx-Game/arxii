@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
@@ -361,38 +363,40 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
     def get_queryset(self) -> QuerySet[GMTable]:
-        qs = super().get_queryset()
+        # Counted before the rows are narrowed: a count added after the filter on the
+        # viewer's seats counts those seats only.
+        qs = self._annotate_counts(super().get_queryset())
         user = self.request.user
         if user.is_staff:
-            return self._annotate_counts(qs)
+            return qs
         # GM owner of the table OR has an active membership via any persona.
-        return self._annotate_counts(
-            qs.filter(
-                Q(gm__account=user)
-                | Q(
-                    memberships__persona__character_sheet_id__in=played_sheet_ids(user),
-                    memberships__left_at__isnull=True,
-                )
-            ).distinct()
-        )
+        return qs.filter(
+            Q(gm__account=user)
+            | Q(
+                memberships__persona__character_sheet_id__in=played_sheet_ids(user),
+                memberships__left_at__isnull=True,
+            )
+        ).distinct()
 
-    def _get_viewer_member_table_ids(self) -> set[int]:
-        """Return GMTable ids where the requesting user has an active membership.
+    def _get_viewer_memberships(self) -> dict[int, list[GMTableMembership]]:
+        """The requesting user's own active memberships, by GMTable id.
 
-        One query per request — used by ``GMTableSerializer.get_viewer_role``
-        to avoid per-row ``.exists()`` calls.
+        One query per request — used by ``GMTableSerializer`` for ``viewer_role`` and
+        ``viewer_memberships`` to avoid a query per row.
         """
         user = self.request.user
-        if not user.is_authenticated:
-            return set()
-        return set(
-            GMTableMembership.objects.filter(
-                persona__character_sheet_id__in=played_sheet_ids(user),
-                left_at__isnull=True,
-            )
-            .values_list("table_id", flat=True)
-            .distinct()
-        )
+        own: dict[int, list[GMTableMembership]] = defaultdict(list)
+        if user.is_authenticated:
+            for membership in (
+                GMTableMembership.objects.filter(
+                    persona__character_sheet_id__in=played_sheet_ids(user),
+                    left_at__isnull=True,
+                )
+                .select_related("persona")
+                .order_by("pk")
+            ):
+                own[membership.table_id].append(membership)
+        return own
 
     def _get_viewer_story_participant_table_ids(self) -> set[int]:
         """Return GMTable ids where the requesting user participates in a story.
@@ -416,7 +420,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
 
     def get_serializer_context(self) -> dict:
         context = super().get_serializer_context()
-        context["viewer_member_table_ids"] = self._get_viewer_member_table_ids()
+        context["viewer_memberships"] = self._get_viewer_memberships()
+        context["viewer_member_table_ids"] = set(context["viewer_memberships"])
         context["viewer_story_participant_table_ids"] = (
             self._get_viewer_story_participant_table_ids()
         )

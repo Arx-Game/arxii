@@ -66581,6 +66581,11 @@ components:
             the sets fall back to lazy ``.exists()`` queries — keeps the test
             ergonomics while letting the viewset path stay query-free per-row.
           readOnly: true
+        viewer_memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViewerMembership'
+          readOnly: true
       required:
       - archived_at
       - created_at
@@ -66591,6 +66596,7 @@ components:
       - name
       - status
       - story_count
+      - viewer_memberships
       - viewer_role
     GMTableMembership:
       type: object
@@ -108031,6 +108037,20 @@ components:
       - can_kick
       - can_manage_ranks
       - can_request_gm
+    ViewerMembership:
+      type: object
+      description: 'One of the viewer''s own memberships at a table: what the Leave
+        button ends (#5764).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        persona_name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - persona_name
     Visibility076Enum:
       enum:
       - private

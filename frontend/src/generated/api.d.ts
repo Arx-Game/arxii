@@ -38215,6 +38215,7 @@ export interface components {
        *     ergonomics while letting the viewset path stay query-free per-row.
        */
       readonly viewer_role: string;
+      readonly viewer_memberships: components['schemas']['ViewerMembership'][];
     };
     /** @description Serializer for persona memberships at GM tables. */
     GMTableMembership: {
@@ -59428,6 +59429,11 @@ export interface components {
       can_kick: boolean;
       can_manage_ranks: boolean;
       can_request_gm: boolean;
+    };
+    /** @description One of the viewer's own memberships at a table: what the Leave button ends (#5764). */
+    ViewerMembership: {
+      readonly id: number;
+      readonly persona_name: string;
     };
     /**
      * @description * `private` - Private

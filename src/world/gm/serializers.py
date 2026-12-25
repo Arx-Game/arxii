@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 if TYPE_CHECKING:
@@ -336,6 +337,17 @@ class PromoteGMInputSerializer(serializers.Serializer):
         return attrs
 
 
+class ViewerMembershipSerializer(serializers.ModelSerializer):
+    """One of the viewer's own memberships at a table: what the Leave button ends (#5764)."""
+
+    persona_name = serializers.CharField(source="persona.name", read_only=True)
+
+    class Meta:
+        model = GMTableMembership
+        fields = ["id", "persona_name"]
+        read_only_fields = fields
+
+
 class GMTableSerializer(serializers.ModelSerializer):
     """Serializer for GM tables.
 
@@ -350,6 +362,7 @@ class GMTableSerializer(serializers.ModelSerializer):
     member_count = serializers.IntegerField(read_only=True)
     story_count = serializers.IntegerField(read_only=True)
     viewer_role = serializers.SerializerMethodField()
+    viewer_memberships = serializers.SerializerMethodField()
 
     class Meta:
         model = GMTable
@@ -365,6 +378,7 @@ class GMTableSerializer(serializers.ModelSerializer):
             "member_count",
             "story_count",
             "viewer_role",
+            "viewer_memberships",
         ]
         # ``gm`` is whoever opened the table; staff hand it over through ``transfer_ownership``.
         read_only_fields = [
@@ -377,7 +391,18 @@ class GMTableSerializer(serializers.ModelSerializer):
             "member_count",
             "story_count",
             "viewer_role",
+            "viewer_memberships",
         ]
+
+    @extend_schema_field(ViewerMembershipSerializer(many=True))
+    def get_viewer_memberships(self, table: GMTable) -> list[dict[str, Any]]:
+        """The memberships the viewer can end here: their own characters' and nobody else's.
+
+        One per character of theirs at the table, so a player with two says which one leaves.
+        The view reads them once for the request.
+        """
+        own = self.context.get("viewer_memberships", {}).get(table.pk, [])
+        return ViewerMembershipSerializer(own, many=True).data
 
     def get_viewer_role(self, table: GMTable) -> str:
         """Return the requesting user's role relative to this table.
