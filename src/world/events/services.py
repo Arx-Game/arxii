@@ -36,7 +36,7 @@ from world.game_clock.services import get_ic_date_for_real_time
 from world.scenes.block_services import blocked_player_ids_for, persona_player
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
-from world.scenes.models import Persona, Scene, SceneParticipation
+from world.scenes.models import Persona, Scene
 from world.scenes.mute_services import muted_player_ids_for
 from world.societies.models import Organization, OrganizationMembership, Society
 
@@ -225,27 +225,6 @@ def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
         raise EventError(EventError.SCENE_ALREADY_ACTIVE)
 
 
-def _make_scene_owners(scene: Scene, event: Event) -> None:
-    """Mark who may run an event's new scene: those Start Scene would, and the hosts.
-
-    A host need not be in the room to start the event, and must be able to end its scene.
-    """
-    from world.scenes.scene_admin_services import (  # noqa: PLC0415
-        add_present_as_co_owners,
-        enroll_present_table_gms,
-    )
-
-    room = event.location.objectdb
-    add_present_as_co_owners(scene, room)
-    enroll_present_table_gms(scene, room)
-    for host in event.hosts.filter(persona__isnull=False).select_related("persona"):
-        account = host.persona.character_sheet.character.active_account
-        if account is not None:
-            SceneParticipation.objects.update_or_create(
-                scene=scene, account=account, defaults={"is_owner": True}
-            )
-
-
 def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
     """Transition an event from SCHEDULED to ACTIVE and create a linked Scene.
 
@@ -277,6 +256,10 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
             raise EventError(EventError.PRIVATE_IN_PUBLIC_ROOM)
         _check_room_is_open_to(event, account)
         from world.scenes.place_services import create_scene_in_room  # noqa: PLC0415
+        from world.scenes.scene_admin_services import (  # noqa: PLC0415
+            add_present_as_co_owners,
+            enroll_present_table_gms,
+        )
 
         scene = create_scene_in_room(
             event.location.objectdb, name=event.name, privacy_mode=privacy, event=event
@@ -292,7 +275,11 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         # In this transaction: the scene is announced when it commits, and each page is
         # told then whether its player is an owner. After the crossover link, which only
         # makes a GM of an account that has no row yet.
-        _make_scene_owners(scene, event)
+        # The people there, as with Start Scene. A host elsewhere shared no scene, so has no
+        # row in it, and ends it with the event.
+        room = event.location.objectdb
+        add_present_as_co_owners(scene, room)
+        enroll_present_table_gms(scene, room)
 
         _apply_room_overlay(event)
 

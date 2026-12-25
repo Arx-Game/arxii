@@ -173,7 +173,7 @@ class AnyFaceKeepsItsEvent(EventsOfTwoCharacters):
 
 class AStartedEventHasAnOwner(EventsOfTwoCharacters):
     @tag("regression")
-    def test_a_host_who_is_elsewhere_can_finish_the_scene_and_a_room_has_one(self) -> None:
+    def test_the_people_there_own_its_scene_and_a_host_elsewhere_ends_it(self) -> None:
         """Regression for #5795. Nobody owned the scene, and a second began over a first."""
         event = self.event(self.first_face("hana"))
         hana = self.api_as(self.who("hana"))
@@ -182,19 +182,18 @@ class AStartedEventHasAnOwner(EventsOfTwoCharacters):
 
         self.assertEqual(started.status_code, 200, started.content)
         scene = Scene.objects.get(event=event)
-        owners = set(
-            SceneParticipation.objects.filter(scene=scene, is_owner=True).values_list(
-                "account_id", flat=True
-            )
-        )
-        present = {self.who(name).db_account.pk for name in ("anna", "gil", "cass")}
-        self.assertEqual(owners, present | {self.who("hana").db_account.pk})
+        # A row says that its player shared the scene, which pays XP and kudos. Hana is not there.
+        rows = SceneParticipation.objects.filter(scene=scene).values_list("account_id", "is_owner")
+        present = {(self.who(name).db_account.pk, True) for name in ("anna", "gil", "cass")}
+        self.assertEqual(set(rows), present)
         second = self.event(self.first_face("hana"), name="On Top")
         over = hana.post(f"{EVENTS}{second.pk}/start/")
         self.assertEqual(over.status_code, 400, over.content)
         self.assertEqual(over.json()["detail"], ROOM_BUSY)
-        finished = hana.post(f"/api/scenes/{scene.pk}/finish/")
-        self.assertEqual(finished.status_code, 200, finished.content)
+        ended = hana.post(f"{EVENTS}{event.pk}/complete/")
+        self.assertEqual(ended.status_code, 200, ended.content)
+        scene.refresh_from_db()
+        self.assertFalse(scene.is_active)
 
 
 class TheHallsInvitations(EventsOfTwoCharacters):

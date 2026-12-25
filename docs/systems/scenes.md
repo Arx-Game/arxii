@@ -409,8 +409,9 @@ event needs a scene of its own, which completing the event finishes.
 
 **Who owns an event's scene (#5795):** in the transaction that creates it, `start_event`
 makes every present character's account a co-owner and flags present table GMs, with the
-functions `StartSceneAction` uses, and makes each host's account a co-owner too. A host who
-is not in the room can therefore finish the scene.
+functions `StartSceneAction` uses. A host elsewhere gets no `SceneParticipation` row, because
+the weekly random scene and death kudos read one as having shared the scene. Such a host
+finishes the scene by completing the event.
 
 **Which character an event request acts as (#5795):** creating one uses the character the
 tab plays (`ActingPersonaMixin`), with the face they wear. Hosting and being invited count
