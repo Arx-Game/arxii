@@ -38,7 +38,7 @@ from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
 from world.scenes.services import broadcast_scene_message
-from world.societies.models import Organization, Society
+from world.societies.models import Organization, OrganizationMembership, Society
 
 # Minimum gap between events at the same location (real hours)
 LOCATION_GAP_HOURS = 6
@@ -472,12 +472,8 @@ def _apply_grand_display(persona, score: int) -> None:
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     membership = (
-        OrganizationMembership.objects.filter(
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-            organization__family__isnull=False,
-        )
+        OrganizationMembership.objects.active()
+        .filter(persona=persona, organization__family__isnull=False)
         .select_related("organization", "rank")
         .order_by("rank__tier")
         .first()
@@ -697,6 +693,18 @@ def set_room_description_overlay(event: Event, overlay_text: str) -> EventModifi
     return mod
 
 
+def group_invited_q(persona_ids: "Iterable[int]") -> Q:
+    """Events that invite an organization or society one of these faces belongs to now."""
+    memberships = OrganizationMembership.objects.active().filter(persona_id__in=persona_ids)
+    return Q(
+        invitations__target_type=InvitationTargetType.ORGANIZATION,
+        invitations__target_organization__in=memberships.values("organization_id"),
+    ) | Q(
+        invitations__target_type=InvitationTargetType.SOCIETY,
+        invitations__target_society__in=memberships.values("organization__society_id"),
+    )
+
+
 def get_visible_events(
     persona: Persona | None = None,
     *,
@@ -706,7 +714,7 @@ def get_visible_events(
 
     Public events are always included (if include_public=True).
     Private events are included if the persona is a host, directly invited,
-    or a member of an invited organization or society.
+    or belongs now to an invited organization or society.
     """
     qs = Event.objects.exclude(status=EventStatus.CANCELLED)
 
@@ -719,18 +727,8 @@ def get_visible_events(
         invitations__target_type=InvitationTargetType.PERSONA,
         invitations__target_persona=persona,
     )
-    org_invite_q = Q(
-        invitations__target_type=InvitationTargetType.ORGANIZATION,
-        invitations__target_organization__memberships__persona=persona,
-    )
-    society_invite_q = Q(
-        invitations__target_type=InvitationTargetType.SOCIETY,
-        invitations__target_society__organizations__memberships__persona=persona,
-    )
 
-    return qs.filter(
-        public_q | host_q | direct_invite_q | org_invite_q | society_invite_q
-    ).distinct()
+    return qs.filter(public_q | host_q | direct_invite_q | group_invited_q([persona.pk])).distinct()
 
 
 def respond_to_invitation(

@@ -10,6 +10,8 @@ from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 
+from web.api.mixins import ActingPersonaMixin
+from world.mechanics.constants import DiscoveryType
 from world.mechanics.filters import (
     ChallengeInstanceFilter,
     ChallengeTemplateFilter,
@@ -30,6 +32,7 @@ from world.mechanics.models import (
     SituationChallengeLink,
     SituationInstance,
     SituationTemplate,
+    SituationTrapLink,
 )
 from world.mechanics.serializers import (
     ChallengeInstanceSerializer,
@@ -158,7 +161,28 @@ class ChallengeTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
 
-class ChallengeInstanceViewSet(viewsets.ReadOnlyModelViewSet):
+class ActingRoomMixin(ActingPersonaMixin):
+    """Live rows are read from the room the acting character stands in (#5692).
+
+    Staff read every room. An account acting as nobody, or as a character who is nowhere,
+    reads nothing. ``open_to_players`` leaves out what the character has not found.
+    """
+
+    def get_queryset(self) -> QuerySet:
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        persona = self.acting_persona
+        room = persona.character_sheet.character.location if persona is not None else None
+        if room is None:
+            return queryset.none()
+        return self.open_to_players(queryset.filter(location=room))
+
+    def open_to_players(self, queryset: QuerySet) -> QuerySet:
+        raise NotImplementedError
+
+
+class ChallengeInstanceViewSet(ActingRoomMixin, viewsets.ReadOnlyModelViewSet):
     """List and retrieve challenge instances."""
 
     queryset = ChallengeInstance.objects.select_related(
@@ -169,6 +193,10 @@ class ChallengeInstanceViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = ChallengeInstanceFilter
     pagination_class = MechanicsPagination
+
+    def open_to_players(self, queryset: QuerySet) -> QuerySet:
+        # A row set on a person carries their own name and id, whatever face they wear.
+        return queryset.filter(is_revealed=True, target_object__sheet_data__isnull=True)
 
 
 class SituationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
@@ -198,7 +226,7 @@ class SituationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
 
-class SituationInstanceViewSet(viewsets.ReadOnlyModelViewSet):
+class SituationInstanceViewSet(ActingRoomMixin, viewsets.ReadOnlyModelViewSet):
     """List and retrieve situation instances."""
 
     queryset = SituationInstance.objects.select_related("template", "location").order_by("-pk")
@@ -207,3 +235,14 @@ class SituationInstanceViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = SituationInstanceFilter
     pagination_class = MechanicsPagination
+
+    def open_to_players(self, queryset: QuerySet) -> QuerySet:
+        # A situation keeps no reveal state of its own and its row names its template, so one
+        # that sets up a hidden trap or a challenge that has to be discovered is left out.
+        to_discover = SituationChallengeLink.objects.exclude(
+            challenge_template__discovery_type=DiscoveryType.OBVIOUS
+        )
+        hidden_traps = SituationTrapLink.objects.filter(is_hidden=True)
+        return queryset.exclude(template__in=to_discover.values("situation_template_id")).exclude(
+            template__in=hidden_traps.values("situation_template_id")
+        )

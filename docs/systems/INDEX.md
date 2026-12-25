@@ -7656,6 +7656,9 @@ registering a service strategy + per-kind details model.
     `StartDefenseInstallationAction` (kwargs `reaction_condition`/`reaction_condition_id`
     + `reaction_damage_amount`), carried by `DefenseProgressionDetails`, and applied
     by `_install_or_level_ward` on project completion.
+  - **Who reads them:** `exit-bars/`, `room-wards/` and `room-alarms/` list the defenses
+    of rooms the acting persona may build in (`can_modify_room_features`, the standing
+    installing asks for); staff read all (#5692).
   - `RoomAlarmDetails` — OneToOne to `RoomProfile`, independent of `RoomWardDetails`
     (a room may hold both). No resonance upkeep — only the ward is magical. On an
     unauthorized entry, echoes to the room (identity-transparent, ADR-0083) and
@@ -7975,10 +7978,9 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `food_collection_difficulty` — flow-callable wrapper that computes the
     pool-size difficulty bonus for a collection attempt (#2218).
 - **Action:** `CollectFoodAction` (key `"collect_food"`, category
-  `"agriculture"`) — the single commit seam for telnet + web. Resolves its Field
-  from a pre-resolved `field_instance`, a `field_instance_id` (web/REST — the REST
-  path does no ObjectDB resolution, so the action resolves it), or the active FIELD
-  feature in `actor.location` (telnet). Handles cancelled results (returns
+  `"agriculture"`) — the single commit seam for telnet + web. The Field is the active
+  FIELD feature of the room the collector stands in (#5692); a `field_instance_id` (web)
+  that is not that room's finds nothing. Handles cancelled results (returns
   failure with `cancelled: True`). **Surfaces (#2237):** telnet `harvest`
   (`commands/agriculture.py` `CmdHarvest`) + web `POST /api/agriculture/collect/`
   (`CollectFoodView`, body `{field_instance_id}`). Without a surface the loop

@@ -49,7 +49,7 @@ from world.events.serializers import (
     OrganizationSearchSerializer,
     SocietySearchSerializer,
 )
-from world.events.services import validate_location_gap
+from world.events.services import group_invited_q, validate_location_gap
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.scenes.block_services import blocked_player_ids_for
@@ -250,18 +250,8 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
         host_q = Q(hosts__persona_id__in=persona_ids)
         invited_event_ids = self._invited_event_ids(persona_ids)
         invited_q = Q(pk__in=invited_event_ids)
-        org_invited_q = Q(
-            invitations__target_type=InvitationTargetType.ORGANIZATION,
-            invitations__target_organization__memberships__persona_id__in=persona_ids,
-        )
-        society_invited_q = Q(
-            invitations__target_type=InvitationTargetType.SOCIETY,
-            invitations__target_society__organizations__memberships__persona_id__in=persona_ids,
-        )
 
-        return qs.filter(
-            public_q | host_q | invited_q | org_invited_q | society_invited_q
-        ).distinct()
+        return qs.filter(public_q | host_q | invited_q | group_invited_q(persona_ids)).distinct()
 
     def perform_create(self, serializer: EventCreateSerializer) -> None:
         """Create an event via ``CreateEventAction`` (ADR-0001 seam)."""
