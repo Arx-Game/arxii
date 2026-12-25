@@ -23,7 +23,7 @@ import {
   restoreDismissedFeed,
   setActiveSession,
 } from '@/store/gameSlice';
-import { switchTabCharacter } from '@/store/switchTabCharacter';
+import { saveBeforeSocket, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { Link } from 'react-router-dom';
@@ -617,7 +617,7 @@ export function GameWindow({
   // conversation tab is its own audience and is identified by its own key.
   const draftConversation = selectedConversation ?? ROOM_ANCHOR_CONVERSATION;
   const dispatch = useAppDispatch();
-  const { connect, reconnect, requestRoomState } = useGameSocket();
+  const { reconnect, requestRoomState } = useGameSocket();
   const selectCharacter = useSelectCharacterMutation();
   const { sessions, active } = useAppSelector((state) => state.game);
 
@@ -856,15 +856,15 @@ export function GameWindow({
   const { effectiveLifecycle, playReady } = gameWindowReadiness(session, lifecycleState);
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
 
-  const handleTabClick = async (name: MyRosterEntry['name'], open = connect) => {
+  const handleTabClick = async (name: MyRosterEntry['name']) => {
     const entry = characters.find((c) => c.name === name);
     // A session whose character the roster no longer lists under that name.
     if (!entry) {
       dispatch(setActiveSession(name));
-      if (!sessions[name].isConnected) open(name);
+      if (!sessions[name].isConnected) reconnect(name);
       return;
     }
-    await dispatch(switchTabCharacter(entry, open, selectCharacter.mutateAsync));
+    await dispatch(switchTabCharacter(entry, reconnect, selectCharacter.mutateAsync));
   };
 
   return (
@@ -892,7 +892,7 @@ export function GameWindow({
                 requestRoomState(active);
               } else {
                 // Takes the tab up again: the saved choice goes before the socket (#5844).
-                void handleTabClick(active, reconnect);
+                void handleTabClick(active);
               }
             }}
             attentionOptionsFor={attentionOptionsFor}
@@ -949,7 +949,13 @@ export function GameWindow({
             notes={visibleNoteList}
             effectiveLifecycle={effectiveLifecycle}
             active={active}
-            connect={(name) => handleTabClick(name, reconnect)}
+            connect={async (name) => {
+              if (!sessions[name]?.isConnected) return handleTabClick(name);
+              // "Try again" after entering: a tab switch would leave this socket alone.
+              const entry = characters.find((c) => c.name === name);
+              if (entry) await saveBeforeSocket(entry.id);
+              await reconnect(name);
+            }}
             onAvatarClick={onAvatarClick}
             onAddTarget={onAddTarget}
             onAttachAction={onAttachAction}

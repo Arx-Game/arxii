@@ -471,10 +471,12 @@ describe('the Reconnect buttons of the game page (#5844)', () => {
   });
 });
 
-describe('Reconnect on a socket that is open but never entered', () => {
-  // Regression for a Reconnect button that did nothing once the server had refused the
-  // character or had not answered, because the old socket was still open.
-  it('replaces the socket', async () => {
+describe('every button that asks for a connection, on a socket that is still open', () => {
+  // Regression for buttons that did nothing while the old socket was open and never
+  // entered, as after a refusal or a silent server: `connect` leaves an open socket alone.
+
+  /** The game page on Aster, whose socket is open and refused. */
+  async function refusedOnTheGamePage(): Promise<FakeSocket> {
     writeTabIdentity(ASTER);
     unread = 'pending';
     renderPage(<GamePage />);
@@ -482,11 +484,126 @@ describe('Reconnect on a socket that is open but never entered', () => {
     const first = FakeSocket.instances[0];
     act(() => first.open());
     act(() => first.push('command_error', { command: 'puppet', error: 'Not yet.' }));
+    return first;
+  }
 
-    const [button] = await screen.findAllByRole('button', { name: 'Reconnect' });
-    await userEvent.click(button);
+  /** Whether one more socket opened once `press` ran. */
+  async function expectANewSocket(press: () => Promise<void>) {
+    const before = FakeSocket.instances.length;
+    await press();
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(before + 1));
+  }
 
-    await waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
+  it.each([0, 1])('Reconnect above the story and beside the room (button %i)', async (index) => {
+    await refusedOnTheGamePage();
+    const buttons = await screen.findAllByRole('button', { name: 'Reconnect' });
+    expect(buttons).toHaveLength(2);
+
+    await expectANewSocket(() => userEvent.click(buttons[index]));
+  });
+
+  it('Try again in the middle of the page', async () => {
+    await refusedOnTheGamePage();
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    await expectANewSocket(() => userEvent.click(button));
+  });
+
+  it('Try again for a character who had entered', async () => {
+    writeTabIdentity(ASTER);
+    unread = 'pending';
+    renderPage(<GamePage />);
+    await waitFor(() => expect(log).toContain('socket'), { timeout: 3000 });
+    const first = FakeSocket.instances[0];
+    act(() => first.open());
+    act(() => {
+      first.push('room_state', {
+        character_name: 'Aster',
+        room: { dbref: '#5', name: 'Hall', description: '' },
+        characters: [],
+        objects: [],
+        exits: [],
+        scene: null,
+      });
+      first.push('puppet_changed', { character_name: 'Aster' });
+    });
+    await waitFor(() => expect(store.getState().game.sessions.Aster.isConnected).toBe(true));
+    act(() => first.push('command_error', { command: 'puppet', error: 'Not yet.' }));
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    await expectANewSocket(() => userEvent.click(button));
+  });
+
+  it("the character's own picture at the top", async () => {
+    await refusedOnTheGamePage();
+
+    await expectANewSocket(() => userEvent.click(screen.getByTitle('Connect as Aster')));
+  });
+
+  /** The game page on Aster, with Bram's socket open and never entered. */
+  async function bramUnenteredOnTheGamePage() {
+    await refusedOnTheGamePage();
+    await enter('Bram');
+    act(() => {
+      store.dispatch({ type: 'game/setActiveSession', payload: 'Aster' });
+    });
+  }
+
+  it("another character's picture at the top", async () => {
+    await bramUnenteredOnTheGamePage();
+
+    await expectANewSocket(() => userEvent.click(screen.getByTitle('Switch to Bram')));
+  });
+
+  it("another character's tab above the story", async () => {
+    await bramUnenteredOnTheGamePage();
+
+    await expectANewSocket(() => userEvent.click(screen.getByRole('button', { name: 'Bram' })));
+  });
+
+  it('View on a consent request', async () => {
+    consent = { id: noticeId };
+    await playAster();
+    await enter('Bram');
+
+    await expectANewSocket(() => pressNotice('View'));
+  });
+
+  it('View on a trade offer', async () => {
+    await playAster();
+    const bram = await enter('Bram');
+    act(() => {
+      store.dispatch({ type: 'game/setActiveSession', payload: 'Aster' });
+    });
+    act(() =>
+      bram.push('trade_state', { session_id: noticeId, status: 'proposed', offered_by: 'Owl Mask' })
+    );
+
+    await expectANewSocket(() => pressNotice('View'));
+  });
+
+  it('Switch on a whisper', async () => {
+    await playAster();
+    const bram = await enter('Bram');
+    act(() => {
+      store.dispatch({ type: 'game/setActiveSession', payload: 'Aster' });
+    });
+    act(() =>
+      bram.push('interaction', {
+        id: noticeId,
+        persona: { id: 999, name: 'Rivalis', thumbnail_url: '' },
+        content: 'psst',
+        mode: 'whisper',
+        timestamp: '2026-12-25T00:00:00Z',
+        scene_id: null,
+        place_id: null,
+        place_name: null,
+        receiver_persona_ids: [BRAM.primary_persona_id],
+        target_persona_ids: [],
+      })
+    );
+
+    await expectANewSocket(() => pressNotice('Switch'));
   });
 });
 

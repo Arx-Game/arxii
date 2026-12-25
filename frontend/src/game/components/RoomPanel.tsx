@@ -253,7 +253,7 @@ export function RoomPanel({
   viewerPersonaId = null,
   viewerThumbnailUrl = null,
 }: RoomPanelProps) {
-  const { send, connect, requestRoomState } = useGameSocket();
+  const { send, reconnect, requestRoomState } = useGameSocket();
   const dispatch = useAppDispatch();
   const storeAccountId = useAppSelector((state) => state.auth.account?.id ?? null);
   const accountId = suppliedAccountId ?? storeAccountId;
@@ -312,9 +312,9 @@ export function RoomPanel({
   });
 
   // Takes the tab up again: the saved choice goes before the socket (#5844).
-  const reconnect = async (name: string) => {
+  const takeUp = async (name: string) => {
     const entry = myRosterEntry((each) => each.name === name);
-    await (entry ? dispatch(switchTabCharacter(entry, connect)) : connect(name));
+    await (entry ? dispatch(switchTabCharacter(entry, reconnect)) : reconnect(name));
   };
 
   if (!room || !character) {
@@ -325,7 +325,7 @@ export function RoomPanel({
         status={roomStateResyncStatus}
         error={roomStateResyncError}
         requestRoomState={requestRoomState}
-        connect={reconnect}
+        connect={takeUp}
         send={send}
       />
     );

@@ -166,7 +166,7 @@ export function GameTopBar({
   onJumpToCombat,
 }: GameTopBarProps) {
   const dispatch = useAppDispatch();
-  const { connect } = useGameSocket();
+  const { reconnect } = useGameSocket();
   const { sessions, active } = useAppSelector((state) => state.game);
   const activeEntry = characters.find((c) => c.name === active) ?? null;
   const disconnectCharacter = useDisconnectCharacter(activeEntry);
@@ -210,7 +210,7 @@ export function GameTopBar({
   const handleSelectCharacter = async (name: MyRosterEntry['name']) => {
     const entry = characters.find((c) => c.name === name);
     if (!entry) return;
-    await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
+    await dispatch(switchTabCharacter(entry, reconnect, selectCharacter.mutateAsync));
     // #3774 -- switching is the moment the player expects the badge they just
     // acted on to be right.
     void queryClient.invalidateQueries({ queryKey: ['my-roster-entries'] });

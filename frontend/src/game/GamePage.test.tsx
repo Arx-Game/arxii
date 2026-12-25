@@ -162,6 +162,7 @@ const executeActionMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: connectMock,
+    reconnect: vi.fn(() => Promise.resolve()),
     send: sendMock,
     sendConsole: vi.fn(),
     disconnect: vi.fn(),

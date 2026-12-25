@@ -868,6 +868,21 @@ function dispatchIncomingMessage(
   recordUnknownFrame(msgType, generation);
 }
 
+/**
+ * A connection the player asked for. A socket can be open and never entered (the server
+ * refused the character, or has not answered), and `connect` leaves an open socket alone,
+ * so this replaces it and starts a fresh retry budget.
+ */
+function replaceSocket(
+  character: MyRosterEntry['name'],
+  dropSocket: (character: MyRosterEntry['name']) => void,
+  connect: (character: MyRosterEntry['name']) => Promise<void>
+): Promise<void> {
+  clearReconnect(character);
+  dropSocket(character);
+  return connect(character);
+}
+
 export function useGameSocket() {
   const dispatch = useAppDispatch();
   const account = useAppSelector((state) => state.auth.account);
@@ -908,6 +923,43 @@ export function useGameSocket() {
         socket.close();
       }
       dispatch(endSession(character));
+    },
+    [dispatch]
+  );
+
+  /**
+   * Remove and close this character's socket, if any, ahead of its replacement, so the
+   * stale close event cannot reset the fresh session. This is deliberately separate from
+   * explicit disconnect: replacing a socket is not player intent to leave.
+   */
+  const dropSocket = useCallback(
+    (character: MyRosterEntry['name']) => {
+      const socket = sockets[character];
+      if (socket) {
+        delete sockets[character];
+        const generation = connectionGenerations[character] ?? 0;
+        finishGenerationResyncs(character, generation, dispatch);
+        dispatch(setSessionConnectionStatus({ character, status: false }));
+        dispatch(setSessionLifecycle({ character, lifecycleState: 'reconnecting' }));
+        try {
+          // A browser accepts only 1000 or 3000-4999 in close(); anything else
+          // throws InvalidAccessError, and the socket stays open with nothing
+          // tracking it. This used 1001, so every resume leaked a live session
+          // that the server's auto-ping then kept alive (#4026).
+          // PAGE_RESUME_CLOSE_CODE is ours, from the 4000-4999 app range.
+          connectionDiagnostics.localClose(character, generation, 'page_resume');
+          // This close is deliberate, but the replacement below is intentional
+          // recovery rather than a player leave. Mark it before close so its
+          // late callback cannot consume the replacement session.
+          localCloseIntent.add(socket);
+          socket.close(PAGE_RESUME_CLOSE_CODE, 'page-resume');
+        } catch (error) {
+          // The replacement connection is still attempted below. A throw here
+          // means the old socket is still open and nothing tracks it any more:
+          // that is the #4026 leak, so say so rather than hide it.
+          console.warn('[socket] wake resume could not close the replaced socket', error);
+        }
+      }
     },
     [dispatch]
   );
@@ -1206,7 +1258,8 @@ export function useGameSocket() {
           parsed,
           dispatch,
           navigate,
-          connect,
+          // Only a notice with a button uses it, and that is the player asking.
+          (name) => replaceSocket(name, dropSocket, connect),
           account?.available_characters.map((entry) => entry.name) ?? [],
           generation,
           () => markConnectionReady(character, generation, socket, 'puppetConfirmed', dispatch),
@@ -1223,44 +1276,7 @@ export function useGameSocket() {
         );
       });
     },
-    [account, dispatch, navigate]
-  );
-
-  /**
-   * Remove and close this character's socket, if any, ahead of its replacement, so the
-   * stale close event cannot reset the fresh session. This is deliberately separate from
-   * explicit disconnect: replacing a socket is not player intent to leave.
-   */
-  const dropSocket = useCallback(
-    (character: MyRosterEntry['name']) => {
-      const socket = sockets[character];
-      if (socket) {
-        delete sockets[character];
-        const generation = connectionGenerations[character] ?? 0;
-        finishGenerationResyncs(character, generation, dispatch);
-        dispatch(setSessionConnectionStatus({ character, status: false }));
-        dispatch(setSessionLifecycle({ character, lifecycleState: 'reconnecting' }));
-        try {
-          // A browser accepts only 1000 or 3000-4999 in close(); anything else
-          // throws InvalidAccessError, and the socket stays open with nothing
-          // tracking it. This used 1001, so every resume leaked a live session
-          // that the server's auto-ping then kept alive (#4026).
-          // PAGE_RESUME_CLOSE_CODE is ours, from the 4000-4999 app range.
-          connectionDiagnostics.localClose(character, generation, 'page_resume');
-          // This close is deliberate, but the replacement below is intentional
-          // recovery rather than a player leave. Mark it before close so its
-          // late callback cannot consume the replacement session.
-          localCloseIntent.add(socket);
-          socket.close(PAGE_RESUME_CLOSE_CODE, 'page-resume');
-        } catch (error) {
-          // The replacement connection is still attempted below. A throw here
-          // means the old socket is still open and nothing tracks it any more:
-          // that is the #4026 leak, so say so rather than hide it.
-          console.warn('[socket] wake resume could not close the replaced socket', error);
-        }
-      }
-    },
-    [dispatch]
+    [account, dispatch, dropSocket, navigate]
   );
 
   /**
@@ -1276,17 +1292,9 @@ export function useGameSocket() {
     [connect, dropSocket]
   );
 
-  /**
-   * The player's press of Reconnect. A socket can be open and never entered (the server
-   * refused the character, or has not answered), and `connect` leaves an open socket
-   * alone, so this replaces it and starts a fresh retry budget.
-   */
+  /** The player asks for a connection: every button that does uses this, not `connect`. */
   const reconnect = useCallback(
-    (character: MyRosterEntry['name']) => {
-      clearReconnect(character);
-      dropSocket(character);
-      return connect(character);
-    },
+    (character: MyRosterEntry['name']) => replaceSocket(character, dropSocket, connect),
     [connect, dropSocket]
   );
 

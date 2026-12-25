@@ -12,11 +12,9 @@
 import { fireEvent, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const connectMock = vi.fn();
 const reconnectMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
-    connect: connectMock,
     reconnect: reconnectMock,
     send: vi.fn(),
     disconnectAll: vi.fn(),
@@ -141,7 +139,7 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     fireEvent.click(screen.getByText('Bianca'));
 
     expect(mutateMock).not.toHaveBeenCalled();
-    expect(connectMock).not.toHaveBeenCalled();
+    expect(reconnectMock).not.toHaveBeenCalled();
     expect(store.getState().game.active).toBe('Bianca');
     expect(store.getState().game.browsingEntryId).toBe(2);
     expect(readTabIdentity()?.entryId).toBe(2);
@@ -153,7 +151,7 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     fireEvent.click(screen.getByText('Bianca'));
 
     expect(mutateMock).toHaveBeenCalledWith(2);
-    await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Bianca'));
+    await waitFor(() => expect(reconnectMock).toHaveBeenCalledWith('Bianca'));
     expect(store.getState().game.browsingEntryId).toBe(2);
     expect(readTabIdentity()?.entryId).toBe(2);
   });
