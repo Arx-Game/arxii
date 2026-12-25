@@ -533,15 +533,13 @@ def _sheets_that_blocked(sender_sheet: CharacterSheet, faces: list[Persona]) -> 
     sender_player = _sheet_player(sender_sheet)
     if sender_player is None:
         return set()
-    asked = {face.character_sheet_id for face in faces}
+    from world.roster.selectors import sheets_played_by_players  # noqa: PLC0415
+
+    blockers = _active_blocks().filter(blocked_player=sender_player)
     return set(
-        _active_blocks()
-        .filter(
-            blocked_player=sender_player,
-            owner__tenures__end_date__isnull=True,
-            owner__tenures__roster_entry__character_sheet_id__in=asked,
-        )
-        .values_list("owner__tenures__roster_entry__character_sheet_id", flat=True)
+        sheets_played_by_players(blockers.values_list("owner_id", flat=True))
+        .filter(character_sheet_id__in={face.character_sheet_id for face in faces})
+        .values_list("character_sheet_id", flat=True)
     )
 
 
