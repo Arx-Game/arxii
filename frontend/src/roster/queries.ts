@@ -48,9 +48,7 @@ export function useMyRosterEntriesQuery(options: boolean | MyRosterEntriesOption
   return useQuery({
     queryKey: ['my-roster-entries'],
     queryFn: fetchMyRosterEntries,
-    // Every closed connection reads this list again, a restart of the server included. A
-    // read that fails then leaves the characters the page already shows (#5844).
-    throwOnError: (_error, query) => query.state.data === undefined,
+    throwOnError: true,
     ...opts,
     enabled: !!account && (opts.enabled ?? true),
   });
