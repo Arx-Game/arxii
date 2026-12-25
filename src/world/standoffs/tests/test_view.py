@@ -1,6 +1,5 @@
 """The per-viewer standoff payload: what each participant may see, and nothing more."""
 
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,9 +9,8 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.constants import ModifierLane, ModifierSourceKind
+from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
-from world.checks.modifier_models import ModifierTaper
 from world.checks.services import _compute_check_breakdown, collect_check_modifiers
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat.constants import CauseKind, OpponentTier
@@ -329,12 +327,6 @@ class GradeAndTermsTests(ViewBase):
     def test_the_preview_tapers_a_buff_pile_like_the_roll(self) -> None:
         """#4594: ten +10 condition buffs on the viewer reach the preview tapered (73)."""
         approach = StandoffApproachFactory()
-        ModifierTaper.objects.create(
-            lane=ModifierLane.CHECK,
-            source_kind=ModifierSourceKind.CONDITION,
-            ratio=Decimal("0.8750"),
-            floor=Decimal("0.6667"),
-        )
         for index in range(10):
             condition = ConditionTemplateFactory(name=f"Steeled Nerve {index}")
             ConditionCheckModifierFactory(

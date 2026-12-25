@@ -65,14 +65,14 @@ class AudereCheckLevelBonusTests(TestCase):
 
     def test_audere_adds_levels(self):
         ConditionInstanceFactory(target=self.character, condition=self.audere_template)
-        # Level 7: half of its baseline (66).
-        self.assertEqual(self._level_points(), 33)
+        # Level 7: half of its baseline (66) and the level 6 tier's 24.
+        self.assertEqual(self._level_points(), 57)
 
     def test_majora_replaces_audere_bonus(self):
         ConditionInstanceFactory(target=self.character, condition=self.audere_template)
         ConditionInstanceFactory(target=self.character, condition=self.majora_template)
-        # Level 11: half of its baseline (98).
-        self.assertEqual(self._level_points(), 49)
+        # Level 11: half of its baseline (98) and the 24 of each tier at levels 6 and 11.
+        self.assertEqual(self._level_points(), 97)
 
 
 class AudereMajoraThresholdChoiceTests(TestCase):

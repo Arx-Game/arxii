@@ -6036,9 +6036,10 @@ attempt, a resonance cost the caster cannot pay, or a required bond the caster l
 never one of those refusals (#5023, see "A treatment's anima cost" below). A target that
 carries nothing the treatment applies to is skipped without a message. The web cast
 endpoint and the action-request create accept a running scene only when the acting
-character stands in its room, or the scene has no room; any other scene id gets the same
-404 "Active scene not found." as one that is not running (`action_views._running_scenes`,
-#3771). A standalone
+character stands in its room, or, for a scene with no room, when the player already takes part
+in it or the character is enlisted in its battle; any other scene id gets the same
+404 "Active scene not found." as one that is not running
+(`interaction_services.running_scenes_open_to`, #3771, #5034). A standalone
 cast made in the scene's room joins its caster to the scene before the treatments run
 (`cast_services._take_part_by_casting`, #3771), so a caster who has only cast passes
 the gate, as does a patient who has posed, cast or fought.

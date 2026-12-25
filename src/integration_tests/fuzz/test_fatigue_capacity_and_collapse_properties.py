@@ -195,6 +195,8 @@ class WhatAPoolHolds(HypothesisTestCase):
         sheet = _sheet(stats, willpower)
         # With no row authored the shipped terms are read: 10 and 3.
         of_stat, of_willpower = multipliers or (10, 3)
+        FatigueConfig.objects.all().delete()
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.FATIGUE_LEVEL_BONUS).delete()
         if multipliers:
             FatigueConfig.objects.create(
                 pk=1, stat_multiplier=of_stat, willpower_multiplier=of_willpower
@@ -489,6 +491,7 @@ class WhatComesBack(HypothesisTestCase):
     ) -> None:
         _forget_rolled_back_rows()
         sheet = _sheet((100, 100, 100))
+        FatigueConfig.objects.all().delete()
         if share is not None:
             FatigueConfig.objects.create(pk=1, regain_percent=share)
         if card:

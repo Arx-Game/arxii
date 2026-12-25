@@ -47,8 +47,9 @@ from world.vitals.models import CharacterVitals
 
 #: Blackout, the depth from which each drink rolls the stomach.
 BLACKOUT = 7
-#: What one dose takes, as ``ensure_poison_content`` authors it.
-POISONED_A_ROUND = 4
+#: What one dose of 4, as ``ensure_poison_content`` authors it, takes off her: it reads as
+#: damage level 1, and level 1 against a level 1 toughness of 0.5 loses 32.5 percent (2.7).
+POISONED_A_ROUND = 3
 SLOW_POISON_A_DAY = 2
 
 
@@ -180,7 +181,8 @@ class PoisonFastAndSlow(JourneyCase):
 
         advance_scene_round(self.scene_round())
 
-        self.assertEqual(self.health(), 90)
+        # 10 once, less the 32.5 percent her toughness takes: 6.75.
+        self.assertEqual(self.health(), 93)
 
     def test_slow_poison_waits_for_the_day_and_for_the_round_to_be_over(self) -> None:
         self.poisoned_with(SLOW_POISON_CONDITION_NAME)

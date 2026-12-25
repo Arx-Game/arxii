@@ -93,13 +93,13 @@ class PerformCheckDevelopmentAwardTests(TestCase):
             min_value=1,
             defaults={"max_value": 100, "points_per_level": 1},
         )
-        for rank_val, min_pts, name in [
-            (0, 0, "DpEffortNone"),
-            (1, 10, "DpEffortNovice"),
-            (2, 25, "DpEffortCompetent"),
-            (3, 50, "DpEffortExpert"),
+        for rank_val, name in [
+            (0, "DpEffortNone"),
+            (1, "DpEffortNovice"),
+            (2, "DpEffortCompetent"),
+            (3, "DpEffortExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         cls.trait, _ = Trait.objects.get_or_create(
