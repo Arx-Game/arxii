@@ -421,10 +421,12 @@ class TheRegistration(_Registration):
         """Regression for #5827."""
         session = self.joined()
         self.watch(self.wren)
+        self.connect_telnet(self.wren)
 
         self.assertEqual(self.fire(session).status_code, 200)
 
         self.assertShownRow(self.wren, TESTAMENT)
+        self.assertTold(self.wren, f"{self.corvin.key}: {TESTAMENT}")
 
 
 class TheDurance(ThreadsAndRitualsCase):
@@ -464,6 +466,7 @@ class TheDurance(ThreadsAndRitualsCase):
         )
         self.assertEqual(accepted.status_code, 200, accepted.content)
         self.watch(self.wren)
+        self.connect_telnet(self.wren)
 
         with (
             patch(
@@ -477,3 +480,4 @@ class TheDurance(ThreadsAndRitualsCase):
         self.assertEqual(fired.status_code, 200, fired.content)
         self.assertTrue(ClassLevelAdvancement.objects.exists())
         self.assertShownRow(self.wren, TESTAMENT)
+        self.assertTold(self.wren, f"{self.corvin.key}: {TESTAMENT}")

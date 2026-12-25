@@ -8,10 +8,8 @@ intake cohort and sets their ``durance_entered_at`` marker.
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
-from django.db import transaction
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -85,15 +83,11 @@ def _post_testament(
 ) -> tuple[Scene | None, object | None]:
     """Post the testament oration as a POSE via the active-scene helper."""
     from world.magic.audere_majora import _post_declaration
-    from world.scenes.interaction_services import push_interaction
 
     text = (testament or "").strip()
     if not text:
         text = _compose_testament(inductee_sheet)
-    scene, interaction = _post_declaration(inductee_sheet.character, text, as_self=True)
-    if interaction is not None:
-        transaction.on_commit(partial(push_interaction, interaction))
-    return scene, interaction
+    return _post_declaration(inductee_sheet.character, text, as_self=True)
 
 
 def _record_witnesses(
