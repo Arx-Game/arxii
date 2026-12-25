@@ -129,6 +129,20 @@ class AWeekOfDevelopmentNeverPassesTheCap(HypothesisTestCase):
         holds_a_specialization=True,
         runs=2,
     )
+    @example(
+        level=4,
+        struggle_card=20,
+        like_card=0,
+        rolls=[
+            (QuirkKind.STRUGGLE, -2, 1),
+            (QuirkKind.STRUGGLE, -1, 1),
+            (QuirkKind.STRUGGLE, 0, 1),
+            (QuirkKind.STRUGGLE, 2, 0),
+            (QuirkKind.STRUGGLE, 3, 0),
+        ],
+        holds_a_specialization=False,
+        runs=1,
+    )
     def test_the_week_pays_what_the_cards_owe_up_to_a_hundred_times_her_level(  # noqa: PLR0913
         self,
         level: int,

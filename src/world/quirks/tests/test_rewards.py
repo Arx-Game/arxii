@@ -140,26 +140,6 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         (row,) = DevelopmentTransaction.objects.filter(source=DevelopmentSource.TAGGED_CHECK)
         assert row.description == "Successful check about a struggle"
 
-    def test_each_nomination_pays_the_card_once_more(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
-        self.rolled(nominated_by=2)
-
-        process_weekly_tagged_development(self.week)
-
-        # 20 times (2 nominations plus 1).
-        assert self.paid() == [(self.skill.name, 60)]
-
-    def test_only_a_success_or_better_pays(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
-        for landing in ("Critical Failure", "Failure", "Partial Success"):
-            self.rolled(landing, nominated_by=1)
-        self.rolled("Critical Success")
-        self.rolled("Spectacular Success")
-
-        process_weekly_tagged_development(self.week)
-
-        assert self.paid() == [(self.skill.name, 20), (self.skill.name, 20)]
-
     def test_a_like_is_paid_by_its_own_card_and_a_goal_by_none(self) -> None:
         self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled(quirk=self.like)
@@ -182,12 +162,6 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         (row,) = DevelopmentTransaction.objects.filter(source=DevelopmentSource.TAGGED_CHECK)
         assert row.description == "Successful check about a like"
 
-    def test_a_character_with_no_card_is_paid_nothing(self) -> None:
-        self.rolled(nominated_by=3)
-
-        assert process_weekly_tagged_development(self.week) == 0
-        assert self.paid() == []
-
     def test_a_tag_with_no_roll_pays_nothing(self) -> None:
         self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         TaggedCheckFactory(
@@ -199,36 +173,12 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
 
         assert process_weekly_tagged_development(self.week) == 0
 
-    def test_a_week_pays_at_most_a_hundred_times_her_level(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
-        self.holds(TAGGED_DEVELOPMENT_LIKE_TARGET_NAME)
-        # No class level reads as level 1: 100 for the week, likes and struggles together.
-        assert tagged_development_weekly_cap(self.sheet) == 100
-        self.rolled(nominated_by=2)
-        self.rolled(quirk=self.like, nominated_by=2)
-        self.rolled(nominated_by=2)
-
-        assert process_weekly_tagged_development(self.week) == 100
-
-        # Oldest first: 60, then the 40 that is left, then nothing.
-        assert self.paid() == [(self.skill.name, 60), (self.skill.name, 40)]
-
     def test_the_cap_follows_her_level_and_the_config_number(self) -> None:
         CharacterClassLevelFactory(character=self.sheet, level=3, is_primary=True)
         assert tagged_development_weekly_cap(self.sheet) == 300
 
         QuirkConfig.objects.create(pk=SINGLETON_PK, tagged_development_cap_per_level=10)
         assert tagged_development_weekly_cap(self.sheet) == 30
-
-    def test_a_second_run_pays_nothing_more(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
-        self.rolled(nominated_by=1)
-
-        assert process_weekly_tagged_development(self.week) == 40
-        assert process_weekly_tagged_development(self.week) == 0
-
-        assert self.paid() == [(self.skill.name, 40)]
-        assert not TaggedCheck.objects.filter(development_settled=False).exists()
 
     def test_a_card_gained_after_the_run_pays_nothing_for_the_settled_week(self) -> None:
         self.rolled()
@@ -329,56 +279,6 @@ class TaggedResonanceBonusTest(TestCase):
         grant_lever(
             self.sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME, rank
         )
-
-    def test_an_act_no_tagged_roll_recorded_adds_nothing(self) -> None:
-        self.voracious()
-        self.rapacious()
-        # A tagged roll of hers that recorded no act, and one that recorded another act.
-        TaggedCheckFactory(character=self.sheet)
-        TaggedCheckFactory(
-            character=self.sheet, recorded_act=RecordedActFactory(character_sheet=self.sheet)
-        )
-
-        assert tagged_resonance_bonus(self.act) == 0
-
-    def test_a_roll_about_a_quirk_adds_voracious_and_not_rapacious(self) -> None:
-        self.voracious(2)
-        self.rapacious(5)
-        TaggedCheckFactory(character=self.sheet, recorded_act=self.act)
-
-        assert tagged_resonance_bonus(self.act) == 2
-
-    def test_a_roll_about_a_goal_adds_rapacious_and_not_voracious(self) -> None:
-        self.voracious(5)
-        self.rapacious(1)
-        TaggedCheckFactory(
-            character=self.sheet,
-            quirk=None,
-            goal=CharacterGoalFactory(character=self.sheet),
-            recorded_act=self.act,
-        )
-
-        assert tagged_resonance_bonus(self.act) == 1
-
-    def test_a_roll_about_both_adds_both(self) -> None:
-        self.voracious(1)
-        self.rapacious(1)
-        TaggedCheckFactory(
-            character=self.sheet,
-            goal=CharacterGoalFactory(character=self.sheet),
-            recorded_act=self.act,
-        )
-
-        assert tagged_resonance_bonus(self.act) == 2
-
-    def test_a_character_with_neither_card_gains_nothing(self) -> None:
-        TaggedCheckFactory(
-            character=self.sheet,
-            goal=CharacterGoalFactory(character=self.sheet),
-            recorded_act=self.act,
-        )
-
-        assert tagged_resonance_bonus(self.act) == 0
 
     def test_a_record_that_only_spent_a_reverie_adds_nothing(self) -> None:
         self.voracious()

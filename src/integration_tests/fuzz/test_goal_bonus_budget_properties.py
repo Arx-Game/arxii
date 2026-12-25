@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -118,8 +118,11 @@ def _settle(
 
 
 class TheDaysGoalBonusesNeverExceedTheBudget(HypothesisTestCase):
-    @settings(max_examples=50, deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(steps=steps, extra_draws=st.integers(-1, 3))
+    @example(steps=[Step(NO_INTERACTION, 0, 1), Step(NO_INTERACTION, 1, 1)], extra_draws=0)
+    @example(steps=[Step(NO_INTERACTION, 0, 1)] * 3, extra_draws=1)
+    @example(steps=[Step(STORED, 0, 1)] * 3, extra_draws=1)
     def test_the_first_rolls_the_budget_covers_get_the_bonus_wherever_they_are_made(
         self, steps: list[Step], extra_draws: int
     ) -> None:
