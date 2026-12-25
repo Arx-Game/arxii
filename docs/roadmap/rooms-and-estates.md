@@ -483,6 +483,11 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   verified as a non-gap in the #2989 spec's anti-reinvention ledger.
   Servant-carried message-carrying stays out of scope: player-to-player messaging is
   the built IC missive system (#3289, #2989 ratified amendment).
+- **Deed and way in for every new building — BUILT (#5766).** A house granted at creation,
+  built on a permit or bought gives its owner the deed and an exit pair to a street of its
+  ward (`handover_services.hand_over_building`); in a ward with no street it waits for staff
+  to publish one. **Not built:** the exit goes to a street of the ward, not to the very site
+  where the permit was used, because the construction project does not keep the site.
 - **Property purchase / construction economy — BUILT-MVP (#2991).** `BuildingListing` +
   `purchase_building()` is the coin front door onto the existing `LocationOwnership`
   cascade: staff/content-curated sale inventory only (mirrors `PropertyGrantProfile`'s

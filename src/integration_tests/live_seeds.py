@@ -1177,6 +1177,92 @@ def seed_one_scale_spec(*, username: str) -> OneScaleSeed:
 
 
 @dataclass(frozen=True)
+class SecondPlayerSeed:
+    """What `frontend/e2e/second-player.spec.ts` reads back (#5766)."""
+
+    roster_entry_id: int
+    sheet_id: int
+
+
+#: A level 3 character of 30 years who was given up by one player and taken by another.
+SECOND_PLAYER_SPEC_CHARACTER = "Perrin Handover"
+SECOND_PLAYER_SPEC_STATS = ("strength", "agility")
+SECOND_PLAYER_SPEC_STAT_VALUE = 20
+SECOND_PLAYER_SPEC_XP = 40
+#: Its own class. Each seed step is a new process, and the class factory numbers its names
+#: from "Class 0" in every one, so a class left to the factory collides with another step's.
+SECOND_PLAYER_SPEC_CLASS = "Handover Class"
+
+
+def seed_second_player_spec(*, username: str, former_username: str) -> SecondPlayerSeed:
+    """A character *former_username* played first and *username* plays now (#5766).
+
+    She is "Perrin Handover".
+
+    Level 3 earns two stat points, 30 years earn three maturation points, and 40 XP were
+    earned on the character. A second call changes nothing that exists.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from django.utils import timezone  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.classes.models import CharacterClass  # noqa: PLC0415
+    from world.progression.seeds import seed_maturation_stat_caps  # noqa: PLC0415
+    from world.progression.services.xp_ledger import record_character_earn  # noqa: PLC0415
+    from world.progression.types import ProgressionReason  # noqa: PLC0415
+    from world.roster.factories import (  # noqa: PLC0415
+        RosterEntryFactory,
+        RosterTenureFactory,
+    )
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
+
+    with transaction.atomic():
+        seed_maturation_stat_caps()
+        entry = RosterEntry.objects.filter(
+            character_sheet__character__db_key=SECOND_PLAYER_SPEC_CHARACTER
+        ).first()
+        if entry is None:
+            character = CharacterFactory(db_key=SECOND_PLAYER_SPEC_CHARACTER)
+            sheet = CharacterSheetFactory(character=character, matured_years=30)
+            entry = RosterEntryFactory(character_sheet=sheet)
+            for number, name, ended in (
+                (1, former_username, timezone.now()),
+                (2, username, None),
+            ):
+                account = AccountDB.objects.get(username=name)
+                player_data, _ = PlayerData.objects.get_or_create(account=account)
+                RosterTenureFactory(
+                    roster_entry=entry,
+                    player_data=player_data,
+                    player_number=number,
+                    end_date=ended,
+                )
+            character_class, _ = CharacterClass.objects.get_or_create(name=SECOND_PLAYER_SPEC_CLASS)
+            CharacterClassLevelFactory(
+                character=sheet, character_class=character_class, level=3, is_primary=True
+            )
+            for name in SECOND_PLAYER_SPEC_STATS:
+                trait, _ = Trait.objects.get_or_create(
+                    name=name, defaults={"trait_type": TraitType.STAT}
+                )
+                CharacterTraitValue.objects.create(
+                    character=sheet, trait=trait, value=SECOND_PLAYER_SPEC_STAT_VALUE
+                )
+            record_character_earn(
+                sheet,
+                SECOND_PLAYER_SPEC_XP,
+                ProgressionReason.SYSTEM_AWARD,
+                "Seeded for the second player live spec.",
+            )
+    return SecondPlayerSeed(roster_entry_id=entry.pk, sheet_id=entry.character_sheet_id)
+
+
+@dataclass(frozen=True)
 class MissiveSpecSeed:
     """What `frontend/e2e/missives.spec.ts` reads back (#3289)."""
 

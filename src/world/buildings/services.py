@@ -426,7 +426,8 @@ def complete_building_construction(
     snapshots material contributions to ``BuildingMaterial`` rows
     (bulk_create), destroys each contributed ItemInstance through
     ``destroy_consumed_item_instance`` (always preserved: the contribution PROTECTs it),
-    and generates the entry Room (``_generate_entry_room``).
+    generates the entry Room (``_generate_entry_room``), and gives the project's
+    owner the deed and a way in from the ward (``hand_over_building``, #5766).
 
     Idempotent: if a Building already exists for this project, return it
     without re-creating. The unique constraint on
@@ -434,6 +435,7 @@ def complete_building_construction(
     """
     from world.areas.constants import AreaLevel  # noqa: PLC0415
     from world.areas.models import Area  # noqa: PLC0415
+    from world.buildings.handover_services import hand_over_building  # noqa: PLC0415
     from world.items.services.usage import destroy_consumed_item_instance  # noqa: PLC0415
     from world.projects.constants import ContributionKind  # noqa: PLC0415
 
@@ -510,6 +512,9 @@ def complete_building_construction(
             destroy_consumed_item_instance(item, preserve=True, note=note)
 
     _generate_entry_room(building)
+    hand_over_building(
+        building, project.owner_persona, notes=f"built through project #{project.pk}"
+    )
     return building
 
 
@@ -976,21 +981,17 @@ def purchase_building(*, persona: Persona, listing: BuildingListing) -> Building
 
     Validates the listing is still available, debits ``persona``'s purse into the listing's
     (or the shared placeholder) ward/crown treasury via ``transfer()``, transfers
-    ``LocationOwnership`` of the building's ``Area`` to ``persona`` via the existing
-    ``transfer_ownership`` lifecycle helper (ends any prior active ownership row, cascades
-    most-specific-wins to every room inside — unchanged mechanism), stamps
-    ``Building.owner_persona`` (the polish/prestige + upkeep-purse anchor —
-    ``upkeep_services``/``polish_services`` both read this field, not ``LocationOwnership``,
-    so both must move together for upkeep/prestige to actually reach the new owner), and flips
-    the listing to sold. Raises ``BuildingPurchaseError`` on an already-sold listing or
+    the deed and ``Building.owner_persona`` to ``persona`` together
+    (``handover_services.hand_over_building``, which also opens a way in when there is none),
+    and flips the listing to sold. Raises ``BuildingPurchaseError`` on an already-sold listing or
     insufficient funds.
     """
+    from world.buildings.handover_services import hand_over_building  # noqa: PLC0415
     from world.currency.services import (  # noqa: PLC0415
         get_or_create_purse,
         get_or_create_treasury,
         transfer,
     )
-    from world.locations.services import transfer_ownership  # noqa: PLC0415
 
     if not listing.is_available:
         msg = f"listing {listing.pk} already sold"
@@ -1008,11 +1009,7 @@ def purchase_building(*, persona: Persona, listing: BuildingListing) -> Building
     except ValidationError as exc:
         raise BuildingPurchaseError(str(exc), user_message=exc.messages[0]) from exc
 
-    transfer_ownership(
-        area=building.area, to_persona=persona, notes=f"purchased listing #{listing.pk}"
-    )
-    building.owner_persona = persona
-    building.save(update_fields=["owner_persona"])
+    hand_over_building(building, persona, notes=f"purchased listing #{listing.pk}")
 
     listing.is_available = False
     listing.sold_to_persona = persona
