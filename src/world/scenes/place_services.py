@@ -167,6 +167,23 @@ def single_room_list(sheet: CharacterSheet) -> Iterator[None]:
         broadcast_room_state_after_commit(held.persona)
 
 
+def current_place_for(persona: Persona) -> Place | None:
+    """The place the persona sits at in the room its character stands in, or None.
+
+    A seat left behind in another room is not where they are: words said at the table here
+    must never go to the table there (#5774).
+    """
+    room_id = persona.character_sheet.character.db_location_id
+    if room_id is None:
+        return None
+    presence = (
+        PlacePresence.objects.filter(persona=persona, place__room_id=room_id)
+        .select_related("place")
+        .first()
+    )
+    return None if presence is None else presence.place
+
+
 def join_place(
     *,
     place: Place,

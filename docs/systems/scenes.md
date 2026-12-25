@@ -2186,7 +2186,10 @@ so a places-list response never re-queries per row. Scene poses submitted from
 a scene, not a room, so this is unrelated to room id.
 
 **Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
-the server's refusal.
+the server's refusal. A seat counts only in the room the character stands in: `tt`, table-talk
+delivery, `places leave` and the tavern games read it through
+`place_services.current_place_for`. A seat an older move left in another room says and hears
+nothing, and the next move removes it.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
@@ -2605,7 +2608,7 @@ command-layer resolution step, so `PoseAction`/`_resolve_pose_place` mirrors the
 established `_resolve_room()` REST/WS-dispatch pattern: an already-resolved `Place`
 instance passes through unchanged (telnet/legacy call shape), and a raw int pk (the
 WS dispatch shape) is resolved here. Unlike `_resolve_room()`, this also requires
-the actor's active persona to have a genuine `PlacePresence` at the resolved place —
+the actor's active persona to sit at the resolved place, in its room (`Place.listeners`):
 a plain pk lookup alone would let a client assert presence at an arbitrary table by
 guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
@@ -2632,7 +2635,9 @@ stored, so its answer goes out with no `reply_to`.
   included. An answer at a table still goes through after somebody leaves, and is refused after
   somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
   answered line keeps its own holder in the child thread, so table talk about a pose to the room
-  can be answered at the table.
+  can be answered at the table. A mutter or a private emit that was answered before this rule
+  sits in a thread of its scene; its next answer moves it to a thread of its own party, and the
+  old public answers stay where they are.
 
 A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
 not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody

@@ -371,7 +371,7 @@ class CmdTabletalk(_ScenePrefixed):
 
     def _get_current_place(self) -> Place | None:
         """Get the place the character is currently at, under the face they wear (#5774)."""
-        from world.scenes.action_services import current_place_for  # noqa: PLC0415
+        from world.scenes.place_services import current_place_for  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         try:

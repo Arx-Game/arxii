@@ -375,16 +375,21 @@ def _thread_for_target(
         return thread
 
     if thread_anchor_id(existing.pk) == target.pk:
-        if not _same_holder(existing, signature):
+        if _same_holder(existing, signature):
+            return existing
+        if not _is_private_party(target):
             raise _unavailable()
-        return existing
+        # Until #5778 an answered mutter or private emit was held by its scene, and rows from
+        # then still are. It gets a thread of its own party. The answers the room heard keep
+        # the old one, so this thread has no parent.
+        existing = None
 
     # The target may be held by fewer people than the thread it answers in: a line said at a
     # table about the room's pose, or a whisper back to one of the people who heard a mutter
     # (#5778). The child thread takes the target's own holder, so it never widens.
 
     thread = InteractionThread.objects.create(
-        parent_id=existing.pk,
+        parent_id=None if existing is None else existing.pk,
         **signature.as_thread_kwargs(),
     )
     target.thread = thread

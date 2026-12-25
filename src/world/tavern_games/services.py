@@ -47,9 +47,7 @@ _TABLE_RNG = secrets.SystemRandom()
 
 
 def _require_present(*, place: Place, persona: Persona) -> None:
-    from world.scenes.place_models import PlacePresence  # noqa: PLC0415
-
-    if not PlacePresence.objects.filter(place=place, persona=persona).exists():
+    if not place.listeners.filter(persona=persona).exists():
         raise NotAtPlaceError
 
 

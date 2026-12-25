@@ -339,6 +339,34 @@ class TheTable(_TheTaproom):
         self.assertOffTheTable()
 
     @tag("regression")
+    def test_a_seat_left_behind_hears_and_says_nothing_before_the_next_step(self) -> None:
+        """Regression for a seat kept in another room: what was said at a table in the Yard went
+        to the table in the Taproom, until the speaker walked somewhere. Ysmay's seat is one
+        that a summons left behind before moves gave seats up."""
+        PlacePresence.objects.create(place_id=self.table_pk, persona=face_of(self.ysmay))
+        self.telnet(self.hobb, "places join The Long Table")
+        ysmay, bram = self.ysmay, self.bram
+        ysmay.location = self.yard
+        bram.location = self.yard
+        bench = PlaceFactory(room=self.yard.room_profile, name="The Bench")
+        self.watch(self.hobb, bram)
+
+        self.assertIn(NOT_AT_A_PLACE, self.telnet(ysmay, "tt whispers of the heist."))
+        web = self.web(ysmay, "pose", text="counts the coins.", place=self.table_pk).detail
+        self.assertFalse(web.success)
+        self.assertEqual(web.message, "You are not at that place.")
+
+        for character in (ysmay, bram):
+            self.telnet(character, "places join The Bench")
+        self.telnet(ysmay, "tt names the hour.")
+        said = Interaction.objects.get(content="names the hour.")
+        self.assertEqual(said.place_id, bench.pk)
+        self.assertShownRow(bram, "names the hour.")
+        for words in ("whispers of the heist.", "counts the coins.", "names the hour."):
+            self.assertNotShownRow(self.hobb, words)
+        self.assertIn("You leave The Bench.", self.telnet(ysmay, "places leave"))
+
+    @tag("regression")
     def test_the_seat_is_the_character_the_tab_plays(self) -> None:
         """Regression for #5774. The table seated the oldest character of the account."""
         wren = self.wren
