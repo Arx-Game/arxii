@@ -1357,12 +1357,9 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   `get_residence_resonances()` above. `end_tenancy()` clears `current_residence` when none of
   the character's personas may live in that room any more, and the tick pays nothing for a
   residence that a sold deed or an ended organization lease has left behind (#5677).
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (BooleanField, default
-  True) — an authored per-area toggle — drives `_grant_cg_residence_tenancy()`
-  (`world/character_creation/services.py`, called from `finalize_character`): grants a
-  `LocationTenancy` at the starting room for areas that author it, which auto-defaults both
-  Evennia `home` and `current_residence` via `maybe_default_residence()`. A new character can
-  reach the trickle gate with zero manual player action (the "Academy auto-residence" story).
+- **Zero-manual-step CG on-ramp:** approval gives a new character an apartment bedroom
+  (`world.apartments`, #5819), which becomes their home and `current_residence`. A new
+  character can reach the trickle gate with zero manual player action.
 - **Intentional emergent synergy — sanctum Homecoming satisfies the same gate:** the Ritual of
   Homecoming (`perform_homecoming_ritual` → `apply_homecoming_gain`, `services/sanctum_rituals.py`
   / `services/sanctum_lvm.py`) grows a Sanctum's consecrated resonance by writing/incrementing a

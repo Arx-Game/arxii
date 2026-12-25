@@ -6326,8 +6326,8 @@ Resonance Gain" in `docs/systems/INDEX.md`). Current values:
   (#2036): `SetPrimaryHomeAction` declares `CharacterSheet.current_residence`,
   `tag_room_resonance`/`untag_room_resonance` tag the room's aura, `residence_trickle_tick()`
   writes a `TrickleAccrual` row daily for the tagged∩claimed intersection (since #5308 it grants
-  nothing itself, so this `GainSource` is legacy: only ledger rows from before that change carry it); `StartingArea.grants_residence_tenancy`
-  auto-grants a CG starting tenancy so the gate is reachable with zero manual player step. A
+  nothing itself, so this `GainSource` is legacy: only ledger rows from before that change carry it); A new character's
+  apartment bedroom (#5819) is their residence, so the gate is reachable with zero manual player step. A
   Sanctum's Ritual of Homecoming writes the same `LocationValueModifier` row shape onto its own
   room, so a resident Sanctum owner trickles from Homecoming growth as an intentional emergent
   synergy — see `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for detail.
