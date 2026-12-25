@@ -223,18 +223,13 @@ class RitualSessionFilterSet(django_filters.FilterSet):
         fields = ["as_invitee", "as_initiator", "ritual", "participation_rule", "scene"]
 
     def _my_sheet_ids(self) -> "list[int]":
-        """Resolve the requesting user's active character sheet PKs."""
-        from typing import cast  # noqa: PLC0415
-
-        from evennia.accounts.models import AccountDB  # noqa: PLC0415
-
-        from world.roster.models import RosterEntry  # noqa: PLC0415
+        """The character sheets whose rituals the requesting user may read."""
+        from world.magic.permissions import readable_session_sheet_ids  # noqa: PLC0415
 
         request = self.request
         if request is None or not request.user.is_authenticated:
             return []
-        user = cast(AccountDB, request.user)
-        return list(RosterEntry.objects.for_account(user).character_ids())
+        return list(readable_session_sheet_ids(request.user))
 
     def filter_as_invitee(
         self, queryset: QuerySet[RitualSession], name: str, value: str

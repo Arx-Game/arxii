@@ -15,19 +15,34 @@ its owner while it is lent (#4418). Staff act as the characters they play, like 
 
 from __future__ import annotations
 
+from django.test import tag
 from django.utils import timezone
 from evennia.accounts.models import AccountDB
+from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.combat.constants import CombatManeuver
+from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.test_helpers import make_fight
+from world.magic.constants import ParticipantState
+from world.magic.factories import (
+    CovenantFormationRitualFactory,
+    CovenantInductionRitualFactory,
+    RitualSessionFactory,
+    RitualSessionParticipantFactory,
+)
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import SelectionError
+from world.scenes.factories import SceneFactory
 from world.ships.factories import ShipDetailsFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
@@ -35,6 +50,7 @@ from world.vitals.factories import CharacterVitalsFactory
 SHIPS_URL = "/api/ships/ships/"
 JOURNALS_URL = "/api/journals/entries/"
 RITUAL_PICKS_URL = "/api/magic/anima-ritual/resonances/"
+SESSIONS_URL = "/api/magic/rituals/sessions/"
 
 
 class TwoTabsTwoCharactersJourney(JourneyCase):
@@ -177,3 +193,224 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
         vitals.save(update_fields=["life_state", "retired_at"])
 
         self.assertEqual(self.listed(self.ships_as(None)), [])
+
+
+class _TwoCharactersActing(JourneyCase):
+    """Kestrel (the saved selection) and Marlow, one account; Stranger is another player."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        room = cls.make_room("The Lantern")
+        kestrel = cls.make_player("Kestrel", room=room)
+        account = cls.account_of(kestrel)
+        marlow = CharacterFactory(db_key="Marlow", location=room)
+        marlow_sheet = CharacterSheetFactory(character=marlow)
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=marlow_sheet),
+            player_data=account.player_data,
+            end_date=None,
+        )
+        stranger = cls.make_player("Stranger", room=room)
+        cls.room_pk = room.pk
+        cls.account_pk = account.pk
+        cls.kestrel_pk = kestrel.pk
+        cls.marlow_pk = marlow.pk
+        cls.stranger_pk = stranger.pk
+        cls.stranger_account_pk = cls.account_of(stranger).pk
+
+    def sheet(self, pk: int) -> CharacterSheet:
+        return CharacterSheet.objects.get(pk=pk)
+
+    def owner(self) -> AccountDB:
+        return AccountDB.objects.get(pk=self.account_pk)
+
+    def lend_marlow(self) -> AccountDB:
+        """Lend Marlow to another account, which also plays a character of its own."""
+        borrower = AccountFactory()
+        own = CharacterSheetFactory()
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=own),
+            player_data__account=borrower,
+            end_date=None,
+        )
+        NPCLoanFactory(
+            roster_entry=self.sheet(self.marlow_pk).roster_entry,
+            borrower=borrower,
+            offered_by=self.owner(),
+            status=NPCLoanStatus.ACTIVE,
+        )
+        return borrower
+
+    def post(
+        self, account: AccountDB, character_id: int | None, url: str, body: dict | None = None
+    ) -> Response:
+        headers = {} if character_id is None else {"X-Character-ID": str(character_id)}
+        return self.api(account).post(url, body or {}, format="json", headers=headers)
+
+
+class TwoTabsInOneFightJourney(_TwoCharactersActing):
+    def fight(self, *character_pks: int) -> int:
+        """A fight in the room, with these characters seated in this order."""
+        room = ObjectDB.objects.get(pk=self.room_pk)
+        fight = make_fight(
+            pcs=[self.sheet(pk) for pk in character_pks],
+            room=room,
+            scene=SceneFactory(location=RoomProfile.objects.get_or_create(objectdb=room)[0]),
+        )
+        return fight.encounter.pk
+
+    def fleeing(self, encounter_pk: int) -> list[int]:
+        return list(
+            CombatRoundAction.objects.filter(
+                participant__encounter_id=encounter_pk, maneuver=CombatManeuver.FLEE
+            ).values_list("participant__character_sheet_id", flat=True)
+        )
+
+    @tag("regression")
+    def test_a_click_in_one_tab_acts_for_that_tabs_fighter(self) -> None:
+        """Regression for a fight acting for the first of an account's two fighters."""
+        for tab in (self.kestrel_pk, self.marlow_pk):
+            with self.subTest(tab=tab):
+                fight = self.fight(self.kestrel_pk, self.marlow_pk)
+
+                fled = self.post(self.owner(), tab, f"/api/combat/{fight}/flee/")
+
+                self.assertEqual(fled.status_code, status.HTTP_200_OK, fled.data)
+                self.assertEqual(self.fleeing(fight), [tab])
+
+    @tag("regression")
+    def test_a_tab_whose_character_is_not_in_the_fight_cannot_act_in_it(self) -> None:
+        """Regression for a second tab acting for a fighter it does not play."""
+        fight = self.fight(self.kestrel_pk)
+
+        refused = self.post(self.owner(), self.marlow_pk, f"/api/combat/{fight}/flee/")
+
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.fleeing(fight), [])
+
+    @tag("regression")
+    def test_the_borrower_of_a_lent_character_joins_and_acts_and_the_owner_cannot(self) -> None:
+        """Regression for the borrower of a lent NPC being kept out of its fight."""
+        fight = self.fight(self.stranger_pk)
+        borrower = self.lend_marlow()
+        CharacterVitalsFactory(character_sheet=self.sheet(self.marlow_pk))
+
+        joined = self.post(borrower, self.marlow_pk, f"/api/combat/{fight}/join/")
+        self.assertEqual(joined.status_code, status.HTTP_200_OK, joined.data)
+        mine = next(
+            row
+            for row in joined.data["participants"]
+            if row["character_sheet_id"] == self.marlow_pk
+        )
+        self.assertIsNotNone(mine["health"])
+        self.assertTrue(
+            CombatParticipant.objects.filter(
+                encounter_id=fight, character_sheet_id=self.marlow_pk
+            ).exists()
+        )
+
+        for character_id in (self.kestrel_pk, self.marlow_pk):
+            with self.subTest(owner_tab=character_id):
+                refused = self.post(self.owner(), character_id, f"/api/combat/{fight}/flee/")
+                self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.fleeing(fight), [])
+
+        fled = self.post(borrower, self.marlow_pk, f"/api/combat/{fight}/flee/")
+        self.assertEqual(fled.status_code, status.HTTP_200_OK, fled.data)
+        self.assertEqual(self.fleeing(fight), [self.marlow_pk])
+
+
+class TwoTabsAndAGroupRitualJourney(_TwoCharactersActing):
+    def session(self, initiator_pk: int, *invited_pks: int) -> int:
+        """An induction begun by one character with these invited. It outlives one refusal."""
+        ritual = CovenantInductionRitualFactory()
+        session = RitualSessionFactory(ritual=ritual, initiator=self.sheet(initiator_pk))
+        for pk in (initiator_pk, *invited_pks):
+            RitualSessionParticipantFactory(
+                session=session,
+                character_sheet=self.sheet(pk),
+                state=ParticipantState.ACCEPTED if pk == initiator_pk else ParticipantState.INVITED,
+            )
+        return session.pk
+
+    def states(self, session_pk: int) -> dict[int, str]:
+        return dict(
+            RitualSessionParticipant.objects.filter(session_id=session_pk).values_list(
+                "character_sheet_id", "state"
+            )
+        )
+
+    @tag("regression")
+    def test_the_invitation_answered_is_the_one_for_the_tabs_character(self) -> None:
+        """Regression for an invitation answered for the account's other character."""
+        for answer, state in (
+            ("accept", ParticipantState.ACCEPTED),
+            ("decline", ParticipantState.DECLINED),
+        ):
+            with self.subTest(answer=answer):
+                session = self.session(self.stranger_pk, self.kestrel_pk, self.marlow_pk)
+
+                answered = self.post(
+                    self.owner(), self.marlow_pk, f"{SESSIONS_URL}{session}/{answer}/"
+                )
+
+                self.assertLess(answered.status_code, 300, answered.data)
+                states = self.states(session)
+                self.assertEqual(states[self.marlow_pk], state)
+                self.assertEqual(states[self.kestrel_pk], ParticipantState.INVITED)
+
+    @tag("regression")
+    def test_only_the_tab_of_the_character_who_began_it_can_cancel(self) -> None:
+        """Regression for a ritual cancelled from the tab of another character."""
+        session = self.session(self.marlow_pk, self.stranger_pk)
+        url = f"{SESSIONS_URL}{session}/"
+
+        refused = self.api(self.owner()).delete(
+            url, headers={"X-Character-ID": str(self.kestrel_pk)}
+        )
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN, refused.data)
+        self.assertTrue(RitualSession.objects.filter(pk=session).exists())
+
+        cancelled = self.api(self.owner()).delete(
+            url, headers={"X-Character-ID": str(self.marlow_pk)}
+        )
+        self.assertEqual(cancelled.status_code, status.HTTP_204_NO_CONTENT)
+
+    def begin(self, account: AccountDB, character_id: int | None) -> Response:
+        ritual = CovenantFormationRitualFactory()
+        body = {"ritual_id": ritual.pk, "invitee_ids": [self.stranger_pk]}
+        return self.post(account, character_id, SESSIONS_URL, body)
+
+    @tag("regression")
+    def test_a_ritual_begun_on_a_borrowed_character_is_that_characters(self) -> None:
+        """Regression for a borrowed NPC's ritual begun by the borrower's own character."""
+        borrower = self.lend_marlow()
+
+        begun = self.begin(borrower, self.marlow_pk)
+
+        self.assertEqual(begun.status_code, status.HTTP_201_CREATED, begun.data)
+        session = RitualSession.objects.get()
+        self.assertEqual(session.initiator_id, self.marlow_pk)
+        headers = {"X-Character-ID": str(self.marlow_pk)}
+        inbox = self.api(borrower).get(SESSIONS_URL, {"as_initiator": "me"}, headers=headers)
+        self.assertEqual([row["id"] for row in inbox.data], [session.pk])
+        self.assertEqual(inbox.data[0]["my_role"]["role"], "initiator")
+        cancelled = self.api(borrower).delete(f"{SESSIONS_URL}{session.pk}/", headers=headers)
+        self.assertEqual(cancelled.status_code, status.HTTP_204_NO_CONTENT)
+
+    @tag("regression")
+    def test_a_ritual_is_not_begun_when_no_character_is_chosen(self) -> None:
+        """Regression for a ritual begun by a character nobody chose."""
+        account = AccountFactory()
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=CharacterSheetFactory()),
+            player_data__account=account,
+            end_date=None,
+        )
+
+        refused = self.begin(account, None)
+
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.data)
+        self.assertIn("Choose a character before you begin this ritual.", str(refused.data))
+        self.assertFalse(RitualSession.objects.exists())

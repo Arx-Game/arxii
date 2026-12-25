@@ -1,10 +1,15 @@
 """Permission classes for combat API endpoints."""
 
+from typing import TYPE_CHECKING, cast
+
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from world.combat.models import CombatEncounter
+
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
 
 _CREATE_ACTION = "create"
 # Actions with no CombatEncounter object yet, gated by the *named scene's*
@@ -53,23 +58,14 @@ def can_view_encounter_effects(user: object, encounter: CombatEncounter) -> bool
     )
 
 
-def _viewer_character_ids(request: Request, _view: APIView) -> frozenset[int]:
-    """Return the request user's played character_sheet ids.
+def _acting_sheet_id(view: APIView) -> int | None:
+    """The sheet of the character the request acts as (``acting_persona``), or None.
 
-    Reads ``request.user.played_character_sheet_ids`` — a cached_property
-    on the ``Account`` typeclass populated lazily and invalidated when
-    any of the account's ``RosterTenure`` rows mutate (see
-    ``RosterTenure.related_cache_fields``). The cache lives on the
-    identity-mapped Account instance, so it persists across requests for
-    the same user within the same Python process.
-
-    For anonymous users or non-Account user models, ``AttributeError``
-    bubbles up from the missing property and we return an empty set.
+    Acting in a fight belongs to that character alone (#5593): the account's other
+    characters do not count, and a lent NPC is the borrower's while the loan runs.
     """
-    try:
-        return request.user.played_character_sheet_ids
-    except AttributeError:
-        return frozenset()
+    persona = cast("ActingPersonaMixin", view).acting_persona
+    return None if persona is None else persona.character_sheet_id
 
 
 class IsEncounterGMOrStaff(BasePermission):
@@ -128,13 +124,10 @@ class IsEncounterGMOrStaff(BasePermission):
 
 
 class IsEncounterParticipant(BasePermission):
-    """Allow authenticated users who have an active CombatParticipant.
+    """Allow a request whose acting character has a CombatParticipant here.
 
     Reads the encounter's ``participants_cached`` (prefetched by
     _base_queryset; popped by each participant save or delete, #4784).
-    Routes the roster lookup through the view's per-request cache when
-    available so the permission check and view body share a single roster
-    query.
 
     **No staff bypass.** The endpoints gated by this permission
     (``declare``, ``ready``, ``my_action``, ``flee``, ``upgrade_combo``,
@@ -153,12 +146,12 @@ class IsEncounterParticipant(BasePermission):
         view: APIView,
         obj: CombatEncounter,
     ) -> bool:
-        character_ids = _viewer_character_ids(request, view)
-        return any(p.character_sheet.character_id in character_ids for p in obj.participants_cached)
+        sheet_id = _acting_sheet_id(view)
+        return any(p.character_sheet_id == sheet_id for p in obj.participants_cached)
 
 
 class IsInEncounterRoom(BasePermission):
-    """Allow any PC currently in the encounter's scene location.
+    """Allow a request whose acting character is in the encounter's scene location.
 
     Uses Scene.has_character_present() which reads the room's contents
     cache — no DB query for location presence.
@@ -172,5 +165,5 @@ class IsInEncounterRoom(BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        character_ids = _viewer_character_ids(request, view)
-        return obj.scene.has_character_present(character_ids)
+        sheet_id = _acting_sheet_id(view)
+        return sheet_id is not None and obj.scene.has_character_present({sheet_id})

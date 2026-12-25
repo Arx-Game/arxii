@@ -11145,7 +11145,10 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
 - **API:** `/api/combat/` — GM lifecycle (begin_round, resolve_round, add/remove
   participant, add opponent, pause), player actions (declare, ready, interpose, cover,
   yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley),
-  duel challenge endpoints. **Round combos (#3553):** `available_combos` returns
+  duel challenge endpoints. A player action is the acting character's seat alone
+  (`acting_persona`, #5593), never another character of the account, and a lent NPC's is
+  the borrower's; `join` needs that character in the scene's room. What a viewer may read
+  also covers every character the account plays or can act as. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the
   `bonus_damage`/`bypass_soak` rider and `complete`; `detect_available_combos` is its complete
