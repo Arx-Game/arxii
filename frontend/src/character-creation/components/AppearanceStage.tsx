@@ -504,11 +504,13 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
             </>
           )}
         </Note>
+        <Note lead="Birthday">Friends see it coming up in the Town Crier’s tidings.</Note>
         {draft.height_band && (
           <Note lead="Height">Other characters see you as “{draft.height_band.display_name}”.</Note>
         )}
         {/* Moved from MarkingsEditor.tsx, which has no margin of its own. */}
         <Note lead="Markings">Clothing hides a marking on the parts it covers.</Note>
+        <Note lead="Physical description">Optional. It follows the automatic description.</Note>
       </Marginalia>
     </>
   );

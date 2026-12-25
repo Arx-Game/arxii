@@ -180,7 +180,9 @@ export function DuelAcknowledgeRiskBanner({
       data-testid="duel-acknowledge-risk-banner"
     >
       <p className="section-label text-destructive">Lethal duel</p>
-      <p className="text-sm text-foreground">This duel can kill.</p>
+      <p className="text-sm text-foreground">
+        This duel can kill. Acknowledge the risk before acting.
+      </p>
 
       <button
         type="button"

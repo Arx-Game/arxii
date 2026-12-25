@@ -138,7 +138,7 @@ const TABLE_TALK_NO_PLACE = 'You are not at a table. Take a seat first.';
 const TABLE_TALK_OTHER_PLACE = 'You are not at that place.';
 /** Said when a companion is chosen in a conversation the room does not hear; the text stays. */
 const COMPANION_NOT_PRIVATE =
-  "The whole room would see your companion's pose. Speak as yourself to send this line.";
+  "The whole room would see your companion's pose. Pick 'as self' to send this line.";
 
 /** No command names yet (before the first `commands` frame): one stable empty list. */
 const NO_COMMAND_NAMES: readonly string[] = [];

@@ -278,7 +278,7 @@ function KindButton({ kind, hasUnlock, onSelect }: KindButtonProps) {
 
   let tooltipText = '';
   if (noUnlock && !notSupported) {
-    tooltipText = `Needs a Thread Weaving Unlock for ${meta.label}.`;
+    tooltipText = `Needs a Thread Weaving Unlock for ${meta.label}. Teachers offer them.`;
   } else if (notSupported && meta.unsupportedNote) {
     tooltipText = meta.unsupportedNote;
   }
@@ -740,7 +740,7 @@ export function WeaveThreadWizard({
 
         {!resonancesLoading && (!characterResonances || characterResonances.length === 0) && (
           <p className="text-sm text-muted-foreground" data-testid="resonance-empty">
-            No claimed resonances.
+            Claim a resonance first.
           </p>
         )}
 

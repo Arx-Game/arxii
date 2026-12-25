@@ -272,7 +272,9 @@ test('Final Touches with an enemy to choose', async ({ page }, testInfo) => {
 
 test('Lineage, Appearance and Identity', async ({ page }, testInfo) => {
   await openStage(page, draftAt(3), { [`${API}/tarot-cards/`]: TAROT });
-  await expect(page.getByText('No card drawn.', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('No card drawn. The card sets the surname.', { exact: true })
+  ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('lineage.png'), fullPage: true });
 
   await page.unrouteAll({ behavior: 'wait' });

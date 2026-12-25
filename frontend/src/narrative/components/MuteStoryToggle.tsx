@@ -44,7 +44,7 @@ export function MuteStoryToggle({ storyId }: MuteStoryToggleProps) {
       onClick={handleClick}
       disabled={isPending}
       aria-label={label}
-      title={label}
+      title={isMuted ? label : `${label} (still on the dashboard)`}
       data-testid="mute-story-toggle"
       data-muted={isMuted ? 'true' : 'false'}
     >

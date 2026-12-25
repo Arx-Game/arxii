@@ -515,6 +515,7 @@ function PersonQuestion({ slot, template, draft, value, onSetFigure }: PersonQue
         onChange={(e) => onSetFigure(e.target.value)}
         placeholder={slot.example || undefined}
       />
+      <p className="text-xs text-muted-foreground">Someone below the group&apos;s leaders.</p>
     </div>
   );
 }

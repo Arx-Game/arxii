@@ -413,7 +413,7 @@ const FACE_TEXTS: ReadonlyArray<{
 }> = [
   { key: 'concept', label: 'Concept', rows: 1 },
   { key: 'quote', label: 'Quote', rows: 1 },
-  { key: 'background', label: 'Background', rows: 4 },
+  { key: 'background', label: 'Background of this face', rows: 4 },
 ];
 
 /** The face as the draft stores it: whole when named, null when the door is skipped. */

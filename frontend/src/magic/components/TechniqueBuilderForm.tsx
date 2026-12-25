@@ -105,15 +105,11 @@ const DEBOUNCE_MS = 500;
 // ---------------------------------------------------------------------------
 
 interface BudgetMeterProps {
-  breakdown: TechniqueCostBreakdown | null;
+  breakdown: TechniqueCostBreakdown;
   mode: 'staff' | 'player';
 }
 
 function BudgetMeter({ breakdown, mode }: BudgetMeterProps) {
-  if (!breakdown) {
-    return null;
-  }
-
   const pct = breakdown.budget > 0 ? (breakdown.total_cost / breakdown.budget) * 100 : 0;
   const overBudget = !breakdown.within_budget;
 
@@ -527,14 +523,16 @@ export function TechniqueBuilderForm({
       {/* ------------------------------------------------------------------ */}
       {/* Budget meter                                                         */}
       {/* ------------------------------------------------------------------ */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Budget</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <BudgetMeter breakdown={breakdown} mode={mode} />
-        </CardContent>
-      </Card>
+      {breakdown && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Budget</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BudgetMeter breakdown={breakdown} mode={mode} />
+          </CardContent>
+        </Card>
+      )}
 
       {/* ------------------------------------------------------------------ */}
       {/* Error banner + submit                                                */}

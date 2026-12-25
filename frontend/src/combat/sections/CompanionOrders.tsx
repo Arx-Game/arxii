@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { PawPrint } from 'lucide-react';
 import { toast } from 'sonner';
+import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -171,8 +172,10 @@ function CompanionOrderCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">{companion.name}</p>
           <p className="truncate text-[10px] text-muted-foreground">
-            {companion.archetype.name}{' '}
-            {orderSummary(savedOrder, encounter.participants, encounter.opponents)}
+            <LabelParts>
+              {companion.archetype.name}
+              {orderSummary(savedOrder, encounter.participants, encounter.opponents)}
+            </LabelParts>
           </p>
         </div>
       </div>

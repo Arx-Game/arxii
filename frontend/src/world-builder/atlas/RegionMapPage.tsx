@@ -493,7 +493,8 @@ export function RegionMapPage({
     if (typeof document === 'undefined' || !document.fonts) return undefined;
     let live = true;
     const faces = (Object.keys(NAME_STYLES) as NameTier[]).map((tier) =>
-      document.fonts.load(nameFont(tier))
+      // both files of the face: a name may hold a letter from outside Latin-1
+      document.fonts.load(nameFont(tier), 'A\u0141')
     );
     void Promise.allSettled(faces).then(() => {
       if (live) setFontsLoaded(true);

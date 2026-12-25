@@ -957,7 +957,7 @@ function SummonTab({ characterId, targetCharacterId }: TabProps) {
         ref: { backend: 'registry', registry_key: 'summon_player' },
         kwargs: { target: targetCharacterId },
       })
-      .then((result) => reportResult(result, 'Invitation sent.'))
+      .then((result) => reportResult(result, 'Invitation sent. They must accept it first.'))
       .catch(() => toast.error('Could not summon that character.'));
   }
 

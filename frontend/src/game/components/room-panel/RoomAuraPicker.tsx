@@ -73,7 +73,7 @@ export function RoomAuraPicker({ characterId, roomId }: RoomAuraPickerProps) {
     if (resonances.length === 0) {
       return (
         <p className="text-sm text-muted-foreground" data-testid="room-aura-no-resonances">
-          No claimed resonances.
+          Claim a resonance first.
         </p>
       );
     }

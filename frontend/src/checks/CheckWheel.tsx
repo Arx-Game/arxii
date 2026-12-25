@@ -596,6 +596,10 @@ export function CheckWheel() {
           skipRequested={skipRequested}
           onStageChange={setDone}
         />
+
+        {!done && !ownLethal && (
+          <p className="text-center text-xs text-muted-foreground">Click to skip</p>
+        )}
       </DialogContent>
     </Dialog>
   );

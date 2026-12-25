@@ -197,7 +197,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
         value={pose}
         onChange={(e) => setPose(e.target.value)}
         placeholder="How the tale is told"
-        aria-label="Telling"
+        aria-label="How you tell it"
         maxLength={2000}
         rows={4}
       />

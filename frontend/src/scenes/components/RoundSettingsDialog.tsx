@@ -88,8 +88,9 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
           <div className="space-y-4">
             {isDanger && (
               <p className="text-xs text-muted-foreground">
-                While somebody in this round is in danger, only the scene&apos;s GM or staff can
-                change its settings.
+                A danger started this round, and the round ends when the danger is over. While
+                somebody in it is in danger, only the scene&apos;s GM or staff can change its
+                settings.
               </p>
             )}
 

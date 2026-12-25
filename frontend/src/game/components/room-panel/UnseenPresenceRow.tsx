@@ -51,7 +51,7 @@ export function UnseenPresenceRow({ viewerPersonaId }: UnseenPresenceRowProps) {
     onSuccess: () => {
       setDialogOpen(false);
       setDescription('');
-      toast.success('Report filed.');
+      toast.success('Report filed. Staff will review it, and the presence stays anonymous to you.');
     },
     onError: (error: Error) => toast.error(error.message),
   });

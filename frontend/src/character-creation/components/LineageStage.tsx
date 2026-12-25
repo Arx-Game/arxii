@@ -698,7 +698,9 @@ export function TarotNamingRitual({ draft }: TarotNamingRitualProps) {
               </p>
             </div>
           ) : (
-            <p className="text-center text-muted-foreground">No card drawn.</p>
+            <p className="text-center text-muted-foreground">
+              No card drawn. The card sets the surname.
+            </p>
           )}
         </CardContent>
       </Card>

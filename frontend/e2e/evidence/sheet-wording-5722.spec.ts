@@ -344,7 +344,7 @@ test.describe('the character sheet', () => {
       ],
     });
     await expect(page.getByText('No Glimpse yet.', { exact: true })).toBeVisible();
-    await expect(page.getByText('No claimed resonances.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Claim a resonance first.', { exact: true })).toBeVisible();
     await expectNoMiddleDot(page);
     await page.screenshot({ path: testInfo.outputPath('magic.png'), fullPage: true });
 
@@ -732,7 +732,11 @@ test('threads, sanctums and Mage Scars', async ({ page }, testInfo) => {
 
   await page.unrouteAll({ behavior: 'wait' });
   await open(page, '/sanctums');
-  await expect(page.getByText('No Sanctums yet.', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('No Sanctums yet. To make one, open an install Project in a room you own.', {
+      exact: true,
+    })
+  ).toBeVisible();
 
   await page.unrouteAll({ behavior: 'wait' });
   await open(page, '/magic/alterations');
