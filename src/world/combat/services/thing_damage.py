@@ -297,7 +297,7 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     toughness something else holds for the thing (an exit's bars): it sets the toughness and the
     pool in place of the durability property.
     """
-    from world.apartments.doors import forcing_refused  # noqa: PLC0415
+    from world.apartments.doors import forcing_refused, holding_halves  # noqa: PLC0415
     from world.combat.services.declarations.strike import (  # noqa: PLC0415
         bare_hands,
         strike_check_type,
@@ -306,6 +306,12 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
 
     if forcing_refused(thing):
         raise DoorNotForceable
+
+    # What holds a door may be on the way back (#5829): the blow lands there, bars first.
+    if thing.db_destination_id is not None:
+        held = holding_halves(thing)
+        if held:
+            thing = next((each for each in held if _standing_bars(each) is not None), held[0])
 
     bars = _standing_bars(thing)
     if standing_level is None and bars is not None:
