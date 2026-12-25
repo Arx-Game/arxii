@@ -134,6 +134,7 @@
 **Foreign Keys:**
   - objectdb -> evennia.ObjectDB [OneToOne]
 **Pointed to by:**
+  - apartment_room <- apartments.ApartmentRoom
   - bars_details <- room_features.ExitBarsDetails
   - defense_progression_projects <- room_features.DefenseProgressionDetails
 
@@ -208,6 +209,9 @@
   - size -> evennia_extensions.RoomSizeTier [FK] (nullable)
   - default_blueprint -> areas.PositionBlueprint [FK] (nullable)
 **Pointed to by:**
+  - apartment_sites <- apartments.ApartmentSite
+  - apartment_hall <- apartments.ApartmentHall
+  - apartment_room <- apartments.ApartmentRoom
   - boards <- boards.Board
   - entry_for_buildings <- buildings.Building
   - design_details <- buildings.InteriorDesignDetails
@@ -469,6 +473,58 @@
 - `transfer_food(*, source_domain, target_domain, amount: 'int', acting_persona=None, character=None) -> 'FoodTransferResult' - Move food from source stockpile to target stockpile (#2219).`
 
 
+## world.apartments
+
+### ApartmentHall
+**Foreign Keys:**
+  - site -> apartments.ApartmentSite [FK]
+  - area -> areas.Area [FK]
+  - room_profile -> evennia_extensions.RoomProfile [OneToOne]
+**Pointed to by:**
+  - rooms <- apartments.ApartmentRoom
+
+### ApartmentRoom
+**Foreign Keys:**
+  - hall -> apartments.ApartmentHall [FK]
+  - site -> apartments.ApartmentSite [FK]
+  - resident -> character_sheets.CharacterSheet [FK]
+  - room_profile -> evennia_extensions.RoomProfile [OneToOne]
+  - door -> evennia_extensions.ExitProfile [OneToOne]
+
+### ApartmentSite
+**Foreign Keys:**
+  - circle -> evennia_extensions.RoomProfile [FK]
+  - beginnings -> character_creation.Beginnings [OneToOne] (nullable)
+  - mission_template -> missions.MissionTemplate [OneToOne] (nullable)
+**Pointed to by:**
+  - templates <- apartments.ApartmentTemplate
+  - halls <- apartments.ApartmentHall
+  - rooms <- apartments.ApartmentRoom
+
+### ApartmentTemplate
+**Foreign Keys:**
+  - site -> apartments.ApartmentSite [FK]
+  - size -> evennia_extensions.RoomSizeTier [FK] (nullable)
+
+### Service Functions
+- `apply_template(template: 'ApartmentTemplate') -> 'None' - Carry a written template to every room still using it.`
+- `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
+- `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
+- `grant_apartment(sheet: 'CharacterSheet', site: 'ApartmentSite') -> 'ApartmentRoom' - Give the character a bedroom at ``site``; the one they hold there if any.`
+- `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
+- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a finished run the room its mission grants, if it grants one.`
+- `hall_index(place: 'HallPlace') -> 'int' - How many halls fill before the hall at ``place``.`
+- `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
+- `homes_of(persona: 'Persona') -> 'list[Home]' - The house buildings ``persona`` owns and the bedrooms they hold, in two queries.`
+- `note_resident_text(profile: 'RoomProfile') -> 'None' - After an edit of a room: whether an apartment bedroom now has words of its own.`
+- `reapply_piece(site: 'ApartmentSite', piece: 'str') -> 'None' - Carry a piece's template to its rooms again, the placeholder where it has none.`
+- `rename_resident_doors(sheet: 'CharacterSheet', name: 'str') -> 'None' - Carry a character's new name to the doors of their bedrooms.`
+- `restore_template_text(room: 'ApartmentRoom') -> 'None' - Put a bedroom back to its template's name and description.`
+- `template_description(site: 'ApartmentSite', piece: 'str') -> 'str'`
+- `template_name(site: 'ApartmentSite', piece: 'str') -> 'str'`
+- `untouched_room_description(profile: 'RoomProfile') -> 'str' - The template text for an apartment room or hall with none of its own, else "".`
+
+
 ## world.areas
 
 ### Area
@@ -481,6 +537,7 @@
   - exile_destination -> evennia_extensions.RoomProfile [FK] (nullable)
   - allowed_building_kinds -> buildings.BuildingKind [M2M]
 **Pointed to by:**
+  - apartment_halls <- apartments.ApartmentHall
   - children <- areas.Area
   - quality <- areas.AreaQuality
   - cleanup_projects <- areas.CleanupProjectDetails
@@ -1518,6 +1575,7 @@
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
 **Pointed to by:**
+  - apartment_site <- apartments.ApartmentSite
   - enemy_offers <- character_creation.BeginningEnemyOffer
   - beginning_traditions <- character_creation.BeginningTradition
   - origin_templates <- character_creation.OriginTemplate
@@ -1748,6 +1806,7 @@
 - `clear_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot') -> 'None' - Delete a slot answer and recompute state.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
+- `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
 - `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
@@ -1760,6 +1819,7 @@
 - `finalize_magic_data(draft: 'CharacterDraft', sheet: 'CharacterSheet') -> 'None' - Give the new character its magic from the draft's picks (``provision_magic``, #4224).`
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
+- `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -1814,6 +1874,7 @@
   - stat_trackers <- achievements.StatTracker
   - achievements <- achievements.CharacterAchievement
   - action_points <- action_points.ActionPointPool
+  - apartment_rooms <- apartments.ApartmentRoom
   - conjured_obstacles <- areas.PositionEdge
   - ramparts <- areas.Rampart
   - consequence_outcomes <- checks.ConsequenceOutcome
@@ -3162,7 +3223,7 @@
 - `engagement_of_any_type_for(character: 'ObjectDB') -> 'CharacterEngagement | None' - The character's live ``CharacterEngagement`` whatever its type, or None (#4738).`
 - `ensure_opponent_plans(encounter: 'CombatEncounter') -> 'None' - Give every plannable opponent still without a plan this round its plan (#4607).`
 - `expire_pulls_for_round(encounter: 'CombatEncounter') -> 'None' - Delete all CombatPull rows from prior rounds and recompute affected max_health.`
-- `finalize_new_encounter(encounter: 'CombatEncounter') -> 'None' - Apply the post-creation defaults every "scene-anchored, no explicit room" creation`
+- `finalize_new_encounter(encounter: 'CombatEncounter', *, started_by: 'AccountDB | None' = None) -> 'None' - Apply the post-creation defaults every "scene-anchored, no explicit room" creation`
 - `get_clash_config() -> 'ClashConfig' - Get-or-create the ClashConfig singleton (pk=1).`
 - `get_concentration_check_type() -> 'CheckType' - Return the seeded 'Concentration' CheckType rolled at sustained-action`
 - `get_flee_config() -> 'FleeConfig' - Return the seeded FleeConfig singleton (#878).`
@@ -3716,6 +3777,7 @@
 - `ensure_poison_content() -> None - Idempotently seed poison content (#1050).`
 - `expire_end_of_combat_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all UNTIL_END_OF_COMBAT conditions from the given targets.`
 - `expire_scene_scoped_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all SCENE-duration conditions from the given targets.`
+- `fill_cold_lists(owners: 'Iterable[Any]', name: 'str', load: 'Callable[[list[int]], Iterable[tuple[int, Any]]]') -> 'None' - Fill the kept list ``name`` of every owner that has none yet, in one query.`
 - `find_bond_thread(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'Thread | None' - The helper's own live thread anchored to the patient, or None.`
 - `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
 - `get_aggro_priority(character_sheet: 'CharacterSheet') -> int - Get the total aggro priority from all conditions.`
@@ -4692,7 +4754,7 @@
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`
 - `complete_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from ACTIVE to COMPLETED, finish linked scenes, and revert room.`
 - `contribute_grandeur(event: world.events.models.Event, persona: world.scenes.models.Persona, *, category: str, amount: int, from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> world.events.models.EventGrandeurContribution - Spend on an event's grandeur budget — a currency sink tagged per category (#2357).`
-- `create_event(*, name: str, location_id: int, scheduled_real_time: datetime.datetime, host_persona: world.scenes.models.Persona, description: str = '', is_public: bool = True, scheduled_ic_time: datetime.datetime | None = None, time_phase: str = TimePhase.DAY, status: str = EventStatus.DRAFT) -> world.events.models.Event - Create an event with a primary host.`
+- `create_event(*, name: str, location_id: int, scheduled_real_time: datetime.datetime, host_persona: world.scenes.models.Persona, description: str = '', is_public: bool = True, scheduled_ic_time: datetime.datetime | None = None, time_phase: str = TimePhase.DAY, status: str = EventStatus.DRAFT, account: 'AccountDB | None' = None) -> world.events.models.Event - Create an event with a primary host.`
 - `designate_catering_container(event: world.events.models.Event, contributor: 'ObjectDB', container_instance: 'ItemInstance') -> world.events.models.EventCatering - Flag a container as catering for *event* (#2869).`
 - `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
 - `get_visible_events(persona: world.scenes.models.Persona | None = None, *, include_public: bool = True) -> django.db.models.query.QuerySet - Return events visible to a persona.`
@@ -4703,11 +4765,13 @@
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
+- `may_hold_event_in(location: evennia_extensions.models.RoomProfile, persona: world.scenes.models.Persona | None, *, account: 'AccountDB | None' = None) -> bool - Whether ``persona``, played by ``account``, may hold an event in this room (#5034).`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
+- `room_is_publicly_listed(room: evennia.objects.models.ObjectDB) -> bool - Whether a room appears in public listings. Missing RoomProfile -> not public.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`
 - `set_room_description_overlay(event: world.events.models.Event, overlay_text: str) -> world.events.models.EventModification - Set or update the room description overlay for an event.`
 - `shift_upcoming_events(plan: world.game_clock.jump.JumpPlan, delta: datetime.timedelta) -> int - Plan moving every upcoming event's IC time by ``delta``; return how many (#5248).`
-- `start_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from SCHEDULED to ACTIVE and create a linked Scene.`
+- `start_event(event: world.events.models.Event, *, account: 'AccountDB | None' = None) -> world.events.models.Event - Transition an event from SCHEDULED to ACTIVE and create a linked Scene.`
 - `tag_catered_provision(item_instance: 'ItemInstance', container_instance: 'ItemInstance', contributor: 'ObjectDB | None' = None) -> world.events.models.EventCatering | None - Tag a consumable set out in a catering vessel (#2869).`
 - `upcoming_events() -> django.db.models.query.QuerySet - Events that have not begun and whose real start is still ahead.`
 - `validate_location_gap(location_id: int, scheduled_real_time: datetime.datetime, exclude_event_id: int | None = None) -> bool - Check that no other event at this location is within LOCATION_GAP_HOURS.`
@@ -5286,9 +5350,10 @@
 - `has_room_budget_capacity(account: 'AccountDB | None', *, area: 'Area', rooms_needed: 'int' = 1) -> 'bool' - Whether digging ``rooms_needed`` more room(s) under ``area`` fits some`
 - `idle_tables(threshold_days: 'int' = 14) -> 'QuerySet[GMTable]' - ACTIVE tables whose GM's ``last_active_at`` is older than the threshold (#2004).`
 - `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story of scope ``tier``, or None when they may (#4599).`
+- `is_own_character_request(account: 'AccountDB', sheet_id: 'int') -> 'bool' - Whether a sheet request is for a character ``account`` plays (#5034).`
 - `join_table(table: 'GMTable', persona: 'Persona') -> 'GMTableMembership' - Add a persona to a table. Idempotent — returns existing active`
 - `leave_table(membership: 'GMTableMembership') -> 'None' - Soft-leave a membership. No-op if already left.`
-- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
+- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable', sheet_id: 'int') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
 - `offer_gm_summon(gm_profile: 'GMProfile | None', target_sheet: 'CharacterSheet', *, room: 'RoomProfile', scene: 'Scene | None' = None, gm_display_name: 'str' = '') -> 'GMSummonOffer' - Create or replace a pending GM summon offer for ``target_sheet`` (#3071).`
 - `played_sheet_ids(user: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet[RosterEntry]' - The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).`
 - `promote_gm(profile: 'GMProfile', new_level: 'str', *, changed_by: 'AccountDB', reason: 'str') -> 'GMLevelChange' - Set profile.level (promotion OR demotion), writing the audit row.`
@@ -6451,7 +6516,7 @@
 - `ap_regen_multiplier_pct(level: 'int') -> 'int' - The AP-regen percentage adjustment for a comfort level (#1514) — 0 at neutral (5).`
 - `area_order_difficulty(area: 'Area | None', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Check difficulty at ``level`` implied by an area's order versus crime (#696 items 1 and 8).`
 - `area_order_pressure(area: 'Area | None') -> 'int' - An area's CRIME total minus its ORDER total (#696 items 1 and 8); 0 for no area.`
-- `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862).`
+- `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862), each`
 - `assign_room_tenant(*, persona: 'Persona', room: 'DefaultObject', tenant_persona: 'Persona', kind: 'str' = LocationRole.TENANT, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - The player seam over ``grant_tenancy`` (#670, ladder #3902).`
 - `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
 - `can_grant(persona: 'Persona | None', room: 'DefaultObject', kind: 'str') -> 'bool' - Whether ``persona`` may hand out a grant of ``kind`` at ``room`` (#3902).`
@@ -6491,7 +6556,7 @@
 - `room_discomfort(room: 'DefaultObject') -> 'int' - Total residual environmental discomfort at a room (#1514, #1522).`
 - `room_enclosure(room: 'DefaultObject') -> 'RoomEnclosure' - The room's enclosure level (#1514); ``WALLED`` (a normal indoor room) if no profile.`
 - `room_exposure_breakdown(room: 'DefaultObject') -> 'list[AxisBreakdown]' - Per-axis pressure/mitigation/net for a room — the build-HUD's engine (#1514).`
-- `set_primary_home(*, persona: 'Persona', room: 'DefaultObject', notes: 'str' = '') -> 'LocationTenancy' - Designate one of the persona's active room tenancies as their home (#670, #2036).`
+- `set_primary_home(*, persona: 'Persona', room: 'DefaultObject', notes: 'str' = '') -> 'LocationTenancy' - Designate a room the persona may live in as their home (#670, #2036).`
 - `set_residence(*, character: 'DefaultObject', room: 'DefaultObject') -> 'None' - Set a character's primary residence (#1514).`
 - `set_room_display_data(*, room: 'DefaultObject', persona: 'Persona | None' = None, name: 'str | None' = None, description: 'str | None' = None, is_public: 'bool | None' = None, bypass_ownership: 'bool' = False) -> 'None' - Owner-or-tenant-gated edit of a room's display name, description, and public listing.`
 - `set_room_stat_modifier(room_profile: 'RoomProfile', stat_key: 'StatKey', *, source: 'str', value: 'int') -> 'LocationValueModifier | None' - Set the room-level ``(room_profile, stat_key, source)`` cascade row to ``value``.`
@@ -8892,6 +8957,7 @@
   - categories -> missions.MissionCategory [M2M]
   - themes -> missions.MissionTheme [M2M]
 **Pointed to by:**
+  - apartment_site <- apartments.ApartmentSite
   - clues <- clues.Clue
   - crisis_options <- societies.DomainCrisisTypeOption
   - situational_perks <- covenants.VowSituationalPerk

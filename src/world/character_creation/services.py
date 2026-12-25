@@ -23,6 +23,7 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
+from world.apartments.services import discarding_rooms_on_failure, grant_for_beginnings
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -251,6 +252,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
+@discarding_rooms_on_failure()  # a failed creation keeps no bedroom in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,
@@ -313,7 +315,6 @@ def finalize_character(
     if starting_room is not None:
         character.location = starting_room
         character.home = starting_room
-        _grant_cg_residence_tenancy(draft, starting_room, primary_persona)
         _grant_prelude_mission(draft, character, primary_persona)
         _grant_orientation_mission(draft, character, primary_persona)
 
@@ -328,11 +329,14 @@ def finalize_character(
     # Create stat trait values, skills, goals, distinctions, path history, post-CG bonuses
     _apply_character_mechanics(character, draft)
 
-    # The residence comfort modifier (#1514) was never computed at creation: the home is
-    # assigned directly above, so the tenancy grant's residence default sees a chosen
-    # residence and skips set_residence. Computed once here, after the distinctions, so a
-    # comfort lever picked at creation (#4394) is read along with the room itself.
-    if starting_room is not None:
+    # A bedroom in the Beginning's apartment building (#5819), where it has one. The
+    # character still arrives in the starting room; the bedroom becomes home, and nobody
+    # is made a tenant of the starting room.
+    apartment = grant_for_beginnings(sheet, draft.selected_beginnings)
+
+    # The residence comfort modifier (#1514). Computed once here, after the distinctions,
+    # so a comfort lever picked at creation (#4394) is read along with the room itself.
+    if starting_room is not None or apartment is not None:
         from world.locations.comfort_effect import recompute_comfort_regen_modifier  # noqa: PLC0415
 
         recompute_comfort_regen_modifier(cast("DefaultObject", character))
@@ -1381,40 +1385,6 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     if family_name:
         return f"{first_name} {family_name}"
     return first_name
-
-
-def _grant_cg_residence_tenancy(
-    draft: CharacterDraft,
-    starting_room: ObjectDB,
-    primary_persona: Persona,
-) -> None:
-    """Grant a residence tenancy at CG finalization when the area authors it (#2036).
-
-    Design item 4: closes the "Academy auto-residence" story with zero manual player
-    step. Guarded on ``StartingArea.grants_residence_tenancy`` (an authored per-area
-    toggle — not every starting area need be residence-backed) and on the starting
-    room actually resolving a ``RoomProfile`` (rooms may lack one during early
-    testing, per ``StartingArea``'s own docstring — a graceful no-op, matching
-    today's behavior for those rooms).
-
-    ``grant_tenancy`` auto-defaults both Evennia ``home`` (redundant with the direct
-    assignment the caller already made, but idempotent/harmless) and
-    ``CharacterSheet.current_residence`` via ``maybe_default_residence`` — the one
-    call that makes the daily residence-trickle gate reachable.
-    """
-    starting_area = draft.selected_area
-    if starting_area is None or not starting_area.grants_residence_tenancy:
-        return
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.character_creation.estate_writer import grant_residence  # noqa: PLC0415
-
-    try:
-        room_profile = starting_room.room_profile
-    except RoomProfile.DoesNotExist:
-        return
-    # A starting residence is a TENANT grant, not a key: the character lives there.
-    # granted_by stays None because the world granted it, not a persona (#3902).
-    grant_residence(primary_persona.character_sheet, room_profile, notes="Academy enrollment")
 
 
 def _grant_prelude_mission(draft: CharacterDraft, character: ObjectDB, persona: Persona) -> None:
@@ -3362,6 +3332,7 @@ def claim_application(
     )
 
 
+@discarding_rooms_on_failure()  # a failed approval keeps no bedroom in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""

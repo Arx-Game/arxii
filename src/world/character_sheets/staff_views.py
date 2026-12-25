@@ -903,6 +903,7 @@ def _estate_options(room_query: str) -> dict[str, Any]:
     from django.db.models import Q  # noqa: PLC0415
 
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from world.apartments.doors import without_apartments  # noqa: PLC0415
     from world.buildings.models import PropertyGrantProfile  # noqa: PLC0415
     from world.roster.models import Family, Kinsperson  # noqa: PLC0415
     from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
@@ -916,7 +917,7 @@ def _estate_options(room_query: str) -> dict[str, Any]:
     )
     query = room_query.strip()
     rooms = (
-        RoomProfile.objects.filter(objectdb__db_key__icontains=query)
+        without_apartments(RoomProfile.objects.filter(objectdb__db_key__icontains=query))
         .select_related("objectdb")
         .order_by("objectdb__db_key")[:ROOM_SEARCH_LIMIT]
         if query

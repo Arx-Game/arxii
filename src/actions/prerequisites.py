@@ -657,7 +657,10 @@ class IsExitRoomOwnerPrerequisite(Prerequisite):
         exit_obj = (context or {}).get("kwargs", {}).get("exit")
         if exit_obj is None:
             return False, "Lock/unlock which exit?"
-        room = exit_obj.location
+        from world.apartments.doors import room_the_lock_guards  # noqa: PLC0415
+
+        # An apartment's door in the hall belongs to the bedroom behind it (#5819).
+        room = room_the_lock_guards(exit_obj)
         if room is None:
             return False, "That exit has no source room."
         try:

@@ -174,7 +174,9 @@ describe('BeatCard', () => {
   it('shows the not-here hint when no options are live', () => {
     useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
     render(withProviders(<BeatCard instanceId={7} roomKey="Elsewhere" />));
-    expect(screen.getByTestId('beat-not-here')).toBeInTheDocument();
+    expect(screen.getByTestId('beat-not-here')).toHaveTextContent(
+      'There is nothing to do here. This mission goes on in another place.'
+    );
   });
 });
 

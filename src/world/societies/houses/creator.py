@@ -182,7 +182,9 @@ def validate_claim_fits_draft(
     """
     if not (title.is_claimable and title.house is None and title.holder is None):
         msg = f"title {title.pk} is not claimable"
-        raise HousesServiceError(msg, user_message="That title is not open to definition.")
+        raise HousesServiceError(
+            msg, user_message="That title cannot be claimed. Pick another one."
+        )
     _validate_seat_gates(title=title, draft=draft)
     area_realm_id = draft.selected_area.realm_id if draft.selected_area is not None else None
     if area_realm_id is not None and title.realm_id != area_realm_id:
@@ -1096,7 +1098,7 @@ def validate_claim_can_be_built(claim: HouseClaim) -> UnionKind | None:
     )
     if needs_marriage and marriage_kind is None:
         msg = f"claim {claim.pk} places a spouse with no marriage UnionKind"
-        raise HousesServiceError(msg, user_message="Marriage is not configured for this realm.")
+        raise HousesServiceError(msg, user_message="Staff have not set up marriage yet.")
     named: set[str] = set()
     for land in claim.lands.select_related("title"):
         if land.land_name and not land.title.name:

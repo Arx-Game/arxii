@@ -1530,7 +1530,10 @@ class AGMTakesOnAStory(JourneyCase):
         marked = self.telnet(self.bram, f"scene decisive {secret}")
         self.assertIn(f"Decisive check marked for beat #{secret}", marked)
         self.assertIn(f"beat #{secret}", self.telnet(self.bram, "scene decisive status"))
-        self.assertIn("No pending", self.telnet(self.wick, "scene decisive status"))
+        self.assertIn(
+            "No decisive check is pending in this scene.",
+            self.telnet(self.wick, "scene decisive status"),
+        )
 
 
 class CallingTheCanon(_StoryTable):

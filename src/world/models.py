@@ -27,6 +27,7 @@ Sub-packages with no ``models`` module at all (as of 2026-08-04:
 import world.achievements.models
 import world.action_points.models
 import world.agriculture.models
+import world.apartments.models
 import world.areas.models
 import world.assets.models
 import world.battles.models

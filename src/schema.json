@@ -7364,6 +7364,33 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/character-sheets/{id}/homes/:
+    get:
+      operationId: character_sheets_homes_list
+      description: |-
+        The character's homes (#5819): house buildings owned and bedrooms held.
+
+        For anyone who may open the sheet, and only what the primary persona holds, so
+        no disguise or other face is tied to the character.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-sheets
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterHome'
+          description: ''
   /api/character-sheets/{id}/maturation/:
     get:
       operationId: character_sheets_maturation_retrieve
@@ -56178,6 +56205,23 @@ components:
       required:
       - character
       - gift
+    CharacterHome:
+      type: object
+      description: One of a character's homes.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        where:
+          type: string
+        is_house:
+          type: boolean
+      required:
+      - id
+      - is_house
+      - name
+      - where
     CharacterModifier:
       type: object
       properties:
@@ -65106,11 +65150,21 @@ components:
           type: boolean
         is_primary_home_here:
           type: boolean
+        visitor_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitorEntryRow'
+        resident_room:
+          allOf:
+          - $ref: '#/components/schemas/ResidentRoom'
+          nullable: true
       required:
       - building_id
       - is_owner
       - is_primary_home_here
       - is_tenant
+      - resident_room
+      - visitor_entries
     ForcedBurnBand:
       type: object
       description: One resist outcome and the share of her burn reach it forces into
@@ -72504,6 +72558,7 @@ components:
       - rooms
       - instance
       - area
+      - home
       type: string
       description: |-
         * `anywhere` - Anywhere
@@ -72511,6 +72566,7 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+        * `home` - Character's Home
     LossRiskEnum:
       enum:
       - risk
@@ -73839,6 +73895,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -73976,6 +74033,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -87176,6 +87234,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -94974,6 +95033,21 @@ components:
       - sineater_strain_taken
       - sinner_stage_at_end
       - sinner_stage_at_start
+    ResidentRoom:
+      type: object
+      description: What the panel needs for the resident standing in their own apartment
+        room.
+      properties:
+        exit_id:
+          type: integer
+        allows_forcing:
+          type: boolean
+        has_own_text:
+          type: boolean
+      required:
+      - allows_forcing
+      - exit_id
+      - has_own_text
     ResistEffortEnum:
       enum:
       - very_low
@@ -108290,6 +108364,18 @@ components:
       - being
       - body
       - recipient
+    VisitorEntryRow:
+      type: object
+      description: 'One room the Visitor''s Entry lists: whose it is, and the number
+        to go by.'
+      properties:
+        room_id:
+          type: integer
+        name:
+          type: string
+      required:
+      - name
+      - room_id
     VitalsFatigue:
       type: object
       description: All three fatigue pools.

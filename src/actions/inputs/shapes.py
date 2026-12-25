@@ -394,10 +394,16 @@ class Present(Shape):
         return person or raw
 
     def _things(self, actor: ObjectDB, where: Iterable[ObjectDB]) -> list[ObjectDB]:
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(actor.location, actor)
         return [
             each
             for each in where
-            if each.character_sheet is None and self._thing_admitted(actor, each)
+            if each.character_sheet is None
+            and each.pk not in doors
+            and self._thing_admitted(actor, each)
         ]
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
@@ -424,9 +430,12 @@ class Present(Shape):
         room = actor.location
         if room is None:
             return []
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
         rows: list[Any] = []
+        doors = hidden_door_ids(room, actor)
         for each in room.contents:
-            if each.pk == actor.pk:
+            if each.pk == actor.pk or each.pk in doors:
                 continue
             person = _as_person(each) if each.character_sheet is not None else None
             if person is not None:
