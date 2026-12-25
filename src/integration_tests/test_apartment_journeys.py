@@ -42,11 +42,13 @@ from world.character_sheets.types import ActivityState, LifecycleState
 from world.combat.services.thing_damage import things_to_strike
 from world.locations.models import LocationTenancy
 from world.locations.services import transfer_ownership
+from world.missions.constants import MissionStatus, NodeLocationMode
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
     MissionTemplateFactory,
 )
+from world.missions.models import MissionInstance
 from world.missions.services.run import staff_assign_mission
 from world.roster.services.activity import mark_character_active
 from world.scenes.constants import PersonaType
@@ -370,6 +372,38 @@ class MissionTests(ApartmentScenario):
         self.assertEqual(room.slot, 1)
         self.assertEqual(ysmay.home, home)
         self.assertEqual(CharacterSheet.objects.get(pk=self.ysmay_pk).current_residence_id, home.pk)
+
+
+class HomeStepTests(ApartmentScenario):
+    def _run(self, pk: int):
+        template = MissionTemplateFactory(name=f"First steps {pk}")
+        node = MissionNodeFactory(
+            template=template, key="entry", is_entry=True, location_mode=NodeLocationMode.HOME
+        )
+        node.locations.set([get_room_profile(self.circle())])
+        MissionOptionFactory(node=node)
+        return staff_assign_mission(template, self.who(pk))
+
+    def circle(self) -> ObjectDB:
+        return ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+
+    def resolve(self, pk: int, room: ObjectDB, run) -> str:
+        """The run's status after ``pk`` tries its first option while standing in ``room``."""
+        self.telnet(self.stand_in(pk, room), f"mission resolve {run.pk} option=1")
+        return MissionInstance.objects.get(pk=run.pk).status
+
+    def test_a_home_step_leads_a_character_to_their_own_room(self) -> None:
+        run = self._run(self.hobb_pk)
+        self.assertEqual(self.resolve(self.hobb_pk, self.circle(), run), MissionStatus.ACTIVE)
+        client = self.api(self.account_of(self.who(self.hobb_pk)))
+        self.assertIn(BEDROOM, str(client.get("/api/missions/journal/").json()))
+        self.assertNotEqual(
+            self.resolve(self.hobb_pk, self.bedroom(self.hobb_pk), run), MissionStatus.ACTIVE
+        )
+
+    def test_a_character_with_no_home_uses_the_listed_rooms(self) -> None:
+        run = self._run(self.wren_pk)
+        self.assertNotEqual(self.resolve(self.wren_pk, self.circle(), run), MissionStatus.ACTIVE)
 
 
 class ApprovalTests(FinalizationTestMixin, JourneyCase):

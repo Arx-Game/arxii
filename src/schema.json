@@ -72555,6 +72555,7 @@ components:
       - rooms
       - instance
       - area
+      - home
       type: string
       description: |-
         * `anywhere` - Anywhere
@@ -72562,6 +72563,7 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+        * `home` - Character's Home
     LossRiskEnum:
       enum:
       - risk
@@ -73890,6 +73892,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -74027,6 +74030,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -87227,6 +87231,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:

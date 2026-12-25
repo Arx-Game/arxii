@@ -40981,9 +40981,10 @@ export interface components {
      *     * `rooms` - Authored Rooms
      *     * `instance` - Spawned Instance
      *     * `area` - Target Area
+     *     * `home` - Character's Home
      * @enum {string}
      */
-    LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area';
+    LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area' | 'home';
     /**
      * @description * `risk` - Warning: risk of character loss
      *     * `high` - WARNING: HIGH risk of character loss
@@ -41607,6 +41608,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
@@ -41682,6 +41684,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
@@ -49217,6 +49220,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
