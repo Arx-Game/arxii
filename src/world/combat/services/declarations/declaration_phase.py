@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from world.combat.constants import EncounterType, OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
+from world.combat.services.declarations.declaration_validation import RoundStepRefusedError
 from world.combat.services.encounter.bonds import _dissolve_graduated_bonds
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.combat.services.encounter.going_on import fight_goes_on_by_itself
@@ -26,7 +27,7 @@ def begin_declaration_phase(
     """Advance round_number by 1 and set status to DECLARING.
 
     Uses select_for_update to prevent concurrent calls.
-    Raises ValueError if the encounter is not BETWEEN_ROUNDS.
+    Raises RoundStepRefusedError (a ValueError) if the round cannot be opened.
 
     Every round of every fight opens here, so each has a number and a start time. The first
     round of a fight that goes on by itself (``fight_goes_on_by_itself``) puts it on Ready
@@ -85,13 +86,13 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
     guard.keep(enc, encounter)
     if is_in_standoff(enc):
         msg = "The standoff has not broken yet."
-        raise ValueError(msg)
+        raise RoundStepRefusedError(msg)
     if enc.status != RoundStatus.BETWEEN_ROUNDS:
         msg = (
             f"Cannot begin declaration phase: encounter status is "
             f"'{enc.get_status_display()}', expected 'Between Rounds'."
         )
-        raise ValueError(msg)
+        raise RoundStepRefusedError(msg)
 
     has_opponents = CombatOpponent.objects.filter(
         encounter=enc,
@@ -99,7 +100,7 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
     ).exists()
     if not has_opponents:
         msg = "Cannot begin declaration phase: no active opponents in encounter."
-        raise ValueError(msg)
+        raise RoundStepRefusedError(msg)
 
     # Belt-and-suspenders: reject a lethal PvP duel before declaration advances.
     if enc.encounter_type == EncounterType.DUEL:

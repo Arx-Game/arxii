@@ -276,6 +276,20 @@ def _carried_check_context(existing: CombatRoundAction | None) -> CheckContext |
     return read_stored_check_context(combat_round_action=existing)
 
 
+def _carried_fury_and_risk(
+    focused: Technique | None, existing: CombatRoundAction | None
+) -> tuple[FuryTier | None, Resonance | None, bool]:
+    """The fury tier, its resonance and the accepted Soulfray risk the round's cast carries.
+
+    A passive call rewrites the whole row and names none of the three, so it keeps the
+    focused cast's (#5838). A row with no focused cast, or one holding a maneuver, gives
+    nothing: what was chosen there was not chosen for a cast.
+    """
+    if focused is None or existing is None or existing.maneuver is not None:
+        return None, None, False
+    return existing.fury_commitment, existing.fury_resonance, existing.confirm_soulfray_risk
+
+
 def _keep_check_context(action: CombatRoundAction, check_context: CheckContext | None) -> None:
     """Store ``check_context`` with the declared action until its roll (#5381).
 
@@ -767,6 +781,12 @@ class CombatRoundContext(RoundContext):
         effort = _declared_effort(kwargs, existing)
 
         confirm_soulfray_risk: bool = bool(kwargs.get("confirm_soulfray_risk", False))
+        # #5838: the focused cast's Fury step and accepted risk outlive a passive call too.
+        if slot != CombatActionSlot.FOCUSED:
+            tier, resonance, accepted = _carried_fury_and_risk(focused, existing)
+            if fury_commitment is None:
+                fury_commitment, fury_resonance = tier, resonance
+            confirm_soulfray_risk = confirm_soulfray_risk or accepted
 
         try:
             action = declare_action(

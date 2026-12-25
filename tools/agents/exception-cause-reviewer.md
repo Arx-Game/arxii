@@ -50,6 +50,16 @@ have: the only test of that handler forced the Hare failure.
 - `except Exception` or `except ValidationError` around several unrelated steps where
   each step has its own typed failure already.
 
+## The other direction: a fixed sentence that stands for every cause
+
+A view that turns any failed action or caught error into one constant ("Failed to declare
+action.", "Already in this encounter.") names a cause the player may not have met. In #5838 a
+player a GM removed was told they were already in the fight, and the action's own sentence
+was thrown away. Flag a view that dispatches an action and answers a failure with a constant
+while `result.detail.message` is at hand, and a view that ignores the result and answers as
+done. Then read what would get through: a sentence must be finished and tell nothing hidden.
+An input refusal that only quotes a database number is not fit to show.
+
 ## What is fine
 
 A handler whose message is generic enough to be true for every cause that reaches it
