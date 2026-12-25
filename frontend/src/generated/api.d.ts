@@ -34831,6 +34831,7 @@ export interface components {
       costs: components['schemas']['CraftingQuoteCost'];
       affordable: boolean;
       max_quality_tier: components['schemas']['QualityTier'] | null;
+      minimum_quality_tier: components['schemas']['QualityTier'] | null;
       failure_risk: components['schemas']['CraftingQuoteRisk'][];
       station_status: components['schemas']['StationStatus'] | null;
       /** @description The recipe's check, such as Tailoring; empty when it has none. */
@@ -58317,6 +58318,7 @@ export interface components {
       labels: components['schemas']['RelationshipLabel'][];
       depth: number | null;
       next_tier_threshold: number | null;
+      next_tier_cost: number | null;
       breakdown: components['schemas']['DepthBreakdown'] | null;
       summary: string;
       ap_this_week: number | null;

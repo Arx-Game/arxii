@@ -350,6 +350,7 @@ function tieOwner() {
     ],
     depth: 340,
     next_tier_threshold: 500,
+    next_tier_cost: 30,
     breakdown: {
       tier: 2,
       scenes: 48,

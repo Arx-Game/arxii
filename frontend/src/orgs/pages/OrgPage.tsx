@@ -5,8 +5,9 @@
  * (a realm hub's houses, a sheet's origin groups; the sheet's House row no longer
  * links here, since a Family pk is not an Organization pk, #4210). Family-rooted orgs render
  * the house block on top of the base metadata: fealty, titles, domains, and
- * the house feed (the Arx 1 informs replacement). Anyone who isn't an active
- * member (or an org that doesn't exist) sees a placeholder.
+ * the house feed (the Arx 1 informs replacement). The server answers anyone who
+ * isn't an active member the same way as for an org that doesn't exist, so both
+ * see one sentence.
  *
  * Route: /orgs/:id
  */
@@ -48,16 +49,15 @@ function OrgSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
-// Not-yet-public placeholder — covers both non-member (query error) and
-// missing/empty organization results.
+// Members only: covers both non-member (query error) and missing/empty
+// organization results. It must not say which of the two it is.
 // ---------------------------------------------------------------------------
 
-function NotYetPublicCard() {
+function MembersOnlyCard() {
   return (
     <Card>
       <CardContent className="py-8 text-center text-muted-foreground">
-        This organization&apos;s page is not yet public; full house and organization pages are
-        coming (#1884).
+        Only members can open an organization&apos;s page.
       </CardContent>
     </Card>
   );
@@ -460,7 +460,7 @@ export function OrgPageInner({
   if (isLoading) return <OrgSkeleton />;
 
   if (isError || !org) {
-    return <NotYetPublicCard />;
+    return <MembersOnlyCard />;
   }
 
   return (
@@ -526,7 +526,7 @@ export function OrgPage() {
   if (isNaN(orgId) || orgId <= 0) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <NotYetPublicCard />
+        <MembersOnlyCard />
       </div>
     );
   }

@@ -373,6 +373,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
             "labels": row["labels"],
             "depth": row["depth"],
             "next_tier_threshold": row["next_tier_threshold"],
+            "next_tier_cost": row["next_tier_cost"],
             "breakdown": row["breakdown"],
             "summary": side.summary,
             "ap_this_week": row["ap_this_week"],
