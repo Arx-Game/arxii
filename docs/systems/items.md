@@ -835,7 +835,8 @@ lets a GM tag an *existing* object with a curated `Property` directly (mirrors
 `actions.effects.effect_handlers._add_property`'s upsert convention). Both are exposed as
 REGISTRY actions (`StagePropAction`/`StagePropertyAction`,
 `actions/definitions/gm_props.py`, keys `stage_prop`/`stage_property`), gated to the
-room's active scene GM/owner or staff, resolving the template/property by exact
+GM of the room's active scene or staff (`IsSceneGMPrerequisite`, as the trap verbs are; never
+a scene owner, since every player present at a scene's start is a co-owner, #5034), resolving the template/property by exact
 pk-or-name (curated gate — no freeform creation); shared by telnet `CmdStage` (`stage
 prop <template>` / `stage property <property> [=<target>]`,
 `commands/gm_props.py`) and — since #3431, which closed the gap a 2026-08-28 audit

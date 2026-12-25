@@ -34,6 +34,7 @@ from world.events.types import EventError
 from world.gm.constants import GMPromptKind, GMPromptStatus
 from world.gm.prompt_services import route_narratable_event
 from world.gm.types import NarratableEvent
+from world.locations.factories import LocationOwnershipFactory
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneGMParticipationFactory
 from world.scenes.models import Interaction, Scene
@@ -136,6 +137,10 @@ class EventLifecycleTest(TestCase):
         event = EventFactory(status=EventStatus.SCHEDULED, is_public=False)
         event.location.is_public = False
         event.location.save()
+        host = EventHostFactory(event=event)
+        LocationOwnershipFactory(
+            on_room=True, room_profile=event.location, holder_persona=host.persona
+        )
         start_event(event)
         scene = Scene.objects.get(event=event)
         self.assertEqual(scene.privacy_mode, ScenePrivacyMode.PRIVATE)

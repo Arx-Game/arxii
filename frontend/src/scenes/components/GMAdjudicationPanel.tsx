@@ -16,7 +16,10 @@
  *
  * Visibility is gated on `scene.viewer_can_gm` alone (staff, the scene's own
  * GM, or its owner) — the same client-readable signal `HighlightReel`'s
- * `canGm` prop and `RoundSettingsDialog` already gate on. No client-side GM
+ * `canGm` prop and `RoundSettingsDialog` already gate on. The Stage tab is the
+ * exception (#5034): only the scene's GM and staff may stage, so it also asks
+ * `viewer_can_name_tag_resonance`, which leaves out an owner who is neither.
+ * No client-side GM
  * *trust tier* check exists or should exist: `gm_invoke_check` requires SENIOR,
  * the rest JUNIOR, but inventing a tier-probe API here was explicitly out of
  * scope — a below-tier GM simply sees the backend's refusal message surface
@@ -1665,7 +1668,11 @@ export function GMAdjudicationPanel({
   const characterId = useActiveCharacterId();
   const [targetCharacterId, setTargetCharacterId] = useState<number | null>(null);
 
-  if (!scene?.viewer_can_gm || characterId === null || tabs.length === 0) {
+  // Staging is for the scene's GM and staff; a scene owner has every other tool (#5034).
+  const mayStage = scene?.viewer_can_name_tag_resonance === true;
+  const shownTabs = tabs.filter((tab) => tab !== 'stage' || mayStage);
+
+  if (!scene?.viewer_can_gm || characterId === null || shownTabs.length === 0) {
     return null;
   }
 
@@ -1723,15 +1730,15 @@ export function GMAdjudicationPanel({
           targetCharacterId={targetCharacterId}
           onChange={setTargetCharacterId}
         />
-        <Tabs defaultValue={tabs[0]}>
+        <Tabs defaultValue={shownTabs[0]}>
           <TabsList>
-            {tabs.map((tab) => (
+            {shownTabs.map((tab) => (
               <TabsTrigger key={tab} value={tab} data-testid={`gm-tab-${tab}`}>
                 {TAB_LABELS[tab]}
               </TabsTrigger>
             ))}
           </TabsList>
-          {tabs.map((tab) => (
+          {shownTabs.map((tab) => (
             <TabsContent key={tab} value={tab}>
               {renderTabBody(tab)}
             </TabsContent>

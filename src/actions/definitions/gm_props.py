@@ -4,11 +4,9 @@ Mid-scene, a GM materializes a curated ``ItemTemplate`` as a physical prop in th
 room (``StagePropAction``) or tags an existing object with a curated ``Property``
 (``StagePropertyAction``). Both are name-curated (existing catalog rows only,
 resolved by exact pk-or-name via ``resolve_model_by_pk_or_name`` — no freeform
-creation) and gated to the room's active scene GM/owner or staff, mirroring
-``dramatic_moments.py``'s ``_account_can_gm_scene`` predicate (staff, or
-``scene.is_gm``/``scene.is_owner``) resolved from the room's active scene via
-``world.scenes.interaction_services.get_active_scene`` — the same room-scoped
-scene resolver ``endorse.py``/``react.py`` use.
+creation) and gated by ``IsSceneGMPrerequisite``: staff, or the GM of the room's active
+scene. A scene's owner is not enough: every player present when a scene starts is a
+co-owner of it (#5034).
 
 A staged prop rides the same materialization chokepoint Task 2 built
 (``world.items.services.materialize.materialize_item_game_object_in_room``), so
@@ -25,7 +23,6 @@ from django.db.models import QuerySet
 
 from actions.base import Action
 from actions.errors import (
-    NOT_ABLE_MESSAGE,
     NOT_IN_ROOM_MESSAGE,
     TARGET_INVALID_MESSAGE,
     InputRefused,
@@ -34,49 +31,15 @@ from actions.errors import (
 from actions.inputs.kinds import InputKind, Pair, PairValue, Record, Target
 from actions.inputs.shapes import NamedRow, Present, Shape, best_named, perceives
 from actions.kwarg_parsing import id_kwarg
-from actions.prerequisites import Prerequisite
+from actions.prerequisites import IsSceneGMPrerequisite, Prerequisite
 from actions.types import ActionResult, PersonInput, TargetType
-from commands.utils.gm_resolution import resolve_account_or_none
 from world.items.models import ItemTemplate
 from world.magic.models import Resonance, Substance
 from world.magic.types.substance import MarkOutcome
 from world.mechanics.models import Property
 
 if TYPE_CHECKING:
-    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
-
-
-def _account_can_gm_room(actor: ObjectDB, account: AccountDB | None) -> bool:
-    """True when ``account`` is staff, or the GM/owner of the actor's room's active scene."""
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-
-    if account is None:
-        return False
-    if account.is_staff:
-        return True
-    scene = get_active_scene(actor.location)
-    if scene is None:
-        return False
-    return bool(scene.is_gm(account) or scene.is_owner(account))
-
-
-@dataclass
-class RoomGMPrerequisite(Prerequisite):
-    """The actor is staff, or the GM or owner of the active scene in their room (#2503).
-
-    The refusal is the shared "You are not able to do that.".
-    """
-
-    def is_met(
-        self,
-        actor: ObjectDB,
-        target: ObjectDB | None = None,
-        context: dict | None = None,
-    ) -> tuple[bool, str]:
-        if _account_can_gm_room(actor, resolve_account_or_none(actor)):
-            return True, ""
-        return False, NOT_ABLE_MESSAGE
 
 
 def _every_row_of(model: type[Any]) -> Any:
@@ -133,7 +96,7 @@ class StagePropAction(Action):
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.items.services.staging import stage_prop  # noqa: PLC0415
@@ -168,7 +131,7 @@ class StagePropertyAction(Action):
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.mechanics.services import stage_property  # noqa: PLC0415
@@ -226,7 +189,7 @@ class MarkSubstancePresentAction(Action):
     present_by_default: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from actions.kwarg_parsing import truthy_kwarg  # noqa: PLC0415
@@ -272,7 +235,7 @@ class GMListSubstancesAction(Action):
     target_type: TargetType = TargetType.SELF
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.models import Substance  # noqa: PLC0415
@@ -377,7 +340,8 @@ class ResonanceHeldByTarget(Shape):
     """
 
     def _rows(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Resonance]:
-        if not _account_can_gm_room(actor, resolve_account_or_none(actor)):
+        may_gm, _reason = IsSceneGMPrerequisite().is_met(actor)
+        if not may_gm:
             return list(Resonance.objects.all())
         return list(_held_by(_sheet_ids(actor, bound.get("target"))))
 
@@ -435,7 +399,7 @@ class KindleResonanceAction(Action):
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
@@ -506,7 +470,7 @@ class GMListKindlingAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [RoomGMPrerequisite()]
+        return [IsSceneGMPrerequisite()]
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.constants import KindlingSource  # noqa: PLC0415

@@ -6,16 +6,63 @@ vs outsider). Mirrors the StoryGMOfferViewSet test shape.
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.events.factories import EventFactory
+from world.events.models import Event
 from world.gm.factories import GMProfileFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.stories.constants import CrossoverInviteStatus
 from world.stories.factories import EpisodeFactory, StoryFactory
 from world.stories.models import CrossoverInvite
+from world.stories.tests.played_by import event_hosted_by
+
+
+class CrossoverInviteSenderTest(APITestCase):
+    """Only the people who run an event may invite a story into it (#5034)."""
+
+    def setUp(self) -> None:
+        self.gm = GMProfileFactory()
+        self.client.force_authenticate(user=self.gm.account)
+        self.story = StoryFactory()
+        self.event = event_hosted_by(GMProfileFactory().account)
+
+    def invite(self, event: Event, story=None):
+        return self.client.post(
+            reverse("crossoverinvite-list"),
+            {"event": event.pk, "to_story": (story or self.story).pk},
+            format="json",
+        )
+
+    @tag("regression")
+    def test_a_gm_cannot_bring_their_own_story_into_someone_elses_event(self) -> None:
+        """Regression for #5034. The GM accepted it alone and became a GM of the event's scene."""
+        self.story.owners.add(self.gm.account)
+        response = self.invite(self.event)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+        self.assertFalse(CrossoverInvite.objects.filter(event=self.event).exists())
+
+    @tag("regression")
+    def test_a_gm_cannot_invite_another_story_into_someone_elses_event(self) -> None:
+        """Regression for #5034. The event's host was never asked."""
+        response = self.invite(self.event)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+
+    def test_the_host_the_scene_gm_and_staff_may_invite(self) -> None:
+        self.assertEqual(
+            self.invite(event_hosted_by(self.gm.account)).status_code, status.HTTP_201_CREATED
+        )
+        run_by_them = event_hosted_by(GMProfileFactory().account)
+        scene = SceneFactory(event=run_by_them)
+        SceneParticipationFactory(scene=scene, account=self.gm.account, is_gm=True)
+        self.assertEqual(self.invite(run_by_them).status_code, status.HTTP_201_CREATED)
+        staff = GMProfileFactory(account=AccountFactory(is_staff=True))
+        self.client.force_authenticate(user=staff.account)
+        self.assertEqual(self.invite(self.event).status_code, status.HTTP_201_CREATED)
 
 
 class CrossoverInviteViewSetCreateTest(APITestCase):
@@ -25,7 +72,7 @@ class CrossoverInviteViewSetCreateTest(APITestCase):
         self.story = StoryFactory()
         self.story.owners.add(self.gm.account)
         self.episode = EpisodeFactory(chapter__story=self.story)
-        self.event = EventFactory()
+        self.event = event_hosted_by(self.gm.account)
 
     def test_create_invite(self) -> None:
         url = reverse("crossoverinvite-list")
