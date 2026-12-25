@@ -57,6 +57,8 @@ vi.mock('@/combat/queries', () => ({
 
 vi.mock('@/scenes/actionQueries', () => ({
   fetchAvailableActions: vi.fn(),
+  fetchPeopleHere: vi.fn(() => Promise.resolve([])),
+  peopleHereKeys: { forCharacter: (characterId: number) => ['people-here', characterId] },
 }));
 
 // Stub magic hooks used by rail sections

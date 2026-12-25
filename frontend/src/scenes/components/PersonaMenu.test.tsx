@@ -62,12 +62,14 @@ vi.mock('../actionQueries', () => ({
   ANIMA_RITUAL_ACTION_KEY: 'anima_ritual',
   TREAT_CONDITION_ACTION_KEY: 'treat_condition',
   createActionRequest: vi.fn(() => Promise.resolve({ status: 'resolved' })),
+  fetchPeopleHere: vi.fn(() => Promise.resolve([])),
+  peopleHereKeys: { forCharacter: (characterId: number) => ['people-here', characterId] },
 }));
 
 import { PersonaMenu } from './PersonaMenu';
 import { useDispatchPlayerAction, combatKeys } from '@/combat/queries';
 import { useCreateMute, useCreateBlock } from '@/social/queries';
-import { createActionRequest } from '../actionQueries';
+import { createActionRequest, fetchPeopleHere } from '../actionQueries';
 import { toast } from 'sonner';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 
@@ -985,24 +987,21 @@ describe('PersonaMenu', () => {
     expect(screen.queryByText('Subtly (choose listeners…)')).not.toBeInTheDocument();
   });
 
-  it('shows "Subtly (choose listeners…)" when the scene has other personas, and opens the picker (#907)', async () => {
-    // The scene cache is a plain synchronous queryClient.getQueryData() read
-    // inside PersonaMenu's render body, not a subscribed useQuery — it must
-    // be populated BEFORE the component first renders the submenu, since
-    // setting it afterward on an unsubscribed key triggers no re-render.
-    // gcTime stays at its default here (unlike every other test's client):
-    // a manually `setQueryData`-seeded key with no `useQuery` observer and
-    // `gcTime: 0` is garbage-collected on the very next tick, and this test's
-    // several `await` steps between seeding and reading are enough ticks for
-    // that GC to fire and empty the cache out from under it.
+  it('shows "Subtly (choose listeners…)" for the people here, and lists nobody who has left (#907, #5431)', async () => {
+    // Dorn posed in the scene and left: the scene's persona list still names him.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(['scene', '7'], {
       id: 7,
       personas: [
         { id: 10, name: 'Cassia Vell' },
         { id: 22, name: 'Bystander' },
+        { id: 23, name: 'Dorn' },
       ],
     });
+    vi.mocked(fetchPeopleHere).mockResolvedValue([
+      { persona_id: 10, name: 'Cassia Vell' },
+      { persona_id: 22, name: 'Bystander' },
+    ]);
     const user = userEvent.setup();
     mockMenu({
       scene_id: 7,
@@ -1020,6 +1019,7 @@ describe('PersonaMenu', () => {
 
     expect(await screen.findByText('Whisper to…')).toBeInTheDocument();
     expect(screen.getByText('Bystander')).toBeInTheDocument();
+    expect(screen.queryByText('Dorn')).not.toBeInTheDocument();
   });
 
   it('shows an unmet-prerequisite scene action disabled with its reason, not omitted (#2158)', async () => {
