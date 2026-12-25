@@ -367,14 +367,24 @@ class BaseState:
                 exit_hidden_from_viewer,
             )
             from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+            from world.instances.models import InstancedRoom  # noqa: PLC0415
 
             character = cast("ObjectDB", viewer)
             # An absent resident's apartment door is not listed to a stranger (#5819).
             doors = hidden_door_ids(self.obj, character)
+            # One instance read for the whole list, so a hall of doors costs no more
+            # than one door does.
+            instances = {
+                instance.room_id: instance
+                for instance in InstancedRoom.objects.filter(
+                    room_id__in=[ex.obj.db_destination_id for ex in exits]
+                )
+            }
             exits = [
                 ex
                 for ex in exits
-                if ex.obj.pk not in doors and not exit_hidden_from_viewer(ex.obj, character)
+                if ex.obj.pk not in doors
+                and not exit_hidden_from_viewer(ex.obj, character, instances)
             ]
         names = iter_to_str(
             (ex.get_display_name(**kwargs) for ex in exits),
