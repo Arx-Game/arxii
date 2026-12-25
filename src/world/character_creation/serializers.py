@@ -2371,7 +2371,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """
         return {str(slot_id): anchor for slot_id, anchor in obj.derived_anchors().items()}
 
-    def validate_selected_area(self, value):
+    def validate_selected_area_id(self, value):
         """Ensure user can access the selected area."""
         if value is None:
             return value
@@ -2385,7 +2385,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_beginnings(self, value):
+    def validate_selected_beginnings_id(self, value):
         """Ensure beginnings is valid for selected area."""
         if value is None:
             return value
@@ -2404,7 +2404,16 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             msg = "This beginnings option is not available for the selected starting area."
             raise serializers.ValidationError(msg)
 
-        if not value.is_active:
+        # A draft with no area has none to compare, so the beginning's own area is asked
+        # the area's rule too (#5034).
+        request = self.context.get("request")
+        area_is_open = (
+            request is None
+            or get_accessible_starting_areas(request.user)
+            .filter(pk=value.starting_area_id)
+            .exists()
+        )
+        if not value.is_active or not area_is_open:
             msg = "You do not have access to this beginnings option."
             raise serializers.ValidationError(msg)
 
@@ -2426,7 +2435,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_selected_species(self, value):
+    def validate_selected_species_id(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
             return value

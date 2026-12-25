@@ -1839,7 +1839,8 @@ Changes the mode and/or knobs of the active scene round. Guard order in `execute
 2. The room must have an active scene (requires scene context — start one first).
 3. The actor must be a scene admin per `actor_can_administer_scene`.
 4. The room must have an active round to modify.
-5. `set_scene_round_mode` validates the mode transition (STRICT-exit blocked by pending deferred
+5. While somebody in the round is in danger, the actor must be the scene's GM or staff (#5034).
+6. `set_scene_round_mode` validates the mode transition (STRICT-exit blocked by pending deferred
    declarations).
 
 `costs_turn = False` — mode changes do not consume a round action.
@@ -1902,9 +1903,11 @@ React-side parity for `scene round` (telnet, #1445).
   max actions per round (Input), and repeat-target lock (Switch). All controls are
   editable for every round, including danger rounds — since #1466 a danger round is an
   ordinary STRICT round and `set_scene_round_mode` accepts knob/mode changes for it like
-  any other round (web/telnet parity, #1328, #1476). When `active_round.is_danger` is
-  true the dialog shows a non-blocking informational note explaining the round was started
-  by an unfolding peril and auto-ends when it clears; it does **not** lock anything.
+  any other round (web/telnet parity, #1328, #1476). While somebody in the round carries a
+  danger condition, `SetRoundModeAction` takes changes only from the scene's GM or staff, as
+  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). When
+  `active_round.is_danger` is true the dialog shows a note that says so; it does **not** lock
+  anything itself.
 - On Save, dispatches `useSetRoundMode` → `POST /api/scenes/{id}/set-round-mode/` with a
   `SetRoundModePayload`; closes the dialog on success.
 
