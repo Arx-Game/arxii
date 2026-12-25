@@ -126,6 +126,39 @@ Two doors into the same backlog:
   The list of boxes is under "Rarely used boxes are folded away" in
   `src/web/admin/REFERENCE.md`.
 
+## Marking unwritten rows as PLACEHOLDER
+
+So that players do not take a sample gift or mission for finished work, a superuser can put
+the word in front of its name. On the workbench queue, tick rows, or choose a model and tick
+**Every row**, then press **Mark as PLACEHOLDER**. The page that opens shows how many names
+change, the new names, and the rows left out with the reason. Nothing is written until you
+press the button there, and nothing at all if the rows changed in between. **Take the mark
+off** works the same way.
+
+The mark goes into the row's own `name` (`PLACEHOLDER <name>`), so every place that reads the
+name from the row shows it. Items already made from an item template take the new name too,
+unless they have a name of their own. The row stays unwritten, and each one gets a line in
+the admin log. When you rename a marked row in the admin, it is credited to you as usual. A
+player who types a marked technique's name types the mark too.
+
+A row keeps its name when:
+
+- its table is not in `MARKABLE_TABLES`. Traits, check types, conditions, capabilities,
+  properties, resonances, modifier targets, codex entries, flows and tarot cards are among
+  those left out, because mission rules, flow steps, drafts and codex links in other rows
+  hold their names. Add a table only after checking that nothing stores its rows' names;
+- its name is a string in the server's code (`names_in_code`, read from the compiled files
+  of everything but tests), or it is a default row;
+- the code builds the name from parts (`_COMPOSED_NAMES`). A new `name=f"..."` lookup on a
+  markable table has to be added there;
+- a player or a GM made it (`_OWNED_ROWS`), somebody wrote it, or it has the mark;
+- the new name is too long for the column, or taken.
+
+The view is `authoring_placeholder_marks` (POST, `_authoring/placeholder-marks/`,
+`admin_authoring_placeholder_marks`). The rules are in
+`src/web/admin/authoring/placeholder_marks.py` and the tests in
+`src/integration_tests/test_placeholder_marks_journeys.py`.
+
 ## Editing, crediting, reviewing
 
 The workbench editor sits at the top of the page, above the queue. For a row

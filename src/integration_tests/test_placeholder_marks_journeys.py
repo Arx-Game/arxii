@@ -37,7 +37,9 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.contributors.factories import ContentContributorFactory
 from world.currency.constants import Denomination
 from world.currency.services import _favor_token_template, _instrument_template
+from world.distinctions.factories import DistinctionFactory
 from world.items.factories import ItemTemplateFactory
+from world.items.services.materialize import create_item_for_character
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     GiftFactory,
@@ -68,7 +70,7 @@ class _PressesTheMarkButtons:
         """Both presses: ask, then send the page's own form as it stands."""
         page = self.ask(action, *rows, table=table)
         self.assertEqual(page.status_code, 200)
-        shown = len(page.context["plan"].changes)
+        shown = page.context["plan"].digest
         return self.client.post(
             MARKS_URL, {"action": action, "row": rows, "table": table, "shown": shown}
         )
@@ -140,16 +142,50 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
             },
         )
 
-    def test_a_number_that_is_no_longer_right_writes_nothing(self) -> None:
-        self.ask("mark", table="magic.Gift")
+    def test_rows_that_changed_since_the_page_was_shown_write_nothing(self) -> None:
+        """One row is credited and another added, so the number is right and the rows are not."""
+        shown = self.ask("mark", table="magic.Gift").context["plan"]
+        self.salt.written_by = self.writer
+        self.salt.save()
+        GiftFactory(name="Late Gift Zq")
         before = self.names()
 
         page = self.client.post(
-            MARKS_URL, {"action": "mark", "table": "magic.Gift", "shown": "9999"}
+            MARKS_URL, {"action": "mark", "table": "magic.Gift", "shown": shown.digest}
         )
 
+        self.assertEqual(len(page.context["plan"].changes), len(shown.changes))
         self.assertContains(page, "The rows changed since you looked.")
         self.assertEqual(self.names(), before)
+
+    def test_an_item_already_made_is_seen_under_the_marked_name(self) -> None:
+        room = self.make_room("The Stall")
+        ysmay = self.make_player("Ysmay", room=room)
+        lantern = ItemTemplateFactory(name="Lantern Zq")
+        create_item_for_character(lantern, ysmay.sheet_data)
+        self.telnet(ysmay, "drop Lantern Zq")
+
+        self.press("mark", f"items.ItemTemplate:{lantern.pk}")
+        self.assertIn("PLACEHOLDER Lantern Zq", self.telnet(ysmay, "look"))
+
+        self.press("unmark", f"items.ItemTemplate:{lantern.pk}")
+        self.assertNotIn("PLACEHOLDER", self.telnet(ysmay, "look"))
+
+    def test_a_default_row_found_by_its_slug_keeps_its_mark(self) -> None:
+        name = "PLACEHOLDER blood hunger"
+        hunger = DistinctionFactory(name=name)
+
+        page = self.ask("unmark", f"distinctions.Distinction:{hunger.pk}")
+
+        self.assertEqual(self.left_out(page), {name: "It is a default row."})
+
+    def test_names_the_seeds_build_from_parts_are_kept(self) -> None:
+        dye = ItemTemplateFactory(name="Black Dye")
+        blood = GiftFactory(name="Vampire Blood")
+
+        page = self.ask("mark", f"items.ItemTemplate:{dye.pk}", f"magic.Gift:{blood.pk}")
+
+        self.assertEqual(set(self.left_out(page)), {"Black Dye", "Vampire Blood"})
 
     def test_renaming_a_marked_row_in_the_admin_credits_it(self) -> None:
         tradition = TraditionFactory(name="Lamp Wardens Zq")

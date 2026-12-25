@@ -24,7 +24,7 @@
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="{{ plan.action }}">
-        <input type="hidden" name="shown" value="{{ plan.changes|length }}">
+        <input type="hidden" name="shown" value="{{ plan.digest }}">
         <input type="hidden" name="queue" value="{{ queue_query }}">
         {% if table %}<input type="hidden" name="table" value="{{ table }}">{% endif %}
         {% for row in ticked %}<input type="hidden" name="row" value="{{ row }}">{% endfor %}

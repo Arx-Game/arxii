@@ -36,17 +36,15 @@ from core.app_domains import credited_content_models, domain_of
 from core.identity_map import CacheGuard
 from core_management.content_fixtures import PLACEHOLDER_MARK
 from web.admin.change_values import FieldChange, change_record
+from web.admin.constants import MarkAction
+from web.admin.paste_common import digest_of
+from world.items.models import ItemInstance, ItemTemplate
+from world.items.services.materialize import sync_item_object_key
 from world.seeds.default_rows import default_specs
+from world.seeds.default_rows.specs import RowSpec
 
 NAME_FIELD = "name"
 NAME_PREFIX = f"{PLACEHOLDER_MARK} "
-
-
-class MarkAction(models.TextChoices):
-    """The two buttons."""
-
-    MARK = "mark", f"Mark as {PLACEHOLDER_MARK}"
-    UNMARK = "unmark", "Take the mark off"
 
 
 #: Tables whose rows nothing finds by a name kept in another row. A table added here must
@@ -102,8 +100,13 @@ MARKABLE_TABLES = frozenset(
 
 #: Names the code builds from parts, which no single string in it holds.
 _COMPOSED_NAMES = {
-    # world.currency.services._instrument_template; world.seeds.game_content.items
-    "items.ItemTemplate": re.compile(r".+ \(coin\)|Hair Dye: .+", re.IGNORECASE),
+    # world.currency.services (coins); world.seeds.game_content.items and
+    # world.seeds.styling (dyes)
+    "items.ItemTemplate": re.compile(r".+ \(coin\)|Hair Dye: .+|.+ Dye", re.IGNORECASE),
+    # world.seeds.character_creation, the gifts of the species the sun harms
+    "magic.Gift": re.compile(r".+ Blood", re.IGNORECASE),
+    # world.magic.effect_palette_content
+    "magic.Technique": re.compile(r"Raise Rampart \(.+\)", re.IGNORECASE),
     # world.covenants.court_grant
     "npc_services.NPCRole": re.compile(r".+ - Court Master's Grant", re.IGNORECASE),
 }
@@ -145,6 +148,11 @@ class MarkPlan:
     action: MarkAction
     changes: list[NameChange] = field(default_factory=list)
     left_out: list[LeftOutRow] = field(default_factory=list)
+
+    @property
+    def digest(self) -> str:
+        """Which rows get which names. The second press compares it with what was shown."""
+        return digest_of([[c.table, c.row.pk, c.before, c.after] for c in self.changes])
 
 
 def table_label(model: type[models.Model]) -> str:
@@ -196,14 +204,17 @@ def names_to_keep() -> dict[str, str]:
     """Each name the game finds a row by, case ignored, and why the row must keep it.
 
     A default row's name is read from the list itself, which puts some together from parts.
+    One found by its slug keeps its name too: nobody has written it, and the press that made
+    it never writes it again (ADR-5640).
     """
     reasons = {
         name: f"The code holds this name, in {holder}." for name, holder in names_in_code().items()
     }
     for spec in default_specs():
-        name = spec.lookup.get(NAME_FIELD)
-        if isinstance(name, str):
-            reasons.setdefault(name.casefold(), "It is a default row.")
+        written = spec.fields if isinstance(spec, RowSpec) else {}
+        for name in (spec.lookup.get(NAME_FIELD), written.get(NAME_FIELD)):
+            if isinstance(name, str):
+                reasons.setdefault(name.casefold(), "It is a default row.")
     return reasons
 
 
@@ -309,6 +320,16 @@ def plan_marks(
     return plan
 
 
+def _sync_items_of(template: ItemTemplate, guard: CacheGuard) -> None:
+    """Give the game objects of ``template``'s items its new name, which ``look`` shows."""
+    items = ItemInstance.objects.filter(
+        template=template, custom_name="", game_object__isnull=False
+    ).select_related("game_object")
+    for item in items:
+        guard.keep(item.game_object)
+        sync_item_object_key(item)
+
+
 def apply_marks(plan: MarkPlan, *, user_pk: int) -> None:
     """Write every change of ``plan``, each with its line in the admin log, or none of them."""
     guard = CacheGuard()
@@ -318,6 +339,8 @@ def apply_marks(plan: MarkPlan, *, user_pk: int) -> None:
             for change in plan.changes:
                 change.row.name = change.after
                 change.row.save(update_fields=[NAME_FIELD])
+                if isinstance(change.row, ItemTemplate):
+                    _sync_items_of(change.row, guard)
                 record = change_record([FieldChange("Name", change.before, change.after)])
                 LogEntry.objects.log_actions(user_pk, [change.row], CHANGE, change_message=record)
     except BaseException:

@@ -113,7 +113,6 @@ from web.admin.authoring.identity_map import flush_refused_instances
 from web.admin.authoring.links import admin_change_url, workbench_page_url
 from web.admin.authoring.placeholder_marks import (
     MARKABLE_TABLES,
-    MarkAction,
     MarkPlan,
     apply_marks,
     named_credited_tables,
@@ -122,7 +121,7 @@ from web.admin.authoring.placeholder_marks import (
 )
 from web.admin.authoring.reference import db_search, file_search, reference_roots
 from web.admin.authoring.relations import RelatedEntry, prose_mentions, related_entries
-from web.admin.constants import DEFAULT_BACKLOG_STATUS, BacklogStatusFilter
+from web.admin.constants import DEFAULT_BACKLOG_STATUS, BacklogStatusFilter, MarkAction
 from web.admin.power_builder.live import picker_label
 from web.admin.tuning.views import superuser_required
 from world.character_creation.models import Beginnings, OriginTemplate
@@ -499,8 +498,8 @@ def _marks_asked_for(request: HttpRequest, action: MarkAction) -> MarkPlan:
 def authoring_placeholder_marks(request: HttpRequest) -> HttpResponse:
     """Show what a press on the queue's mark buttons would do; write it when confirmed.
 
-    The page posts back the number of rows it showed. If that number is no longer right,
-    nothing is written and the page is shown again.
+    The page posts back a digest of the rows and names it showed. If they are no longer the
+    same, nothing is written and the page is shown again.
     """
     back = _dashboard_url(QueueFilters.from_params(QueryDict(request.POST.get("queue", ""))))
     if request.POST.get("action") not in MarkAction.values:
@@ -513,7 +512,7 @@ def authoring_placeholder_marks(request: HttpRequest) -> HttpResponse:
         messages.warning(request, "There is no row to change. Tick a row that has a name first.")
         return redirect(back)
     shown = request.POST.get("shown")
-    if shown == str(count) and count:
+    if count and shown == plan.digest:
         apply_marks(plan, user_pk=request.user.pk)
         done = "Marked" if action == MarkAction.MARK else "Took the mark off"
         messages.success(

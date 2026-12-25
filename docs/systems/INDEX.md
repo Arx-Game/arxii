@@ -12826,7 +12826,11 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   statuses also list rows of uncredited first-party tables whose prose still
   holds the PLACEHOLDER mark (`backlog.uncredited_placeholder_rows`, one
   database-filtered query per table), after the credited rows, linked to
-  their admin forms; no marker field, the text is the signal. See the
+  their admin forms; no marker field, the text is the signal. The queue also marks
+  unwritten rows: `authoring_placeholder_marks` (POST, `admin_authoring_placeholder_marks`)
+  puts PLACEHOLDER in front of a row's `name` or takes it off, through `plan_marks` and
+  `apply_marks` in `web/admin/authoring/placeholder_marks.py`, and leaves out rows found by
+  name ([content-authoring.md](content-authoring.md)). See the
   "Authoring Workbench" section in `src/web/admin/CLAUDE.md`.
 - **Credit on the stock admin is automatic (#5596):** no stock admin form, inline
   row or list page holds the four credit fields. `web/admin/automatic_credit.py`'s
