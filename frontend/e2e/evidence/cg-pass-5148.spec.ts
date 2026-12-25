@@ -8,7 +8,7 @@ import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  * answered by fixtures shaped like the serializers.
  *
  * Three things in character creation: the right-hand panel on the life page (Lineage)
- * is the same "Selections" panel as on every other stage, with the life's choices
+ * is the same "CG selections" panel as on every other stage, with the life's choices
  * listed under it; a trait on a card's mechanics line shows its definition on hover;
  * "View in Codex" opens the codex in a new tab. `EVIDENCE_OLD_BUILD=1` only takes the
  * pictures of the life page's panel and of a hovered trait, for the build before #5148.
@@ -158,7 +158,7 @@ async function creation(page: Page, stage: number, firstCard: boolean) {
 
 const panelOf = (page: Page) => page.locator('.interview .chapter > aside');
 
-/** The "Selections" part of the right-hand panel: what it reads and how it is set. */
+/** The "CG selections" part of the right-hand panel: what it reads and how it is set. */
 async function selections(page: Page) {
   const panel = panelOf(page);
   const style = (target: Locator) =>
@@ -178,11 +178,13 @@ async function selections(page: Page) {
     heading: await panel.locator('.record-rail .rail-label').textContent(),
     labels: await panel.locator('.record-rail dt').allTextContents(),
     values: await panel.locator('.record-rail dd').allTextContents(),
+    stageLine: await panel.locator('.rail-ledger').textContent(),
     box: { x: Math.round(box.x), width: Math.round(box.width) },
     panelBorder: await panel.evaluate((el) => getComputedStyle(el).borderLeft),
     headingStyle: await style(panel.locator('.record-rail .rail-label')),
     labelStyle: await style(panel.locator('.record-rail dt').first()),
     valueStyle: await style(panel.locator('.record-rail dd').first()),
+    stageLineStyle: await style(panel.locator('.rail-ledger')),
   };
 }
 
@@ -198,9 +200,10 @@ test.describe('character creation, three fixes from a look at production (#5148)
     if (oldBuild) return;
 
     const life = await selections(page);
-    expect(life.heading).toBe('Selections');
+    expect(life.heading).toBe('CG selections');
     expect(life.labels).toEqual(['Origin', 'Beginnings', 'Species', 'Gender', 'CG points']);
     expect(life.values).toEqual(['Arx City', 'Misbegotten', 'Human', 'Female', '5 of 100 spent']);
+    expect(life.stageLine).toBe('Stage 3 of 10');
 
     // The choices come after it in the same panel, by life stage, with their prices.
     const panel = panelOf(page);
@@ -232,11 +235,13 @@ test.describe('character creation, three fixes from a look at production (#5148)
     await page.screenshot({ path: shot('3-heritage-panel.png') });
     expect(heritage.labels).toEqual(life.labels);
     expect(heritage.values).toEqual(life.values);
+    expect(heritage.stageLine).toBe('Stage 2 of 10');
     expect(heritage.box).toEqual(life.box);
     expect(heritage.panelBorder).toBe(life.panelBorder);
     expect(heritage.headingStyle).toEqual(life.headingStyle);
     expect(heritage.labelStyle).toEqual(life.labelStyle);
     expect(heritage.valueStyle).toEqual(life.valueStyle);
+    expect(heritage.stageLineStyle).toEqual(life.stageLineStyle);
     expect(errors).toEqual([]);
   });
 

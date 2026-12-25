@@ -25,7 +25,8 @@ const shot = (name: string) =>
     (oldBuild ? 'old-' : '') + name
   );
 
-const PLACEHOLDER = 'Optional. Shown as Background on the character sheet.';
+const PLACEHOLDER =
+  'You can write an optional description of the character’s background, and it will be listed as their Background on the character sheet.';
 const WRITTEN =
   'Born above her mother’s chandlery on the river side of the city.\n\nApprenticed at fourteen to a river pilot who drank.';
 
@@ -262,7 +263,7 @@ test.describe('one Background box on Final Touches replaces the life page’s te
       // A second face still writes its own Background inside its door.
       const door = page.locator('section.introduction').filter({ hasText: 'A second face' });
       await door.getByRole('button', { name: 'Write it' }).click();
-      await expect(door.getByLabel('Background', { exact: true })).toBeVisible();
+      await expect(door.getByLabel('The story the world knows')).toBeVisible();
 
       await box.fill(WRITTEN);
       await heading.scrollIntoViewIfNeeded();

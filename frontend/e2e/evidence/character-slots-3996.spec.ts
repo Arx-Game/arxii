@@ -94,7 +94,7 @@ async function mountHall(
     }
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
+  await expect(page.getByText('Your Characters')).toBeVisible();
   await expect(page.getByTestId('new-character-tile')).toBeVisible();
   return errors;
 }
