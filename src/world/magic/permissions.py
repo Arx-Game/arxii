@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
 from web.api.mixins import ActingPersonaMixin
-from web.api.permissions import acting_entries
+from web.api.permissions import readable_sheet_ids
 from world.magic.constants import RitualExecutionKind
 from world.magic.models import AnimaRitualPerformance, Ritual, Thread
 from world.magic.models.sessions import RitualSession
@@ -28,17 +28,6 @@ def _active_sheet_ids_for_user(user: object) -> set[int]:
     """
     account = cast(AccountDB, user)
     return set(RosterEntry.objects.for_account(account).character_ids())
-
-
-def readable_session_sheet_ids(user: object) -> set[int]:
-    """The character sheets whose group rituals ``user`` may read.
-
-    The characters the account plays and those it can act as now (``acting_entries``),
-    so the borrower of a lent NPC reads the rituals they begin and answer as it. What a
-    request may DO with one is narrower: the acting character alone.
-    """
-    borrowed_too = {entry.character_sheet_id for entry in acting_entries(user)}
-    return _active_sheet_ids_for_user(user) | borrowed_too
 
 
 def acting_sheet_ids(view: object) -> set[int]:
@@ -136,14 +125,14 @@ class IsThreadOwner(BasePermission):
 class IsRitualSessionParticipantOrInitiator(BasePermission):
     """GET detail: allow if the user is the initiator OR an invited participant.
 
-    Reading, so any character of ``readable_session_sheet_ids`` counts.
+    Reading, so any character of ``readable_sheet_ids`` counts.
     Staff always pass.
     """
 
     def has_object_permission(self, request: Request, view: APIView, obj: RitualSession) -> bool:
         if request.user.is_staff:
             return True
-        my_sheet_ids = readable_session_sheet_ids(request.user)
+        my_sheet_ids = readable_sheet_ids(request.user)
         if obj.initiator_id in my_sheet_ids:
             return True
         return obj.participants.filter(character_sheet_id__in=my_sheet_ids).exists()

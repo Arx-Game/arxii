@@ -29,6 +29,7 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import CombatManeuver
+from world.combat.factories import CombatRoundActionFactory, ComboDefinitionFactory
 from world.combat.models import CombatParticipant, CombatRoundAction
 from world.combat.test_helpers import make_fight
 from world.magic.constants import ParticipantState
@@ -42,7 +43,7 @@ from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import SelectionError
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import InteractionFactory, SceneFactory
 from world.ships.factories import ShipDetailsFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
@@ -289,6 +290,48 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
         self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.fleeing(fight), [])
 
+    def read(self, account: AccountDB, character_id: int, url: str, **params: object) -> Response:
+        response = self.api(account).get(url, params, headers={"X-Character-ID": str(character_id)})
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        return response
+
+    def sees_a_seat(self, account: AccountDB, character_id: int, fight: int) -> bool:
+        return self.read(account, character_id, f"/api/combat/{fight}/").data["is_participant"]
+
+    @tag("regression")
+    def test_the_fight_page_shows_turn_controls_to_the_fighters_tab_only(self) -> None:
+        """Regression for turn controls shown to a tab whose character is not in the fight."""
+        fight = self.fight(self.kestrel_pk)
+
+        self.assertTrue(self.sees_a_seat(self.owner(), self.kestrel_pk, fight))
+        self.assertFalse(self.sees_a_seat(self.owner(), self.marlow_pk, fight))
+
+    @tag("regression")
+    def test_the_borrower_reads_what_the_lent_fighter_did(self) -> None:
+        """Regression for the borrower of a lent NPC reading nothing of its own action."""
+        fight = self.fight(self.stranger_pk, self.marlow_pk)
+        seat = CombatParticipant.objects.get(encounter_id=fight, character_sheet_id=self.marlow_pk)
+        line = InteractionFactory(
+            scene=seat.encounter.scene, persona=self.sheet(self.marlow_pk).primary_persona
+        )
+        combo = ComboDefinitionFactory(name="Pincer")
+        CombatRoundActionFactory(
+            participant=seat,
+            combo_upgrade=combo,
+            interaction=line,
+            interaction_timestamp=line.timestamp,
+        )
+        borrower = self.lend_marlow()
+
+        details = self.read(
+            borrower,
+            self.marlow_pk,
+            "/api/combat/action-outcome-details/",
+            action_interaction_ids=str(line.pk),
+        )
+
+        self.assertEqual([row["label"] for row in details.data[0]["effects"]], ["Combo: Pincer"])
+
     @tag("regression")
     def test_the_borrower_of_a_lent_character_joins_and_acts_and_the_owner_cannot(self) -> None:
         """Regression for the borrower of a lent NPC being kept out of its fight."""
@@ -323,6 +366,9 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
                 refused = self.post(self.owner(), character_id, f"/api/combat/{fight}/flee/")
                 self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.fleeing(fight), [])
+
+        self.assertTrue(self.sees_a_seat(borrower, self.marlow_pk, fight))
+        self.assertFalse(self.sees_a_seat(self.owner(), self.kestrel_pk, fight))
 
         fled = self.post(borrower, self.marlow_pk, f"/api/combat/{fight}/flee/")
         self.assertEqual(fled.status_code, status.HTTP_200_OK, fled.data)

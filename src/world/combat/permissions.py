@@ -6,6 +6,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+from web.api.permissions import readable_sheet_ids
 from world.combat.models import CombatEncounter
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ def can_view_encounter_effects(user: object, encounter: CombatEncounter) -> bool
         return True
     if encounter.scene.is_gm(user):
         return True
-    character_ids = user.played_character_sheet_ids
+    character_ids = readable_sheet_ids(user)
     return any(
         p.character_sheet.character_id in character_ids for p in encounter.participants.all()
     )

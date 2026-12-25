@@ -36336,7 +36336,7 @@ export interface components {
         [key: string]: unknown;
       }[];
       readonly surge_beats: components['schemas']['SurgeBeat'][];
-      /** @description Check whether the requesting user has a character in this encounter. */
+      /** @description Whether the character the request acts as has a seat in this encounter. */
       readonly is_participant: boolean;
       /** @description Check whether the requesting user is GM of the linked scene. */
       readonly is_gm: boolean;
@@ -81966,7 +81966,19 @@ export interface operations {
   };
   magic_rituals_sessions_list: {
     parameters: {
-      query?: never;
+      query?: {
+        as_initiator?: string;
+        as_invitee?: string;
+        /**
+         * @description * `SINGLE_ACTOR` - Single Actor
+         *     * `FORMATION` - Formation (all must accept, ≥2)
+         *     * `INDUCTION` - Induction (majority of respondents)
+         *     * `BILATERAL` - Bilateral (exactly 2, both must accept)
+         */
+        participation_rule?: 'BILATERAL' | 'FORMATION' | 'INDUCTION' | 'SINGLE_ACTOR';
+        ritual?: number;
+        scene?: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;

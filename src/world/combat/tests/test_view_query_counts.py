@@ -179,7 +179,9 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # Each opponent's morale state (#5495) reads its morale meter: the state row, the
         # definition catalog and the published rules are kept after the first read, so the
         # warm call adds none.
-        with self.assertNumQueries(23):
+        #  Plus one: the face the tab's character presents, read to find their seat
+        #  (``acting_persona``, #5593). One per request.
+        with self.assertNumQueries(24):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

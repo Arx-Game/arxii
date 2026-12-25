@@ -224,12 +224,12 @@ class RitualSessionFilterSet(django_filters.FilterSet):
 
     def _my_sheet_ids(self) -> "list[int]":
         """The character sheets whose rituals the requesting user may read."""
-        from world.magic.permissions import readable_session_sheet_ids  # noqa: PLC0415
+        from web.api.permissions import readable_sheet_ids  # noqa: PLC0415
 
         request = self.request
         if request is None or not request.user.is_authenticated:
             return []
-        return list(readable_session_sheet_ids(request.user))
+        return list(readable_sheet_ids(request.user))
 
     def filter_as_invitee(
         self, queryset: QuerySet[RitualSession], name: str, value: str

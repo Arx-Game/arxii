@@ -8287,13 +8287,6 @@ Rituals page shows it.
 `fire_session` raise `SessionExpiredError` ("This ritual invitation has run out."), and both
 lists (`GET /rituals/sessions/`, `ritual sessions`) leave it out. No job deletes the row.
 
-**Which character a group ritual acts as** (`RitualSessionViewSet`): the character who begins
-it, the invitation accepted or declined, the anima contributed and the right to fire or cancel
-are the acting character's (`acting_persona`). With no acting character a new ritual is refused
-("Choose a character before you begin this ritual."). Lists and the detail read cover every
-character in `readable_session_sheet_ids` (played or able to be acted as, a borrowed NPC
-included). `contribute` has no web route.
-
 **API conventions.**
 - A mutation acts as the tab's character (`X-Character-ID`, read as `acting_persona`), or,
   where a page can be about another of the player's characters, names it with

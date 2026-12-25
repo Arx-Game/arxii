@@ -43,7 +43,12 @@ from actions.definitions.thread_perks import (
 )
 from actions.errors import InputRefused
 from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.permissions import (
+    PlaysCatalogSheet,
+    named_sheet,
+    query_character_sheet_id,
+    readable_sheet_ids,
+)
 from world.character_sheets.models import CharacterSheet
 from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
@@ -133,7 +138,6 @@ from world.magic.permissions import (
     PlaysTheRitualPartner,
     acting_sheet_ids,
     known_ritual_ids_for_persona,
-    readable_session_sheet_ids,
 )
 from world.magic.serializers import (
     AcceptTeachingOfferResponseSerializer,
@@ -3287,7 +3291,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     # Every write is the acting character's (``acting_persona``, #5593): the invitation
     # answered, the anima paid and the right to fire or cancel. Reading covers every
-    # character in ``readable_session_sheet_ids``. A comment, not the docstring, which
+    # character in ``readable_sheet_ids``. A comment, not the docstring, which
     # is published as each endpoint's description.
 
     pagination_class = None
@@ -3305,7 +3309,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         context = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated:
-            context["my_sheet_ids"] = readable_session_sheet_ids(user)
+            context["my_sheet_ids"] = readable_sheet_ids(user)
         return context
 
     def get_queryset(self):
@@ -3339,7 +3343,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = readable_session_sheet_ids(user)
+        my_sheet_ids = readable_sheet_ids(user)
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)

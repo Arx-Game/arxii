@@ -25889,6 +25889,37 @@ paths:
         - destroy: cancel (initiator-only)
         - accept / decline: participant-only
         - fire: initiator-only, threshold-gated
+      parameters:
+      - in: query
+        name: as_initiator
+        schema:
+          type: string
+      - in: query
+        name: as_invitee
+        schema:
+          type: string
+      - in: query
+        name: participation_rule
+        schema:
+          type: string
+          enum:
+          - BILATERAL
+          - FORMATION
+          - INDUCTION
+          - SINGLE_ACTOR
+        description: |-
+          * `SINGLE_ACTOR` - Single Actor
+          * `FORMATION` - Formation (all must accept, ≥2)
+          * `INDUCTION` - Induction (majority of respondents)
+          * `BILATERAL` - Bilateral (exactly 2, both must accept)
+      - in: query
+        name: ritual
+        schema:
+          type: number
+      - in: query
+        name: scene
+        schema:
+          type: number
       tags:
       - magic
       security:
@@ -62608,7 +62639,8 @@ components:
           readOnly: true
         is_participant:
           type: boolean
-          description: Check whether the requesting user has a character in this encounter.
+          description: Whether the character the request acts as has a seat in this
+            encounter.
           readOnly: true
         is_gm:
           type: boolean

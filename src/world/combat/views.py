@@ -30,7 +30,7 @@ from actions.errors import NOT_FOUND_TEMPLATE, ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef, ActionResult, DispatchResult
 from web.api.mixins import ActingPersonaMixin
-from web.api.permissions import acting_entries
+from web.api.permissions import readable_sheet_ids
 from world.areas.positioning.models import Position
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import (
@@ -1549,18 +1549,8 @@ class CombatEncounterViewSet(
     # --- Helpers ---
 
     def _viewer_character_ids(self, request: Request) -> frozenset[int]:
-        """Return the character_sheet ids whose side of a fight the user may read.
-
-        The characters the account plays (``played_character_sheet_ids``) and those
-        it can act as now (``acting_entries``), so the borrower of a lent NPC reads
-        the seat they act from. Empty for anonymous / non-Account users. What a
-        request may DO is narrower: the acting character alone.
-        """
-        try:
-            played = request.user.played_character_sheet_ids
-        except AttributeError:
-            return frozenset()
-        return played | {entry.character_sheet_id for entry in acting_entries(request.user)}
+        """The character_sheet ids whose side of a fight the user may read."""
+        return readable_sheet_ids(request.user)
 
     def _serialize_encounter(
         self,

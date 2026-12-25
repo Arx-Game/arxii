@@ -537,8 +537,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     pool — `RitualFizzledError`), `ritual_visible_to` (hedge_accessible wired as
     the browse+perform eligibility predicate). Blood taints via authored
     `CompromiseActType` rows (`grant_blood_taint` in `services/feeding.py`);
-    killing drains yield ×20 the victim's maximum. Contribute endpoint on
-    `RitualSessionViewSet`; deep detail in `docs/systems/magic.md`
+    killing drains yield ×20 the victim's maximum. `RitualSessionViewSet.contribute`
+    has no web route; deep detail in `docs/systems/magic.md`
+  - **Which character a group ritual acts as** (`RitualSessionViewSet`): who begins it, the
+    invitation accepted or declined, the anima contributed and the right to fire or cancel
+    are the acting character's (`acting_persona`). With no acting character a new ritual is
+    refused. Lists and the detail read cover every character in `readable_sheet_ids`
+    (`web/api/permissions.py`: played or able to be acted as, a borrowed NPC included).
   - **Mage Scars (renamed from Magical Scars — display-only, §7.2):**
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
     `PendingAlteration.is_cosmetic` (#4501) marks a cosmetic scar with no drawbacks that never
@@ -11150,7 +11155,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   the borrower's; `join` needs that character in the scene's room. What a viewer may read
   also covers every character the account plays or can act as.
   The inventory list (`GET /api/items/inventory/?character=`) answers a lent NPC's borrower
-  too, because the fight page reads it. **Round combos (#3553):** `available_combos` returns
+  too, because the fight page reads it. `is_participant`, the
+  standoff view and the absent-duelist flag are read for the acting character's seat. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the
   `bonus_damage`/`bypass_soak` rider and `complete`; `detect_available_combos` is its complete
