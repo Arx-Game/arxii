@@ -269,7 +269,9 @@ class EventCreateSerializer(_EventScheduleMixin, serializers.ModelSerializer):
         model = Event
         # The form sends no in-game date: the game clock gives it (``create_event``).
         extra_kwargs = {"scheduled_ic_time": {"required": False}}
+        # ``id`` is in the answer: the page opens the new event by it.
         fields = [
+            "id",
             "name",
             "description",
             "location",

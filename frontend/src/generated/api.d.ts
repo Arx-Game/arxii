@@ -36777,6 +36777,7 @@ export interface components {
     EstateSettlementStatusEnum: 'pending' | 'settled' | 'parked';
     /** @description Serializer for creating events. Host is derived from the request. */
     EventCreate: {
+      readonly id: number;
       name: string;
       description?: string;
       /** @description The room where this event takes place */

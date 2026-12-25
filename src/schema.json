@@ -63619,6 +63619,9 @@ components:
       type: object
       description: Serializer for creating events. Host is derived from the request.
       properties:
+        id:
+          type: integer
+          readOnly: true
         name:
           type: string
           maxLength: 255
@@ -63649,6 +63652,7 @@ components:
             * `dusk` - Dusk
             * `night` - Night
       required:
+      - id
       - location
       - name
       - scheduled_real_time

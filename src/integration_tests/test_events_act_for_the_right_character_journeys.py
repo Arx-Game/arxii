@@ -306,10 +306,12 @@ class TheHallsInvitations(EventsOfTwoCharacters):
 class TheRefusalSaysWhy(EventsOfTwoCharacters):
     @tag("regression")
     def test_the_create_form_s_own_request_makes_an_event(self) -> None:
-        """Regression for #5795. The form sends no in-game date and the API demanded one."""
+        """Regression for #5795. The form sends no in-game date and the API demanded one.
+        The page then opens the event by the number in the answer, which had none."""
         made = self.api_as(self.who("anna")).post(EVENTS, self.create_body(), format="json")
 
         self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual(made.json().get("id"), Event.objects.get(name="A Supper").pk)
 
     @tag("regression")
     def test_a_private_event_in_a_public_room_is_refused_in_a_sentence(self) -> None:
