@@ -42698,10 +42698,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       parameters:
       - in: query
         name: created_after
@@ -42786,10 +42782,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       tags:
       - stories
       requestBody:
@@ -42813,10 +42805,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       parameters:
       - in: path
         name: id
@@ -42840,10 +42828,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       parameters:
       - in: path
         name: id
@@ -42873,10 +42857,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       parameters:
       - in: path
         name: id
@@ -42905,10 +42885,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        A list holds the stories the caller may read as the character the request acts as
-        (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-        see every story.
       parameters:
       - in: path
         name: id

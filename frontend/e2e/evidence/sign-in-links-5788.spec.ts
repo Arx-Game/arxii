@@ -153,6 +153,30 @@ test('the Story menu opens the list of stories', async ({ page }, info) => {
   await shoot(page, info, '05-browse-stories.png');
 });
 
+test('the list of stories asks for a hundred and shows them all', async ({ page }) => {
+  await answer(page, 'player');
+  const [, group] = STORIES.results;
+  const results = Array.from({ length: 30 }, (_, id) => ({ ...group, id, title: `Story ${id}` }));
+  await page.route('**/api/stories/**', (route) =>
+    route.fulfill({ json: { ...STORIES, count: 30, results } })
+  );
+  const asked = page.waitForRequest('**/api/stories/**');
+  await page.goto('/stories/browse');
+  expect(new URL((await asked).url()).search).toBe('?page_size=100');
+  await expect(page.getByRole('button', { name: 'Browse', exact: true })).toHaveCount(30);
+});
+
+test('a list that holds only a story nobody owns yet', async ({ page }, info) => {
+  await answer(page, 'player');
+  const results = [{ id: 1, title: 'A Draft', owner: 'unassigned', participants_count: 0 }];
+  await page.route('**/api/stories/**', (route) =>
+    route.fulfill({ json: { ...STORIES, count: 1, results } })
+  );
+  await page.goto('/stories/browse');
+  await expect(page.getByText('No stories right now.')).toBeVisible();
+  await shoot(page, info, '05-no-stories.png');
+});
+
 test('the GM Dashboard links to the Story Author', async ({ page }, info) => {
   await answer(page, 'gm');
   await page.goto('/gm/dashboard');

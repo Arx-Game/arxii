@@ -305,12 +305,12 @@ def _acting_sheet_ids(persona: "Persona | None") -> list[int]:
 
 
 class StoryScopedMixin(ActingPersonaMixin):
-    """A viewset over one kind of story part: the rows of stories the caller may see (#5693).
+    """A viewset over stories or one kind of story part: the rows the caller may see (#5693).
 
-    ``story_path`` is the lookup from a row to its story. Parts a player reads follow the
-    story (``stories_readable_by``, as the character the request acts as); parts only a GM
-    works with set ``run_by_viewer_only`` (``stories_run_by``). Staff see every row. A
-    permission class cannot do this: DRF never asks one about the rows of a list.
+    ``story_path`` is the lookup from a row to its story, ``"pk"`` for a story itself. Rows a
+    player reads follow the story (``stories_readable_by``, as the character the request acts
+    as); parts only a GM works with set ``run_by_viewer_only`` (``stories_run_by``). Staff see
+    every row. A permission class cannot do this: DRF never asks one about the rows of a list.
     """
 
     story_path: str
@@ -394,17 +394,14 @@ class EraViewSet(viewsets.ModelViewSet):
         return Response(EraSerializer(updated, context={"request": request}).data)
 
 
-class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """
     ViewSet for Story model.
     Provides CRUD operations with proper permissions and filtering.
-
-    A list holds the stories the caller may read as the character the request acts as
-    (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-    see every story.
     """
 
     queryset = Story.objects.all()
+    story_path = "pk"
     permission_classes = [IsStoryOwnerOrStaff]
     filter_backends = [
         DjangoFilterBackend,
@@ -416,16 +413,6 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     search_fields = ["title"]
     ordering_fields = ["created_at", "updated_at", "title", "status"]
     ordering = ["-updated_at"]
-
-    def get_queryset(self) -> QuerySet[Story]:
-        qs = super().get_queryset()
-        user = self.request.user
-        if not user.is_authenticated:
-            return qs.none()
-        if user.is_staff:
-            return qs
-        readable = stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
-        return qs.filter(pk__in=readable.values("pk"))
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""

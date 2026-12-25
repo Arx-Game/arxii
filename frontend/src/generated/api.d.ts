@@ -26670,20 +26670,12 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     get: operations['stories_list'];
     put?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     post: operations['stories_create'];
     delete?: never;
@@ -26702,29 +26694,17 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     get: operations['stories_retrieve'];
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     put: operations['stories_update'];
     post?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     delete: operations['stories_destroy'];
     options?: never;
@@ -26732,10 +26712,6 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     A list holds the stories the caller may read as the character the request acts as
-     *     (``stories_readable_by``), the rule that ``IsStoryOwnerOrStaff`` asks about one story. Staff
-     *     see every story.
      */
     patch: operations['stories_partial_update'];
     trace?: never;
