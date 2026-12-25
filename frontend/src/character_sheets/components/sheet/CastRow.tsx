@@ -53,7 +53,7 @@ export function CastRow({ slots }: CastRowProps) {
 
   return (
     <Stack>
-      <Heading>The cast</Heading>
+      <Heading>Cast</Heading>
       <div className="refsheet-cast">
         {members.map((member) => (
           <div key={member.key} className="refsheet-face">

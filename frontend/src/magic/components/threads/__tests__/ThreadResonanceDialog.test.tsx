@@ -101,10 +101,12 @@ describe('ThreadResonanceDialog', () => {
     renderDialog();
     expect(await screen.findByText('Lumen (same affinity)')).toBeInTheDocument();
     expect(screen.getByText('Umbra (Fall)')).toBeInTheDocument();
-    expect(screen.getByText(/Thread: Oath · level 30 · Bene/)).toBeInTheDocument();
-    expect(screen.getByTestId('resonance-projected')).toHaveTextContent('40 points → 40');
+    expect(screen.getByText('Thread: Oath').parentElement).toHaveTextContent(
+      'Thread: Oath level 30 Bene'
+    );
+    expect(screen.getByTestId('resonance-projected')).toHaveTextContent('40 points become 40');
     fireEvent.click(screen.getByTestId('resonance-option-3'));
-    expect(screen.getByTestId('resonance-projected')).toHaveTextContent('40 points → 30');
+    expect(screen.getByTestId('resonance-projected')).toHaveTextContent('40 points become 30');
   });
 
   it('posts the ritual body for the chosen option and component', async () => {

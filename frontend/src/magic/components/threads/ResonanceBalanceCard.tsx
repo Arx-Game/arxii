@@ -14,7 +14,7 @@ interface ResonanceBalanceCardProps {
  * spendable balance (large), lifetime_earned (small/subtle), and flavor_text on hover.
  */
 export function ResonanceBalanceCard({ balance, characterResonance }: ResonanceBalanceCardProps) {
-  const resonanceName = characterResonance?.resonance_name ?? `Resonance #${balance.resonance_id}`;
+  const resonanceName = characterResonance?.resonance_name ?? 'Unknown resonance';
   const flavorText = balance.flavor_text;
 
   const cardBody = (

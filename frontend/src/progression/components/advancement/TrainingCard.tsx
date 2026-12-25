@@ -22,6 +22,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -206,8 +207,10 @@ function MentorLine({ allocation }: { allocation: TrainingAllocation }) {
   if (allocation.mentor) {
     return (
       <span data-testid="training-mentor-line">
-        Mentor: {allocation.mentor.name}
-        {allocation.mentor_waiting && ` · waiting for ${allocation.mentor.name} to agree`}
+        <LabelParts>
+          {`Mentor: ${allocation.mentor.name}`}
+          {allocation.mentor_waiting && `waiting for ${allocation.mentor.name} to agree`}
+        </LabelParts>
       </span>
     );
   }

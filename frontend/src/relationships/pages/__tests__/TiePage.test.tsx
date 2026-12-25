@@ -93,8 +93,8 @@ describe('TiePage', () => {
 
   it('carries the labels and the summary', () => {
     renderPage();
-    expect(screen.getByText('Lover · Clandestine')).toBeInTheDocument();
-    expect(screen.getByText('Enemy · Private')).toBeInTheDocument();
+    expect(screen.getByText('Lover (Clandestine)')).toBeInTheDocument();
+    expect(screen.getByText('Enemy (Private)')).toBeInTheDocument();
     expect(screen.getByText('He was waiting at the north gate.')).toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('TiePage', () => {
     renderPage();
     expect(screen.getByLabelText('AP this week')).toBeInTheDocument();
     expect(screen.getByText('Advance Relationship Tier')).toBeInTheDocument();
-    expect(screen.getByText('Cost: 10xp * tier level.')).toBeInTheDocument();
+    expect(screen.getByText(/^Cost: \d+ XP$/)).toBeInTheDocument();
   });
 
   it('gives a third party no numbers, no AP and no doors', () => {

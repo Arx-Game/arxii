@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * Readings. Lineage: the house block comes first, then the beats by stage; a taken one-of
  * beat draws its answers across, a taken any-that-apply beat down; adding a beat sends
  * the whole `draft_data.beats` map; picking a one-of answer syncs one entry. The sheet:
- * the owner's payload carries beats and the page draws "Public sheet" and a "Private
+ * the owner's payload carries beats and the page draws the public sheet and a "Private
  * sheet" region; a stranger's carries none and the page is the public sheet alone.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -584,7 +584,6 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockSheet(page, true);
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByRole('heading', { name: 'Public sheet' })).toBeVisible();
     const region = page.getByRole('region', { name: 'Private sheet' });
     await expect(region.getByText('The household')).toBeVisible();
     await expect(region.getByText('Patient')).toBeVisible();
@@ -609,7 +608,6 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.goto(`/characters/${ENTRY_ID}`);
     await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Private sheet' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Public sheet' })).toHaveCount(0);
     await page.screenshot({ path: shot('sheet-stranger-1280.png'), fullPage: true });
   });
 

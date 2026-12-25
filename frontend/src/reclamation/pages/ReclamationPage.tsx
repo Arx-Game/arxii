@@ -44,9 +44,7 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-base">
           <span>{claim.item_name}</span>
-          <span className="text-xs font-normal uppercase text-muted-foreground">
-            {claim.status}
-          </span>
+          <span className="section-label font-normal">{claim.status}</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -60,15 +58,9 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
           </ol>
         )}
         {isOpen && !claim.trace_complete && (
-          <p className="text-sm text-muted-foreground">
-            The trail continues: someone knows where it went next.
-          </p>
+          <p className="text-sm text-muted-foreground">The trace is not finished.</p>
         )}
-        {isOpen && claim.trace_complete && (
-          <p className="text-sm font-medium">
-            You know where it is. How you get it back is up to you.
-          </p>
-        )}
+        {isOpen && claim.trace_complete && <p className="text-sm font-medium">Trace complete.</p>}
         {isOpen && (
           <div className="flex flex-wrap gap-2">
             {!claim.trace_complete && (
@@ -77,7 +69,7 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
                 variant="outline"
                 disabled={advance.isPending}
                 onClick={() => advance.mutate()}
-                title="Work your contacts for the next link in the chain. A botched attempt chills the trail for a while."
+                title="A botched attempt stops the trace for a while."
               >
                 Follow the trail
               </Button>
@@ -89,7 +81,6 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
                   variant="outline"
                   disabled={report.isPending}
                   onClick={() => report.mutate()}
-                  title="Put it before the authorities: a lawful seizure through the justice system."
                 >
                   Report to the authorities
                 </Button>
@@ -98,7 +89,7 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
                   variant="outline"
                   disabled={steal.isPending}
                   onClick={() => steal.mutate()}
-                  title="Take it back yourself. Recovering your own property is not a crime; getting caught doing it may complicate things."
+                  title="Not a crime, but getting caught may complicate things."
                 >
                   Steal it back
                 </Button>
@@ -115,13 +106,11 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
           </p>
         )}
         {advance.data?.chilled && (
-          <p className="text-sm text-muted-foreground">
-            Your inquiry spooked the trail: it has gone cold for now. Try again later.
-          </p>
+          <p className="text-sm text-muted-foreground">The trail has gone cold. Try again later.</p>
         )}
         {report.data?.reported && (
           <p className="text-sm text-muted-foreground">
-            The report is filed: the holder now carries the receiving-stolen-goods risk.
+            Report filed. The holder now risks a charge for receiving stolen goods.
           </p>
         )}
       </CardContent>
@@ -147,7 +136,7 @@ export function ReclamationPage() {
   });
 
   if (claimsLoading || claimableLoading) {
-    return <p className="p-8 text-muted-foreground">Loading...</p>;
+    return <p className="p-8 text-muted-foreground">Loading…</p>;
   }
 
   return (
@@ -172,7 +161,6 @@ export function ReclamationPage() {
                   variant="outline"
                   disabled={file.isPending}
                   onClick={() => file.mutate(row.item)}
-                  title="Report the theft and open a trace on where it went."
                 >
                   File claim
                 </Button>
@@ -187,7 +175,7 @@ export function ReclamationPage() {
 
       {claims.length === 0 && claimable.length === 0 ? (
         <p className="text-muted-foreground" data-testid="reclamation-empty">
-          Nothing of yours is missing, so far as you know.
+          No known thefts.
         </p>
       ) : (
         claims.map((claim) => <ClaimCard key={claim.id} claim={claim} />)

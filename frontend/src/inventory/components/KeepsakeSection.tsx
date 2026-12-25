@@ -23,9 +23,9 @@ interface KeepsakeSectionProps {
 }
 
 function countsText(countsNow: boolean, waitDays: number, createdAt: string): string {
-  if (countsNow) return 'It counts now.';
+  if (countsNow) return 'Counts now.';
   const start = new Date(createdAt).getTime() + waitDays * 24 * 60 * 60 * 1000;
-  return `It starts to count on ${new Date(start).toLocaleDateString()}.`;
+  return `Counts from ${new Date(start).toLocaleDateString()}.`;
 }
 
 export function KeepsakeSection({ item, characterId }: KeepsakeSectionProps) {
@@ -51,9 +51,7 @@ export function KeepsakeSection({ item, characterId }: KeepsakeSectionProps) {
 
   return (
     <div className="flex flex-col gap-2" data-testid="keepsake-section">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Keepsake
-      </h4>
+      <h4 className="section-label">Keepsake</h4>
       {trophyOf.length > 0 && (
         <div className="flex flex-wrap gap-1.5" data-testid="trophy-chips">
           {trophyOf.map((title) => (

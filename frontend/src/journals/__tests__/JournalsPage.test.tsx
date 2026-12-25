@@ -229,10 +229,10 @@ describe('JournalsPage (#3941)', () => {
     expect(screen.getByRole('heading', { name: 'Ilsavet du Verane' })).toBeInTheDocument();
     expect(screen.getByText('Journal of')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'About Corvin Ashe · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'About Corvin Ashe 1' })).toBeInTheDocument();
     // The reverse pill carries the reverse cut's total, from the `page_size: 1` probe
     // the mock above answers with `count: 1` — matching the demo's "Written about her · 1".
-    expect(screen.getByRole('button', { name: 'Written about them · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Written about them 1' })).toBeInTheDocument();
     expect(useJournalEntriesMock.mock.calls[0][0]).toEqual(expect.objectContaining({ author: 10 }));
 
     // The plate IS the header here (demo screen 2): no page-level heading, no
@@ -258,8 +258,8 @@ describe('JournalsPage (#3941)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Write' }));
 
-    expect(screen.getByText('White journal · Public')).toBeInTheDocument();
-    expect(screen.getByText('Black journal · Private')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'White journal Public' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Black journal Private' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Post entry' })).toBeInTheDocument();
     expect(screen.getByText(/rewarded entries left this week/)).toHaveTextContent(
       '2 of 3 rewarded entries left this week'

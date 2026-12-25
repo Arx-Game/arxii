@@ -68,7 +68,6 @@ function CardLayout({
             <Badge variant="outline" className="text-base">
               {card.fame.tier_label}
             </Badge>
-            <p className="text-xs text-muted-foreground">As your circles read them.</p>
           </div>
         </CardContent>
       </Card>

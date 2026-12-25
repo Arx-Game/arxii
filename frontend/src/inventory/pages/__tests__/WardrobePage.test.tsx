@@ -295,7 +295,7 @@ describe('WardrobePage', () => {
   it('renders the no-active-character state when nothing is active', () => {
     setupHooks({ active: null });
     renderWithProviders(<WardrobePage />);
-    expect(screen.getByText(/pick a character/i)).toBeInTheDocument();
+    expect(screen.getByText('No character selected.')).toBeInTheDocument();
   });
 
   // #3412 review fix: `!activeCharacter` is ambiguous during the account-hydration
@@ -312,7 +312,6 @@ describe('WardrobePage', () => {
     setupHooks({ outfits: [], inventory: [makeItem(1, 'Plain Tunic')] });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText(/no saved outfits yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/save your current look/i)).toBeInTheDocument();
     // Both header CTA and empty-state CTA live in the document.
     expect(screen.getAllByRole('button', { name: /save look/i }).length).toBeGreaterThanOrEqual(1);
   });
@@ -321,7 +320,7 @@ describe('WardrobePage', () => {
     setupHooks({ outfits: [], inventory: [] });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText(/no saved outfits yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/need a wardrobe item/i)).toBeInTheDocument();
+    expect(screen.getByText(/saving outfits needs a wardrobe/i)).toBeInTheDocument();
   });
 
   it('renders one card per outfit when outfits are available', () => {

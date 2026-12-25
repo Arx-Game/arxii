@@ -302,7 +302,8 @@ describe('StatusPanel', () => {
       });
       renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
 
-      expect(screen.getByText(/Smoke Form · 5 rounds left/)).toBeInTheDocument();
+      expect(screen.getByText('Smoke Form')).toBeInTheDocument();
+      expect(screen.getByText('5 rounds left')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /take a breath/i }));
 
       expect(executeActionMock).toHaveBeenCalledWith('Aria', 'take_breath', {});

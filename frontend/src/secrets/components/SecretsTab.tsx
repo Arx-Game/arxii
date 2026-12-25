@@ -72,13 +72,13 @@ export function SecretsTab({
 
   if (!given) {
     if (viewerId === null) {
-      return <Ledger>Choose a character to see the secrets they keep about this one.</Ledger>;
+      return <Ledger>No character selected.</Ledger>;
     }
-    if (isLoading) return <Ledger>Reading what you know…</Ledger>;
+    if (isLoading) return <Ledger>Loading…</Ledger>;
     if (isError) {
       return (
         <p className="refsheet-ledger" style={{ color: 'hsl(var(--destructive))' }}>
-          Those secrets could not be read.
+          Could not load secrets.
         </p>
       );
     }
@@ -86,7 +86,7 @@ export function SecretsTab({
 
   const secrets = given ?? data?.results ?? [];
   if (secrets.length === 0) {
-    return <Ledger>{given ? 'No secrets.' : 'You know nothing of theirs.'}</Ledger>;
+    return <Ledger>{given ? 'No secrets.' : 'No secrets known.'}</Ledger>;
   }
 
   return (

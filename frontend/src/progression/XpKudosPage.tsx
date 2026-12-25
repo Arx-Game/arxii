@@ -184,7 +184,6 @@ function ClaimKudosDialog({
                     max={availableKudos}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Enter amount"
                   />
                   <Button
                     variant="outline"
@@ -199,8 +198,8 @@ function ClaimKudosDialog({
 
               {isValidAmount && (
                 <p className="text-sm text-muted-foreground">
-                  {parsedAmount} kudos <span className="mx-1 text-muted-foreground/50">&rarr;</span>{' '}
-                  <span className="font-semibold text-foreground">{xpReward} XP</span>
+                  <span className="font-semibold text-foreground">{xpReward} XP</span> for{' '}
+                  {parsedAmount} kudos
                 </p>
               )}
             </div>
@@ -227,9 +226,7 @@ function ClaimKudosDialog({
 
               {mutation.error && (
                 <p className="mt-2 text-sm text-destructive">
-                  {mutation.error instanceof Error
-                    ? mutation.error.message
-                    : 'Something went wrong'}
+                  {mutation.error instanceof Error ? mutation.error.message : 'Could not convert.'}
                 </p>
               )}
             </div>
@@ -271,8 +268,8 @@ function AlterationGateAlert() {
   // Singular/plural keyed on distinct characters (one alt can carry several scars).
   const message =
     uniqueNames.length === 1
-      ? `${names} carries an unresolved Mage Scar; that character's XP spending is blocked until it is resolved.`
-      : `${names} carry unresolved Mage Scars; their XP spending is blocked until those scars are resolved.`;
+      ? `${names} carries an unresolved Mage Scar. That character's XP spending is blocked until it is resolved.`
+      : `${names} carry unresolved Mage Scars. Their XP spending is blocked until they are resolved.`;
   return (
     <div
       data-testid="alteration-gate-alert"

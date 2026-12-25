@@ -244,7 +244,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
       await expect(acts).toContainText('Searched the cellar');
       await expect(acts).toContainText('No resonance suggested.');
       await expect(reach.getByTestId('reach-act-none')).toBeVisible();
-      await expect(acts).toContainText('Nothing: another player has to endorse it');
+      await expect(acts).toContainText('Nothing (another player endorses it)');
       await reach.scrollIntoViewIfNeeded();
       await shot(testInfo, '02a-composer-reaching-for-open.png', page);
 
@@ -333,9 +333,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     await reach.getByTestId('reach-select').selectOption({ label: 'Mercy' });
     await expect(reach.getByTestId('reach-help')).toHaveText(seed.mercy_description);
     const warning = reach.getByTestId('reach-ephemeral');
-    await expect(warning).toContainText(
-      'This scene is ephemeral and stores nothing, so a mark here pays nothing.'
-    );
+    await expect(warning).toContainText('This scene is not saved, so a mark here pays nothing.');
     // No act list: it gives way to the warning.
     await expect(reach.getByTestId('reach-acts')).toHaveCount(0);
     await reach.scrollIntoViewIfNeeded();

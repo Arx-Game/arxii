@@ -66,10 +66,7 @@ export function SurroundingsLines({ lines }: { lines: SurroundingsLine[] }) {
     <ul className="space-y-0.5 text-xs" data-testid="surroundings-lines">
       {keyed.map(({ key, line }) =>
         line.kind === 'heading' ? (
-          <li
-            key={key}
-            className="pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-          >
+          <li key={key} className="section-label pt-1">
             {line.text}
           </li>
         ) : (

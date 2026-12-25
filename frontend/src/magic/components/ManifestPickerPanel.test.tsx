@@ -60,9 +60,6 @@ describe('ManifestPickerPanel', () => {
     expect(hesk).toHaveAttribute('aria-pressed', 'true');
     const wolf = screen.getByRole('button', { name: 'Wolf (you have no Wolf companion)' });
     expect(wolf).toBeDisabled();
-    expect(
-      screen.getByText('Only options whose bond holds can be chosen; the others show why not.')
-    ).toBeInTheDocument();
     expect(api.getManifestChoices).toHaveBeenCalledWith(SHEET_ID);
   });
 

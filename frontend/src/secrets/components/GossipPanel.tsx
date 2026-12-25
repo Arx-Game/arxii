@@ -23,13 +23,13 @@ export function GossipPanel({ viewerId }: { viewerId: number | null }) {
   const action = useGossipActionMutation();
 
   if (viewerId === null) {
-    return <Ledger>Choose a character to work the rumor mill.</Ledger>;
+    return <Ledger>No character selected.</Ledger>;
   }
-  if (isLoading) return <Ledger>Listening…</Ledger>;
+  if (isLoading) return <Ledger>Loading…</Ledger>;
   if (isError) {
     return (
       <p className="refsheet-ledger" style={{ color: 'hsl(var(--destructive))' }}>
-        The rumor mill could not be read.
+        Could not load gossip.
       </p>
     );
   }
@@ -39,7 +39,6 @@ export function GossipPanel({ viewerId }: { viewerId: number | null }) {
 
   return (
     <Stack>
-      <Ledger>What you could put about, here and now.</Ledger>
       <div className="refsheet-doors">
         <QuietDoor disabled={action.isPending} onClick={() => action.mutate({ action: 'seek' })}>
           Listen for gossip
@@ -56,7 +55,7 @@ export function GossipPanel({ viewerId }: { viewerId: number | null }) {
       )}
 
       {secrets.length === 0 ? (
-        <Ledger>You hold no idle gossip worth spreading.</Ledger>
+        <Ledger>No gossip to spread.</Ledger>
       ) : (
         <Entries>
           {secrets.map((secret) => (

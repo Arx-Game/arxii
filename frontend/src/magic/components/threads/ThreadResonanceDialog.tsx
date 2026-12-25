@@ -12,6 +12,7 @@
  * `offering_count`. When the result names a different thread, that thread opens afterwards.
  */
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -214,7 +215,10 @@ function OptionSection({
               data-testid={`resonance-component-${c.item_id}`}
               className={pillClass(componentIds.includes(c.item_id))}
             >
-              {c.name} · {c.mode}
+              <LabelParts>
+                {c.name}
+                {c.mode}
+              </LabelParts>
             </button>
           ))}
         </div>
@@ -226,7 +230,7 @@ function OptionSection({
       ) : null}
 
       <p className="text-sm" data-testid="resonance-projected">
-        {moving} points → {selected.projected_points}
+        {moving} points become {selected.projected_points}
       </p>
     </>
   );
@@ -343,7 +347,11 @@ export function ThreadResonanceDialog({ thread, open, onOpenChange }: ThreadReso
         data-testid="thread-resonance-dialog"
       >
         <DialogTitle className="text-sm font-semibold">
-          Thread: {thread.display_name} · level {thread.level} · {thread.resonance_name}
+          <LabelParts>
+            {`Thread: ${thread.display_name}`}
+            {`level ${thread.level}`}
+            {thread.resonance_name}
+          </LabelParts>
         </DialogTitle>
 
         {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
@@ -391,7 +399,7 @@ export function ThreadResonanceDialog({ thread, open, onOpenChange }: ThreadReso
             data-testid="resonance-error"
             className="rounded-md border border-red-600/60 bg-red-50 p-3 text-sm font-medium text-red-800 dark:bg-red-950/40 dark:text-red-200"
           >
-            {retune.error?.message || 'The retune did not take; please try again.'}
+            {retune.error?.message || 'The retune failed. Try again.'}
           </div>
         ) : null}
 

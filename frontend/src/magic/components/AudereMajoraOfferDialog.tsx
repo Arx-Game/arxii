@@ -60,7 +60,7 @@ export function AudereMajoraOfferDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="max-h-[90vh] overflow-y-auto border-amber-500/60 shadow-[0_0_60px_-12px] shadow-amber-500/50">
         <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-wide text-amber-400">
+          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold text-amber-400">
             <DoorOpen className="h-7 w-7" />
             {offer.offer_title}
           </AlertDialogTitle>

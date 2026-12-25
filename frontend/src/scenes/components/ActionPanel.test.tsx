@@ -2645,7 +2645,7 @@ describe('ActionPanel', () => {
       fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '9' } });
       expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
       expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-        'A strain roll decides how much of what you burn takes hold.'
+        'A strain roll decides how much of the burn takes hold.'
       );
       await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
 

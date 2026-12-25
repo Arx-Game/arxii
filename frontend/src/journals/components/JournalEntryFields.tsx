@@ -7,7 +7,7 @@
  * stream and the composer dialog the sidebar opens both render this, so the two
  * surfaces cannot drift into asking for different things.
  *
- * No help text anywhere, by ruling. "White journal · Public" and "Black journal
+ * No help text anywhere, by ruling. "White journal Public" and "Black journal
  * · Private" say what they are; a paragraph explaining them would be the
  * interface talking about itself.
  *
@@ -24,6 +24,7 @@
  * entry posted with no subject at all.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ReachRow } from '@/magic/components/ReachRow';
@@ -100,14 +101,20 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
     <div className="grid gap-5">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Which journal">
         <PillButton pressed={value.isPublic} onClick={() => onChange({ ...value, isPublic: true })}>
-          White journal · Public
+          <LabelParts>
+            {'White journal'}
+            {'Public'}
+          </LabelParts>
         </PillButton>
         <PillButton
           pressed={!value.isPublic}
           onClick={() => onChange({ ...value, isPublic: false })}
           className={cn(!value.isPublic && 'border-[#38302a] bg-[#1f1a17] text-[#e3dccd]')}
         >
-          Black journal · Private
+          <LabelParts>
+            {'Black journal'}
+            {'Private'}
+          </LabelParts>
         </PillButton>
       </div>
 

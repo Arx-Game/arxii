@@ -192,7 +192,7 @@ export function PullBurnInput({
         })}
         {total > 0 && (
           <p className="text-[10px] text-muted-foreground" data-testid="pull-burn-check">
-            A strain roll decides how much of what you burn takes hold.
+            A strain roll decides how much of the burn takes hold.
           </p>
         )}
         {showsSafe && <SafeAbyssNotice safe={safe} />}

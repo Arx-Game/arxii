@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -77,8 +78,7 @@ function CommissionedCard({ profile }: { profile: RecordedProfile }) {
       </CardHeader>
       <CardContent className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          Write the profile as the scholar would deliver it; it becomes your description and is kept
-          in the Archive forever.
+          This becomes your description and stays in the Archive permanently.
         </p>
         <Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} />
         <Button
@@ -115,9 +115,11 @@ export function RecordedProfilesSection() {
           <CardContent className="space-y-2 py-4">
             <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>
-                {profile.recorded_by_label}
-                {profile.era_season_number != null && ` · Season ${profile.era_season_number}`}
-                {profile.ic_date_display && ` · ${profile.ic_date_display}`}
+                <LabelParts>
+                  {profile.recorded_by_label}
+                  {profile.era_season_number != null && `Season ${profile.era_season_number}`}
+                  {profile.ic_date_display}
+                </LabelParts>
               </span>
               <Badge variant="secondary">recorded</Badge>
             </div>

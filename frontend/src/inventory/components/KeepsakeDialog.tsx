@@ -14,10 +14,10 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -103,7 +103,7 @@ function SubjectField({
       <>
         <Input
           id="keepsake-subject"
-          placeholder="choose a persona"
+          placeholder="Search…"
           value={person ? person.name : personQuery}
           onChange={(e) => {
             onPerson(null);
@@ -226,11 +226,10 @@ export function KeepsakeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent {...NO_DESCRIPTION} className="sm:max-w-lg">
         <form onSubmit={handleSubmit} className="space-y-4" data-testid="keepsake-form">
           <DialogHeader>
             <DialogTitle>{item.display_name}</DialogTitle>
-            <DialogDescription>Keep this as a keepsake.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap gap-1.5" data-testid="keepsake-chips">
             {state.trophy_of.map((title) => (
@@ -302,7 +301,7 @@ export function KeepsakeDialog({
           <p className="text-xs text-muted-foreground">
             Keepsakes: {state.status.used} of {state.status.limit} used. A keepsake counts{' '}
             {state.status.wait_days} days after you declare it. Its points come from the subject you
-            choose. Nobody scores the words.
+            choose.
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

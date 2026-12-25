@@ -121,14 +121,11 @@ export function EntryFlourishOfferDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="border-emerald-500/60 shadow-[0_0_60px_-12px] shadow-emerald-500/50">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-wide text-emerald-400">
+          <DialogTitle className="flex items-center gap-2 text-2xl font-bold text-emerald-400">
             <Sparkles className="h-7 w-7" />
             Declare a Resonance
           </DialogTitle>
-          <DialogDescription className="text-base">
-            Choose a resonance to broadcast as you enter the scene. Your declaration is felt by all
-            present.
-          </DialogDescription>
+          <DialogDescription className="text-base">Everyone present feels it.</DialogDescription>
         </DialogHeader>
 
         {renderResonances()}
@@ -139,7 +136,7 @@ export function EntryFlourishOfferDialog({
             data-testid="entry-flourish-respond-error"
             className="rounded-md border border-red-600/60 bg-red-950/40 p-3 text-sm font-medium text-red-200"
           >
-            {respond.error?.message || 'Your declaration did not land; please try again.'}
+            {respond.error?.message || 'Your declaration was not sent. Try again.'}
           </div>
         ) : null}
 

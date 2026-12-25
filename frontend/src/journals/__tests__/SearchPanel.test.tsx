@@ -74,7 +74,7 @@ describe('SearchPanel (#3941)', () => {
     expect(screen.getByText(/Since last visit/)).toHaveTextContent('4');
     expect(screen.getByText('Post mortems')).toBeInTheDocument();
     expect(screen.getByText('Black journals only')).toBeInTheDocument();
-    expect(screen.getByText('Ilsavet du Verane')).toBeInTheDocument(); // About someone
+    expect(screen.getByRole('button', { name: /^Ilsavet du Verane/ })).toBeInTheDocument(); // About someone
     expect(screen.getByText('council')).toBeInTheDocument(); // Tags
     fireEvent.click(screen.getByText('Third correction'));
     expect(onOpen).toHaveBeenCalledWith(1);
@@ -98,7 +98,7 @@ describe('SearchPanel (#3941)', () => {
     );
 
     // The live subject is pressed, and pressing it again is the way back out.
-    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane · 1' });
+    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane 1' });
     expect(subject).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(subject);
     expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ about_persona: undefined }));

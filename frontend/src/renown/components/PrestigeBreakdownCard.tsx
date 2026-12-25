@@ -5,12 +5,12 @@ interface Props {
   prestige: PrestigeBreakdown;
 }
 
-const SOURCE_ROWS: Array<{ key: keyof PrestigeBreakdown; label: string; hint: string }> = [
-  { key: 'dwellings', label: 'Dwellings', hint: 'Polished buildings + tenanted rooms.' },
-  { key: 'items', label: 'Attire', hint: 'Polish on equipped items.' },
-  { key: 'orgs', label: 'Organizations', hint: 'Rank-weighted standing in each.' },
-  { key: 'deeds', label: 'Deeds', hint: 'Permanent accumulation from Renown events.' },
-  { key: 'fashion', label: 'Fashion', hint: 'Acclaim from modeling outfits at events.' },
+const SOURCE_ROWS: Array<{ key: keyof PrestigeBreakdown; label: string }> = [
+  { key: 'dwellings', label: 'Dwellings' },
+  { key: 'items', label: 'Attire' },
+  { key: 'orgs', label: 'Organizations' },
+  { key: 'deeds', label: 'Deeds' },
+  { key: 'fashion', label: 'Fashion' },
 ];
 
 /**
@@ -30,7 +30,6 @@ export function PrestigeBreakdownCard({ prestige }: Props) {
             <li key={row.key} className="flex items-baseline justify-between">
               <div>
                 <div className="font-medium">{row.label}</div>
-                <div className="text-xs text-muted-foreground">{row.hint}</div>
               </div>
               <div
                 className={

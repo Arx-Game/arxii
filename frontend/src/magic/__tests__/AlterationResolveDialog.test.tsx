@@ -160,7 +160,7 @@ describe('AlterationResolveDialog — cosmetic scar', () => {
     await openAuthorTab(user);
 
     expect(screen.getByText(/resolve the cosmetic touched mage scar/i)).toBeInTheDocument();
-    expect(screen.getByText(/carries no drawbacks/i)).toBeInTheDocument();
+    expect(screen.getByText(/has no drawbacks/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/weakness magnitude/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/resonance bonus/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/social reactivity/i)).not.toBeInTheDocument();
@@ -231,7 +231,7 @@ describe('AlterationResolveDialog — library path', () => {
 
     renderDialog();
 
-    await screen.findByText(/no library entries match/i);
+    await screen.findByText(/no matching library entries/i);
   });
 
   it('Accept button is disabled until an entry is selected', async () => {

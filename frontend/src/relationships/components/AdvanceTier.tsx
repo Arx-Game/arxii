@@ -103,14 +103,10 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
         </p>
       )}
       <div className="refsheet-doors">
-        <QuietDoor
-          onClick={submit}
-          title={`${xpCost(tie)} XP`}
-          disabled={!reached || !picked || advance.isPending}
-        >
+        <QuietDoor onClick={submit} disabled={!reached || !picked || advance.isPending}>
           Advance
         </QuietDoor>
-        <span className="refsheet-note">Cost: 10xp * tier level.</span>
+        <span className="refsheet-note">Cost: {xpCost(tie)} XP</span>
       </div>
     </div>
   );

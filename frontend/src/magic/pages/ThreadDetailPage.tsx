@@ -174,9 +174,7 @@ export function ThreadDetailPage() {
 
       {/* Stats card */}
       <div className="rounded-lg border bg-card p-4" data-testid="thread-stats-card">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Thread Stats
-        </h2>
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Thread Stats</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-muted-foreground">Level</dt>

@@ -386,7 +386,7 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     await expect(page.getByRole('button', { name: /^About Corvin Ashe/ }).first()).toBeVisible();
     // The reverse pill carries the reverse cut's total (one entry, "Third correction",
     // is about sheet 20), matching the demo's "Written about her · 1".
-    await expect(page.getByRole('button', { name: 'Written about them · 1' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Written about them 1' })).toBeVisible();
     await expect(page.getByText('Third correction')).toHaveCount(0);
     // The plate stands alone as the header: no page-level "Journals" heading, and
     // none of the stream's Search/Write/Own journal row above it.
@@ -413,12 +413,12 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     await mockApi(page, true);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).first().click();
-    await expect(page.getByRole('button', { name: 'White journal · Public' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Black journal · Private' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'White journal Public' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Black journal Private' })).toBeVisible();
     await expect(page.getByText('After death')).toHaveCount(0);
     await expect(page.getByText(/rewarded entries left this week/)).toBeVisible();
     await expect(page.getByText(/Read by anyone/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Black journal · Private' }).click();
+    await page.getByRole('button', { name: 'Black journal Private' }).click();
     await expect(page.getByText('After death')).toBeVisible();
     await shot(page, '5-desk-black');
   });

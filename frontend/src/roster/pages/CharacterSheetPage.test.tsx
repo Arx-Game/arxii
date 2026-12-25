@@ -494,7 +494,6 @@ describe('CharacterSheetPage', () => {
       }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
-    expect(screen.getByRole('heading', { name: 'Public sheet' })).toBeInTheDocument();
     const region = screen.getByRole('region', { name: 'Private sheet' });
     expect(within(region).getByText('The household')).toBeInTheDocument();
     expect(within(region).getByText('Patient')).toBeInTheDocument();
@@ -504,12 +503,11 @@ describe('CharacterSheetPage', () => {
     expect(within(region).queryByText(/yours and staff/i)).toBeNull();
   });
 
-  it('draws no private sheet and no public heading when the payload carries no beats', () => {
+  it('draws no private sheet when the payload carries no beats', () => {
     setEntry(ENTRY);
     setOwnership(false);
     mountSheet();
     expect(screen.queryByRole('region', { name: 'Private sheet' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Public sheet' })).toBeNull();
   });
 
   it('offers the Journal door to a stranger, alongside the Friend button', () => {

@@ -55,7 +55,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
     convene.mutate(undefined, {
       onSuccess: (result) => {
         setOpenSessionId(result.session_id);
-        toast.success('The Durance is convened — speak your testament to join.');
+        toast.success('Durance convened. Speak your testament to join.');
       },
       onError: (err: unknown) =>
         toast.error(err instanceof Error ? err.message : 'Could not convene the Durance.'),
@@ -69,9 +69,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
       {
         onSuccess: (result) => {
           toast.success(
-            result.fired
-              ? 'The rite is complete — your level has advanced.'
-              : 'You have joined the Durance session.'
+            result.fired ? 'Your level has advanced.' : 'You have joined the Durance session.'
           );
           setOpenSessionId(null);
           setTestament('');
@@ -118,7 +116,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
 
         {status?.is_tier_boundary && (
           <p className="text-sm" data-testid="durance-tier-boundary">
-            Your next step crosses a tier — that is Audere Majora, the Crossing, not the Durance.
+            The next level is reached through Audere Majora, not the Durance.
           </p>
         )}
 
@@ -142,7 +140,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
                     <p className="font-medium">Not yet ready:</p>
                     {gate.failed_requirements.map((reason) => (
                       <p key={reason} className="text-sm text-muted-foreground">
-                        — {reason}
+                        {reason}
                       </p>
                     ))}
                   </>

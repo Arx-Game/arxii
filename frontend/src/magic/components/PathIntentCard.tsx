@@ -63,7 +63,7 @@ export function PathIntentCard({ characterId }: PathIntentCardProps) {
         </p>
       ) : (
         <div className="mt-2 space-y-1">
-          <div className="text-xs uppercase tracking-wide text-muted-foreground">Pursue next</div>
+          <div className="section-label">Pursue next</div>
           {options.map((p) => {
             const isDeclared = p.id === declaredId;
             const isSelected = p.id === effectiveSelection;

@@ -12,6 +12,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -56,7 +57,7 @@ function OwnedRow({
         </span>
         <span
           className={cn(
-            'rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide',
+            'rounded border px-1.5 py-0.5 text-xs font-bold',
             perk.active
               ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
               : 'border-orange-600 text-orange-700 dark:text-orange-400'
@@ -66,9 +67,10 @@ function OwnedRow({
         </span>
       </div>
       <p className="text-xs text-muted-foreground" data-testid="thread-perk-staff-name">
-        {perk.display_name === perk.staff_name
-          ? pointsLabel(perk.points_spent)
-          : `${perk.staff_name} · ${pointsLabel(perk.points_spent)}`}
+        <LabelParts>
+          {perk.display_name !== perk.staff_name && perk.staff_name}
+          {pointsLabel(perk.points_spent)}
+        </LabelParts>
       </p>
       {perk.staff_description && (
         <p className="text-sm" data-testid="thread-perk-staff-description">
@@ -174,7 +176,7 @@ export function ThreadPerksPanel({ threadId, characterSheetId }: ThreadPerksPane
   const { points, owned, available, refund_ap_cost: refundApCost } = data;
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4" data-testid="thread-perks-panel">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Perks</h2>
+      <h2 className="text-sm font-semibold text-muted-foreground">Perks</h2>
       <p
         className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums"
         data-testid="thread-perk-points"
@@ -193,9 +195,7 @@ export function ThreadPerksPanel({ threadId, characterSheetId }: ThreadPerksPane
 
       {owned.length > 0 && (
         <div className="space-y-2" data-testid="thread-perks-owned">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Owned
-          </h3>
+          <h3 className="section-label">Owned</h3>
           {owned.map((perk) => (
             <OwnedRow
               key={perk.holding_id}
@@ -209,9 +209,7 @@ export function ThreadPerksPanel({ threadId, characterSheetId }: ThreadPerksPane
 
       {available.length > 0 && (
         <div className="space-y-2" data-testid="thread-perks-available">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Available
-          </h3>
+          <h3 className="section-label">Available</h3>
           {available.map((perk) => (
             <AvailableRow
               key={perk.perk_id}

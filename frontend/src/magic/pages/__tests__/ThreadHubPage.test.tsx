@@ -181,7 +181,7 @@ describe('ThreadHubPage', () => {
 
   it('shows empty state when no threads', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
-    expect(screen.getByText(/You have no threads yet/)).toBeInTheDocument();
+    expect(screen.getByText('No threads yet.')).toBeInTheDocument();
   });
 
   it('renders resonance balance cards when summary has balances', () => {

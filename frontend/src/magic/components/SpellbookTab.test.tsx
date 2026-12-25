@@ -438,7 +438,7 @@ describe('SpellbookTab', () => {
       />
     );
     expect(screen.getByText('Pyromancy')).toBeInTheDocument();
-    expect(screen.queryByText('Reading their spellbook…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
     expect(queries.useCharacterSheetQuery).toHaveBeenCalledWith(0);
     expect(queries.useCharacterSheetQuery).not.toHaveBeenCalledWith(7);
   });
@@ -446,13 +446,13 @@ describe('SpellbookTab', () => {
   it('says it is reading while loading', () => {
     mockPayload(undefined, { isLoading: true });
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
-    expect(screen.getByText('Reading their spellbook…')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
   });
 
   it('shows the muted empty line when magic is null', () => {
     mockPayload(null);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
-    expect(screen.getByText('Nothing is known of their magic.')).toBeInTheDocument();
+    expect(screen.getByText('No magic known.')).toBeInTheDocument();
   });
 
   it('renders the gift, its technique, the motif, and the aura', () => {
@@ -542,7 +542,7 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
     const row = screen.getByTestId('resonance-balance');
-    expect(row).toHaveTextContent('Fury4 of 12 ever earnedBlazing');
+    expect(row).toHaveTextContent('Fury4 of 12 earnedBlazing');
     expect(within(row).getByTestId('aura-color-dot')).toHaveStyle({ backgroundColor: '#D23B2A' });
     expect(screen.getByTestId('sheet-aura-soulfray')).toHaveTextContent('Soulfray: Sundering 4/5.');
   });
@@ -561,7 +561,7 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
 
     const [fury, unearned] = screen.getAllByTestId('resonance-balance');
-    expect(fury).toHaveTextContent(/^Fury4 of 12 ever earned$/);
+    expect(fury).toHaveTextContent(/^Fury4 of 12 earned$/);
     expect(within(fury).getByTestId('aura-color-dot')).toBeInTheDocument();
     // It covers none of the aura, so there is no colour to match it to.
     expect(within(unearned).queryByTestId('aura-color-dot')).not.toBeInTheDocument();
@@ -652,8 +652,8 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
     const waiting = screen.getByTestId('aura-reflections-waiting');
-    expect(waiting).toHaveTextContent('"The collar" · journal · Disown your Domination');
-    expect(waiting).toHaveTextContent("Pose in The Quarry · Embrace Barred the overseers' door");
+    expect(waiting).toHaveTextContent('"The collar" · journal Disown your Domination');
+    expect(waiting).toHaveTextContent("Pose in The Quarry Embrace Barred the overseers' door");
     // Deeds and burdens nobody has reflected on are "not yet reflected on"; the unsettling
     // resonance is a reflection target, and a burden with a reflection waiting is reflected on.
     const deeds = screen.getByTestId('aura-reflections-deeds');
@@ -904,7 +904,7 @@ describe('SpellbookTab', () => {
     expect(balances).toHaveLength(2);
     expect(within(card).getByText('Ember')).toBeInTheDocument();
     // One sentence per resonance rather than a number tile beside a caption (#3898).
-    expect(within(card).getByText('4 of 12 ever earned')).toBeInTheDocument();
+    expect(within(card).getByText('4 of 12 earned')).toBeInTheDocument();
   });
 
   it('omits the resonances card when there are no claimed resonances', () => {
@@ -1015,9 +1015,7 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={true} />);
 
     expect(screen.getByTestId('finish-glimpse-button')).toBeInTheDocument();
-    expect(
-      screen.getByText(/chosen the shape of it; write the story when ready/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText('No Glimpse story yet.')).toBeInTheDocument();
   });
 
   it('omits the TAGS_ONLY prompt when the glimpse has not been started', () => {
@@ -1027,9 +1025,7 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={true} />);
 
     expect(screen.getByTestId('finish-glimpse-button')).toBeInTheDocument();
-    expect(
-      screen.queryByText(/chosen the shape of it; write the story when ready/i)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No Glimpse story yet.')).not.toBeInTheDocument();
   });
 
   it('hides the finish-glimpse button once the glimpse is complete', () => {
@@ -1121,7 +1117,7 @@ describe('SpellbookTab', () => {
       await userEvent.click(screen.getByTestId('glimpse-save-answers'));
       const confirm = screen.getByTestId('glimpse-confirm');
       expect(confirm).toHaveTextContent('Consequence: Loss');
-      expect(confirm).toHaveTextContent('These answers are final.');
+      expect(confirm).toHaveTextContent('Answers are final.');
       expect(setTagsMutate).not.toHaveBeenCalled();
 
       await userEvent.click(screen.getByTestId('glimpse-confirm-save'));
@@ -1164,7 +1160,7 @@ describe('SpellbookTab', () => {
       renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={true} />);
 
       expect(screen.getByText('No memory of the Glimpse.')).toBeInTheDocument();
-      expect(screen.queryByText(/You have not looked into your own aura yet/)).toBeNull();
+      expect(screen.queryByText('No Glimpse yet.')).toBeNull();
       expect(screen.queryByTestId('finish-glimpse-button')).not.toBeInTheDocument();
     });
 
@@ -1404,11 +1400,11 @@ describe('SpellbookTab personalization (#4099)', () => {
     });
     const entry = screen.getByTestId('spellbook-technique');
     expect(within(entry).getByText('Winterbite')).toBeInTheDocument();
-    expect(within(entry).getByText(/Scorch Lash · Level/)).toBeInTheDocument();
+    expect(within(entry).getByText('Scorch Lash')).toBeInTheDocument();
     expect(within(entry).getByText('Flame gutters to white.')).toBeInTheDocument();
     expect(within(entry).getByTestId('technique-price')).toHaveTextContent('Frost on the skin');
     expect(within(entry).getByTestId('technique-price-cost')).toHaveTextContent(
-      'Consumes 2× Shard of rime · Inflicts Frostbitten fingers'
+      'Consumes 2× Shard of rime Inflicts Frostbitten fingers'
     );
     expect(within(entry).getByTestId('technique-next-perk')).toHaveTextContent(
       'Rime walks with you, at thread level 30'
