@@ -383,6 +383,26 @@ def _move_in(sheet: CharacterSheet, profile: RoomProfile) -> None:
         set_primary_home(persona=persona, room=profile.objectdb)
 
 
+def _alias_door(door: ObjectDB) -> None:
+    """Let a door be typed by the first word of its resident's name."""
+    door.aliases.clear()
+    words = door.db_key.split()
+    if len(words) > 1:
+        door.aliases.add(words[0])
+    # The exit's command is named for its key and aliases, and is built again on next use.
+    door.cmdset.remove_default()
+
+
+def rename_resident_doors(sheet: CharacterSheet, name: str) -> None:
+    """Carry a character's new name to the doors of their bedrooms."""
+    rooms = ApartmentRoom.objects.filter(resident=sheet).select_related("door__objectdb")
+    for room in rooms:
+        door = room.door.objectdb
+        door.db_key = name
+        door.save(update_fields=["db_key"])
+        _alias_door(door)
+
+
 def grant_apartment(sheet: CharacterSheet, site: ApartmentSite) -> ApartmentRoom:
     """Give the character a bedroom at ``site``; the one they hold there if any."""
     from evennia_extensions.models import ExitProfile  # noqa: PLC0415
@@ -407,6 +427,7 @@ def grant_apartment(sheet: CharacterSheet, site: ApartmentSite) -> ApartmentRoom
             name=sheet.primary_persona.name,
             reverse=OUT_EXIT_NAME,
         )
+        _alias_door(door)
         door_profile = ExitProfile.get_or_create_for_exit(door)
         _forget(door_profile)
         set_locked(door, True)

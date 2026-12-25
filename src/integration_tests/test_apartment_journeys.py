@@ -165,6 +165,25 @@ class TheDoorTests(ApartmentScenario):
         self.assertEqual(room.slot, 3)
         self.assertEqual(doors(), before + 1)
 
+    def test_a_door_answers_to_the_first_word_and_follows_a_new_name(self) -> None:
+        hall = self.hall()
+        circle = ApartmentSite.objects.get(pk=self.site_pk).circle.objectdb
+        bryn = self.make_player("Bryn of the Marsh", room=circle)
+        room = grant_apartment(bryn.character_sheet, ApartmentSite.objects.get(pk=self.site_pk))
+        bryn = self.stand_in(bryn.pk, hall)
+        self.assertEqual(self.walk(bryn, "bryn"), room.room_profile.objectdb)
+
+        ysmay = self.stand_in(self.ysmay_pk, hall)
+        self.account_of(ysmay).permissions.add("Developer")
+        self.telnet(ysmay, "@name me=Isolt Vane")
+
+        wren = self.stand_in(self.wren_pk, hall)
+        told = self.telnet(wren, "look")
+        self.assertIn("Isolt Vane", told)
+        self.assertNotIn("Ysmay", told)
+        ysmay = self.who(self.ysmay_pk)
+        self.assertEqual(self.walk(ysmay, "isolt"), self.bedroom(self.ysmay_pk))
+
 
 class AbsentResidentTests(ApartmentScenario):
     def _payload_exits(self, character: ObjectDB) -> list[str]:
