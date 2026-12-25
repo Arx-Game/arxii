@@ -1592,9 +1592,10 @@ def leave_starting_city(character: DefaultObject) -> None:
     A Beginning may start its characters in a room of its own
     (``Beginnings.starting_room_override``), and that room is their ``home`` from approval.
     Once they stand outside that city, ``home`` becomes the room everybody else starts in, so
-    that neither the command nor a rescue takes them back. The city is the holding the room is
-    in, with every area inside it. A room in no area, such as a cell, says nothing about where
-    they are. A home they live in by choice (their ``current_residence``) stays.
+    that neither the command nor a rescue takes them back. The city is the nearest area around
+    the room that is a Barony or larger, and all that lies in it. A room in no area, such as a
+    cell, says nothing about where they are. A home they live in by choice (their
+    ``current_residence``) stays.
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 

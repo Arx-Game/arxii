@@ -10,9 +10,9 @@ migration rolls back. It adds:
   who walked out without it can still finish it.
 
 The lesson mission of 0227 asks for its own first mission. Where it still does, it now asks for
-either of the two. Then, for each Beginning of the starting area "Salvation" except "The Blessed", it fills a
-blank starting room with the first of the three, and puts the new mission in place of the first
-mission of 0227 where the Beginning still has that one.
+either of the two. Then, for each Beginning of the starting area "Salvation" except "The
+Blessed", it fills a blank starting room with the first of the three, and puts the new mission
+in place of the first mission of 0227 where the Beginning still has that one.
 
 A database without the starting area, the Academy or 0227's first mission gets nothing. Running
 it again finds the rows it made. The reverse does nothing: staff may have written over them.

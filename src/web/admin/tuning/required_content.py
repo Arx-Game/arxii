@@ -1575,7 +1575,7 @@ def _probe_default_rows() -> ProbeResult:
     )
 
 
-#: The mark every row of migration 0227 carries (#5747), which no other placeholder uses.
+#: The mark every row of migrations 0227 and 0233 carries (#5747). No other placeholder uses it.
 _STUB_MARK = "[PLACEHOLDER]"
 
 
@@ -7466,7 +7466,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="first-steps-placeholders",
             label="Placeholders on a new player's road",
             tier=DependencyTier.REQUIRED,
-            consumer="world/migrations/0227_placeholder_first_steps.py",
+            consumer="world/migrations/0227 and 0233 (placeholder missions, rooms and exits)",
             consequence=(
                 f"New players read {_STUB_MARK} in their first missions, in the rooms they lead "
                 "to and on the anima ritual teacher."
