@@ -78,16 +78,24 @@ def apply_all_effects(
     context: "ResolutionContext",
     *,
     skip_effect_types: frozenset[str] = frozenset(),
+    spare_roller: bool = False,
 ) -> list[AppliedEffect]:
     """Apply all effects on a consequence. Returns empty list for unsaved consequences.
 
     ``skip_effect_types``: effect types to leave unfired (an expiry completion
     passes ``{EffectType.LEGEND_AWARD}``: expiry earns no legend, ADR-0066).
+    ``spare_roller`` leaves out every effect that lands on the one who rolled.
     """
     if consequence.pk is None:
         return []
     effects = consequence.effects.all().order_by("execution_order", "pk")
-    return [apply_effect(e, context) for e in effects if e.effect_type not in skip_effect_types]
+    has_target = context.target is not None
+    return [
+        apply_effect(e, context)
+        for e in effects
+        if e.effect_type not in skip_effect_types
+        and not (spare_roller and lands_on_roller(e.target, has_target=has_target))
+    ]
 
 
 def _shown(obj: "ObjectDB") -> str:  # noqa: OBJECTDB_PARAM - an effect may land on any object
