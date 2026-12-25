@@ -105,8 +105,9 @@ _testdb-url:
 # via psql against the host's `postgres` maintenance DB, then runs
 # tools/build_schema.py against it (syncdb + partition/matview SQL + seeds).
 # `test-parity`/`regression` call this automatically when the test DB is
-# missing, but re-run it by hand (or pass `--rebuild`) after a model change —
-# --keepdb reuses whatever schema is already there, it does not detect drift.
+# missing, but re-run it by hand (or pass `--rebuild`) after a model change or a
+# changed number in world/seeds/modifier_values.py — --keepdb reuses whatever schema
+# and seeded rows are already there, it does not detect drift.
 #   just build-test-schema
 build-test-schema:
     #!/usr/bin/env bash
@@ -134,12 +135,6 @@ _ensure-testdb rebuild="":
     #!/usr/bin/env bash
     set -euo pipefail
     eval "$(just _testdb-url)"
-    # Django keeps a parallel run's per-worker copies under --keepdb, and a copy that ran a
-    # TransactionTestCase is empty. Drop them so the next parallel run copies them afresh.
-    for clone in $(psql "$MAINT_URL" -tAc \
-        "SELECT datname FROM pg_database WHERE datname ~ '^${TESTDB}_[0-9]+$'"); do
-        psql "$MAINT_URL" -v ON_ERROR_STOP=1 -qc "DROP DATABASE \"${clone}\";"
-    done
     EXISTS=$(psql "$MAINT_URL" -tAc "SELECT 1 FROM pg_database WHERE datname='${TESTDB}'")
     SCHEMA_OK=""
     if [ "$EXISTS" = "1" ]; then
@@ -155,7 +150,7 @@ _ensure-testdb rebuild="":
 # CI-parity tier — runs the same Postgres path CI runs, against a pre-built
 # test DB (schema from current model state, no migration replay). Builds the
 # test DB automatically the first time; pass `--rebuild` to force a rebuild
-# after a model change. Always uses --keepdb — the test DB's schema comes
+# after a model change or a changed seed number. Always uses --keepdb — the test DB's schema comes
 # from `build-test-schema`, not Django's migration-driven create_test_db.
 # Serial by default — this tier is expensive enough that going parallel
 # should be a deliberate choice, not automatic; pass --parallel yourself if
