@@ -332,7 +332,7 @@ class ATechniqueInTrainingIsNotYetKnown(_Scenario):
 
         total = TechniqueProgress.objects.get().total_required
         self.assertIn(f"You begin training Ash Step: 0 of {total} points.", told)
-        self.assertIn("Continue with: train technique Ash Step", told)
+        self.assertIn("Continue with 'train technique Ash Step'.", told)
         self.assertNotIn("You learn", told)
 
     def test_a_second_offer_is_refused_and_nothing_is_charged(self) -> None:

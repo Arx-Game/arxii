@@ -69,9 +69,9 @@ _STRIKE_THING_PATTERN = "<thing> [with <weapon>]"
 
 
 class CmdCombat(_CombatCommandMixin, DispatchCommand):
-    """Take a combat action other than casting or clashing.
+    """Guard an ally, strike, dodge, or take another combat action. A cast has its own command.
 
-    Bare ``combat`` shows your combat status and what you have declared this round.
+    ``combat`` on its own shows your combat status and what you have declared this round.
 
     ``interpose`` guards an ally, or any ally when none is named, optionally carrying a known
     protective technique; a REDIRECT technique's saved damage destination (an enemy's name, an
@@ -80,9 +80,9 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
     ``strike ... using`` it accepts the Soulfray risk of the cast.
 
     ``rally`` inspires an ally, bolstering their next action; naming one of their resonances
-    after ``=`` kindles it for the fight. ``digdeep`` rolls resolve to raise your intensity
-    (fatigue, or a free dig deep from an ally's rally), once a round; a kindled resonance you
-    name makes the surge larger. ``taunt`` mocks or provokes someone: in a fight it draws a
+    after ``=`` kindles it for the fight. ``digdeep`` raises your intensity once a round if your
+    resolve holds. It costs fatigue unless an ally's rally made it free, and a kindled resonance
+    you name makes the surge larger. ``taunt`` mocks or provokes someone: in a fight it draws a
     foe's attention to you or rattles another fighter's nerve.
 
     ``dodge`` sets where you land if you dodge this round (``here`` dodges in place, ``off``

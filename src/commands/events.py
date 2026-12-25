@@ -54,12 +54,11 @@ class CmdEvent(ArxCommand):
     name or number. Persona and society targets resolve by name or number, an organization too.
     `schedule` moves a draft to scheduled, `start` makes it active and spawns the scene,
     `complete` ends an active event (host, scene GM or staff), and `cancel` ends a draft or
-    scheduled one (host or staff). The lifecycle verbs are account-authorized: staff and scene GMs
-    can manage an event with no character. `rsvp` takes `answer=accept` or `answer=decline`, and
-    works on an invitation sent to your character under any face. `grandeur` spends on the event's
-    grandeur budget: `category=` is venue, entertainment, favors or decor, and `org=` pays from an
-    organization's treasury where you may spend. `cater` flags a vessel for the event in your
-    room.
+    scheduled one (host or staff). Staff and scene GMs can do these without a character. `rsvp`
+    takes `answer=accept` or `answer=decline`, and works on an invitation sent to your character
+    under any face. `grandeur` spends on the event's grandeur budget: `category=` is venue,
+    entertainment, favors or decor, and `org=` pays from an organization's treasury where you may
+    spend. `cater` flags a vessel for the event in your room.
     """
 
     key = "event"

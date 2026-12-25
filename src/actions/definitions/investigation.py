@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE, RefusalReason
+from actions.errors import (
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    RefusalReason,
+)
 from actions.inputs.kinds import InputKind, Record
 from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import Shape, best_named
@@ -199,7 +204,7 @@ class SearchAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message="There's nowhere to search.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         try:
             room_profile = room.room_profile
         except RoomProfile.DoesNotExist:

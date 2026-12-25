@@ -397,7 +397,8 @@ class RefuteAccusationAction(Action):
         return _ActionResult(
             success=True,
             message=(
-                "You dispute the story in public. Its subject gets some of their reputation back."
+                "You dispute the story in public. The person it is about gets some of their "
+                "reputation back."
             ),
             data={"secret_id": secret.pk},
         )
