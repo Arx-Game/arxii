@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import AdminJourneyCase
+from world.areas.models import Area
 from world.character_creation.constants import (
     AGE_MAX_ETERNAL_YOUTH,
     AGE_MIN,
@@ -59,6 +60,8 @@ from world.societies.factories import (
 from world.societies.houses.almanach import (
     assign_holder,
     batch_unclaimed,
+    chain_land_domain,
+    describe_demesne,
     name_rung,
     plant_rung,
     publish_house,
@@ -241,10 +244,13 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         duchy = plant_rung(realm=self.realm, tier=TitleTier.DUCHY, name="Fervor")
         county = Title.objects.get(tier=TitleTier.COUNTY, seat_domain=duchy.seat_domain)
         (ours,) = batch_unclaimed(parent_title=county, tier=TitleTier.BARONY, count=1)
-        draft = self._new_draft(self.claiming)
-        claim = self._define_house(
-            draft, title=duchy.pk, lands=[{"title": ours.pk, "land_name": "Greystone"}]
+        demesne = chain_land_domain(ours)
+        describe_demesne(
+            domain=demesne, description="", hall_name="The Old Hall", land_shape_names=[]
         )
+        draft = self._new_draft(self.claiming)
+        lands = [{"title": ours.pk, "land_name": "Greystone", "hall_name": "Greystone Keep"}]
+        claim = self._define_house(draft, title=duchy.pk, lands=lands)
         self._answer_house(claim, "approve_claims")
         application = self._submit(draft)
         self._claim_for_review(application)
@@ -259,6 +265,8 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         Title.flush_instance_cache()
         land = Title.objects.get(pk=ours.pk)
         self.assertEqual((land.name, land.house_id), ("Greystone", house.pk))
+        hall = Area.objects.filter(pk=demesne.hall_id).values_list("name", flat=True)
+        self.assertEqual(hall.get(), "Greystone Keep", "as the database holds it")
 
     @tag("regression")
     def test_a_house_that_cannot_be_built_stops_the_approval(self) -> None:

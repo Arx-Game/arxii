@@ -80,9 +80,11 @@ def _keep_house_lands(guard: CacheGuard, draft: CharacterDraft) -> None:
     # A title that cannot be seated is refused, with its reason, where the house is built.
     with suppress(HousesServiceError):
         for granted in claim_grants(title):
+            land = chain_land_domain(granted)
             guard.keep(
                 granted,
                 granted.seat_domain,
                 rung_area_for_title(granted),
-                chain_land_domain(granted),
+                land,
+                land.hall if land else None,
             )
