@@ -1423,9 +1423,7 @@ def _resolve_relation_anchor(
             return ActionResult(success=False, message="Pick the spouse.")
         values["marriage_kind"] = UnionKind.objects.filter(name=MARRIAGE_KIND_NAME).first()
         if values["marriage_kind"] is None:
-            return ActionResult(
-                success=False, message="Staff have not set up marriage for this realm yet."
-            )
+            return ActionResult(success=False, message="Staff have not set up marriage yet.")
     return values
 
 

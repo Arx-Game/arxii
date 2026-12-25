@@ -1098,9 +1098,7 @@ def validate_claim_can_be_built(claim: HouseClaim) -> UnionKind | None:
     )
     if needs_marriage and marriage_kind is None:
         msg = f"claim {claim.pk} places a spouse with no marriage UnionKind"
-        raise HousesServiceError(
-            msg, user_message="Staff have not set up marriage for this realm yet."
-        )
+        raise HousesServiceError(msg, user_message="Staff have not set up marriage yet.")
     named: set[str] = set()
     for land in claim.lands.select_related("title"):
         if land.land_name and not land.title.name:
