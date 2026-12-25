@@ -175,8 +175,8 @@ class IssueOrgTaskAction(Action):
 
     Inputs: ``template`` (``template_id``) and ``organization`` (the web sends ``org_id``).
     Kwargs the web adds: target_room_id / target_org_id /
-        target_domain_id / target_persona_id / target_crisis_id matching the
-        template's kind.
+        target_domain_id / target_persona_id / target_crisis_id / target_band_id
+        matching the template's kind.
     """
 
     key: str = "issue_org_task"
@@ -200,6 +200,7 @@ class IssueOrgTaskAction(Action):
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
         from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+        from world.predators.models import PredatorBand  # noqa: PLC0415
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.societies.houses.models import Domain, DomainCrisis  # noqa: PLC0415
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
@@ -228,6 +229,7 @@ class IssueOrgTaskAction(Action):
                 target_crisis=DomainCrisis.objects.filter(
                     pk=kwargs.get("target_crisis_id")
                 ).first(),
+                target_band=PredatorBand.objects.filter(pk=kwargs.get("target_band_id")).first(),
             )
         except TaskingError as exc:
             return ActionResult(success=False, message=exc.user_message)

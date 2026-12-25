@@ -88902,6 +88902,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -88956,6 +88965,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -103978,6 +104002,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -104032,6 +104065,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel
@@ -104068,6 +104116,15 @@ components:
           type: integer
           nullable: true
           description: Weighted clue draw granted to the handler on this tier.
+        collection_success_level:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+          description: 'Set = this route lands the issuing org''s income collection
+            (collect_org_income) graded at this success level, with the handler as
+            collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades
+            are authored guesses.'
         report_template:
           type: string
           description: Agent report prose; format kwargs {task}, {target}, {agent}.
@@ -104122,6 +104179,21 @@ components:
           type: boolean
           description: 'ORG target: assay their strength — the org''s military units
             and active armies. Movements come when positional troop state exists.'
+        whisper_stature_delta:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: 'ORG target: whisper campaign (#3091) — push the target''s
+            PERCEIVED stature down by up to this much, bounded below their true stature
+            by the displacement cap. Zero = payout disabled.'
+        scout_predator:
+          type: boolean
+          description: 'PREDATOR target: scout the band (#3093) — stage, strength,
+            home region, and current prey.'
+        sabotage_predator:
+          type: boolean
+          description: 'PREDATOR target: the knife in the dark (#3093) — burn band
+            strength and knock its menace ladder down a stage.'
         reveal_schemes:
           type: boolean
           description: 'ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel

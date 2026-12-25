@@ -13,7 +13,6 @@ from world.consent.services import (
     add_social_consent_whitelist,
     consent_blocks_targeting,
     consent_outcome,
-    set_social_consent_category_rule,
 )
 from world.roster.factories import RosterTenureFactory
 from world.scenes.friend_services import add_friend
@@ -125,9 +124,11 @@ class ConsentOutcomeOrdinaryCategoryTests(TestCase):
         add_social_consent_whitelist(self.owner, self.actor, self.category)
         add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
         pref = SocialConsentPreferenceFactory(tenure=self.owner)
+        rule = SocialConsentCategoryRuleFactory(preference=pref, category=self.category)
         for mode in ConsentMode.values:
             with self.subTest(mode=mode):
-                set_social_consent_category_rule(pref, self.category, mode)
+                rule.mode = mode
+                rule.save(update_fields=["mode"])
                 self.assertEqual(self.outcome(), ConsentOutcome.REFUSE)
 
     @tag("regression")

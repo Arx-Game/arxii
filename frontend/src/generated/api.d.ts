@@ -50160,6 +50160,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -50182,6 +50184,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
@@ -57294,6 +57302,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -57316,6 +57326,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
@@ -57332,6 +57348,8 @@ export interface components {
       money_reward?: number;
       /** @description Weighted clue draw granted to the handler on this tier. */
       clue_pool?: number | null;
+      /** @description Set = this route lands the issuing org's income collection (collect_org_income) graded at this success level, with the handler as collector (#696 item 2). Null = no collection. PLACEHOLDER: per-tier grades are authored guesses. */
+      collection_success_level?: number | null;
       /** @description Agent report prose; format kwargs {task}, {target}, {agent}. Blank = generic line. */
       report_template?: string;
       /** @description PERSONA target: append the target's recent PUBLIC-room appearances (scene records, mechanical residue only — ADR-0175). */
@@ -57354,6 +57372,12 @@ export interface components {
       organization_report?: boolean;
       /** @description ORG target: assay their strength — the org's military units and active armies. Movements come when positional troop state exists. */
       military_report?: boolean;
+      /** @description ORG target: whisper campaign (#3091) — push the target's PERCEIVED stature down by up to this much, bounded below their true stature by the displacement cap. Zero = payout disabled. */
+      whisper_stature_delta?: number;
+      /** @description PREDATOR target: scout the band (#3093) — stage, strength, home region, and current prey. */
+      scout_predator?: boolean;
+      /** @description PREDATOR target: the knife in the dark (#3093) — burn band strength and knock its menace ladder down a stage. */
+      sabotage_predator?: boolean;
       /** @description ORG/DOMAIN target: sweep for still-covert crises (mints CrisisIntel for the issuing org) and, on your own org, active hostile tasks (#2837). */
       reveal_schemes?: boolean;
       /** @description CRISIS target: negative steps the severity down (resolving below trouble); positive inflames it a step (#2837). */
