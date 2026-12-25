@@ -203,7 +203,7 @@ export function PetitionPage() {
       {!isLoading && petitions.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Your petitions</CardTitle>
+            <CardTitle>Petitions</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">

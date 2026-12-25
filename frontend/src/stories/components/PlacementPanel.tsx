@@ -160,7 +160,7 @@ function DriveTable({
                     <option value={REMOVE}>Remove</option>
                   </select>
                   {edit && (
-                    <span className="font-mono text-[10px] text-violet-700 dark:text-violet-300">
+                    <span className="text-[10px] text-violet-700 dark:text-violet-300">
                       {edit.strength === null ? 'removed' : 'edited'}
                     </span>
                   )}
@@ -185,9 +185,7 @@ function DriveTable({
                     </option>
                   ))}
                 </select>
-                <span className="font-mono text-[10px] text-violet-700 dark:text-violet-300">
-                  added
-                </span>
+                <span className="text-[10px] text-violet-700 dark:text-violet-300">added</span>
                 <Button
                   type="button"
                   size="sm"

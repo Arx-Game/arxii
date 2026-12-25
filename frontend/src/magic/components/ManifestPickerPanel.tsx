@@ -73,9 +73,6 @@ export function ManifestPickerPanel({ characterSheetId }: Props) {
           onChoose={(techniqueId, optionId) => setChoice.mutate({ techniqueId, optionId })}
         />
       ))}
-      <p className="text-xs text-muted-foreground">
-        Only options whose bond holds can be chosen; the others show why not.
-      </p>
       {setChoice.isError ? (
         <p role="alert" className="text-sm font-medium text-red-500" data-testid="manifest-error">
           {setChoice.error?.message}

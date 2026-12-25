@@ -90,6 +90,6 @@ describe('DistinctionsTab', () => {
   it('says it is reading while loading', () => {
     mockPayload(undefined, true);
     render(<DistinctionsTab characterId={1} />);
-    expect(screen.getByText('Reading their distinctions…')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
   });
 });

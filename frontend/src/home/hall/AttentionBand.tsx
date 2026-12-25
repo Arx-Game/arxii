@@ -1,5 +1,5 @@
 /**
- * "Your Attention" band (#3412 slice 2) — grouped by relatedness (see
+ * "Needs Attention" band (#3412 slice 2) — grouped by relatedness (see
  * MEMORY: notifications route by relatedness, never merge). An OOC group
  * (Mail) always shows first; a per-character group renders only for
  * a character with something pending (tidings, an event invitation, an org
@@ -175,7 +175,7 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
   return (
     <Plate className="p-4">
       <PlateHead as="h2" className="mb-3">
-        Your Attention
+        Needs Attention
       </PlateHead>
 
       <div className={characterGroups.length === 0 ? 'space-y-1' : 'space-y-1 border-b pb-3'}>
@@ -204,7 +204,7 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
             const offers = offersByEntry.get(entry.id) ?? [];
             return (
               <div key={entry.id}>
-                <PlateHead as="h3" className="mb-1 text-[0.7rem]">
+                <PlateHead as="h3" className="mb-1">
                   {entry.name}
                 </PlateHead>
                 <ul className="divide-y">

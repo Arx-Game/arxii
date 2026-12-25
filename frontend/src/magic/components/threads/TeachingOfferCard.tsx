@@ -37,7 +37,7 @@ export function TeachingOfferCard({ offer, onAccept }: TeachingOfferCardProps) {
 
           {/* Unlock description */}
           <p className="text-sm text-muted-foreground" data-testid="teaching-offer-unlock">
-            Unlock: {offer.unlock_target_kind} &mdash; {offer.unlock_display_name}
+            Unlock: {offer.unlock_display_name} ({offer.unlock_target_kind})
           </p>
 
           {/* Pitch */}

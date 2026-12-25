@@ -29,7 +29,7 @@ const BOX_GLYPHS: Partial<Record<FeedNote['kind'], string>> = { look: '◎', err
  *
  * - `look`: a boxed note with a ◎ glyph, the subject as a title when the server
  *   names one, and the appearance as prose.
- * - `item` and `system`: the same box with a ✦ glyph, one muted line.
+ * - `item` and `system`: the same box with no glyph, one muted line.
  * - `error`: the box in the destructive tokens with a ! glyph.
  * - `arrive` and `move`: a bare italic muted line, no box.
  * - `ambience`: the italic line with a hairline on the left.
@@ -63,7 +63,7 @@ export function FeedNoteBlock({ note, allKeys }: FeedNoteBlockProps) {
   const block = (
     <FeedBlockFrame
       itemKey={feedItemKey('note', note.id)}
-      stub={`${note.channel?.name ?? KIND_LABELS[note.kind]} · ${time}`}
+      stub={`${note.channel?.name ?? KIND_LABELS[note.kind]} at ${time}`}
       allKeys={allKeys}
     >
       <FeedNoteBody note={note} time={time} />
@@ -188,7 +188,7 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
 
   const isError = kind === 'error';
   const isLook = kind === 'look';
-  const glyph = BOX_GLYPHS[kind] ?? '✦';
+  const glyph = BOX_GLYPHS[kind];
   return (
     <div
       data-testid="feed-note"
@@ -202,9 +202,11 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
           'border-destructive bg-destructive/10 text-destructive dark:border-red-400/70 dark:text-red-400'
       )}
     >
-      <span aria-hidden="true" className="w-[1em] flex-none text-center opacity-80">
-        {glyph}
-      </span>
+      {glyph && (
+        <span aria-hidden="true" className="w-[1em] flex-none text-center opacity-80">
+          {glyph}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         {/* Plain weight, as the demo draws it: only the description below is in full ink. */}
         {isLook && note.subject && <div>{note.subject}</div>}
@@ -222,7 +224,7 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
             data-testid="feed-note-settle"
             onClick={requestSettleAura}
           >
-            Settle your aura
+            Settle the aura
           </Button>
         )}
       </div>

@@ -35,6 +35,10 @@ class DifficultyMirrorProperties(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_doubling_ladder()
+        # The ladder alone is under test, so the seeded tier jumps are worth nothing here.
+        for tier in LevelTier.objects.all():
+            tier.bonus_points = 0
+            tier.save()
 
     def test_step_points_read_the_width_at_the_level(self) -> None:
         self.assertEqual(difficulty_step_points(10, 0), 10)
@@ -59,7 +63,9 @@ class DifficultyMirrorProperties(HypothesisTestCase):
             difficulty_step_points(10, TOP_LEVEL)
 
     def test_a_tier_jump_is_added_and_mirrors(self) -> None:
-        LevelTier.objects.create(start_level=3, bonus_points=25)
+        tier = LevelTier.objects.get(start_level=3)
+        tier.bonus_points = 25
+        tier.save()
         tables = load_difficulty_tables()
         self.assertEqual(level_strength(3, tables), 95)
         self.assertEqual(level_strength(-3, tables), -95)

@@ -366,10 +366,10 @@ describe('ItemDetailPanel', () => {
     render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
 
     expect(screen.getByText('Wolf')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /remove facet 3/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /remove facet wolf/i })).toBeInTheDocument();
   });
 
-  it('falls back to "Facet #<id>" when facet id is not in useFacets data', () => {
+  it('falls back to "Unknown facet" when facet id is not in useFacets data', () => {
     vi.mocked(itemFacetsHooks.useItemFacets).mockReturnValue({
       data: [
         {
@@ -388,7 +388,7 @@ describe('ItemDetailPanel', () => {
 
     render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
 
-    expect(screen.getByText('Facet #99')).toBeInTheDocument();
+    expect(screen.getByText('Unknown facet')).toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------
@@ -586,7 +586,7 @@ describe('ItemDetailPanel', () => {
 
     render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /remove facet 3/i }));
+    fireEvent.click(screen.getByRole('button', { name: /remove facet/i }));
     expect(mutate).toHaveBeenCalledWith(11, expect.any(Object));
   });
 });

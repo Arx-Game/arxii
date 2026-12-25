@@ -67,17 +67,7 @@ export function ThreadHubPage() {
     if (threads.length === 0) {
       return (
         <div className="rounded-lg border border-dashed px-6 py-12 text-center">
-          <p className="text-muted-foreground">
-            You have no threads yet &mdash; weave one with{' '}
-            <button
-              type="button"
-              className="font-medium underline underline-offset-2"
-              onClick={handleWeaveNew}
-            >
-              Weave New
-            </button>
-            .
-          </p>
+          <p className="text-muted-foreground">No threads yet.</p>
         </div>
       );
     }
@@ -85,9 +75,7 @@ export function ThreadHubPage() {
       <div className="space-y-6">
         {nonEmptyKinds.map((kind) => (
           <div key={kind}>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              {kind}
-            </h2>
+            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{kind}</h2>
             <div className="space-y-2">
               {threadsByKind[kind].map((thread) =>
                 summary ? (
@@ -149,7 +137,7 @@ export function ThreadHubPage() {
 
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Your Threads</h1>
+        <h1 className="text-2xl font-bold">Threads</h1>
         <div className="flex gap-2">
           <Button onClick={handleWeaveNew} variant="default">
             Weave New
@@ -162,9 +150,7 @@ export function ThreadHubPage() {
 
       {/* Resonance balances row */}
       <section aria-label="Resonance balances">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Resonance Balances
-        </h2>
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Resonance Balances</h2>
         {renderBalances()}
       </section>
 

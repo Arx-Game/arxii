@@ -94,7 +94,7 @@ describe('BoonAskForm', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByText(/they have nothing worth asking for/i)).toBeInTheDocument()
+      expect(screen.getByText(/they have no money to ask for/i)).toBeInTheDocument()
     );
     expect(screen.getByRole('button', { name: 'Money' })).toBeDisabled();
   });
@@ -199,9 +199,7 @@ describe('BoonAskForm', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'A held item' }));
-    await waitFor(() =>
-      expect(screen.getByText('PLACEHOLDER: you know of nothing they hold.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No known items.')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /make the ask/i })).toBeDisabled();
   });
 
@@ -218,7 +216,7 @@ describe('BoonAskForm', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'A deed' }));
-    fireEvent.change(screen.getByPlaceholderText('The deed you ask of them…'), {
+    fireEvent.change(screen.getByPlaceholderText('Deed'), {
       target: { value: 'Guard the gate' },
     });
     fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));

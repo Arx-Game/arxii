@@ -362,7 +362,7 @@ describe('PrivacyPage', () => {
     expect(deleteMutate).toHaveBeenCalledWith({ id: 42, preferenceId: mockPreferenceWithId.id });
   });
 
-  it('an asking category offers Ask me / Always allow / Never and both lists (#4187)', async () => {
+  it('an asking category offers Ask first / Always allow / Never and both lists (#4187)', async () => {
     setupDefaultMocks();
     renderWithProviders(<PrivacyPage />);
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
@@ -370,19 +370,19 @@ describe('PrivacyPage', () => {
     const row = screen.getByText('Makeovers & Styling').closest('[data-testid="category-row"]');
     expect(row).not.toBeNull();
     const labels = Array.from(row!.querySelectorAll('option')).map((o) => o.textContent);
-    expect(labels).toEqual(['Default (Ask me)', 'Ask me', 'Always allow', 'Never']);
-    expect(row!.textContent).toMatch(/allow list skip the ask/i);
+    expect(labels).toEqual(['Default (Ask first)', 'Ask first', 'Always allow', 'Never']);
+    expect(row!.textContent).toMatch(/allow list are not asked/i);
   });
 
-  it('a social category does not offer Ask me (#4187)', async () => {
+  it('a social category does not offer Ask first (#4187)', async () => {
     setupDefaultMocks();
     renderWithProviders(<PrivacyPage />);
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
     await waitFor(() => screen.getByText('Hostile'));
     const row = screen.getByText('Hostile').closest('[data-testid="category-row"]');
     const labels = Array.from(row!.querySelectorAll('option')).map((o) => o.textContent);
-    expect(labels).not.toContain('Ask me');
-    expect(labels).not.toContain('Ask me each time');
+    expect(labels).not.toContain('Ask first');
+    expect(labels).not.toContain('Ask each time');
     expect(labels).toContain('Allowlist only');
   });
 
@@ -392,7 +392,7 @@ describe('PrivacyPage', () => {
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
     await waitFor(() => screen.getByText('Romantic'));
     // The rivals mode is selectable in the per-category picker.
-    expect(screen.getAllByText('My declared rivals').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Declared rivals').length).toBeGreaterThan(0);
   });
 
   it('calls useAddBlacklist when barring a character under all_but_blacklist mode', async () => {

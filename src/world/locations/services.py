@@ -2080,6 +2080,11 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
         if description is not None:
             display.permanent_description = normalize_mush_markup(description)
         display.save()
+        from world.apartments.services import note_resident_text  # noqa: PLC0415
+
+        # An apartment bedroom its resident wrote is left alone by its template (#5819).
+        if room.room_profile_or_none is not None:
+            note_resident_text(room.room_profile_or_none)
     if is_public is not None:
         profile, _ = RoomProfile.objects.get_or_create(objectdb=room)
         profile.is_public = is_public

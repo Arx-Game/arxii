@@ -272,7 +272,7 @@ describe('PersonalizationPanel collapsed summary rows (#4099 demo-fidelity fix)'
     expect(priceSummary).toHaveAttribute('aria-expanded', 'false');
     expect(priceSummary).toHaveTextContent('Frost on the skin');
     expect(priceSummary).toHaveTextContent(
-      'Consumes 2× Shard of rime · Inflicts Frostbitten fingers'
+      'Consumes 2× Shard of rime Inflicts Frostbitten fingers'
     );
     expect(priceSummary).toHaveTextContent('1 pt');
   });

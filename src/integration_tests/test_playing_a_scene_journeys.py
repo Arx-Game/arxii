@@ -880,7 +880,10 @@ class PacingTheRoom(JourneyCase):
         )
         self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
         vitals.refresh_from_db()
-        self.assertEqual(vitals.health, 100 - amount)
+        # The beam's 10 reads as damage level 1, and her toughness of 0.5 takes 32.5 percent
+        # off: 6.75, so 7.
+        self.assertEqual(amount, 10)
+        self.assertEqual(vitals.health, 93)
 
     def assert_not_cut_short(self, rnd: SceneRound) -> None:
         """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""

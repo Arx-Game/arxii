@@ -227,7 +227,7 @@ test('Ysmay: her Privacy page shows her settings and no request waits for her', 
   await expect(romantic.getByRole('button', { name: new RegExp(hobb.name) })).toHaveCount(0);
   // The blacklist refuses in every mode, so its control shows although the mode is not the
   // blacklist mode.
-  await expect(romantic.getByPlaceholder('Search character to bar...')).toBeVisible();
+  await expect(romantic.getByPlaceholder('Search characters…')).toBeVisible();
   // Groups she never set read as their own default.
   await expect(row('Hostile').getByRole('combobox')).toHaveText(
     'Default (Everyone except blacklist)'

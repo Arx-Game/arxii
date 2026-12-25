@@ -1,12 +1,7 @@
+import { NO_DESCRIPTION } from '@/components/ui/dialog';
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from 'lucide-react';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearConsoleLines } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
@@ -86,6 +81,7 @@ export function StaffConsole({ character, active, sendConsole }: StaffConsolePro
           Close, Clear and Escape are its controls. */}
       <Sheet open={open} onOpenChange={setOpen} modal={false}>
         <SheetContent
+          {...NO_DESCRIPTION}
           side="right"
           hideOverlay
           hideClose
@@ -117,16 +113,13 @@ export function StaffConsole({ character, active, sendConsole }: StaffConsolePro
                 Close
               </button>
             </div>
-            <SheetDescription className="text-xs">
-              Staff commands and what the server said back.
-            </SheetDescription>
             {confirmingReboot && (
               <div
                 role="group"
                 aria-label="Restart the game"
                 className="mt-2 flex flex-wrap items-center gap-2 rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs"
               >
-                <span>Both daemons stop and come back in about a minute.</span>
+                <span>The game restarts in about a minute.</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -152,9 +145,7 @@ export function StaffConsole({ character, active, sendConsole }: StaffConsolePro
             data-testid="staff-console-lines"
           >
             {lines.length === 0 ? (
-              <p className="font-serif text-sm italic text-muted-foreground">
-                Nothing yet. Pick Commands and type one.
-              </p>
+              <p className="font-serif text-sm italic text-muted-foreground">No output yet.</p>
             ) : (
               lines.map((line) =>
                 line.sent ? (

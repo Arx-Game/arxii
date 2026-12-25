@@ -20,7 +20,8 @@
  * the query cache (invalidating the feed after a mute), it reads the client
  * out of context and does nothing when there isn't one.
  */
-import { useCallback, useContext, useState } from 'react';
+import { useCallback, useContext, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { QueryClientContext } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -80,8 +81,15 @@ const ACTION_CLASS =
 const CHIP_CLASS =
   'jr-sans jr-chip rounded-full border px-[.55rem] py-[.05rem] text-[.75rem] text-muted-foreground';
 
-function bandText(entry: JournalEntrySummary): string | null {
-  if (entry.revealed_at) return `Post mortem · ${formatPostingDate(entry.revealed_at)}`;
+function bandText(entry: JournalEntrySummary): ReactNode {
+  if (entry.revealed_at) {
+    return (
+      <LabelParts>
+        Post mortem
+        {formatPostingDate(entry.revealed_at)}
+      </LabelParts>
+    );
+  }
   if (!entry.is_public) return BLACK_JOURNAL_BAND;
   if (entry.kind !== 'entry') return KIND_BANDS[entry.kind] ?? null;
   return null;
@@ -150,7 +158,7 @@ function DateStamp({ entry }: { entry: JournalEntrySummary }) {
   );
 }
 
-/** After your death, for one black entry. Neither pill is pressed while the entry inherits. */
+/** After death, for one black entry. Neither pill is pressed while the entry inherits. */
 function AfterDeathPills({ entry }: { entry: JournalEntrySummary }) {
   const editEntry = useEditJournalEntry();
 
@@ -165,7 +173,7 @@ function AfterDeathPills({ entry }: { entry: JournalEntrySummary }) {
 
   return (
     <div className="jr-sans flex flex-wrap items-center gap-3 text-[.8125rem]">
-      <span className="jr-soft text-muted-foreground">After your death</span>
+      <span className="jr-soft text-muted-foreground">After death</span>
       <div className="flex flex-wrap gap-2">
         <PillButton
           pressed={entry.posthumous_override === 'reveal'}
@@ -191,13 +199,13 @@ function ResponseItem({ response }: { response: JournalEntrySummary }) {
     <div className="grid gap-[.15rem]">
       <div className="jr-sans jr-soft flex flex-wrap items-baseline gap-[.6rem] text-[.8125rem] text-muted-foreground">
         {response.response_type ? (
-          <span className="rounded-[2px] border px-[.45rem] py-[.05rem] text-[.6875rem] uppercase tracking-[.12em]">
+          <span className="rounded-[2px] border px-[.45rem] py-[.05rem] text-xs">
             {response.response_type}
           </span>
         ) : null}
         <span>{response.author_name}</span>
       </div>
-      <h4 className="m-0 font-body text-[1.05rem] font-semibold">{response.title}</h4>
+      <h4 className="m-0 font-serif text-[1.05rem] font-semibold">{response.title}</h4>
       <p className="jr-body m-0">{response.body}</p>
     </div>
   );
@@ -457,7 +465,7 @@ function JournalRowHeader({
 }: {
   entry: JournalEntrySummary;
   open: boolean;
-  band: string | null;
+  band: ReactNode;
   body: string | null;
   onToggle: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;

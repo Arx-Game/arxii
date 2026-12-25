@@ -12,12 +12,13 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 
 
-class JournalActorResolutionTests(APITestCase):
+class JournalActorResolutionTests(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         self.account = AccountFactory()
         self.client.force_authenticate(user=self.account)
@@ -46,9 +47,7 @@ class JournalActorResolutionTests(APITestCase):
             roster_entry__character_sheet__character=sheet.character,
             player_data__account=self.account,
         )
-        response = self.client.get(
-            "/api/missions/journal/", headers={"X-Character-ID": str(sheet.character.pk)}
-        )
+        response = self.api_as(sheet.character).get("/api/missions/journal/")
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content[:300])
         self.assertEqual(response.data["results"], [])
 

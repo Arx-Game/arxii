@@ -29,13 +29,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { NO_DESCRIPTION } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { markdownProse } from '@/lib/markdownProse';
@@ -113,6 +108,7 @@ export function ItemDetailPanel({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
+        {...NO_DESCRIPTION}
         side="right"
         className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-md"
       >
@@ -148,7 +144,6 @@ export function ItemDetailPanel({
         ) : (
           <SheetHeader className="p-6">
             <SheetTitle>No item selected</SheetTitle>
-            <SheetDescription>Choose an item to inspect its details.</SheetDescription>
           </SheetHeader>
         )}
       </SheetContent>
@@ -277,9 +272,7 @@ function ItemContent({
     if (!isConsumable) {
       return 'Used.';
     }
-    return result.destroyed
-      ? 'Consumed: last charge spent.'
-      : `Used: ${result.charges_remaining} charge(s) remaining.`;
+    return result.destroyed ? 'Used up.' : `Used. Charges left: ${result.charges_remaining}.`;
   };
 
   return (
@@ -339,10 +332,6 @@ function ItemContent({
               </Badge>
             )}
           </div>
-          {/* SheetDescription required for Radix a11y; description content lives below */}
-          <SheetDescription className="sr-only">
-            Detailed view of {item.display_name}
-          </SheetDescription>
         </SheetHeader>
       </div>
 
@@ -373,13 +362,11 @@ function ItemContent({
 
         {liveFacets.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Facets
-            </h4>
+            <h4 className="section-label">Facets</h4>
             <div className="flex flex-wrap gap-1.5">
               {liveFacets.map((row) => {
                 const facetRecord = facetMap.get(row.facet);
-                const facetLabel = facetRecord?.name ?? `Facet #${row.facet}`;
+                const facetLabel = facetRecord?.name ?? 'Unknown facet';
                 const tierRecord = tierMap.get(row.attachment_quality_tier);
                 const dotColor = tierRecord?.color_hex;
                 return (
@@ -400,7 +387,7 @@ function ItemContent({
                     {!row.is_inherent && (
                       <button
                         type="button"
-                        aria-label={`Remove facet ${row.facet}`}
+                        aria-label={`Remove facet ${facetLabel}`}
                         onClick={() => handleRemoveFacet(row.id)}
                         className="ml-0.5 opacity-60 hover:opacity-100"
                       >

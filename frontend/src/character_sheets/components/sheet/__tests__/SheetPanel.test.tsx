@@ -126,8 +126,8 @@ describe('SheetPanel', () => {
     expect(screen.getByText('Never where the blow lands.')).toBeInTheDocument();
     const row = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
     expect(row('Tradition')).toHaveTextContent('Masque');
-    expect(row('Attacks')).toHaveTextContent('one-handed melee, thrown · hits with Agility');
-    expect(row('Defends')).toHaveTextContent('evasion · light armor, 3 of 10 counts');
+    expect(row('Attacks')).toHaveTextContent('one-handed melee, thrown (hits with Agility)');
+    expect(row('Defends')).toHaveTextContent('evasion (light armor, 3 of 10 counts)');
     // The sheet shows the style's vows (demo screen 6); creation never does.
     expect(row('Vows')).toHaveTextContent('Quicksilver, Warden');
     expect(row('The Daring Dance Skill')).toHaveTextContent('30');

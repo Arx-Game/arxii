@@ -90,7 +90,7 @@ export function DuelYieldControls({ characterId, isActiveDuel }: DuelYieldContro
 
   return (
     <div className="space-y-2" data-testid="duel-yield-section">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Duel</p>
+      <p className="section-label">Duel</p>
 
       {yielded ? (
         <div
@@ -179,12 +179,9 @@ export function DuelAcknowledgeRiskBanner({
       className="space-y-2 rounded-md border border-destructive/60 bg-destructive/10 p-3"
       data-testid="duel-acknowledge-risk-banner"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-destructive">
-        Lethal Duel: Risk Acknowledgement Required
-      </p>
+      <p className="section-label text-destructive">Lethal duel</p>
       <p className="text-sm text-foreground">
-        This duel carries lethal consequences. You must acknowledge the risk before declaring
-        actions.
+        This duel can kill. Acknowledge the risk before acting.
       </p>
 
       <button
@@ -202,7 +199,7 @@ export function DuelAcknowledgeRiskBanner({
             : 'border-destructive bg-destructive/20 text-destructive hover:bg-destructive/30'
         )}
       >
-        {isPending ? 'Acknowledging…' : 'I Acknowledge the Risk'}
+        {isPending ? 'Acknowledging…' : 'Acknowledge the Risk'}
       </button>
 
       {error !== null && (

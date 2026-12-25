@@ -7,6 +7,8 @@
  * card: the name, an Unarmed tag, which gift it is from, then one line of what it does.
  */
 
+import type { ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import type { CharacterSheetNaturalWeapon } from '@/character_sheets/api';
 import { Entries, Entry, Heading, Stack, Tag } from './primitives';
 
@@ -35,8 +37,8 @@ export function NaturalWeapons({ weapons }: { weapons: CharacterSheetNaturalWeap
   );
 }
 
-/** "5 slashing damage · Keenness, 1 of 1 · cannot be taken from you". */
-function weaponLine(weapon: CharacterSheetNaturalWeapon): string {
+/** "5 slashing damage · Keenness, 1 of 1 · cannot be taken away". */
+function weaponLine(weapon: CharacterSheetNaturalWeapon): ReactNode {
   const damage = weapon.damage_type
     ? `${weapon.damage} ${weapon.damage_type.toLowerCase()} damage`
     : `${weapon.damage} damage`;
@@ -49,6 +51,6 @@ function weaponLine(weapon: CharacterSheetNaturalWeapon): string {
         : names
     );
   }
-  parts.push('cannot be taken from you');
-  return parts.join(' · ');
+  parts.push('cannot be taken away');
+  return <LabelParts>{parts}</LabelParts>;
 }

@@ -138,7 +138,6 @@ describe('BattleStateBanner', () => {
       { wrapper: createWrapper() }
     );
 
-    expect(screen.getByText(/this battle covenant is dormant/i)).toBeInTheDocument();
     const button = screen.getByRole('button', { name: /raise/i });
     expect(button).toBeEnabled();
 

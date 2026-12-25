@@ -92,7 +92,7 @@ describe('CharactersList "you" row (#3856)', () => {
 
     expect(screen.getByText('Characters (1)')).toBeInTheDocument();
     expect(screen.getByText('Hero')).toBeInTheDocument();
-    expect(screen.getByText('Nobody else here.')).toBeInTheDocument();
+    expect(screen.getByText('No one else here.')).toBeInTheDocument();
   });
 
   it('renders as before when no viewer is supplied', () => {

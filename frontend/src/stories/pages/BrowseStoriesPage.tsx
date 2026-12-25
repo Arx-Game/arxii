@@ -3,8 +3,6 @@
  *
  * Shows stories returned by GET /api/stories/ (backend-scoped per Wave 1).
  * Filter chips narrow by owner. Stories are grouped by owner under "All Visible".
- *
- * Wave 11 will register the route at /stories/browse.
  */
 
 import { useState } from 'react';
@@ -131,7 +129,8 @@ function BrowseStoriesInner() {
 
   if (isLoading) return <LoadingSkeletons />;
 
-  const allStories = data?.results ?? [];
+  // A story that is not assigned yet has no section to stand in.
+  const allStories = (data?.results ?? []).filter((story) => story.owner !== 'unassigned');
 
   // For "All Visible" — group by owner
   const byOwner = (s: StoryOwner) => allStories.filter((story) => story.owner === s);

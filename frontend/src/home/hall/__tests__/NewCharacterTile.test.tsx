@@ -96,7 +96,7 @@ describe('NewCharacterTile', () => {
     renderWithProviders(<NewCharacterTile slots={full} characters={[aria, bram]} />);
     expect(screen.getByRole('button', { name: 'Browse the roster' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create a character' })).toBeDisabled();
-    const list = screen.getByRole('list', { name: 'Holding your slots' });
+    const list = screen.getByRole('list', { name: 'Slots in use' });
     expect(list).toHaveTextContent('Aria');
     expect(list).toHaveTextContent('Bram');
     expect(screen.getByRole('button', { name: 'Freeze' })).toBeInTheDocument();

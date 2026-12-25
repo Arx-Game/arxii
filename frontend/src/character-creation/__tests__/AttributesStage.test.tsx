@@ -236,11 +236,11 @@ describe('AttributesStage', () => {
       renderAttributesStage(draft);
       expect(screen.getByRole('button', { name: /raise strength/i })).toHaveAttribute(
         'title',
-        'At 50, the most it can be'
+        'Already at 50'
       );
       expect(screen.getByRole('button', { name: /raise agility/i })).toHaveAttribute(
         'title',
-        'No points remain; lower another to raise this one'
+        'No points remain'
       );
     });
 

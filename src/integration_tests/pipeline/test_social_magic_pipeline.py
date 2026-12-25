@@ -81,6 +81,11 @@ class SocialMagicConsequenceTests(TestCase):
 
     def test_enhanced_action_deducts_anima_from_initiator(self) -> None:
         """Technique use deducts anima from the initiator's pool."""
+        # Intensity at her control plus the unengaged social-safety bonus of 10, so the seeded
+        # multiplier at gap 0 is 1 and the cast is not free.
+        technique = self.magic.techniques["persuade"]
+        technique.intensity = technique.control + 10
+        technique.save(update_fields=["intensity"])
         anima_before = self.initiator_char.anima.current
         with patch("world.checks.services.random.randint", return_value=90):
             self._accept_enhanced_action("persuade")

@@ -1,5 +1,5 @@
 /**
- * The Primum the viewer senses in this place (#5125): "You sense" with one row per
+ * The Primum the viewer senses in this place (#5125): "Sensed" with one row per
  * substance, strongest first (the server's order), and a Harvest Primum block where she can
  * take some. The charge rows (#3771) share its heading. The server writes the block
  * for the viewer's own eyes, so a substance she has not perceived never reaches it. The
@@ -13,7 +13,7 @@ import { HarvestPanel } from '@/scenes/components/HarvestPanel';
 
 interface PrimumPanelProps {
   primum: PrimumBlock;
-  /** The charge she senses here (#3771): its rows share the "You sense" heading. */
+  /** The charge she senses here (#3771): its rows share the "Sensed" heading. */
   charge?: ChargeBlock;
   characterId: number | null;
 }
@@ -36,9 +36,7 @@ export function PrimumPanel({ primum, charge, characterId }: PrimumPanelProps) {
     <section className="space-y-1 border-b px-3 py-2" data-testid="primum-panel">
       {!showHarvest && (primum.sensed.length > 0 || charged.length > 0) && (
         <>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            You sense
-          </h4>
+          <h4 className="section-label">Sensed</h4>
           <ul className="space-y-0.5 text-xs">
             {primum.sensed.map((row) => (
               <li key={row.substance_id}>

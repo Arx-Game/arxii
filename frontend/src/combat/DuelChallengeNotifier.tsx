@@ -108,7 +108,7 @@ function DuelChallengeToastBody({
           className="mt-1 text-xs font-semibold text-destructive"
           data-testid="duel-toast-lethal-warning"
         >
-          This is a fight to the death.
+          This duel can kill.
         </p>
       )}
       <p className="mt-1 text-xs text-muted-foreground">

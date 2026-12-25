@@ -56,7 +56,7 @@ export function CategoryConsentRow({
   // The mode that actually governs this category right now. Drives which manager
   // (whitelist/blacklist) to show + the copy.
   const effectiveMode: ConsentMode = modeGoverning(category, nearestRule);
-  // A category that asks before acting (a makeover, #4187) offers Ask me / Always allow /
+  // A category that asks before acting (a makeover, #4187) offers Ask first / Always allow /
   // Never in place of the social-action modes, and both person lists always apply.
   const asking = Boolean(category.asks_before_acting);
   const modeOrder = asking ? ASKING_MODE_ORDER : MODE_ORDER;
@@ -124,9 +124,8 @@ export function CategoryConsentRow({
           always shows: a player can see and undo a "deny and blacklist". */}
       {asking ? (
         <>
-          {/* PLACEHOLDER (agent-drafted player-facing copy, #4187). */}
           <p className="text-xs text-muted-foreground">
-            People on your allow list skip the ask; people on your blacklist are refused.
+            People on your allow list are not asked. People on your blacklist are refused.
           </p>
           <WhitelistManager tenureId={tenureId} categoryId={category.id} />
           <BlacklistManager tenureId={tenureId} categoryId={category.id} />

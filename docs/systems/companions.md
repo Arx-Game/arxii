@@ -285,6 +285,20 @@ location, or a body that does not land in the caster's room manifests nothing. A
 arrive and never act; the `manifest-archetype-abilities` probe flags it. A cast creates no
 new `Companion` row ([ABSENT]). See `docs/systems/magic.md`'s "Manifesting a bound entity".
 
+## Tests
+
+- `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`): bind,
+  list, emote, mount, dismount, release and the promotion of a summon, typed and from the web.
+- `integration_tests/test_a_companion_in_the_fight_journeys.py`: the REST endpoints, fight,
+  deploy and orders at both scales, Savaged, what a defeat costs at each risk, the promotion
+  of a charmed enemy, and a Stables adding capacity.
+- `integration_tests/fuzz/test_companion_properties.py`: capacity from thread level and
+  Stables, used capacity, who may ride what, whose companion an ally is, and what staff may
+  author on an ability or an order.
+- `world/companions/tests/`: the seeders, the authored defeat rows, a promotion that rolls
+  back whole, the service's own checks (the charmer is still in the room, the capacity limit,
+  a summon already bound), who may read a companion list, and a death told to the room only.
+
 ## Deferred (see #672 issue body for the full list)
 
 - NPCAsset informant/contact promotion mechanic (separate follow-up issue).

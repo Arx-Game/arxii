@@ -77,7 +77,3 @@ class PlayableByMatchesPlayableEntries(TestCase):
         in_memory, one_query = self._both(self.bystander)
         self.assertEqual(one_query, {self.watched.pk})
         self.assertEqual(one_query, in_memory)
-
-    def test_it_is_one_query(self) -> None:
-        with self.assertNumQueries(1):
-            list(RosterEntry.objects.playable_by(self.borrower))

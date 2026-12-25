@@ -126,7 +126,7 @@ describe('GiftStage (folio)', () => {
     // Every step is done, and the Resonance is the last of them.
     const steps = Array.from(screen.getByRole('list', { name: 'Gift steps' }).children);
     expect(steps).toHaveLength(4);
-    expect(steps[3]).toHaveTextContent('Your Resonance');
+    expect(steps[3]).toHaveTextContent('Resonance');
     expect(steps[3]).toHaveTextContent('Step 4 of 4');
     expect(container).not.toHaveTextContent(/anima/i);
     expect(screen.queryByLabelText(/ritual name/i)).not.toBeInTheDocument();
@@ -185,7 +185,7 @@ describe('GiftStage (folio)', () => {
     const line = screen.getByText(
       (_, el) => el?.tagName === 'P' && (el.textContent ?? '').startsWith('Teaches well')
     );
-    expect(line).toHaveTextContent('Teaches well · Gifts: Whispers of Shadow · Affinity: Abyssal');
+    expect(line).toHaveTextContent('Teaches well Gifts: Whispers of Shadow Affinity: Abyssal');
     expect(screen.getByText('Whispers of Shadow', { selector: '.tag' })).toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe('GiftStage (folio)', () => {
     );
     expect(screen.getByText('Teaches Reflection')).toBeInTheDocument();
     expect(screen.getByText('Teaches Reflection and Heroism')).toBeInTheDocument();
-    expect(screen.getByText('Teaches Reflection, Heroism and Villainy')).toBeInTheDocument();
+    expect(screen.getByText('Teaches Reflection, Heroism, and Villainy')).toBeInTheDocument();
     expect(screen.getAllByText(/^Teaches (Reflection|Heroism|Villainy)/)).toHaveLength(3);
   });
 
@@ -296,8 +296,8 @@ describe('GiftStage (folio)', () => {
       const steps = resonanceStepRows();
       expect(steps[3]).toHaveClass('chosen');
       expect(steps[3]).toHaveTextContent('Flame, Shadow');
-      expect(steps[3]).toHaveTextContent('Your Resonance');
-      expect(screen.getAllByText('Your Resonance')).toHaveLength(1);
+      expect(steps[3]).toHaveTextContent('Resonance');
+      expect(within(steps[3]).getAllByText('Resonance')).toHaveLength(1);
       expect(steps[4]).not.toHaveClass('closed');
     });
 
@@ -399,14 +399,14 @@ describe('GiftStage (folio)', () => {
       expect(steps).toHaveLength(5);
       // Its affinity bonus reads the resonance, so it comes after that step.
       expect(steps[3]).toHaveTextContent('Resonance');
-      expect(steps[3]).not.toHaveTextContent('taught you');
+      expect(steps[3]).not.toHaveTextContent('Training from');
       const training = steps[4];
-      expect(training).toHaveTextContent('What The Whispering Path taught you');
+      expect(training).toHaveTextContent('Training from The Whispering Path');
       expect(training).toHaveTextContent('Step 5 of 5');
       expect(training.querySelector('details')).toHaveAttribute('open');
       // The Tradition step above it is closed once chosen; the block is not inside it.
       expect(steps[0].querySelector('details')).not.toHaveAttribute('open');
-      expect(steps[0]).not.toHaveTextContent('taught you');
+      expect(steps[0]).not.toHaveTextContent('Training from');
       expect(screen.getByText(/Remaining/)).toHaveTextContent('Remaining 20');
     });
 
@@ -504,10 +504,10 @@ describe('GiftStage (folio)', () => {
       expect(step).toHaveTextContent('Step 5 of 6');
       expect(step.querySelector('details')).toHaveAttribute('open');
       const list = within(step).getByRole('list', { name: 'Fighting styles' });
-      expect(list).toHaveTextContent('one-handed melee, thrown · hits with Agility');
-      expect(list).toHaveTextContent('evasion · light armor, 3 of 10 counts');
+      expect(list).toHaveTextContent('one-handed melee, thrown (hits with Agility)');
+      expect(list).toHaveTextContent('evasion (light armor, 3 of 10 counts)');
       expect(list).toHaveTextContent('two-handed melee');
-      expect(list).toHaveTextContent('mitigation · medium armor or heavy armor, all of it counts');
+      expect(list).toHaveTextContent('mitigation (medium armor or heavy armor, all of it counts)');
       expect(list).not.toHaveTextContent(/vow/i);
       // The training waits on the style, whose skill its list holds.
       expect(steps[5]).toHaveTextContent('Choose a style first');
@@ -552,7 +552,7 @@ describe('GiftStage (folio)', () => {
     renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.queryByText(/taught you/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Training from/)).not.toBeInTheDocument();
     expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
   });
 
@@ -579,7 +579,7 @@ describe('GiftStage (folio)', () => {
     const { unmount } = renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByText('How you came to The Whispering Path')).toBeInTheDocument();
+    expect(screen.getByText('Schooling in The Whispering Path')).toBeInTheDocument();
     unmount();
 
     cgExplanations = {
@@ -602,9 +602,10 @@ describe('GiftStage (folio)', () => {
     renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByText('Self-taught · slower to learn · Awards 75')).toBeInTheDocument();
+    expect(screen.getByText('Self-taught · slower to learn')).toBeInTheDocument();
+    expect(screen.getByText('Awards 75')).toBeInTheDocument();
     expect(screen.queryByText('Newly taken in')).not.toBeInTheDocument();
-    expect(screen.queryByText(/How you came to/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Schooling in/)).not.toBeInTheDocument();
   });
 
   it('mounts the label and two stances for a teachers-gone tradition (the server decides)', () => {
@@ -624,7 +625,7 @@ describe('GiftStage (folio)', () => {
     renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByText('How you came to The Last Lamp')).toBeInTheDocument();
+    expect(screen.getByText('Schooling in The Last Lamp')).toBeInTheDocument();
     expect(screen.getByText('Newly taken in')).toBeInTheDocument();
     expect(screen.getByText('Trained for years')).toBeInTheDocument();
     expect(screen.queryByText('Raised within it')).not.toBeInTheDocument();
@@ -668,7 +669,8 @@ describe('GiftStage (folio)', () => {
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
     const rail = within(container.querySelector('.record-rail')!);
-    expect(rail.getByText('The Whispering Path · Trained for years')).toBeInTheDocument();
+    expect(rail.getByText('The Whispering Path')).toBeInTheDocument();
+    expect(rail.getByText('Trained for years')).toBeInTheDocument();
   });
 
   it('rail has no "Techniques to pick" row beside "Techniques" (#5199)', () => {

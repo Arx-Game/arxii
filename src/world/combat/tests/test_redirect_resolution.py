@@ -176,7 +176,11 @@ class RedirectAwayResolutionTest(_RedirectResolutionTestBase):
 
 
 class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
-    """The declared opponent takes the saved amount; a defeated one degrades to away."""
+    """The declared opponent takes the saved amount; a defeated one degrades to away.
+
+    The saved amount meets the enemy's own toughness (level 1), as any flat amount does: its
+    level is read back from the damage ranges, and the gap to that toughness says what comes off.
+    """
 
     def setUp(self) -> None:
         super().setUp()
@@ -196,9 +200,11 @@ class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
         self.ally_vitals.refresh_from_db()
         self.opponent.refresh_from_db()
         self.assertEqual(self.ally_vitals.health, 100, "the ward takes no damage")
+        # 40 lies between the middles of levels 3 (28) and 4 (42.5): level 3.83, a gap of 2.83,
+        # 6.7 percent off. 40 x 0.933 is 37.3, so 37 of health.
         self.assertEqual(
             self.opponent.health,
-            60,
+            100 - 37,
             "a clean block sends the FULL prevented amount (40) to the enemy",
         )
 
@@ -212,9 +218,11 @@ class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
         self.ally_vitals.refresh_from_db()
         self.opponent.refresh_from_db()
         self.assertEqual(self.ally_vitals.health, 80, "a partial block halves the ward's damage")
+        # 20 lies between the middles of levels 2 (18.5) and 3 (28): level 2.16, a gap of 1.16,
+        # 23.4 percent off. 20 x 0.766 is 15.3, so 15 of health.
         self.assertEqual(
             self.opponent.health,
-            80,
+            100 - 15,
             "a partial block sends only the prevented HALF (20) to the enemy",
         )
 
@@ -309,15 +317,17 @@ class _VolatileEnemyBase(_RedirectResolutionTestBase):
 class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
     """A detonation hurts the enemies at the object's position only (#4376, #4154).
 
+    The authored blast is 15 Fire damage. That lies between the middles of levels 1 (12.5) and
+    2 (18.5): level 1.42, and a gap of 0.42 to a fresh mook's level 1 toughness takes 33.75
+    percent off. 15 x 0.6625 is 9.94, so an enemy at 100 health drops to 90.
+
     Real path, no mocked pool: the enemy's objectdb has no character vitals, so
     the pool's DEAL_DAMAGE must reach the enemy through ``apply_damage_to_opponent``.
     """
 
     def test_detonation_damages_enemy_not_pc_or_ally(self) -> None:
-        # Expected, written before the run: the authored blast is 15 Fire damage.
-        # Enemy 100 -> 85 (no soak or resistance on a fresh mook). A PC standing at the
-        # spot takes nothing and has no harm held for it; neither does an ALLY-allegiance
-        # opponent there (owner ruling C: enemies only).
+        # A PC standing at the spot takes nothing and has no harm held for it; neither does an
+        # ALLY-allegiance opponent there (owner ruling C: enemies only).
         friendly = CombatOpponentFactory(
             encounter=self.encounter,
             status=OpponentStatus.ACTIVE,
@@ -333,7 +343,7 @@ class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
         self.ally_vitals.refresh_from_db()
         guardian_vitals.refresh_from_db()
         with self.subTest("enemy at the spot takes the blast"):
-            self.assertEqual(self.opponent.health, 85)
+            self.assertEqual(self.opponent.health, 90)
         with self.subTest("ally-allegiance opponent at the spot is untouched"):
             self.assertEqual(friendly.health, 100)
         with self.subTest("PC at the spot takes nothing and has no held harm"):
@@ -352,8 +362,8 @@ class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
         )
         place_in_position(second.objectdb, self.position)
         narrations = self._detonate_and_read([self.opponent, second])
-        self.assertEqual(self.opponent.health, 85)
-        self.assertEqual(second.health, 85)
+        self.assertEqual(self.opponent.health, 90)
+        self.assertEqual(second.health, 90)
         persona_name = Persona.objects.get(character_sheet=self.guardian_sheet).name
         self.assertIn(f"{persona_name} sets off PowderKeg: 2 enemies caught.", narrations)
         self.assertFalse(

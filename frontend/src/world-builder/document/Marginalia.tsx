@@ -147,7 +147,7 @@ export function Marginalia({
         </div>
         <button
           type="button"
-          className="mt-1 text-left font-body text-xs italic text-muted-foreground hover:text-primary"
+          className="mt-1 text-left font-serif text-xs italic text-muted-foreground hover:text-primary"
           onClick={onAddExit}
           data-testid="add-exit-button"
         >
@@ -162,7 +162,7 @@ export function Marginalia({
       </Panel>
 
       <Panel label="People" count={room.functionaries.length} onOpen={() => onOpenDoor('people')}>
-        <p className="font-body text-sm text-muted-foreground">
+        <p className="font-serif text-sm text-muted-foreground">
           {room.functionaries.length > 0 ? room.functionaries.join(', ') : 'none posted'}
         </p>
       </Panel>
@@ -193,7 +193,7 @@ export function Marginalia({
             </Kv>
           ))
         ) : (
-          <p className="font-body text-sm text-muted-foreground">not tracked yet</p>
+          <p className="font-serif text-sm text-muted-foreground">not tracked yet</p>
         )}
       </Panel>
 
@@ -215,11 +215,11 @@ export function Marginalia({
             data-testid="marginalia-art"
           />
         ) : (
-          <p className="font-body text-sm text-muted-foreground">bare walls</p>
+          <p className="font-serif text-sm text-muted-foreground">bare walls</p>
         )}
         <button
           type="button"
-          className="mt-1 text-left font-body text-xs italic text-muted-foreground hover:text-primary"
+          className="mt-1 text-left font-serif text-xs italic text-muted-foreground hover:text-primary"
           onClick={onOpenArt}
           data-testid="open-art-button"
         >
@@ -229,7 +229,7 @@ export function Marginalia({
 
       <Panel label="Resonance">
         {resonances.length === 0 ? (
-          <p className="font-body text-sm text-muted-foreground">unresonant ground</p>
+          <p className="font-serif text-sm text-muted-foreground">unresonant ground</p>
         ) : (
           <>
             {dominantAffinity && <Kv term="Dominant">{dominantAffinity}</Kv>}

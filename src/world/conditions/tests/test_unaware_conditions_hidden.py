@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from flows.object_states.character_state import CharacterState
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.aftermath import build_aftermath_digest, render_aftermath_digest
 from world.combat.constants import EncounterOutcome
@@ -39,7 +40,7 @@ def _played_sheet(account):
 
 
 @tag("regression")
-class UnawareConditionsHiddenFromBearerTests(APITestCase):
+class UnawareConditionsHiddenFromBearerTests(ApiClientMixin, APITestCase):
     """Regression for #3771.
 
     Ysmay carries a hidden charm she does not know about and a fever she does.
@@ -56,8 +57,7 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
         )
         self.hidden = self._carry("Hidden Charm", "smiling at nothing", is_aware=False)
         self.known = self._carry("Known Fever", "flushed with fever", is_aware=True)
-        self.client.force_authenticate(user=self.account)
-        self.headers = {"HTTP_X_CHARACTER_ID": str(self.character.pk)}
+        self.client = self.api_as(self.character)
 
     def _carry(self, name: str, seen_as: str, *, is_aware: bool):
         template = ConditionTemplateFactory(
@@ -71,11 +71,11 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
         return sorted(row["name"] for row in rows)
 
     def test_her_condition_list_leaves_it_out(self) -> None:
-        response = self.client.get("/api/conditions/character/", **self.headers)
+        response = self.client.get("/api/conditions/character/")
         self.assertEqual(self._names(response.data), ["Known Fever"])
 
     def test_her_summary_leaves_it_out(self) -> None:
-        response = self.client.get("/api/conditions/character/summary/", **self.headers)
+        response = self.client.get("/api/conditions/character/summary/")
         self.assertEqual(self._names(response.data["conditions"]), ["Known Fever"])
         self.assertEqual(response.data["total_conditions"], 1)
 
@@ -85,7 +85,7 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
 
     def test_observing_herself_leaves_it_out_and_another_observer_still_sees_it(self) -> None:
         url = f"/api/conditions/character/observed/?target_id={self.character.pk}"
-        own = self.client.get(url, **self.headers)
+        own = self.client.get(url)
         self.assertEqual(self._names(own.data), ["Known Fever"])
         # The other observer stands in her room: nobody else is answered (#5403).
         account = AccountFactory()
@@ -94,8 +94,7 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
         for standing in (self.character, neighbour):
             standing.location = room
             standing.save()
-        self.client.force_authenticate(user=account)
-        other = self.client.get(url, HTTP_X_CHARACTER_ID=str(neighbour.pk))
+        other = self.api_as(neighbour).get(url)
         self.assertEqual(self._names(other.data), ["Hidden Charm", "Known Fever"])
 
     def test_her_combat_row_leaves_it_out_and_staff_still_see_it(self) -> None:

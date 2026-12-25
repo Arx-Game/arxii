@@ -31,7 +31,7 @@ from actions.player_interface import get_player_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import untouched_fields, untouched_post
 from integration_tests.test_setting_off_volatile_objects_journeys import (
-    BLAST,
+    BLAST_THROUGH_TOUGHNESS,
     _OilOnTheLanding,
 )
 from world.conditions.factories import (
@@ -149,10 +149,8 @@ class _ATorchInHerPack(_OilOnTheLanding):
         ]
 
     def roll_card_labels(self, character) -> list[str]:
-        response = self.api(self.account_of(character)).get(
-            "/api/checks/consequence-outcomes/",
-            {"character": character.sheet_data.pk},
-            HTTP_X_CHARACTER_ID=str(character.pk),
+        response = self.api_as(character).get(
+            "/api/checks/consequence-outcomes/", {"character": character.sheet_data.pk}
         )
         self.assertEqual(response.status_code, 200, response.content)
         return [line["label"] for row in response.json()["results"] for line in row["modifiers"]]
@@ -166,7 +164,9 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
         self.assertTrue(result.deferred)
         self.resolve_with(self.success)
 
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "the hunter is caught")
+        self.assertEqual(
+            self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS, "the hunter is caught"
+        )
         # The torch opened the approach and adds nothing to the roll (#5350).
         self.assertNotIn("Fire: Torch", self.roll_card_labels(self.ysmay))
 

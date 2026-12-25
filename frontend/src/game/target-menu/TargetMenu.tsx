@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -41,15 +42,14 @@ interface TargetMenuProps {
 }
 
 function fetchErrorMessage(error: unknown): string {
-  if (!(error instanceof TargetMenuFetchError))
-    return 'Actions could not be loaded. Close and reopen to retry.';
+  if (!(error instanceof TargetMenuFetchError)) return 'Could not load actions. Reopen the menu.';
   if (error.status === 429) {
     const wait = error.retryAfterSeconds;
     return wait === null
-      ? 'Too many action-menu requests. Close and try again shortly.'
-      : `Too many action-menu requests. Try again in ${Math.ceil(wait)} seconds.`;
+      ? 'Too many requests. Try again shortly.'
+      : `Too many requests. Try again in ${Math.ceil(wait)} seconds.`;
   }
-  return 'Actions could not be loaded. Close and reopen to retry.';
+  return 'Could not load actions. Reopen the menu.';
 }
 
 function getEntryLabel(entry: TargetMenuEntry): string {
@@ -114,7 +114,7 @@ function MenuEntries({
             <span>{getEntryLabel(entry)}</span>
             {!entry.available && entry.reasons.length > 0 ? (
               <span id={`${entry.key}-reason`} className="text-xs text-muted-foreground">
-                {entry.reasons.join(' · ')}
+                <LabelParts>{entry.reasons}</LabelParts>
               </span>
             ) : null}
           </span>
@@ -407,7 +407,7 @@ function AuthoredRequirements({ entry }: { entry: TargetMenuEntry }) {
   return entry.action?.prerequisite_reasons.length ? (
     <p className="text-sm">
       <span className="font-medium">Requirement:</span>{' '}
-      {entry.action.prerequisite_reasons.join(' · ')}
+      <LabelParts>{entry.action.prerequisite_reasons}</LabelParts>
     </p>
   ) : null;
 }

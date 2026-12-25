@@ -6,8 +6,8 @@ The suite protects three things, in this order (#3657, ADR-3657):
    test that drives it on the seam they reach it by and asserts what the game
    told them. `src/integration_tests/harness.py` (`JourneyCase`) is the one
    harness: `telnet()` types a line through the real command handler, `web()`
-   runs a registry action through `dispatch_player_action`, `api()` is a
-   signed-in REST client, `watch()` / `assertTold()` read what each character
+   runs a registry action through `dispatch_player_action`, `api_as()` is a
+   REST client acting as a character, `watch()` / `assertTold()` read what each character
    was told, and `connect_session()` / `session_frames()` give an account a
    browser (`websocket`) or MUD (`telnet`) session and read what was pushed to
    it in the form the Server puts on the wire (channel frames and lines go to
@@ -30,6 +30,13 @@ spec, the docstring or a ruling, and then the unit test goes (#5471, ADR-5471).
 A stale unit test that a journey or property already covers is deleted, not
 repaired.
 
+## Rows every test database already has
+
+Every test database is created with the level, modifier, damage and anima rows, the opponent
+tier templates, the effort modifiers and the location stat limits already in it
+(`seed_test_database()` in `src/core/testing.py`), so a test changes the existing row instead
+of creating a second one, and deletes rows only when it is about a missing one.
+
 ## The files here
 
 | File | What it is | Who edits it |
@@ -37,6 +44,7 @@ repaired.
 | `journeys.md` | The curated list of stories the suite protects: seam, covering test, gaps | people, in tandem with the change (CLAUDE.md "Docs Are Directives") |
 | `journey-inventory.md` | Every surface the registries know (actions, commands, API routes, frontend routes) and the tests naming it | nobody: `uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md` |
 | `ledger/<app>.csv` | The confirmed ledger for an app, written in its removal tranche: the tool's columns plus `confirmed` (the grade a person settled on) and `note` (why, and which journey covers a removal). These files record the hand grades made before ADR-4248; a removal is now shown by naming the journey or property test that replaces it (ADR-5471). A package ruled on over several tranches (`commands.csv`, `actions.csv`) carries every module; a row with an empty `confirmed` is still the tool's proposal, not a ruling | the tranche's PR |
+| `ledger/removed-tests-<group>.csv` | The removed tests of one cleanup pull request (#5697) whose list is too long for a pull request body: each old test, the assertion that replaces it and the value both expect. Line numbers are those of the day it was written | that pull request |
 
 ## Where the browser specs run
 
@@ -264,6 +272,20 @@ them, and a test starts from that builder and changes only what it is about.
   somewhere else, and it breaks when that rule is tuned.
 - **A new area gets its builder when its second test file needs the same rows.** Put it
   in the package's `test_helpers.py` and name it here.
+- **A web request made as a character: `self.api_as(character)`**, from `ApiClientMixin` in
+  `web/api/test_helpers.py` (#5683). It returns a REST client signed in as the account
+  playing that character, and every request the client sends names the character, as a
+  browser tab's do: `self.api_as(self.character).get(url)`. `JourneyCase` has it already. Any
+  other test class lists the mixin first: `class MyTests(ApiClientMixin, APITestCase)`. The
+  character needs a current tenure (`RosterTenureFactory`), and `api_as` raises an error when
+  nobody plays them. When a test holds a sheet, it passes `sheet.character`. A class whose
+  tests all act as one character sets `self.client = self.api_as(self.character)` in `setUp`.
+  - `self.api(account)` is the same client with no character named, for a test of an account
+    that has none or of the saved selection. `self.api()` is signed out.
+  - Write the `X-Character-ID` header by hand only to test the header itself: one that names
+    a character the account does not play, an unknown id, or a signed-out request. Before
+    #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
+    105 test setups when it changed how a request names its character.
 
 Two kinds of test are not written. A test that pins a query count fails whenever a
 feature adds a query, and performance is tracked by audits instead. A test that only

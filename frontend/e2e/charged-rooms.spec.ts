@@ -125,7 +125,7 @@ test.describe('an Abyssal place', () => {
 
     await expect(page.getByText(WARNING).first()).toBeVisible({ timeout: 15000 });
     const conditions = page.getByTestId('own-conditions-panel');
-    await expect(conditions).toContainText('Pulled Instincts · Uneasy', { timeout: 15000 });
+    await expect(conditions).toContainText('Pulled Instincts Uneasy', { timeout: 15000 });
     await expect(conditions.getByRole('button', { name: 'Break Free' })).toBeVisible();
     await expect(page.getByTestId('charge-row')).toContainText('Dread: <Charge Step 3>');
     const resonances = page.getByTestId('kindled-resonances-panel');
@@ -187,8 +187,7 @@ test.describe('an Abyssal place', () => {
       .click({ timeout: 20000 });
     await orrin.getByRole('menu').getByRole('menuitem', { name: 'Rally', exact: true }).click();
     const dialog = orrin.getByRole('dialog', { name: `Rally ${SEFA.name}` });
-    await expect(dialog).toContainText('Social action');
-    await dialog.getByRole('radio', { name: 'Pulled Instincts · Uneasy' }).click();
+    await dialog.getByRole('radio', { name: 'Pulled Instincts Uneasy' }).click();
     await orrin.screenshot({ path: test.info().outputPath('05-rally-dialog.png') });
     await dialog.getByTestId('rally-dialog-confirm').click();
 

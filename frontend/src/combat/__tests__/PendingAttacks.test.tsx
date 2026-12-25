@@ -97,7 +97,7 @@ describe('PendingAttacks', () => {
         onStrike={vi.fn()}
       />
     );
-    expect(screen.getByTestId('pending-attack-1')).toHaveTextContent(/no one/i);
+    expect(screen.getByTestId('pending-attack-1')).toHaveTextContent(/no target/i);
     expect(screen.queryByTestId('pending-attack-guard-1')).toBeNull();
   });
 });

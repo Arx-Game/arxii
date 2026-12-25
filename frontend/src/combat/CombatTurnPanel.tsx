@@ -129,7 +129,7 @@ function AudereActiveStrip({ active, state }: { active: boolean; state: string |
   if (!active) return null;
   return (
     <div
-      className="rounded-md border border-fuchsia-500/60 bg-fuchsia-500/10 px-3 py-1.5 text-center text-xs font-bold uppercase tracking-[0.3em] text-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300"
+      className="rounded-md border border-fuchsia-500/60 bg-fuchsia-500/10 px-3 py-1.5 text-center text-xs font-bold text-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300"
       data-testid="audere-active-strip"
     >
       {state === 'audere_majora' ? 'Audere Majora' : 'Audere'}
@@ -281,12 +281,10 @@ export function CombatTurnPanel({
       {/* Panel header — round number + observer badge */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-foreground">
-          {encounter.standoff || encounter.standoff_summary
-            ? 'Standoff'
-            : `Your Turn: Round ${roundNumber}`}
+          {encounter.standoff || encounter.standoff_summary ? 'Standoff' : `Round ${roundNumber}`}
         </h2>
         {!isParticipant && (
-          <span className="rounded border border-border bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             Observer
           </span>
         )}
@@ -421,7 +419,6 @@ export function CombatTurnPanel({
                 attacks={encounter.pending_attacks ?? []}
                 viewerParticipantId={null}
               />
-              <p className="text-xs text-muted-foreground">You are observing this encounter.</p>
             </>
           )}
 
@@ -505,9 +502,7 @@ export function CombatTurnPanel({
             aria-expanded={!collapsed.outcomeRoulette}
             data-testid="outcome-roulette-toggle"
           >
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Last Outcome
-            </span>
+            <span className="section-label">Last Outcome</span>
             <span
               className={cn(
                 'text-muted-foreground transition-transform',

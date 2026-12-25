@@ -103,7 +103,7 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
   }
 
   if (!options || options.length === 0) {
-    return <p className="ledger-line">No techniques are available for this gift.</p>;
+    return <p className="ledger-line">No techniques for this gift.</p>;
   }
 
   const atBudget = selectedIds.length >= picks;

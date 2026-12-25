@@ -48,9 +48,9 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
         <DialogHeader>
           <DialogTitle>Accept Teaching Offer?</DialogTitle>
           <DialogDescription data-testid="accept-offer-description">
-            You are about to accept the offer to unlock{' '}
+            Unlock{' '}
             <strong>
-              {offer.unlock_target_kind} &mdash; {offer.unlock_display_name}
+              {offer.unlock_display_name} ({offer.unlock_target_kind})
             </strong>
             .
           </DialogDescription>
@@ -60,13 +60,12 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
         <div className="space-y-1 text-sm" data-testid="accept-offer-cost-summary">
           {xpCost !== null && (
             <p>
-              <span className="font-semibold">{xpCost} XP</span> will be spent from your account.
+              <span className="font-semibold">{xpCost} XP</span> from your account.
             </p>
           )}
           {offer.gold_cost > 0 && (
             <p>
-              <span className="font-semibold">{offer.gold_cost} Gold</span> will be paid to the
-              teacher.
+              <span className="font-semibold">{offer.gold_cost} Gold</span> to the teacher.
             </p>
           )}
         </div>
@@ -74,7 +73,7 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
         {/* Inline error */}
         {isError && (
           <p className="text-sm text-destructive" role="alert" data-testid="accept-offer-error">
-            {error instanceof Error ? error.message : 'Failed to accept offer. Please try again.'}
+            {error instanceof Error ? error.message : 'The offer was not accepted. Try again.'}
           </p>
         )}
 

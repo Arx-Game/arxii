@@ -73,7 +73,7 @@ describe('ActMarkChips', () => {
 
   it('shows the resonance and the act it points at, with no Undo for an ordinary viewer', () => {
     render(<ActMarkChips interaction={makeInteraction([makeMark()])} sceneId="1" />);
-    expect(screen.getByTestId('act-mark-4')).toHaveTextContent('Mercy · Frightened the child');
+    expect(screen.getByTestId('act-mark-4')).toHaveTextContent('Mercy Frightened the child');
     expect(screen.queryByRole('button', { name: 'Undo reward' })).toBeNull();
   });
 

@@ -70,10 +70,10 @@ function ClockReadout() {
   const seasonLabel = capitalize(clock.season);
   const tooltip = [
     `${clock.date_display}, ${pad(clock.hour)}:${pad(clock.minute)}`,
-    capitalize(clock.phase),
+    `(${capitalize(clock.phase)})`,
   ]
     .filter(Boolean)
-    .join(' — ');
+    .join(' ');
 
   return (
     <div
@@ -102,7 +102,7 @@ function NpcTag({ entry }: { entry: MyRosterEntry }) {
   return (
     <span
       data-testid="npc-tag"
-      className="rounded border px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+      className="rounded border px-1 text-xs font-semibold text-muted-foreground"
     >
       {entry.is_crowd_voice ? 'CROWD' : 'NPC'}
     </span>
@@ -269,7 +269,7 @@ export function GameTopBar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem asChild>
-              <Link to="/">Your characters</Link>
+              <Link to="/">Characters</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/roster">Roster</Link>
@@ -302,7 +302,7 @@ export function GameTopBar({
         {/* #5137 — the site name goes home, as it does on every other page.
             The character stays connected; the header chip there carries
             "Return to the world" and "Disconnect Character". */}
-        <Link to="/" className="text-sm font-bold tracking-wide text-foreground hover:underline">
+        <Link to="/" className="text-sm font-bold text-foreground hover:underline">
           ARX II
         </Link>
 
@@ -310,15 +310,14 @@ export function GameTopBar({
 
         {characters.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No characters yet -{' '}
+            No characters yet.{' '}
             <Link to="/roster" className="text-primary underline">
-              browse the roster
+              Browse the roster
             </Link>{' '}
             or{' '}
             <Link to="/characters/create" className="text-primary underline">
               create one
             </Link>
-            .
           </p>
         )}
 
@@ -355,8 +354,8 @@ export function GameTopBar({
               target="_blank"
               rel="noopener"
               className="text-muted-foreground transition-colors hover:text-foreground"
-              title="Your character sheet" // PLACEHOLDER copy
-              aria-label="Your character sheet" // PLACEHOLDER copy
+              title="Character sheet"
+              aria-label="Character sheet"
             >
               <ScrollText className="h-4 w-4" />
             </Link>

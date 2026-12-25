@@ -39,7 +39,7 @@ describe('ChapterLeaf', () => {
     );
     expect(screen.getByText('Stage 1 of 10')).toHaveClass('chapter-no');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('complementary', { name: /marginalia/i })).toHaveTextContent('note');
+    expect(screen.getByRole('complementary', { name: /notes/i })).toHaveTextContent('note');
   });
 
   // A list the stage builds deep inside itself and sends to the panel's slot (#5148).
@@ -57,7 +57,7 @@ describe('ChapterLeaf', () => {
         </div>
       </ChapterLeaf>
     );
-    const panel = screen.getByRole('complementary', { name: /marginalia/i });
+    const panel = screen.getByRole('complementary', { name: /notes/i });
     const list = screen.getByRole('region', { name: 'Life So Far' });
     expect(panel).toContainElement(list);
     expect(list.parentElement).toHaveClass('rail-slot');
@@ -123,16 +123,10 @@ describe('PageTurn', () => {
 
 describe('RecordRail', () => {
   it('lists chosen values and marks the unchosen as unwritten', () => {
-    render(
-      <RecordRail
-        rows={[{ label: 'Origin', value: 'Perdition' }, { label: 'Species' }]}
-        ledger="One of eleven chapters begun."
-      />
-    );
-    expect(screen.getByRole('heading', { name: 'CG selections' })).toBeInTheDocument();
+    render(<RecordRail rows={[{ label: 'Origin', value: 'Perdition' }, { label: 'Species' }]} />);
+    expect(screen.getByRole('heading', { name: 'Selections' })).toBeInTheDocument();
     expect(screen.getByText('Perdition')).toBeInTheDocument();
     expect(screen.getByText('not yet chosen')).toHaveClass('unwritten');
-    expect(screen.getByText('One of eleven chapters begun.')).toHaveClass('rail-ledger');
   });
 
   it('the points row says on hover what becomes of unspent points, and no other row does (#5201)', () => {
@@ -265,7 +259,7 @@ describe('StatRow', () => {
             onChange={vi.fn()}
             canDecrease
             canIncrease={false}
-            increaseTitle="At 6, the most it can be"
+            increaseTitle="Already at 6"
           />
         </InstrumentGroup>
       </InstrumentFrame>
@@ -273,7 +267,7 @@ describe('StatRow', () => {
     expect(screen.getByRole('status', { hidden: true })).toHaveTextContent('6');
     const plus = screen.getByRole('button', { name: /raise strength/i });
     expect(plus).toBeDisabled();
-    expect(plus).toHaveAttribute('title', 'At 6, the most it can be');
+    expect(plus).toHaveAttribute('title', 'Already at 6');
   });
 
   it('a read-only row has no steppers but keeps the grid cell they occupy (#4457)', () => {

@@ -23,8 +23,8 @@ points of capacity in the social and the mental pool (a composure and a stabilit
 10 capacity for each 10 points of the stat), so the zones are: under 41 percent Fresh,
 under 61 Strained, under 81 Tired, under 100 Overexerted, then Exhausted.
 
-The journeys (``integration_tests/test_tagged_check_journeys.py``) run on the PostgreSQL
-tier only, so these are what proves the crashout on the SQLite tier. A condition here
+The amounts, the pools, the zones and Dismay's levels are the properties in
+``integration_tests/fuzz/test_crashout_properties.py``. A condition here
 leaves "Has progression" unticked, because applying a ticked one reads its first stage
 with a PostgreSQL-only query; the journey applies a ticked one.
 """
@@ -42,27 +42,21 @@ from world.conditions.factories import ConditionStageFactory, ConditionTemplateF
 from world.conditions.models import ConditionInstance
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.distinctions.models import DistinctionCrashoutCondition
-from world.fatigue.models import FatiguePool
 from world.fatigue.tests import setup_stat
 from world.goals.factories import CharacterGoalFactory
 from world.mechanics.constants import (
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
-    CRASHOUT_CATEGORY_NAME,
-    CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
 )
-from world.mechanics.test_helpers import grant_condition_percent, grant_lever
+from world.mechanics.test_helpers import grant_condition_percent
 from world.narrative.constants import NarrativeCategory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.quirks.check_context import open_check_context, settle_check_context
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import SINGLETON_PK, QuirkConfig, TaggedCheck
-from world.quirks.tests.roll_setup import hold, make_player, make_room
+from world.quirks.tests.roll_setup import make_player, make_room
 from world.quirks.types import CheckContext
-from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import PersonaFactory, SceneFactory
-from world.scenes.models import Interaction
-from world.traits.models import CharacterTraitValue, TraitCategory
+from world.traits.models import TraitCategory
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -70,7 +64,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.conditions.models import ConditionTemplate
 
-CRITICAL_FAILURE, FAILURE, PARTIAL, SUCCESS = -2, -1, 0, 1
+FAILURE = -1
 
 GOAL_TITLE = "Win the summer tourney"
 STRUGGLE_NAME = "Taking the bait"
@@ -107,7 +101,6 @@ class CrashoutCase(TestCase):
             character=self.sheet, kind=QuirkKind.STRUGGLE, name=STRUGGLE_NAME
         )
         self.social_check = CheckTypeFactory(category=CheckCategoryFactory(is_social=True))
-        self.other_check = CheckTypeFactory(category=CheckCategoryFactory())
 
     def crash(
         self,
@@ -130,20 +123,6 @@ class CrashoutCase(TestCase):
             return settle_check_context(
                 opened, make_check_result(level, check_type=check_type), **settle
             )
-
-    def set_stat(self, name: str, value: int) -> None:
-        """Change one of Kathryn's stats, and with it that pool's capacity."""
-        row = CharacterTraitValue.objects.get(character=self.sheet, trait__name=name)
-        row.value = value
-        row.save()
-
-    def fatigue(self) -> tuple[int, int, int]:
-        """Kathryn's (social, mental, physical) fatigue. A character with no row has none."""
-        pool = FatiguePool.objects.filter(character_sheet=self.sheet).first()
-        if pool is None:
-            return (0, 0, 0)
-        pool.refresh_from_db()
-        return (pool.social_current, pool.mental_current, pool.physical_current)
 
     def severity(self, condition: ConditionTemplate) -> int | None:
         """The points Kathryn holds of ``condition``, or None when she has no instance."""
@@ -180,170 +159,7 @@ class CrashoutCase(TestCase):
         )
 
 
-class ThePoolAndTheFlatTen(CrashoutCase):
-    def test_a_failed_social_check_adds_ten_to_the_social_pool(self) -> None:
-        self.crash(check_type=self.social_check)
-
-        assert self.fatigue() == (10, 0, 0)
-
-    def test_any_other_failed_check_adds_ten_to_the_mental_pool(self) -> None:
-        self.crash(check_type=self.other_check)
-
-        assert self.fatigue() == (0, 10, 0)
-
-    def test_a_critical_failure_is_a_failure(self) -> None:
-        self.crash(CRITICAL_FAILURE)
-
-        assert self.fatigue() == (10, 0, 0)
-
-    def test_a_roll_about_a_goal_alone_crashes_out(self) -> None:
-        self.crash(about_goal=True, about_quirk=False)
-
-        assert self.fatigue() == (10, 0, 0)
-
-    def test_the_ten_is_flat_whatever_the_capacity(self) -> None:
-        """Rule 25: "a flat 10 and not a share of capacity"."""
-        self.set_stat("composure", 90)
-
-        self.crash()
-
-        assert self.fatigue() == (10, 0, 0)
-
-    def test_the_settings_row_holds_the_number(self) -> None:
-        QuirkConfig.objects.create(pk=SINGLETON_PK, crashout_fatigue=4)
-
-        self.crash()
-
-        assert self.fatigue() == (4, 0, 0)
-
-
-class NothingBelowAFailure(CrashoutCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.dismay = self.link_dismay()
-        self.angry = ConditionTemplateFactory(name="Angry")
-        self.card(self.angry, 1)
-
-    def assert_nothing_happened(self) -> None:
-        assert self.fatigue() == (0, 0, 0)
-        assert not ConditionInstance.objects.filter(target=self.kathryn).exists()
-        # A success pays a reverie and tells the player so; no crashout line is sent.
-        assert not NarrativeMessage.objects.exclude(body__startswith="You gain a reverie").exists()
-
-    def test_a_partial_success_neither_earns_nor_costs(self) -> None:
-        self.crash(PARTIAL, about_goal=True)
-
-        self.assert_nothing_happened()
-
-    def test_a_success_costs_nothing(self) -> None:
-        self.crash(SUCCESS, about_goal=True)
-
-        self.assert_nothing_happened()
-
-    def test_a_failed_roll_with_no_tag_costs_nothing(self) -> None:
-        """A reverie spent on a roll about nothing leaves a record and no crashout."""
-        hold(self.sheet, 1)
-        with self.captureOnCommitCallbacks(execute=True):
-            opened = open_check_context(
-                self.sheet, CheckContext(spend_reverie=True), check_type=self.social_check
-            )
-            settle_check_context(opened, make_check_result(FAILURE, check_type=self.social_check))
-
-        self.assert_nothing_happened()
-
-
-class TheCrashoutLever(CrashoutCase):
-    def lever(self, percent: int) -> None:
-        grant_lever(
-            self.sheet, CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME, percent
-        )
-
-    def test_easygoing_halves_it(self) -> None:
-        self.lever(-50)
-
-        self.crash()
-
-        assert self.fatigue() == (5, 0, 0)
-
-    def test_insufferably_smug_makes_it_three_times_as_bad(self) -> None:
-        self.lever(200)
-
-        self.crash()
-
-        assert self.fatigue() == (30, 0, 0)
-
-    def test_both_cards_add_their_percentages(self) -> None:
-        """The spec's own figure: "percentages add, so the crashout is 25 fatigue"."""
-        self.lever(-50)
-        self.lever(200)
-
-        self.crash()
-
-        assert self.fatigue() == (25, 0, 0)
-
-    def test_the_lever_moves_the_fatigue_and_not_the_dismay(self) -> None:
-        dismay = self.link_dismay()
-        self.lever(200)
-
-        self.crash()
-
-        assert self.fatigue() == (30, 0, 0)
-        assert self.severity(dismay) == 2
-
-    def test_a_lever_that_takes_all_of_it_adds_none_and_says_nothing(self) -> None:
-        dismay = self.link_dismay()
-        self.lever(-100)
-
-        self.crash()
-
-        assert self.fatigue() == (0, 0, 0)
-        # The Dismay is its own cost and still lands.
-        assert self.severity(dismay) == 2
-        # The line says she is more fatigued, and she is not.
-        assert self.lines_stored_for(self.kathryn) == []
-
-
 class Dismay(CrashoutCase):
-    def test_a_crashout_adds_two_points_of_the_linked_condition(self) -> None:
-        dismay = self.link_dismay()
-
-        self.crash()
-
-        assert self.severity(dismay) == 2
-
-    def test_each_crashout_adds_two_more(self) -> None:
-        dismay = self.link_dismay()
-
-        self.crash()
-        self.crash()
-        self.crash()
-
-        assert self.severity(dismay) == 6
-
-    def test_points_climb_the_stages_by_their_thresholds(self) -> None:
-        """Alas at 10, Alack at 30 and Woe at 90 (the amendments to rulings 65 and 67)."""
-        dismay = self.link_dismay()
-        alas, _alack, _woe = (
-            ConditionStageFactory(
-                condition=dismay,
-                stage_order=order,
-                name=name,
-                severity_threshold=threshold,
-                rounds_to_next=None,
-            )
-            for order, name, threshold in ((1, "Alas", 10), (2, "Alack", 30), (3, "Woe", 90))
-        )
-
-        for _ in range(4):
-            self.crash()
-        instance = ConditionInstance.objects.get(target=self.kathryn, condition=dismay)
-        assert (instance.severity, instance.current_stage) == (8, None)
-
-        self.crash()
-
-        instance.refresh_from_db()
-        assert (instance.severity, instance.current_stage) == (10, alas)
-
     def test_a_first_crashout_lands_at_the_level_its_points_reach(self) -> None:
         """A first crashout's 2 points read the levels by their thresholds, as later gains do.
 
@@ -372,45 +188,6 @@ class Dismay(CrashoutCase):
         instance = ConditionInstance.objects.get(target=self.kathryn, condition=dismay)
         assert (instance.severity, instance.current_stage) == (2, silent)
 
-    def test_a_first_crashout_past_a_threshold_lands_at_that_level(self) -> None:
-        """Hubris's 10 and the crashout's 2 make 12 on a first failed goal check: Alas."""
-        dismay = self.link_dismay()
-        alas, _alack, _woe = (
-            ConditionStageFactory(
-                condition=dismay,
-                stage_order=order,
-                name=name,
-                severity_threshold=threshold,
-                rounds_to_next=None,
-            )
-            for order, name, threshold in ((1, "Alas", 10), (2, "Alack", 30), (3, "Woe", 90))
-        )
-        self.card(dismay, 10, needs_goal_tag=True)
-
-        self.crash(about_goal=True)
-
-        instance = ConditionInstance.objects.get(target=self.kathryn, condition=dismay)
-        assert (instance.severity, instance.current_stage) == (12, alas)
-
-    def test_with_no_condition_linked_the_dismay_is_skipped(self) -> None:
-        """The owner has not written Dismay yet: the rest of the crashout still happens."""
-        ConditionTemplateFactory(name="Dismay")
-
-        self.crash()
-
-        assert self.fatigue() == (10, 0, 0)
-        assert not ConditionInstance.objects.filter(target=self.kathryn).exists()
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more socially fatigued. Strained."
-        ]
-
-    def test_the_settings_row_holds_the_number(self) -> None:
-        dismay = self.link_dismay(crashout_dismay=3)
-
-        self.crash()
-
-        assert self.severity(dismay) == 3
-
     def test_melodramatic_gains_dismay_twice_as_fast(self) -> None:
         dismay = self.link_dismay()
         grant_condition_percent(self.sheet, CONDITION_INTENSITY_PERCENT_CATEGORY_NAME, dismay, 100)
@@ -421,38 +198,12 @@ class Dismay(CrashoutCase):
         self.crash()
         assert self.severity(dismay) == 8
 
-    def test_a_character_who_gains_no_dismay_takes_the_rest(self) -> None:
-        """A build rate of -100 means nothing lands; the crashout must not stop there."""
-        dismay = self.link_dismay()
-        angry = ConditionTemplateFactory(name="Angry")
-        self.card(angry, 1)
-        grant_condition_percent(self.sheet, CONDITION_INTENSITY_PERCENT_CATEGORY_NAME, dismay, -100)
-
-        self.crash()
-
-        assert self.severity(dismay) is None
-        assert self.severity(angry) == 1
-        assert self.fatigue() == (10, 0, 0)
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more socially fatigued. Strained."
-        ]
-
 
 class TheConditionsACardNames(CrashoutCase):
     def setUp(self) -> None:
         super().setUp()
         self.angry = ConditionTemplateFactory(name="Angry")
         self.embarrassed = ConditionTemplateFactory(name="Embarrassed")
-
-    def test_a_card_applies_its_condition_on_any_crashout(self) -> None:
-        """Anger Issues and Vainglorious: "Any crashout gives the character anger"."""
-        self.card(self.angry, 1)
-        self.card(self.embarrassed, 1)
-
-        self.crash(about_goal=False)
-
-        assert self.severity(self.angry) == 1
-        assert self.severity(self.embarrassed) == 1
 
     def test_a_second_crashout_adds_to_the_condition_she_has(self) -> None:
         self.card(self.angry, 2)
@@ -463,33 +214,12 @@ class TheConditionsACardNames(CrashoutCase):
         assert self.severity(self.angry) == 4
         assert ConditionInstance.objects.filter(target=self.kathryn).count() == 1
 
-    def test_a_row_that_needs_a_goal_waits_for_a_roll_about_a_goal(self) -> None:
-        self.card(self.angry, 5, needs_goal_tag=True)
-
-        self.crash(about_goal=False)
-        assert self.severity(self.angry) is None
-
-        self.crash(about_goal=True)
-        assert self.severity(self.angry) == 5
-
     def test_a_goal_alone_is_enough_for_a_row_that_needs_one(self) -> None:
         self.card(self.angry, 5, needs_goal_tag=True)
 
         self.crash(about_goal=True, about_quirk=False)
 
         assert self.severity(self.angry) == 5
-
-    def test_hubris_adds_ten_more_dismay_on_a_failed_goal_check(self) -> None:
-        """Rule 65: "A crashout adds 2. Hubris adds 10 more on a failed goal check"."""
-        dismay = self.link_dismay()
-        self.card(dismay, 10, needs_goal_tag=True)
-
-        self.crash(about_goal=False)
-        assert self.severity(dismay) == 2
-
-        self.crash(about_goal=True)
-        assert self.severity(dismay) == 2 + 12
-        assert ConditionInstance.objects.filter(target=self.kathryn).count() == 1
 
     def test_a_cards_condition_builds_at_the_holders_rate(self) -> None:
         """Vainglorious: "embarrassment advances twice as fast"."""
@@ -539,45 +269,6 @@ class TheLine(CrashoutCase):
         self.addCleanup(character.__dict__.pop, "msg", None)
         return told
 
-    def test_a_social_crashout_says_socially_and_the_new_zone(self) -> None:
-        """10 of 20 is 50 percent: Strained. The spec's own example line."""
-        self.crash(check_type=self.social_check)
-
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more socially fatigued. Strained."
-        ]
-
-    def test_any_other_crashout_says_mentally(self) -> None:
-        self.crash(check_type=self.other_check)
-
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more mentally fatigued. Strained."
-        ]
-
-    def test_the_zone_is_the_one_she_is_in_after_the_fatigue(self) -> None:
-        """30 of 20 is past all of it: Exhausted. 5 of 20 is 25 percent: Fresh."""
-        grant_lever(self.sheet, CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME, 200)
-        self.crash(check_type=self.social_check)
-        grant_lever(self.sheet, CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME, -250)
-        self.crash(check_type=self.other_check)
-
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more socially fatigued. Exhausted.",
-            "You become more mentally fatigued. Fresh.",
-        ]
-
-    def test_the_line_is_sent_when_the_zone_did_not_change(self) -> None:
-        """A capacity of 90: 10 and then 20 are both under 41 percent."""
-        self.set_stat("stability", 90)
-
-        self.crash(check_type=self.other_check)
-        self.crash(check_type=self.other_check)
-
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more mentally fatigued. Fresh.",
-            "You become more mentally fatigued. Fresh.",
-        ]
-
     def test_only_the_roller_is_sent_it(self) -> None:
         kathryn_told = self.listen(self.kathryn)
         bystander_told = self.listen(self.bystander)
@@ -620,23 +311,3 @@ class TheLine(CrashoutCase):
         for callback in callbacks:
             callback()
         assert NarrativeMessage.objects.exists()
-
-
-class AnEphemeralScene(CrashoutCase):
-    def test_the_crashout_still_runs_where_nothing_is_stored(self) -> None:
-        """Call 89: no record is kept there. The roll still counts."""
-        dismay = self.link_dismay()
-        scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL)
-        unstored = Interaction.unstored(
-            persona=PersonaFactory(character_sheet=self.sheet), scene=scene, content=""
-        )
-
-        record = self.crash(about_goal=True, interaction=unstored)
-
-        assert record is None
-        assert not TaggedCheck.objects.exists()
-        assert self.fatigue() == (10, 0, 0)
-        assert self.severity(dismay) == 2
-        assert self.lines_stored_for(self.kathryn) == [
-            "You become more socially fatigued. Strained."
-        ]

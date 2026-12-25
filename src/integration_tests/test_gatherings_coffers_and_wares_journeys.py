@@ -215,6 +215,7 @@ class HostingAGathering(JourneyCase):
         )
         spent = EventGrandeurContribution.objects.get(event=self.gala)
         self.assertEqual((spent.category, spent.amount_spent), ("venue", 4000))
+        self.assertEqual(spent.contributed_by, persona_of(self.ysmay))
         self.assertEqual(purse_balance(self.ysmay), 6000)
 
         told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=decline")
@@ -1661,7 +1662,7 @@ class WhatIsBoughtArrives(JourneyCase):
         """Regression for #5757. A piece the seller had dropped or given away could be sold."""
         corwen, linnet = self.thing("corwen"), self.thing("linnet")
         listing = self.list_the_coat()
-        refusal = "They are no longer holding that piece."
+        refusal = "The seller no longer has that piece."
         self.telnet(corwen, "drop Plain Coat")
         self.assertIn(refusal, self.telnet(linnet, f"market/buyware {listing.pk}"))
         self.telnet(corwen, "get Plain Coat")

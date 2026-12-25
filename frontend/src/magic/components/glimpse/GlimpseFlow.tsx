@@ -63,8 +63,8 @@ const part = (
 // only this component's own question-style `label` text is GlimpseFlow-only.
 export const AXIS_STEPS: GlimpseAxisStep[] = [
   part('TRIGGER', 'Trigger: what was happening?', { givesCard: true }),
-  part('CHOOSING', 'The Choosing: how did it claim you?'),
-  part('REFLECTION', 'The Reflection: what did you see in yourself?', {
+  part('CHOOSING', 'The Choosing: how did it take hold?'),
+  part('REFLECTION', 'The Reflection: what was seen within?', {
     givesCard: true,
     lostInBlackout: true,
   }),
@@ -198,10 +198,7 @@ export function GlimpseFlow({
       )}
 
       <div className="space-y-3">
-        <Label htmlFor="glimpse-flow-story">Your Story</Label>
-        <p className="text-sm text-muted-foreground">
-          What did you see? What did you hear? What did you <em>know</em>, after?
-        </p>
+        <Label htmlFor="glimpse-flow-story">Story</Label>
         {sensoryTags.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {sensoryTags.map((tag) => {
@@ -233,7 +230,6 @@ export function GlimpseFlow({
           id="glimpse-flow-story"
           value={prose}
           onChange={(event) => onChangeProse(event.target.value)}
-          placeholder="The first time you glimpsed the magical world..."
           rows={4}
           className="resize-y"
         />

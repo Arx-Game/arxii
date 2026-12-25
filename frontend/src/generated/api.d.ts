@@ -4868,6 +4868,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-sheets/{id}/homes/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The character's homes (#5819): house buildings owned and bedrooms held.
+     *
+     *     For anyone who may open the sheet, and only what the primary persona holds, so
+     *     no disguise or other face is tied to the character.
+     */
+    get: operations['character_sheets_homes_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/character-sheets/{id}/maturation/': {
     parameters: {
       query?: never;
@@ -26648,32 +26670,12 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_list'];
     put?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     post: operations['stories_create'];
     delete?: never;
@@ -26692,47 +26694,17 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_retrieve'];
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     put: operations['stories_update'];
     post?: never;
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     delete: operations['stories_destroy'];
     options?: never;
@@ -26740,16 +26712,6 @@ export interface paths {
     /**
      * @description ViewSet for Story model.
      *     Provides CRUD operations with proper permissions and filtering.
-     *
-     *     Queryset scoping (Phase 5 Task 1.3):
-     *     - Staff: all stories.
-     *     - GM (table owner): all stories at their tables PLUS all owned stories.
-     *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-owned stories (publicly browsable).
-     *     - Unauthenticated: none (permission class rejects).
-     *
-     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
-     *     story's primary_table AND has an active StoryParticipation.
      */
     patch: operations['stories_partial_update'];
     trace?: never;
@@ -33471,6 +33433,13 @@ export interface components {
       /** @description The gift known. */
       gift: number;
     };
+    /** @description One of a character's homes. */
+    CharacterHome: {
+      id: number;
+      name: string;
+      where: string;
+      is_house: boolean;
+    };
     CharacterModifier: {
       readonly id: number;
       /** @description Character who has this modifier */
@@ -37572,6 +37541,8 @@ export interface components {
       is_owner: boolean;
       is_tenant: boolean;
       is_primary_home_here: boolean;
+      visitor_entries: components['schemas']['VisitorEntryRow'][];
+      resident_room: components['schemas']['ResidentRoom'] | null;
     };
     /** @description One resist outcome and the share of her burn reach it forces into a cast (#5347). */
     ForcedBurnBand: {
@@ -40951,9 +40922,10 @@ export interface components {
      *     * `rooms` - Authored Rooms
      *     * `instance` - Spawned Instance
      *     * `area` - Target Area
+     *     * `home` - Character's Home
      * @enum {string}
      */
-    LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area';
+    LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area' | 'home';
     /**
      * @description * `risk` - Warning: risk of character loss
      *     * `high` - WARNING: HIGH risk of character loss
@@ -41577,6 +41549,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
@@ -41652,6 +41625,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
@@ -49187,6 +49161,7 @@ export interface components {
        *     * `rooms` - Authored Rooms
        *     * `instance` - Spawned Instance
        *     * `area` - Target Area
+       *     * `home` - Character's Home
        */
       location_mode?: components['schemas']['LocationModeEnum'];
       /** @description Authored rooms where this node's options are live (consulted only when ``location_mode=ROOMS``). Options may override per-option via ``MissionOption.locations``. */
@@ -53110,6 +53085,12 @@ export interface components {
       protagonism_lock_lifted: boolean;
       /** @description Return the SoulTetherRescue audit row PK. */
       readonly audit_row_id: number;
+    };
+    /** @description What the panel needs for the resident standing in their own apartment room. */
+    ResidentRoom: {
+      exit_id: number;
+      allows_forcing: boolean;
+      has_own_text: boolean;
     };
     /**
      * @description * `very_low` - Very Low Effort
@@ -59536,6 +59517,11 @@ export interface components {
       prayer?: number | null;
       clue?: number | null;
       episode?: number | null;
+    };
+    /** @description One room the Visitor's Entry lists: whose it is, and the number to go by. */
+    VisitorEntryRow: {
+      room_id: number;
+      name: string;
     };
     /** @description All three fatigue pools. */
     VitalsFatigue: {
@@ -66416,6 +66402,27 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  character_sheets_homes_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CharacterHome'][];
+        };
       };
     };
   };

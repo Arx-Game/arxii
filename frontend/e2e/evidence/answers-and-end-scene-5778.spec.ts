@@ -28,7 +28,7 @@ const SENT_AT = '2026-12-24T11:00:00Z';
 const CANNOT_REPLY = 'Cannot reply to that interaction.';
 /** Said when a companion is chosen where the room does not hear: the body's one new sentence. */
 const SPEAK_AS_YOURSELF =
-  "The whole room would see your companion's pose. Speak as yourself to send this line.";
+  "The whole room would see your companion's pose. Pick 'as self' to send this line.";
 const NARRATOR = { id: 500, name: 'Narrator', thumbnail_url: '' };
 
 function pushWhisper(connection: Connection): void {
@@ -330,7 +330,8 @@ test('table talk for another table is refused', async ({ page }, testInfo) => {
     target_persona_ids: [CHARACTER.active_persona_id],
   });
   await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(page.getByText('TT \u2192 The Window Seat', { exact: true })).toBeVisible();
+  await expect(page.getByText('Table talk at The Window Seat', { exact: true })).toBeVisible();
+  await shot(page, testInfo, 'table-talk-names-the-table.png');
   pushRoom(connection, { seat: HEARTH });
   await composer(page).locator('textarea').fill('folds.');
   await composer(page).getByRole('button', { name: 'Send' }).click();
@@ -350,13 +351,11 @@ test('picking another conversation drops the answer that was begun', async ({ pa
   pushWhisper(connection);
   await page.getByRole('button', { name: 'Answer this' }).click();
   await expect(page.getByTestId('reply-context')).toBeVisible();
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
 
   await wholeScene(page).click();
   await expect(page.getByTestId('reply-context')).toHaveCount(0);
-  await expect(
-    page.getByText('Pose \u2192 Evening in the courtyard', { exact: true })
-  ).toBeVisible();
+  await expect(page.getByText('Pose in Evening in the courtyard', { exact: true })).toBeVisible();
   await shot(page, testInfo, 'another-conversation-drops-the-answer.png');
 
   await composer(page).locator('textarea').fill('opens the shutters.');
@@ -376,7 +375,7 @@ test('an answer to a whisper is whispered back, and the banner goes with it', as
   pushWhisper(connection);
 
   await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
   await composer(page).locator('textarea').fill('Which stone.');
   await shot(page, testInfo, 'answer-a-whisper.png');
   await composer(page).locator('textarea').press('Enter');
@@ -400,7 +399,7 @@ test('an answer to a whisper is whispered back, and the banner goes with it', as
     ])
   );
   await expect(page.getByTestId('reply-context')).toHaveCount(0);
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
   await shot(page, testInfo, 'after-the-answer.png');
 });
 
@@ -488,9 +487,7 @@ test('a line of a fight is answered to the room', async ({ page }, testInfo) => 
   });
 
   await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(
-    page.getByText('Pose \u2192 Evening in the courtyard', { exact: true })
-  ).toBeVisible();
+  await expect(page.getByText('Pose in Evening in the courtyard', { exact: true })).toBeVisible();
   await shot(page, testInfo, 'answer-a-fight-names-the-room.png');
   await composer(page).locator('textarea').fill('throws the halves aside.');
   await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled();
@@ -773,7 +770,7 @@ test('a sentence that opens with "say" or "pose" stays in the whisper or at the 
   }
 
   const toNyx = { target_persona_id: NYX.persona_id };
-  await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
   await sendsWhole('whisper', 'say nothing to her.', toNyx, 'say-stays-in-the-whisper.png');
   await sendsWhole('whisper', 'pose as her brother.', toNyx);
 

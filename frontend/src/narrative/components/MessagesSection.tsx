@@ -76,7 +76,7 @@ export function MessagesSection() {
         {hasMore && (
           <div className="mt-4 flex justify-center">
             <Button variant="outline" onClick={() => setPage((p) => p + 1)}>
-              Load more ({totalCount - results.length} remaining)
+              Load more ({totalCount - results.length})
             </Button>
           </div>
         )}
@@ -87,9 +87,9 @@ export function MessagesSection() {
   return (
     <section aria-labelledby="messages-section-heading">
       <div className="mb-4 flex items-center justify-between">
-        <h3 id="messages-section-heading" className="text-xl font-semibold">
+        <h2 id="messages-section-heading" className="refsheet-heading">
           Messages
-        </h3>
+        </h2>
         <Link
           to="/narrative/mute-settings"
           className="text-sm text-muted-foreground hover:text-foreground"

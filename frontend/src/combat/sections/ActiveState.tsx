@@ -123,7 +123,7 @@ export function ClashCard({ clash, opponentName }: ClashCardProps) {
               <span className="truncate">
                 {c.character_name} ({c.action_slot.toLowerCase()})
               </span>
-              <span className="ml-2 font-mono">
+              <span className="ml-2 tabular-nums">
                 {c.progress_delta >= 0 ? '+' : ''}
                 {c.progress_delta}
               </span>
@@ -159,9 +159,7 @@ export function ActiveState({ encounter, collapsed = false, onToggleCollapse }: 
         aria-expanded={!collapsed}
         data-testid="active-state-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Active State
-        </span>
+        <span className="section-label">Active State</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

@@ -188,9 +188,7 @@ function BattleLifecycleSection({
       className="space-y-2 rounded border border-border p-3"
       data-testid="battle-lifecycle-section"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Round Lifecycle (GM)
-      </p>
+      <p className="section-label">Round Lifecycle (GM)</p>
       {feedback && (
         <p
           className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
@@ -223,9 +221,7 @@ function BattleLifecycleSection({
 
       {confirmingConclude ? (
         <div className="space-y-1">
-          <p className="text-xs text-destructive">
-            This force-ends the war. This cannot be undone.
-          </p>
+          <p className="text-xs text-destructive">This ends the war. It cannot be undone.</p>
           <div className="flex gap-1">
             <button
               type="button"
@@ -439,15 +435,13 @@ function BattleDeclarationSection({
       className="space-y-2 rounded border border-border p-3"
       data-testid="battle-declaration-section"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Declare Round Action
-      </p>
+      <p className="section-label">Declare Round Action</p>
       {myParticipant.declared_this_round && (
         <p
           className="text-xs text-muted-foreground"
           data-testid="battle-declaration-already-declared"
         >
-          You have already declared this round — submitting again replaces it.
+          Submitting again replaces this round&apos;s action.
         </p>
       )}
       {feedback && (

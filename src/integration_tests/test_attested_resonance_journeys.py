@@ -148,10 +148,6 @@ class _Seams(JourneyCase):
         with self.captureOnCommitCallbacks(execute=True):
             return super().telnet(character, line)
 
-    def rest(self, character):
-        """A REST client signed in as ``character``'s player (Django owns the name ``client``)."""
-        return self.api(self.account_of(character))
-
     def frames(self, character, name: str) -> list[dict]:
         """The payload of each ``name`` frame the game sent ``character``'s browser."""
         return [
@@ -161,7 +157,7 @@ class _Seams(JourneyCase):
     def kindled(self, character) -> dict[str, dict]:
         """The kindled panel as ``character``'s own player reads it, by resonance name, only
         for the resonances that are kindled."""
-        response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
+        response = self.api_as(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
 
@@ -270,13 +266,13 @@ class _Attested(_Seams):
 
     def pose_row(self, viewer, pose_id: int) -> dict:
         """The pose as ``viewer``'s own feed read shows it."""
-        response = self.rest(viewer).get(f"/api/interactions/{pose_id}/")
+        response = self.api_as(viewer).get(f"/api/interactions/{pose_id}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         return response.json()
 
     def web_pose(self, character, text: str, **extra) -> dict:
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.rest(character).post(
+            response = self.api_as(character).post(
                 SUBMIT_POSE,
                 {
                     "persona_id": character.sheet_data.primary_persona.pk,
@@ -381,8 +377,8 @@ class ListingAndMarkingActsByTelnet(_Attested):
         act = self.take_act(self.daven, self.hale, "Intimidated")
         url = f"{RECORDED_ACTS}?character_sheet={self.daven.sheet_data.pk}"
 
-        mine = self.rest(self.daven).get(url)
-        theirs = self.rest(self.ilsa).get(url)
+        mine = self.api_as(self.daven).get(url)
+        theirs = self.api_as(self.ilsa).get(url)
 
         self.assertEqual(mine.status_code, status.HTTP_200_OK, mine.content)
         (row,) = mine.json()["results"]
@@ -531,7 +527,7 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
         self.give_capacity(self.wren)
         act = self.take_act(self.wren, None, "Tended the stranger")
 
-        response = self.rest(self.wren).post(
+        response = self.api_as(self.wren).post(
             JOURNAL_ENTRIES,
             {
                 "title": "The stranger at the tollgate",
@@ -541,7 +537,6 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
                 "reach_resonance_id": self.mercy.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.wren.pk),
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
@@ -559,7 +554,7 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
         WeeklyMarkReturnFactory(gained_at_least=0, percent_paid=0)
         act = self.take_act(self.wren, None, "Tended the stranger")
 
-        response = self.rest(self.wren).post(
+        response = self.api_as(self.wren).post(
             JOURNAL_ENTRIES,
             {
                 "title": "Too late",
@@ -569,7 +564,6 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
                 "reach_resonance_id": self.mercy.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.wren.pk),
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
@@ -758,10 +752,10 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         pick = PoseEndorsement.objects.get()
 
         # Only the witness's own player may withdraw over the web: another player's pick is a 404.
-        hale_delete = self.rest(self.hale).delete(f"{POSE_ENDORSEMENTS}{pick.pk}/")
+        hale_delete = self.api_as(self.hale).delete(f"{POSE_ENDORSEMENTS}{pick.pk}/")
         self.assertEqual(hale_delete.status_code, status.HTTP_404_NOT_FOUND)
         # She cannot accept the resonance she proposed herself.
-        own = self.rest(self.ilsa).post(f"{POSE_ENDORSEMENTS}{pick.pk}/accept/")
+        own = self.api_as(self.ilsa).post(f"{POSE_ENDORSEMENTS}{pick.pk}/accept/")
         self.assertIn(own.status_code, (status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND))
         pick.refresh_from_db()
         self.assertTrue(pick.awaiting_acceptance)
@@ -798,7 +792,7 @@ class AWitnessProposesAndThePoserDecides(_Attested):
 
     def test_over_the_web_each_viewer_reads_only_the_picks_that_are_theirs_to_see(self) -> None:
         pose = self.pose_row_id()
-        picked = self.rest(self.ilsa).post(
+        picked = self.api_as(self.ilsa).post(
             POSE_ENDORSEMENTS,
             {"interaction": pose, "resonance": self.grief.pk},
             format="json",
@@ -824,17 +818,17 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         self.assertEqual(self.pose_row(self.hale, pose)["pose_endorsers"], [])
 
         # The witness changes it; a stranger to the pick cannot answer it.
-        changed = self.rest(self.ilsa).post(
+        changed = self.api_as(self.ilsa).post(
             f"{POSE_ENDORSEMENTS}{pick_id}/change/", {"resonance": self.mercy.pk}, format="json"
         )
         self.assertEqual(changed.status_code, status.HTTP_200_OK, changed.content)
         self.assertEqual(changed.json()["resonance"], self.mercy.pk)
         self.assertTrue(changed.json()["awaiting_acceptance"])
-        refused = self.rest(self.hale).post(f"{POSE_ENDORSEMENTS}{pick_id}/accept/")
+        refused = self.api_as(self.hale).post(f"{POSE_ENDORSEMENTS}{pick_id}/accept/")
         self.assertEqual(refused.status_code, status.HTTP_404_NOT_FOUND)
 
         # The poser accepts; it is now counted, and her player can no longer be asked.
-        accepted = self.rest(self.brannoc).post(f"{POSE_ENDORSEMENTS}{pick_id}/accept/")
+        accepted = self.api_as(self.brannoc).post(f"{POSE_ENDORSEMENTS}{pick_id}/accept/")
         self.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.content)
         row = self.pose_row(self.hale, pose)
         self.assertEqual([e["resonance_id"] for e in row["pose_endorsers"]], [self.mercy.pk])
@@ -842,10 +836,10 @@ class AWitnessProposesAndThePoserDecides(_Attested):
 
     def test_a_decline_over_the_web_deletes_the_pick(self) -> None:
         pose = self.pose_row_id()
-        picked = self.rest(self.ilsa).post(
+        picked = self.api_as(self.ilsa).post(
             POSE_ENDORSEMENTS, {"interaction": pose, "resonance": self.grief.pk}, format="json"
         )
-        declined = self.rest(self.brannoc).post(
+        declined = self.api_as(self.brannoc).post(
             f"{POSE_ENDORSEMENTS}{picked.json()['id']}/decline/"
         )
         self.assertEqual(declined.status_code, status.HTTP_204_NO_CONTENT)
@@ -853,7 +847,7 @@ class AWitnessProposesAndThePoserDecides(_Attested):
 
     def pose_row_id(self) -> int:
         """The id of Brannoc's pose, read from the scene feed as Ilsa sees it."""
-        feed = self.rest(self.ilsa).get(f"/api/interactions/?scene={self.scene.pk}")
+        feed = self.api_as(self.ilsa).get(f"/api/interactions/?scene={self.scene.pk}")
         data = feed.json()
         rows = data["results"] if isinstance(data, dict) else data
         return next(row["id"] for row in rows if PICK_ON_THE_BELL in row["content"])
@@ -985,7 +979,7 @@ class AMarkedPoseCannotBeEndorsedAndTheGMCanUndoIt(_Attested):
             {name: row["can_undo"] for name, row in reads.items()},
             {"marek": True, "ilsa": False, "daven": False},
         )
-        endorsed = self.rest(self.ilsa).post(
+        endorsed = self.api_as(self.ilsa).post(
             POSE_ENDORSEMENTS,
             {"interaction": self.posed["id"], "resonance": self.cruelty.pk},
             format="json",
@@ -998,7 +992,7 @@ class AMarkedPoseCannotBeEndorsedAndTheGMCanUndoIt(_Attested):
         self.assertEqual(self.balance(self.daven, self.cruelty), 10)
 
         with self.captureOnCommitCallbacks(execute=True):
-            undone = self.rest(self.marek).post(f"{GRANTS}{self.grant.pk}/undo/")
+            undone = self.api_as(self.marek).post(f"{GRANTS}{self.grant.pk}/undo/")
 
         self.assertEqual(undone.status_code, status.HTTP_200_OK, undone.content)
         self.assertEqual(set(undone.json()), {"id", "nullified_at"})
@@ -1014,7 +1008,7 @@ class AMarkedPoseCannotBeEndorsedAndTheGMCanUndoIt(_Attested):
         # The chip stays, struck through, naming the role; nobody can undo it twice.
         chip = self.pose_row(self.ilsa, self.posed["id"])["act_marks"][0]
         self.assertEqual((chip["undone"], chip["undone_by"], chip["can_undo"]), (True, "gm", False))
-        again = self.rest(self.marek).post(f"{GRANTS}{self.grant.pk}/undo/")
+        again = self.api_as(self.marek).post(f"{GRANTS}{self.grant.pk}/undo/")
         self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST, again.content)
         # The act cannot be marked again.
         self.assertNotIn("Frightened the child", self.telnet(self.daven, "acts"))
@@ -1051,7 +1045,7 @@ class AMarkedPoseCannotBeEndorsedAndTheGMCanUndoIt(_Attested):
         return self.pose_row(self.ilsa, self.posed["id"])["act_marks"][0]
 
     def test_a_scene_co_owner_who_is_not_the_gm_is_refused_and_nothing_changes(self) -> None:
-        refused = self.rest(self.ilsa).post(f"{GRANTS}{self.grant.pk}/undo/")
+        refused = self.api_as(self.ilsa).post(f"{GRANTS}{self.grant.pk}/undo/")
 
         self.assertEqual(refused.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(self.balance(self.daven, self.cruelty), 10)
@@ -1413,7 +1407,7 @@ class _Feeling(_Seams):
     def pose(self, character, text: str, **extra):
         """A pose through the REST door, as the composer sends it. Returns the response."""
         with self.captureOnCommitCallbacks(execute=True):
-            return self.rest(character).post(
+            return self.api_as(character).post(
                 SUBMIT_POSE,
                 {
                     "persona_id": character.sheet_data.primary_persona.pk,
@@ -1486,7 +1480,7 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
         posed = response.json()
 
         tamsin = self.tamsin()
-        seen = self.rest(tamsin).get(f"/api/interactions/{posed['id']}/")
+        seen = self.api_as(tamsin).get(f"/api/interactions/{posed['id']}/")
         self.assertEqual(seen.status_code, status.HTTP_200_OK, seen.content)
         everything_she_can_read = json.dumps(
             [seen.json(), self.frames(tamsin, "interaction"), self.said(tamsin)], default=str
@@ -1496,7 +1490,7 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
         self.assertIn("grips the edge of the table.", everything_she_can_read)
         # Nor does the panel, or the Feeling row's words, answer for Isaure's sheet to her.
         for url in (KINDLED, MOOD_CHOICES):
-            other = self.rest(tamsin).get(url, {"character_sheet": self.isaure().sheet_data.pk})
+            other = self.api_as(tamsin).get(url, {"character_sheet": self.isaure().sheet_data.pk})
             self.assertEqual(other.json()["results"], [])
 
     def test_a_second_declaration_goes_deeper_and_costs_for_each_level(self) -> None:
@@ -1565,7 +1559,7 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
         self.assertEqual(self.declarations(), [])
         self.assertEqual(self.kindled(isaure), {})
         tamsin = self.tamsin()
-        seen = self.rest(tamsin).get(f"/api/interactions/{body['id']}/")
+        seen = self.api_as(tamsin).get(f"/api/interactions/{body['id']}/")
         self.assertEqual(seen.status_code, status.HTTP_200_OK, seen.content)
         everything_she_can_read = json.dumps(
             [seen.json(), self.frames(tamsin, "interaction"), self.said(tamsin)], default=str
@@ -1920,9 +1914,7 @@ class CalmingAFeelingDown(_Feeling):
     def own_row(self) -> dict:
         """The feeling as her own conditions list sends it to her page."""
         isaure = self.isaure()
-        response = self.rest(isaure).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(isaure.pk)
-        )
+        response = self.api_as(isaure).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200, response.content)
         return next(row for row in response.json() if row["condition_name"] == "Seething Heart")
 
@@ -2056,7 +2048,7 @@ class TheFeelingRowReadsHerWords(_Feeling):
     """The read that fills the composer's Feeling row (#5614)."""
 
     def words(self, character) -> dict[str, dict]:
-        response = self.rest(character).get(
+        response = self.api_as(character).get(
             MOOD_CHOICES, {"character_sheet": self.isaure().sheet_data.pk}
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)

@@ -147,7 +147,7 @@ describe('PullBurnInput', () => {
     expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
     expect(screen.getByTestId('pull-burn')).not.toHaveTextContent('Sineater');
     expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-      'A strain roll decides how much of what you burn takes hold.'
+      'A strain roll decides how much of the burn takes hold.'
     );
   });
 

@@ -2,7 +2,7 @@
  * CombatRail — the combat right rail, rendered in-scene on /scenes/:id (#2197).
  *
  * Extracted verbatim from the now-deleted CombatScenePage (the former
- * /scenes/:id/combat route's C-frame right column): a tab strip (Your Turn |
+ * /scenes/:id/combat route's C-frame right column): a tab strip (Turn |
  * GM, the last only for a scene GM, #3557) switching between
  * CombatTurnPanel and CombatGMTab, plus the
  * deep-link modal host (#551). SceneDetailPage mounts this only once it
@@ -85,7 +85,7 @@ export function CombatRail({
   const { data: encounter } = useCombatEncounter(encounterId);
   useRefreshAnimaOnRoundChange(encounter, characterId);
 
-  // Right-rail tab: "Your Turn" (CombatTurnPanel) and "GM" (CombatGMTab, #3557,
+  // Right-rail tab: "Turn" (CombatTurnPanel) and "GM" (CombatGMTab, #3557,
   // shown only when viewerCanGm). The map is the page's main view (#4670).
   const [rightRailTab, setRightRailTab] = useState<'turn' | 'gm'>('turn');
   const { castPosition, setCastPosition, setPositionShape } = useCombatPick();
@@ -106,7 +106,7 @@ export function CombatRail({
         {viewerCanGm && (
           <TabsList className="grid w-full shrink-0 grid-cols-2">
             <TabsTrigger value="turn" data-testid="rail-tab-turn" className="text-xs">
-              Your Turn
+              Turn
             </TabsTrigger>
             <TabsTrigger value="gm" data-testid="rail-tab-gm" className="text-xs">
               GM

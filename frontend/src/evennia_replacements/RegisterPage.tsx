@@ -32,7 +32,8 @@ export function RegisterPage() {
     defaultValues: { invite_token: inviteFromLink },
   });
 
-  // Sign-up itself refuses a taken name, so a lookup that fails never stops the form (#5692).
+  // Sign-up itself refuses a taken name, so a lookup that fails or is still running never stops
+  // the form (#5692).
   const { isTaken: usernameTaken, isChecking } = useUsernameAvailable(watch('username'));
 
   // Registration is closed by default (#3054) — the notice below only shows on an
@@ -166,7 +167,7 @@ export function RegisterPage() {
             Checking your details...
           </p>
         )}
-        <SubmitButton className="w-full" isLoading={mutation.isPending} disabled={isChecking}>
+        <SubmitButton className="w-full" isLoading={mutation.isPending}>
           Register
         </SubmitButton>
       </form>

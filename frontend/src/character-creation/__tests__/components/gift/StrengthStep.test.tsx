@@ -96,7 +96,7 @@ describe('StrengthStep', () => {
 
   it('renders every question and the plate from the start, with nothing chosen', () => {
     render(<Harness />);
-    expect(screen.getByText('Where your strength comes from')).toBeInTheDocument();
+    expect(screen.getByText('Where strength comes from')).toBeInTheDocument();
     expect(screen.getByText('Which feeling gives you strength')).toBeInTheDocument();
     expect(
       screen.getByText('Does what you do to other people give you strength')
@@ -264,7 +264,8 @@ describe('StrengthStep', () => {
       { resonance_id: 1, weight: 2 },
       { resonance_id: 5, weight: 6 },
     ]);
-    expect(screen.getByText('Arderi 2 · Praedari 6')).toBeInTheDocument();
+    expect(screen.getByText('Arderi 2')).toBeInTheDocument();
+    expect(screen.getByText('Praedari 6')).toBeInTheDocument();
     expect(screen.getByText('Abyssal, with a Primal side')).toBeInTheDocument();
     expect(
       screen.getByText('Most of your strength comes from what you do to others.')

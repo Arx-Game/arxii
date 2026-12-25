@@ -236,7 +236,7 @@ describe('GlimpseFlow', () => {
     render(<GlimpseFlow {...makeProps({ selectedTagIds: [1, 3] })} />);
 
     expect(screen.queryByText('Suggested Distinctions')).not.toBeInTheDocument();
-    expect(screen.queryByText('Link a distinction to your glimpse')).not.toBeInTheDocument();
+    expect(screen.queryByText('Link a distinction to the Glimpse')).not.toBeInTheDocument();
   });
 
   it('renders the staff-authored story hint under the story textarea', () => {
@@ -269,7 +269,7 @@ describe('GlimpseFlow', () => {
     const onChangeProse = vi.fn();
     render(<GlimpseFlow {...makeProps({ onChangeProse })} />);
 
-    await user.type(screen.getByLabelText('Your Story'), 'a');
+    await user.type(screen.getByLabelText('Story'), 'a');
 
     expect(onChangeProse).toHaveBeenCalled();
   });

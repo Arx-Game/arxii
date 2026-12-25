@@ -66,7 +66,7 @@ describe('HarvestRow', () => {
       />
     );
     expect(
-      screen.getByText('Check: Harvesting · +2 from your thread on Pyromancy')
+      screen.getByText('Check: Harvesting (+2 from the thread on Pyromancy)')
     ).toBeInTheDocument();
   });
 

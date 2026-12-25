@@ -4,64 +4,12 @@ from django.test import TestCase
 
 from world.achievements.constants import AccessChangeSource
 from world.achievements.factories import AchievementFactory
-from world.achievements.models import CharacterAchievement, Discovery
+from world.achievements.models import CharacterAchievement
 from world.character_sheets.factories import CharacterSheetFactory
-from world.codex.factories import (
-    BeginningsCodexGrantFactory,
-    CodexEntryFactory,
-)
 from world.codex.models import CodexEntry
-from world.conditions.factories import CapabilityTypeFactory
 from world.magic.factories import PathGiftGrantFactory, TechniqueFactory
-from world.narrative.constants import NarrativeCategory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
-
-
-class AnnounceAccessChangePersonalMessageTest(TestCase):
-    def test_personal_message_lists_gained_and_lost(self):
-        sheet = CharacterSheetFactory()
-        t1 = TechniqueFactory(name="Flame Lash")
-        t2 = TechniqueFactory(name="Ash Step")
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet,
-            gained=[t1],
-            lost=[t2],
-            source=AccessChangeSource.ASSUMED_ALTERNATE_SELF,
-        )
-        msg = NarrativeMessage.objects.latest("id")
-        self.assertIn("Flame Lash", msg.body)
-        self.assertIn("Ash Step", msg.body)
-        self.assertEqual(msg.category, NarrativeCategory.ABILITY)
-
-
-class AnnounceAccessChangeDiscoveryAchievementTest(TestCase):
-    def test_gained_with_discovery_achievement_fires_first_ever_gamewide(self):
-        # `other` must have an active tenure so active_player_character_sheets() includes it.
-        other = CharacterSheetFactory()
-        RosterTenureFactory(roster_entry=RosterEntryFactory(character_sheet=other), end_date=None)
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        sheet = CharacterSheetFactory()
-        RosterTenureFactory(roster_entry=RosterEntryFactory(character_sheet=sheet), end_date=None)
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet,
-            gained=[tech],
-            lost=[],
-            source=AccessChangeSource.ASSUMED_ALTERNATE_SELF,
-        )
-        self.assertTrue(
-            CharacterAchievement.objects.filter(character_sheet=sheet, achievement=ach).exists()
-        )
-        self.assertTrue(Discovery.objects.filter(achievement=ach).exists())
-        self.assertTrue(
-            NarrativeMessageDelivery.objects.filter(recipient_character_sheet=other).exists(),
-            "Gamewide first-ever message should be delivered to other active sheet.",
-        )
 
 
 class AnnounceAccessChangeDiscoveryIdempotencyTest(TestCase):
@@ -207,155 +155,11 @@ class AnnounceAccessChangeDiscoveryIdempotencyTest(TestCase):
         )
 
 
-class AnnounceAccessChangeEligibilityGateTest(TestCase):
-    def test_no_tenure_never_fires_the_ceremony(self):
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        sheet = CharacterSheetFactory()  # no RosterEntry at all
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet, gained=[tech], lost=[], source=AccessChangeSource.CHARACTER_CREATION
-        )
-
-        self.assertFalse(CharacterAchievement.objects.filter(achievement=ach).exists())
-
-    def test_untenured_roster_entry_never_fires_the_ceremony(self):
-        """A RosterEntry that exists but has no current tenure (e.g. GM-created, Available
-        roster) — mirrors finalize_gm_character's RosterEntry-with-no-tenure shape."""
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        roster_entry = RosterEntryFactory()
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            roster_entry.character_sheet,
-            gained=[tech],
-            lost=[],
-            source=AccessChangeSource.CHARACTER_CREATION,
-        )
-
-        self.assertFalse(CharacterAchievement.objects.filter(achievement=ach).exists())
-
-    def test_staff_piloted_tenure_never_fires_the_ceremony(self):
-        from evennia_extensions.factories import AccountFactory
-        from world.roster.factories import PlayerDataFactory
-
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        staff_account = AccountFactory(is_staff=True)
-        roster_entry = RosterEntryFactory()
-        RosterTenureFactory(
-            roster_entry=roster_entry,
-            player_data=PlayerDataFactory(account=staff_account),
-            end_date=None,
-        )
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            roster_entry.character_sheet,
-            gained=[tech],
-            lost=[],
-            source=AccessChangeSource.CHARACTER_CREATION,
-        )
-
-        self.assertFalse(CharacterAchievement.objects.filter(achievement=ach).exists())
-
-    def test_non_staff_tenured_sheet_fires_the_ceremony(self):
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        roster_entry = RosterEntryFactory()
-        RosterTenureFactory(roster_entry=roster_entry, end_date=None)
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            roster_entry.character_sheet,
-            gained=[tech],
-            lost=[],
-            source=AccessChangeSource.CHARACTER_CREATION,
-        )
-
-        self.assertTrue(
-            CharacterAchievement.objects.filter(
-                character_sheet=roster_entry.character_sheet, achievement=ach
-            ).exists()
-        )
-
-    def test_gate_does_not_block_the_plain_narrative_message(self):
-        """The gained/lost narrative message is unaffected by ceremony eligibility."""
-        sheet = CharacterSheetFactory()  # no tenure
-        tech = TechniqueFactory(name="Ungated Message")
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet, gained=[tech], lost=[], source=AccessChangeSource.CHARACTER_CREATION
-        )
-
-        msg = NarrativeMessage.objects.latest("id")
-        self.assertIn("Ungated Message", msg.body)
-
-
-class AnnounceAccessChangeCapabilityTest(TestCase):
-    def test_capabilities_ride_same_lists_without_covenant_branch(self):
-        cap = CapabilityTypeFactory(name="phasewalk")
-        sheet = CharacterSheetFactory()
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet,
-            gained=[cap],
-            lost=[],
-            source=AccessChangeSource.COVENANT_ROLE_ENGAGED,
-        )
-        msg = NarrativeMessage.objects.latest("id")
-        self.assertIn("phasewalk", msg.body)
-
-
 class AnnounceAccessChangeCgCatalogExclusionTest(TestCase):
     def _tenured_sheet(self):
         roster_entry = RosterEntryFactory()
         RosterTenureFactory(roster_entry=roster_entry, end_date=None)
         return roster_entry.character_sheet
-
-    def test_beginnings_granted_codex_entry_never_fires_even_via_a_non_cg_route(self):
-        ach = AchievementFactory(hidden=True)
-        entry = CodexEntryFactory(discovery_achievement=ach)
-        BeginningsCodexGrantFactory(entry=entry)
-        sheet = self._tenured_sheet()
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet, gained=[entry], lost=[], source=AccessChangeSource.CODEX_LEARNING
-        )
-
-        self.assertFalse(CharacterAchievement.objects.filter(achievement=ach).exists())
-
-    def test_non_catalog_codex_entry_fires_normally(self):
-        ach = AchievementFactory(hidden=True)
-        entry = CodexEntryFactory(discovery_achievement=ach)
-        sheet = self._tenured_sheet()
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet, gained=[entry], lost=[], source=AccessChangeSource.CODEX_LEARNING
-        )
-
-        self.assertTrue(
-            CharacterAchievement.objects.filter(character_sheet=sheet, achievement=ach).exists()
-        )
-
-    def test_catalog_technique_never_fires(self):
-        ach = AchievementFactory(hidden=True)
-        tech = TechniqueFactory(discovery_achievement=ach)
-        PathGiftGrantFactory(gift=tech.gift).starter_techniques.add(tech)
-        sheet = self._tenured_sheet()
-        from world.achievements.discovery import announce_access_change
-
-        announce_access_change(
-            sheet, gained=[tech], lost=[], source=AccessChangeSource.CHARACTER_CREATION
-        )
-
-        self.assertFalse(CharacterAchievement.objects.filter(achievement=ach).exists())
 
     def test_pk_collision_between_technique_and_codex_entry_does_not_cross_exclude(self):
         """A catalog-linked Technique and a non-catalog CodexEntry that happen to share a

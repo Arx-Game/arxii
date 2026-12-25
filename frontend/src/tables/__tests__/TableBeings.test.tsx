@@ -230,7 +230,7 @@ describe('TableBeings', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Sent as a vision from Wisket.');
 
     await user.click(within(panel).getByLabelText(/Write free text/));
-    await user.click(within(panel).getByLabelText('Your answer'));
+    await user.click(within(panel).getByLabelText('Answer'));
     await user.paste('[GM-written free text]');
     await user.selectOptions(
       within(panel).getByLabelText("Attach a clue from Wisket's catalogue"),

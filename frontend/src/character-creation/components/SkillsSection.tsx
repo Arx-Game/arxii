@@ -75,8 +75,8 @@ function increaseTitleFor(
   purseEmpty: boolean,
   maxValue: number
 ): string | undefined {
-  if (atCap) return `At ${maxValue}, the most it can be`;
-  if (purseEmpty) return 'No skill points remain; lower another to raise this one';
+  if (atCap) return `Already at ${maxValue}`;
+  if (purseEmpty) return 'No skill points remain';
   return undefined;
 }
 
@@ -362,18 +362,17 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
       )}
 
       {appliedSuggestions.length > 0 && (
-        // PLACEHOLDER: Apostate rewrite
         <p className="ledger-line">
           {draft.selected_path?.name} suggested skills:{' '}
           {appliedSuggestions.map((s) => `${s.skill_name} ${s.suggested_value}`).join(', ')}. You
-          can freely redistribute all points.
+          can change any of them.
         </p>
       )}
 
       <InstrumentFrame
         label="Skills"
         ledger={{
-          left: `Specialization at ${budget.specialization_unlock_threshold} in parent skill.`,
+          left: `Specializations open at ${budget.specialization_unlock_threshold} in a skill`,
           // Points spent over the total, with no words (#5223): the side panel's "Skills" row
           // reads the same two numbers.
           right: (
@@ -429,7 +428,7 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
             title={magicSkills[0].category_display}
             gloss={
               magicTrained.length > 0
-                ? (copy?.skills_magic_granted_heading ?? 'From your Tradition training')
+                ? (copy?.skills_magic_granted_heading ?? 'From Tradition training')
                 : undefined
             }
           >
@@ -448,7 +447,7 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
             ) : (
               <p className="ledger-line">
                 {copy?.skills_magic_granted_none ??
-                  'Your Magic skills start untrained. They grow with use and weekly training, faster with a mentor, and an Academy course speeds that up.'}
+                  'Magic skills start untrained. Use and weekly training raise them. A mentor or an Academy course makes that faster.'}
               </p>
             )}
           </InstrumentGroup>

@@ -44,7 +44,7 @@ describe('UndressButton', () => {
     // Confirmation should be visible and onUndress should NOT have fired yet.
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(screen.getByText(/remove all items/i)).toBeInTheDocument();
-    expect(screen.getByText(/wearing 3 items/i)).toBeInTheDocument();
+    expect(screen.getByText(/all 3 worn items go back to your inventory/i)).toBeInTheDocument();
     expect(onUndress).not.toHaveBeenCalled();
   });
 

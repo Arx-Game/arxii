@@ -28,7 +28,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from django.utils import timezone
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.constants import ActionCategory
@@ -837,6 +837,61 @@ class ACardAddsResonanceForATaggedRoll(_World, HypothesisTestCase):
         about_goal=st.booleans(),
         this_acts_roll=st.booleans(),
         pose=st.booleans(),
+    )
+    @example(
+        key=KEYS[0],
+        award=10,
+        weekly=100,
+        pose=False,
+        voracious=2,
+        rapacious=5,
+        about_quirk=QuirkKind.STRUGGLE,
+        about_goal=False,
+        this_acts_roll=True,
+    )
+    @example(
+        key=KEYS[0],
+        award=10,
+        weekly=100,
+        pose=False,
+        voracious=5,
+        rapacious=1,
+        about_quirk=None,
+        about_goal=True,
+        this_acts_roll=True,
+    )
+    @example(
+        key=KEYS[0],
+        award=10,
+        weekly=100,
+        pose=False,
+        voracious=1,
+        rapacious=1,
+        about_quirk=QuirkKind.LIKE,
+        about_goal=True,
+        this_acts_roll=True,
+    )
+    @example(
+        key=KEYS[0],
+        award=10,
+        weekly=100,
+        pose=False,
+        voracious=0,
+        rapacious=0,
+        about_quirk=QuirkKind.LIKE,
+        about_goal=True,
+        this_acts_roll=True,
+    )
+    @example(
+        key=KEYS[0],
+        award=10,
+        weekly=100,
+        pose=False,
+        voracious=1,
+        rapacious=1,
+        about_quirk=QuirkKind.LIKE,
+        about_goal=True,
+        this_acts_roll=False,
     )
     def test_a_mark_pays_the_cards_points_once_on_top_of_what_the_week_allows(  # noqa: PLR0913
         self,

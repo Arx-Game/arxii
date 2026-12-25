@@ -146,7 +146,7 @@ function GroupBeatView({
     if (beat.options.length === 0) {
       return (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
-          Nothing presents itself here: this story waits somewhere else.
+          There is nothing to do here. This mission goes on in another place.
         </p>
       );
     }

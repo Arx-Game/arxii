@@ -52,6 +52,7 @@ _TERMINAL_STATUSES = frozenset(
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.missions.models import MissionInstance, MissionNode
 
 
@@ -306,7 +307,7 @@ def _journal_entry_for(  # noqa: PLR0913
     instance = part.instance
     current = instance.current_node
     compass_rooms, compass_anywhere = _compass_for(
-        instance, current, options_by_node.get(current.pk, []) if current else []
+        instance, current, options_by_node.get(current.pk, []) if current else [], part.character
     )
     project = instance.target_project
     target_project_name = None
@@ -354,7 +355,9 @@ def _journal_entry_for(  # noqa: PLR0913
     )
 
 
-def _node_default_compass(instance: MissionInstance, node: MissionNode) -> tuple[list[str], bool]:
+def _node_default_compass(
+    instance: MissionInstance, node: MissionNode, sheet: CharacterSheet
+) -> tuple[list[str], bool]:
     """Room names + anywhere-flag for a node's own location default."""
     names: list[str] = []
     anywhere = False
@@ -369,8 +372,10 @@ def _node_default_compass(instance: MissionInstance, node: MissionNode) -> tuple
     elif node.location_mode == NodeLocationMode.AREA:
         if node.target_area_id is not None:
             names = [node.target_area.name]
+    elif node.location_mode == NodeLocationMode.HOME and sheet.current_residence_id is not None:
+        names = [sheet.current_residence.objectdb.db_key]
     else:
-        # NodeLocationMode.ROOMS
+        # NodeLocationMode.ROOMS, and HOME for a character with no home
         names = [room.objectdb.db_key for room in node.locations.all()]
     return names, anywhere
 
@@ -379,6 +384,7 @@ def _compass_for(
     instance: MissionInstance,
     node: MissionNode | None,
     options: list[MissionOption],
+    sheet: CharacterSheet,
 ) -> tuple[tuple[str, ...], bool]:
     """Resolve the publicly-knowable places for ``instance``'s current beat.
 
@@ -404,7 +410,7 @@ def _compass_for(
         # gated override rooms are never leaked by the journal
 
     if inherits_node_default:
-        default_names, anywhere = _node_default_compass(instance, node)
+        default_names, anywhere = _node_default_compass(instance, node, sheet)
         names.extend(default_names)
 
     deduped = tuple(dict.fromkeys(names))

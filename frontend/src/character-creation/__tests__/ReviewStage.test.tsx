@@ -289,7 +289,7 @@ describe('ReviewStage', () => {
       }),
     ];
     renderReview(mockCompleteDraft);
-    expect(screen.getByText('What you carry')).toBeInTheDocument();
+    expect(screen.getByText('Distinctions')).toBeInTheDocument();
     const row = (name: string) => screen.getByText(name).closest('li')!.textContent;
     // A one-rank card the player picked carries neither "Rank 1" nor "choice".
     expect(row('Keen Senses')).toBe('Keen Senses');
@@ -395,7 +395,7 @@ describe('ReviewStage', () => {
   it('prints no distinctions ledger when the draft carries none', () => {
     draftDistinctions = [];
     renderReview(mockCompleteDraft);
-    expect(screen.queryByText('What you carry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Distinctions')).not.toBeInTheDocument();
   });
 
   it('emits no class hook that cg.css has no rule for, in the distinctions ledger (#3667 shape)', () => {
@@ -437,6 +437,11 @@ describe('ReviewStage', () => {
       'quiet-link',
       'record-frame',
       'unwritten',
+      // LabelParts: Tailwind utilities, not cg.css.
+      'inline-flex',
+      'flex-wrap',
+      'items-baseline',
+      'gap-x-3',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
@@ -459,7 +464,7 @@ describe('ReviewStage', () => {
     expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
       'Tarot cardTwo of Cups'
     );
-    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Cup', { selector: '.plate-kicker *' })).toBeInTheDocument();
   });
 
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
@@ -614,7 +619,7 @@ describe('ReviewStage', () => {
       });
       renderReview(draft, { onStageSelect });
       expect(listed()).toEqual([
-        '15 CG points, which become 30 XP when the character is approved',
+        '15 CG points (30 XP at approval)',
         '1 career point',
         '30 skill points',
         '2 technique picks',
@@ -641,7 +646,7 @@ describe('ReviewStage', () => {
       renderReview(draft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       expect(screen.getByRole('heading', { name: 'Unspent' })).toBeInTheDocument();
-      expect(screen.getByText(/Left unspent: 2 career points\./)).toBeInTheDocument();
+      expect(screen.getByText('2 career points', { selector: 'p' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
       expect(submit).toHaveBeenCalled();
     });
@@ -848,11 +853,11 @@ describe('ReviewStage', () => {
     });
   });
 
-  describe('Finalize for My Table (#3268)', () => {
+  describe('Finalize for a Table (#3268)', () => {
     it('does not show the door when the account owns no active GM table', () => {
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -861,7 +866,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeInTheDocument();
     });
 
     it('closes the door while stages are incomplete (reuses the Submit condition)', () => {
@@ -869,7 +874,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockIncompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeDisabled();
     });
 
     it('ignores tables where the account is not the GM (viewer_role !== "gm")', () => {
@@ -878,7 +883,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -888,7 +893,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: true, account: mockStaffAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -897,7 +902,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      await userEvent.click(screen.getByRole('button', { name: /finalize for my table/i }));
+      await userEvent.click(screen.getByRole('button', { name: /finalize for a table/i }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText('Story Title *')).toBeInTheDocument();
     });

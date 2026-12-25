@@ -33,6 +33,7 @@ import { Plate } from '@/character_sheets/components/sheet/Plate';
 import { glanceLines } from '@/character_sheets/components/sheet/glanceLines';
 import { SectionRow, type SheetSection } from '@/character_sheets/components/sheet/SectionRow';
 import { SheetPanel } from '@/character_sheets/components/sheet/SheetPanel';
+import { HomesCard } from '@/character_sheets/components/sheet/HomesCard';
 import { PhysicalPanel, type WornItem } from '@/character_sheets/components/sheet/PhysicalPanel';
 import {
   DistinctionsPanel,
@@ -42,7 +43,7 @@ import {
   MagicPanel,
   TiesPanel,
 } from '@/character_sheets/components/sheet/panels';
-import { Heading, Stack } from '@/character_sheets/components/sheet/primitives';
+import { Stack } from '@/character_sheets/components/sheet/primitives';
 import { GalleryPanel } from '@/character_sheets/components/sheet/gallery/GalleryPanel';
 import { AddLookFlow } from '@/character_sheets/components/sheet/gallery/AddLookFlow';
 import { StaffEditProvider, StaffEditToggle } from '@/character_sheets/components/sheet/StaffEdit';
@@ -186,6 +187,7 @@ export function CharacterSheetPage() {
                   }
                 />
               )}
+              <HomesCard sheetId={sheetId} name={entry.character.name} />
               <WorshipSection
                 sheetId={sheetId}
                 characterName={entry.character.name}
@@ -278,12 +280,9 @@ export function CharacterSheetPage() {
               {/* Messages belongs here rather than on the front, per the spec's ledger:
                 it is the player's own correspondence about the character, which is a
                 Growth concern, not something a reader of the sheet came for. */}
-              <Stack>
-                <Heading>Messages</Heading>
-                <div id="messages">
-                  <MessagesSection />
-                </div>
-              </Stack>
+              <div id="messages">
+                <MessagesSection />
+              </div>
             </Stack>
           )}
         </div>

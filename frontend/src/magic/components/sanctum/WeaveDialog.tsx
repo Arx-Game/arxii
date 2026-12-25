@@ -39,8 +39,8 @@ export interface WeaveDialogProps {
 }
 
 const SLOT_LABELS: Record<SanctumSlotKind, string> = {
-  PERSONAL_OWN: 'Personal: my own home',
-  COVENANT: 'Covenant: my sworn ground',
+  PERSONAL_OWN: 'Personal: own home',
+  COVENANT: 'Covenant: sworn ground',
   HELPER: 'Helper: invited ally',
 };
 
@@ -60,8 +60,8 @@ export function WeaveDialog({ sanctum, open, onOpenChange }: Readonly<WeaveDialo
         <DialogHeader>
           <DialogTitle>Weave thread into this Sanctum</DialogTitle>
           <DialogDescription>
-            Bind yourself to this {sanctum.resonance_type_name} Sanctum. You'll receive a share of
-            its passive resonance income on every tick.
+            You receive a share of this {sanctum.resonance_type_name} Sanctum&apos;s passive
+            resonance income.
           </DialogDescription>
         </DialogHeader>
 

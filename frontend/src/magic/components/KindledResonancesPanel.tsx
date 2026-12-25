@@ -1,5 +1,5 @@
 /**
- * KindledResonancesPanel (#5124, demo Screen 1): "Your resonances". Each resonance the
+ * KindledResonancesPanel (#5124, demo Screen 1): "Resonances". Each resonance the
  * character holds, with its affinity, whether a situation kindles it now, how strongly (the
  * strength's own word) and what kindled it. An unkindled one is dimmed and says so. Numbers
  * stay hidden. Under them, the impulses the corruption the character carries stirs (#5177):
@@ -54,7 +54,7 @@ function ResonanceRow({ row }: { row: KindledResonance }) {
       </div>
       {row.waiting_trickle > 0 && (
         <p className="text-xs font-medium" data-testid={`kindled-resonance-trickle-${row.id}`}>
-          {row.waiting_trickle} waiting for your anima ritual
+          {row.waiting_trickle} waiting for the anima ritual
         </p>
       )}
       {row.reasons.map((reason) => (
@@ -120,9 +120,7 @@ export function KindledResonancesPanel({ characterSheetId, refreshKey = null }: 
     <section className="space-y-1.5" data-testid="kindled-resonances-panel">
       {rows.length > 0 && (
         <>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Your resonances
-          </h3>
+          <h3 className="section-label">Resonances</h3>
           {rows.map((row) => (
             <ResonanceRow key={row.id} row={row} />
           ))}
@@ -130,9 +128,7 @@ export function KindledResonancesPanel({ characterSheetId, refreshKey = null }: 
       )}
       {impulses.length > 0 && (
         <div className="space-y-1.5" data-testid="impulses">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Impulses
-          </h3>
+          <h3 className="section-label">Impulses</h3>
           {impulses.map((impulse) => (
             <ImpulseRow key={impulse.resonance_id} impulse={impulse} />
           ))}

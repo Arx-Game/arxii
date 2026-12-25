@@ -143,7 +143,7 @@ describe('CombatRail — smoke render', () => {
     expect(panel).toHaveAttribute('data-encounter-id', '7');
   });
 
-  it('defaults the right rail to the "Your Turn" tab', () => {
+  it('defaults the right rail to the "Turn" tab', () => {
     render(<CombatRail sceneId={42} encounterId={7} />, { wrapper: createWrapper() });
     expect(screen.getByTestId('combat-turn-panel-stub')).toBeInTheDocument();
     expect(screen.queryByTestId('combat-tactical-map')).not.toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('CombatRail - GM tab (#3557)', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
-  it('shows a GM tab for a scene GM and still defaults to Your Turn', () => {
+  it('shows a GM tab for a scene GM and still defaults to Turn', () => {
     render(<CombatRail sceneId={1} encounterId={7} viewerCanGm />, { wrapper: createWrapper() });
     expect(screen.getByTestId('rail-tab-gm')).toBeInTheDocument();
     expect(screen.getByTestId('rail-tab-turn')).toHaveAttribute('data-state', 'active');

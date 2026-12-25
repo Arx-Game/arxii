@@ -35,6 +35,8 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 
+from web.api.mixins import ACTING_CHARACTER_HEADER
+
 #: Whole trees that are not the game's pages. Each says why.
 SKIPPED_PREFIXES = {
     "admin/": "the Django admin, which only staff can open, and staff are cleared",
@@ -471,11 +473,11 @@ class Sweep:
 
     def send(self, route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> Reply:
         reply = Reply(route, combo, query, address(route, combo, query), 0)
-        header = {"HTTP_X_CHARACTER_ID": str(self.asker.character_id)}
+        headers = {ACTING_CHARACTER_HEADER: str(self.asker.character_id)}
         # The block releases its savepoint after rolling back. A savepoint only rolled back
         # stays open, and Postgres slows with every one nested inside the last.
         with transaction.atomic():
-            response = self.client.get(reply.url, **header)
+            response = self.client.get(reply.url, headers=headers)
             reply.status = response.status_code
             reply.content_type = response.get("Content-Type", "")
             reply.body = (

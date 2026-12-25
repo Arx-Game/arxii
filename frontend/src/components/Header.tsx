@@ -103,14 +103,15 @@ const dropdownGroups: NavDropdown[] = [
     children: [
       { to: '/scenes', label: 'Scenes' },
       { to: '/events', label: 'Events' },
-      { to: '/stories/my-active', label: 'My Stories', requires: 'auth' },
+      { to: '/stories/my-active', label: 'Stories', requires: 'auth' },
       { to: '/tables', label: 'Tables', requires: 'not-gm' },
+      { to: '/stories/browse', label: 'Browse Stories', requires: 'auth' },
       { to: '/books', label: 'Books', requires: 'auth' },
       { to: '/channels', label: 'Channels', requires: 'auth' },
     ],
   },
   // #4188: story design and tracking. What waits on a GM lives on the
-  // Dashboard's "Waiting on you" strip, not here (ADR-4188); the trigger
+  // Dashboard's "Needs attention" strip, not here (ADR-4188); the trigger
   // carries one count of all of it.
   {
     type: 'dropdown',

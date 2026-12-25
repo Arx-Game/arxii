@@ -226,8 +226,12 @@ PUSHED = "You pushed the Abyss past the safe margin. You roll to contain it."
 #: resist forces, of a ceiling of 10 (intensity 20 at the default 0.50 a point).
 FORCED_PERCENT = {"Failure": 50, "Critical Failure": 100}
 HARMED_BY = "The Abyssal resonance here has attempted to devour you:"
-HARMED = f"{HARMED_BY} 10 damage."
-#: A Critical Failure at 14 health: the harm stops at 1, so 13 health is lost.
+#: The harm meets the caster's toughness like any hit (#5424). 10 reads as damage level 1, and a
+#: level 15 caster's toughness is 12.9: past a gap of 2 levels mitigation holds at 80 percent, so
+#: 2 of a Failure's 10 land, and 4 of a Critical Failure's 20.
+HARMED = f"{HARMED_BY} 2 damage."
+#: A Critical Failure at 14 health and level 1, where 16 of the 20 land: the harm stops at 1, so
+#: 13 health is lost.
 HARMED_TO_ONE = f"{HARMED_BY} 13 damage."
 UNCONSCIOUS = "You fall unconscious."
 FATIGUE = "Mental fatigue +3."
@@ -275,6 +279,13 @@ def broke_free(result: str, line: str) -> str:
     return f"Break Free: {name}. {line}"
 
 
+#: The level of every caster whose results are forced. A difficulty level reads its CHECK row
+#: plus its tier jump, so between levels 10 and 11 the difficulty skips from 114 to 146 points,
+#: four ranks. A level 15 roll is 113 points (half of 130, plus two tier jumps of 24), in the
+#: middle of levels 6 to 10, so all five results have a level that gives them, also with the 4
+#: points the worst mental fatigue takes. A level 20 roll (157) falls into the skip with it.
+CASTER_LEVEL = 15
+
 #: The result a roll comes out at, as the roller's rank above the difficulty's rank.
 _RANKS_ABOVE = {
     "Critical Success": 2,
@@ -300,21 +311,6 @@ def author_certain_charts() -> None:
             chart=chart, outcome=ensure_canonical_check_outcome(name), min_roll=1, max_roll=100
         )
     ResultChart.clear_cache()
-
-
-def seed_damage_tables_only() -> None:
-    """The damage, toughness, impact and mitigation tables, without the check ladder.
-
-    ``seed_damage_levels`` also writes the check lane's level baselines, which moves every
-    difficulty these journeys force to a chosen result (``force``), so a fight here seeds
-    only what a landed blow reads (#5424).
-    """
-    from evennia.utils.idmapper.models import flush_cache
-
-    from world.seeds.modifier_values import seed_level_seam_tables
-
-    seed_level_seam_tables()
-    flush_cache()
 
 
 @dataclass(frozen=True)
@@ -698,7 +694,7 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
         primal: int = 0,
         abyssal: int = 0,
         room=None,
-        level: int = 20,
+        level: int = CASTER_LEVEL,
         health: int = 50,
     ):
         """A watched caster with the three techniques, in ``room`` (the yard by default)."""
@@ -781,9 +777,7 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
         return [line["text"] for line in row["cast_preview"]["surroundings"]]
 
     def conditions_listed(self, who) -> list[dict]:
-        response = self.api(self.account_of(who)).get(
-            CONDITIONS_URL, HTTP_X_CHARACTER_ID=str(who.pk)
-        )
+        response = self.api_as(who).get(CONDITIONS_URL)
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
@@ -1348,7 +1342,7 @@ class TheSecondStage(_AbyssalPlace):
 
         self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED))
         self.assertEqual(dealt.call_count, 1)
-        self.assertEqual(self.health(orrin), 40)
+        self.assertEqual(self.health(orrin), 50 - 2)
         # The harm condition is spent, with its trigger, as soon as it has fired.
         self.assertNotIn("Devoured Grace", self.carried(orrin))
         self.assertFalse(Trigger.objects.filter(obj=orrin).exists())
@@ -1359,7 +1353,7 @@ class TheSecondStage(_AbyssalPlace):
             self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
         self.assertEqual(dealt.call_count, 1)
-        self.assertEqual(self.health(orrin), 20)
+        self.assertEqual(self.health(orrin), 50 - 2 - 4)
         self.assertNotIn("Devoured Grace", self.carried(orrin))
         self.assertEqual(self.corruption(orrin), 0)
 
@@ -1476,7 +1470,7 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.blink_step.gift.resonances.add(self.yearning)
         self.ondrelle = self.fighter("Ondrelle", at=self.doorway, blinks=True)
         self.give_aura(self.ondrelle, celestial=0, primal=100, abyssal=0)
-        self.raise_to_level(self.ondrelle, 20)
+        self.raise_to_level(self.ondrelle, CASTER_LEVEL)
 
     def strand(self):
         ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
@@ -1574,7 +1568,7 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
     def test_the_blink_rolls_the_resist_and_takes_the_penalty(self) -> None:
         ondrelle = self.fighter("Ondrelle", at=self.doorway)
         self.give_aura(ondrelle, celestial=0, primal=100, abyssal=0)
-        self.raise_to_level(ondrelle, 20)
+        self.raise_to_level(ondrelle, CASTER_LEVEL)
         self.force(ondrelle, "Success")
         since = self.listen(ondrelle)
 
@@ -1599,11 +1593,6 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
     """Verification 5: a declared enchanted strike rolls the resist, and its technique roll
     takes the place penalty (assumption 16)."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_tables_only()  # the landed strike is read off the level tables (#5424)
-
     def setUp(self) -> None:
         super().setUp()
         self.author_place_world()
@@ -1613,7 +1602,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
         self.cast_check = self.technique.action_template.check_type
         self.penalise(self.cast_check)
         self.give_aura(self.hobb, celestial=0, primal=100, abyssal=0)
-        self.raise_to_level(self.hobb, 20)
+        self.raise_to_level(self.hobb, CASTER_LEVEL)
 
     def test_the_strike_rolls_the_resist_and_its_technique_roll_is_penalised(self) -> None:
         self.telnet(
@@ -1937,11 +1926,6 @@ class RallyingOutOfAFight(_GettingClearCase):
 
 class _PlaceFightCase(_GettingClearCase):
     """A fight in the Reliquary: Hollis, who knows Grave Lash, and Gristle to hit."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_tables_only()  # Gristle's blow is read off the level tables (#5424)
 
     def setUp(self) -> None:
         super().setUp()
@@ -2285,11 +2269,10 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.force(self.healer, "Success")
 
         with self.captureOnCommitCallbacks(execute=True):
-            accepted = self.api(self.account_of(sefa)).post(
+            accepted = self.api_as(sefa).post(
                 reverse("sceneactionrequest-respond", args=[offer.pk]),
                 {"decision": "accept"},
                 format="json",
-                headers={"X-Character-ID": str(sefa.pk)},
             )
 
         self.assertEqual(accepted.status_code, 200, accepted.data)

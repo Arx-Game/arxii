@@ -38,7 +38,7 @@ import { BeatsBand } from './BeatsBand';
 import { BonusesBand } from './BonusesBand';
 import { CastRow } from './CastRow';
 import { GuidelinesBand } from './GuidelinesBand';
-import { Entries, Entry, Glance, Heading, Ledger, Prose, Stack, Tag } from './primitives';
+import { Entries, Entry, Glance, Heading, Prose, Stack, Tag } from './primitives';
 import type { GlanceRow } from './primitives';
 import { StaffEditBand, StaffEditable } from './StaffEdit';
 import { StaffRowsBand } from './StaffRowsBand';
@@ -115,7 +115,7 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
   const readsEntries = !ownsEntries && (sheet.quirks.length > 0 || sheet.goals.length > 0);
 
   // The private sheet (#4124): the owner's and staff's own reading of the character,
-  // set apart by a tone shift and one heading, never by captions. It is drawn only
+  // set apart by a tone shift, never by captions. It is drawn only
   // when the payload carries it, so a stranger's page is the public sheet alone.
   const hasPrivate = sheet.beats.length > 0 || ownsEntries || readsEntries;
 
@@ -123,16 +123,14 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
     <Stack wide>
       <StaffEditBand sheet={sheet} />
       <StaffRowsBand />
-      {hasPrivate && <Heading>Public sheet</Heading>}
       <div className="refsheet-columns">
-        <Stack>
-          <Heading>At a glance</Heading>
+        <section aria-label="At a glance">
           <Glance rows={glanceRows} />
-        </Stack>
+        </section>
 
         <Stack wide>
           <TraitsBlock distinctions={distinctions} />
-          <GiftBlock magic={magic} isMyCharacter={isMyCharacter} />
+          <GiftBlock magic={magic} />
           <FightingStyle style={sheet.combat_style} />
         </Stack>
 
@@ -181,7 +179,6 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
 
       {hasPrivate && (
         <section className="refsheet-private" aria-label="Private sheet">
-          <Heading>Private sheet</Heading>
           {ownsEntries ? (
             <OwnEntries characterId={sheet.id} />
           ) : (
@@ -230,17 +227,11 @@ function giftSentence(gift: CharacterSheetGift): string {
 }
 
 /**
- * The gift in one sentence, pointing at Magic for the rest. The aura lives there
- * (Dan's ruling): it belongs where a reader goes to see how a character's magic fares,
- * not front and centre on a page about who they are.
+ * The gift in one sentence. The aura lives on the Magic page (Dan's ruling): it belongs
+ * where a reader goes to see how a character's magic fares, not front and centre on a page
+ * about who they are.
  */
-function GiftBlock({
-  magic,
-  isMyCharacter,
-}: {
-  magic: CharacterSheetPayload['magic'];
-  isMyCharacter: boolean;
-}) {
+function GiftBlock({ magic }: { magic: CharacterSheetPayload['magic'] }) {
   if (!magic || magic.gifts.length === 0) return null;
   return (
     <Stack>
@@ -248,11 +239,6 @@ function GiftBlock({
       {magic.gifts.map((gift) => (
         <p key={gift.name}>{giftSentence(gift)}</p>
       ))}
-      <Ledger>
-        {isMyCharacter
-          ? 'Their aura, threads and how each fares are on the Magic page.'
-          : 'Their aura is on the Magic page.'}
-      </Ledger>
     </Stack>
   );
 }

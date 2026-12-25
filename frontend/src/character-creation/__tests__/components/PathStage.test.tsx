@@ -185,14 +185,14 @@ describe('PathStage (folio)', () => {
       renderWithCharacterCreationProviders(
         <PathStage draft={createMockDraft({ selected_path: null })} />
       );
-      expect(screen.queryByText(/set starting skill suggestions/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/can be changed on/)).not.toBeInTheDocument();
     });
 
     it('is absent when the chosen path has no suggestions', () => {
       renderWithCharacterCreationProviders(
         <PathStage draft={createMockDraft({ selected_path: mockPath })} />
       );
-      expect(screen.queryByText(/set starting skill suggestions/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/can be changed on/)).not.toBeInTheDocument();
     });
 
     it('prints when the chosen path has suggestions', () => {
@@ -200,7 +200,7 @@ describe('PathStage (folio)', () => {
       renderWithCharacterCreationProviders(
         <PathStage draft={createMockDraft({ selected_path: mockPath })} />
       );
-      expect(screen.getByText(/set starting skill suggestions/)).toBeInTheDocument();
+      expect(screen.getByText(/can be changed on/)).toBeInTheDocument();
     });
 
     it('names the stage skills are allocated on, which is not the one after Path (#5331)', () => {
@@ -208,10 +208,8 @@ describe('PathStage (folio)', () => {
       renderWithCharacterCreationProviders(
         <PathStage draft={createMockDraft({ selected_path: mockPath })} />
       );
-      const note = screen.getByText('Paths').closest('.note') as HTMLElement;
-      expect(note).toHaveTextContent(
-        'Paths set starting skill suggestions; you freely allocate skills on Attributes & Skills.'
-      );
+      const note = screen.getByText('Suggested skills').closest('.note') as HTMLElement;
+      expect(note).toHaveTextContent('Suggested skills can be changed on Attributes & Skills.');
     });
   });
 });

@@ -128,7 +128,7 @@ function JournalEntryCard({ entry }: { entry: JournalEntry }) {
         {entry.deeds.length > 0 ? (
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Your deeds
+              Deeds
             </div>
             <ul className="mt-1 space-y-0.5 text-sm">
               {entry.deeds.map((deed, idx) => (
@@ -155,7 +155,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
     return (
       <div data-testid={`tale-${entry.instance_id}`}>
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Your tale
+          Tale
         </div>
         <p className="mt-1 whitespace-pre-wrap text-sm italic">{entry.tale}</p>
         <Button
@@ -180,7 +180,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
   return (
     <div data-testid={`tale-editor-${entry.instance_id}`}>
       <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {entry.tale ? 'Edit your tale' : 'Tell the tale'}
+        {entry.tale ? 'Edit the tale' : 'Tell the tale'}
       </div>
       <Textarea
         value={text}

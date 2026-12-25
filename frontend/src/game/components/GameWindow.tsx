@@ -224,8 +224,8 @@ function GameWindowStatus({
   attentionOptionsFor,
 }: GameWindowStatusProps) {
   const entryCopy = session.isConnected
-    ? 'Connected, but your location has not been confirmed yet.'
-    : 'Connection lost. Your draft is safe while we reconnect.';
+    ? 'Waiting for a location.'
+    : 'Connection lost. Reconnecting…';
   let retryLabel = 'Reconnect';
   if (session.roomStateResyncStatus === 'pending') {
     retryLabel = 'Refreshing…';
@@ -239,8 +239,9 @@ function GameWindowStatus({
         <div
           className="flex shrink-0 items-center justify-between gap-3 border-b bg-amber-500/10 px-4 py-2 text-sm"
           role="status"
+          data-testid="history-banner"
         >
-          <span>Reading history · {reference.title} · read-only</span>
+          <span>{reference.title ? `History: ${reference.title}` : 'History'}</span>
           <button
             type="button"
             className="rounded border px-3 py-1 text-xs font-medium"
@@ -277,8 +278,8 @@ function GameWindowStatus({
             role="status"
           >
             {effectiveLifecycle === 'entering'
-              ? 'Refreshing your confirmed location before play resumes…'
-              : 'Connection lost. Your confirmed story remains available while we reconnect.'}
+              ? 'Refreshing location…'
+              : 'Connection lost. Reconnecting…'}
           </div>
         )}
       {visibleDiagnostics.length > 0 && (
@@ -421,7 +422,7 @@ function GameWindowFeed({
           className="play-feed-body min-h-0 shrink grow basis-40 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
           data-testid="feed-all-off"
         >
-          Everything is switched off.
+          All filters are off.
         </div>
       </>
     );
@@ -436,7 +437,7 @@ function GameWindowFeed({
           data-testid="feed-find-empty"
           role="status"
         >
-          Nothing in this session says that.
+          No matches.
         </div>
       </>
     );
@@ -468,9 +469,6 @@ function GameWindowFeed({
                 role="alert"
               >
                 <h2 className="font-serif text-xl">This pose is no longer available</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  The requested history cannot be shown with your current access.
-                </p>
                 <button
                   type="button"
                   className="mt-4 rounded border px-3 py-2 text-sm"
@@ -486,9 +484,6 @@ function GameWindowFeed({
                 role="alert"
               >
                 <h2 className="font-serif text-xl">Couldn&apos;t load that history</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  This may be a temporary connection problem.
-                </p>
                 <button
                   type="button"
                   className="mt-4 rounded border px-3 py-2 text-sm"
@@ -820,11 +815,10 @@ export function GameWindow({
     return (
       <div className="flex flex-1 items-center justify-center p-4">
         <p className="text-sm">
-          You have no active characters. Visit the{' '}
+          No active characters.{' '}
           <Link to="/roster" className="underline">
-            roster
-          </Link>{' '}
-          to apply for one.
+            Browse the roster
+          </Link>
         </p>
       </div>
     );
@@ -841,8 +835,7 @@ export function GameWindow({
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="max-w-md rounded-lg border border-dashed p-8 text-center">
-          <h1 className="font-serif text-2xl">Enter the world</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Choose a character above to begin.</p>
+          <p className="text-sm">Choose a character to enter the world.</p>
         </div>
       </div>
     );
@@ -938,7 +931,7 @@ export function GameWindow({
                       allChipRef.current?.focus();
                     }}
                   >
-                    <span aria-hidden="true">↶</span> Show hidden
+                    Show hidden
                   </button>
                 </div>
               )
@@ -975,11 +968,7 @@ export function GameWindow({
           {tavernGameWidget}
           {speakerQueueBar}
           {pendingAttachments}
-          {reference ? (
-            <div className="shrink-0 border-t bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-              Draft preserved for your live conversation
-            </div>
-          ) : (
+          {!reference && (
             <CommandInput
               character={active}
               characterSheetId={viewerSheetId}

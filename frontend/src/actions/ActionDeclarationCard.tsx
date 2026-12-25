@@ -120,7 +120,7 @@ export interface ActionDeclarationCardProps {
    */
   leadingPick?: LeadingPick;
   /**
-   * Highlighted rows listed under the pick row in "Your action" (combat's "Set off", #4154).
+   * Highlighted rows listed under the pick row in "Action" (combat's "Set off", #4154).
    * Each one is an action in itself: choosing it declares it.
    */
   rowPicks?: RowPick[];
@@ -346,10 +346,10 @@ function TargetKindSelect({
  */
 function outOfReachHint(distance: number | null): { title: string; chip: string | null } {
   if (distance == null) {
-    return { title: 'Out of reach for this technique (no path)', chip: null };
+    return { title: 'Out of reach (no path)', chip: null };
   }
   const away = distance === 1 ? '1 position away' : `${distance} positions away`;
-  return { title: `Out of reach for this technique (${away})`, chip: away };
+  return { title: `Out of reach (${away})`, chip: away };
 }
 
 function TargetButton({
@@ -423,7 +423,7 @@ function TargetPicker(props: TargetPickerProps) {
   const renderGroup = (label: string, options: TargetOption[]) =>
     options.length > 0 && (
       <div className="space-y-1">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="section-label">{label}</p>
         <div className="flex flex-wrap gap-1.5">
           {options.map((option) => {
             // Reach pre-filter (#532): disable targets out of range for the selected technique.
@@ -618,7 +618,7 @@ function PositionPicker({
     onPick: (id: number) => void
   ) => (
     <div className="space-y-1">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="section-label">{label}</p>
       <div className="flex flex-wrap gap-1.5">
         {positions.map((node) => {
           const isDisabledByPair = otherSelectedId !== undefined && node.id === otherSelectedId;
@@ -628,7 +628,7 @@ function PositionPicker({
               node={node}
               selected={selectedId === node.id}
               disabled={disabled || isDisabledByPair}
-              title={isDisabledByPair ? 'Already selected as the other endpoint' : undefined}
+              title={isDisabledByPair ? 'Already the other position' : undefined}
               onSelect={() => onPick(node.id)}
             />
           );
@@ -681,13 +681,9 @@ function ICChip({ intensity, control }: ICChipProps) {
   return (
     <span
       data-testid="ic-chip"
-      title={
-        isOverburn
-          ? 'Intensity exceeds Control: overburn risk'
-          : 'Control meets or exceeds Intensity: comfortable cast'
-      }
+      title={isOverburn ? 'Intensity exceeds Control: overburn risk' : undefined}
       className={cn(
-        'inline-flex items-center rounded border px-2 py-0.5 font-mono text-xs',
+        'inline-flex items-center rounded border px-2 py-0.5 text-xs',
         isOverburn
           ? 'border-amber-500/40 bg-amber-500/20 text-amber-700 dark:text-amber-300'
           : 'border-border bg-muted text-muted-foreground'
@@ -740,7 +736,7 @@ function CostPreview({
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="section-label">{label}</p>
       {children}
     </div>
   );
@@ -962,8 +958,8 @@ export function ActionDeclarationCard({
         {castPreview && <ICChip intensity={castPreview.intensity} control={castPreview.control} />}
       </div>
 
-      {/* Technique section: "Your action" when a leading pick (Strike) joins the row */}
-      <Section label={leadingPick === undefined && !hasRowPicks ? 'Technique' : 'Your action'}>
+      {/* Technique section: "Action" when a leading pick (Strike) joins the row */}
+      <Section label={leadingPick === undefined && !hasRowPicks ? 'Technique' : 'Action'}>
         {renderTechniquePicker()}
         {hasRowPicks && (
           <div className="mt-2 space-y-1" data-testid="row-picks">
@@ -1059,7 +1055,7 @@ export function ActionDeclarationCard({
               balanceByResonanceId={balanceByResonanceId}
             />
           ) : (
-            <p className="text-xs text-muted-foreground">(no sheet context)</p>
+            <p className="text-xs text-muted-foreground">Unavailable</p>
           )}
         </Section>
       )}

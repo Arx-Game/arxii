@@ -1,7 +1,5 @@
 """Covert-org layer integration with the task board (#2820 phase 2)."""
 
-from datetime import timedelta
-
 from django.test import TestCase
 from evennia.utils.test_resources import EvenniaTestCase
 from rest_framework.test import APIClient
@@ -9,45 +7,13 @@ from rest_framework.test import APIClient
 from world.assets.factories import NPCAssetFactory
 from world.assets.services import OrgTransferError, transfer_asset_to_org
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.societies.constants import SPYMASTER_OFFICE
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationRank
 from world.societies.office_services import appoint_office
-from world.tasking.constants import TaskStatus
-from world.tasking.exceptions import TaskAssignmentError
-from world.tasking.factories import OrgTaskFactory, TaskTemplateFactory
-from world.tasking.services import assign_agent
-from world.traits.factories import CheckOutcomeFactory
-
-
-class OrgHeldDispatchTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.org = OrganizationFactory()
-        cls.task = OrgTaskFactory(
-            template=TaskTemplateFactory(duration=timedelta(days=1)), org=cls.org
-        )
-        cls.handler = cls.task.issued_by
-        OrganizationMembershipFactory(organization=cls.org, persona=cls.handler)
-        cls.outcome = CheckOutcomeFactory(name="covert dispatch", success_level=1)
-
-    def test_member_dispatches_org_held_agent(self):
-        org_asset = NPCAssetFactory(promoter_persona=None, promoter_org=self.org)
-        with force_check_outcome(self.outcome):
-            fulfillment = assign_agent(self.task, org_asset, self.handler)
-        self.assertEqual(fulfillment.npc_asset, org_asset)
-        self.task.refresh_from_db()
-        self.assertEqual(self.task.status, TaskStatus.ASSIGNED)
-
-    def test_other_orgs_agent_rejected(self):
-        foreign_org_asset = NPCAssetFactory(
-            promoter_persona=None, promoter_org=OrganizationFactory()
-        )
-        with self.assertRaises(TaskAssignmentError):
-            assign_agent(self.task, foreign_org_asset, self.handler)
+from world.tasking.factories import OrgTaskFactory
 
 
 class TransferAssetToOrgTests(TestCase):

@@ -163,8 +163,9 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # persona rows, read once for every participant.
         # The viewer's own fatigue capacities (#5093) add two, read once for all three
         # categories: the fatigue level bonus lane's baselines, and the FatigueConfig row
-        # (a database that has no row re-reads it; a seeded one serves it from the
-        # idmapper cache). Own row only, so it does not scale with the participant count.
+        # (a database that has no row re-reads it; a seeded one, like every test database,
+        # serves it from the idmapper cache, so only the baselines are counted). Own row only,
+        # so it does not scale with the participant count.
         # The capacity levers (#5381, "a card may raise capacity") add one more to that own
         # row: the three pools' capacity targets, found in one query that returns nothing
         # while staff have authored none.
@@ -175,7 +176,7 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # Each opponent's morale state (#5495) reads its morale meter: the state row, the
         # definition catalog and the published rules are kept after the first read, so the
         # warm call adds none.
-        with self.assertNumQueries(24):
+        with self.assertNumQueries(23):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

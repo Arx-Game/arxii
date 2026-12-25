@@ -116,6 +116,25 @@ def flush_test_caches() -> None:
         flusher()
 
 
+def seed_test_database() -> None:
+    """Write the level, modifier, damage and anima rows every test starts with (#5680).
+
+    The game reads its difficulty, damage, health and anima numbers from tables, and production
+    fills them by migration. No test database runs a migration, so the two places that create
+    one call this instead: ``server.conf.sqlite_test_runner`` for the fast tier and
+    ``tools/build_schema.py`` for Postgres. A test class never seeds these rows itself. A test
+    about a missing row deletes it, and a test about another number changes the row.
+
+    A ``TransactionTestCase`` empties every table when it ends. Django runs those classes last,
+    so only another ``TransactionTestCase`` can meet the empty tables.
+    """
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
+
+    seed_modifier_value_tables()
+    # The first test starts from empty caches, as every later one does.
+    flush_test_caches()
+
+
 def _flush_arx_manager_caches() -> None:
     """Flush every CachedAllMixin/ArxSharedMemoryManager instance's caches.
 

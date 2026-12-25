@@ -21,13 +21,13 @@ export function CluesTab({ characterSheetId }: Props) {
   const { data: clues, isLoading } = useHeldClues(characterSheetId);
 
   if (isLoading) {
-    return <Ledger>Reading what they have found…</Ledger>;
+    return <Ledger>Loading…</Ledger>;
   }
 
   if (!clues || clues.length === 0) {
     return (
       <p className="refsheet-ledger" data-testid="clues-empty-state">
-        Nothing found yet. Search the world and follow what you find.
+        No clues yet.
       </p>
     );
   }

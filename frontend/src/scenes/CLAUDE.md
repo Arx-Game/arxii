@@ -35,8 +35,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   menu of its own, #3294); it keeps its "(via <owner>)" tell after the line. Action chips, the parent chip, reactions, badges,
   nominate and endorsements keep their places after the text. The ACTION, OUTCOME and
   narration branches are unchanged.
-- **`ActMarkChips.tsx`** (#5327): the chips of a marked pose, one per resonance marked, "<Resonance> ·
-  <act label>" from `Interaction.act_marks` (the feed row and the live frame carry them from one builder).
+- **`ActMarkChips.tsx`** (#5327): the chips of a marked pose, one per resonance marked, the
+  resonance beside the act label, from `Interaction.act_marks` (the feed row and the live frame carry them from one builder).
   Struck through with "Reward undone by the scene's GM" or "by staff" once undone; "Undo reward"
   (`useUndoResonanceGrant`, `POST /api/magic/resonance-grants/<id>/undo/`) shows only where `can_undo` is
   true and the line is not read-only. Mounted by `PoseUnit` after the prose.
@@ -94,7 +94,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
 - **`EndorsementControl.tsx`** (#5327): for `kind='pose'` the Endorse menu lists every resonance from the
   resonance catalog under its affinity name (never `endorsable_resonances`, which entry and style
   endorsements still use). A pick on a pose that named no resonance waits for the poser: the endorser
-  sees a dashed chip "<Resonance> · waiting for <Name>" with Change (the same menu, `useChangePoseEndorsement`)
+  sees a dashed chip, the resonance beside "waiting for <Name>", with Change (the same menu, `useChangePoseEndorsement`)
   and Withdraw; the poser, the scene's GM and staff see "<Name> proposed <Resonance>" with Accept and
   Decline (`useAnswerPoseEndorsement`), both from `Interaction.pending_picks` (`mine` / `can_answer`; the
   server sends them to nobody else). A pose that named its own resonance keeps the one-click "Endorse their X".
@@ -136,7 +136,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Both refreshes go through `readAgain` (`frontend/src/lib/readAgain.ts`), which cancels a read
   that is still running before it invalidates: an invalidate alone reuses a first read that has
   no data yet and keeps its answer from before the change.
-  "Your conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
+  "Conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
   where it allows one.

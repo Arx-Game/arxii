@@ -67,7 +67,7 @@ export function MessageRow({ delivery }: MessageRowProps) {
         {message.related_story !== null && (
           <span
             className="cursor-not-allowed text-xs text-muted-foreground underline"
-            title="Story view available in next update"
+            title="Not available yet"
           >
             View story
           </span>

@@ -76,6 +76,21 @@ class BuildingManagerSerializer(serializers.Serializer):
     exits = ManagerExitSerializer(many=True)
 
 
+class VisitorEntryRowSerializer(serializers.Serializer):
+    """One room the Visitor's Entry lists: whose it is, and the number to go by."""
+
+    room_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ResidentRoomSerializer(serializers.Serializer):
+    """What the panel needs for the resident standing in their own apartment room."""
+
+    exit_id = serializers.IntegerField()
+    allows_forcing = serializers.BooleanField()
+    has_own_text = serializers.BooleanField()
+
+
 class ForRoomResultSerializer(serializers.Serializer):
     """Cheap RoomPanel resolver: which building, and what the viewer may do."""
 
@@ -83,6 +98,8 @@ class ForRoomResultSerializer(serializers.Serializer):
     is_owner = serializers.BooleanField()
     is_tenant = serializers.BooleanField()
     is_primary_home_here = serializers.BooleanField()
+    visitor_entries = VisitorEntryRowSerializer(many=True)
+    resident_room = ResidentRoomSerializer(allow_null=True)
 
 
 class RoomSizeTierSerializer(serializers.ModelSerializer):

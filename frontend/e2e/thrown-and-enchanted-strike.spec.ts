@@ -117,10 +117,10 @@ test.describe('thrown and enchanted Strikes (#5026)', () => {
       .click({ timeout: 30000 });
     await page.getByTestId('leading-pick').click();
     await expect(page.getByTestId(`strike-weapon-${SEED.dagger_id}`)).toContainText(
-      'one-handed melee · Melee Combat'
+      'one-handed melee (Melee Combat)'
     );
     await expect(page.getByTestId(`strike-weapon-${SEED.dagger_id}-thrown`)).toContainText(
-      'Thrown Combat · 75% damage'
+      'Thrown Combat (75% damage)'
     );
     await page.getByTestId('strike-control').screenshot({ path: shotPath('live-picker.png') });
 

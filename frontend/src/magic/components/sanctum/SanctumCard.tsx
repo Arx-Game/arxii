@@ -10,14 +10,7 @@ import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
 import type { SanctumDetails } from '../../sanctumTypes';
 
@@ -60,7 +53,6 @@ export function SanctumCard({ sanctum }: Readonly<SanctumCardProps>) {
         <div className="flex items-start justify-between gap-2">
           <div>
             <CardTitle>{sanctum.resonance_type_name} Sanctum</CardTitle>
-            <CardDescription>Room #{sanctum.room_profile_id}</CardDescription>
           </div>
           <Badge variant={sanctum.owner_mode === 'COVENANT' ? 'default' : 'secondary'}>
             {sanctum.owner_mode === 'COVENANT' ? 'Covenant' : 'Personal'}
@@ -93,7 +85,7 @@ export function SanctumCard({ sanctum }: Readonly<SanctumCardProps>) {
         {pendingTotal > 0 ? (
           <div className="mt-2 rounded-md bg-muted/40 p-2 text-sm">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Well: your gift</span>
+              <span className="text-muted-foreground">Share of the Well</span>
               <span className="font-medium">{pendingTotal}</span>
             </div>
             {pendingOwnerBonus > 0 ? (
@@ -101,9 +93,7 @@ export function SanctumCard({ sanctum }: Readonly<SanctumCardProps>) {
                 ({pendingWeaving} weaving + {pendingOwnerBonus} bonus)
               </div>
             ) : null}
-            <p className="mt-1 text-xs text-muted-foreground">
-              Visit the Sanctum room to absorb its gathered resonance.
-            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Absorb it in the Sanctum room.</p>
           </div>
         ) : null}
         {absorb.isError ? (

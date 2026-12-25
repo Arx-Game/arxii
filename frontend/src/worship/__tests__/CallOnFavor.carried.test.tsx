@@ -99,7 +99,7 @@ describe('CallOnFavor keepsakes and Relic', () => {
   it('lists a keepsake of the being and its Relic', async () => {
     await open();
     expect(screen.getByTestId('invocation-worn')).toHaveTextContent(
-      'What you wear or carry for the Highwind'
+      'Worn or carried for the Highwind'
     );
     const [rope, lantern] = screen.getAllByTestId('invocation-worn-piece');
     expect(within(rope).getByText('keepsake of the Highwind')).toBeInTheDocument();

@@ -1144,7 +1144,8 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 **Who reads a story's parts (#5693).** `StoryScopedMixin` in `views.py` gives each part's
 viewset the rows of the stories the caller may see, through its `story_path`:
 
-- Chapters, episodes, episode scenes, beats and transitions follow the story
+- The list of stories (`/api/stories/`, the Browse Stories page) and one story's page, and its
+  chapters, episodes, episode scenes, beats and transitions, follow one rule
   (`permissions.stories_readable_by`): a public story, one the acting character takes part in,
   their own, a group's whose table seats them (also when it has ended), and one the caller runs.
   A covenant's story is there for a seated character only while they hold an active role in that

@@ -584,7 +584,7 @@ export function AddDialog({
                 </div>
               )}
               <p
-                className="font-body text-xs italic text-muted-foreground"
+                className="font-serif text-xs italic text-muted-foreground"
                 data-testid="add-dialog-exit-note"
               >
                 {exitNote(trimmedDestination, matched, oneWay)}
@@ -610,7 +610,7 @@ export function AddDialog({
 
           {matchedUnplacedArea && (
             <p
-              className="font-body text-xs italic text-muted-foreground"
+              className="font-serif text-xs italic text-muted-foreground"
               data-testid="add-dialog-place-area-note"
             >
               {matchedUnplacedArea.name} already exists here as a{' '}
@@ -653,7 +653,7 @@ export function AddDialog({
               )}
               {!areaEntrance.removed && areaEntrance.roomId != null && (
                 <p
-                  className="font-body text-xs italic text-muted-foreground"
+                  className="font-serif text-xs italic text-muted-foreground"
                   data-testid="add-dialog-area-entrance-note"
                 >
                   its first room is dug at its origin and linked from{' '}
@@ -685,7 +685,7 @@ export function AddDialog({
             <>
               {matchedUnplaced && (
                 <p
-                  className="font-body text-xs italic text-muted-foreground"
+                  className="font-serif text-xs italic text-muted-foreground"
                   data-testid="add-dialog-place-note"
                 >
                   {matchedUnplaced.name} already exists here without a place on the grid; Add puts
@@ -708,7 +708,7 @@ export function AddDialog({
               />
               {freeStanding && (
                 <p
-                  className="font-body text-xs italic text-muted-foreground"
+                  className="font-serif text-xs italic text-muted-foreground"
                   data-testid="add-dialog-freestanding-note"
                 >
                   free-standing — no way in or out yet; add exits later from this room or its
@@ -751,7 +751,7 @@ function ConnectionRow({
   if (row.removed) {
     return (
       <p
-        className="font-body text-xs italic text-muted-foreground"
+        className="font-serif text-xs italic text-muted-foreground"
         data-testid={`add-dialog-${testId}-removed`}
       >
         {label}: none

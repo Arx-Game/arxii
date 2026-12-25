@@ -89,8 +89,8 @@ export function SendGemitDialog() {
     const callbacks = formDialogCallbacks({
       close: () => setOpen(false),
       reset: resetForm,
-      success: 'Gemit broadcast: all online accounts notified',
-      fallback: 'Failed to broadcast gemit. Please try again.',
+      success: 'Gemit broadcast',
+      fallback: 'Failed to broadcast the gemit.',
       onFieldErrors: (data) => setFieldErrors(data as DRFFieldErrors),
     });
 
@@ -133,7 +133,6 @@ export function SendGemitDialog() {
               <Label htmlFor="gemit-body">Message</Label>
               <Textarea
                 id="gemit-body"
-                placeholder="Write your server-wide announcement here…"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={6}
@@ -153,7 +152,6 @@ export function SendGemitDialog() {
                 id="gemit-era"
                 type="number"
                 min={1}
-                placeholder="e.g. 3"
                 value={relatedEraRaw}
                 onChange={(e) => setRelatedEraRaw(e.target.value)}
                 data-testid="gemit-era-input"
@@ -172,7 +170,6 @@ export function SendGemitDialog() {
                 id="gemit-story"
                 type="number"
                 min={1}
-                placeholder="e.g. 17"
                 value={relatedStoryRaw}
                 onChange={(e) => setRelatedStoryRaw(e.target.value)}
                 data-testid="gemit-story-input"

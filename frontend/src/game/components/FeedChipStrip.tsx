@@ -95,7 +95,7 @@ export function FeedChipStrip({
             >
               {chip.label}
               {(newCounts[chip.id] ?? 0) > 0 && (
-                <span className="rounded-full bg-background px-1.5 text-[10px] tracking-wide text-foreground">
+                <span className="rounded-full bg-background px-1.5 text-[10px] text-foreground">
                   new
                 </span>
               )}
@@ -214,7 +214,7 @@ function FeedChipEditor({ chip, state, selectName, onChange, onClose }: FeedChip
           checked={chip.wake}
           onChange={(event) => onChange(setChipWake(state, chip.id, event.target.checked))}
         />
-        Wake me when this arrives
+        Wake when this arrives
       </label>
       <button
         type="button"

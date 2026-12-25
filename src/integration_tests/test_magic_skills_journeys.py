@@ -348,7 +348,7 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
     def flirt_with_a_pull_on(self, thread) -> dict:
         """Ysmay asks with the pull declared, Hobb accepts; return the accepted result."""
-        created = self.api(self.account_of(self.ysmay)).post(
+        created = self.api_as(self.ysmay).post(
             reverse("sceneactionrequest-list"),
             {
                 "scene": self.scene.pk,
@@ -363,14 +363,12 @@ class FlirtingWithATechniqueSkill(JourneyCase):
                 },
             },
             format="json",
-            headers={"X-Character-ID": str(self.ysmay.pk)},
         )
         self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
-        accepted = self.api(self.account_of(self.hobb)).post(
+        accepted = self.api_as(self.hobb).post(
             reverse("sceneactionrequest-respond", args=[created.data["id"]]),
             {"decision": "accept"},
             format="json",
-            headers={"X-Character-ID": str(self.hobb.pk)},
         )
         self.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.data)
         return accepted.data["result"]

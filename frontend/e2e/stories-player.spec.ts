@@ -62,7 +62,7 @@ test.describe('Player Stories — My Active Stories page', () => {
     await page.waitForLoadState('networkidle');
 
     // Without a backend session, ProtectedRoute redirects to /login.
-    // Either the stories page h1 ("My Stories") or the login page h1
+    // Either the stories page h1 ("Stories") or the login page h1
     // ("Login to Arx") must be visible — both mean the React app is
     // rendering correctly and no crash occurred.
     await expect(page.locator('h1').first()).toBeVisible();
@@ -159,10 +159,10 @@ test.describe('Player Stories — AGM Opportunities page', () => {
 });
 
 // ---------------------------------------------------------------------------
-// My AGM Claims page
+// AGM Claims page
 // ---------------------------------------------------------------------------
 
-test.describe('Player Stories — My AGM Claims page', () => {
+test.describe('Player Stories — AGM Claims page', () => {
   test('page renders without JS crash', async ({ page }) => {
     const exceptions: string[] = [];
     page.on('pageerror', (err) => exceptions.push(err.message));

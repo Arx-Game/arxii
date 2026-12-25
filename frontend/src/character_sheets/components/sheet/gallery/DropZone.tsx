@@ -62,9 +62,7 @@ export function DropZone({
         }}
       />
       <strong>{busy ? 'Adding…' : prompt}</strong>
-      <small>
-        {single ? 'PNG, JPG, GIF or WebP.' : 'PNG, JPG, GIF or WebP. Several at once is fine.'}
-      </small>
+      <small>PNG, JPG, GIF or WebP.</small>
     </label>
   );
 }

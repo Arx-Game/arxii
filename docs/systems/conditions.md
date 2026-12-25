@@ -449,7 +449,7 @@ Each text has one moment (ApostateCD, 2026-12-15: "I want split by moment").
 | --- | --- | --- | --- |
 | `ConditionTemplate.player_description` | The condition lands on a character | The bearer | `tell_condition_landed`, called for every new instance; the hazard prompt (`hazard_prompt.py`) |
 | `ConditionStage.description` | The character rises into that stage | The bearer | `tell_stage_reached`, from the severity gain (`_emit_stage_advanced`), the round tick and `advance_condition_stage` |
-| `ConditionTemplate.description` | A player looks the condition up | Any player who can see the condition | `ConditionInstanceSerializer.description`, shown by the condition box (`ConditionDetailModal`), which the "Your conditions" row opens; a technique's effect summary (`technique_effects.condition_payload`) |
+| `ConditionTemplate.description` | A player looks the condition up | Any player who can see the condition | `ConditionInstanceSerializer.description`, shown by the condition box (`ConditionDetailModal`), which the "Conditions" row opens; a technique's effect summary (`technique_effects.condition_payload`) |
 | `ConditionTemplate.observer_description` | Someone looks at the bearer | Onlookers and the bearer | The Status line of a look |
 | `ConditionTemplate.sight_text` | Someone studies the bearer with a sight | The one who studies | `world/forms/services/study.py` |
 
@@ -1482,7 +1482,7 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
 - **Web.** `ConditionInstanceSerializer` carries `can_break_free`, `can_calm`, `is_feeling`,
   `feeling_reason` (her own list only: a feeling's row reads "Depth <n> of <cap>" and her reason) and
   `condition_name`;
-  `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
+  `OwnConditionsPanel` ("Conditions") and the combat turn show a Break Free button through
   `ConditionRow`, and `RallyDialog` opens from the persona menu (the out-of-fight Rally). A compelled
   fighter's Compulsion card names the check and carries no button of its own, so she sees one Break Free
   per condition (#5347).

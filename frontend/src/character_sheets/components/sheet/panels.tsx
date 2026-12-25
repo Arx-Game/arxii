@@ -99,7 +99,6 @@ export function TiesPanel({
         {mentors.length > 0 && (
           <Stack>
             <Heading>Mentors</Heading>
-            <Ledger>Vows sworn inside a covenant, one way and the other.</Ledger>
             <Entries>
               {mentors.map((bond) => (
                 <Entry
@@ -227,7 +226,6 @@ function ThreadsBlock({ sheetId }: { sheetId: number }) {
   return (
     <Stack>
       <Heading>Threads</Heading>
-      <Ledger>What they have woven, and where.</Ledger>
       <Entries>
         {threads.map((thread) => (
           <Entry
@@ -244,9 +242,6 @@ function ThreadsBlock({ sheetId }: { sheetId: number }) {
           />
         ))}
       </Entries>
-      <p className="refsheet-note">
-        Woven and imbued by ritual. Soul tethers are listed under Ties, since they are to a person.
-      </p>
     </Stack>
   );
 }
@@ -364,12 +359,8 @@ export function PurseBlock({ balance }: { balance: number | null }) {
       {balance !== null ? (
         <p style={{ fontSize: '1.375rem' }}>{formatCoppers(balance)}</p>
       ) : (
-        <Ledger>No purse to read.</Ledger>
+        <Ledger>Unknown.</Ledger>
       )}
-      <p className="refsheet-note">
-        Coin on hand. Loose caches and minted instruments are items, and travel with the rest of
-        what they carry.
-      </p>
     </Stack>
   );
 }
@@ -383,7 +374,6 @@ export function DomainsBlock({ domains }: { domains: CharacterSheetDomain[] }) {
   return (
     <Stack>
       <Heading>Their houses hold</Heading>
-      <Ledger>Land their organizations hold. Not theirs, but theirs to know of.</Ledger>
       <Entries>
         {domains.map((domain) => (
           <Entry
@@ -409,7 +399,6 @@ export function KeyringBlock({ keyring }: { keyring: CharacterSheetKeyringEntry[
   return (
     <Stack>
       <Heading>Keyring</Heading>
-      <Ledger>Where they may walk in, and on whose say-so.</Ledger>
       <Entries>
         {keyring.map((key) => (
           <Entry
@@ -422,7 +411,7 @@ export function KeyringBlock({ keyring }: { keyring: CharacterSheetKeyringEntry[
                 {key.through ? <Tag>{key.through}</Tag> : null}
               </>
             }
-            /* The "on whose say-so" half of the line above. Absent for a grant the world
+            /* Who handed the key over. Absent for a grant the world
                made (character generation, staff) or one an organization holds, where no
                persona handed anything over. */
             gloss={key.granted_by ? `Given by ${key.granted_by}.` : undefined}
@@ -485,7 +474,7 @@ export function CarriedBlock({
         {items.length > 0 &&
           (wardrobe ? (
             <>
-              {count}, sorted in the <Link to="/wardrobe">wardrobe</Link>.
+              {count}. <Link to="/wardrobe">Wardrobe</Link>
             </>
           ) : (
             `${count}.`

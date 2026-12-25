@@ -381,17 +381,17 @@ describe('FinalTouchesStage', () => {
     await user.click(within(offers).getAllByRole('button', { name: 'Name them' })[0]);
     const degrees = screen.getByRole('group', { name: 'How badly' });
     expect(
-      within(degrees).getByRole('button', { name: /thwarted · Awards 16 CG points/ })
+      within(degrees).getByRole('button', { name: /thwarted \(Awards 16 CG points\)/ })
     ).toBeInTheDocument();
     expect(
-      within(degrees).getByRole('button', { name: /destroy you · Awards 48 CG points/ })
+      within(degrees).getByRole('button', { name: /destroy you \(Awards 48 CG points, bundles / })
     ).toBeInTheDocument();
     expect(
-      within(degrees).getByRole('button', { name: /ruined · Awards 32 CG points · bundles Marked/ })
+      within(degrees).getByRole('button', { name: /ruined \(Awards 32 CG points, bundles Marked/ })
     ).toBeInTheDocument();
     await user.click(within(degrees).getByRole('button', { name: /thwarted/ }));
     expect(
-      screen.getByText(/They want you thwarted: the Rouault · Awards 16 CG points/)
+      screen.getByText(/They want you thwarted: the Rouault \(Awards 16 CG points\)/)
     ).toBeInTheDocument();
     const grids = screen.getAllByRole('table', { name: 'The two scales' });
     expect(grids).toHaveLength(2);
@@ -473,11 +473,11 @@ describe('FinalTouchesStage', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Light Sleeper')).not.toBeInTheDocument();
     await user.click(within(reasons).getByRole('button', { name: 'You know what they did' }));
-    expect(screen.getByText('What it left you with')).toBeInTheDocument();
+    expect(screen.getByText('What it left behind')).toBeInTheDocument();
     expect(screen.getByText('Light Sleeper')).toBeInTheDocument();
     expect(screen.getByText('-Daily AP')).toHaveClass('fx');
     expect(screen.getByText('Awards 5')).toHaveClass('award');
-    expect(screen.getByLabelText('In your own words')).toBeInTheDocument();
+    expect(screen.getByLabelText('The story behind it')).toBeInTheDocument();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -513,7 +513,7 @@ describe('FinalTouchesStage', () => {
     }
     // The person kind and the free-written path emit their own hooks.
     await user.click(screen.getByRole('button', { name: 'A person' }));
-    await user.click(screen.getByRole('button', { name: 'Write your own' }));
+    await user.click(screen.getByRole('button', { name: 'Write a new one' }));
     // Ranked offer's control raises its rank, and toggle the unranked one, so
     // ChapterOffers's rank-control and pressed-stance markup both render.
     await user.click(screen.getByRole('button', { name: 'Raise Voracious' }));
@@ -940,14 +940,14 @@ describe('FinalTouchesStage', () => {
       />
     );
     expect(screen.getByRole('heading', { name: 'Officially dead' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('The face the world meets')).toBeNull();
+    expect(screen.queryByLabelText('Name of the new face')).toBeNull();
     const doors = screen.getAllByRole('button', { name: 'Write it' });
     const door = within(
       screen.getByRole('heading', { name: 'Officially dead' }).closest('section')!
     ).getByRole('button', { name: 'Write it' });
     expect(doors).toContain(door);
     await user.click(door);
-    await user.type(screen.getByLabelText('The face the world meets'), 'Cambria');
+    await user.type(screen.getByLabelText('Name of the new face'), 'Cambria');
     await user.type(screen.getByLabelText('Concept'), 'A widow of means');
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -979,10 +979,10 @@ describe('FinalTouchesStage', () => {
         }}
       />
     );
-    expect(screen.getByLabelText('The face the world meets')).toHaveValue('Cambria');
+    expect(screen.getByLabelText('Name of the new face')).toHaveValue('Cambria');
     const section = screen.getByRole('heading', { name: 'Officially dead' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Skip' }));
-    expect(screen.queryByLabelText('The face the world meets')).toBeNull();
+    expect(screen.queryByLabelText('Name of the new face')).toBeNull();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1037,7 +1037,7 @@ describe('FinalTouchesStage', () => {
     expect(box).toHaveAttribute('maxlength', '4000');
     expect(box).toHaveAttribute(
       'placeholder',
-      'You can write an optional description of the character’s background, and it will be listed as their Background on the character sheet.'
+      'Optional. Shown as Background on the character sheet.'
     );
     expect(box).toHaveClass('background-text');
     // The box comes before the doors and The Introductions, after the enemy.
@@ -1384,7 +1384,7 @@ describe('FinalTouchesStage (the second face and the tie, #4856)', () => {
     expect(screen.queryByRole('heading', { name: 'Officially dead' })).toBeNull();
     const section = screen.getByRole('heading', { name: 'A second face' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Write it' }));
-    await user.type(screen.getByLabelText('The name the other circles know'), 'The Lamplighter');
+    await user.type(screen.getByLabelText('Name of the second face'), 'The Lamplighter');
     await user.type(within(section).getByLabelText('Concept'), 'Known in three cellars');
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -1416,10 +1416,10 @@ describe('FinalTouchesStage (the second face and the tie, #4856)', () => {
         }}
       />
     );
-    expect(screen.getByLabelText('The name the other circles know')).toHaveValue('The Lamplighter');
+    expect(screen.getByLabelText('Name of the second face')).toHaveValue('The Lamplighter');
     const section = screen.getByRole('heading', { name: 'A second face' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Skip' }));
-    expect(screen.queryByLabelText('The name the other circles know')).toBeNull();
+    expect(screen.queryByLabelText('Name of the second face')).toBeNull();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({

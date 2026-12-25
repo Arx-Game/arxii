@@ -356,6 +356,6 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
       await screen.findByText('You cannot tag a moment for your own character.')
     ).toBeInTheDocument();
     expect(screen.getByText('Tag Dramatic Moment')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to tag moment. Please try again.')).toBeNull();
+    expect(screen.queryByText('Failed to tag moment. Try again.')).toBeNull();
   });
 });

@@ -116,7 +116,6 @@ test('Review shows the whole character, lists what is unspent, and a restart wit
   // 6. Submit: the question names the same unspent things.
   await page.getByRole('button', { name: 'Submit for Review' }).click();
   const question = page.getByRole('dialog');
-  await expect(question).toContainText('Left unspent:');
   await expect(question).toContainText('20 goal points');
   await shot(page, info, '03-submit-question.png');
   const submitted = page.waitForResponse(

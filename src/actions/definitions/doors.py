@@ -1,4 +1,4 @@
-"""Door lock/unlock Actions (#1866) and pick/break Actions (#2176).
+"""Door Actions: lock/unlock (#1866), pick/break (#2176) and knock (#5819).
 
 Lock state is two columns on the exit's ``ExitProfile``: ``is_locked`` and ``lock_level``
 (#5350). Locking and unlocking flip ``is_locked`` and leave the level as it was. Room-owner/tenant
@@ -19,6 +19,8 @@ from typing import Any, ClassVar
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
+from actions.constants import ActionCategory
+from actions.definitions.room_target_helpers import MENU_TARGET_KEY, room_target
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
@@ -33,11 +35,22 @@ from actions.prerequisites import (
     IsExitRoomOwnerPrerequisite,
     Prerequisite,
 )
+from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from evennia_extensions.models import ExitProfile
 from evennia_extensions.services.exits import is_locked, profile_of, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
+from flows.service_functions.perception_registry import resolve_broadcast_exclusions
+from world.apartments.constants import DOOR_NOT_FORCEABLE_MESSAGE
+from world.apartments.doors import (
+    apartment_behind,
+    apartment_left_by,
+    door_is_withheld,
+    forcing_refused,
+    hidden_door_ids,
+)
 
 
 @dataclass(frozen=True)
@@ -57,7 +70,13 @@ class ExitHere(Shape):
         room = actor.location
         if room is None:
             return []
-        return [each for each in room.contents if each.destination and perceives(actor, each)]
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(room, actor)
+        return [
+            each
+            for each in room.contents
+            if each.destination and each.pk not in doors and perceives(actor, each)
+        ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return isinstance(value, ObjectDB) and any(
@@ -76,6 +95,89 @@ class ExitHere(Shape):
 
 
 _EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
+
+
+_UNNAMED_DOOR = "a door"
+KNOCK_WHERE_MESSAGE = "Knock at one of the exits in this room."
+
+
+def _door_words(exit_obj: ObjectDB | None) -> str:
+    """How a knock names a door: by its exit, or not at all when its resident is away."""
+    if exit_obj is None or door_is_withheld(exit_obj):
+        return _UNNAMED_DOOR
+    if apartment_left_by(exit_obj) is not None:
+        return "the door"
+    if apartment_behind(exit_obj) is not None:
+        return f"{exit_obj.key}'s door"
+    return f"the door ({exit_obj.key})"
+
+
+def _heard_inside(exit_obj: ObjectDB, room: ObjectDB) -> None:
+    """Tell the room behind ``exit_obj`` of a knock, never who knocked.
+
+    Sent from no one, so no listener's line or message data carries the knocker.
+    """
+    destination = exit_obj.destination
+    way_back = next(
+        (each for each in destination.contents if each.destination == room),
+        None,
+    )
+    line = f"Someone knocks at {_door_words(way_back)}."
+    destination.msg_contents(
+        as_written(line), exclude=resolve_broadcast_exclusions(destination) or None
+    )
+
+
+@dataclass
+class KnockAction(Action):
+    """Knock at an exit: the room behind it hears, and nothing comes back (#5819).
+
+    What the knocker and those beside them are told is the same whether or not anyone is
+    behind the door.
+    """
+
+    key: str = "knock"
+    name: str = "Knock"
+    icon: str = "door"
+    category: str = "movement"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SINGLE
+    menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset({MenuTargetKind.EXITS})
+
+    inputs: ClassVar[dict[str, InputKind]] = {"exit": Target(ExitHere(), optional=True)}
+
+    def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
+        if MENU_TARGET_KEY not in kwargs:
+            return True
+        return self._exit_named(actor, kwargs) is not None
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [*super().get_prerequisites(), HasCharacterSheetPrerequisite()]
+
+    def _exit_named(self, actor: ObjectDB | None, kwargs: dict[str, Any]) -> ObjectDB | None:
+        """The exit meant, from the typed line or the web's exit menu."""
+        if MENU_TARGET_KEY not in kwargs:
+            return kwargs.get("exit")
+        resolved = room_target(actor, kwargs, self.menu_kinds)
+        if resolved is None or not ExitHere().admits(actor, resolved.game_object, {}):
+            return None
+        return resolved.game_object
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        exit_obj = self._exit_named(actor, kwargs)
+        if exit_obj is None:
+            return ActionResult(success=False, message=KNOCK_WHERE_MESSAGE)
+        sdm = context.scene_data if context else SceneDataManager()
+        actor_state = sdm.initialize_state_for_object(actor)
+        words = as_written(_door_words(exit_obj))
+        message_location(actor_state, f"$You() $conj(knock) at {words}.")
+        _heard_inside(exit_obj, actor.location)
+        return ActionResult(success=True)
 
 
 def _not_locked(actor: ObjectDB, exit_obj: ObjectDB) -> ActionResult:
@@ -110,7 +212,9 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        set_locked(exit_obj, True)
+        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+
+        set_locked(exit_a_lock_moves(exit_obj), True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
@@ -136,7 +240,9 @@ class UnlockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        set_locked(exit_obj, False)
+        from world.apartments.doors import exit_a_lock_moves  # noqa: PLC0415
+
+        set_locked(exit_a_lock_moves(exit_obj), False)
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
 
@@ -243,6 +349,8 @@ class PickLockAction(Action):
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
 
+        if forcing_refused(exit_obj):
+            return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
         if not is_locked(exit_obj):
             return _not_locked(actor, exit_obj)
 
@@ -329,6 +437,8 @@ class BreakExitAction(Action):
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+        if forcing_refused(exit_obj):
+            return ActionResult(success=False, message=DOOR_NOT_FORCEABLE_MESSAGE)
         exit_profile = profile_of(exit_obj)
         barred = (
             exit_profile is not None

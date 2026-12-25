@@ -88,7 +88,7 @@ export function EmailVerificationPendingPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email address"
+              placeholder="Email address"
               className="w-full"
             />
             <Button

@@ -22,6 +22,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
@@ -65,7 +66,7 @@ def _give_xp(account, amount: int) -> ExperiencePointsData:
     return xp
 
 
-class TeachingOfferAcceptViewTests(APITestCase):
+class TeachingOfferAcceptViewTests(ApiClientMixin, APITestCase):
     """Tests for ThreadWeavingTeachingOfferViewSet.accept action."""
 
     @classmethod
@@ -115,12 +116,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
         teacher_pool.banked = 5
         teacher_pool.save(update_fields=["banked"])
 
-        self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(
-            self._accept_url(self.offer.pk),
-            {},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        response = self.api_as(self.learner_sheet.character).post(
+            self._accept_url(self.offer.pk), {}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -167,12 +164,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
         )
 
         _give_xp(self.learner_account, 500)
-        self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(
-            self._accept_url(offer.pk),
-            {},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        response = self.api_as(self.learner_sheet.character).post(
+            self._accept_url(offer.pk), {}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -192,12 +185,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
     def test_xp_insufficient_returns_400(self) -> None:
         """Learner without enough XP gets HTTP 400 with user_message."""
         _give_xp(self.learner_account, 0)
-        self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(
-            self._accept_url(self.offer.pk),
-            {},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        response = self.api_as(self.learner_sheet.character).post(
+            self._accept_url(self.offer.pk), {}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -213,12 +202,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
         teacher_pool.save(update_fields=["banked"])
         PendingAlterationFactory(character=self.learner_sheet)
 
-        self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(
-            self._accept_url(self.offer.pk),
-            {},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        response = self.api_as(self.learner_sheet.character).post(
+            self._accept_url(self.offer.pk), {}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -262,12 +247,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
         )
 
         _give_xp(alt_account, 500)
-        self.client.force_authenticate(user=alt_account)
-        response = self.client.post(
-            self._accept_url(alt_offer.pk),
-            {},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(alt_sheet1.pk),
+        response = self.api_as(alt_sheet1.character).post(
+            self._accept_url(alt_offer.pk), {}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -300,10 +281,9 @@ class TeachingOfferAcceptViewTests(APITestCase):
 
     def test_listing_populates_effective_xp_cost_for_viewer(self) -> None:
         """GET listing includes effective_xp_cost_for_viewer for single-tenure accounts."""
-        self.client.force_authenticate(user=self.learner_account)
         # Ensure only one active tenure for learner at this point in class setup.
         # (Tests using learner_account for alt-guard create alt tenures independently.)
-        response = self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk))
+        response = self.api_as(self.learner_sheet.character).get(self._list_url())
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         # Find the offer we created in setUpTestData
@@ -358,14 +338,13 @@ class TeachingOfferAcceptViewTests(APITestCase):
                 banked_ap=0,
             )
 
-        self.client.force_authenticate(user=self.learner_account)
+        client = self.api_as(self.learner_sheet.character)
 
         # Warm session/auth caches with a throwaway call.
-        as_learner = str(self.learner_sheet.pk)
-        self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=as_learner)
+        client.get(self._list_url())
 
         with CaptureQueriesContext(connection) as ctx:
-            r = self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=as_learner)
+            r = client.get(self._list_url())
 
         self.assertEqual(r.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(r.data["results"]), 5)

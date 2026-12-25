@@ -124,7 +124,6 @@ export function GiveMissionDialog({
               id="summons-message"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="What the servant learns of the master's wish…"
             />
           </div>
           <div className="space-y-2">
