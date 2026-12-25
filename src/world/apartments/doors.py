@@ -1,0 +1,119 @@
+"""The rules of an apartment's door: who opens it, who sees it, who may force it (#5819).
+
+A bedroom's door stands in its hall, so the rules that ask about "the exit's room" ask
+about the bedroom instead. Every other exit is left as it was.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+from django.db.models import Q
+from django.utils import timezone
+
+from evennia_extensions.services.exits import profile_of
+from world.apartments.models import ApartmentHall, ApartmentRoom
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+
+def apartment_behind(exit_obj: ObjectDB) -> ApartmentRoom | None:
+    """The apartment whose hall-side door ``exit_obj`` is, else None."""
+    profile = profile_of(exit_obj)
+    if profile is None:
+        return None
+    try:
+        return profile.apartment_room
+    except ApartmentRoom.DoesNotExist:
+        return None
+
+
+def apartment_left_by(exit_obj: ObjectDB) -> ApartmentRoom | None:
+    """The apartment ``exit_obj`` leads out of, else None."""
+    location = exit_obj.location
+    profile = None if location is None else location.room_profile_or_none
+    if profile is None:
+        return None
+    try:
+        return profile.apartment_room
+    except ApartmentRoom.DoesNotExist:
+        return None
+
+
+def room_the_lock_guards(exit_obj: ObjectDB):
+    """The room whose standing opens ``exit_obj``: the bedroom for its door."""
+    room = apartment_behind(exit_obj)
+    return exit_obj.location if room is None else room.room_profile.objectdb
+
+
+def exit_a_lock_moves(exit_obj: ObjectDB) -> ObjectDB:
+    """What locking ``exit_obj`` locks: from inside a bedroom, its door."""
+    room = apartment_left_by(exit_obj)
+    return exit_obj if room is None else room.door.objectdb
+
+
+def forcing_refused(exit_obj: ObjectDB) -> bool:
+    """Whether ``exit_obj`` is a door its resident has not let anyone pick or break."""
+    room = apartment_behind(exit_obj)
+    return room is not None and not room.allows_forcing
+
+
+def _resident_is_active() -> Q:
+    """``CharacterSheet.is_dormant`` turned around, as a filter on an apartment."""
+    from world.character_sheets.types import ActivityState, LifecycleState  # noqa: PLC0415
+
+    return Q(
+        resident__activity_state=ActivityState.ACTIVE,
+        resident__lifecycle_state=LifecycleState.ALIVE,
+    )
+
+
+def unstrikable_door_ids(object_ids: Iterable[int]) -> set[int]:
+    """Which of these are doors no blow may land on, in one query.
+
+    A door that may not be forced, and an absent resident's door, which strangers
+    are not shown at all.
+    """
+    return set(
+        ApartmentRoom.objects.filter(door_id__in=list(object_ids))
+        .filter(Q(allows_forcing=False) | ~_resident_is_active())
+        .values_list("door_id", flat=True)
+    )
+
+
+def hidden_door_ids(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room, a hall or not
+    viewer: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the looking character
+) -> set[int]:
+    """The doors in ``room`` that ``viewer`` neither sees, names nor walks through.
+
+    In a hall: the doors of residents who are away, except the viewer's own and those
+    they hold a key to. One query for a hall, none for any other room once read.
+    """
+    from world.locations.models import LocationTenancy  # noqa: PLC0415
+
+    if room is None or viewer is None or viewer.is_story_runner:
+        return set()
+    profile = room.room_profile_or_none
+    if profile is None:
+        return set()
+    try:
+        hall = profile.apartment_hall
+    except ApartmentHall.DoesNotExist:
+        return set()
+    held = (
+        LocationTenancy.objects.filter(
+            tenant_persona__character_sheet_id=viewer.pk, room_profile__isnull=False
+        )
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()))
+        .values("room_profile_id")
+    )
+    return set(
+        ApartmentRoom.objects.filter(hall=hall)
+        .exclude(_resident_is_active())
+        .exclude(resident_id=viewer.pk)
+        .exclude(room_profile_id__in=held)
+        .values_list("door_id", flat=True)
+    )
