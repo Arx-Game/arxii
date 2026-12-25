@@ -859,6 +859,41 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
 
     @tag("regression")
+    def test_somebody_who_left_a_round_can_join_it_again(self) -> None:
+        """Regression for a join that said "You join the round." and gave no seat, because the
+        seat of somebody who had left stayed marked as left."""
+        self.web(self.ysmay, "start_round")
+        for key in ("join_round", "leave_round", "join_round"):
+            self.assertTrue(self.web(self.hobb, key).detail.success)
+        self.assertEqual(self.web(self.hobb, "pass_round").detail.message, "You pass.")
+
+    @tag("regression")
+    def test_the_one_in_danger_does_not_leave_the_round(self) -> None:
+        """Regression for a round that lost its danger when the one in danger left it: the
+        peril stopped moving, and an onlooker could end the round."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        self.web(self.ysmay, "start_round")
+        self.web(self.hobb, "join_round")
+        self.assertTrue(self.web(self.ysmay, "leave_round").detail.success)
+
+        # Danger seats her again, though she had left the round before it came.
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        rnd = ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        self.assert_not_cut_short(rnd)
+        self.assertEqual(
+            self.web(self.ysmay, "leave_round").detail.message,
+            "You are in danger, so you can't leave the round.",
+        )
+        self.assert_not_cut_short(rnd)
+
+        # An onlooker still leaves as they like, and she does once the danger is over.
+        self.assertTrue(self.web(self.hobb, "leave_round").detail.success)
+        peril.delete()
+        self.assertTrue(self.web(self.ysmay, "leave_round").detail.success)
+
+    @tag("regression")
     def test_a_blow_on_its_way_keeps_its_round(self) -> None:
         """Regression for #5034. A blow that a friend may still take waits in the round, and the
         blow was gone when an onlooker ended that round."""

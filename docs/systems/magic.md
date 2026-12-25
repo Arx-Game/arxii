@@ -8351,6 +8351,8 @@ No `DELETE` — tags are immutable provenance records.
 | `/dramatic-moment-suggestions/{id}/dismiss/` | POST | Dismiss — closes the suggestion with no reward via `DismissDramaticMomentSuggestionAction` |
 
 Telnet parity: `moment suggestions` / `moment confirm <id>` / `moment dismiss <id>` (`CmdMoment`).
+The list names each subject as the web queue does (`prompt_subject_names`): a mask by the mask
+to a co-owner, and by the mask and who wears it to the scene's GM and staff.
 
 ### Guided Glimpse Story (#2427)
 

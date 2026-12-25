@@ -25,8 +25,10 @@ from world.scenes.round_services import (
     RoundModeError,
     active_round_for_room,
     end_scene_round,
+    peril_rides_on,
     resolve_scene_round,
     round_holds_danger,
+    seat_in_round,
     set_scene_round_mode,
     start_scene_round,
 )
@@ -57,6 +59,7 @@ def _active_round_for_room(room: ObjectDB) -> SceneRound | None:
 DANGER_ROUND_MESSAGE = (
     "Somebody in this round is in danger, so only the scene's GM or staff can do that."
 )
+IN_DANGER_MESSAGE = "You are in danger, so you can't leave the round."
 
 
 def _danger_round_refusal(actor: ObjectDB, rnd: SceneRound) -> ActionResult | None:
@@ -423,16 +426,16 @@ class JoinRoundAction(Action):
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
 
-        SceneRoundParticipant.objects.get_or_create(
-            scene_round=rnd,
-            character_sheet=sheet,
-        )
+        seat_in_round(rnd, sheet)
         return ActionResult(success=True, message="You join the round.")
 
 
 @dataclass
 class LeaveRoundAction(Action):
-    """Leave the active round in the actor's current room."""
+    """Leave the active round in the actor's current room.
+
+    Not while the actor is the one in danger there: the round is what moves their peril.
+    """
 
     key: str = "leave_round"
     name: str = "Leave Round"
@@ -454,14 +457,16 @@ class LeaveRoundAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
-        SceneRoundParticipant.objects.filter(
+        seats = SceneRoundParticipant.objects.filter(
             scene_round__room_id=room.pk,
             scene_round__status__in=ACTIVE_SCENE_ROUND_STATUSES,
             character_sheet=sheet,
-        ).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            status=SceneRoundParticipantStatus.LEFT,
-        )
+        ).select_related("scene_round")
+        for seat in seats:
+            if peril_rides_on(seat):
+                return ActionResult(success=False, message=IN_DANGER_MESSAGE)
+            seat.status = SceneRoundParticipantStatus.LEFT
+            seat.save(update_fields=["status"])
 
         return ActionResult(success=True, message="You leave the round.")
 

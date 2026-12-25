@@ -2001,7 +2001,9 @@ React-side parity for `scene round` (telnet, #1445).
   ordinary STRICT round and `set_scene_round_mode` accepts knob/mode changes for it like
   any other round (web/telnet parity, #1328, #1476). While somebody in the round carries a
   danger condition, `SetRoundModeAction` takes changes only from the scene's GM or staff, as
-  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). When
+  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). The one in
+  danger cannot leave the round (`peril_rides_on`), and danger seats them again if they had
+  left (`seat_in_round`, which `JoinRoundAction` uses too). When
   `active_round.is_danger` is true the dialog shows a note that says so; it does **not** lock
   anything itself.
 - On Save, dispatches `useSetRoundMode` → `POST /api/scenes/{id}/set-round-mode/` with a
@@ -2247,7 +2249,10 @@ perceives, by names the writer may know, are matched (`name_search.people_here` 
 own name and to the words the room list shows for it. A person present
 wins over a command of the same name; in pose or emit, `@` with neither is held in the composer with a note, never posted
 (`frontend/src/game/composerLine.ts`). A say or table talk is never held for a name, though
-the server can refuse one addressed to somebody it cannot reach, and the text stays. Staff have a Commands mode whose lines go as typed and
+the server can refuse one addressed to somebody it cannot reach, and the text stays. Every
+addressed line, a whisper and a mutter too, is recorded before anybody hears it
+(`_record_and_broadcast`, `actions/definitions/communication.py`), so a refused one reaches
+nobody. Staff have a Commands mode whose lines go as typed and
 whose answers land in the staff console (`StaffConsole.tsx`), tagged `console` by
 `server/conf/serversession.py` while `server/conf/inputfuncs.py:text` runs the
 line, never in the player-facing column. Nothing about the selection is

@@ -439,23 +439,48 @@ def _danger_persists(scene_round: SceneRound) -> bool:
     Plummeting (#1228) — the descent must keep advancing until the fall resolves
     (impact removes the Plummeting condition), then the round auto-ends.
     """
+    return _anyone_in_danger(
+        list(
+            scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).values_list(
+                "character_sheet__character_id", flat=True
+            )
+        )
+    )
+
+
+def _anyone_in_danger(character_ids: list[int]) -> bool:
+    """Whether one of these characters carries a danger-keeping condition."""
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.conditions.services import acute_peril_hand_off_condition_ids  # noqa: PLC0415
 
     danger_ids = acute_peril_hand_off_condition_ids()
-    if not danger_ids:
-        return False
-    char_ids = list(
-        scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).values_list(
-            "character_sheet__character_id", flat=True
-        )
-    )
-    if not char_ids:
+    if not danger_ids or not character_ids:
         return False
     return ConditionInstance.objects.filter(
-        target_id__in=char_ids,
+        target_id__in=character_ids,
         condition_id__in=danger_ids,
     ).exists()
+
+
+def peril_rides_on(seat: SceneRoundParticipant) -> bool:
+    """Whether the character in ``seat`` is one whose danger keeps the round going
+    (``round_holds_danger``, asked of one participant)."""
+    return (
+        _anyone_in_danger([seat.character_sheet_id])
+        or PendingSuddenHarm.objects.filter(
+            scene_round_id=seat.scene_round_id, target_sheet_id=seat.character_sheet_id
+        ).exists()
+    )
+
+
+def seat_in_round(scene_round: SceneRound, sheet: CharacterSheet) -> SceneRoundParticipant:
+    """Give ``sheet`` an active seat in the round: a new one, or the one they left."""
+    seat, _ = SceneRoundParticipant.objects.update_or_create(
+        scene_round=scene_round,
+        character_sheet=sheet,
+        defaults={"status": SceneRoundParticipantStatus.ACTIVE},
+    )
+    return seat
 
 
 def round_holds_danger(scene_round: SceneRound) -> bool:
@@ -543,6 +568,8 @@ def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRo
         rnd.refresh_from_db()
     for sheet in _present_character_sheets(room):
         SceneRoundParticipant.objects.get_or_create(scene_round=rnd, character_sheet=sheet)
+    # Somebody who had left the round before the danger came is in it again.
+    seat_in_round(rnd, character_sheet)
     return rnd
 
 
