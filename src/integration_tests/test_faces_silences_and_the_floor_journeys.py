@@ -19,6 +19,11 @@ from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import SocialConsentBlacklist
 from world.gm.factories import GMProfileFactory
@@ -180,16 +185,18 @@ class KeepingSomeoneOut(JourneyCase):
         self.watch(self.ysmay, self.hobb, self.bram)
 
     def bring_online(self, *characters) -> None:
-        """Put these characters in the game, one session puppeting each, for what asks
-        Evennia's ``SESSION_HANDLER`` who is online (``who``, ``page``). What each is told
-        still lands in ``said``. Call it once a test.
+        """Put these characters in the game, one session puppeting each: ``who`` lists
+        Evennia's ``SESSION_HANDLER`` and ``page`` counts the character's own sessions. What
+        each is told still lands in ``said``. Call it once a test.
         """
         from evennia import SESSION_HANDLER
 
         sessions = [MagicMock(puppet=each, cmd_last_visible=None) for each in characters]
-        sessions_patch = patch.object(SESSION_HANDLER, "get_sessions", return_value=sessions)
-        sessions_patch.start()
-        self.addCleanup(sessions_patch.stop)
+        patches = [patch.object(SESSION_HANDLER, "get_sessions", return_value=sessions)]
+        patches += [patch.object(each.sessions, "count", return_value=1) for each in characters]
+        for each_patch in patches:
+            each_patch.start()
+            self.addCleanup(each_patch.stop)
 
     def feed_personas_for(self, viewer, scene) -> list[str]:
         response = self.api(self.account_of(viewer)).get(f"/api/interactions/?scene={scene.pk}")
@@ -262,6 +269,56 @@ class KeepingSomeoneOut(JourneyCase):
 
         self.assertEqual(told.strip(), "Character 'Ysmay' is not online.")
         self.assertNotTold(self.ysmay, "Are you there?")
+
+    def test_a_blocked_page_to_somebody_who_is_away_reaches_staff(self) -> None:
+        self.bring_online(self.hobb)
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+
+        told = self.telnet(self.hobb, "page Ysmay=Are you there?")
+
+        self.assertEqual(told.strip(), "Character 'Ysmay' is not online.")
+        self.assertTrue(
+            BlockContactFlag.objects.filter(
+                blocked_account=self.hobb.db_account, blocker_account=self.ysmay.db_account
+            ).exists()
+        )
+
+    @tag("regression")
+    def test_a_page_that_is_dropped_says_no_more_than_who(self) -> None:
+        """Regression for a page a block or a mute dropped: its answer said whether Ysmay was
+        online while `who` showed her mask, or nobody, and she never learned of the page."""
+        self.bring_online(self.ysmay, self.hobb, self.bram)
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.ysmay, "mute Bram=ooc")
+        away = "Character 'Ysmay' is not online."
+
+        for sender in (self.hobb, self.bram):
+            self.assertIn("Ysmay", strip_ansi(self.telnet(sender, "who")))
+            told = self.telnet(sender, "page Ysmay=Are you there?")
+            self.assertEqual(told.strip(), "You page Ysmay: Are you there?")
+
+        self.telnet(self.ysmay, "persona mask the Stag")
+        for sender in (self.hobb, self.bram):
+            self.assertNotIn("Ysmay", strip_ansi(self.telnet(sender, "who")))
+            self.assertEqual(self.telnet(sender, "page Ysmay=Now?").strip(), away)
+
+        self.telnet(self.ysmay, "persona Ysmay")
+        shrouded = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=self.ysmay, condition=shrouded)
+        for sender in (self.hobb, self.bram):
+            self.assertEqual(self.telnet(sender, "page Ysmay=Hm?").strip(), away)
+        self.assertNotTold(self.ysmay, "pages:")
+
+    def test_a_page_reaches_somebody_who_wears_a_mask(self) -> None:
+        self.bring_online(self.ysmay, self.hobb)
+        self.telnet(self.ysmay, "persona mask the Stag")
+
+        told = self.telnet(self.hobb, "page Ysmay=Are you there?")
+
+        self.assertEqual(told.strip(), "You page Ysmay: Are you there?")
+        self.assertTold(self.ysmay, "Hobb pages: Are you there?")
 
     def test_a_page_needs_a_played_character_and_respects_quiet_mode(self) -> None:
         self.bring_online(self.ysmay, self.hobb, self.bram)

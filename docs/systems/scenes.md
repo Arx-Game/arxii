@@ -215,9 +215,11 @@ gender reads "a person wearing ...", whatever the character's own gender is. A m
 "a" or "an", and a name that begins with "the" keeps it and gets no other article.
 
 **`page` reaches only somebody who is in the game.** Online means a session is playing the
-character, as for `who` (`scenes.presence.character_is_online`). Otherwise nothing is delivered
-and the sender reads "Character 'x' is not online.", the same line a hidden player gives. A block
-or a mute is still unnoticed by the sender.
+character (`roster.services.presence.session_count`). Otherwise nothing is delivered and the
+sender reads "Character 'x' is not online.", the same line a hidden player gives. A block or a
+mute is still unnoticed by the sender. The person never learns of a page that one of them drops,
+so its answer says no more than `who` does: while they wear another face or are concealed, the
+sender reads that they are not online.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 

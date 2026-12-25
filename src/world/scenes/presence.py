@@ -51,13 +51,6 @@ def session_idle_seconds(session: object, now: float) -> float:
     return now - last if last else 0.0
 
 
-def character_is_online(character: object) -> bool:
-    """Whether a session is playing ``character`` now: the sessions ``who_listing`` reads."""
-    from evennia import SESSION_HANDLER  # noqa: PLC0415
-
-    return any(session.puppet == character for session in SESSION_HANDLER.get_sessions())
-
-
 def idle_state(puppet: object, idle_seconds: float) -> str:
     """The idle state ``who`` shows for one character: its `afk` marker forces away."""
     return IDLE_AWAY if puppet.ndb.appear_afk else idle_bucket(idle_seconds)

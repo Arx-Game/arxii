@@ -265,7 +265,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             character_appears_offline,
         )
 
-        sender_account = self.caller if isinstance(self.caller, AccountDB) else self.caller.account
+        sender_account = self._sender_account()
         # (a) A hidden character can only page people on their own allowlist — so they never
         #     strand a non-whitelisted friend who then can't reply (the friend would just see
         #     "offline"). Self-explaining refusal, since the sender may have forgotten.
@@ -285,6 +285,27 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         ):
             return _not_online(charname)
         return None
+
+    def _sender_account(self) -> Any:
+        return self.caller if isinstance(self.caller, AccountDB) else self.caller.account
+
+    def _reads_as_away(self, character: Any, *, dropped: bool) -> bool:
+        """Whether the sender is told that ``character`` is not online.
+
+        So they are when no session plays them. A ``dropped`` page, one that a block or a mute
+        keeps from them, is one they never learn of, so its answer says no more than ``who``
+        does: they read as away while they wear another face or are concealed.
+        """
+        from world.roster.services.presence import session_count  # noqa: PLC0415
+        from world.scenes.presence import who_listing  # noqa: PLC0415
+
+        if not session_count(character):
+            return True
+        if not dropped:
+            return False
+        own_face = _page_persona(character)
+        shown = {entry.persona_id for entry in who_listing(self._sender_account())}
+        return own_face is None or own_face.pk not in shown
 
     def func(self) -> None:
         """Execute the page command."""
@@ -318,16 +339,6 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             self.caller.msg(refusal)
             return
 
-        from world.scenes.presence import character_is_online  # noqa: PLC0415
-
-        if not character_is_online(character):
-            # Nothing is delivered, so nothing may read as sent. The same words as for a hidden
-            # player, and before the block and mute checks, which the sender never notices. The
-            # attempt still reaches staff as below.
-            self.caller.msg(_not_online(charname))
-            _flag_page_contact(sender_char, character)
-            return
-
         # #2996 Decision 2 — an account-level block upgrades page delivery from flag-only to
         # delivered-suppressed: the recipient never receives it, but the sender's own surface
         # (including the staff-flagging below) stays unchanged. Reuses the #2087 OOC-mute drop
@@ -341,6 +352,13 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         muted = sender_char is not None and _ooc_muted_by(
             receiver_account=account, sender_char=sender_char
         )
+
+        if self._reads_as_away(character, dropped=blocked or muted):
+            # Nothing is delivered, so nothing may read as sent. The same words as for a hidden
+            # player. The attempt still reaches staff as below.
+            self.caller.msg(_not_online(charname))
+            _flag_page_contact(sender_char, character)
+            return
 
         echo = _page_frame(
             f"You page {character.key}: {text}", _page_persona(character), outgoing=True
