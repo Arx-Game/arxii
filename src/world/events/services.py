@@ -9,7 +9,7 @@ from django.db.models import Q, QuerySet, Sum
 from django.utils import timezone
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, room_is_publicly_listed
-from world.events.constants import EventStatus, InvitationTargetType
+from world.events.constants import RSVP_OPEN_STATUSES, EventStatus, InvitationTargetType
 from world.events.models import (
     CateringRole,
     Event,
@@ -26,15 +26,18 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
+    from evennia_extensions.models import PlayerData
     from world.currency.models import CharacterPurse, OrganizationTreasury
     from world.items.models import ItemInstance
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
 from world.game_clock.services import get_ic_date_for_real_time
+from world.scenes.block_services import blocked_player_ids_for, persona_player
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Persona, Scene, SceneParticipation
+from world.scenes.mute_services import muted_player_ids_for
 from world.societies.models import Organization, OrganizationMembership, Society
 
 # Minimum gap between events at the same location (real hours)
@@ -205,12 +208,11 @@ def _session_gm_may_hold_it(event: Event) -> bool:
 
 
 def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
-    """Refuse a start in a room the host has no right to, or over the people in a scene there.
+    """Refuse a start in a room the host has no right to, or one where a scene is running.
 
     The host's right is asked for again here because it can end after the event is made. A
-    session of a story also runs in a room that is its GM's. A
-    running scene is never replaced in a room that is not publicly listed, nor is a scene
-    that is not public anywhere: what the people in it say would land in the event's scene.
+    session of a story also runs in a room that is its GM's. A room has one scene at a time,
+    as with Start Scene: the event needs a scene of its own, which ending the event finishes.
     """
     host = event.hosts.filter(is_primary=True).select_related("persona").first()
     persona = host.persona if host is not None else None
@@ -219,12 +221,29 @@ def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
         or _session_gm_may_hold_it(event)
     ):
         raise EventError(EventError.ROOM_NOT_YOURS)
-    room = event.location.objectdb
-    running = Scene.objects.active_for_room(room)
-    if room_is_publicly_listed(room):
-        running = running.exclude(privacy_mode=ScenePrivacyMode.PUBLIC)
-    if running.exists():
+    if Scene.objects.active_for_room(event.location.objectdb).exists():
         raise EventError(EventError.SCENE_ALREADY_ACTIVE)
+
+
+def _make_scene_owners(scene: Scene, event: Event) -> None:
+    """Mark who may run an event's new scene: those Start Scene would, and the hosts.
+
+    A host need not be in the room to start the event, and must be able to end its scene.
+    """
+    from world.scenes.scene_admin_services import (  # noqa: PLC0415
+        add_present_as_co_owners,
+        enroll_present_table_gms,
+    )
+
+    room = event.location.objectdb
+    add_present_as_co_owners(scene, room)
+    enroll_present_table_gms(scene, room)
+    for host in event.hosts.filter(persona__isnull=False).select_related("persona"):
+        account = host.persona.character_sheet.character.active_account
+        if account is not None:
+            SceneParticipation.objects.update_or_create(
+                scene=scene, account=account, defaults={"is_owner": True}
+            )
 
 
 def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
@@ -270,6 +289,10 @@ def start_event(event: Event, *, account: "AccountDB | None" = None) -> Event:
         )
 
         link_accepted_invites_for_scene(scene, event)
+        # In this transaction: the scene is announced when it commits, and each page is
+        # told then whether its player is an owner. After the crossover link, which only
+        # makes a GM of an account that has no row yet.
+        _make_scene_owners(scene, event)
 
         _apply_room_overlay(event)
 
@@ -594,16 +617,28 @@ def invitations_shown_to(
     *,
     sheet_ids: "Collection[int]",
     is_staff: bool,
+    viewer: "AccountDB | None" = None,
 ) -> list[EventInvitation]:
     """The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).
 
     An invitation to a face no list may show (a temporary mask) is read only by a host, staff
-    and the character it was sent to.
+    and the character it was sent to. The viewer's own invitation from a player they blocked or
+    muted is left out.
     """
+    invitations = list(invitations)
+    own = [
+        invitation
+        for invitation in invitations
+        if (face := invitation.target_persona) is not None and face.character_sheet_id in sheet_ids
+    ]
+    # ``player_data`` is a query each time it is read, so only an invitee costs one.
+    shown = invitations_not_hidden(own, viewer.player_data) if own and viewer else own
+    hidden = {row.pk for row in own} - {row.pk for row in shown}
+    invitations = [invitation for invitation in invitations if invitation.pk not in hidden]
     if is_staff or any(
         host.persona and host.persona.character_sheet_id in sheet_ids for host in hosts
     ):
-        return list(invitations)
+        return invitations
     return [
         invitation
         for invitation in invitations
@@ -611,6 +646,44 @@ def invitations_shown_to(
         or is_listed_face(face)
         or face.character_sheet_id in sheet_ids
     ]
+
+
+def invitations_not_hidden(
+    invitations: "Iterable[EventInvitation]", viewer_player: "PlayerData | None"
+) -> list[EventInvitation]:
+    """The invitations whose sender ``viewer_player`` has not blocked or muted (#2996).
+
+    The row is always written, so the sender's own answer never changes.
+    """
+    invitations = list(invitations)
+    if viewer_player is None or not invitations:
+        return invitations
+    hidden_players = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
+        viewer_player=viewer_player
+    )
+    if not hidden_players:
+        return invitations
+    return [
+        invitation
+        for invitation in invitations
+        if (sender := invitation.invited_by) is None
+        or (player := persona_player(sender)) is None
+        or player.pk not in hidden_players
+    ]
+
+
+def invited_event_ids(persona_ids: "Iterable[int]", viewer_player: "PlayerData | None") -> set[int]:
+    """Events that invite one of these faces by name, less those from a hidden sender."""
+    invitations = EventInvitation.objects.filter(
+        target_type=InvitationTargetType.PERSONA,
+        target_persona_id__in=persona_ids,
+    ).select_related("invited_by__character_sheet__roster_entry")
+    return {row.event_id for row in invitations_not_hidden(invitations, viewer_player)}
+
+
+def is_event_host(account: "AccountDB", event: Event) -> bool:
+    """Whether one of the faces of ``account``'s characters hosts ``event``."""
+    return event.hosts.filter(persona_id__in=account.cached_persona_ids).exists()
 
 
 def invite_persona(
@@ -687,22 +760,20 @@ def get_visible_events(
     """Return events visible to a persona.
 
     Public events are always included (if include_public=True).
-    Private events are included if the persona is a host, directly invited,
-    or belongs now to an invited organization or society.
+    Private events are included if the character is a host, directly invited,
+    or belongs now to an invited organization or society, under any of their faces.
     """
     qs = Event.objects.exclude(status=EventStatus.CANCELLED)
 
     if persona is None:
         return qs.filter(is_public=True) if include_public else qs.none()
 
+    face_ids = list(persona.character_sheet.personas.values_list("pk", flat=True))
     public_q = Q(is_public=True) if include_public else Q()
-    host_q = Q(hosts__persona=persona)
-    direct_invite_q = Q(
-        invitations__target_type=InvitationTargetType.PERSONA,
-        invitations__target_persona=persona,
-    )
+    host_q = Q(hosts__persona_id__in=face_ids)
+    invited_q = Q(pk__in=invited_event_ids(face_ids, persona_player(persona)))
 
-    return qs.filter(public_q | host_q | direct_invite_q | group_invited_q([persona.pk])).distinct()
+    return qs.filter(public_q | host_q | invited_q | group_invited_q(face_ids)).distinct()
 
 
 def respond_to_invitation(
@@ -714,22 +785,23 @@ def respond_to_invitation(
     """Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.
 
     Only persona-targeted invitations carry an RSVP — an org/society invitation
-    has no per-member row. The *persona* must be the invitation's
-    ``target_persona`` (the invitee themselves). Setting the response is
+    has no per-member row. The *persona* must be a face of the character the
+    invitation was sent to, whichever face they wear now. Setting the response is
     idempotent: re-responding toggles/overwrites the prior value and refreshes
     ``responded_at``.
 
     Raises:
-        EventError: if the invitation is not a persona invite, does not target
-            this persona, or belongs to an ACTIVE/COMPLETED/CANCELLED event.
+        EventError: if the invitation is not a persona invite, was sent to another
+            character, or belongs to an ACTIVE/COMPLETED/CANCELLED event.
     """
     if invitation.target_type != InvitationTargetType.PERSONA:
         raise EventError(EventError.RSVP_NOT_PERSONA)
-    if invitation.target_persona_id != persona.pk:
+    target = invitation.target_persona
+    if target is None or target.character_sheet_id != persona.character_sheet_id:
         raise EventError(EventError.RSVP_NOT_YOURS)
     # RSVP only while the event is still open (DRAFT/SCHEDULED). Once active or
     # finished the host has moved past the headcount.
-    if invitation.event.status not in (EventStatus.DRAFT, EventStatus.SCHEDULED):
+    if invitation.event.status not in RSVP_OPEN_STATUSES:
         raise EventError(EventError.RSVP_CLOSED)
     invitation.response = response
     invitation.responded_at = timezone.now()

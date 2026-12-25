@@ -512,7 +512,7 @@
 - `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
 - `grant_apartment(sheet: 'CharacterSheet', site: 'ApartmentSite') -> 'ApartmentRoom' - Give the character a bedroom at ``site``; the one they hold there if any.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
-- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a finished run the room its mission grants, if it grants one.`
+- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a run that succeeded the room its mission grants, if it grants one.`
 - `hall_index(place: 'HallPlace') -> 'int' - How many halls fill before the hall at ``place``.`
 - `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
 - `homes_of(persona: 'Persona') -> 'list[Home]' - The house buildings ``persona`` owns and the bedrooms they hold, in two queries.`
@@ -4749,6 +4749,7 @@
 
 ### Service Functions
 - `add_host(event: world.events.models.Event, persona: world.scenes.models.Persona, *, is_primary: bool = False) -> world.events.models.EventHost - Add a host to an event.`
+- `blocked_player_ids_for(player: 'PlayerData') -> 'set[int]' - Account-level Block partner ids for this player, either direction (#2996).`
 - `cancel_event(event: world.events.models.Event) -> world.events.models.Event - Cancel an event from DRAFT or SCHEDULED status.`
 - `catering_event_for_container(container_instance: 'ItemInstance') -> world.events.models.Event | None - The open event this container is currently catering, if any (#2869).`
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`
@@ -4760,12 +4761,17 @@
 - `get_visible_events(persona: world.scenes.models.Persona | None = None, *, include_public: bool = True) -> django.db.models.query.QuerySet - Return events visible to a persona.`
 - `group_invited_q(persona_ids: 'Iterable[int]') -> django.db.models.query_utils.Q - Events that invite an organization or society one of these faces belongs to now.`
 - `ic_time_of_event(scheduled_real_time: datetime.datetime) -> datetime.datetime - The in-game date of an event at this real time: the one a running clock will show by`
-- `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
+- `invitations_not_hidden(invitations: 'Iterable[EventInvitation]', viewer_player: 'PlayerData | None') -> list[world.events.models.EventInvitation] - The invitations whose sender ``viewer_player`` has not blocked or muted (#2996).`
+- `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool, viewer: 'AccountDB | None' = None) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
 - `invite_organization(event: world.events.models.Event, organization: world.societies.models.Organization, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite an organization to an event.`
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
+- `invited_event_ids(persona_ids: 'Iterable[int]', viewer_player: 'PlayerData | None') -> set[int] - Events that invite one of these faces by name, less those from a hidden sender.`
+- `is_event_host(account: 'AccountDB', event: world.events.models.Event) -> bool - Whether one of the faces of ``account``'s characters hosts ``event``.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
 - `may_hold_event_in(location: evennia_extensions.models.RoomProfile, persona: world.scenes.models.Persona | None, *, account: 'AccountDB | None' = None) -> bool - Whether ``persona``, played by ``account``, may hold an event in this room (#5034).`
+- `muted_player_ids_for(*, viewer_player: 'PlayerData') -> 'set[int]' - Account-level Mute target ids for this viewer (#2996).`
+- `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
 - `room_is_publicly_listed(room: evennia.objects.models.ObjectDB) -> bool - Whether a room appears in public listings. Missing RoomProfile -> not public.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`

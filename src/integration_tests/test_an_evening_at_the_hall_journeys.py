@@ -32,8 +32,7 @@ from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.roster.factories import FamilyFactory
 from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import SceneParticipationFactory
-from world.scenes.models import Scene
+from world.scenes.models import Scene, SceneParticipation
 from world.societies.factories import (
     OrganizationFactory,
     OrganizationMembershipFactory,
@@ -209,7 +208,9 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
         self.run_event("schedule", "start")
         self.assertFalse(self.guest.get(self.url).json()["is_gm"])
         scene = Scene.objects.get(event=self.gala)
-        SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
+        SceneParticipation.objects.update_or_create(
+            scene=scene, account=self.account_of(self.hobb), defaults={"is_gm": True}
+        )
         self.assertTrue(self.guest.get(self.url).json()["is_gm"])
         self.assertEqual(self.step(self.guest, "cancel"), (403, EventStatus.ACTIVE))
         self.assertEqual(self.step(self.guest, "complete"), (200, EventStatus.COMPLETED))

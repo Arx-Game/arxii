@@ -10675,10 +10675,8 @@ export interface paths {
     /**
      * @description An invitee RSVPs accept/decline to their own persona invitation.
      *
-     *     The invitee (not the host) is the actor here; object-level "is this your
-     *     invitation" is enforced inside the Action (the persona must be the
-     *     invitation's ``target_persona``), so the permission class only checks
-     *     authentication.
+     *     The one who answers is the character the invitation names, when this account plays
+     *     them now, whichever character the tab plays.
      */
     post: operations['events_invitations_respond_create'];
     delete?: never;
@@ -36724,6 +36722,7 @@ export interface components {
     EstateSettlementStatusEnum: 'pending' | 'settled' | 'parked';
     /** @description Serializer for creating events. Host is derived from the request. */
     EventCreate: {
+      readonly id: number;
       name: string;
       description?: string;
       /** @description The room where this event takes place */
@@ -36739,7 +36738,7 @@ export interface components {
        * Format: date-time
        * @description IC datetime — derived from game clock, then adjustable
        */
-      scheduled_ic_time: string;
+      scheduled_ic_time?: string;
       /**
        * @description Time-of-day phase for the event (scene time freezes here)
        *
@@ -36767,7 +36766,7 @@ export interface components {
        * Format: date-time
        * @description IC datetime — derived from game clock, then adjustable
        */
-      scheduled_ic_time: string;
+      scheduled_ic_time?: string;
       /**
        * @description Time-of-day phase for the event (scene time freezes here)
        *
@@ -36872,6 +36871,22 @@ export interface components {
       target_organization?: number | null;
       target_society?: number | null;
       readonly target_name: string | null;
+      readonly event: number;
+      readonly event_name: string;
+      /** Format: date-time */
+      readonly event_scheduled_real_time: string;
+      /**
+       * @description The face that asked, told to the invitee only.
+       *
+       *     On a guest list others read, it could tie a mask to the host face beside it.
+       */
+      readonly invited_by_name: string | null;
+      /**
+       * @description The viewer's own character this invitation was sent to, else None.
+       *
+       *     Only that character's player is told: for anyone else it would name who wears a face.
+       */
+      readonly viewer_character_id: number | null;
       can_bring_guests?: boolean;
       readonly response: components['schemas']['Response7baEnum'];
       /** Format: date-time */
@@ -73924,6 +73939,7 @@ export interface operations {
   events_invitations_list: {
     parameters: {
       query?: {
+        answerable?: boolean;
         event?: number;
         /** @description A page number within the paginated result set. */
         page?: number;

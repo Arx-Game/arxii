@@ -93,7 +93,12 @@ const invitation: EventInvitation = {
   target_persona: 7,
   target_organization: null,
   target_society: null,
-  target_name: "The Lamplighter's Ball",
+  target_name: 'Aria',
+  event: 31,
+  event_name: "The Lamplighter's Ball",
+  event_scheduled_real_time: '2026-08-10T20:00:00Z',
+  invited_by_name: 'Mistress Quill',
+  viewer_character_id: 42,
   can_bring_guests: false,
   response: 'pending',
   responded_at: null,
@@ -214,6 +219,28 @@ describe('AttentionBand', () => {
     expect(await screen.findByText('Aria')).toBeInTheDocument();
     expect(screen.getByText(/Lamplighter's Ball/)).toBeInTheDocument();
     expect(screen.queryByText('Bianca')).not.toBeInTheDocument();
+  });
+
+  it('a row links to the event and names its time and who asked (#5795)', async () => {
+    setDefaultMocks();
+    mockFetchInvitations.mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [invitation],
+    });
+    renderWithProviders(<AttentionBand characters={[aria]} />);
+
+    const link = await screen.findByRole('link', { name: "The Lamplighter's Ball" });
+    expect(link).toHaveAttribute('href', '/events/31');
+    const when = new Date(invitation.event_scheduled_real_time).toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    expect(screen.getByText(`${when}. Invited by Mistress Quill.`)).toBeInTheDocument();
   });
 
   it('accepting an invitation calls respondToInvitation with accept', async () => {

@@ -1413,7 +1413,8 @@ class ANewSceneIsAnnounced(_TheYard):
         with self.commits():
             start_event(event)
 
-        self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", False)])
+        # Wynn is in the room, so a co-owner, as with Start Scene (#5795).
+        self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", True)])
 
     @tag("regression")
     def test_an_event_that_ends_announces_the_end_of_its_scene(self) -> None:
@@ -1426,7 +1427,8 @@ class ANewSceneIsAnnounced(_TheYard):
         with self.commits():
             complete_event(event)
 
-        self.assertEqual(self.announced(page), [(SceneAction.END, "The Harvest Ball", False)])
+        # Wynn is in the room, so a co-owner, as with Start Scene (#5795).
+        self.assertEqual(self.announced(page), [(SceneAction.END, "The Harvest Ball", True)])
 
     def test_scene_start_announces_it_once_and_names_the_owners(self) -> None:
         page = self.mailbox(self.tobias)
