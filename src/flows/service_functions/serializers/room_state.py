@@ -291,10 +291,14 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             return {}
         if profile is None:
             return {}
-        rows = PlacePresence.objects.filter(
-            place__room=profile,
-            persona__character_sheet_id__in=character_ids,
-        ).values_list("persona__character_sheet_id", "place_id")
+        rows = (
+            PlacePresence.objects.filter(
+                place__room=profile,
+                persona__character_sheet_id__in=character_ids,
+            )
+            .order_by("-arrived_at", "-pk")
+            .values_list("persona__character_sheet_id", "place_id")
+        )
         result: dict[int, int] = {}
         seen: set[int] = set()
         logger = logging.getLogger(__name__)
@@ -302,7 +306,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             if character_sheet_id in seen:
                 logger.warning(
                     "PlacePresence: character_sheet_id=%s has more than one active "
-                    "place; using the first one found",
+                    "place; using the one taken last",
                     character_sheet_id,
                 )
                 continue

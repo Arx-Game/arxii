@@ -51,7 +51,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
-from world.scenes.place_services import current_place_for
+from world.scenes.place_services import current_place_for, kept_place_for
 from world.scenes.real_person import player_tenure_behind
 from world.scenes.request_prompts import tell_waiting_target
 from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
@@ -2870,7 +2870,7 @@ def _route_delivery(
         explicit = list(action_request.delivery_receivers.all())
         return InteractionMode.MUTTER, None, explicit or receivers
     if delivery == ActionDelivery.TABLE_TALK:
-        place = current_place_for(action_request.initiator_persona)
+        place = kept_place_for(action_request.initiator_persona)
         if place is not None:
             # receivers=None (not []) → create_interaction auto-populates the
             # audience from PlacePresence. The distinction is load-bearing.

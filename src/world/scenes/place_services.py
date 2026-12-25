@@ -172,7 +172,8 @@ def current_place_for(persona: Persona) -> Place | None:
 
     A seat left behind in another room is not where they are: words said at the table here
     must never go to the table there (#5774). The seat is the character's under any face:
-    one taken before a change of face carried it still has the old face on it.
+    one taken before a change of face carried it still has the old face on it. Of two
+    seats in one room, it is the one taken last.
     """
     room_id = persona.character_sheet.character.db_location_id
     if room_id is None:
@@ -182,9 +183,43 @@ def current_place_for(persona: Persona) -> Place | None:
             persona__character_sheet_id=persona.character_sheet_id, place__room_id=room_id
         )
         .select_related("place")
+        .order_by("-arrived_at", "-pk")
         .first()
     )
     return None if presence is None else presence.place
+
+
+def kept_place_for(persona: Persona) -> Place | None:
+    """``current_place_for``, or the seat a logged-out character keeps.
+
+    For a result that arrives after the person who tried it has left the game: it was tried
+    at the table, so it stays there. A character who is logged out stands in no room.
+    """
+    if persona.character_sheet.character.db_location_id is not None:
+        return current_place_for(persona)
+    presence = (
+        PlacePresence.objects.filter(persona__character_sheet_id=persona.character_sheet_id)
+        .select_related("place")
+        .order_by("-arrived_at", "-pk")
+        .first()
+    )
+    return None if presence is None else presence.place
+
+
+def faces_seated_at(place: Place) -> list[Persona]:
+    """The face that each character at ``place`` wears now.
+
+    A seat may still carry a face its character has taken off. That face is not at the table.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    seated = (
+        CharacterSheet.objects.filter(personas__place_presences__in=place.listeners)
+        .select_related("active_persona")
+        .distinct()
+    )
+    return [active_persona_for_sheet(sheet) for sheet in seated]
 
 
 def join_place(

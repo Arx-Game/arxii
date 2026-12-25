@@ -2186,11 +2186,15 @@ so a places-list response never re-queries per row. Scene poses submitted from
 a scene, not a room, so this is unrelated to room id.
 
 **Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
-the server's refusal. A seat counts only in the room the character stands in: `tt`, table-talk
-delivery, `places leave` and the tavern games read it through
+the server's refusal. A seat counts only in the room the character stands in: `tt`, the pose's
+place, the place menu, `places leave`, `viewer_is_present` and the tavern games read it through
 `place_services.current_place_for`. A seat an older move left in another room says and hears
 nothing, and the next move removes it. The seat is the character's under any face: speaking,
-leaving and sitting down elsewhere all find one that was taken before a mask went on.
+leaving, playing and sitting down elsewhere all find one that was taken before a mask went on.
+Of two such seats in one room, the one taken last counts, in the room list too. The face at a
+table is the one its character wears now (`place_services.faces_seated_at`), so that is the face
+a line can be addressed to. An action's table-talk result reads `kept_place_for`: when the
+person who tried it has logged out, the result still goes to their table and not to the room.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
