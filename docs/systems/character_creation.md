@@ -122,7 +122,6 @@ CGPointBudget.get_active_conversion_rate() # Returns int (default 2 XP per CG po
 ```python
 from world.character_creation.models import CharacterDraft
 
-draft.is_expired                        # True if > 60 days inactive (staff exempt)
 draft.get_starting_room()               # Beginnings override -> area default -> canonical
                                          # fallback room (logged loudly) -> None (#2121);
                                          # the fallback is services.

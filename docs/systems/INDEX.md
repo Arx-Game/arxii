@@ -3882,9 +3882,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 `magic_writer.provision_magic` (#4224); kinship, estate and reputation's are
 `estate_writer.py` (#4226).
 
-- **Draft expiry:** a draft nobody has touched for 60 days cannot be finalized
-  (`CharacterDraft.is_expired`). Staff drafts never expire, and nor does a draft that waits
-  for staff or is being approved.
+- **A draft never expires.** It can be submitted and approved however long it has waited.
 - **Models:** `CharacterDraft`, `StartingArea` (`crest_art` — nullable FK →
   `evennia_extensions.Media`, `SET_NULL`, #2408 — replaced a raw-URL field, gradient
   placeholder when unset), `Beginnings` (`art` — same `Media` FK shape, #2408; `prelude_mission`
@@ -6582,8 +6580,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
   does. A paused run takes no step on an act. When the pause for an absent member ends,
-  `resume_external_acts` takes the step whose durable act the contract holder has done, or
-  another member did since the run began; a cast has to be made again. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
+  `resume_external_acts` takes the step whose durable act a member of the party did since the
+  run began, and locks the stakes in; a cast has to be made again. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
   (`world.stories`) links a `MissionTemplate` to a story with no reverse FK from missions

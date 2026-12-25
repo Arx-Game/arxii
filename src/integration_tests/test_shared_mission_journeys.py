@@ -34,7 +34,7 @@ from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes, JourneyCase
 from world.checks.constants import EffectType
 from world.checks.factories import (
     CheckTypeFactory,
@@ -886,7 +886,7 @@ class ChoosingWithoutDice(_TheBrokenWeir):
         self.assertNotIn("<Dry Boots>", self.story_of("ysmay"))
 
 
-class PlayingForStakes(_TheBrokenWeir):
+class PlayingForStakes(ComesAndGoes, _TheBrokenWeir):
     """A GM ties the run to a beat whose stake pays 300 to everybody who won it."""
 
     def staked_beat(self) -> Beat:
@@ -976,6 +976,29 @@ class PlayingForStakes(_TheBrokenWeir):
         self.assertEqual(self.held(beat), set())
         notify_external_act(self.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
         self.assertEqual(self.purses(), [STAKE_MONEY, 0, 0])
+
+    @tag("regression")
+    def test_an_act_done_while_a_friend_is_away_is_played_for_the_stake_too(self) -> None:
+        """Regression for #5868. The step taken on the friend's return locked no stake in."""
+        self.make_wading_the_ending()
+        MissionOption.objects.filter(pk=self.pks["ferry"]).delete()
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.EXTERNAL_ACT
+        wade.required_act = ExternalAct.THREAD_WOVEN
+        wade.save()
+        beat = self.staked_beat()
+        self.start("hobb", beat=beat)
+        ysmay = self.who("ysmay")
+        self.arrive(ysmay)
+
+        ThreadFactory(owner=ysmay.sheet_data)
+        notify_external_act(ysmay.sheet_data, ExternalAct.THREAD_WOVEN)
+
+        self.assertEqual(self.held(beat), set(), "nothing is taken while the run is paused")
+
+        self.arrive(self.who("hobb"))
+
+        self.assertEqual(self.purses(), [STAKE_MONEY, STAKE_MONEY, 0])
 
 
 class AFightThatOpensItsOwnRoom(_TheBrokenWeir):

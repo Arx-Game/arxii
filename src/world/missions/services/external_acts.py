@@ -155,14 +155,19 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
     return deeds
 
 
-def _take_a_members_lasting_act(instance: MissionInstance, node: MissionNode) -> None:
-    """Resolve *node*'s lasting act for the first member who did it since the run began."""
+def _take_lasting_act(instance: MissionInstance, node: MissionNode) -> None:
+    """Resolve *node*'s lasting act for whoever of the party did it since the run began.
+
+    The contract holder comes first. It is an act of the run, so it locks the stakes in,
+    as the same act does while the run is not paused (``satisfy_external_act``).
+    """
     option = node.options.filter(
         option_kind=OptionKind.EXTERNAL_ACT, required_act__in=DURABLE_EXTERNAL_ACTS
     ).first()
     if option is None:
         return
-    for member in instance.participants.select_related("character").order_by("pk"):
+    party = instance.participants.select_related("character")
+    for member in party.order_by("-is_contract_holder", "pk"):
         if _sheet_satisfies_durable_act(
             member.character, option.required_act, since=instance.started_at
         ):
@@ -176,11 +181,11 @@ def resume_external_acts(instance: MissionInstance) -> None:
     """Take the step of a resumed run whose lasting act was done while it was paused.
 
     A thread, a covenant oath or an anima ritual is not something to do a second time,
-    so the run takes the step as it would on reaching it (``fast_forward_external_acts``),
-    or for another member who did the act since the run began. What a member had done
-    before that does not count, as it does not when the run reaches a step. A cast is not
-    kept: she casts again. Failures are logged and go no further, because this runs while
-    a player connects.
+    so the run takes the step for the member who did the act since the run began. What
+    somebody had done before that does not count: the run looked at the contract holder's
+    sheet when it reached the step (``fast_forward_external_acts``). A cast is not kept:
+    she casts again. Failures are logged and go no further, because this runs while a
+    player connects.
     """
     with (
         _failures_logged("external-act resume failed for instance=%s", instance.pk),
@@ -190,9 +195,7 @@ def resume_external_acts(instance: MissionInstance) -> None:
         node = instance.current_node
         if is_paused or node is None or (status, node_id) != (MissionStatus.ACTIVE, node.pk):
             return
-        fast_forward_external_acts(instance, node)
-        if instance.current_node == node:
-            _take_a_members_lasting_act(instance, node)
+        _take_lasting_act(instance, node)
         tell_party_the_ending(instance)
 
 

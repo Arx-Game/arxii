@@ -10,7 +10,6 @@ Models for the staged character creation flow:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -18,7 +17,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Prefetch
-from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -1795,26 +1793,6 @@ class CharacterDraft(SharedMemoryModel):
         name = self.draft_data.get("first_name", "Unnamed")
         account_name = self.account.username if self.account else "No Account"
         return f"Draft: {name} ({account_name})"
-
-    @property
-    def is_expired(self) -> bool:
-        """Check if draft has expired due to account inactivity."""
-        # Staff drafts don't expire
-        if self.account and self.account.is_staff:
-            return False
-
-        # Expire after 2 months of no updates
-        expiry_threshold = timezone.now() - timedelta(days=60)
-        if self.updated_at >= expiry_threshold:
-            return False
-
-        # A draft that waits for staff is not the player's to touch, so it never expires.
-        # An approval marks its application approved before it makes the character.
-        if self.is_under_review:
-            return False
-        return not DraftApplication.objects.filter(
-            draft=self, status=ApplicationStatus.APPROVED
-        ).exists()
 
     @property
     def is_under_review(self) -> bool:

@@ -178,10 +178,6 @@ class DraftIncompleteError(CharacterCreationError):
     """Raised when attempting to finalize an incomplete draft."""
 
 
-class DraftExpiredError(CharacterCreationError):
-    """Raised when attempting to use an expired draft."""
-
-
 class HouseNotBuiltError(CharacterCreationError):
     """Raised when the approved house a draft defines cannot be built (#5773)."""
 
@@ -276,16 +272,10 @@ def finalize_character(
 
     Raises:
         DraftIncompleteError: If required stages are not complete
-        DraftExpiredError: If the draft has expired
         HouseClaimPendingError: If the house the draft defines waits for approval
         HouseNotBuiltError: If the approved house cannot be built
     """
     from typeclasses.characters import Character  # noqa: F401, PLC0415
-
-    # Validate draft state
-    if draft.is_expired:
-        msg = "This character draft has expired due to inactivity."
-        raise DraftExpiredError(msg)
 
     # Reconcile offer picks (and the enemy-worst-degree fold) BEFORE the
     # completeness check, so a carried refund from a SELF_TAUGHT tradition's
