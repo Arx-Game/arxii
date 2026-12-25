@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.communication import _record_and_broadcast
 from actions.definitions.companion_inputs import (
     ARCHETYPE,
     OWNED_GIFT,
@@ -680,7 +681,6 @@ class CompanionEmoteAction(Action):
         from world.scenes.constants import InteractionMode  # noqa: PLC0415
         from world.scenes.interaction_services import (  # noqa: PLC0415
             idempotent_record_interaction,
-            record_interaction,
         )
         from world.scenes.line_rendering import render_line  # noqa: PLC0415
         from world.scenes.thread_services import coerce_reply_target  # noqa: PLC0415
@@ -743,8 +743,8 @@ class CompanionEmoteAction(Action):
             # Record + push: the interaction's `persona` stays the owner's worn
             # face (authorship, block/mute, consent); `attributed_companion` is
             # cosmetic.
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
