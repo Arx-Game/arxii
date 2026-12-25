@@ -211,7 +211,13 @@ to its own writer, a dramatic-moment tag on one's own sheet.
 
 **The short description's noun is the gender the face presents (#5403).** `compose_sdesc`
 reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no
-gender reads "a person wearing ...", whatever the character's own gender is.
+gender reads "a person wearing ...", whatever the character's own gender is. A mask's name gets
+"a" or "an", and a name that begins with "the" keeps it and gets no other article.
+
+**`page` reaches only somebody who is in the game.** Online means a session is playing the
+character, as for `who` (`scenes.presence.character_is_online`). Otherwise nothing is delivered
+and the sender reads "Character 'x' is not online.", the same line a hidden player gives. A block
+or a mute is still unnoticed by the sender.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 

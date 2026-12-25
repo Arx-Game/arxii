@@ -34,6 +34,7 @@ SESSIONS_URL = "/api/magic/rituals/sessions/"
 OLD_ACCEPT_URL = "/api/magic/soul-tether/accept/"
 NO_UNLOCK = "Sinner has not unlocked Relationship Capstone thread weaving yet."
 REFUSED = "Soul Tether formation failed."
+RITE = "Rite of the Soul Tether"
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -92,17 +93,17 @@ class OnePlayerAloneFormsNothing(_TwoWillingSouls):
         told = self.telnet(who, line)
         self.assertNoBond()
         pk = self.session_pk()
-        self.assertIn(f"Ritual session #{pk} drafted: accept_soul_tether.", told)
+        self.assertIn(f"Ritual session #{pk} drafted: {RITE}.", told)
         self.assertIn(f"Session #{pk} cannot fire yet", self.telnet(who, f"ritual fire {pk}"))
         self.assertNoBond()
 
     def test_tether_burden_only_invites(self) -> None:
         self._typed_alone(self.ysmay, "tether burden Corvin resonance=Ruin")
-        self.assertIn("accept_soul_tether", self.telnet(self.corvin, "ritual sessions"))
+        self.assertIn(RITE, self.telnet(self.corvin, "ritual sessions"))
 
     def test_tether_bear_only_invites(self) -> None:
         self._typed_alone(self.corvin, "tether bear Ysmay resonance=Ruin")
-        self.assertIn("accept_soul_tether", self.telnet(self.ysmay, "ritual sessions"))
+        self.assertIn(RITE, self.telnet(self.ysmay, "ritual sessions"))
 
     def test_the_old_web_address_is_gone(self) -> None:
         response = self.ysmay_web.post(
@@ -156,6 +157,36 @@ class ThePartnerAcceptsAndTheBondForms(_TwoWillingSouls):
 
         self.assertEqual(fired.status_code, status.HTTP_200_OK, fired.content)
         self.assertBonded()
+
+
+@tag("regression")
+class EveryLineNamesTheRiteInWords(_TwoWillingSouls):
+    """Regression for players reading ``accept_soul_tether`` as the name of the rite."""
+
+    def test_telnet_and_web_name_the_rite(self) -> None:
+        told = self.telnet(
+            self.ysmay, "ritual draft accept_soul_tether invite=Corvin role=sinner resonance=Ruin"
+        )
+        pk = self.session_pk()
+        self.assertIn(f"Ritual session #{pk} drafted: {RITE}.", told)
+        self.assertIn(RITE, self.telnet(self.corvin, "ritual sessions"))
+        for url in (SESSIONS_URL, f"{SESSIONS_URL}{pk}/"):
+            body = self.corvin_web.get(url).content.decode()
+            self.assertIn(RITE, body)
+            self.assertNotIn('"accept_soul_tether"', body)
+
+        self.telnet(self.corvin, f"ritual join {pk} role=sineater")
+        self.assertEqual(
+            self.telnet(self.ysmay, f"ritual fire {pk}").strip(), f"{RITE} is complete."
+        )
+
+    def test_the_rituals_page_names_the_rite(self) -> None:
+        response = self.ysmay_web.get("/api/magic/rituals/?page_size=100")
+
+        names = [row["name"] for row in response.json()["results"]]
+        self.assertIn(RITE, names)
+        self.assertIn("Rite of Soul Tether Rescue", names)
+        self.assertNotIn("accept_soul_tether", names)
 
 
 @tag("regression")

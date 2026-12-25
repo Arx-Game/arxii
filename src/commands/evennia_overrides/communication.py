@@ -206,6 +206,11 @@ class CmdWhisper(ArxCommand):
     forms = (Form("<target>=<text>", WhisperAction),)
 
 
+def _not_online(charname: str) -> str:
+    """The one line for a player who cannot be paged, whether away or hidden (#1463)."""
+    return f"Character '{charname}' is not online."
+
+
 class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command with no action
     """Send a private message to the player of a character."""
 
@@ -278,7 +283,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         if character_appears_offline(character) and not account_on_allowlist(
             owner_account=account, viewer_account=sender_account
         ):
-            return f"Character '{charname}' is not online."
+            return _not_online(charname)
         return None
 
     def func(self) -> None:
@@ -311,6 +316,16 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         refusal = self._quiet_mode_refusal(sender_char, character, account, charname)
         if refusal is not None:
             self.caller.msg(refusal)
+            return
+
+        from world.scenes.presence import character_is_online  # noqa: PLC0415
+
+        if not character_is_online(character):
+            # Nothing is delivered, so nothing may read as sent. The same words as for a hidden
+            # player, and before the block and mute checks, which the sender never notices. The
+            # attempt still reaches staff as below.
+            self.caller.msg(_not_online(charname))
+            _flag_page_contact(sender_char, character)
             return
 
         # #2996 Decision 2 — an account-level block upgrades page delivery from flag-only to

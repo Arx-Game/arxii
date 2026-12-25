@@ -8,6 +8,7 @@ subverbs are ``add``, ``remove``, ``cancel``, ``approve``, ``deny`` and ``list``
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from actions.definitions.distinctions import (
@@ -24,6 +25,11 @@ _CANCEL = "cancel"
 _APPROVE = "approve"
 _DENY = "deny"
 _LIST = "list"
+
+#: ``<slug>[,rank] justification=<text>``: what is asked about, then why.
+_SUBMIT_LINE = re.compile(
+    r"^(?P<target>[^=]+?)\s+justification\s*=\s*(?P<why>.+)$", re.IGNORECASE | re.DOTALL
+)
 
 
 class SheetRequestDesk:
@@ -76,19 +82,17 @@ class SheetRequestDesk:
         return self.lines
 
     def _submit(self, kind: str, rest: str) -> None:
-        if "=" not in rest:
-            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
+        wanted = "<slug>[,rank]" if kind == _ADD else "<slug>"
+        line = _SUBMIT_LINE.match(rest.strip())
+        if line is None:
+            self.msg(f"Usage: sheet/request {kind} {wanted} justification=<text>")
             return
 
-        pre, justification = (p.strip() for p in rest.split("=", 1))
-        if not pre or not justification:
-            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
-            return
-
-        slug = pre
+        slug = line["target"].strip()
+        justification = line["why"].strip()
         rank = None
-        if "," in pre:
-            slug, rank_raw = (p.strip() for p in pre.rsplit(",", 1))
+        if kind == _ADD and "," in slug:
+            slug, rank_raw = (p.strip() for p in slug.rsplit(",", 1))
             try:
                 rank = int(rank_raw)
             except ValueError:

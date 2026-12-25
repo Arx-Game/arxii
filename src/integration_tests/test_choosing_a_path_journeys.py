@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import cast
 
+from django.test import tag
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -188,6 +189,15 @@ class LookingAhead(PathCase):
                 (self.wren_pk, self.path_pks[name.lower()]),
             )
         self.assertIn("Declared intent: Path of the Hammer.", self.telnet(self.wren, "durance"))
+
+    @tag("regression")
+    def test_a_typed_intent_names_the_path_once(self) -> None:
+        """Regression for "You intend to walk the path of Path of the Hammer."."""
+        self.walk("nails")
+
+        told = self.telnet(self.wren, "durance intent Path of the Hammer")
+
+        self.assertEqual(told.strip(), "You intend to walk the Path of the Hammer.")
 
     def test_a_refused_intent_leaves_the_one_she_declared(self) -> None:
         self.walk("nails")
