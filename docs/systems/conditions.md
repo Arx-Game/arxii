@@ -348,8 +348,12 @@ after-effects (`_after_removal`) once the arrival is finished.
 A condition that fades to severity 0 is not deleted. It keeps its row with `resolved_at` set.
 The character's own conditions list, its summary, what others see of the character and the
 fight panel leave it out. Applying it again starts it like a new application on the same row:
-first stage, the new stacks and time, and its bearer is told. `get_active_conditions` still returns it, so its
-check modifiers that do not scale with severity still count.
+every column goes back to what a new row holds, then the first stage, the new stacks and time,
+and its bearer is told. An authored stage step (`advance_condition_stage`) and a failed aging
+check apply a faded condition again in the same way. `advance_condition_severity` brings it back
+where it is: its stacks stay and its stage follows the new severity. `get_active_conditions`
+still returns a faded condition, so its check modifiers that do not scale with severity still
+count.
 
 ### Gear conditions (#5074) [BUILT & WIRED]
 

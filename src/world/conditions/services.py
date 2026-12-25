@@ -1464,18 +1464,16 @@ def _start_again(
 ) -> ApplyConditionResult:
     """A condition that had faded to nothing and is applied again starts like a new one.
 
-    Its row is reused, since a bearer has one row for each condition.
+    Its row is reused, since a bearer has one row for each condition. Every column goes back to
+    what a new row holds, so nothing from the last time stays on it.
     """
+    for column in ConditionInstance._meta.concrete_fields:  # noqa: SLF001
+        if not column.primary_key and column.name not in ("target", "condition"):
+            setattr(existing, column.attname, column.get_default())
+    existing.applied_at = timezone.now()
     for name, value in _fresh_fields(template, params).items():
         setattr(existing, name, value)
     existing.source_persona = params.source_persona or existing.face_of_source()
-    existing.resolved_at = None
-    existing.is_suppressed = False
-    existing.suppressed_until = None
-    existing.modifier_level = None
-    existing.modifier_size = None
-    existing.modifier_vow_level = None
-    existing.modifier_vow_tenths = None
     existing.save()
     tell_condition_landed(existing)
     return ApplyConditionResult(
@@ -2080,10 +2078,10 @@ def advance_condition_stage(*, payload: object, condition_name: str) -> int | No
 
     target = payload.character  # type: ignore[union-attr]
     instance = get_condition_instance(target, template)
-    if instance is None:
+    if instance is None or instance.resolved_at is not None:  # faded to nothing is not on them
         apply_condition(target=target, condition=template)
         instance = get_condition_instance(target, template)
-        if instance is None:
+        if instance is None or instance.resolved_at is not None:
             return None  # application was cancelled or resisted
         # A freshly applied progressive condition already sits on its first
         # stage; entering the space IS the first step, so don't advance again.

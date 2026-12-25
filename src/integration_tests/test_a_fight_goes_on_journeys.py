@@ -25,6 +25,7 @@ from datetime import timedelta
 from decimal import Decimal
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -42,7 +43,7 @@ from actions.factories import (
     ConsequencePoolFactory,
 )
 from commands import pending_actions
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import ComesAndGoes, JourneyCase, Mailbox
 from integration_tests.test_soul_tether_consent_journeys import _TwoWillingSouls
 from world.areas.positioning.factories import (
@@ -66,7 +67,7 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import (
     CONCENTRATION_CHECK_TYPE_NAME,
@@ -130,6 +131,7 @@ from world.conditions.constants import (
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import (
+    advance_condition_stage,
     apply_condition,
     decay_condition_severity,
     remove_condition,
@@ -181,9 +183,11 @@ from world.scenes.tests.cast_test_helpers import (
     make_hostile_castable_technique,
 )
 from world.seeds.modifier_values import seed_level_seam_tables
-from world.traits.factories import CheckSystemSetupFactory
+from world.species.factories import SpeciesFactory
+from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
+from world.vitals.aging import AGING_CHECK_TYPE_NAME, FRAILTY_CONDITION_NAME, run_decline_checks
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_unconscious_condition
@@ -2718,6 +2722,68 @@ class AConditionThatFadesToNothing(_AFightWithAGm):
             [("Dazed", 1, self.stunned), ("Weary", 1, None)],
         )
         self.assertTold(self.tobias, "Your head swims.")
+
+    @tag("regression")
+    def test_applied_again_it_keeps_nothing_from_before(self) -> None:
+        """Regression for a faded condition that came back still marked as rallied against,
+        already tried this round, and tied to the room that had first laid it."""
+        self.mark("Dazed")
+        held = ConditionInstance.objects.get(target=self.tobias, condition=self.dazed)
+        held.rallied = True
+        held.pending_rally_bonus = 2
+        held.last_resist_attempt_at = held.last_rally_attempt_at = timezone.now()
+        held.place_room = RoomProfileFactory()
+        held.save()
+        self.fade(self.dazed)
+
+        self.mark("Dazed")
+
+        back = ConditionInstance.objects.get(target=self.tobias, condition=self.dazed)
+        self.assertEqual(
+            (
+                back.rallied,
+                back.pending_rally_bonus,
+                back.last_resist_attempt_at,
+                back.last_rally_attempt_at,
+                back.place_room,
+            ),
+            (False, 0, None, None, None),
+        )
+
+    @tag("regression")
+    def test_old_age_brings_frailty_back(self) -> None:
+        """Regression for a faded Frailty that a failed aging check deepened without bringing
+        it back, so it stayed off its bearer's list."""
+        sheet = self.tobias.sheet_data
+        sheet.species = SpeciesFactory()
+        sheet.matured_years = 70
+        sheet.save()
+        CheckTypeFactory(name=AGING_CHECK_TYPE_NAME)
+        frailty = ConditionTemplateFactory(name=FRAILTY_CONDITION_NAME)
+        self.mark(frailty.name)
+        self.fade(frailty)
+
+        failure = CheckOutcomeFactory(name="Failure", success_level=-1)
+        with force_check_outcome(failure):
+            run_decline_checks(ic_now=timezone.now())
+
+        severity = get_vitals_consequence_config().frailty_fail_severity
+        self.assertEqual(self.he_reads(), {frailty.name: severity})
+
+    @tag("regression")
+    def test_an_authored_step_brings_it_back(self) -> None:
+        """Regression for a faded condition that an authored flow moved on a stage without
+        bringing it back, so it stayed off its bearer's list."""
+        ConditionStageFactory(condition=self.dazed, stage_order=2)
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        with self.commits():
+            step = advance_condition_stage(
+                payload=SimpleNamespace(character=self.tobias), condition_name="Dazed"
+            )
+
+        self.assertEqual((step, self.he_reads()), (1, {"Dazed": 1}))
 
     @tag("regression")
     def test_it_leaves_the_fight_panel(self) -> None:
