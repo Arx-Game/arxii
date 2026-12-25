@@ -3817,7 +3817,7 @@ describe('CommandInput keeps a page row private', () => {
     expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Nyx=on my way');
   });
 
-  it('a chosen companion never poses a page to the room', async () => {
+  function haveFenwick() {
     mockUseMyCompanions.mockReturnValue({
       data: [
         {
@@ -3831,10 +3831,35 @@ describe('CommandInput keeps a page row private', () => {
         },
       ],
     });
-    render(<CommandInput character="Alice" composerMode={pageRow} />);
+  }
+
+  async function chooseFenwick() {
     const user = userEvent.setup();
     await user.click(screen.getByTestId('companion-selector-trigger'));
     await user.click(screen.getByText('Fenwick'));
+  }
+
+  // Regression for a typed page that the room read: with a companion chosen on a row the room
+  // hears, the companion posed the whole line, `page Nyx=...` included.
+  it.each([
+    'page Nyx=the letter is under the stairs',
+    '/page Nyx=the letter is under the stairs',
+    'whisper Bob=not here',
+  ])('a chosen companion never poses a typed command: %s', async (text) => {
+    haveFenwick();
+    render(
+      <CommandInput character="Alice" composerMode={{ command: 'pose', targets: [], label: '' }} />
+    );
+    await chooseFenwick();
+    write(text);
+    expect(companionEmoteMock).not.toHaveBeenCalled();
+    expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', text.replace(/^\//, ''));
+  });
+
+  it('a chosen companion never poses a page to the room', async () => {
+    haveFenwick();
+    render(<CommandInput character="Alice" composerMode={pageRow} />);
+    await chooseFenwick();
     const box = write('she knows about the letter');
     expect(companionEmoteMock).not.toHaveBeenCalled();
     expect(sendMock).not.toHaveBeenCalled();
@@ -3876,6 +3901,31 @@ describe('CommandInput finds every masked person of a conversation', () => {
       fireEvent.change(box, { target: { value: 'bows to them both.' } });
       fireEvent.keyDown(box, { key: 'Enter' });
       expectScenelessPose('bows to them both.', { target_names: ['Bob', 'Stag Mask'] });
+    }
+  );
+});
+
+// Regression for a page that was posted to a channel: a channel row posted every line, a typed
+// command too, so everyone on the channel read `/page Bob=...`.
+describe('CommandInput keeps a typed page off a channel', () => {
+  const channelRow: ComposerMode = {
+    command: 'channel',
+    targets: [],
+    label: 'Gossip',
+    channelId: 7,
+  };
+
+  it.each(['/page Bob=meet me after', 'page Bob=meet me after'])(
+    'sends %s to Bob and not to the channel',
+    (text) => {
+      sendMock.mockClear();
+      sessionStorage.clear();
+      mockUseMyCompanions.mockReturnValue({ data: [] });
+      render(<CommandInput character="Alice" composerMode={channelRow} />);
+      const box = screen.getByRole('textbox');
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Bob=meet me after');
     }
   );
 });

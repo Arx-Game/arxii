@@ -218,15 +218,19 @@ function typedTargetsOf(line: SendableLine): string[] {
 /** The modes the whole room does not hear. */
 const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt', 'page']);
 
+/** Rows the whole room is not reading, where a typed verb may only be a sentence. */
+const VERBS_ARE_SENTENCES: ReadonlySet<string> = new Set([...PRIVATE_MODES, 'channel']);
+
 /**
  * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
- * In a whisper, table talk or a page the verb must say who it is for (`page Bob=...`): "say
- * nothing to her" is a sentence there, and as a command it would be spoken to the room (#5778).
+ * In a whisper, table talk, a page or a channel the verb must say who it is for
+ * (`page Bob=...`): "say nothing to her" is a sentence there, and as a command it would be
+ * spoken to the room (#5778).
  */
 function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
   if (line.kind === 'command') return true;
   if (!KNOWN_COMMANDS.has(firstWord)) return false;
-  if (!mode || !PRIVATE_MODES.has(mode)) return true;
+  if (!mode || !VERBS_ARE_SENTENCES.has(mode)) return true;
   return (firstWord === 'page' || firstWord === 'whisper') && line.spoken.includes('=');
 }
 
@@ -1088,8 +1092,10 @@ export function CommandInput({
       toast.error(TABLE_TALK_OTHER_PLACE);
       return;
     }
-    // A companion's pose is a pose to the room, so it never answers a private line (#5778).
-    if (asCompanion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
+    // A companion's pose is a pose to the room: it never speaks a typed command, which goes as
+    // the character's own, and it never answers a private line (#5778).
+    const companion = hasExplicitCommandOverride ? null : asCompanion;
+    if (companion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
       toast.error(COMPANION_NOT_PRIVATE);
       return;
     }
@@ -1099,7 +1105,8 @@ export function CommandInput({
       // own action), ack-gated like the companion emote below. With no speaker
       // chosen it has nowhere to send: the rail row carries the picker, and the
       // refusal names what to do.
-      if (dispatchMode?.command === 'channel') {
+      // A typed command is not a channel line: `/page Bob=...` goes to Bob alone.
+      if (dispatchMode?.command === 'channel' && !hasExplicitCommandOverride) {
         const channelId = composerMode?.channelId;
         if (channelId === undefined) {
           toast.error('Choose who to speak as.');
@@ -1147,11 +1154,11 @@ export function CommandInput({
       // double-posting, and the draft is only cleared on a matching success —
       // a rejected request (e.g. a 409 payload conflict on id reuse) keeps the
       // player's text so a retry doesn't mean retyping the whole emote.
-      if (asCompanion) {
+      if (companion) {
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
         markAnswer(clientRequestId);
-        companionEmote(asCompanion.id, spoken, clientRequestId, replyFields(replyTarget))
+        companionEmote(companion.id, spoken, clientRequestId, replyFields(replyTarget))
           .then(() => {
             // Finding 5 (#3760 final review) — a newer edit made while this
             // request was in flight survives, because `acknowledge` no-ops
