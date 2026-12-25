@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.services import create_character_with_sheet
-from world.conditions.services import apply_condition, remove_condition
+from world.conditions.services import apply_condition
 from world.dreams.models import DreamReflection
-from world.dreams.services import get_dream_space
 from world.vitals.factories import grant_dreamside_opening
 
 if TYPE_CHECKING:
@@ -67,14 +66,3 @@ class DreamSleeperTestMixin:
             waking_room=RoomProfileFactory(objectdb=waking_room),
             dream_room=dream_profile,
         )
-
-    def _two_sleepers_in_different_rooms(self) -> tuple[CharacterSheet, CharacterSheet]:
-        walker = self._sleeping_sheet("Walker")
-        host = self._sleeping_sheet("Host")
-        return walker, host
-
-    def _dream_room_of(self, room: ObjectDB) -> ObjectDB | None:
-        return get_dream_space(room=room)
-
-    def _wake(self, sheet: CharacterSheet) -> None:
-        remove_condition(sheet.character, self.template)
