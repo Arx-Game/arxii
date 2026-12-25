@@ -43,7 +43,7 @@ from world.vitals.models import CharacterVitals
 
 ENDED = "You end the duel. Nobody wins it."
 YIELDED = "You yield the duel."
-BACK = "Tobias is back, so the duel goes on."
+BACK = "The duel goes on because Tobias is back."
 FULL_HEALTH = 100
 LONG_IDLE = 16 * 60  # the Who list calls 15 minutes without input idle
 

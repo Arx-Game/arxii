@@ -638,7 +638,7 @@ class YieldAction(Action):
             message = "You end the duel. Nobody wins it."
         elif kwargs.get("end_without_winner") and other is not None:
             name = _duellist_name(actor, other.character_sheet, None)
-            return ActionResult(success=False, message=f"{name} is back, so the duel goes on.")
+            return ActionResult(success=False, message=f"The duel goes on because {name} is back.")
         else:
             encounter = yield_duel(participant)
             message = "You yield the duel."

@@ -84,7 +84,7 @@ export function DuelYieldControls({
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // "… is back, so the duel goes on." stops being true when they drop out again.
+  // "The duel goes on because … is back." stops being true when they drop out again.
   useEffect(() => {
     if (otherDuelistAway) setError(null);
   }, [otherDuelistAway]);

@@ -181,7 +181,7 @@ describe('DuelYieldControls — yield button', () => {
     setupMocks();
     mockMutateAsync.mockResolvedValueOnce({
       success: false,
-      message: 'Sable is back, so the duel goes on.',
+      message: 'The duel goes on because Sable is back.',
     });
     const wrapper = createWrapper();
 
@@ -191,7 +191,7 @@ describe('DuelYieldControls — yield button', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'End the duel' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Sable is back, so the duel goes on.'
+      'The duel goes on because Sable is back.'
     );
     rerender(<DuelYieldControls {...defaultYieldProps({ otherDuelistAway: false })} />);
 
