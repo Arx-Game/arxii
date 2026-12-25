@@ -32,7 +32,7 @@ the suite because the suite never encoded the relationship the field's `help_tex
 promised — only the raw lookup, which was internally consistent with itself just
 backwards relative to intent.
 
-**`world/checks/tests/test_chart_direction.py` is now the guard.** It asserts the
+**`integration_tests/fuzz/test_band_and_slide_properties.py` is now the guard.** It asserts the
 *directional* property directly — a stronger roller's success rate must exceed a weaker
 roller's, across the full seeded `rank_difference` range — rather than pinning any one
 chart's exact bands, so a future re-seed of the content can't silently reintroduce the
