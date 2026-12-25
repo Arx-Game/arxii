@@ -1454,12 +1454,12 @@ class CatchingUpOnTidings(JourneyCase):
         self.assertIn(f"{names['Jailed']} sentenced (Imprisonment)", told)
         self.assertNotIn(names["Cleared"], told)
         self.assertNotIn(names["Waiting"], told)
-        # The web page reads the same feed.
+        # The web page reads the same feed. A verdict has no label beside its kind (#5746).
         rows = self.api(self.account_of(self.ysmay)).get("/api/tidings/feed/")
         self.assertEqual(rows.status_code, 200, rows.content)
         self.assertEqual(
             [(row["kind"], row["subject"], row["category"]) for row in rows.json()],
-            [("verdict", names["Jailed"], "justice")],
+            [("verdict", names["Jailed"], None)],
         )
 
 

@@ -7,7 +7,8 @@ The rules, from ``ConsentMode`` and the docstrings of ``world.consent.services``
 - In a group that asks before acting (a makeover) a whitelisted actor skips the ask, even
   under "Allowlist only". Otherwise ASK asks, EVERYONE allows and ALLOWLIST refuses, and an
   actor with no tenure (a staff puppet) is still asked about.
-- In every other group there is no asking: ASK reads as EVERYONE.
+- In every other group there is no asking. ASK is refused as a setting there (#5709), and a
+  row stored before that check still reads as EVERYONE.
 - "Whitelist entries are consulted anywhere on the chain": an entry on the group above
   admits for the groups beneath it.
 - RIVALS admits a declared *mutual* rival, and a rule on the group above governs beneath it.
@@ -25,8 +26,12 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.consent.constants import ConsentMode, ConsentOutcome
-from world.consent.factories import SocialConsentCategoryFactory
+from world.consent.factories import (
+    SocialConsentCategoryFactory,
+    SocialConsentCategoryRuleFactory,
+)
 from world.consent.services import (
+    ModeNotOfferedError,
     add_social_consent_blacklist,
     add_social_consent_whitelist,
     consent_blocks_targeting,
@@ -67,6 +72,15 @@ class ConsentAnswers(HypothesisTestCase):
         )
         return group, above
 
+    def set_rule(self, preference, group, mode: str) -> None:
+        """The owner's rule for the group. Where ASK is refused, it is stored as an old row."""
+        if mode == ConsentMode.ASK and not group.asks_before_acting:
+            with self.assertRaises(ModeNotOfferedError):
+                set_social_consent_category_rule(preference, group, mode)
+            SocialConsentCategoryRuleFactory(preference=preference, category=group, mode=mode)
+        else:
+            set_social_consent_category_rule(preference, group, mode)
+
     def answers(self, *, asks: bool, mode: str) -> dict[str, tuple]:
         """The answer and the yes or no a mode gives an unlisted actor, known and unknown,
         when it is the group's default (its owner never saved any terms) and when it is a rule."""
@@ -81,9 +95,7 @@ class ConsentAnswers(HypothesisTestCase):
                     mode, ConsentMode.EVERYONE
                 )
                 group, _ = self.make_group(asks=asks, default=other)
-                set_social_consent_category_rule(
-                    set_social_consent_preference(owner, True), group, mode
-                )
+                self.set_rule(set_social_consent_preference(owner, True), group, mode)
             for who, tenure in (("known", actor), ("unknown", None)):
                 asked = {"owner_tenure": owner, "category": group, "actor_tenure": tenure}
                 given_answers[f"{who} by {source}"] = (
@@ -155,6 +167,8 @@ class ConsentAnswers(HypothesisTestCase):
     @example(True, ConsentMode.EVERYONE, True, False, "group", None, True)
     # An actor with no tenure is on no list, so is still asked about.
     @example(True, ConsentMode.ASK, False, True, "group", "group", False)
+    # An old "Ask me" on a group that does not ask reads as "Always allow".
+    @example(False, ConsentMode.ASK, True, True, None, None, True)
     # The whitelist of the group above admits to the group beneath it.
     @example(False, ConsentMode.ALLOWLIST, True, True, "above", None, True)
     @settings(max_examples=25, deadline=None)
@@ -166,7 +180,7 @@ class ConsentAnswers(HypothesisTestCase):
         group, above = self.make_group(asks=asks, default=ConsentMode.EVERYONE if by_rule else mode)
         preference = set_social_consent_preference(owner, switch_on)
         if by_rule:
-            set_social_consent_category_rule(preference, group, mode)
+            self.set_rule(preference, group, mode)
         where = {"group": group, "above": above}
         if white:
             add_social_consent_whitelist(owner, actor, where[white])
