@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { CHARACTER, mockRestRoutes } from '../support/gameHarness';
 
@@ -10,6 +10,10 @@ import { CHARACTER, mockRestRoutes } from '../support/gameHarness';
 
 const KEEP_A_MANAGER = 'The covenant must keep at least one member who can manage ranks.';
 const SECONDARY_ONLY = "A minor member's vow only ever burns in the secondary lane.";
+
+/** The membership ids of the two rows. */
+const OWN = 100;
+const HOBB = 101;
 
 const RIGHTS = { can_invite: false, can_kick: true, can_manage_ranks: true, can_request_gm: true };
 const NONE = { can_invite: false, can_kick: false, can_manage_ranks: false, can_request_gm: false };
@@ -53,7 +57,7 @@ const pageOf = (results: object[]) => ({
 });
 
 /** The covenant page of a character who is a leader, or a minor member. */
-async function openCovenant(page: Page, minor: boolean) {
+async function openCovenant(page: Page, minor: boolean, gmRequests: object[] = []) {
   const own = minor
     ? {
         standing: 'minor',
@@ -66,7 +70,7 @@ async function openCovenant(page: Page, minor: boolean) {
   await page.route('**/api/magic/rituals/?*', (route) => route.fulfill({ json: pageOf([]) }));
   await page.route('**/api/magic/rituals/', (route) => route.fulfill({ json: pageOf([]) }));
   await page.route('**/api/group-story-requests/**', (route) =>
-    route.fulfill({ json: pageOf([]) })
+    route.fulfill({ json: pageOf(gmRequests) })
   );
   await page.route('**/api/covenants/**', (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -78,8 +82,8 @@ async function openCovenant(page: Page, minor: boolean) {
     if (path.includes('/character-roles/')) {
       return route.fulfill({
         json: pageOf([
-          member(100, CHARACTER.character_id, 'Ysmay', RANKS[minor ? 1 : 0], own),
-          member(101, 9001, 'Hobb', RANKS[1], minor ? { viewer_capabilities: NONE } : {}),
+          member(OWN, CHARACTER.character_id, 'Ysmay', RANKS[minor ? 1 : 0], own),
+          member(HOBB, 9001, 'Hobb', RANKS[1], minor ? { viewer_capabilities: NONE } : {}),
         ]),
       });
     }
@@ -150,5 +154,177 @@ for (const [name, size] of [
     await expect(row.getByRole('button', { name: 'Engage' })).toBeDisabled();
     await expect(row.getByText(SECONDARY_ONLY)).toBeVisible();
     await picture(page, info, `a-minor-member-${name}`);
+  });
+}
+
+interface RefusedRequest {
+  /** What the player asks for; the picture is named for it. */
+  asks: string;
+  /** The one request the page sends for it. */
+  sends: string;
+  answer: { status: number; json: object };
+  /** The server's sentence, as the page shows it. */
+  reads: string;
+  /** The part of the page that has to show the sentence. */
+  where: (page: Page) => Locator;
+  press: (page: Page, where: Locator) => Promise<void>;
+  /** The viewer is the minor member, not the leader. */
+  minor?: true;
+  /** A request for a GM is open. */
+  gmRequest?: true;
+}
+
+/** A refusal of the covenant endpoints. */
+const says = (detail: string) => ({ status: 400, json: { detail } });
+/** A refusal of an action: the dispatch endpoint answers 200, and `success` says that it failed. */
+const refuses = (message: string) => ({ status: 200, json: { success: false, message } });
+
+const DISPATCH = `POST /api/actions/characters/${CHARACTER.character_id}/dispatch/`;
+const BELOW_YOU = 'You can only remove members ranked below you.';
+const ALL_AT_ONCE = "You must reorder all of the covenant's ranks at once.";
+const NAME_TAKEN = 'A rank with this name already exists for this covenant.';
+const ONE_REQUEST =
+  'A covenant can have one open request for a GM. Withdraw it before you post another.';
+const NOT_OPEN = 'This group story request cannot be processed in its current state.';
+const NO_TRANSFER = 'The covenant treasury transfer could not be completed.';
+const NO_AUTHORITY = 'Your rank does not carry the authority to spend from the covenant treasury.';
+
+const memberRow = (name: string) => (page: Page) =>
+  page.getByTestId('member-row').filter({ hasText: name });
+const founderRank = (page: Page) => page.getByTestId('rank-row').first();
+const treasury = (page: Page) => page.getByTestId('treasury-panel');
+const recruiting = (page: Page) =>
+  page.locator('section').filter({ has: page.getByText('Recruiting a GM', { exact: true }) });
+
+/** Presses a button and then the same button in the question that opens. */
+const pressTwice = (name: string) => async (page: Page, where: Locator) => {
+  await where.getByRole('button', { name }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name }).click();
+};
+const moveCoppers = (button: string) => async (_page: Page, where: Locator) => {
+  await where.getByTestId('treasury-amount-input').fill('500');
+  await where.getByRole('button', { name: button }).click();
+};
+
+// Each sentence is what the real server sends for that request; the comment names its line.
+// Disengage is not here: the server has no refusal for it (`disengage`, covenants/views.py:182).
+const REFUSED: RefusedRequest[] = [
+  {
+    asks: 'remove a member',
+    sends: `POST /api/covenants/character-roles/${HOBB}/kick/`,
+    // covenants/views.py:237, raised at covenants/services.py:656: Hobb has risen meanwhile.
+    answer: says(BELOW_YOU),
+    reads: BELOW_YOU,
+    where: memberRow('Hobb'),
+    press: pressTwice('Remove'),
+  },
+  {
+    asks: 'give a rank',
+    sends: 'POST /api/covenants/ranks/2/assign-member/',
+    // covenants/views.py:775; `test_one_leader_moves_the_other_down_and_no_further`.
+    answer: says(KEEP_A_MANAGER),
+    reads: KEEP_A_MANAGER,
+    where: memberRow('Ysmay'),
+    press: async (_page, where) => {
+      await where.getByTestId('assign-rank-select').selectOption('2');
+    },
+  },
+  {
+    asks: 'move a rank',
+    sends: 'POST /api/covenants/ranks/reorder/',
+    // covenants/views.py:740, raised at covenants/services.py:1245: another leader made a rank.
+    answer: says(ALL_AT_ONCE),
+    reads: ALL_AT_ONCE,
+    where: founderRank,
+    press: async (_page, where) => {
+      await where.getByRole('button', { name: 'Move rank down' }).click();
+    },
+  },
+  {
+    asks: 'delete a rank',
+    sends: 'DELETE /api/covenants/ranks/1/',
+    // covenants/views.py:705, raised at covenants/services.py:1127.
+    answer: says(KEEP_A_MANAGER),
+    reads: KEEP_A_MANAGER,
+    where: founderRank,
+    press: pressTwice('Delete'),
+  },
+  {
+    asks: 'create a rank',
+    sends: 'POST /api/covenants/ranks/',
+    // covenants/serializers.py:175; `test_a_rank_name_that_is_taken_is_refused_in_words`.
+    answer: { status: 400, json: { name: [NAME_TAKEN] } },
+    reads: `name: ${NAME_TAKEN}`,
+    where: (page) => page.getByTestId('rank-management-panel'),
+    press: async (_page, where) => {
+      await where.getByPlaceholder('New rank name').fill('Member');
+      await where.getByRole('button', { name: 'Create' }).click();
+    },
+  },
+  {
+    asks: 'request a GM',
+    sends: DISPATCH,
+    // actions/definitions/gm_stories.py:667; `test_the_founder_asks_for_a_gm`.
+    answer: refuses(ONE_REQUEST),
+    reads: ONE_REQUEST,
+    where: recruiting,
+    press: async (page, where) => {
+      await where.getByRole('button', { name: 'Request a GM' }).click();
+      await where.getByLabel('Message to prospective GMs').fill('We need a road.');
+      await where.getByRole('button', { name: 'Post Request' }).click();
+    },
+  },
+  {
+    asks: 'withdraw the request for a GM',
+    sends: DISPATCH,
+    // actions/definitions/gm_stories.py:791, stories/exceptions.py:52: a GM has claimed it.
+    answer: refuses(NOT_OPEN),
+    reads: NOT_OPEN,
+    where: recruiting,
+    press: async (_page, where) => {
+      await where.getByRole('button', { name: 'Withdraw' }).click();
+    },
+    gmRequest: true,
+  },
+  {
+    asks: 'put money in the treasury',
+    sends: DISPATCH,
+    // `deposit_covenant_funds`, covenants/treasury.py:54: the purse holds less.
+    answer: refuses(NO_TRANSFER),
+    reads: NO_TRANSFER,
+    where: treasury,
+    press: moveCoppers('Deposit'),
+  },
+  {
+    asks: 'take money from the treasury',
+    sends: DISPATCH,
+    // `withdraw_covenant_funds`, covenants/treasury.py:69: only the first rank may spend.
+    answer: refuses(NO_AUTHORITY),
+    reads: NO_AUTHORITY,
+    where: treasury,
+    press: moveCoppers('Withdraw'),
+    minor: true,
+  },
+];
+
+for (const refused of REFUSED) {
+  test(`refused in words: ${refused.asks}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const open = { id: 3, covenant: 7, message: 'We need a road.', status: 'pending' };
+    await openCovenant(page, refused.minor ?? false, refused.gmRequest ? [open] : []);
+    const sent: string[] = [];
+    await page.route('**/api/**', (route) => {
+      const method = route.request().method();
+      if (method === 'GET') return route.fallback();
+      sent.push(`${method} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill(refused.answer);
+    });
+
+    const where = refused.where(page);
+    await refused.press(page, where);
+
+    await expect(where.getByRole('alert')).toHaveText(refused.reads);
+    expect(sent).toEqual([refused.sends]);
+    await picture(page, info, `refused-to-${refused.asks.replaceAll(' ', '-')}`);
   });
 }

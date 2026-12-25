@@ -568,6 +568,22 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertIn("Rank assigned.", told)
 
     @tag("regression")
+    def test_a_rank_name_that_is_taken_is_refused_in_words(self) -> None:
+        """Regression for #5794. The page read "The fields covenant, name must make a unique
+        set.", for a new rank and for a rename."""
+        taken = {"name": ["A rank with this name already exists for this covenant."]}
+
+        made = self.page("Ysmay").post(
+            RANKS_URL, {"covenant": self.covenant_pk, "name": "Member", "tier": 4}, format="json"
+        )
+        renamed = self.page("Ysmay").patch(
+            f"{RANKS_URL}{self.rank('Warden').pk}/", {"name": "Member"}, format="json"
+        )
+
+        for refused in (made, renamed):
+            self.assertEqual((refused.status_code, refused.json()), (HTTPStatus.BAD_REQUEST, taken))
+
+    @tag("regression")
     def test_the_only_leader_cannot_hand_the_top_rank_to_themselves(self) -> None:
         """Regression for #5794. The refusal leaves the leader on the top rank."""
         self.corvin_leaves()

@@ -147,6 +147,9 @@ class CovenantRankSerializer(serializers.ModelSerializer):
             "can_request_gm",
         ]
         read_only_fields = ["id"]
+        # Without this, DRF refuses a taken name or tier first, with its own "must make a
+        # unique set" line, and the sentences of ``validate`` never reach the page (#5794).
+        validators: list = []
 
     def validate(self, attrs: dict) -> dict:
         inst: CovenantRank | None = self.instance  # type: ignore[assignment]
