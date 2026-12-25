@@ -331,7 +331,7 @@ on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `PlayerMail` | Tenure-targeted mail with threading | `sender_tenure` (FK, nullable), `recipient_tenure` (FK), `subject`, `message`, `sent_date`, `read_date`, `archived`, `in_reply_to` (FK self) |
+| `PlayerMail` | Tenure-targeted mail with threading. A player may write to a tenure `listed_for` them or one that wrote to them (#5692) | `sender_tenure` (FK, nullable), `recipient_tenure` (FK), `subject`, `message`, `sent_date`, `read_date`, `archived`, `in_reply_to` (FK self) |
 
 ### Families
 
@@ -588,8 +588,16 @@ The board and journal feeds did that until #5585.
 `origin_realm`; an unknown slug matches nothing). The roster page reads `?realm=` and
 offers a realm select; a realm page's Characters section hands off with it.
 
+**Who is listed:** `RosterEntry.objects.listed_for(user)`. Staff see every entry; anyone
+else sees an NPC-shelf entry only when they hold its active tenure or created it (#3426).
+The entries and the tenure search below both start from it, and so do the fields that name a
+character by its tenure or entry: `allowed_tenure` and `blocked_tenure` of the consent lists
+and `friend` of the friends list. Any other id is answered like one that does not exist
+(#5692).
+
 ### Tenures (`/api/roster/tenures/`)
-- `GET /api/roster/tenures/` - List tenures with search by character name
+- `GET /api/roster/tenures/` - List tenures with search by character name, of the entries
+  `listed_for` the caller (#5692)
 - `GET /api/roster/tenures/mine/` - Current user's active tenures (for dropdown selection)
 
 ### Mail (`/api/roster/mail/`) — the OOC player-to-player mail surface (#2160, ADR-0226)
