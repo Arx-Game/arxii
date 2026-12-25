@@ -45,7 +45,11 @@ from world.stories.constants import (
     StoryMaturity,
     StoryOwner,
 )
-from world.stories.exceptions import MaturityPromotionError, StoryGMOfferError
+from world.stories.exceptions import (
+    MaturityPromotionError,
+    StoryGMOfferError,
+    StoryGMOfferWaitingError,
+)
 from world.stories.models import (
     AggregateBeatContribution,
     AssistantGMClaim,
@@ -179,8 +183,9 @@ class StoryListSerializer(serializers.ModelSerializer):
         source="active_gms.count",
         read_only=True,
     )
+    # Counted by the list query (``StoryViewSet.get_queryset``).
     participants_count = serializers.IntegerField(
-        source="participants.filter(is_active=True).count",
+        source="active_participants_count",
         read_only=True,
     )
 
@@ -291,6 +296,14 @@ class StoryDetailSerializer(serializers.ModelSerializer):
     primary_table = serializers.PrimaryKeyRelatedField(read_only=True)
     chapters_count = serializers.IntegerField(source="chapters.count", read_only=True)
     progress = serializers.SerializerMethodField()
+    can_send_ooc = serializers.SerializerMethodField()
+
+    def get_can_send_ooc(self, obj: Story) -> bool:
+        """Whether the reader may send this story's OOC notice, so the page need not guess."""
+        from world.stories.permissions import user_may_send_story_ooc  # noqa: PLC0415
+
+        request = self.context.get("request")
+        return request is not None and user_may_send_story_ooc(request.user, obj)
 
     def validate_scope(self, value: str) -> str:
         """A GM who is not staff may not set a scope wider than their level allows (rule 30)."""
@@ -328,6 +341,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "primary_table",
             "chapters_count",
             "progress",
+            "can_send_ooc",
             "created_at",
             "updated_at",
             "completed_at",
@@ -2276,6 +2290,7 @@ class ResolveEpisodeInputSerializer(serializers.Serializer):
 
     Validates:
         - An active progress record exists for the episode's story.
+        - That record stands on this episode (``resolve_refusal``).
 
     Routing is automatic (#3565): the transition fires by authored order, so
     this only ever resolves ``progress`` into validated_data.
@@ -2292,6 +2307,11 @@ class ResolveEpisodeInputSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"non_field_errors": "No active progress record found for this episode's story."}
             )
+        from world.stories.services.episodes import resolve_refusal  # noqa: PLC0415
+
+        refusal = resolve_refusal(progress, episode)
+        if refusal is not None:
+            raise serializers.ValidationError({"non_field_errors": refusal})
         attrs["progress"] = progress
         return attrs
 
@@ -2388,6 +2408,17 @@ class MarkBeatInputSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"non_field_errors": "No active progress record found for this beat's story."}
             )
+        from world.stories.services.beats import legend_mark_refusal  # noqa: PLC0415
+
+        refusal = legend_mark_refusal(
+            progress=progress,
+            beat=beat,
+            outcome=attrs["outcome"],
+            participants=attrs["participants"],
+            extra_participants=attrs["extra_participants"],
+        )
+        if refusal is not None:
+            raise serializers.ValidationError({"non_field_errors": refusal})
         attrs["progress"] = progress
         return attrs
 
@@ -2938,8 +2969,13 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
             raise serializers.ValidationError({"non_field_errors": StoryGMOfferError.HAS_A_TABLE})
 
         from world.gm.models import GMProfile  # noqa: PLC0415
+        from world.stories.services.tables import offer_is_waiting  # noqa: PLC0415
 
         attrs["offered_to"] = GMProfile.objects.get(pk=attrs["gm_profile_id"])
+        if offer_is_waiting(story, attrs["offered_to"]):
+            raise serializers.ValidationError(
+                {"non_field_errors": StoryGMOfferWaitingError().user_message}
+            )
         return attrs
 
 

@@ -56582,6 +56582,8 @@ export interface components {
       readonly progress: {
         [key: string]: unknown;
       } | null;
+      /** @description Whether the reader may send this story's OOC notice, so the page need not guess. */
+      readonly can_send_ooc: boolean;
       /** Format: date-time */
       readonly created_at: string;
       /** Format: date-time */

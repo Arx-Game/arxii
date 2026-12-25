@@ -154,9 +154,10 @@ def record_gm_marked_outcome(  # noqa: PLR0913
       - GROUP:     writes gm_table (from GroupStoryProgress).
       - GLOBAL:    writes neither (the beat's story owner is the sole identifier).
 
-    ``participants`` — explicit list of Persona instances for GROUP-owned
-        LEGEND_AWARD pools. Required when the matching pool contains a
-        LEGEND_AWARD effect; otherwise ignored for GROUP owner.
+    ``participants`` — the Persona instances credited for a GROUP-owned beat. With
+        nobody named, a completion that awards legend and holds no stakes contract
+        credits the members with a seat at the run's table, as they are when a beat
+        expires (``_expiry_participants``).
 
     ``extra_participants`` — additional Persona instances to credit alongside
         the progress's primary persona in CHARACTER owner. Ignored for other
@@ -181,6 +182,9 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         - beat.predicate_type == GM_MARKED
         - outcome in {SUCCESS, FAILURE}
 
+    Raises ``LegendAwardScopeError`` or ``LegendAwardParticipantMissingError`` before
+    anything is written when the beat's legend could be credited to nobody.
+
     Flips beat.outcome in-place, creates and returns a BeatCompletion row.
     """
     # Defensive guard: MarkBeatInputSerializer validates this for API callers.
@@ -199,6 +203,15 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         raise ValueError(msg)
 
     owner = progress.story.owner
+    explicit_participants = _marked_participants(
+        progress,
+        beat,
+        outcome,
+        participants=participants,
+        extra_participants=extra_participants,
+        outcome_key=outcome_key,
+    )
+    _check_legend_can_be_credited(beat, outcome, progress, explicit_participants, outcome_key)
     completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
@@ -215,10 +228,121 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         completion_kwargs=completion_kwargs,
         progress=progress,
         owner=owner,
-        explicit_participants=participants if owner == StoryOwner.GROUP else extra_participants,
+        explicit_participants=explicit_participants,
         resolved_by=resolved_by,
         outcome_key=outcome_key,
     )
+
+
+def _legend_pool(beat: Beat, outcome: BeatOutcome, outcome_key: str) -> ConsequencePool | None:
+    """A pool with a LEGEND_AWARD that this completion would fire, or None.
+
+    Both places one can fire from: the beat's own pool and the branch each open stake takes.
+    """
+    from world.stories.services.stake_resolution import (  # noqa: PLC0415
+        _open_stakes_for,
+        _select_stake_resolution,
+        _withdrawn_consent_stake_ids,
+    )
+
+    pools = [_pool_for_outcome(beat, outcome)]
+    stakes = _open_stakes_for(beat)
+    if stakes:
+        withdrawn = _withdrawn_consent_stake_ids(beat, stakes)
+        for stake in stakes:
+            resolution, _column = _select_stake_resolution(
+                stake, outcome, withdrawn, outcome_key=outcome_key
+            )
+            if resolution is not None:
+                pools.append(resolution.consequence_pool)
+    return next((pool for pool in pools if pool and _pool_has_legend_award(pool)), None)
+
+
+def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its beat
+    progress: AnyStoryProgress,
+    beat: Beat,
+    outcome: BeatOutcome,
+    *,
+    participants: list[Persona] | None = None,
+    extra_participants: list[Persona] | None = None,
+    outcome_key: str = "",
+) -> list[Persona] | None:
+    """Who a completion names: for a GROUP story's legend with nobody named, its members.
+
+    A completion that awards no legend keeps what was named, so its stakes and effects
+    reach nobody new. So does a beat under a stakes contract: the contract has its own list
+    of who took part.
+    """
+    from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
+
+    owner = progress.story.owner
+    if owner != StoryOwner.GROUP:
+        return extra_participants
+    if participants or get_open_activation(beat) is not None:
+        return participants
+    if _legend_pool(beat, outcome, outcome_key) is None:
+        return participants
+    return _expiry_participants(progress, owner)
+
+
+def _check_legend_can_be_credited(
+    beat: Beat,
+    outcome: BeatOutcome,
+    progress: AnyStoryProgress,
+    explicit_participants: list[Persona] | None,
+    outcome_key: str = "",
+) -> None:
+    """Refuse, before anything is written, a completion whose legend nobody could get.
+
+    The pool guard (``_check_legend_award_guards``) would refuse it too, but only after the
+    beat was flipped, and the rollback leaves the cached ``Beat`` reading as marked.
+    A beat under a stakes contract pays its legend through the contract, so it passes.
+    """
+    from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
+
+    if get_open_activation(beat) is not None:
+        return
+    pool = _legend_pool(beat, outcome, outcome_key)
+    if pool is None:
+        return
+    owner = progress.story.owner
+    if owner == StoryOwner.CHARACTER:
+        participants = _character_owner_participants(progress, explicit_participants)
+    elif owner == StoryOwner.GROUP:
+        participants = explicit_participants or []
+    else:
+        participants = []
+    _check_legend_award_guards(
+        pool=pool, owner=owner, participants=participants, skipping_legend=False
+    )
+
+
+def legend_mark_refusal(
+    *,
+    progress: AnyStoryProgress,
+    beat: Beat,
+    outcome: BeatOutcome,
+    participants: list[Persona] | None,
+    extra_participants: list[Persona] | None,
+) -> str | None:
+    """Why marking this beat would be refused for its legend, or None.
+
+    The web's input serializer asks it, so the GM gets the sentence as a refused request.
+    """
+    from world.societies.exceptions import LegendError  # noqa: PLC0415
+
+    explicit = _marked_participants(
+        progress,
+        beat,
+        outcome,
+        participants=participants,
+        extra_participants=extra_participants,
+    )
+    try:
+        _check_legend_can_be_credited(beat, outcome, progress, explicit)
+    except LegendError as exc:
+        return exc.user_message
+    return None
 
 
 def _owner_completion_kwargs(  # noqa: PLR0913
@@ -1131,6 +1255,17 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
         completion_kwargs["ran_by_table"] = progress.gm_table
     # GLOBAL: no owner-specific FK
 
+    # A covenant's legend goes to the members at the table. A legend nobody can be given
+    # (a world story's) leaves the beat open: the change that met it must still happen.
+    from world.societies.exceptions import LegendError  # noqa: PLC0415
+
+    participants = _marked_participants(progress, beat, new_outcome)
+    try:
+        _check_legend_can_be_credited(beat, new_outcome, progress, participants)
+    except LegendError as exc:
+        logger.warning("Beat %s left open: %s", beat.pk, exc.user_message)
+        return
+
     # The shared completion tail flips the outcome and settles it like any marked beat:
     # stakes grade, the beat share and the story end pay, and the lock closes (#4599).
     _create_completion_and_fire_pool(
@@ -1139,7 +1274,7 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
         completion_kwargs=completion_kwargs,
         progress=progress,
         owner=owner,
-        explicit_participants=None,
+        explicit_participants=participants,
     )
 
 
@@ -1149,6 +1284,8 @@ _CHARACTER_SHEET_PREDICATES = {
     BeatPredicateType.ACHIEVEMENT_HELD,
     BeatPredicateType.CONDITION_HELD,
     BeatPredicateType.CODEX_ENTRY_UNLOCKED,
+    BeatPredicateType.FACTION_STANDING_AT_LEAST,
+    BeatPredicateType.NPC_REGARD_AT_LEAST,
 }
 
 
@@ -1185,22 +1322,19 @@ def _evaluate_predicate_any_member(beat: Beat, progress: AnyStoryProgress) -> Be
     Uses the per-sheet predicate helpers (_evaluate_achievement_held etc.)
     so the member-check logic stays consistent with CHARACTER owner.
     """
+    evaluate = {
+        BeatPredicateType.ACHIEVEMENT_HELD: _evaluate_achievement_held,
+        BeatPredicateType.CONDITION_HELD: _evaluate_condition_held,
+        BeatPredicateType.CODEX_ENTRY_UNLOCKED: _evaluate_codex_entry_unlocked,
+        BeatPredicateType.CHARACTER_LEVEL_AT_LEAST: _evaluate_character_level,
+        BeatPredicateType.FACTION_STANDING_AT_LEAST: _evaluate_faction_standing_at_least,
+        BeatPredicateType.NPC_REGARD_AT_LEAST: _evaluate_npc_regard_at_least,
+    }.get(beat.predicate_type)
+    if evaluate is None:
+        return BeatOutcome.UNSATISFIED
     for member_sheet in _members_for_beat(beat, progress):
-        match beat.predicate_type:
-            case BeatPredicateType.ACHIEVEMENT_HELD:
-                if _evaluate_achievement_held(beat, member_sheet) == BeatOutcome.SUCCESS:
-                    return BeatOutcome.SUCCESS
-            case BeatPredicateType.CONDITION_HELD:
-                if _evaluate_condition_held(beat, member_sheet) == BeatOutcome.SUCCESS:
-                    return BeatOutcome.SUCCESS
-            case BeatPredicateType.CODEX_ENTRY_UNLOCKED:
-                if _evaluate_codex_entry_unlocked(beat, member_sheet) == BeatOutcome.SUCCESS:
-                    return BeatOutcome.SUCCESS
-            case BeatPredicateType.CHARACTER_LEVEL_AT_LEAST:
-                if _evaluate_character_level(beat, member_sheet) == BeatOutcome.SUCCESS:
-                    return BeatOutcome.SUCCESS
-            case _:
-                return BeatOutcome.UNSATISFIED
+        if evaluate(beat, member_sheet) == BeatOutcome.SUCCESS:
+            return BeatOutcome.SUCCESS
     return BeatOutcome.UNSATISFIED
 
 
