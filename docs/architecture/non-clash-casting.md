@@ -56,8 +56,10 @@ flowchart LR
 ```
 
 ### AoE expansion (#1321) [BUILT & WIRED]
-- **Standalone AREA** — `resolve_targets` (`world/magic/services/targeting.py`) auto-expands to all
-  eligible scene personas (relationship-derived: SELF→caster only, ALLY/ENEMY→all others).
+- **Standalone AREA** — `resolve_targets` (`world/magic/services/targeting.py`) auto-expands to
+  the people the caster can see in the room, as the target picker lists them (`PersonSeen`, #5774;
+  relationship-derived: SELF→caster only, ALLY/ENEMY→all others). A hostile AREA cast is refused
+  outside a fight, as a hostile FILTERED_GROUP one is.
 - **Combat AREA/FILTERED_GROUP** — `CombatRoundActionTarget` join table (`world/combat/models.py`)
   stores per-`CombatOpponent` target rows. AREA auto-expands to all active opponents;
   FILTERED_GROUP uses the stored/supplied subset. Per-target damage + conditions expand in
