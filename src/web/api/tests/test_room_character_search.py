@@ -65,9 +65,9 @@ class RoomCharacterSearchViewTests(TestCase):
         return request
 
     def _call_view(self, room_contents, search=""):
-        """Call the view directly with patched puppeted characters + scene state.
+        """Call the view directly with a patched acting character + scene state.
 
-        Patches ``get_puppeted_characters`` so the view sees ``self.caller``,
+        Patches ``acting_persona`` so the view sees ``self.caller``,
         and patches the caller's ``scene_state`` property + ``db_location`` FK
         so the view iterates the given ``room_contents``.
         """
@@ -80,7 +80,10 @@ class RoomCharacterSearchViewTests(TestCase):
         with (
             mock.patch("web.api.views.search_views.can_perceive", return_value=True),
             mock.patch.object(
-                type(self.account), "get_puppeted_characters", return_value=[self.caller]
+                RoomCharacterSearchAPIView,
+                "acting_persona",
+                new_callable=mock.PropertyMock,
+                return_value=self.caller.sheet_data.primary_persona,
             ),
             mock.patch.object(
                 type(self.caller), "scene_state", new_callable=mock.PropertyMock
@@ -115,9 +118,14 @@ class RoomCharacterSearchViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data, [])
 
-    def test_no_puppeted_character_returns_empty(self):
+    def test_no_acting_character_returns_empty(self):
         request = self._make_request()
-        with mock.patch.object(type(self.account), "get_puppeted_characters", return_value=[]):
+        with mock.patch.object(
+            RoomCharacterSearchAPIView,
+            "acting_persona",
+            new_callable=mock.PropertyMock,
+            return_value=None,
+        ):
             view = RoomCharacterSearchAPIView()
             resp = view.get(request)
         self.assertEqual(resp.status_code, 200)

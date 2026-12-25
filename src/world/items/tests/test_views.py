@@ -24,13 +24,10 @@ class ItemViewTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from evennia.accounts.models import AccountDB
+        from evennia_extensions.factories import AccountFactory
 
-        cls.user = AccountDB.objects.create_user(
-            username="itemtestuser",
-            email="items@test.com",
-            password="testpass123",
-        )
+        # The game's Account typeclass, which is what a signed-in request carries.
+        cls.user = AccountFactory(username="itemtestuser", email="items@test.com")
 
     def setUp(self) -> None:
         self.client = APIClient()

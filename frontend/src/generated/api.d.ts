@@ -9409,7 +9409,8 @@ export interface paths {
     /**
      * @description Read-only personal purse for the status surfaces (#1446).
      *
-     *     Visibility: staff, or an account with an active tenure on the character.
+     *     Visibility: staff, or an account that may play the character now (a lent NPC is its
+     *     borrower's, #4418).
      *     Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
      *     at zero so a coinless character still reads cleanly.
      */
@@ -12969,7 +12970,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     get: operations['interaction_favorites_list'];
     put?: never;
     /** @description Toggle a favorite on or off for the authenticated user. */
@@ -12987,11 +12988,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     get: operations['interaction_favorites_retrieve'];
     put?: never;
     post?: never;
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     delete: operations['interaction_favorites_destroy'];
     options?: never;
     head?: never;
@@ -19988,9 +19989,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -20016,9 +20017,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -20044,9 +20045,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -25720,7 +25721,7 @@ export interface paths {
      *     `accept org`/`decline org`, `offer_handlers.py`), which resolves the
      *     responding persona from the caller's own identity, not a dispatch-time
      *     argument. APPLICATION offers have no invitee (the applicant is
-     *     ``from_persona``); the responder must own a persona holding an active,
+     *     ``from_persona``); the face the tab's character presents must hold an active,
      *     invite-authorized membership in the offer's organization — this mirrors
      *     ``accept_application``/``decline_application``'s own authority check
      *     (``actor_membership.rank.can_invite``), performed here up front so an
@@ -25795,8 +25796,8 @@ export interface paths {
      * @description POST /api/societies/organizations/{id}/crisis-option/ (#2238).
      *
      *     The administrator's judgment call on an open DomainCrisis. Body:
-     *     ``{"crisis": <id>, "option": <id>}``. Acts as whichever of the
-     *     requester's personas holds domain authority (leader rank or the
+     *     ``{"crisis": <id>, "option": <id>}``. Acts as the face the tab's character
+     *     presents, which must hold domain authority (leader rank or the
      *     domain-steward office) — a 400 with a safe message otherwise.
      */
     post: operations['societies_organizations_crisis_option_create'];
@@ -86549,13 +86550,6 @@ export interface operations {
       };
       /** @description NPC role or persona was not found. */
       404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description An interaction is already in flight. */
-      409: {
         headers: {
           [name: string]: unknown;
         };

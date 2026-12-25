@@ -1528,7 +1528,7 @@
 - `provision_missing_org_channels() -> 'int' - Provision the ORG channel of every org that should have one and lacks it (seed and`
 - `provision_org_channel(organization: 'Organization') -> 'Channel | None' - Get or create the ORG channel for ``organization``.`
 - `prune_channel_history(*, cap: 'int' = 500) -> 'int' - Delete every message beyond the newest ``cap`` in each channel; return the count.`
-- `subscribe(account: 'AccountDB', channel: 'Channel') -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
+- `subscribe(account: 'AccountDB', channel: 'Channel', *, speaker_sheet_id: 'int | None' = None) -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
 - `subscriptions_by_channel(account: 'AccountDB') -> 'dict[int, ChannelSubscription]' - The account's own subscriptions keyed by channel pk, with what a listing shows.`
 - `unread_count(subscription: 'ChannelSubscription') -> 'int' - Unread messages since ``last_read_at``; 0 for a muted channel or level NONE.`
 - `unread_counts(account: 'AccountDB', subscriptions: 'list[ChannelSubscription]') -> 'dict[int, int]' - Unread messages per subscription pk (one query for the lot): messages after`

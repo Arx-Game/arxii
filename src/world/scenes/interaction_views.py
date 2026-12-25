@@ -604,7 +604,11 @@ class InteractionViewSet(
     def get_serializer_context(self) -> dict[str, Any]:
         context = super().get_serializer_context()
         entries = get_account_roster_entries(self.request)
-        context["roster_entry_ids"] = {e.pk for e in entries} if entries else set()
+        # A favorite is one character's: the tab's own (#5593).
+        acting = self.acting_persona
+        context["roster_entry_ids"] = (
+            set() if acting is None else {acting.character_sheet.roster_entry.pk}
+        )
         # The viewer's own character sheets — who their PersonaDiscovery rows belong to,
         # for per-viewer persona-name resolution (#1109).
         context["viewer_sheet_ids"] = {e.character_sheet_id for e in entries} if entries else set()
@@ -996,8 +1000,8 @@ class InteractionFavoritePagination(PageNumberPagination):
     page_size = 50
 
 
-class InteractionFavoriteViewSet(viewsets.ModelViewSet):
-    """ViewSet for toggling interaction favorites."""
+class InteractionFavoriteViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+    """ViewSet for toggling the favorites of the character the tab plays (#5593)."""
 
     serializer_class = InteractionFavoriteSerializer
     permission_classes = [IsAuthenticated]
@@ -1007,29 +1011,27 @@ class InteractionFavoriteViewSet(viewsets.ModelViewSet):
     http_method_names = ["post", "delete", "get"]
 
     def get_queryset(self) -> QuerySet[InteractionFavorite]:
-        roster_entries = get_account_roster_entries(self.request)
-        if not roster_entries:
+        persona = self.acting_persona
+        if persona is None:
             return InteractionFavorite.objects.none()
-        return InteractionFavorite.objects.filter(roster_entry__in=roster_entries).order_by(
-            "-timestamp"
-        )
+        return InteractionFavorite.objects.filter(
+            roster_entry__character_sheet=persona.character_sheet
+        ).order_by("-timestamp")
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Toggle a favorite on or off for the authenticated user."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         interaction = serializer.validated_data["interaction"]
-        roster_entries = get_account_roster_entries(request)
-        if not roster_entries:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
-                {"detail": "No roster entries found for your account."},
+                {"detail": "Select a character first."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Use the first roster entry for favorites
-        roster_entry = roster_entries[0]
         created, favorite = toggle_interaction_favorite(
             interaction=interaction,
-            roster_entry=roster_entry,
+            roster_entry=persona.character_sheet.roster_entry,
         )
         if not created:
             return Response(
