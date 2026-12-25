@@ -931,9 +931,13 @@ viewer's own as a stranger would.
 
 ## Tests
 
-- `world/quirks/tests/` covers the services, the endpoints and the draft. It runs on the
-  SQLite tier. `test_reveries.py` covers the pool, the three sources, the settings row,
-  the levers and the reveries endpoint.
+- `world/quirks/tests/` holds the rules no journey or property states: who may read a
+  record, what each endpoint and the draft refuse, the settings row, the rumor's secret and
+  the database's own refusals. It runs on the SQLite tier.
+- `integration_tests/fuzz/test_tagged_roll_properties.py`: the same roll about the same
+  things comes to the same end as a plain roll, a scene action, a cast and a mission step,
+  and in an ephemeral scene; which entry a request may name; the difficulty step; and an
+  action that waits takes its goal bonus and its reverie once, when it rolls.
 - `integration_tests/fuzz/test_reverie_properties.py`: over any run of earnings, spends and
   new game weeks a character never holds more than the limit and no source pays more in a
   week than it allows; a lift of n moves a result up exactly n tiers and stops at the top.
@@ -943,10 +947,9 @@ viewer's own as a stranger would.
 - `integration_tests/fuzz/test_entry_visibility_properties.py`: whatever a character holds,
   another viewer's sheet carries exactly the entries the rules allow and no text of any
   other.
-- `world/quirks/tests/test_journal.py`: an entry about a quirk is a goal journal entry with
-  its link, is paid from the shared weekly cap, earns no reverie and keeps its quirk from
-  being deleted; the journal endpoints, their filters and whose entries they serve. SQLite
-  tier.
+- `world/quirks/tests/test_journal.py`: an entry keeps its quirk from being deleted, in the
+  service and in the database; its line in the XP record names no quirk; what the journal
+  endpoints refuse and whose entries they serve. SQLite tier.
 - `integration_tests/fuzz/test_personal_journal_properties.py`: over any run of entries
   about a goal, a like, a struggle, nothing, or a goal and a like at once, every written
   entry is about exactly what was named, the first three of the week are paid and no
@@ -969,14 +972,14 @@ viewer's own as a stranger would.
   sections), `frontend/src/quirks/api.test.ts` (the paths, headers and bodies), and the
   review spec `frontend/e2e/evidence/sheet-5381.spec.ts` (the production bundle with
   fixtures shaped like the serializers, both themes, 1366 and 390 pixels).
-- `world/quirks/tests/test_crashout.py`: the pool by the check's category, the flat 10 and
-  the lever at -50, +200 and both, Dismay with and without a linked condition and at a
-  build rate of +100 and -100, a card's row with and without the goal requirement, nothing
-  for a Partial Success, and the line stored and sent to the roller alone. SQLite tier.
+- `world/quirks/tests/test_crashout.py`: a second crashout at a card's build rate, a card
+  she does not hold and a cover story, and the line: sent to the roller alone, once the roll
+  commits, naming no entry and no reason. SQLite tier.
 - `integration_tests/fuzz/test_crashout_properties.py`: the lever's percents add and scale
   the flat 10; only a result of Failure or worse costs, and only the social or the mental
   pool pays; each condition gains the sum of the rows that apply, at its own build rate,
-  once.
+  once; over a run of crashouts the settings row's numbers are added each time, the line
+  names the pool's new zone, and Dismay climbs its levels by their points.
 - `integration_tests/test_tagged_check_journeys.py` (PostgreSQL tier):
   `ATaggedRollThatCrashesOut` is a failed social roll about a struggle through dispatch,
   with two others watching. The module's other classes cover a roll about a goal and a

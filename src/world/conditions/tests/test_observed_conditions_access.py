@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -35,7 +36,7 @@ def _played_sheet(account, room):
 
 
 @tag("regression")
-class ObservedConditionsAccessTests(APITestCase):
+class ObservedConditionsAccessTests(ApiClientMixin, APITestCase):
     """Regression for #5403.
 
     Ysmay stands in the Lantern with a fever anyone can see and a Mage Scar on her neck
@@ -68,29 +69,24 @@ class ObservedConditionsAccessTests(APITestCase):
         self.sheet.character.equipped_items.invalidate()
         self.url = f"/api/conditions/character/observed/?target_id={self.sheet.character.pk}"
 
-    def _read(self, account, sheet=None):
-        self.client.force_authenticate(user=account)
-        headers = {} if sheet is None else {"HTTP_X_CHARACTER_ID": str(sheet.character.pk)}
-        return self.client.get(self.url, **headers)
-
     def _names(self, response) -> list[str]:
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         return sorted(row["name"] for row in response.data)
 
     def test_an_account_with_no_character_is_not_answered(self) -> None:
-        response = self._read(AccountFactory())
+        response = self.api(AccountFactory()).get(self.url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_a_character_in_another_room_is_not_answered(self) -> None:
-        account = AccountFactory()
-        elsewhere = _played_sheet(account, _room("The Cellar"))
-        response = self._read(account, elsewhere)
+        elsewhere = _played_sheet(AccountFactory(), _room("The Cellar"))
+        response = self.api_as(elsewhere.character).get(self.url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_a_viewer_in_the_room_does_not_read_a_covered_scar(self) -> None:
-        account = AccountFactory()
-        neighbour = _played_sheet(account, self.room)
-        self.assertEqual(self._names(self._read(account, neighbour)), ["Known Fever"])
+        neighbour = _played_sheet(AccountFactory(), self.room)
+        self.assertEqual(
+            self._names(self.api_as(neighbour.character).get(self.url)), ["Known Fever"]
+        )
 
     def test_a_scar_he_reads_is_filled_in_and_not_named(self) -> None:
         scar = ConditionTemplateFactory(
@@ -102,10 +98,9 @@ class ObservedConditionsAccessTests(APITestCase):
         )
         MagicalAlterationTemplateFactory(condition_template=scar)
         ConditionInstanceFactory(target=self.sheet.character, condition=scar)
-        account = AccountFactory()
-        neighbour = _played_sheet(account, self.room)
+        neighbour = _played_sheet(AccountFactory(), self.room)
 
-        response = self._read(account, neighbour)
+        response = self.api_as(neighbour.character).get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         [row] = [row for row in response.data if row["name"] != "Known Fever"]

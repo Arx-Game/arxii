@@ -131,7 +131,8 @@ expansion (still gated on its own dedicated brainstorm — see below).
   and no prestige mints either (only `complete_event` runs the completion hook). A
   cancelled event's contributions stay spent, matching a nonrefundable-deposit reading
   of "throwing money at a wedding that falls through." Pinned by
-  `test_grandeur.py::GrandeurCancellationTest`.
+  `test_an_evening_at_the_hall_journeys.py`
+  (`test_a_little_coin_changes_nothing_and_calling_it_off_returns_none`).
 - **Action/telnet/web** — `event_invest_grandeur` (`ContributeGrandeurAction`,
   REGISTRY, treasury-sourced spends gated on `can_spend_treasury` at the Action
   layer); telnet `event grandeur <id> category=<...> amount=<n> [org=<name>]`; web

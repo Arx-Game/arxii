@@ -113,8 +113,9 @@ stack with Django's test client (`self.client`) against rows made by
 factories, the way a request would, and reads the saved state back. Do not
 mock the parts a request goes through. For an endpoint that acts as a
 character (`X-Character-ID`), make the account the character's player with a
-real roster tenure, as `src/world/journals/tests/test_offscreen_gate_web.py`
-does, and pass `headers={"X-Character-ID": ...}`. Run it with
+real roster tenure, as `src/world/goals/tests/test_offscreen_gate_web.py`
+does, and ask with `self.api_as(character)` (`ApiClientMixin`,
+`src/web/api/test_helpers.py`). Run it with
 `just test-fast <dotted.path>`; the test runner makes its own isolated
 database. Keep the test only if it found a failure (section 6); otherwise
 paste its output into the report before you delete it.

@@ -215,6 +215,7 @@ class HostingAGathering(JourneyCase):
         )
         spent = EventGrandeurContribution.objects.get(event=self.gala)
         self.assertEqual((spent.category, spent.amount_spent), ("venue", 4000))
+        self.assertEqual(spent.contributed_by, persona_of(self.ysmay))
         self.assertEqual(purse_balance(self.ysmay), 6000)
 
         told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=decline")

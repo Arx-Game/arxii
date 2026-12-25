@@ -12,6 +12,7 @@ from __future__ import annotations
 from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.services.selection import set_selected_entry
 from world.societies.constants import FameTier
@@ -141,7 +142,7 @@ class PerceptionOffsetTests(TestCase):
         self.assertEqual(payload["fame"]["tier"], FameTier.HOUSEHOLD_NAME.value)
 
 
-class RenownCardEndpointTests(TestCase):
+class RenownCardEndpointTests(ApiClientMixin, TestCase):
     """HTTP-level integration: permission and viewer gates."""
 
     def _build_account_with_persona(self, username: str):
@@ -226,9 +227,8 @@ class RenownCardEndpointTests(TestCase):
         self.assertEqual(len(response.json()["visible_deeds"]), 1)
 
         # A tab that plays the other character, who is in no society, sees no such deed (#5593).
-        other_tab = self.client.get(
-            f"/api/personas/{bob_persona.pk}/renown-card/",
-            headers={"X-Character-ID": str(other_sheet.pk)},
+        other_tab = self.api_as(other_sheet.character).get(
+            f"/api/personas/{bob_persona.pk}/renown-card/"
         )
         self.assertEqual(other_tab.status_code, 200)
         self.assertEqual(other_tab.json()["visible_deeds"], [])

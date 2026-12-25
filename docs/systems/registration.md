@@ -522,21 +522,18 @@ Researched 2026-09-03 against allauth 65.14.1 and the prod infra in
 
 ## Testing
 
-- `world/registration/tests/test_models.py` — singleton accessor, `AccountInvite`
-  status derivation.
-- `world/registration/tests/test_services.py` — issue dedup/fresh-row, revoke,
-  `signup_allowed`, `redeem_invite`.
-- `world/registration/tests/test_adapter.py` — `is_open_for_signup` unit tests via
-  `RequestFactory` with a raw JSON body.
 - `world/registration/tests/test_signup_journey.py` — journey tests at the real
   headless signup endpoint (closed+no-invite, valid invite+matching email, wrong
   email, open, reused invite, expired/revoked with the same neutral response).
-- `world/registration/tests/test_api.py` — `RegistrationStatusView` +
-  `AccountInviteViewSet` permission (staff/player/anonymous) and issue/list/revoke
-  journeys.
-- `world/registration/tests/test_adapter.py` also carries `ClientIpTests`
-  (#3591): `get_client_ip` prefers `X-Real-IP` and ignores a forged
-  `X-Forwarded-For`.
+- `integration_tests/test_inviting_a_player_journeys.py` — a staff invite from the
+  mail to the account it opens, a revoked or expired one replaced, a mail that cannot
+  be sent, and a player's own invite to a friend.
+- `integration_tests/fuzz/test_account_gate_properties.py` — an invite's status for any
+  mix of dates, any request body while registration is closed, and `get_client_ip`
+  (#3591), which prefers `X-Real-IP` and ignores a forged `X-Forwarded-For`.
+- `world/registration/tests/test_adapter.py` — a signup makes the game's own account class.
+- `world/registration/tests/test_api.py` and `test_email_service.py` — who may list,
+  issue and resend invites, and the staff verification link.
 
 **Account settings (#3591):**
 
