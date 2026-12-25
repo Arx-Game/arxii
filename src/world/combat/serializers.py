@@ -2315,11 +2315,10 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(PendingSelectionSerializer(many=True))
     def get_pending_selections(self, obj: CombatEncounter) -> list[dict[str, Any]]:
-        """Expose specialist choices only to their owner or a GM."""
+        """Expose specialist choices only to the acting character's seat or a GM."""
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return []
-        viewer_ids = self.context.get("viewer_character_ids", set())
         is_gm = bool(self.context.get("is_gm", False) or request.user.is_staff)
         rows = (
             PendingSelection.objects.filter(encounter=obj)
@@ -2327,7 +2326,8 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             .order_by("created_at", "pk")
         )
         if not is_gm:
-            rows = rows.filter(participant__character_sheet__character_id__in=viewer_ids)
+            seat = self._acting_seat(obj)
+            rows = rows.none() if seat is None else rows.filter(participant=seat)
         return PendingSelectionSerializer(rows, many=True).data  # type: ignore[return-value]
 
     @extend_schema_field(SustainedActionSerializer(many=True))
@@ -2765,7 +2765,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(DeclaredSetOffSerializer(allow_null=True))
     def get_declared_set_off(self, obj: CombatEncounter) -> dict[str, object] | None:
-        """The object the viewer's own challenge declaration this round is aimed at (#4154).
+        """The object the acting character's challenge declaration is aimed at (#4154).
 
         Read from the participant's ``RoundChallengeDeclaration``, so a set-off that is not a
         cast (which has no round action to carry it) still shows what was declared, and it
@@ -2773,21 +2773,15 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         participant who declared no challenge, and for a declared action that sets nothing
         off (an object action whose approach is not aimed at a volatile property). Never
         another participant's declaration.
-        A user playing two characters in the encounter gets the first one's.
         """
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        participant_ids = [
-            participant.pk
-            for participant in obj.participants_cached
-            if participant.character_sheet.character_id in viewer_ids
-        ]
-        if not participant_ids:
+        seat = self._acting_seat(obj)
+        if seat is None:
             return None
         declaration = (
             RoundChallengeDeclaration.objects.filter(
                 encounter=obj,
                 round_number=obj.round_number,
-                participant_id__in=participant_ids,
+                participant=seat,
                 challenge_approach__application__target_property__detonation__isnull=False,
             )
             .select_related("challenge_instance__target_object")

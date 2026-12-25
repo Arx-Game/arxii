@@ -29,15 +29,21 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import CombatManeuver
-from world.combat.factories import CombatRoundActionFactory, ComboDefinitionFactory
+from world.combat.factories import (
+    CombatRoundActionFactory,
+    ComboDefinitionFactory,
+    PendingSelectionFactory,
+)
 from world.combat.models import CombatParticipant, CombatRoundAction
 from world.combat.test_helpers import make_fight
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.magic.constants import ParticipantState
 from world.magic.factories import (
     CovenantFormationRitualFactory,
     CovenantInductionRitualFactory,
     RitualSessionFactory,
     RitualSessionParticipantFactory,
+    TechniqueFactory,
 )
 from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.roster.constants import NPCLoanStatus
@@ -331,6 +337,53 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
         )
 
         self.assertEqual([row["label"] for row in details.data[0]["effects"]], ["Combo: Pincer"])
+
+    @tag("regression")
+    def test_a_specialist_choice_is_listed_in_its_fighters_tab_only(self) -> None:
+        """Regression for a second tab shown the choice of the account's other fighter."""
+        fight = self.fight(self.kestrel_pk)
+        choice = PendingSelectionFactory(
+            participant=CombatParticipant.objects.get(encounter_id=fight)
+        )
+
+        for tab, listed in ((self.kestrel_pk, [choice.pk]), (self.marlow_pk, [])):
+            with self.subTest(tab=tab):
+                page = self.read(self.owner(), tab, f"/api/combat/{fight}/")
+                self.assertEqual([row["id"] for row in page.data["pending_selections"]], listed)
+
+    @tag("regression")
+    def test_the_borrower_reads_what_is_hidden_on_the_lent_fighter(self) -> None:
+        """Regression for the borrower of a lent NPC not reading a condition it bears."""
+        fight = self.fight(self.marlow_pk)
+        seat = CombatParticipant.objects.get(encounter_id=fight)
+        technique = TechniqueFactory()
+        marlow = ObjectDB.objects.get(pk=self.marlow_pk)
+        ConditionInstanceFactory(
+            target=marlow,
+            source_character=marlow,
+            source_technique=technique,
+            condition=ConditionTemplateFactory(name="Kept Close", is_visible_to_others=False),
+        )
+        line = InteractionFactory(
+            scene=seat.encounter.scene, persona=self.sheet(self.marlow_pk).primary_persona
+        )
+        CombatRoundActionFactory(
+            participant=seat,
+            focused_action=technique,
+            interaction=line,
+            interaction_timestamp=line.timestamp,
+        )
+        borrower = self.lend_marlow()
+
+        details = self.read(
+            borrower,
+            self.marlow_pk,
+            "/api/combat/action-outcome-details/",
+            action_interaction_ids=str(line.pk),
+        )
+
+        labels = [row["label"] for row in details.data[0]["effects"]]
+        self.assertTrue([label for label in labels if "Kept Close" in label], labels)
 
     @tag("regression")
     def test_the_borrower_of_a_lent_character_joins_and_acts_and_the_owner_cannot(self) -> None:

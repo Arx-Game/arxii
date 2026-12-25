@@ -11156,7 +11156,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   also covers every character the account plays or can act as.
   The inventory list (`GET /api/items/inventory/?character=`) answers a lent NPC's borrower
   too, because the fight page reads it. `is_participant`, the
-  standoff view and the absent-duelist flag are read for the acting character's seat. **Round combos (#3553):** `available_combos` returns
+  standoff view, `pending_selections` (a GM still sees all), `declared_set_off` and the
+  absent-duelist flag are read for the acting character's seat. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the
   `bonus_damage`/`bypass_soak` rider and `complete`; `detect_available_combos` is its complete
