@@ -2189,7 +2189,8 @@ a scene, not a room, so this is unrelated to room id.
 the server's refusal. A seat counts only in the room the character stands in: `tt`, table-talk
 delivery, `places leave` and the tavern games read it through
 `place_services.current_place_for`. A seat an older move left in another room says and hears
-nothing, and the next move removes it.
+nothing, and the next move removes it. The seat is the character's under any face: speaking,
+leaving and sitting down elsewhere all find one that was taken before a mask went on.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
@@ -2608,7 +2609,7 @@ command-layer resolution step, so `PoseAction`/`_resolve_pose_place` mirrors the
 established `_resolve_room()` REST/WS-dispatch pattern: an already-resolved `Place`
 instance passes through unchanged (telnet/legacy call shape), and a raw int pk (the
 WS dispatch shape) is resolved here. Unlike `_resolve_room()`, this also requires
-the actor's active persona to sit at the resolved place, in its room (`Place.listeners`):
+the actor's active persona to sit at the resolved place, in its room (`current_place_for`):
 a plain pk lookup alone would let a client assert presence at an arbitrary table by
 guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe

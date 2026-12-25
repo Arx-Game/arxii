@@ -367,6 +367,31 @@ class TheTable(_TheTaproom):
         self.assertIn("You leave The Bench.", self.telnet(ysmay, "places leave"))
 
     @tag("regression")
+    def test_a_seat_taken_before_the_mask_is_still_hers(self) -> None:
+        """Regression for a seat that kept the face it was taken under: the room showed Ysmay
+        seated, but she could not speak at the table or leave it. The seat is one from before
+        a change of face carried it, so the rows are written the way that version left them."""
+        self.telnet(self.hobb, "places join The Long Table")
+        ysmay = self.ysmay
+        sheet = ysmay.character_sheet
+        real_face = face_of(ysmay)
+        set_active_persona(sheet, create_mask(sheet, name="The Heron"))
+        PlacePresence.objects.filter(persona__character_sheet=sheet).delete()
+        PlacePresence.objects.create(place_id=self.table_pk, persona=real_face)
+        self.watch(self.hobb)
+
+        self.telnet(ysmay, "tt lays down a feather.")
+        self.assertShownRow(self.hobb, "lays down a feather.")
+        said = self.web(ysmay, "pose", text="bows.", place=self.table_pk).detail
+        self.assertTrue(said.success, said.message)
+
+        self.telnet(ysmay, "places join The Long Table")
+        self.telnet(ysmay, "places leave")
+        self.assertFalse(PlacePresence.objects.filter(persona__character_sheet=sheet).exists())
+        self.telnet(self.hobb, "tt sighs once.")
+        self.assertNotShownRow(ysmay, "sighs once.")
+
+    @tag("regression")
     def test_the_seat_is_the_character_the_tab_plays(self) -> None:
         """Regression for #5774. The table seated the oldest character of the account."""
         wren = self.wren

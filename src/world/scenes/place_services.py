@@ -168,16 +168,19 @@ def single_room_list(sheet: CharacterSheet) -> Iterator[None]:
 
 
 def current_place_for(persona: Persona) -> Place | None:
-    """The place the persona sits at in the room its character stands in, or None.
+    """The place the persona's character sits at in the room they stand in, or None.
 
     A seat left behind in another room is not where they are: words said at the table here
-    must never go to the table there (#5774).
+    must never go to the table there (#5774). The seat is the character's under any face:
+    one taken before a change of face carried it still has the old face on it.
     """
     room_id = persona.character_sheet.character.db_location_id
     if room_id is None:
         return None
     presence = (
-        PlacePresence.objects.filter(persona=persona, place__room_id=room_id)
+        PlacePresence.objects.filter(
+            persona__character_sheet_id=persona.character_sheet_id, place__room_id=room_id
+        )
         .select_related("place")
         .first()
     )
@@ -189,7 +192,7 @@ def join_place(
     place: Place,
     persona: Persona,
 ) -> PlacePresence:
-    """Add a persona to a place, removing them from any other place in the room.
+    """Add a persona to a place, removing their character from any other seat in the room.
 
     Args:
         place: The place to join.
@@ -199,11 +202,11 @@ def join_place(
         The PlacePresence record.
     """
     if place.room_id is not None:
-        # Remove from any other places in the same room
+        # Remove any other seat in the same room, one under another face included.
         PlacePresence.objects.filter(
-            persona=persona,
+            persona__character_sheet_id=persona.character_sheet_id,
             place__room_id=place.room_id,
-        ).exclude(place=place).delete()
+        ).exclude(place=place, persona=persona).delete()
 
     presence, _created = PlacePresence.objects.get_or_create(
         place=place,
@@ -254,7 +257,7 @@ def leave_place(
     place: Place,
     persona: Persona,
 ) -> bool:
-    """Remove a persona from a place.
+    """Remove a persona's character from a place, whichever face the seat was taken under.
 
     Args:
         place: The place to leave.
@@ -265,7 +268,7 @@ def leave_place(
     """
     deleted, _ = PlacePresence.objects.filter(
         place=place,
-        persona=persona,
+        persona__character_sheet_id=persona.character_sheet_id,
     ).delete()
     broadcast_room_state_for_persona(persona)
     return deleted > 0
