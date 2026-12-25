@@ -656,9 +656,8 @@ ADR-0213 for the rationale.
 - **`establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond`** —
   the service function wired to `MentorsVowRitualFactory` (in `world.magic.factories`).
   The ritual is a consensual BILATERAL_SERVICE ritual; the session's leader and
-  co-performer are the two bond parties. Unpacks the session, identifies which
-  participant is mentor vs. sidekick based on band position, and calls
-  `establish_mentor_bond`.
+  co-performer are the two bond parties. Unpacks the session and calls
+  `establish_mentor_bond` with the higher level as the mentor, whoever began the vow (#5765).
 
 ### The Sphinx of Black Quartz — vow-suitability oracle (#2640, ADR-0157)
 
@@ -754,6 +753,10 @@ adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
 3. Initiator: `ritual fire <id>` — calls `induct_member_via_session`, which creates the
    `CharacterCovenantRole` row.
 
+An induction takes in one person (#5765). Full (CORE) members may be invited too, to vouch: the
+fire passes over them, whatever role they answered with. `assert_initiator_can_induct` refuses a
+draft that invites a second face that no full member swore under (`OneInductionAtATimeError`).
+
 **Banner-call rise:**
 1. Initiator: `ritual draft "Call the Banners" invite=<char>[,<char>] covenant=<name>` —
    `BannerCallAdapter` emits a session-level COVENANT reference; no join tokens are required.
@@ -782,6 +785,14 @@ and the Actions (one copy, not two):
   — all active (`left_at IS NULL`) memberships for one character sheet, with related covenant,
   rank, and covenant_role pre-fetched.
 
+## Founding on the web
+
+The Rituals page opens `RitualSessionDraftDialog` for "Covenant Formation". The founder who
+begins it picks their own `CovenantRole` there, sent as `initiator_references`; each invited
+founder picks theirs when they accept (#5765). Induction, "Call the Banners" and the rites are
+begun from the covenant's page, which sends the COVENANT reference; their cards on the Rituals
+page link to the covenants.
+
 ## Induction Round-Trip
 
 The covenant induction flow is wired end-to-end through the UI:
@@ -790,8 +801,8 @@ The covenant induction flow is wired end-to-end through the UI:
    set so `assert_initiator_can_induct` can validate the initiator's rank at draft time.
 2. **Candidate accepts with role** — `RitualSessionResponseDialog` renders the
    `candidate_only` `CovenantRolePickerField` (from `input_schema.participant_fields`),
-   resolves the COVENANT reference from `session.session_references` to populate the
-   role picker's `covenant_type` filter, and converts the `emits_reference: "COVENANT_ROLE"`
+   reads `covenant_type` off the COVENANT reference in `session.session_references` for the
+   role picker's filter (the candidate is no member yet and may not read the covenant), and converts the `emits_reference: "COVENANT_ROLE"`
    field value into a typed `RitualSessionReference` in the accept request's `references`
    array.
 3. **Initiator fires** — `POST /api/magic/ritual-sessions/{id}/fire/` dispatches the

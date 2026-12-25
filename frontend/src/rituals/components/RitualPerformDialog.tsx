@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { extractErrorMessage } from '@/lib/errors';
+import { allAnswered } from '../answers';
 import { RitualForm } from './RitualForm';
 import { usePerformRitual } from '@/rituals/queries';
 import type { RitualWithSchema, RitualInputSchema, PerformRitualResponse } from '../types';
@@ -30,25 +31,6 @@ export interface RitualPerformDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: (response: PerformRitualResponse) => void;
-}
-
-// ---------------------------------------------------------------------------
-// Required-field validation
-// ---------------------------------------------------------------------------
-
-function hasAllRequired(
-  schema: RitualInputSchema | null,
-  values: Record<string, string | number | null>
-): boolean {
-  if (!schema) return true;
-  return schema.fields
-    .filter((f) => f.required === true)
-    .every((f) => {
-      const v = values[f.name];
-      if (v === null || v === undefined) return false;
-      if (typeof v === 'string') return v.trim().length > 0;
-      return true;
-    });
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +83,7 @@ export function RitualPerformDialog({
     );
   }
 
-  const canSubmit = hasAllRequired(schema, values) && !performMutation.isPending;
+  const canSubmit = allAnswered(schema?.fields ?? [], values) && !performMutation.isPending;
   const errorMessage = performMutation.isError
     ? extractErrorMessage(performMutation.error, 'Failed to perform ritual')
     : null;

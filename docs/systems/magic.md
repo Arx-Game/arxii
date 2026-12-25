@@ -2608,6 +2608,23 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `magical_profile(sheet)` — one predicate for browse (`RitualViewSet.get_queryset`) and
   perform (`PerformRitualAction`). Session drafting is deliberately ungated (Durance/
   covenant/induction rites gate in their own service functions).
+- **Alone or together (#5765):** `PerformRitualAction` refuses a ritual whose
+  `participation_rule` is not `SINGLE_ACTOR` (`RefusalReason.NEEDS_OTHERS`), for
+  the web and telnet alike; the session draft refuses the mirror case. A session needs at
+  least two participants, and a `BILATERAL` one exactly two, checked when it is drafted.
+  On the web the initiator is the character the tab plays, the one the form was drawn for.
+  `SESSION_REFUSALS` (`services/sessions.py`) lists what a draft or a fire refuses with: a new
+  session service raises one of those types, or adds its own there.
+- **What a ritual asks for (`services/ritual_form.py`, #5765):** `RitualSerializer` sends
+  `input_schema` as `ritual_form(ritual, acting_sheet)` and session detail sends
+  `participant_fields(ritual)`, not the authored blob. The form gives every field a label and
+  every select its `choices` (older rows say `options`), reads the covenant types that older
+  rows spell in capitals, leaves out `hidden` fields and the search for the invited people,
+  and adds the pick a group ritual's service cannot do without: the covenant or organization a
+  session is about (sent as a reference, `emits_reference`), and for a Sinner who was invited to
+  a Soul Tether the resonance of their half. A new service with such a pick is added to that
+  module. The picks of rituals for one person are not added.
+  `begun_on_covenant_page` marks the rites that have a button on the covenant's page.
 - **Contribute endpoint:** `POST /api/magic/ritual-sessions/{id}/contribute/`
   (`{kind, amount?, victim_sheet_id?, lethal?}`; initiator or ACCEPTED participant;
   NPC-only PLACEHOLDER consent rail on sacrifice victims). Session detail carries
@@ -6838,7 +6855,11 @@ full design is `docs/architecture/soul-tether.md`; the corruption side is `docs/
 
 - **Forming takes both people (#5479).** The only way is the `accept_soul_tether` ritual session: invite,
   the partner accepts, then the first fires (`accept_soul_tether_via_session`). Telnet `tether burden|bear`
-  drafts that session; there is no direct REST route. A session whose inviter or invitee row is under a face
+  drafts that session; there is no direct REST route. On the web each player picks the resonance of
+  their own half (#5765): the one who begins with `resonance_id`, an invited Sinner with
+  `sinner_resonance_id` as they accept (telnet `ritual join <id> role=sinner resonance=<name>`).
+  Telnet's `resonance=` names the Sinner's half and `channel=` the Sineater's, whoever begins. A
+  resonance that is not in the Sinner's aura is refused when the session fires. A session whose inviter or invitee row is under a face
   other than the primary one never forms a bond, worn or not.
 - **The Sineater's half of the bond.** Forming a tether weaves a `RELATIONSHIP_CAPSTONE` thread for the
   Sineater too, on a fresh ritual capstone of their OWN side each formation (`weave_tether_bond_thread`; `ensure_sineater_thread`

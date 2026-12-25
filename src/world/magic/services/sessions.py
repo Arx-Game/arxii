@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
+from world.covenants.exceptions import CovenantError
 from world.magic.constants import (
     ParticipantState,
     ParticipationRule,
@@ -21,7 +22,9 @@ from world.magic.constants import (
 from world.magic.exceptions import (
     ParticipantCountError,
     RitualFizzledError,
+    RitualSessionError,
     SessionNotInPendingError,
+    SoulTetherError,
     ThresholdNotMetError,
 )
 from world.magic.models.rituals import Ritual
@@ -31,12 +34,24 @@ from world.magic.models.sessions import (
     RitualSessionReference,
 )
 from world.magic.types.sessions import RitualSessionReferenceSpec
+from world.progression.exceptions import ClassLevelAdvancementError
+from world.societies.exceptions import OrganizationMembershipError
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona
 
+SESSION_REFUSALS = (
+    RitualSessionError,
+    SoulTetherError,
+    CovenantError,
+    OrganizationMembershipError,
+    ClassLevelAdvancementError,
+)
+"""What drafting or firing a session refuses with, each with a ``user_message``: the session's
+own errors and those of every service a session ritual dispatches to (#5765)."""
+
 _FORMATION_MIN_PARTICIPANTS = 2
-"""FORMATION rituals require at least this many participants even without explicit bounds."""
+"""Every group ritual needs at least this many participants even without explicit bounds."""
 
 
 def draft_session(  # noqa: PLR0913
@@ -64,8 +79,8 @@ def draft_session(  # noqa: PLR0913
     ``scene`` is server-derived from the initiator's active scene (if any) via
     ``get_active_scene`` — never client-supplied.
 
-    Raises ParticipantCountError if the ritual's min/max_participants bounds
-    are violated by the total participant count (initiator + invitees).
+    Raises ParticipantCountError if the total participant count (initiator + invitees)
+    breaks the ritual's min/max_participants bounds or what its participation rule needs.
     """
     # NOTE (#3001): deliberately NO hedge-visibility gate here — session rituals
     # (Durance, covenant formation, org induction, Soul Tether) gate inside
@@ -88,10 +103,11 @@ def draft_session(  # noqa: PLR0913
         raise ParticipantCountError
     if ritual.max_participants is not None and total_participants > ritual.max_participants:
         raise ParticipantCountError
-    # FORMATION minimum 2 enforced even without bounds set:
-    if (
-        ritual.participation_rule == ParticipationRule.FORMATION
-        and total_participants < _FORMATION_MIN_PARTICIPANTS
+    # What the rule itself needs to be met, enforced even without bounds set: a session with
+    # fewer, or a ritual for two with more, could never be fired.
+    if total_participants < _FORMATION_MIN_PARTICIPANTS or (
+        ritual.participation_rule == ParticipationRule.BILATERAL
+        and total_participants != _FORMATION_MIN_PARTICIPANTS
     ):
         raise ParticipantCountError
 

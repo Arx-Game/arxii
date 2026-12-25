@@ -26062,7 +26062,11 @@ paths:
   /api/magic/rituals/sessions/{id}/fire/:
     post:
       operationId: magic_rituals_sessions_fire_create
-      description: Initiator-only fire. Returns {result_kind, result_id} envelope.
+      description: |-
+        Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
       parameters:
       - in: path
         name: id
@@ -95662,8 +95666,14 @@ components:
             client-side path filter matched a field that was never sent, so the
             Imbue button could not succeed on any server.
           readOnly: true
+        begun_on_covenant_page:
+          type: boolean
+          description: True for a rite that has its own button on the covenant's page
+            (#5765).
+          readOnly: true
       required:
       - author_account_id
+      - begun_on_covenant_page
       - check_config
       - client_hosted
       - description

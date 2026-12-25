@@ -4,7 +4,7 @@
 # reviewed exception — justify it in the commit message.
 # Plain tokens count '# noqa: <TOKEN>' suppressions; 'pattern:' tokens count
 # the regexes defined in lint_noqa_ratchet.py's PATTERNS map.
-GETATTR_LITERAL 43
+GETATTR_LITERAL 42
 pattern:BARE_OBJECTDB_CREATE 2
 pattern:BROAD_EXCEPT 121
 pattern:PREFETCH_TO_ATTR 307
