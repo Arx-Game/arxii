@@ -92,6 +92,7 @@ const ITEM_GROUPS: Record<string, (typeof GROUP_KEYS)[number]> = {
   treat: 'scene',
   give_mission: 'scene',
   rally: 'scene',
+  propose_trade: 'social',
   mute: 'social',
   block: 'social',
 };
@@ -107,6 +108,7 @@ const ITEM_LABELS: Record<string, string> = {
   treat: 'Treat',
   give_mission: 'Give mission',
   rally: 'Rally',
+  propose_trade: 'Trade',
   mute: 'Mute',
   block: 'Block',
 };
@@ -603,6 +605,43 @@ describe('PersonaMenu', () => {
       kwargs: { target_persona_id: 10 },
     });
     expect(combatKeys.duelChallengesAll()).toEqual(['combat', 'duel-challenges']);
+  });
+
+  it('proposes a trade to the face, and shows a refusal', async () => {
+    const user = userEvent.setup();
+    const refusal = { success: false, message: 'You already have an open trade with them.' };
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(refusal), { status: 200 }));
+    mockMenu({ items: [item('look'), item('propose_trade')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Trade' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal.message));
+    const [url, request] = send.mock.calls[0];
+    expect(String(url)).toContain('/api/actions/characters/42/dispatch/');
+    expect(JSON.parse(String(request?.body))).toEqual({
+      ref: { backend: 'registry', registry_key: 'propose_trade' },
+      kwargs: { target_persona_id: 10 },
+    });
+    send.mockRestore();
+  });
+
+  it('says a trade was offered where no trade window shows', async () => {
+    const user = userEvent.setup();
+    const done = { success: true, message: null, data: { session_id: 3 } };
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(done), { status: 200 }));
+    mockMenu({ items: [item('look'), item('propose_trade')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Trade' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Trade offered to Cassia Vell'));
+    send.mockRestore();
   });
 
   it('studies for identity from the Study submenu and toasts the outcome message', async () => {

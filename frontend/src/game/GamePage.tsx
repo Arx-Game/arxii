@@ -87,6 +87,7 @@ import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
 import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
+import { TradeWindow } from '@/trade';
 import { PlaceBar } from '@/scenes/components/PlaceBar';
 import { TavernGameWidget } from '@/scenes/components/TavernGameWidget';
 import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
@@ -430,6 +431,8 @@ interface GameCenterProps {
   /** The active character's pk, for the nudges held for her answer (#5347). */
   characterId: number | null;
   gameWindow: ComponentProps<typeof GameWindow>;
+  /** Who the character sees in the room, for the trade window (#5758); null until known. */
+  present: ComponentProps<typeof TradeWindow>['present'];
   /** The encounter whose battle map leads the center column while a fight is on (#4670). */
   mapEncounterId?: number;
 }
@@ -439,11 +442,13 @@ function GameCenter({
   accountId,
   characterId,
   gameWindow,
+  present,
   mapEncounterId,
 }: GameCenterProps) {
   return (
     <>
       <NudgeConsentPrompt characterId={characterId} />
+      <TradeWindow characterId={characterId} present={present} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
@@ -1311,6 +1316,7 @@ export function GamePage() {
               accountId={account.id}
               characterId={activeCharacterId}
               gameWindow={gameWindowProps}
+              present={roomData ? [...roomData.characters, ...roomData.objects] : null}
               mapEncounterId={combatMapId(showCombatRail, railEncounterId)}
             />
           }

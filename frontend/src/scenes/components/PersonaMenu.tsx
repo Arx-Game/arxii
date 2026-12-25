@@ -47,6 +47,7 @@ import {
   Ban,
   DoorOpen,
   Eye,
+  Handshake,
   Heart,
   HeartPulse,
   IdCard,
@@ -117,6 +118,7 @@ import { RallyDialog } from './RallyDialog';
 import { showActionResultNotes } from './showActionResultNotes';
 import { useRally } from './useRally';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
+import { useProposeTrade } from '@/trade/queries';
 
 /** The whisper action awaiting a recipient choice (#907). */
 interface PendingWhisper {
@@ -228,6 +230,8 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   // SendAwayAction.icon="door-open", charm_asset.py CharmAssetAction.icon="heart").
   send_away: DoorOpen,
   charm_asset: Heart,
+  // #5758: opens the game page's TradeWindow for both.
+  propose_trade: Handshake,
   mute: VolumeX,
   block: Ban,
   // #5534: a hider lets this person see them.
@@ -373,6 +377,8 @@ export function PersonaMenu({
   const { mutateAsync: dispatchReveal, isPending: isRevealPending } = useDispatchPlayerAction(
     characterId ?? 0
   );
+
+  const proposeTrade = useProposeTrade(characterId ?? 0);
 
   const performAction = useMutation({
     mutationFn: (params: {
@@ -659,6 +665,18 @@ export function PersonaMenu({
         return () => setRallyOpen(true);
       case 'give_mission':
         return () => setGiveMissionOpen(true);
+      case 'propose_trade':
+        return () =>
+          proposeTrade.mutate(personaId, {
+            // The game page shows the trade itself; the scene page, which has this menu too,
+            // does not.
+            onSuccess: () => {
+              if (window.location.pathname !== '/game') {
+                toast.success(`Trade offered to ${personaName}`);
+              }
+            },
+            onError: (error: Error) => toast.error(error.message),
+          });
       case 'mute':
         return handleMute;
       case 'block':
@@ -677,6 +695,7 @@ export function PersonaMenu({
     charm_asset: isCharmAssetPending,
     reveal_to: isRevealPending,
     rally: isRallyPending,
+    propose_trade: proposeTrade.isPending,
     mute: createMute.isPending,
   };
 

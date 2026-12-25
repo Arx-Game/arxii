@@ -1417,6 +1417,90 @@ def seed_missive_spec(*, username: str) -> MissiveSpecSeed:
 
 
 @dataclass(frozen=True)
+class TradeSpecSeed:
+    """What `frontend/e2e/trade-window.spec.ts` reads back (#5758)."""
+
+    trader_name: str
+    trader_id: int
+    trader_item: str
+    masked_name: str
+    masked_id: int
+    mask_name: str
+    masked_item: str
+    partner_name: str
+    partner_id: int
+    partner_item: str
+
+
+#: Two characters of one account, one of them masked, and the other account's character, who
+#: trades with both. Each holds one thing and 500 coppers in the same yard.
+TRADE_SPEC_ROOM = "The Barter Yard"
+TRADE_SPEC_TRADER = ("Tessaly Vane", "moth brooch")
+TRADE_SPEC_MASKED = ("Ilse Garrow", "glass thimble")
+TRADE_SPEC_MASK = "Owl Mask"
+TRADE_SPEC_PARTNER = ("Corvin Swale", "tin whistle")
+TRADE_SPEC_PURSE = 500
+
+
+def seed_trade_spec(*, username: str, partner_username: str) -> TradeSpecSeed:
+    """Three characters who can trade in one room, played by two accounts."""
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.factories import ObjectDBFactory  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
+    from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.services import create_mask  # noqa: PLC0415
+
+    cast = (
+        (TRADE_SPEC_TRADER, username),
+        (TRADE_SPEC_MASKED, username),
+        (TRADE_SPEC_PARTNER, partner_username),
+    )
+    tenures: dict[str, RosterTenure] = {}
+    with transaction.atomic():
+        room = _attested_room(TRADE_SPEC_ROOM)
+        first_run = not room.contents
+        for (name, item_name), played_by in cast:
+            account = AccountDB.objects.get(username=played_by)
+            tenures[name] = _played_character(account, name, room)
+            if not first_run:
+                continue
+            sheet = tenures[name].roster_entry.character_sheet
+            transfer(
+                amount=TRADE_SPEC_PURSE,
+                reason="trade spec seed",
+                to_purse=get_or_create_purse(sheet),
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=item_name),
+                game_object=ObjectDBFactory(db_key=item_name, location=sheet.character),
+                holder_character_sheet=sheet,
+            )
+            if name == TRADE_SPEC_MASKED[0]:
+                create_mask(sheet, name=TRADE_SPEC_MASK)
+        for (name, _item), _by in (cast[0], cast[2]):
+            set_selected_entry(tenures[name].player_data, tenures[name].roster_entry)
+
+    trader, masked, partner = (
+        tenures[name].roster_entry.character_sheet for (name, _item), _by in cast
+    )
+    return TradeSpecSeed(
+        trader_name=TRADE_SPEC_TRADER[0],
+        trader_id=trader.character_id,
+        trader_item=TRADE_SPEC_TRADER[1],
+        masked_name=TRADE_SPEC_MASKED[0],
+        masked_id=masked.character_id,
+        mask_name=TRADE_SPEC_MASK,
+        masked_item=TRADE_SPEC_MASKED[1],
+        partner_name=TRADE_SPEC_PARTNER[0],
+        partner_id=partner.character_id,
+        partner_item=TRADE_SPEC_PARTNER[1],
+    )
+
+
+@dataclass(frozen=True)
 class FamilySeatsSeed:
     """What `frontend/e2e/family-seats.spec.ts` reads back."""
 
