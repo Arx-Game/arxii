@@ -173,9 +173,7 @@ class _YsmayCharmsHobb(JourneyCase):
 
     def conditions_listed(self, character: ObjectDB, **query: str) -> list[dict]:
         """The rows the web client's condition list shows ``character``."""
-        response = self.api(self.account_of(character)).get(
-            CONDITIONS_URL, query, HTTP_X_CHARACTER_ID=str(character.pk)
-        )
+        response = self.api_as(character).get(CONDITIONS_URL, query)
         self.assertEqual(response.status_code, 200, response.content)
         return sorted(response.json(), key=lambda row: row["name"])
 

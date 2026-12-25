@@ -20,6 +20,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.factories import ActionPointPoolFactory
 from world.ceremonies.models import CeremonyOffering
 from world.ceremonies.services import sacrifice_items
@@ -555,25 +556,16 @@ class CloseTests(PledgeTestBase):
         self.assertEqual(open_pledge_for(self.sheet).pk, details.pk)
 
 
-class PledgeApiTests(PledgeTestBase):
+class PledgeApiTests(ApiClientMixin, PledgeTestBase):
     """The web reads: pledge types, what earns favor, the holy site here, the card."""
 
-    def _client(self, account=None):
-        from rest_framework.test import APIClient
-
-        client = APIClient()
-        client.force_authenticate(user=account or self.account)
-        return client
-
     def test_pledge_types_and_service_terms(self) -> None:
-        client = self._client()
-        header = {"X-Character-ID": str(self.tenure.roster_entry.character_sheet_id)}
+        client = self.api(self.account)
+        acting = self.api_as(self.tenure.roster_entry.character_sheet.character)
 
         pledges = client.get(f"/api/worship/pledges/?being={self.being.pk}").json()["results"]
-        terms = client.get(
-            f"/api/worship/beings/{self.being.pk}/service-terms/", headers=header
-        ).json()
-        sites = client.get("/api/worship/beings/holy-site/", headers=header).json()
+        terms = acting.get(f"/api/worship/beings/{self.being.pk}/service-terms/").json()
+        sites = acting.get("/api/worship/beings/holy-site/").json()
 
         self.assertEqual([row["id"] for row in pledges], [self.pledge.pk])
         self.assertEqual(pledges[0]["closing_rite_name"], "Ombrin's rite")
@@ -604,12 +596,12 @@ class PledgeApiTests(PledgeTestBase):
         bump_devotion(self.sheet, self.being, 3)
 
         cards = (
-            self._client()
+            self.api(self.account)
             .get(f"/api/worship/pledge-cards/?character_sheet={self.sheet.pk}")
             .json()["results"]
         )
         stranger = AccountDB.objects.create(username="stranger-4362", is_staff=False)
-        hidden = self._client(stranger).get("/api/worship/pledge-cards/").json()["results"]
+        hidden = self.api(stranger).get("/api/worship/pledge-cards/").json()["results"]
 
         self.assertEqual([card["id"] for card in cards], [details.pk])
         card = cards[0]
@@ -622,9 +614,9 @@ class PledgeApiTests(PledgeTestBase):
         from evennia.accounts.models import AccountDB
 
         url = f"/api/worship/beings/{self.being.pk}/service-terms/?character_sheet={self.sheet.pk}"
-        own = self._client().get(url)
+        own = self.api(self.account).get(url)
         stranger = AccountDB.objects.create(username="stranger-terms-4362", is_staff=False)
-        other = self._client(stranger).get(url)
+        other = self.api(stranger).get(url)
 
         self.assertEqual(own.json()["rate"]["total"], 200)
         self.assertEqual(other.status_code, 403)

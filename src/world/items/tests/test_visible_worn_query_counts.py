@@ -15,13 +15,13 @@ genuinely necessary.
 from __future__ import annotations
 
 from django.test import TestCase
-from rest_framework.test import APIClient
 
 from evennia_extensions.factories import (
     AccountFactory,
     CharacterFactory,
     ObjectDBFactory,
 )
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -90,8 +90,6 @@ class _SharedSetupMixin:
         self._equip_item("QCScarf", BodyRegion.TORSO, EquipmentLayer.ACCESSORY)
         self._equip_item("QCBoots", BodyRegion.FEET, EquipmentLayer.BASE)
         self._equip_item("QCRing", BodyRegion.LEFT_FINGER, EquipmentLayer.ACCESSORY)
-
-        self.client = APIClient()
 
     def _equip_item(
         self,
@@ -185,7 +183,7 @@ class VisibleWornServiceQueryCountTests(_SharedSetupMixin, TestCase):
         self.assertEqual(len(result), 1)
 
 
-class VisibleWornListEndpointQueryCountTests(_SharedSetupMixin, TestCase):
+class VisibleWornListEndpointQueryCountTests(ApiClientMixin, _SharedSetupMixin, TestCase):
     """Lock in the query count for ``GET /api/items/visible-worn/?character=N``."""
 
     def test_same_room_observer_query_count(self) -> None:
@@ -197,17 +195,16 @@ class VisibleWornListEndpointQueryCountTests(_SharedSetupMixin, TestCase):
         concealed wearer is still seen at once: a condition's save or delete drops the
         wearer's cached rows.
         """
-        self.client.force_authenticate(user=self.account_b)
+        client = self.api_as(self.character_b)
         url = f"/api/items/visible-worn/?character={self.character_a.pk}"
-        header = {"X-Character-ID": str(self.character_b.pk)}
-        self.client.get(url, headers=header)
+        client.get(url)
 
         with self.assertNumQueries(1):
-            response = self.client.get(url, headers=header)
+            response = client.get(url)
         self.assertEqual(response.status_code, 200)
 
 
-class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
+class VisibleItemDetailQueryCountTests(ApiClientMixin, _SharedSetupMixin, TestCase):
     """Lock in the query count for ``GET /api/items/visible-item-detail/<id>/``.
 
     The detail ViewSet fetches the item directly with select_related, then
@@ -248,14 +245,13 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         # it's the visible item for same-room observers.
         coat = next(item for item in self.items if item.template.name == "QCCoat")
 
-        self.client.force_authenticate(user=self.account_b)
+        client = self.api_as(self.character_b)
         url = f"/api/items/visible-item-detail/{coat.pk}/"
-        header = {"X-Character-ID": str(self.character_b.pk)}
         # Warm-up call (loads session, equipment handlers for observable chars).
-        self.client.get(url, headers=header)
+        client.get(url)
 
         # Two detail reads plus three steal-consent reads; the worn scope is cached.
         # Missing theft category short-circuits consent; do not add a query.
         with self.assertNumQueries(5):
-            response = self.client.get(url, headers=header)
+            response = client.get(url)
         self.assertEqual(response.status_code, 200)

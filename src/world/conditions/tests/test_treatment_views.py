@@ -17,6 +17,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import TARGET_EFFECT_CONDITION, TreatmentTargetKind
 from world.conditions.factories import (
@@ -44,7 +45,7 @@ def _give_account_character(account, character) -> None:
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
 
 
-class TreatmentCandidateViewTests(TestCase):
+class TreatmentCandidateViewTests(ApiClientMixin, TestCase):
     """Tests for the TreatmentCandidateViewSet discovery endpoint."""
 
     def setUp(self) -> None:
@@ -76,9 +77,6 @@ class TreatmentCandidateViewTests(TestCase):
             condition=self.condition,
         )
 
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.user)
-
     def _bust_scene_cache(self) -> None:
         """Clear the per-location active-scene cache the telnet test busts."""
         if hasattr(self.room, "_active_scene_cache"):
@@ -87,27 +85,22 @@ class TreatmentCandidateViewTests(TestCase):
     def _get(
         self,
         *,
-        character_header: str | None = "present",
+        client: APIClient | None = None,
         target_persona_id: str | None = "present",
     ) -> object:
-        """Issue a GET with the X-Character-ID header and target_persona_id.
+        """Ask for the treatments as the helper, or through ``client``.
 
-        ``character_header``/``target_persona_id`` of ``"present"`` mean "use the
-        real fixture id"; pass ``None`` to omit that param/header.
+        ``target_persona_id`` of ``"present"`` means "use the real fixture id"; pass
+        ``None`` to omit that param.
         """
-        headers: dict[str, str] = {}
-        if character_header == "present":
-            headers["HTTP_X_CHARACTER_ID"] = str(self.helper_char.id)
-        elif character_header is not None:
-            headers["HTTP_X_CHARACTER_ID"] = character_header
-
         query = ""
         if target_persona_id == "present":
             query = f"?target_persona_id={self.target_sheet.primary_persona.id}"
         elif target_persona_id is not None:
             query = f"?target_persona_id={target_persona_id}"
 
-        return self.client.get(f"/api/conditions/treatments/{query}", **headers)
+        client = client or self.api_as(self.helper_char)
+        return client.get(f"/api/conditions/treatments/{query}")
 
     def test_requires_target_persona_id(self) -> None:
         """No target_persona_id param -> 400 with the required-message."""
@@ -123,7 +116,7 @@ class TreatmentCandidateViewTests(TestCase):
 
     def test_no_character_header_returns_404(self) -> None:
         """Missing X-Character-ID header -> 404 with 'No character found.'"""
-        response = self._get(character_header=None)
+        response = self._get(client=self.api(self.user))
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.data["detail"] == "No character found."
 

@@ -3,6 +3,7 @@
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.factories import ConditionInstanceFactory
 from world.covenants.constants import RoleArchetype
@@ -28,7 +29,7 @@ _CHOOSE = "/api/magic/audere/ultimates/choose/"
 _SHEET_URL = "/api/character-sheets/{pk}/"
 
 
-class AudereUltimateApiTests(APITestCase):
+class AudereUltimateApiTests(ApiClientMixin, APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.audere, _ = wire_audere_power_multipliers()
@@ -56,11 +57,7 @@ class AudereUltimateApiTests(APITestCase):
         ConditionInstanceFactory(target=self.sheet.character, condition=self.audere)
 
     def test_reveal_never_leaks_undiscovered(self) -> None:
-        self.client.force_authenticate(user=self.account)
-        response = self.client.get(
-            _STATE,
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
-        )
+        response = self.api_as(self.sheet.character).get(_STATE)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertNotIn(b"Secretname", response.content)
         self.assertNotIn(b"Secret effect", response.content)
@@ -79,17 +76,10 @@ class AudereUltimateApiTests(APITestCase):
         self.assertEqual(card["label"], "Edge")
 
     def test_choose_reveals_and_readies(self) -> None:
-        self.client.force_authenticate(user=self.account)
-        state = self.client.get(
-            _STATE,
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
-        ).data
+        state = self.api_as(self.sheet.character).get(_STATE).data
         key = state["reveal"]["groups"][0]["cards"][0]["choice_key"]
-        response = self.client.post(
-            _CHOOSE,
-            {"choice_key": key},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            _CHOOSE, {"choice_key": key}, format="json"
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data["name"], "Secretname")
@@ -138,12 +128,8 @@ class AudereUltimateApiTests(APITestCase):
         self.assertEqual(response.status_code, 403, response.content)
 
     def test_bad_key_is_400_with_user_message(self) -> None:
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
-            _CHOOSE,
-            {"choice_key": "known:999999"},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            _CHOOSE, {"choice_key": "known:999999"}, format="json"
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn(UltimateChoiceUnavailable.user_message, str(response.data))

@@ -308,8 +308,7 @@ class WorkingAnHeirloomIn(JourneyCase):
         )
         _give_object(saddle, self.bracken)
         template = ItemTemplate.objects.get(name="Craftable Dagger")
-        client = self.api(self.bracken.db_account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.bracken.pk))
+        client = self.api_as(self.bracken)
         url = "/api/items/crafting/create/"
 
         bad = client.post(
