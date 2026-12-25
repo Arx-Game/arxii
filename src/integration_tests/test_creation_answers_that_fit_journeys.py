@@ -45,7 +45,7 @@ from world.game_clock.factories import GameClockFactory
 from world.gm.factories import GMTableFactory
 from world.magic.factories import TraditionFactory
 from world.roster.constants import NOBLE_KIND_NAME
-from world.roster.factories import FamilyFactory, FamilyKindFactory
+from world.roster.factories import FamilyFactory, FamilyKindFactory, UnionKindFactory
 from world.roster.models import Family, Kinsperson
 from world.roster.services import kinship
 from world.societies.factories import (
@@ -264,6 +264,27 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         self.assertEqual(approved.status_code, 200, approved.content)
         house = Organization.objects.get(family__name="Thornwood")
         self.assertEqual(Title.objects.get(pk=duchy.pk).house_id, house.pk)
+
+    def test_a_house_with_a_spouse_waits_until_staff_have_set_up_marriage(self) -> None:
+        draft = self._new_draft(self.claiming)
+        claim = self._define_house(draft, kin=[{"name": "Dario", "relation": "spouse"}])
+        self._answer_house(claim, "approve_claims")
+        application = self._submit(draft)
+        self._claim_for_review(application)
+
+        refused = self._staff_step(application, "approve")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json()["detail"],
+            "House Thornwood cannot be built. Staff have not set up marriage yet.",
+        )
+        self.assertTrue(HouseClaim.objects.filter(draft=draft).exists())
+
+        UnionKindFactory(name="Marriage")
+        approved = self._staff_step(application, "approve")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        house = Organization.objects.get(family__name="Thornwood")
+        self.assertTrue(Kinsperson.objects.filter(family=house.family, name="Dario").exists())
 
     @tag("regression")
     def test_a_refused_house_asks_for_another_family(self) -> None:
