@@ -23,6 +23,7 @@ from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import CombatEncounterFactory
+from world.covenants.constants import BattleBinding
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -36,6 +37,7 @@ from world.gm.factories import (
     GMLevelCapFactory,
     GMProfileFactory,
     GMTableFactory,
+    StoryAreaFactory,
     seed_default_gm_level_caps,
 )
 from world.gm.services import join_table
@@ -46,8 +48,8 @@ from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.societies.constants import RenownRisk
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.societies.constants import ImpactTier, RenownRisk
 from world.societies.models import LegendEntry
 from world.stories.constants import (
     AssistantClaimStatus,
@@ -92,6 +94,8 @@ from world.stories.models import (
     Transition,
 )
 from world.stories.services.beats import evaluate_auto_beats
+from world.stories.services.canon_review import request_changes
+from world.stories.services.completion import complete_story, resolve_foreclosed_progress
 from world.stories.services.crossover import create_crossover_invite
 from world.stories.services.frontier import set_progress_status
 from world.stories.services.progress import (
@@ -1257,6 +1261,190 @@ class AGMTakesOnAStory(JourneyCase):
         )
         self.assertIn("Who sent the collector", hinted)
         self.assertNotIn("Who sent the collector", secret)
+
+    # --- who is told, and who starts the session ---------------------------------------------
+
+    def recipients_of(self, story: Story) -> list[int]:
+        """The character of every message about ``story``, one entry a delivery."""
+        return sorted(
+            NarrativeMessageDelivery.objects.filter(message__related_story=story).values_list(
+                "recipient_character_sheet_id", flat=True
+            )
+        )
+
+    @tag("regression")
+    def test_the_host_starts_the_session_in_the_room_of_the_tables_gm(self) -> None:
+        """Regression for a session nobody but staff could start. The GM who schedules it runs
+        the story from their table, and only an owner's right to the room was asked for."""
+        story, first = self.running_covenant_story()
+        request = self.session_request(story, first)
+        room = RoomProfileFactory(is_public=False, area=StoryAreaFactory(gm=self.ravenna_gm).area)
+        scheduled = self.gm.post(
+            f"/api/session-requests/{request.pk}/create-event/",
+            {
+                "name": "The First Knock",
+                "scheduled_real_time": (timezone.now() + timedelta(days=7)).isoformat(),
+                "host_persona": self.wick.sheet_data.primary_persona.pk,
+                "location_id": room.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(scheduled.status_code, 201, scheduled.content)
+        event = f"/api/events/{SessionRequest.objects.get(pk=request.pk).event_id}"
+        self.assertEqual(self.member.post(f"{event}/schedule/").status_code, 200)
+        started = self.member.post(f"{event}/start/")
+        self.assertEqual(started.status_code, 200, started.content)
+
+    @tag("regression")
+    def test_the_gm_of_the_table_is_told_what_staff_decided_about_the_canon(self) -> None:
+        """Regression for a canon decision its GM never heard of. Staff's answer went to the
+        owners of the story, and a GM who claimed it is not one."""
+        story = self.covenant_story()
+        NarrativeMessageDelivery.objects.all().delete()
+        review = CanonReview.objects.create(story=story, tier=ImpactTier.WORLD)
+        request_changes(review, self.staff, notes="Narrow the scope")
+        self.assertEqual(self.recipients_of(story), [self.ravenna.pk])
+
+    def seat_an_outsider(self, story: Story) -> None:
+        """Hobb sits at the table for another story, and Ysmay sits there under two faces."""
+        join_table(self.table, self.hobb.sheet_data.primary_persona)
+        join_table(
+            self.table, PersonaFactory(character_sheet=self.ysmay.sheet_data, name="The Ash Lady")
+        )
+        story.privacy = StoryPrivacy.PRIVATE
+        story.save(update_fields=["privacy"])
+        # What the claim itself sent is not what these tests ask about.
+        NarrativeMessageDelivery.objects.all().delete()
+
+    @tag("regression")
+    def test_an_ooc_notice_reaches_each_member_of_the_covenant_once(self) -> None:
+        """Regression for an OOC notice that crashed when one character had two faces at the
+        table, and that also went to people seated there for another story."""
+        story, _first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        sent = self.gm.post(
+            f"/api/stories/{story.pk}/send-ooc/", {"body": "No session tonight."}, format="json"
+        )
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertEqual(self.recipients_of(story), sorted([self.ysmay.pk, self.wick.pk]))
+
+    @tag("regression")
+    def test_the_news_of_a_covenants_story_goes_to_the_covenant_only(self) -> None:
+        """Regression for the news of a covenant's private story, which went to everybody with
+        a seat at its table."""
+        story, first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        marked = self.gm.post(f"/api/beats/{beat.pk}/mark/", {"outcome": "success"}, format="json")
+        self.assertEqual(marked.status_code, 201, marked.content)
+        self.assertEqual(self.recipients_of(story), sorted([self.ysmay.pk, self.wick.pk]))
+
+    @tag("regression")
+    def test_the_end_of_a_war_covenants_story_still_reaches_its_members(self) -> None:
+        """Regression for the news of a covenant's story: its end dissolves a war covenant, and
+        those who were sworn then are still told how it closed."""
+        story, _first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        covenant = story.covenant
+        covenant.battle_binding = BattleBinding.CAMPAIGN
+        covenant.campaign_story = story
+        covenant.save(update_fields=["battle_binding", "campaign_story"])
+        complete_story(story=story)
+        covenant.refresh_from_db()
+        self.assertIsNotNone(covenant.dissolved_at)
+        NarrativeMessageDelivery.objects.all().delete()
+        resolve_foreclosed_progress(
+            progress=story.group_progress_records.get(), resolved_by=self.ravenna_gm
+        )
+        self.assertEqual(self.recipients_of(story), sorted([self.ysmay.pk, self.wick.pk]))
+
+    @tag("regression")
+    def test_an_outsider_at_the_table_does_not_complete_the_covenants_beat(self) -> None:
+        """Regression for a covenant's beat that anybody with a seat at the table completed."""
+        story, first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        beat = BeatFactory(
+            episode=first,
+            predicate_type=BeatPredicateType.CHARACTER_LEVEL_AT_LEAST,
+            required_level=5,
+        )
+        run = story.group_progress_records.get()
+        for player, outcome in (
+            (self.hobb, BeatOutcome.UNSATISFIED),
+            (self.wick, BeatOutcome.SUCCESS),
+        ):
+            CharacterClassLevelFactory(
+                character=player.sheet_data,
+                character_class=CharacterClassFactory(),
+                level=5,
+                is_primary=True,
+            )
+            player.sheet_data.invalidate_class_level_cache()
+            evaluate_auto_beats(run)
+            self.assertEqual(Beat.objects.get(pk=beat.pk).outcome, outcome)
+
+    @tag("regression")
+    def test_an_outsider_at_the_table_has_no_part_in_the_covenants_public_story(self) -> None:
+        """Regression for a covenant's story log and its shared beats, which were open to
+        anybody with a seat at the table."""
+        story, first = self.running_covenant_story()
+        self.seat_an_outsider(story)
+        story.privacy = StoryPrivacy.PUBLIC
+        story.save(update_fields=["privacy"])
+        beat = BeatFactory(
+            episode=first,
+            predicate_type=BeatPredicateType.AGGREGATE_THRESHOLD,
+            required_points=50,
+        )
+
+        def answers(client, player: ObjectDB) -> tuple[int, int]:
+            log = client.get(f"/api/stories/{story.pk}/log/")
+            given = client.post(
+                f"/api/beats/{beat.pk}/contribute/",
+                {"character_sheet": player.sheet_data.pk, "points": 5},
+                format="json",
+            )
+            return log.status_code, given.status_code
+
+        self.assertEqual(answers(self.member, self.wick), (200, 201))
+        self.assertEqual(answers(self.stranger, self.hobb), (403, 400))
+
+    @tag("regression")
+    def test_staff_send_an_ooc_notice_to_those_in_a_world_story(self) -> None:
+        """Regression for an OOC notice of a world story, which crashed once somebody took
+        part in it."""
+        story = StoryFactory(title="The Long Winter", owner=StoryOwner.GLOBAL)
+        StoryParticipationFactory(story=story, character=self.hobb.sheet_data)
+        sent = self.api(self.staff).post(
+            f"/api/stories/{story.pk}/send-ooc/", {"body": "It snows on Friday."}, format="json"
+        )
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertEqual(self.recipients_of(story), [self.hobb.pk])
+
+    @tag("regression")
+    def test_staff_who_are_gms_surrender_another_gms_story(self) -> None:
+        """Regression for the surrender button, which crashed for staff who run games too."""
+        story = self.covenant_story()
+        GMProfileFactory(account=self.staff)
+        answer = self.api(self.staff).post(f"/api/stories/{story.pk}/surrender/")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertIsNone(Story.objects.get(pk=story.pk).primary_table_id)
+
+    @tag("regression")
+    def test_a_typed_surrender_is_answered_whoever_types_it(self) -> None:
+        """Regression for `story surrender`, which crashed for staff and for an owner who does
+        not lead the story."""
+        story = self.covenant_story()
+        story.owners.add(self.account_of(self.bram))
+        line = f"story surrender {story.pk}"
+        self.assertIn("You do not oversee this story.", self.telnet(self.bram, line))
+        self.assertEqual(Story.objects.get(pk=story.pk).primary_table_id, self.table.pk)
+        marrow = self.make_player("Marrow", room=self.lantern)
+        marrow.db_account.is_staff = True
+        marrow.db_account.save(update_fields=["is_staff"])
+        GMProfileFactory(account=marrow.db_account)
+        self.assertIn("Surrendered oversight of", self.telnet(marrow, line))
+        self.assertIsNone(Story.objects.get(pk=story.pk).primary_table_id)
 
     # --- what whoever runs the story may not do either ---------------------------------------
 

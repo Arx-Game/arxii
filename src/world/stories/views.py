@@ -604,6 +604,7 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         """
         from world.gm.models import GMProfile  # noqa: PLC0415
         from world.gm.services import surrender_character_story  # noqa: PLC0415
+        from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
         try:
@@ -613,7 +614,11 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
                 {"detail": "You must have a GM profile to surrender a story."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        surrender_character_story(gm_profile, story)
+        if user_leads_story(request.user, story):
+            surrender_character_story(gm_profile, story)
+        else:
+            # Staff take the story from another GM, who gave nothing up.
+            detach_story_from_table(story=story)
         return Response(StoryDetailSerializer(story, context={"request": request}).data)
 
     @action(

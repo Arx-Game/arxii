@@ -1195,9 +1195,9 @@ class StoryReviewStatusAction(StoryCommandAction):
 
 @dataclass
 class StorySurrenderAction(StoryCommandAction):
-    """Surrender a story's oversight: the Lead GM, as ``POST /api/stories/{id}/surrender/``.
+    """Surrender a story's oversight, as ``POST /api/stories/{id}/surrender/``.
 
-    Clears the story's primary table, so the story is seeking a GM (#2004).
+    For the Lead GM and staff. Clears the primary table, so the story is seeking a GM (#2004).
     """
 
     key: str = "story_surrender"
@@ -1207,6 +1207,8 @@ class StorySurrenderAction(StoryCommandAction):
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
         from world.gm.models import GMProfile  # noqa: PLC0415
         from world.gm.services import surrender_character_story  # noqa: PLC0415
+        from world.stories.permissions import user_leads_story  # noqa: PLC0415
+        from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = _led_story(actor, kwargs)
         account = _account(actor)
@@ -1215,5 +1217,11 @@ class StorySurrenderAction(StoryCommandAction):
         except (GMProfile.DoesNotExist, AttributeError):
             msg = "You must have a GM profile to surrender a story."
             raise CommandError(msg) from None
-        surrender_character_story(gm_profile, story)
+        if user_leads_story(account, story):
+            surrender_character_story(gm_profile, story)
+        elif account.is_staff:
+            detach_story_from_table(story=story)
+        else:
+            msg = "You do not oversee this story."
+            raise CommandError(msg)
         return [f"Surrendered oversight of {story.title}. It is now seeking a GM."]

@@ -271,36 +271,24 @@ def _character_scope_story_participants(story: Story) -> Generator[CharacterShee
 
 
 def _group_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
-    """Yield CharacterSheets for active memberships of a GROUP-owned story's primary_table."""
-    if story.primary_table_id is None:
-        return
-    memberships = story.primary_table.memberships.filter(left_at__isnull=True).select_related(
-        "persona__character_sheet"
-    )
-    for membership in memberships:
-        persona = membership.persona
-        if persona.character_sheet_id is not None:
-            yield persona.character_sheet
+    """Yield the characters a GROUP-owned story is about, at its primary_table."""
+    from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
+
+    if story.primary_table_id is not None:
+        yield from characters_seated_for(story, story.primary_table)
 
 
 def _global_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
     """Yield CharacterSheets for a GLOBAL-owned story's active StoryParticipation members."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-    participations = story.participants.filter(is_active=True).select_related("character")
-    for participation in participations:
-        try:
-            yield participation.character.sheet_data
-        except CharacterSheet.DoesNotExist:
-            continue
+    for participation in story.participants.filter(is_active=True).select_related("character"):
+        yield participation.character
 
 
 def _resolve_story_participants(story: Story) -> Generator[CharacterSheet]:
     """Yield CharacterSheet for every active participant of the story.
 
     CHARACTER owner: the story's owning character_sheet (via story.character_sheet).
-    GROUP owner: active GMTableMembership personas' character_sheets for
-                 story.primary_table.
+    GROUP owner: ``characters_seated_for`` the story at story.primary_table.
     GLOBAL owner: active StoryParticipation members' character sheets.
     """
     from world.stories.constants import StoryOwner  # noqa: PLC0415

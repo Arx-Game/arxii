@@ -1418,13 +1418,13 @@ def _members_for_beat(
 ) -> Iterator[CharacterSheet]:
     """Yield active member CharacterSheets for the beat's story owner.
 
-    GROUP owner: walk progress.gm_table.memberships filtering on
-        left_at__isnull=True (active) → persona → character_sheet.
+    GROUP owner: ``characters_seated_for`` the story at the run's table.
     GLOBAL owner: walk the story's participants (StoryParticipation with
         is_active=True) → character (ObjectDB) → sheet_data.
     CHARACTER owner: yield the single owning sheet (progress.character_sheet).
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
 
     story = beat.episode.chapter.story
     match story.owner:
@@ -1432,14 +1432,7 @@ def _members_for_beat(
             if progress.character_sheet_id:
                 yield progress.character_sheet
         case StoryOwner.GROUP:
-            table = progress.gm_table
-            memberships = table.memberships.filter(left_at__isnull=True).select_related(
-                "persona__character_sheet",
-            )
-            for membership in memberships:
-                persona = membership.persona
-                if persona.character_sheet_id:
-                    yield persona.character_sheet
+            yield from characters_seated_for(story, progress.gm_table)
         case StoryOwner.GLOBAL:
             participations = story.participants.filter(is_active=True).select_related(
                 "character",
