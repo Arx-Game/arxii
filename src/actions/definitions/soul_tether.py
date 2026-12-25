@@ -258,10 +258,13 @@ class ListPleasAction(Action):
     ) -> ActionResult:
         from world.magic.models.soul_tether import SineatingPendingOffer  # noqa: PLC0415
         from world.magic.services.mire import mire_carried_by  # noqa: PLC0415
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
 
         sheet = actor.sheet_data
-        offers = SineatingPendingOffer.objects.filter(sineater_sheet=sheet).select_related(
-            "sinner_sheet__character", "resonance"
+        offers = shown_tether_offers(
+            SineatingPendingOffer.objects.filter(sineater_sheet=sheet).select_related(
+                "sinner_sheet__character", "sineater_sheet", "resonance"
+            )
         )
         carried = mire_carried_by(sheet)
         lines = []

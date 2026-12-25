@@ -391,6 +391,14 @@ shown, before anything is paid, rolled or written.
 | Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`). A training site whose trainer it refuses is passed over |
 | Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |
 | Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission` |
+| Makeover ask | `offer_makeover`; list `shown_makeover_requests` |
+| Mentoring ask | `create_training_allocation`, `update_training_allocation`; list `mentoring_for_account` |
+| Sineating plea, stage advance offer | `request_sineating`, `soul_tether_stage_advance_prompt`; list `shown_tether_offers` |
+| Wedding, seance, conversion consent | `open_ceremony`; the three `pending_*_offers_for_account` |
+| Scene capture consent | `capture_prescene_interactions` |
+| Proposed resonance on a pose | `create_pose_endorsement`; list `pending_picks_payload` |
+| Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges` |
+| Organization pact proposal | `propose_org_pact` (anybody leading the other org); list `ListPactsAction` |
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
@@ -404,6 +412,8 @@ staff flag is written for a student who reaches a trainer who blocked them.
 mission invitations (the journal, web and telnet), and the request a bare telnet `accept` or
 `deny` picks.
 The rows stay, answering one by its number still works, and the sender's lists do not change.
+A scene capture request stores no asker, so one already waiting is still listed. A stage
+advance offer and a held nudge refuse in silence, because the sender asked for neither by name.
 
 ## Categories that ask before acting (#4187)
 

@@ -131,6 +131,8 @@ def pending_picks_payload(
     The endorser sees her own (``mine``). The poser, the scene's GM and staff see all of them and
     may answer (``can_answer``). Everyone else, and the room-wide live frame, sees none.
     """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
     if viewer is None:
         return []
     waiting = [row for row in interaction.cached_endorsements if row.awaiting_acceptance]
@@ -140,8 +142,16 @@ def pending_picks_payload(
     can_answer = (
         viewer.is_staff or poser_sheet_id in viewer.sheet_ids or _scene_gm(interaction, viewer)
     )
+    hidden: set[int] = set()
+    if poser_sheet_id in viewer.sheet_ids:
+        # The poser is shown no pick from across a block or mute (#5846).
+        hidden = closed_waiting_ids(
+            (row.pk, row.endorser_persona, interaction.persona) for row in waiting
+        )
     rows: list[PendingPickPayload] = []
     for row in waiting:
+        if row.pk in hidden:
+            continue
         mine = row.endorser_sheet_id in viewer.sheet_ids
         if not (mine or can_answer):
             continue

@@ -26,6 +26,7 @@ from world.items.constants import MAKEOVER_CONSENT_CATEGORY_KEY, MakeoverRemembe
 from world.items.exceptions import (
     ItemError,
     MakeoverAlreadyAsked,
+    MakeoverNotReceptive,
     MakeoverRequestLapsed,
     MakeoverRequestResolved,
 )
@@ -34,6 +35,8 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -122,8 +125,17 @@ def offer_makeover(  # noqa: PLR0913 - the stylist's choices, one keyword each, 
     One open ask per stylist/target pair: a second offer while one is pending (and
     not lapsed) is ``MakeoverAlreadyAsked``.
     """
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
     stylist = _persona_for(user)
     target_persona = _persona_for(target)
+    if closed_request_targets(
+        sender_sheet=stylist.character_sheet,
+        target_sheets=[target_persona.character_sheet],
+        flag=True,
+    ):
+        raise MakeoverNotReceptive(NOT_RECEPTIVE_REFUSAL.format(target=target_persona.name))
     pending = _pending_between(stylist, target_persona)
     if pending is not None and not expire_if_lapsed(pending):
         raise MakeoverAlreadyAsked
@@ -149,7 +161,18 @@ def pending_makeover_requests_for(sheet: CharacterSheet) -> list[MakeoverConsent
         "item_instance",
         "option__trait",
     )
-    return [row for row in rows if not expire_if_lapsed(row)]
+    return shown_makeover_requests(rows)
+
+
+def shown_makeover_requests(
+    rows: Iterable[MakeoverConsentRequest],
+) -> list[MakeoverConsentRequest]:
+    """The live asks their target is shown: not lapsed, and no block or mute (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    live = [row for row in rows if not expire_if_lapsed(row)]
+    hidden = closed_waiting_ids((row.pk, row.stylist_persona, row.target_persona) for row in live)
+    return [row for row in live if row.pk not in hidden]
 
 
 def _remember(

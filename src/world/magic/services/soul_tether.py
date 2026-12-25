@@ -1665,6 +1665,12 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     if sineater_sheet is None:
         return  # No Sineater in scene — resist check proceeds normally (7.4 path).
 
+    # A block or mute between them: nothing is offered, as with no Sineater (#5846).
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    if closed_request_targets(sender_sheet=sinner_sheet, target_sheets=[sineater_sheet]):
+        return
+
     # 6. Calculate total hollow available across all matching tethers.
     max_hollow = _total_hollow_across_sinner_tethers(sinner_sheet, resonance)
 

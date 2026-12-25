@@ -2414,8 +2414,12 @@ class SineatingPendingOfferViewSet(viewsets.ReadOnlyModelViewSet):
         # The characters the requester plays now, a lent NPC included (the loan-aware rule the
         # Sineating options and decline surfaces use), never a bare tenure join.
         played = [entry.character_sheet_id for entry in self.request.user.cached_roster_entries]
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
+
+        offers = SineatingPendingOffer.objects.filter(sineater_sheet_id__in=played)
+        shown = shown_tether_offers(offers.select_related("sinner_sheet", "sineater_sheet"))
         return (
-            SineatingPendingOffer.objects.filter(sineater_sheet_id__in=played)
+            offers.filter(pk__in=[offer.pk for offer in shown])
             .select_related("sinner_sheet", "scene", "resonance")
             .order_by("-created_at")
         )
@@ -2445,8 +2449,12 @@ class PendingStageAdvanceOfferViewSet(viewsets.ReadOnlyModelViewSet):
         from world.magic.models.soul_tether import PendingStageAdvanceOffer  # noqa: PLC0415
 
         played = [entry.character_sheet_id for entry in self.request.user.cached_roster_entries]
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
+
+        offers = PendingStageAdvanceOffer.objects.filter(sineater_sheet_id__in=played)
+        shown = shown_tether_offers(offers.select_related("sinner_sheet", "sineater_sheet"))
         return (
-            PendingStageAdvanceOffer.objects.filter(sineater_sheet_id__in=played)
+            offers.filter(pk__in=[offer.pk for offer in shown])
             .select_related("sinner_sheet", "scene", "resonance")
             .order_by("-created_at")
         )
