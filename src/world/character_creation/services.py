@@ -27,8 +27,8 @@ from world.apartments.services import (
     discarding_rooms_on_failure,
     forget_objects,
     grant_for_beginnings,
-    on_failure,
 )
+from world.character_creation.claimed_rows import keep_claimed_rows
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -300,6 +300,8 @@ def finalize_character(
 
     require_draft_complete(draft)
     _require_house_ready(draft)
+    # ``approve_application`` inherits this step for the writes it makes afterwards.
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -1575,9 +1577,6 @@ def _materialize_named_family(draft: CharacterDraft) -> None:
         standing=picked_family_standing(draft),
         crew_slot=_draft_crew_slot(draft) if template.founds_a_crew else None,
     )
-    # A rollback takes the family back but not off the shared draft, which would name it at
-    # the next approval and build no other.
-    on_failure(lambda: setattr(draft, "family", None))
     draft.family = family
     draft.save(update_fields=["family"])
 
@@ -3650,6 +3649,7 @@ def finalize_gm_character(
             raise ValidationError(exc.user_message) from exc
 
     _prepare_draft_entries(draft)
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -3803,7 +3803,7 @@ def set_origin_slot(  # noqa: PLR0913 - one write path for every question kind (
     value: str,
     choice: OriginTemplateSlotChoice | None = None,
     *,
-    organization: Organization | None | _Keep = _KEEP,
+    organization: Organization | _Keep | None = _KEEP,
     figure_name: str | _Keep = _KEEP,
 ) -> None:
     """Upsert a character's answer (text, picked choice, anchor, person), then refresh state.

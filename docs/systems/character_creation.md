@@ -1557,6 +1557,14 @@ named, then `_bind_vacancy` (takes the Vacancy, claims/mints its kin link, joins
 org) before `_bind_kinship_node`, so a kin Vacancy's node exists when the self-serve
 kinship fallback looks. `finalize_gm_character` mirrors both calls for GM drafts.
 
+**A creation or approval that fails leaves nothing behind.** A rollback restores the tables,
+not the copies in memory or a room's contents. The new character and each new door are taken
+out with `forget_objects` (`world.apartments.services`). The rows that were there before are
+put back by `claimed_rows.keep_claimed_rows`: the draft, the opening, the chosen place or
+pool of places with its parents, the crew corner, and the titles, areas and domains of a house
+of the player's own. A new write to such a row is added there. A game master's character is
+made in no room, so there only the rows matter.
+
 ### Question kinds and connections (#3660)
 
 An Upbringing prompt (`OriginTemplateSlot`) is one of four `QuestionKind`s: **Write an
