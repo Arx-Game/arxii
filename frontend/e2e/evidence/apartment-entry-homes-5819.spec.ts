@@ -72,6 +72,7 @@ const SHEET = {
     worship_sincere: null,
     current_mood: null,
     vacancy: null,
+    mood: [],
   },
   appearance: {
     height_inches: null,
@@ -80,6 +81,7 @@ const SHEET = {
     description: '',
     form_traits: [],
     striking_features: [],
+    unknown_lines: [],
   },
   stats: {},
   buffed_stats: {},
@@ -115,7 +117,7 @@ const SHEET = {
 };
 
 const ENTRY = {
-  id: 1,
+  id: 9,
   character: { id: 20, name: 'Example Resident', galleries: [] },
   profile_picture: null,
   tenures: [],
@@ -133,7 +135,7 @@ test('the Homes list on another sheet', async ({ page }, testInfo) => {
   await mockRestRoutes(page);
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/api/roster/entries/1/') return route.fulfill({ json: ENTRY });
+    if (path === '/api/roster/entries/9/') return route.fulfill({ json: ENTRY });
     if (path === '/api/character-sheets/20/') return route.fulfill({ json: SHEET });
     if (path === '/api/character-sheets/20/homes/') {
       return route.fulfill({
@@ -148,9 +150,13 @@ test('the Homes list on another sheet', async ({ page }, testInfo) => {
       });
     }
     if (path === '/api/user/' || path === '/api/roster/entries/mine/') return route.fallback();
-    return route.fulfill({ json: [] });
+    const paged =
+      /my-messages|pending-alterations|help\/entries|duel-challenges|personas|action-requests/;
+    return route.fulfill({
+      json: paged.test(path) ? { count: 0, next: null, previous: null, results: [] } : [],
+    });
   });
-  await page.goto('/characters/1');
+  await page.goto('/characters/9');
   const homes = page.getByRole('heading', { name: "Example Resident's Homes" });
   await expect(homes).toBeVisible();
   await homes.scrollIntoViewIfNeeded();

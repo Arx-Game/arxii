@@ -1,5 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { dispatchRoomBuilder } from '@/buildings/api';
 import type { ForRoomResult, RoomBuilderActionKey } from '@/buildings/types';
@@ -22,12 +33,13 @@ export function ApartmentBlock({
   const act = useMutation({
     mutationFn: ({ key, kwargs }: { key: RoomBuilderActionKey; kwargs: Record<string, unknown> }) =>
       dispatchRoomBuilder(characterId, key, kwargs),
-    onSuccess: ({ message, success }) => {
+    onSuccess: ({ message, success }, { key }) => {
       if (success === false) {
         toast.error(message);
         return;
       }
-      if (message) toast.success(message);
+      // A visit is shown by the room itself.
+      if (key !== 'visit') toast.success(message);
       onDone();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -69,14 +81,29 @@ export function ApartmentBlock({
             {residentRoom.allows_forcing ? 'Forbid forcing the door' : 'Allow forcing the door'}
           </Button>
           {residentRoom.has_own_text && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={act.isPending}
-              onClick={() => act.mutate({ key: 'restore_room_template', kwargs: {} })}
-            >
-              Restore the room
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm" disabled={act.isPending}>
+                  Restore the room
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Restore the room</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This deletes the name and description you wrote.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => act.mutate({ key: 'restore_room_template', kwargs: {} })}
+                  >
+                    Restore
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </section>
       )}

@@ -48,6 +48,8 @@ describe('ApartmentBlock', () => {
       expect(mockDispatch).toHaveBeenCalledWith(7, 'allow_door_forcing', { exit_id: 9 })
     );
     fireEvent.click(screen.getByRole('button', { name: 'Restore the room' }));
+    expect(mockDispatch).not.toHaveBeenCalledWith(7, 'restore_room_template', {});
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(7, 'restore_room_template', {}));
   });
 
