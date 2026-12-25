@@ -313,7 +313,7 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         draft = self._new_draft(self.claiming)
         self._define_house(draft)
         assign_holder(self.title, OrganizationFactory(name="House Other", society=self.society))
-        self.assertEqual(self._lineage(draft), ["That title cannot be claimed."])
+        self.assertEqual(self._lineage(draft), ["That title cannot be claimed. Pick another one."])
 
     @tag("regression")
     def test_a_house_in_another_realm_is_refused_when_it_is_filed(self) -> None:
