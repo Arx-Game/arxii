@@ -194,7 +194,7 @@ describe('story messages', () => {
       if (read) return new Response('{"detail":"Invalid page."}', { status: 404 });
       return { count: 2, next: null, previous: 'more', results: [delivery(2, 'Second.')] };
     });
-    renderWithProviders(<MessagesSection characterId={102} />);
+    renderWithProviders(<MessagesSection characterId={102} shownVisit={{ current: null }} />);
     await userEvent.click(await screen.findByRole('button', { name: /load more/i }));
     expect(await screen.findByText('Second.')).toBeInTheDocument();
     expect(screen.getByText('First.')).toBeInTheDocument();

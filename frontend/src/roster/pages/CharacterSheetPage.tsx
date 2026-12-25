@@ -10,7 +10,7 @@
  * fetches once feeds the plate, the front and Physical.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useRosterEntryQuery, useMyRosterEntriesQuery, useWearLook } from '../queries';
@@ -78,6 +78,7 @@ export function CharacterSheetPage() {
   // See the previous revision of this file for why each of these is resolved the way it
   // is — the reasons are unchanged by the redesign.
   const { entryId: viewerEntryId, entry: viewerEntry } = useBrowsingIdentity();
+  const messagesVisit = useRef<string | null>(null);
   const viewerPersonaId = actingPersonaId(viewerEntry);
   const viewedMyEntry = myEntries?.find((e) => e.id === entryId);
   const viewedPersonaId = viewedMyEntry?.primary_persona_id ?? null;
@@ -287,7 +288,7 @@ export function CharacterSheetPage() {
                 it is the player's own correspondence about the character, which is a
                 Growth concern, not something a reader of the sheet came for. */}
               <div id="messages">
-                <MessagesSection characterId={sheetId} />
+                <MessagesSection characterId={sheetId} shownVisit={messagesVisit} />
               </div>
             </Stack>
           )}

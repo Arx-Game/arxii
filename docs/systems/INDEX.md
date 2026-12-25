@@ -5687,7 +5687,7 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   ABILITY (access-change notifications — gained/lost techniques or capabilities; also used
   by `announce_achievement` for first-ever Discovery ceremonies on discoverable content)
 - **Key Services:**
-  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame; offline recipients stay queued
+  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame, then a `story_messages_changed` frame on commit, on which the web client reads the list and unread numbers again; offline recipients stay queued
   - `deliver_queued_messages(sheet)` — drains queued deliveries at login (called from `at_post_puppet` via stories login service)
 - **Pattern:** One message fans out to many recipients via NarrativeMessageDelivery rows (e.g., GM sends covenant message to 5 of 8 members — one message, five delivery rows). Messages are immutable; delivery rows track per-recipient state.
 - **API Endpoints:** `GET /api/narrative/my-messages/?character_sheet=<id>` (required; a character the requester can act as, `PlaysCatalogSheet`; paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`

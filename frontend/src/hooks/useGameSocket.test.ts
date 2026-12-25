@@ -969,10 +969,10 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
   });
 
   // Regression for #5796: nothing on a page refreshed the number or the list.
-  it('refreshes the story messages and their numbers when a message arrives', async () => {
+  it('refreshes the story messages and their numbers when the server says one was sent', async () => {
     (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
 
-    await deliver(['text', ['A bell tolls.'], { type: 'narrative', category: 'story' }]);
+    await deliver(['story_messages_changed', [], {}]);
 
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['narrative'] });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({

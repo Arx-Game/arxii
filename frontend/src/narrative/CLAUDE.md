@@ -146,7 +146,8 @@ is surfaced in `MessagesSection`.
 
 **The count is the played character's.** `useUnreadNarrativeCount()` asks for the unread
 messages of the character the tab plays and keys the query by its id. `useGameSocket` refreshes
-it when a message arrives (`refreshStoryMessages`).
+it (`refreshStoryMessages`) on the `story_messages_changed` frame, which the server sends after
+the message is committed.
 
 **`MessagesSection` is not behind a ProtectedRoute.** The component is
 embedded inside the character sheet which already requires authentication;

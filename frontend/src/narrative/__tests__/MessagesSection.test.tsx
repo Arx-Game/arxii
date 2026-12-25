@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { MessagesSection } from '../components/MessagesSection';
 
 vi.mock('../queries', () => ({
@@ -92,13 +92,18 @@ function setupMocks(results = [mockDeliveryUnread, mockDeliveryRead]) {
 }
 
 describe('MessagesSection', () => {
+  const shownVisit = { current: null as string | null };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    shownVisit.current = null;
   });
 
   it('renders message rows when data is available', () => {
     setupMocks();
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.getByText('A story unfolds before your eyes.')).toBeInTheDocument();
     expect(screen.getByText('The atmosphere shifts around you.')).toBeInTheDocument();
@@ -108,20 +113,46 @@ describe('MessagesSection', () => {
   it('moves to the messages once when the address names them', () => {
     const moved = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     setupMocks();
-    const { rerender } = render(<MessagesSection characterId={42} />, {
+    const { rerender } = render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
       wrapper: createWrapper('/characters/1?section=growth#messages'),
     });
-    rerender(<MessagesSection characterId={42} />);
+    rerender(<MessagesSection characterId={42} shownVisit={shownVisit} />);
 
     expect(moved).toHaveBeenCalledTimes(1);
     expect(moved.mock.contexts[0]).toBe(screen.getByRole('region', { name: 'Messages' }));
     moved.mockRestore();
   });
 
+  // Regression for #5796: the sheet unmounts Messages while another section is shown.
+  it('does not move again when the section is opened a second time in one visit', async () => {
+    const moved = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    setupMocks();
+    function Sheet() {
+      const shownVisit = useRef<string | null>(null);
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(!open)}>Growth</button>
+          {open && <MessagesSection characterId={42} shownVisit={shownVisit} />}
+        </>
+      );
+    }
+    render(<Sheet />, { wrapper: createWrapper('/characters/1?section=growth#messages') });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Growth' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Growth' }));
+
+    expect(screen.getByRole('region', { name: 'Messages' })).toBeInTheDocument();
+    expect(moved).toHaveBeenCalledTimes(1);
+    moved.mockRestore();
+  });
+
   it('stays where it is when the address does not name the messages', () => {
     const moved = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     setupMocks();
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(moved).not.toHaveBeenCalled();
     moved.mockRestore();
@@ -130,7 +161,9 @@ describe('MessagesSection', () => {
   // Regression for #5833: the sender read "Account #12".
   it('signs a message from a person "GM" and one from the game "System"', () => {
     setupMocks();
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     // "System" is also the name of a filter tab, so look beside each category badge.
     const sender = (body: string) =>
@@ -143,21 +176,27 @@ describe('MessagesSection', () => {
   // Regression for #5833: "View story" was grey text that could not be clicked.
   it('links to the story for a reader who may open it', () => {
     setupMocks([mockDeliveryUnread]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.getByRole('link', { name: 'View story' })).toHaveAttribute('href', '/stories/5');
   });
 
   it('shows no "View story" to a reader who may not open the story', () => {
     setupMocks([{ ...mockDeliveryUnread, can_open_story: false }]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.queryByText('View story')).not.toBeInTheDocument();
   });
 
   it('shows empty state when no messages', () => {
     setupMocks([]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.getByText(/no messages yet/i)).toBeInTheDocument();
   });
@@ -174,7 +213,7 @@ describe('MessagesSection', () => {
       isPending: false,
     } as unknown as ReturnType<typeof queries.useAcknowledgeDelivery>);
 
-    const { container } = render(<MessagesSection characterId={42} />, {
+    const { container } = render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
       wrapper: createWrapper(),
     });
     // Skeletons use animate-pulse class
@@ -184,7 +223,9 @@ describe('MessagesSection', () => {
   it('calls useMessageList with category filter when tab is changed', async () => {
     const user = userEvent.setup();
     setupMocks([]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     await user.click(screen.getByRole('tab', { name: 'Story' }));
 
@@ -202,7 +243,9 @@ describe('MessagesSection', () => {
   it('calls useMessageList with acknowledged:false for Unread tab', async () => {
     const user = userEvent.setup();
     setupMocks([]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     await user.click(screen.getByRole('tab', { name: 'Unread' }));
 
@@ -217,21 +260,27 @@ describe('MessagesSection', () => {
 
   it('shows acknowledge button for unread messages', () => {
     setupMocks([mockDeliveryUnread]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.getByRole('button', { name: /acknowledge/i })).toBeInTheDocument();
   });
 
   it('does not show acknowledge button for already-read messages', () => {
     setupMocks([mockDeliveryRead]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     expect(screen.queryByRole('button', { name: /acknowledge/i })).not.toBeInTheDocument();
   });
 
   it('renders Manage muted stories link', () => {
     setupMocks([]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     const link = screen.getByTestId('manage-mutes-link');
     expect(link).toBeInTheDocument();
@@ -242,7 +291,9 @@ describe('MessagesSection', () => {
   // NarrativeCategoryEnum (justice/weather/ability were missing).
   it('renders a filter tab for every NarrativeCategory plus All/Unread', () => {
     setupMocks([]);
-    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+    render(<MessagesSection characterId={42} shownVisit={shownVisit} />, {
+      wrapper: createWrapper(),
+    });
 
     const expectedLabels = [
       'All',

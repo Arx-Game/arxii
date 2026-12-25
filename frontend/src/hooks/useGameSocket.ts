@@ -551,6 +551,10 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         }
       };
 
+    // A story message is committed (#5796): the list and the unread numbers read again.
+    case WS_MESSAGE_TYPE.STORY_MESSAGES_CHANGED:
+      return () => refreshStoryMessages(queryClient);
+
     // The death condolence line (#3933): toast it, the way command_error's
     // refusal is already toasted.
     case WS_MESSAGE_TYPE.CHARACTER_DIED:
@@ -659,10 +663,6 @@ function dispatchLegacyText(
     if (kwargs?.console === true) {
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
-    }
-    // A story message arrived (the narrative service alone sends a category), or a gemit.
-    if (kwargs?.type === 'narrative' && typeof kwargs.category === 'string') {
-      refreshStoryMessages(queryClient);
     }
     if (kwargs?.type === 'gemit') {
       queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
