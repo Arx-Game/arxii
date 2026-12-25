@@ -22,17 +22,6 @@ pushed="$(cat)"
 if [[ -z "$pushed" ]]; then
   exit 0
 fi
-# A push of screenshots only (`just shot-post`, #5310) carries image blobs on an
-# orphan commit under refs/evidence/. It has no code to check, and with no common
-# ancestor pre-commit would run every hook over the whole repository.
-evidence_only=1
-while read -r _ _ remote_ref _; do
-  [[ -z "$remote_ref" ]] && continue
-  [[ "$remote_ref" == refs/evidence/* ]] || evidence_only=0
-done <<<"$pushed"
-if [[ "$evidence_only" == 1 ]]; then
-  exit 0
-fi
 
 common_hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
 exec "${PRE_COMMIT_CMD[@]}" hook-impl --config=.pre-commit-config.yaml \

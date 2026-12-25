@@ -123,6 +123,9 @@
 		forward_auth {{ caddy_backend }} {
 			uri /api/arx1-archive/authorize/
 			copy_headers Cookie
+			# Django checks an address ban here too (#5679), so it needs the reader's
+			# own address, as in the blocks that proxy to it directly.
+			header_up X-Real-IP {header.CF-Connecting-IP}
 		}
 		root * {{ caddy_archive_root }}
 		file_server

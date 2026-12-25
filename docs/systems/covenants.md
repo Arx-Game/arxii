@@ -962,7 +962,8 @@ A Court master (or any NPC role) can direct a mission offer at a *specific*
 servant via an `OfferSummons` (`world.npc_services.summons`). The servant sees
 the summons in their journal and can accept (delegating to `resolve_offer` →
 `issue_mission`, with court engagement + grant-ceiling credit flowing as today)
-or decline. Declining — or letting the summons lapse — drops affection
+or decline. `respond_to_summons` itself refuses any character but the one it was sent to,
+as not found (#5690). Declining — or letting the summons lapse — drops affection
 (`SUMMONS_REFUSAL_AFFECTION_DELTA`) and bumps
 `NPCStanding.consecutive_refused_summons`; crossing
 `CourtGrantConfig.summons_refusal_escalation_threshold` fires the master's

@@ -34,6 +34,13 @@ surface fits, the recommendation is "extend it and drop the new one", with the
 disposition **reuse existing**. A reason the two should stay apart is not yours or
 the author's to accept: report it as needing a stakeholder ruling.
 
+**Give the size.** Estimate how many files the proposed scope touches, tests and
+docs included. Above 40, the finding is what to cut, never how to divide the work
+into several PRs: the owner treats a large PR as a symptom of too much scope or too
+much building (ruling 2026-12-24, ADR-5804). Name the cuts that bring it under the
+limit of 50, or say which promise would break and leave that choice to the
+stakeholder.
+
 Prefer deletion and reuse over new abstractions. Check existing code and reviewer
 contracts before proposing another surface. Do not make a product decision for the
 stakeholder; present the smallest set of consequential choices and state what

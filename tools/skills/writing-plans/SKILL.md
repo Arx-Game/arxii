@@ -50,10 +50,15 @@ skill, which commits plans to `docs/superpowers/plans/`. Do not do that.
 
 ## Scope Check
 
-If the spec covers multiple independent subsystems, it should have been broken
-into sub-project specs during brainstorming. If it wasn't, suggest breaking this
-into separate plans — one per subsystem. Each plan should produce working,
-testable software on its own.
+The plan builds what the spec promises and nothing beside it. If the spec covers
+several independent subsystems, ask first which of them its promise needs.
+
+**Add up the files of every task before you hand the plan over** (ADR-5804). Above
+40, tests and docs included, do not divide the plan into several PRs yet. Go back
+over it: which task can go without making the spec's promise untrue, what does
+existing code already do, and which edit in many files could be one edit in one
+place. Several PRs are the last resort, when the plan is still above the limit of 50
+files after that. Write the number and what you took out at the top of the plan.
 
 ## File Structure
 

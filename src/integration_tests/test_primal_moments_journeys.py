@@ -150,7 +150,6 @@ from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import (
     SceneFactory,
     SceneGMParticipationFactory,
-    SceneOwnerParticipationFactory,
 )
 from world.scenes.models import Interaction, Persona, Scene
 from world.scenes.tests.cast_test_helpers import (
@@ -1587,10 +1586,10 @@ class TheGMsReveal(PrimalMomentsScenario):
         self.assertNobodyKindled()
 
     @tag("regression")
-    def test_a_co_owner_reads_nothing_of_a_hidden_characters_aura(self) -> None:
+    def test_a_second_gm_reads_nothing_of_a_hidden_characters_aura(self) -> None:
         """Regression for #5618. The list for one character answered for someone hidden from
         the GM who asked, by her id; the new list for the whole room leaves her out as well."""
-        SceneOwnerParticipationFactory(
+        SceneGMParticipationFactory(
             scene=Scene.objects.get(pk=self.scene_pk), account=self.account_of(self.guest)
         )
         CharacterResonanceFactory(
@@ -1630,12 +1629,14 @@ class TheGMsReveal(PrimalMomentsScenario):
             "stage kindle Ansel=Fury",
         ):
             told = self.told(self.guest, line)
-            self.assertIn("You are not able to do that.", told, line)
+            self.assertIn("Only the scene's GM or staff can do that.", told, line)
             self.assertNotIn("not found", told, line)
         for kwargs in ({}, {"target_id": self.watcher_pk}):
             listed = self.web(self.guest, "gm_list_kindling", **kwargs)
             done = self.web(self.guest, "stage_kindle", resonance=str(self.medita_pk), **kwargs)
             for refused in (listed, done):
                 self.assertFalse(refused.detail.success)
-                self.assertEqual(refused.detail.message, "You are not able to do that.")
+                self.assertEqual(
+                    refused.detail.message, "Only the scene's GM or staff can do that."
+                )
         self.assertNobodyKindled()

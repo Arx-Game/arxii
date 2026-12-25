@@ -1,3 +1,4 @@
+from evennia.accounts.models import AccountDB
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -14,6 +15,24 @@ def _is_event_host_or_staff(request: Request, event: Event) -> bool:
     active_entries = RosterEntry.objects.for_account(request.user)
     return event.hosts.filter(
         persona__character_sheet__roster_entry__in=active_entries,
+    ).exists()
+
+
+def is_event_host_gm_or_staff(user: AccountDB, event: Event) -> bool:
+    """Whether ``user`` runs the event: a host, a GM of its active scene, or staff."""
+    if user.is_staff:
+        return True
+    active_entries = RosterEntry.objects.for_account(user)
+    if event.hosts.filter(
+        persona__character_sheet__roster_entry__in=active_entries,
+    ).exists():
+        return True
+    # Check if user is a GM in the event's active scene
+    return Scene.objects.filter(
+        event=event,
+        is_active=True,
+        participations__account=user,
+        participations__is_gm=True,
     ).exists()
 
 
@@ -39,17 +58,4 @@ class IsEventHostGMOrStaff(BasePermission):
     """
 
     def has_object_permission(self, request: Request, view: APIView, obj: Event) -> bool:
-        if request.user.is_staff:
-            return True
-        active_entries = RosterEntry.objects.for_account(request.user)
-        if obj.hosts.filter(
-            persona__character_sheet__roster_entry__in=active_entries,
-        ).exists():
-            return True
-        # Check if user is a GM in the event's active scene
-        return Scene.objects.filter(
-            event=obj,
-            is_active=True,
-            participations__account=request.user,
-            participations__is_gm=True,
-        ).exists()
+        return is_event_host_gm_or_staff(request.user, obj)

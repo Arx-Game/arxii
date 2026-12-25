@@ -5,6 +5,10 @@ import { useAppDispatch } from '@/store/hooks';
 import { setAccount } from '@/store/authSlice';
 import { fetchAccount } from './api';
 
+/** A refused sign-in's code (`SIGN_IN_REFUSED` in `evennia_extensions/adapters.py`, #5679). */
+const REFUSED_CODE = 'sign_in_refused';
+const REFUSED_LINE = 'This account is not allowed to sign in.';
+
 export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -17,7 +21,9 @@ export function AuthCallbackPage() {
       // Check for error in URL params
       const errorParam = searchParams.get('error');
       if (errorParam) {
-        setError(`Authentication failed: ${errorParam}`);
+        setError(
+          errorParam === REFUSED_CODE ? REFUSED_LINE : `Authentication failed: ${errorParam}`
+        );
         return;
       }
 

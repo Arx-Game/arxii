@@ -2,7 +2,6 @@
 
 from rest_framework import serializers
 
-from world.consent.constants import ConsentMode
 from world.consent.models import (
     SocialConsentBlacklist,
     SocialConsentCategory,
@@ -10,6 +9,7 @@ from world.consent.models import (
     SocialConsentPreference,
     SocialConsentWhitelist,
 )
+from world.consent.services import ModeNotOfferedError, check_mode_offered
 from world.roster.models import RosterTenure
 from world.scenes.models import Persona
 
@@ -95,17 +95,14 @@ class SocialConsentCategoryRuleSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         {"preference": "You may only manage rules for your own preferences."}
                     )
-        category = attrs.get("category")
-        if (
-            attrs.get("mode") == ConsentMode.ASK
-            and category is not None
-            and not category.asks_before_acting
-        ):
-            # Every social-action category already prompts the target; "Ask me" only
-            # means something where the deed itself waits (#4187).
-            raise serializers.ValidationError(
-                {"mode": "Ask me is only offered for things done to your character."}
-            )
+        # An edit never moves a rule to another category, so the row's own is the one checked.
+        category = attrs["category"] if self.instance is None else self.instance.category
+        mode = attrs.get("mode")
+        if mode is not None:
+            try:
+                check_mode_offered(category, mode)
+            except ModeNotOfferedError as exc:
+                raise serializers.ValidationError({"mode": exc.user_message}) from exc
         return attrs
 
 

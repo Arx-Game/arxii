@@ -15,7 +15,6 @@ a factory the test itself holds -- never a name lookup.
 from __future__ import annotations
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -120,7 +119,7 @@ class TraditionStepJourneyTests(FinalizationTestMixin, TestCase):
 
     def setUp(self):
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username=f"tradition_journey_{id(self)}")
+        self.account = AccountFactory(username=f"tradition_journey_{id(self)}")
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
 

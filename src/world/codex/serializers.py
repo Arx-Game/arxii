@@ -19,6 +19,30 @@ from world.codex.services import resolve_codex_links
 from world.codex.types import CharacterKnowledge
 
 
+class VisibleEntryIdField(serializers.IntegerField):
+    """The id of the codex entry a row links to; null when the reader may not open it.
+
+    Reads the ids the view put in context (``CodexLinksMixin``, #5689). With no such set
+    in context the id is withheld, so a view that forgets it never names a hidden entry.
+    """
+
+    def to_representation(self, value):
+        if value not in self.context.get("visible_entry_ids", frozenset()):
+            return None
+        return super().to_representation(value)
+
+
+def visible_grant_entry_ids(serializer: serializers.BaseSerializer, holder) -> list[int]:
+    """The ids of the entries ``holder`` grants that the reader may open (#5689).
+
+    ``holder`` is a Beginnings, Path or Tradition: anything with ``cached_codex_grants``.
+    That list is shared by every reader, so it is filtered here and never on the row.
+    Withholds every id when the view gave no set, as ``VisibleEntryIdField`` does.
+    """
+    visible = serializer.context.get("visible_entry_ids", frozenset())
+    return [grant.entry_id for grant in holder.cached_codex_grants if grant.entry_id in visible]
+
+
 class CodexCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = CodexCategory

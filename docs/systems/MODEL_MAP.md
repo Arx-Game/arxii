@@ -3870,6 +3870,7 @@
 - `add_social_consent_blacklist(owner_tenure: 'RosterTenure', blocked_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'SocialConsentBlacklist' - Bar ``face`` (default: that character's own), and the player behind it, from targeting`
 - `add_social_consent_whitelist(owner_tenure: 'RosterTenure', allowed_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'SocialConsentWhitelist' - Admit ``face`` (default: that character's own) to *category* (#544, #5403).`
 - `body_handling_category() -> 'SocialConsentCategory' - Lazy seeded row for the body-handling gate (#2852) — default-deny.`
+- `check_mode_offered(category: 'SocialConsentCategory', mode: 'str') -> 'None' - Refuse ``ASK`` on a category that does not ask before acting (#4187, #5709).`
 - `consent_blocks_targeting(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None', actor_persona: 'Persona | None' = None) -> 'bool' - True if *owner_tenure*'s consent excludes *actor_tenure* for *category* (#1909/#2170).`
 - `consent_outcome(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None', actor_persona: 'Persona | None' = None) -> 'ConsentOutcome' - ALLOW / ASK / REFUSE for *actor_tenure* acting on *owner_tenure* in *category* (#4187).`
 - `decide_consent_block(rule_mode: 'str | None', *, actor_present: 'bool', whitelisted: 'bool', is_friend: 'bool', is_rival: 'bool') -> 'bool' - Per-category consent decision, given a pref exists with the master switch on.`
@@ -5031,7 +5032,8 @@
 - `format_ic_date(ic_dt: datetime.datetime) -> str - Inline IC date: "Dreaming 14 (1/14/1012)".`
 - `format_ic_date_long(ic_dt: datetime.datetime) -> str - Full IC date for tooltips: "the 14th of the Month of Dreaming, Year 1012".`
 - `format_ic_month_day(month: int, day: int) -> str - A yearless IC date such as a birthday or feast day: "Dreaming 14 (1/14)".`
-- `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a real datetime to IC datetime, or None if no clock exists.`
+- `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
+- `get_ic_elapsed(start: datetime.datetime, end: datetime.datetime) -> datetime.timedelta | None - In-game time that passed between two real moments, or None if no clock exists.`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_ic_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.TimePhase | None - Return the current time-of-day phase, or None if no clock exists.`
 - `get_ic_season(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.Season | None - Return the current IC season, or None if no clock exists.`
@@ -9789,6 +9791,7 @@
 - `has_kind_handler(kind: 'str') -> 'bool' - True when a handler is registered for ``kind``.`
 - `is_expiry_only_kind(kind: 'str') -> 'bool' - True when ``kind`` was registered with :func:`register_expiry_only_kind`.`
 - `maybe_complete_immediately(project: 'Project') -> 'bool' - Resolve an instant-completion project the moment its threshold is funded (#1500).`
+- `open_project(*, kind: 'str', owner_persona: 'Persona', lasts: 'timedelta', threshold_target: 'int | None', description: 'str' = '') -> 'Project' - Open a project now. It can be funded at once, and it ends when ``lasts`` has passed.`
 - `register_expiry_only_kind(kind: 'str') -> 'None' - Mark a SINGLE_THRESHOLD kind as completion-ready only at its time limit.`
 - `register_instant_completion_kind(kind: 'str') -> 'None' - Mark a ProjectKind as completing immediately on threshold (re-register safe).`
 - `register_kind_handler(kind: 'str', handler: 'KindHandler', *, success_only: 'bool' = False) -> 'None' - Register a per-kind resolution handler. Re-registration overwrites.`
@@ -12858,14 +12861,14 @@
 - `accept_task(task: 'OrgTask', handler: 'Persona') -> 'TaskFulfillment' - A member picks up a PC-fulfillable task as a mission (#2820 phase 5).`
 - `aptitude_band(persona, category: 'str') -> 'int' - The agent's band for a job family, minted lazily on first read.`
 - `assign_agent(task: 'OrgTask', npc_asset: 'NPCAsset', handler: 'Persona') -> 'TaskFulfillment' - Dispatch an owned, active agent on an OPEN task.`
-- `create_task(template: 'TaskTemplate', org: 'Organization', issued_by: 'Persona', *, target_room=None, target_org=None, target_domain=None, target_persona=None, target_crisis=None) -> 'OrgTask' - Create an OPEN task instance. Caller (view/action) gates leadership.`
+- `create_task(template: 'TaskTemplate', org: 'Organization', issued_by: 'Persona', *, target_room=None, target_org=None, target_domain=None, target_persona=None, target_crisis=None, target_band=None) -> 'OrgTask' - Create an OPEN task instance. Caller (view/action) gates leadership.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
 - `resolve_due_tasks() -> 'int' - Game-clock sweep: resolve every ASSIGNED task whose deadline has passed.`
 - `resolve_task(task: 'OrgTask') -> 'TaskFulfillment' - Resolve an ASSIGNED task now: agent check -> route payouts + risk pool.`
 - `resolve_task_for_mission(instance, route=None) -> 'None' - Terminal-completion seam (#2820 phase 5) — mirrors the crisis seam.`
-- `target_label(task: 'OrgTask') -> 'str'`
+- `target_label(task: 'OrgTask') -> 'str' - What a reader calls the job's target: its name, where it has one (#5709).`
 - `task_difficulty(task: 'OrgTask') -> 'int' - The target difficulty every roll on ``task`` uses (#696 gap 8).`
 
 

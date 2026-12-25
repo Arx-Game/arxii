@@ -643,6 +643,11 @@ TIES_KEY = "ties"
 # the beginning whose default life was last loaded into the draft, so the leaf loads it once per
 # beginning and never over a life the player has edited or cleared.
 LIFE_LOADED_FOR_KEY = "life_loaded_for"
+# The ``draft_data`` keys only the server writes (#5034). A draft PATCH drops them and does not
+# refuse the save, because the Appearance page sends the whole blob back with its picks. The
+# cards change through the distinctions endpoints (which check the offer and set the price),
+# the stamp through ``load-default-life``, and no page sets the bonus statistics.
+SERVER_OWNED_DRAFT_KEYS = frozenset({"distinctions", LIFE_LOADED_FOR_KEY, "stats_post_cg_bonuses"})
 TIE_ORGANIZATION_ID = "organization_id"
 TIE_KIND = "kind"
 

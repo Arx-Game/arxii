@@ -27,8 +27,8 @@ from world.areas.constants import (
     CLEANUP_SOCIETY_REPUTATION_DELTA,
     AreaLevel,
 )
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
-from world.projects.services import resolve_project
+from world.projects.constants import ProjectKind
+from world.projects.services import open_project, resolve_project
 
 if TYPE_CHECKING:
     from world.areas.models import Area
@@ -89,7 +89,6 @@ def start_cleanup_project(
         CleanupProjectDetails,
         CleanupTierThreshold,
     )
-    from world.projects.models import Project  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
 
     if area.level != AreaLevel.NEIGHBORHOOD:
@@ -99,14 +98,10 @@ def start_cleanup_project(
         )
         raise ValueError(msg)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.CLEANUP,
-        completion_mode=CompletionMode.TIERED_PERIOD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
-        started_at=now,
-        time_limit=now + timedelta(days=period_days),
+        lasts=timedelta(days=period_days),
         threshold_target=None,
         description=f"Area cleanup of {area.name}",
     )

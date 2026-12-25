@@ -492,7 +492,7 @@ class TheGMMarksItPresent(_FireField):
 
         refused = self.web(self.tomas, "stage_substance", substance="fire")
 
-        self.assertIn("You are not able to do that.", refused.detail.message)
+        self.assertIn("Only the scene's GM or staff can do that.", refused.detail.message)
         self.assertEqual(self.scene_marks(), [])
 
     def test_the_stage_tab_marks_a_substance_by_its_number(self) -> None:

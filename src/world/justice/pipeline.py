@@ -403,6 +403,9 @@ def initiate_trial(
 ) -> JusticeCase:
     """The captive chooses their moment. Nobody prosecutes — the evidence does.
 
+    ``helpers`` are characters who have agreed to speak for the accused. No caller passes
+    any yet, because nothing asks a character to agree; never fill it from a request (#5690).
+
     Defense weight = argument checks (accused + helpers) + surviving
     exculpatory submissions. Verdict bands map the margin against the
     prosecution weight; sentence scales with that weight.

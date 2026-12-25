@@ -255,7 +255,7 @@ class ChapterViewPermissionsTestCase(APITestCase):
         cls.staff_account = AccountFactory(is_staff=True)
 
         cls.story = StoryFactory(owners=[cls.owner_account])
-        cls.chapter = ChapterFactory(story=cls.story)
+        cls.chapter = ChapterFactory(story=cls.story, order=1)
 
     def test_chapter_create_owner_permission(self):
         """Test story owner can create chapters"""
@@ -348,7 +348,7 @@ class EpisodeViewPermissionsTestCase(APITestCase):
 
         cls.story = StoryFactory(owners=[cls.owner_account])
         cls.chapter = ChapterFactory(story=cls.story)
-        cls.episode = EpisodeFactory(chapter=cls.chapter)
+        cls.episode = EpisodeFactory(chapter=cls.chapter, order=1)
 
     def test_episode_create_owner_permission(self):
         """Test story owner can create episodes"""

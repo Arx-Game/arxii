@@ -71,7 +71,8 @@ streams→treasury spine, and marriage pacts fire coded commitments. Lives in
   where land has one, the `Title` standing on the area above county). **Population is
   a formula, not a tick:** `population` is the base as of `population_rebased_at`;
   `demography.population_now(domain, at=)` moves it toward `population_capacity` by
-  the in-character months elapsed (`DominionConfig.population_rate_pct_per_month`
+  the in-character months the clock ran since (`game_clock.services.get_ic_elapsed`, so a
+  pause or a change of date adds none; `DominionConfig.population_rate_pct_per_month`
   of the remaining gap each month, in either direction); a read never writes, and a
   write is a rebase (`demography.rebase_population`, a staff edit of `population` in
   the admin, layout). Capacity is terrain: `DomainTerrainCount` (one row per

@@ -133,6 +133,7 @@ from world.character_creation.services import (
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
 from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
+from world.codex.views import CodexLinksMixin
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
     COLOR_DESCRIBE_HINT_DEFAULT,
@@ -243,7 +244,7 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
         return get_accessible_starting_areas(self.request.user).select_related("realm")
 
 
-class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
+class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing Beginnings options.
 
@@ -324,7 +325,7 @@ class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(PerspectiveEntrySerializer(entries, many=True).data)
 
 
-class SpeciesViewSet(viewsets.ReadOnlyModelViewSet):
+class SpeciesViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing species.
 
@@ -388,7 +389,7 @@ class CGPointBudgetViewSet(viewsets.ReadOnlyModelViewSet):
         return CGPointBudget.objects.filter(is_active=True)
 
 
-class PathViewSet(viewsets.ReadOnlyModelViewSet):
+class PathViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for listing paths available in CG.
 
@@ -494,7 +495,7 @@ def _beginning_from_query(view: viewsets.GenericViewSet) -> Beginnings | None:
         return None
 
 
-class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
+class TraditionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     Lists traditions available for a beginning during CG.
 
@@ -610,7 +611,7 @@ class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(PerspectiveEntrySerializer(entries, many=True).data)
 
 
-class CGGiftOptionViewSet(viewsets.ReadOnlyModelViewSet):
+class CGGiftOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     List gifts pickable for a draft's chosen tradition + path during CG (#2426).
 
@@ -735,7 +736,7 @@ class CGCombatStyleOptionViewSet(viewsets.ReadOnlyModelViewSet):
         return taught_styles(draft).select_related("hit_stat")
 
 
-class CGTechniqueOptionViewSet(viewsets.ReadOnlyModelViewSet):
+class CGTechniqueOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """
     List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
     pick during CG (#2426).
@@ -1096,7 +1097,7 @@ class DraftColoringViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, views
         return super().create(request, *args, **kwargs)
 
 
-class CharacterDraftViewSet(viewsets.ModelViewSet):
+class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for managing character drafts.
 
@@ -1775,19 +1776,11 @@ class DraftApplicationViewSet(
         return DraftApplicationSerializer
 
     def get_queryset(self) -> QuerySet[DraftApplication]:
-        from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
-
-        return (
-            DraftApplication.objects.select_related("draft__account", "player_account", "reviewer")
-            .prefetch_related(
-                Prefetch(
-                    "comments",
-                    queryset=DraftApplicationComment.objects.select_related("author"),
-                    to_attr="cached_comments",
-                ),
-            )
-            .order_by("-submitted_at")
-        )
+        # No prefetch of comments: the detail serializer reads ``cached_comments``, and a
+        # prefetch is skipped for a list the shared instance already holds (#5746).
+        return DraftApplication.objects.select_related(
+            "draft__account", "player_account", "reviewer"
+        ).order_by("-submitted_at")
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def claim(self, request: Request, pk: int | None = None) -> Response:

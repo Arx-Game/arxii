@@ -3335,8 +3335,8 @@ on NPC transactions at wanted, any public interaction at hunted, room arrival at
 max (hooks: `dispatch_offer_effect`, the interaction seam, `Character.at_post_move`;
 never offline, never private rooms). Evasion check → escape / seen (+heat) /
 captured (`resolve_guard_encounter`); capture brigs via captivity and opens a
-`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — argument
-checks by accused + helpers, nobody prosecutes); helpers can only help
+`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — the accused's
+argument check, nobody prosecutes); others can only help
 (`submit_exculpatory` — threshold releases outright; manufactured evidence
 exposed backfires on the SUBMITTER). Sentences scale with prosecution weight
 (fine/brig/humiliation/exile), a society's `SentenceLadderRung` can override the
@@ -3843,6 +3843,13 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **First steps missions (placeholders, #5747, ADR-5747):** migration 0227 adds two missions
+  whose every text is `[PLACEHOLDER]`. The first is the `prelude_mission` of each Beginning that
+  had none: home, using the room, the Academy. The second, learning an anima ritual, is offered
+  by the ritual teacher to a character who finished the first. It also adds a home room and an
+  Academy room with exits to the starting room, and places the teacher. The home is one room
+  everybody shares, with no tenants, until housing is designed. The Required content line
+  `first-steps-placeholders` lists every row that still holds the mark.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
@@ -6534,6 +6541,14 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **What a resolution tells the player (#5746):** the STORY line is the fired candidate's
+  `outcome_text`, else the taken route's (with no roll, the option's null-tier route), else a
+  generated placeholder. A resolution the player's tab did not ask for (external act, fight,
+  group decision) tags that frame `missions_changed`, and the web client re-reads journal,
+  beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
+  journal query also re-reads each time it mounts.
+  A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
+  after the mission leaves the active list, until the player presses Continue.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A
@@ -6930,10 +6945,15 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
-- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
-  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
-  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
-  structure repair projects). A PLANNING project can be neither funded nor finished.
+- **`open_project` opens every project (#5350, #5685):** a system that starts a project calls
+  `open_project(kind=, owner_persona=, lasts=, threshold_target=, description=)` and then creates the kind's details row. Never call `Project.objects.create`
+  for one: `Project.status` defaults to PLANNING, while `add_contribution` and
+  `scan_active_projects` handle ACTIVE only, so such a project can be neither funded nor
+  finished. `open_project` sets the status, `started_at` and `time_limit` (now plus `lasts`)
+  and accepts none of them. The kind decides the completion mode: a new kind that is graded at
+  its time limit goes into `TIERED_PERIOD_KINDS` (`world/projects/constants.py`). `threshold_target` must be given; `None` is for a TIERED_PERIOD
+  project with no target, and is refused for a SINGLE_THRESHOLD one. The one exception is `staff_install_feature`
+  (`world/room_features/services.py`), which records a staff install as a COMPLETED project.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,
@@ -12232,7 +12252,7 @@ Self-contained game actions that own prerequisites, execution, and events.
 - **Key Classes:** `Action` (base dataclass), `Prerequisite`, `ActionResult`, `ActionAvailability`
 - **Registry:** `get_action(key)`, `get_actions_for_target_type(target_type)`, `ACTIONS_BY_KEY`
 - **Target Types:** `SELF`, `SINGLE`, `AREA`, `FILTERED_GROUP`
-- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
+- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the GM of the room's active scene or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
 - **WORLD_INTERACTION backend (#2503):** a fifth `ActionBackend` (alongside CHALLENGE, COMBAT,
   REGISTRY, SCENE_ADAPTIVE) for bare-object affordances synthesized by `get_available_actions`'s
   second source (see the Mechanics section). `ActionRef` carries `application_id` +
@@ -12794,6 +12814,9 @@ access, no deploy required.
   `mfa-secrets-key` required-content probe. See ADR-0266 (telnet block is a
   second opt-in) and ADR-0267 (dedicated encryption key), and registration.md's
   "Account settings" section for endpoints and runbooks.
+- **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
+  check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
+  `ServerSessionHandler.end_session` ends a session so that the web client stays out.
 - **Details:** [registration.md](registration.md)
 
 ---

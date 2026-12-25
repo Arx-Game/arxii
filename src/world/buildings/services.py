@@ -377,24 +377,18 @@ def _spawn_construction_project(  # noqa: PLR0913
 
     from world.buildings.models import BuildingConstructionDetails  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
-    now = timezone.now()
     # Default threshold scales linearly with size×grandeur — content
     # authoring can override per kind. Time limit defaults to 30 days
     # for SINGLE_THRESHOLD construction (#673 will tune by kind).
     threshold = target_size * target_grandeur * 100
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.BUILDING_CONSTRUCTION,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=acting_persona,
-        started_at=now,
-        time_limit=now + timedelta(days=30),
+        lasts=timedelta(days=30),
         threshold_target=threshold,
         description=f"Construct {permit_details.building_kind.name} at {ward.name}",
     )

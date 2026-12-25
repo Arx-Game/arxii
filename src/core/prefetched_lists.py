@@ -126,6 +126,7 @@ class PrefetchedLists(_Dated):
     A list that was dropped, or that holds a deleted row (its pk is None then), counts as
     absent, so Django asks the database again. It stays in the dictionary until then: Django
     looks at a list with ``get`` right after ``in``, and another thread may drop it in between.
+    So ``pop`` and ``start_over`` leave the old list there too, and only forget when it was read.
     """
 
     def __reduce__(self) -> tuple[Any, ...]:
@@ -134,10 +135,15 @@ class PrefetchedLists(_Dated):
 
     def start_over(self, lists: dict[str, Any]) -> None:
         with _LOCK:
-            self.clear()
             self._read_at.clear()
             for name, rows in list(lists.items()):
                 self._store(name, rows)
+
+    def pop(self, name: Any, default: Any = None) -> Any:
+        """How Django's managers and our views drop a list. Nobody reads the answer."""
+        with _LOCK:
+            self._read_at.pop(name, None)
+        return default
 
     def _is_fresh(self, name: Any) -> bool:
         if not self._is_current(name) or (rows := super().get(name)) is None:
@@ -170,7 +176,12 @@ class PrefetchedLists(_Dated):
         return super().__getitem__(name)
 
     def __setitem__(self, name: str, rows: Any) -> None:
-        self._store(name, rows, _ASKED.at.get(name))
+        with _LOCK:
+            self._store(name, rows, asked := _ASKED.at.get(name))
+            # Django writes the rows of a read into the list already kept. After an older read
+            # that list holds old rows, so the next reader has to read again.
+            if asked and asked < self._read_at[name] and rows is super().get(name):
+                self._read_at[name] = 0
 
 
 class _Singles(_Dated):

@@ -319,6 +319,15 @@ restored_ap = offer.cancel()
   foreign/unknown id yields public-only (never another player's knowledge)
 - Entry serializers expose `known_by` (per-character name/status/progress) alongside
   best-of-union `knowledge_status` and max `research_progress`
+- **A row that links to an entry names it only when the reader may open it (#5689).**
+  The character creation reads (beginnings, traditions, paths, species, gifts, technique
+  options, resonances, the naming ritual, and the draft that nests them) and every other read
+  that nests a resonance (gifts, a character's gifts and resonances) send `codex_entry_ids` or
+  `codex_entry_id` through this same rule: the view takes `CodexLinksMixin` (`views.py`),
+  which puts the `_visible_entry_ids` set in the serializer context, and the serializer
+  uses `VisibleEntryIdField` or `visible_grant_entry_ids` (`serializers.py`). A hidden
+  entry's id is left out, so the client draws no link, and the link appears once the entry
+  is public or known. With no set in context every id is withheld
 - **Containers are hidden when their subtree holds no visible entry**: categories and
   subjects have no visibility of their own, so tree/list/retrieve/children all filter
   out any category/subject without at least one visible entry among its descendants.
