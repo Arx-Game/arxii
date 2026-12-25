@@ -12,9 +12,6 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
-_DURANCE_ANTIPHON_SPONSORED = "durance_antiphon_sponsored"
-_DURANCE_ANTIPHON_UNSponsored = "durance_antiphon_unsponsored"
-
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.magic.models.sessions import RitualSession
@@ -107,51 +104,37 @@ def _record_witnesses(
     return [p for p in scene_witness_personas(scene) if p.character_sheet_id not in excluded]
 
 
-def _fire_enrollment_antiphon(inductee: CharacterSheet, scene: Scene | None) -> None:
-    """Emit the enrollment antiphon as a room message.
-
-    Sponsored = tradition is not SELF_TAUGHT on its slate; unsponsored = SELF_TAUGHT
-    (#3675, was a name match against "Unbound"). Actual text is authored in the lore
-    repo and delivered via the content pipeline. This machinery only dispatches the
-    emit with a content key.
-    """
-    if scene is None or scene.location is None:
-        return
-
-    from world.character_creation.offers import tradition_is_self_taught
-    from world.magic.models import CharacterTradition
-
-    tradition = CharacterTradition.objects.filter(character=inductee, left_at__isnull=True).first()
-    sponsored = tradition is not None and not tradition_is_self_taught(tradition.tradition)
-
-    key = _DURANCE_ANTIPHON_SPONSORED if sponsored else _DURANCE_ANTIPHON_UNSponsored
-    text = f"[{key}]"
-    scene.room.msg_contents(text)
-
-
 def register_durance_via_session(*, session: RitualSession) -> dict:
     """Fire handler for the intake Ritual of the Durance.
 
     Dispatched by ``fire_session`` inside the session's transaction. For each
     ACCEPTED inductee (participant who is not the initiator):
-    - Skip if already registered (``durance_entered_at`` set).
     - Compose the testament from Glimpse story + origin prose.
     - Post it as a POSE in the active scene.
     - Enroll the active persona in the current open Academy cohort.
     - Set ``CharacterSheet.durance_entered_at``.
     - Record witnesses from the scene.
-    - Fire the enrollment antiphon (sponsored vs unsponsored) as a room emit.
 
-    Returns a dict with ``enrolled``, ``already_registered``, ``witnessed`` lists.
+    Refuses the whole rite, naming the one, when an inductee is registered already
+    (``durance_entered_at`` set).
+
+    Returns a dict with ``enrolled`` and ``witnessed`` lists.
     """
     from world.magic.constants import ParticipantState
+    from world.magic.exceptions import RitualSessionError
 
-    result = {"enrolled": [], "already_registered": [], "witnessed": []}
+    result = {"enrolled": [], "witnessed": []}
 
     accepted = session.participants.filter(state=ParticipantState.ACCEPTED)
     inductees = [p for p in accepted if p.character_sheet_id != session.initiator_id]
     if not inductees:
         return result
+
+    for participant in inductees:
+        if participant.character_sheet.durance_entered_at is not None:
+            # Named by the face on the invitation, never the one under it (#5403).
+            msg = f"{participant.name_shown()} is already registered for the Durance."
+            raise RitualSessionError(msg)
 
     academy = _get_shroudwatch_academy()
     if academy is None:
@@ -162,9 +145,6 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
     for participant in inductees:
         inductee = participant.character_sheet
         persona = inductee.primary_persona
-        if inductee.durance_entered_at is not None:
-            result["already_registered"].append(persona)
-            continue
         testament = participant.participant_kwargs.get("testament", "").strip()
         scene, _interaction = _post_testament(inductee, testament=testament)
 
@@ -175,8 +155,6 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
 
         witnesses = _record_witnesses(session, scene, inductee)
         result["witnessed"].extend(witnesses)
-
-        _fire_enrollment_antiphon(inductee, scene)
 
         result["enrolled"].append(persona)
 

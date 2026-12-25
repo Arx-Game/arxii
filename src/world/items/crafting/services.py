@@ -164,6 +164,8 @@ class CraftingQuote:
     station_status: StationStatus | None = None
     #: The recipe's check, as the quote names it ("" when the recipe has none).
     check_name: str = ""
+    #: The new item's template minimum, when the skill cap is below it; else None (#5839).
+    minimum_quality_tier: QualityTier | None = None
 
 
 def _station_status_snapshot(station: object | None) -> tuple[StationStatus, bool]:
@@ -346,6 +348,12 @@ def build_crafting_quote(
         skill = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
         max_quality_tier = CraftingSkillCap.for_skill(recipe, skill)
 
+    minimum_above_cap: QualityTier | None = None
+    if kind == CraftingRecipeKind.ITEM_CREATE and max_quality_tier is not None:
+        minimum = recipe.output_item_template.minimum_quality_tier
+        if minimum is not None and minimum.sort_order > max_quality_tier.sort_order:
+            minimum_above_cap = minimum
+
     # 6.5. Station status (#1234) ---
     station_status: StationStatus | None = None
     if recipe.requires_station:
@@ -382,6 +390,7 @@ def build_crafting_quote(
         failure_risk=tuple(failure_risk),
         station_status=station_status,
         check_name=recipe.check_type.name if recipe.check_type_id else "",
+        minimum_quality_tier=minimum_above_cap,
     )
 
 
@@ -814,20 +823,31 @@ def _resolve_outcome_tier(  # noqa: PLR0913 — orchestrator context passthrough
     ITEM_CREATE therefore lands at the ladder's floor — the player then
     chooses: recycle and retry, or refine it up the long road. Attach kinds
     keep failure semantics (None — nothing is lost there).
+
+    A newly made item is never below its template's ``minimum_quality_tier``,
+    whatever the roll, skill cap or thread ceiling say (#5839).
     """
-    if check_result.success_level >= recipe.min_success_level:
-        return resolve_capped_tier(
+    succeeded = check_result.success_level >= recipe.min_success_level
+    if not succeeded and kind != CraftingRecipeKind.ITEM_CREATE:
+        return None
+    from world.items.models import QualityTier  # noqa: PLC0415
+
+    if succeeded:
+        tier = resolve_capped_tier(
             recipe=recipe,
             crafter_character=crafter_character,
             check_result=check_result,
             material_grade_bonus=_material_grade_bonus(staged),
             thread_count=thread_count,
         )
-    if kind == CraftingRecipeKind.ITEM_CREATE:
-        from world.items.models import QualityTier  # noqa: PLC0415
-
-        return QualityTier.objects.order_by("sort_order").first()
-    return None
+    else:
+        tier = QualityTier.objects.order_by("sort_order").first()
+    if kind != CraftingRecipeKind.ITEM_CREATE or tier is None:
+        return tier
+    minimum = recipe.output_item_template.minimum_quality_tier
+    if minimum is not None and minimum.sort_order > tier.sort_order:
+        return minimum
+    return tier
 
 
 def _material_grade_bonus(staged: StagedCost) -> int:

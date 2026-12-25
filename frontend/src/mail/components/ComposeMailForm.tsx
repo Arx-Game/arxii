@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SubmitButton } from '@/components/SubmitButton';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import TenureSearch from '@/components/TenureSearch';
 import MyTenureSelect from '@/components/MyTenureSelect';
 
@@ -94,6 +95,7 @@ export function ComposeMailForm({
           setMessage('');
           onSent?.();
         },
+        onError: (err: Error) => toast.error(err.message),
       }
     );
   };

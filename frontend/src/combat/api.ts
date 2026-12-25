@@ -593,7 +593,7 @@ export async function postUpgradeCombo(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ combo_id: comboId }),
   });
-  if (!res.ok) throw new Error('Failed to upgrade combo');
+  if (!res.ok) await throwApiError(res, 'Failed to upgrade combo');
   return res.json() as Promise<EncounterDetail>;
 }
 

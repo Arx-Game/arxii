@@ -89,7 +89,8 @@ def _recipients_for_progress(
     """Yield the owner-appropriate recipient sheets for a progress record.
 
     CHARACTER: the story's owning character_sheet.
-    GROUP: active GMTableMembership personas' character_sheets.
+    GROUP: active GMTableMembership personas' character_sheets, each character once
+    however many of their faces are seated (one delivery per recipient, #5849).
     GLOBAL: active StoryParticipation members' sheets.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
@@ -103,10 +104,11 @@ def _recipients_for_progress(
             memberships = table.memberships.filter(left_at__isnull=True).select_related(
                 "persona__character_sheet",
             )
-            for membership in memberships:
-                persona = membership.persona
-                if persona.character_sheet_id:
-                    yield persona.character_sheet
+            yield from dict.fromkeys(
+                membership.persona.character_sheet
+                for membership in memberships
+                if membership.persona.character_sheet_id
+            )
         case StoryOwner.GLOBAL:
             participations = story.participants.filter(is_active=True).select_related(
                 "character",

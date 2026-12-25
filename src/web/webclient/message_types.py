@@ -37,6 +37,7 @@ class WebsocketMessageType(str, Enum):
     CHANNEL_MESSAGE_REMOVED = "channel_message_removed"
     SESSION_ENDED = "session_ended"
     TRADE_STATE = "trade_state"
+    STORY_MESSAGES_CHANGED = "story_messages_changed"
 
 
 @dataclass

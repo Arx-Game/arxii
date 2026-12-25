@@ -351,8 +351,15 @@ export function CombatTurnPanel({
           we show the banner whenever is_lethal is true and let the server gate actions. */}
       <DuelAcknowledgeRiskBanner characterId={characterId} showBanner={showAcknowledgeRisk} />
 
-      {/* Duel: yield button — shown for active-duel participants; hides after yielding. */}
-      <DuelYieldControls characterId={characterId} isActiveDuel={isActiveDuel} />
+      {/* Duel: yield button, or "End the duel" while the other duelist is away (#5840).
+          The fight is read again every 10 seconds and on each pause or resume, which is how
+          the button changes. */}
+      <DuelYieldControls
+        characterId={characterId}
+        isActiveDuel={isActiveDuel}
+        encounterId={encounterId}
+        otherDuelistAway={encounter.other_duelist_away ?? false}
+      />
 
       {/* Open Encounter join/leave — only between rounds */}
       {isOpenEncounter && isBetweenRounds && !isParticipant && (

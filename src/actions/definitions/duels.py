@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -23,6 +24,7 @@ from actions.definitions.encounter_inputs import CharacterHere
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text, sent_as
 from actions.inputs.shapes import PersonSeen
+from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import (
@@ -527,6 +529,13 @@ def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) 
     return name
 
 
+def _opponent_is_away(participant: object) -> bool:
+    from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
+
+    other = other_duelist(participant)
+    return other is not None and duelist_is_away(other)
+
+
 def duel_status_lines(actor: ObjectDB) -> list[str]:
     """The actor's pending challenges and current duel state, one line each."""
     lines = [_STATUS_HEADER]
@@ -552,6 +561,8 @@ def duel_status_lines(actor: ObjectDB) -> list[str]:
                 "You are in a lethal duel; duel risk to acknowledge the risk, "
                 "combat yield to concede."
             )
+        elif _opponent_is_away(participant):
+            lines.append("You are in a duel; combat yield ends it, and nobody wins.")
         else:
             lines.append("You are in a duel; combat yield to concede.")
     if incoming is None and outgoing is None and participant is None:
@@ -580,11 +591,13 @@ class DuelStatusAction(Action):
 
 @dataclass
 class YieldAction(Action):
-    """Concede an active DUEL — the yielding PC loses immediately.
+    """Concede an active DUEL, or end it when the other player is away (#5840).
 
-    Finds the actor's active CombatParticipant in a non-COMPLETED DUEL encounter
-    and calls ``yield_duel``, which records the other duelist as winner and
-    completes the encounter via the shared seam.
+    With the other duelist present, ``yield_duel`` records them as winner. With their player
+    away (``duelist_is_away``), the duel ends ``ABANDONED`` and nobody wins it. The web sends
+    ``end_without_winner`` when its button read "End the duel"; if the other player is back by
+    then, the press is refused and nothing changes. Telnet sends nothing and gets whichever
+    applies.
     """
 
     key: str = "yield"
@@ -614,13 +627,33 @@ class YieldAction(Action):
                 message="You are not in a duel.",
             )
 
-        from world.combat.duels import yield_duel  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            duelist_is_away,
+            end_duel_without_winner,
+            lock_unfinished_duel,
+            other_duelist,
+            yield_duel,
+        )
 
-        encounter = yield_duel(participant)
+        with transaction.atomic():
+            if not lock_unfinished_duel(participant.encounter):
+                return ActionResult(success=False, message="The duel is already over.")
+            other = other_duelist(participant)
+            if other is not None and duelist_is_away(other):
+                encounter = end_duel_without_winner(participant.encounter)
+                message = "You end the duel. Nobody wins it."
+            elif truthy_kwarg(kwargs.get("end_without_winner")) and other is not None:
+                name = _duellist_name(actor, other.character_sheet, None)
+                return ActionResult(
+                    success=False, message=f"The duel goes on because {name} is back."
+                )
+            else:
+                encounter = yield_duel(participant)
+                message = "You yield the duel."
 
         return ActionResult(
             success=True,
-            message="You yield the duel.",
+            message=message,
             data={"encounter_id": encounter.pk},
         )
 

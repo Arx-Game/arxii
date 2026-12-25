@@ -40,6 +40,7 @@ from world.combat.services import (
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.won_over import hostile_opponents_remain
+from world.roster.services.presence import player_is_away
 from world.scenes.constants import RoundStatus
 from world.standoffs.services.state import begin_round_or_break_standoff
 from world.vitals.services import can_act
@@ -425,6 +426,37 @@ def _end_player_duel_by_flight(encounter: CombatEncounter) -> CombatEncounter | 
     )
 
 
+def other_duelist(participant: CombatParticipant) -> CombatParticipant | None:
+    """The player ``participant`` duels; None in a duel against an enemy the game runs."""
+    duelists = _duelists(participant.encounter)
+    return next((d for d in duelists if d.pk != participant.pk), None)
+
+
+def duelist_is_away(duelist: CombatParticipant) -> bool:
+    """Whether this duelist's player is away, so the other may end the duel (#5840)."""
+    seated = [d.character_sheet for d in _duelists(duelist.encounter)]
+    return player_is_away(duelist.character_sheet, seated=seated)
+
+
+def end_duel_without_winner(encounter: CombatEncounter) -> CombatEncounter:
+    """End a duel between players that one of them is away from: nobody wins (#5840)."""
+    return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.ABANDONED)
+
+
+def lock_unfinished_duel(encounter: CombatEncounter) -> bool:
+    """Lock the duel's row and say whether it is still going on. Call inside a transaction.
+
+    Waits out a round that is resolving. The status comes back as a bare value because a
+    model query hands back the shared cached instance without rereading its fields.
+    """
+    status = (
+        CombatEncounter.objects.select_for_update()
+        .values_list("status", flat=True)
+        .get(pk=encounter.pk)
+    )
+    return status != RoundStatus.COMPLETED
+
+
 def yield_duel(participant: CombatParticipant) -> CombatEncounter:
     """Yield the duel — the yielding participant LOSES.
 
@@ -434,7 +466,7 @@ def yield_duel(participant: CombatParticipant) -> CombatEncounter:
     """
     encounter = participant.encounter
 
-    other = next((d for d in _duelists(encounter) if d.pk != participant.pk), None)
+    other = other_duelist(participant)
     if other is not None:
         # PvP yield: the other duelist wins.
         return _complete_duel(

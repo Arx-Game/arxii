@@ -11,6 +11,15 @@
 
 ## Game Systems
 
+### Events
+
+Scheduled gatherings (`world/events`): an `Event` in a room, its `EventHost` faces,
+`EventInvitation`s and the lifecycle actions (`actions/definitions/events.py`), reached by
+`/api/events/` and the `event` command. Starting one creates its scene with owners; an
+invitation records who sent it, so a block or a mute hides it
+(`invitations_not_hidden`, `invited_event_ids`, `is_event_host`). Details:
+[scenes.md](scenes.md) "Events obey the invariant", [../roadmap/events.md](../roadmap/events.md).
+
 ### Magic
 
 - **Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B, ADR-3771-C, ADR-3771-D,
@@ -554,7 +563,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     who may initiate the ritual without coupling magic to any specific domain),
     `PendingRitualEffect` (in-progress CEREMONY record; unique per `(character, ritual)`;
     created by `PerformRitualAction`, consumed by finisher action `WeaveThreadAction`
-    or `ImbueThreadAction`),
+    or `ImbueAction`; the web performs rite and finisher together through
+    `actions.definitions.ritual.perform_rite_and_finish`, #5827),
     `RitualComponentRequirement` (exactly one of three modes, by `CheckConstraint`:
     template-mode `item_template`; touchstone-mode `min_touchstone_tier` FK to
     `ResonanceTier`, #707, ADR-0087; target-resonance mode `matches_target_resonance` with
@@ -836,6 +846,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
+  - **What the fight's requests answer when refused (#5838):** every `CombatEncounterViewSet` request that
+    dispatches an action returns the action's own sentence as `detail` (`_answer`); the view's fixed line is
+    used only for an action with no sentence, or one that only quotes a number (`'12' not found.`, the input
+    layer's line to a view that sends ids with no labels). Begin Round and Resolve Round answer with
+    `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
+    toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
+    focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
   - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
     `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
     `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads
@@ -2417,7 +2434,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `set_primary_home()`: it now also writes `CharacterSheet.current_residence` (via
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
-  by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
+  by minting a personal tenancy first via `grant_tenancy()`. `end_tenancy()` recounts
+  `prestige_from_dwellings` (as `hand_over_building` does for seller and buyer, #5829) and clears
   `current_residence` when nothing else gives any persona of the character TENANT-or-above
   standing in that room. The daily trickle asks for that standing too, because a sold deed or an
   ended organization lease clears nothing.
@@ -3006,6 +3024,12 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   / `set_retort_consent` / `mark_journals_visited` / `journal_settings` (#3941); read helpers
   `visible_entries_q` (the one visibility rule, #3941 Decision 1) and `can_retort` (the
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
+- **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
+  that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
+  so a reader's own cut (the author's muted responders) goes to the serializer as
+  `context["responses"]` and is never written on the entry. `create_journal_entry` stores one
+  tag for spellings that differ in case or outer spaces and drops blank ones; a response is
+  dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`
 - **Web surface — the Reading Room (#3941, replaces the #2160 two-list page):** `/journals` is
   one centered stream, newest first, of every entry the viewer may read (public, revealed,
@@ -3486,7 +3510,8 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `SocietyReputation` societies + `OrganizationMembership` orgs' societies) and
   `hub_feed_for_room(room, *, limit)` (civic-hub scope: `societies_for_area` ancestor walk) both
   delegate to it. Returns `PublicFeedItem` dataclasses (`kind` / `headline` / `subject` /
-  `occurred_at` / `category`), newest first. Merges **deeds** (`societies.LegendEntry` filtered by
+  `occurred_at` / `category`), newest first. The web is sent `PublicFeedItem.label` as
+  `category` (the category, else the kind's words), so every page shows the server's words (#5796). Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
 - **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
@@ -5662,10 +5687,10 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   ABILITY (access-change notifications — gained/lost techniques or capabilities; also used
   by `announce_achievement` for first-ever Discovery ceremonies on discoverable content)
 - **Key Services:**
-  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame; offline recipients stay queued
+  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame, then a `story_messages_changed` frame on commit, on which the web client reads the list and unread numbers again; offline recipients stay queued
   - `deliver_queued_messages(sheet)` — drains queued deliveries at login (called from `at_post_puppet` via stories login service)
 - **Pattern:** One message fans out to many recipients via NarrativeMessageDelivery rows (e.g., GM sends covenant message to 5 of 8 members — one message, five delivery rows). Messages are immutable; delivery rows track per-recipient state.
-- **API Endpoints:** `GET /api/narrative/my-messages/` (paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
+- **API Endpoints:** `GET /api/narrative/my-messages/?character_sheet=<id>` (required; a character the requester can act as, `PlaysCatalogSheet`; paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
 - **Integrates with:** stories (beat completions + episode resolutions emit messages via `stories.services.narrative`), character_sheets (recipient), accounts (sender)
 - **Ambient room reactions (#2471 v2):** `AmbientEmoteLine` (authored prose + weight/cooldown/
   fire-chance) + `AmbientEmoteCondition` (0+ leaf conditions per line, AND/OR-composed) — species/
@@ -7234,16 +7259,18 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   plus the #1930 condition family `settle_building_arrears`,
   `refurbish_building`, `prepare_building`, `toggle_ultra_upkeep` (bare
   invocation prints the owner-only condition/arrears status; `confirm` pays) —
-  owner-gated (`IsRoomOwnerPrerequisite`) except home
-  (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
+  gated on owner-or-trustee (`IsRoomTrusteePrerequisite`, #5829) except the four
+  upkeep verbs and `set_building_style`, which are the owner's (`IsRoomOwnerPrerequisite`),
+  and home/grant (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
   explicit `room_id` anchor (+ `to_room_id`/`exit_id`) so the web canvas can
   operate building-wide; the prerequisite gates on the resolved room (#670 PR2).
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
-  at `/api/buildings/`):** `manager/<building_id>/` (owner-gated manager
+  at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
   payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
   queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
-  `is_owner`, `is_tenant`, `is_primary_home_here` — ids/booleans only),
+  `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
+  `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
   `?character_id=` validated via `RosterEntry.objects.for_account` →
   `active_persona_for_sheet`. Writes go through action dispatch, never REST.
@@ -7266,11 +7293,11 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   w/ codex subjects/entries/clues).
 - **Comfort fixtures + owner build-HUD (#1514 close-out):**
   `PlaceFixtureAction`/`RemoveFixtureAction` (keys `place_room_fixture` /
-  `remove_room_fixture`, owner-gated, `room_id` anchor; telnet `room/fixture` /
+  `remove_room_fixture`, owner or trustee, `room_id` anchor; telnet `room/fixture` /
   `room/removefixture`) — the first production callers of
   `place_decoration`/`remove_decoration`. `ensure_decoration_kinds()` seeds 3
   PLACEHOLDER kinds. HUD read: `GET
-  /api/buildings/manager/room/<room_id>/comfort/` (owner-gated) — enclosure,
+  /api/buildings/manager/room/<room_id>/comfort/` (owner or trustee) — enclosure,
   comfort level/points/amenity, per-axis pressure/mitigation/net
   (`world.locations.services.room_exposure_breakdown`), placed fixtures, and
   the kinds catalog; rendered by `ComfortSection` in the web builder's room
@@ -7312,7 +7339,7 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   profile) -> Building` (creates the Area/Building/entry-room shape
   `complete_building_construction` produces, minus the permit/project, and ends in
   the same `hand_over_building`),
-  `start_building_activation(*, persona, building) -> Project` (owner-gated,
+  `start_building_activation(*, persona, building) -> Project` (owner or trustee,
   `BUILDING_ACTIVATION` kind, `SINGLE_THRESHOLD`, cost = `profile.
   activation_cost_floor_coppers × building.target_size`), `complete_building_
   activation(project, outcome_tier=None)` (kind handler — sets
@@ -7323,8 +7350,7 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `ConditionServiceError`) — the first-time bring-to-life arc is deliberately
   the `BUILDING_ACTIVATION` project, not the instant purse-priced refurbish
   path. Action: `StartBuildingActivationAction` (`"start_building_activation"`,
-  owner-gated via `IsRoomOwnerPrerequisite`, same family as the #1930
-  condition actions). Dev seed: `world.buildings.seeds.ensure_placeholder_
+  owner or trustee via `IsRoomTrusteePrerequisite`). Dev seed: `world.buildings.seeds.ensure_placeholder_
   property_grant_profile` (cluster `"property_grants"`) — a generic
   placeholder profile/kind so the feature is exercisable before real content
   wires a `Beginnings` row at it.
@@ -8209,6 +8235,18 @@ Unified modifier system — categories, types, sources, and per-character modifi
 - **Locks carry a level (#5350):** `ExitProfile.is_locked` and `lock_level`, read through
   `is_locked` / `set_locked` in `evennia_extensions/services/exits.py`. See `mechanics.md` "Locks
   carry a level".
+- **Which room a door guards (#5829):** a door is two exits, paired by
+  `world.buildings.room_services.exit_pair`. `room_the_lock_guards(exit)`
+  (`world/apartments/doors.py`) names the one room a lock or bars on either of them guard: the
+  bedroom at an apartment; within a building, the room the door cuts off from the entry; else the
+  room in a building, then the one let to someone other than its owner, then the one with an owner,
+  then the one the exit leads into. The lock stops those with no standing there from going in,
+  from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
+  `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
+  the door (`holding_halves`). `window open` / `window close` still ask about the room the window
+  is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
+  guard different rooms, the person has standing in both, and the building has another way round,
+  `lock` and new bars go on both exits (`exits_a_lock_moves`, `exits_bars_go_on`).
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
@@ -11241,6 +11279,19 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   **A challenge is between faces (#5403):** `challenger_persona` and `challenged_persona`
   hold the faces worn when it was sent; the web inbox and `duel` name those faces, and the
   inbox sends a duellist's sheet id only to a viewer who may link the face.
+  **Ending a duel with a player who is away (#5840):** the registry action `yield` is the duel's
+  one button and telnet's `combat yield`. With the other duelist present it is `yield_duel`: they
+  win. With their player away (`duels.duelist_is_away`) it is `end_duel_without_winner`:
+  `ABANDONED`, no `duel_winner`, so no aftermath rolls and no combat statistics, and staked beats
+  take their withdrawal branch. Away is `roster.services.presence.player_is_away`: no session
+  (`players_away`), or every session is quiet (the `afk` marker, or `idle_bucket` not active,
+  which is 15 minutes without input). `EncounterDetailSerializer.other_duelist_away` tells the
+  two duelists only; the panel then reads "End the duel" and sends `end_without_winner`, which
+  the action refuses if the other player is back. Input is a typed line, a websocket
+  `execute_action`, or a REST write (`web.web_input.WebInputMiddleware`, which stamps before the
+  view runs and skips what an open page sends by itself: read marks, the pull lookup and the pull
+  preview). `yield` locks the duel's row first (`duels.lock_unfinished_duel`) and refuses when the
+  duel is already over.
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:
@@ -12239,7 +12290,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   a skip the pool cannot pay), `credit_scene_depth(scene)` (called from `Scene.finish_scene`;
   first scene together per week, both must have taken part — it reads every `Interaction`
   in the scene, so a say counts as surely as a pose), `advance_tier(*, side,
-  journal_entry)` (cost `xp_per_tier × new tier`), `move_gauges(*, side, amount)`,
+  journal_entry)` (cost `tier_claim_cost(new tier)` = `xp_per_tier × new tier`, sent to the web
+  as the tie's `next_tier_cost`, #5839), `move_gauges(*, side, amount)`,
   `register_grievance`, `apply_relationship_bump`, `apply_affection_shift`,
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
   `mutual_hostile(a_sheet, b_sheet, *, a_face=None, b_face=None)` +

@@ -53,6 +53,8 @@ from world.scenes.models import Persona
 from world.societies.constants import RenownRisk
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from django.db.models import QuerySet
     from evennia.accounts.models import AccountDB
 
@@ -390,6 +392,13 @@ def idle_tables(threshold_days: int = IDLE_TABLE_THRESHOLD_DAYS) -> QuerySet[GMT
         GMTable.objects.filter(status=GMTableStatus.ACTIVE)
         .select_related("gm__account")
         .filter(Q(gm__last_active_at__lt=cutoff) | Q(gm__last_active_at__isnull=True))
+    )
+
+
+def tables_seating(sheet_ids: Collection[int] | QuerySet) -> QuerySet[GMTable]:
+    """The tables where a face of one of these characters holds an active membership."""
+    return GMTable.objects.filter(
+        memberships__persona__character_sheet_id__in=sheet_ids, memberships__left_at__isnull=True
     )
 
 

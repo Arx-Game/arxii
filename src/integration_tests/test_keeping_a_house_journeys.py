@@ -97,12 +97,16 @@ class _TheLanternsGate(JourneyCase):
         self.profile.area = area
         self.profile.save(update_fields=["area"])
         self.building = BuildingFactory(area=area, condition_tier=ConditionTier.EXCELLENT)
+        # The room behind the gate is the one let: a lock guards it, not the Lantern (#5829).
+        yard_profile = RoomProfileFactory(objectdb=self.yard)
+        yard_profile.area = area
+        yard_profile.save(update_fields=["area"])
         self.gate = exit_between("gate", self.lantern, self.yard)
         exit_between("back", self.yard, self.lantern)
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)
         LocationTenancyFactory(
-            room_profile=self.profile,
+            room_profile=yard_profile,
             tenant_persona=self.hobb.sheet_data.primary_persona,
             kind=LocationRole.TENANT,
         )

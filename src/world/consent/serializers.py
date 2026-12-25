@@ -83,6 +83,9 @@ class SocialConsentCategoryRuleSerializer(serializers.ModelSerializer):
         model = SocialConsentCategoryRule
         fields = ("id", "preference", "category", "mode")
         read_only_fields = ("id",)
+        # A POST sets the category's one rule, whether or not it has a row (#5839), so the
+        # framework's "must make a unique set" refusal does not apply.
+        validators = []
 
     def validate(self, attrs: dict) -> dict:
         """Ensure the referenced preference belongs to the requesting player."""

@@ -146,6 +146,19 @@ def resolve_episode(
     return resolution
 
 
+def resolve_refusal(progress: AnyStoryProgress, episode: Episode) -> str | None:
+    """Why ``progress`` cannot be resolved as ``episode``, or None.
+
+    The one check the web's input serializer and the telnet action ask before
+    ``resolve_episode``, which resolves whatever episode the run stands on.
+    """
+    if progress.current_episode_id is None:
+        return "This story is not on an episode."
+    if progress.current_episode_id != episode.pk:
+        return f'The story is on the episode "{progress.current_episode.title}", not this one.'
+    return None
+
+
 def start_refusal(episode: Episode) -> str | None:
     """Why the story of ``episode`` cannot start on it, or None: ``start_story``'s one rule.
 

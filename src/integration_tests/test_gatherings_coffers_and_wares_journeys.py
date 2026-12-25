@@ -99,8 +99,7 @@ from world.mechanics.models import ObjectProperty
 from world.room_features.constants import VAULT_MAX_ITEMS_PER_LEVEL, RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
-from world.scenes.factories import SceneParticipationFactory
-from world.scenes.models import Interaction, Scene
+from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
@@ -337,7 +336,9 @@ class HostingAGathering(JourneyCase):
         gala_scene = Scene.objects.get(event=self.gala, is_active=True)
         told = self.telnet(self.hobb, f"event complete {self.gala.pk}")
         self.assertIn("Only the host, a scene GM, or staff can do that.", told)
-        SceneParticipationFactory(scene=gala_scene, account=self.account_of(self.hobb), is_gm=True)
+        SceneParticipation.objects.update_or_create(
+            scene=gala_scene, account=self.account_of(self.hobb), defaults={"is_gm": True}
+        )
         told = self.telnet(self.hobb, f"event complete {self.gala.pk}")
         self.assertIn("'The Grand Gala' is complete.", told)
         self.gala.refresh_from_db()

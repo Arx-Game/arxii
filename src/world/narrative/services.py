@@ -109,7 +109,7 @@ def send_narrative_message(  # noqa: PLR0913
             ).values_list("account_id", flat=True)
         )
 
-    # Online push — after commit so any listener sees consistent state.
+    # Online push. A caller's own transaction may still be open here.
     queryset = NarrativeMessageDelivery.objects.filter(message=msg).select_related(
         "recipient_character_sheet__character",
     )
@@ -357,6 +357,9 @@ def _push_to_online_recipient(
     )
     delivery.delivered_at = timezone.now()
     delivery.save(update_fields=["delivered_at"])
+    # The web client reads its messages again on this, over another connection, so it goes
+    # after the commit. The line above does not wait: it keeps its place in a round's lines.
+    transaction.on_commit(lambda: character.msg(story_messages_changed=((), {})))
 
 
 def _format_message_for_display(message: NarrativeMessage) -> str:

@@ -216,33 +216,6 @@ class Account(DefaultAccount):
         return frozenset(RosterEntry.objects.for_account(self).character_ids())
 
     @cached_property
-    def cached_primary_persona_ids(self) -> list[int]:
-        """IDs of PRIMARY personas this account is currently playing.
-
-        Cached on the AccountDB instance — Evennia's identity map shares
-        the same Account object across requests in a process, so this list
-        survives the request boundary. Used by visibility filters and
-        serializer contexts that need the caller's persona set.
-
-        Invalidation: any RosterTenure save (create, ``end_date`` mutation,
-        any other change) clears this cache automatically via
-        ``RosterTenure.related_cache_fields``. The PRIMARY-persona invariant
-        is one-per-sheet for life, so persona-type changes are not a normal
-        churn surface; if a future code path mutates ``persona_type`` on a
-        sheet that already has an active tenure, that path needs to clear
-        this cache explicitly via ``account.clear_cached_properties()``.
-        """
-        from world.roster.selectors import played_by
-        from world.scenes.constants import PersonaType
-        from world.scenes.models import Persona
-
-        return list(
-            Persona.objects.filter(played_by(self), persona_type=PersonaType.PRIMARY)
-            .values_list("id", flat=True)
-            .distinct()
-        )
-
-    @cached_property
     def cached_roster_entries(self) -> list:
         """RosterEntries this account holds a current tenure on (#3597).
 
@@ -291,8 +264,8 @@ class Account(DefaultAccount):
     def cached_persona_ids(self) -> list[int]:
         """Every persona id, of any ``PersonaType``, on a sheet this account plays.
 
-        Distinct from ``cached_primary_persona_ids``: interaction visibility has to
-        recognise a mask or established persona as the viewer's own. Cleared by
+        Interaction visibility and event hosting have to recognise a mask or
+        established persona as the viewer's own. Cleared by
         tenure saves and by ``Persona`` save/delete
         (``Persona.related_cache_fields``).
         """
@@ -556,6 +529,8 @@ class Account(DefaultAccount):
                     {
                         "type": TextFrameType.LIFECYCLE.value,
                         "event": LifecycleEvent.SWITCH.value,
+                        # This session alone is told whom it now plays (#5844).
+                        "character_name": character.key,
                     },
                 )
             )

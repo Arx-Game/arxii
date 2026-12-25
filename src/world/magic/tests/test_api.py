@@ -10,6 +10,7 @@ Covers:
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
@@ -1163,9 +1164,9 @@ class RitualPerformViewTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_imbuing_ceremony_duplicate_returns_400(self) -> None:
-        """A second Rite of Imbuing before the first is consumed returns 400."""
-        # Create a pending effect first (as if ceremony was already done once).
+    @tag("regression")
+    def test_a_rite_of_imbuing_already_waiting_is_finished(self) -> None:
+        """Regression for #5827. A rite performed on telnet is finished by the web's imbue."""
         PendingRitualEffect.objects.create(character=self.sheet, ritual=self.ritual)
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
@@ -1176,20 +1177,13 @@ class RitualPerformViewTests(APITestCase):
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertFalse(
+            PendingRitualEffect.objects.filter(character=self.sheet, ritual=self.ritual).exists()
+        )
 
     def test_action_failure_returns_400_not_500(self) -> None:
-        """An ACTION-level failure returns 400, not 500.
-
-        Verify the HTTP contract: when PerformRitualAction returns a failure result
-        (here: duplicate CEREMONY before the first is consumed), the view responds
-        with 400 + a detail message, never 500.
-        """
-        # Pre-create the pending effect so the second attempt fails.
-        PendingRitualEffect.objects.get_or_create(
-            character=self.sheet,
-            ritual=self.ritual,
-        )
+        """A Rite of Imbuing that names no thread answers 400 with a detail line, not 500."""
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
             f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",

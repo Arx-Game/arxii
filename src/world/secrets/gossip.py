@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from core.identity_map import copy_column_onto_held_rows
 from world.secrets.constants import (
     GOSSIP_CHECK_TYPE_NAME,
     GOSSIP_CLIMB_THRESHOLDS,
@@ -455,10 +456,12 @@ def gossip_decay_tick() -> int:
     """
     from django.db.models import F  # noqa: PLC0415
 
-    return SecretGossip.objects.filter(heat__gt=GOSSIP_DECAY_FLOOR).update_with_reason(
+    touched = SecretGossip.objects.filter(heat__gt=GOSSIP_DECAY_FLOOR).update_with_reason(
         reason="issue #3817: intentional atomic write",
         heat=F("heat") - 1,
     )
+    copy_column_onto_held_rows(SecretGossip, "heat")
+    return touched
 
 
 def hub_area_for(room: ObjectDB) -> Area:

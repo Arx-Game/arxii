@@ -200,8 +200,9 @@ class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializ
         return JournalTagSerializer(obj.cached_tags, many=True).data
 
     def get_responses(self, obj: JournalEntry) -> list[dict]:
-        """Return lightweight list of responses."""
-        responses = sorted(obj.cached_responses, key=lambda r: r.created_at, reverse=True)
+        """Return lightweight list of responses, or the reader's own cut of them."""
+        shown = self.context.get("responses", obj.cached_responses)
+        responses = sorted(shown, key=lambda r: r.created_at, reverse=True)
         return JournalEntryListSerializer(responses, many=True, context=self.context).data
 
     def get_is_posthumous(self, obj: JournalEntry) -> bool:
@@ -216,7 +217,7 @@ class JournalEntryCreateSerializer(ReflectionFieldsMixin, ReachFieldsMixin):
     body = serializers.CharField()
     is_public = serializers.BooleanField(default=False)
     tags = serializers.ListField(
-        child=serializers.CharField(max_length=100),
+        child=serializers.CharField(max_length=100, allow_blank=True),
         required=False,
         default=list,
     )

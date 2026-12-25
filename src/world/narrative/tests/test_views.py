@@ -46,14 +46,14 @@ class MyNarrativeMessagesListTest(APITestCase):
         NarrativeMessageDeliveryFactory(recipient_character_sheet=not_mine)
 
         self.client.force_authenticate(user=user)
-        response = self.client.get(MY_MESSAGES_URL)
+        response = self.client.get(MY_MESSAGES_URL, {"character_sheet": mine.pk})
         assert response.status_code == status.HTTP_200_OK
         assert response.data["count"] == 1
         assert response.data["results"][0]["id"] == my_delivery.pk
 
     @tag("regression")
-    def test_lists_the_selected_characters_deliveries_only(self):
-        """Regression for #5288. Deliveries are found through the selected character, so a
+    def test_lists_the_named_characters_deliveries_only(self):
+        """Regression for #5288. Deliveries are found through the roster tenure, so a
         character nobody is logged in as keeps its messages and the account's other
         character's messages stay out."""
         user = AccountFactory()
@@ -63,7 +63,7 @@ class MyNarrativeMessagesListTest(APITestCase):
         delivery = NarrativeMessageDeliveryFactory(recipient_character_sheet=selected)
         NarrativeMessageDeliveryFactory(recipient_character_sheet=other)
         self.client.force_authenticate(user=user)
-        response = self.client.get(MY_MESSAGES_URL)
+        response = self.client.get(MY_MESSAGES_URL, {"character_sheet": selected.pk})
         assert response.status_code == status.HTTP_200_OK
         assert [row["id"] for row in response.data["results"]] == [delivery.pk]
 
@@ -76,7 +76,7 @@ class MyNarrativeMessagesListTest(APITestCase):
             recipient_character_sheet=sheet,
         )
         self.client.force_authenticate(user=user)
-        response = self.client.get(MY_MESSAGES_URL)
+        response = self.client.get(MY_MESSAGES_URL, {"character_sheet": sheet.pk})
         assert response.status_code == status.HTTP_200_OK
         assert "ooc_note" not in response.data["results"][0]["message"]
 

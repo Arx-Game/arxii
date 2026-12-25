@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Select,
   SelectContent,
@@ -21,7 +22,8 @@ import type { SocialConsentCategory, SocialConsentCategoryRule } from '../types'
 
 interface Props {
   tenureId: number;
-  preferenceId: number;
+  /** The player's preference row, saved first when there is none yet. */
+  ensurePreference: () => Promise<number>;
   category: SocialConsentCategory;
   rule: SocialConsentCategoryRule | undefined;
   /** All categories keyed by id — used to resolve the inherited mode up the parent chain. */
@@ -36,7 +38,7 @@ interface Props {
 
 export function CategoryConsentRow({
   tenureId,
-  preferenceId,
+  ensurePreference,
   category,
   rule,
   categoriesById,
@@ -46,6 +48,8 @@ export function CategoryConsentRow({
 }: Props) {
   const upsertRule = useUpsertCategoryRule();
   const deleteRule = useDeleteCategoryRule();
+  // Shut while the player's row is saved first, before the rule's own save begins.
+  const [savingRow, setSavingRow] = useState(false);
 
   // No rule of my own = inherit from the parent chain (the Select shows "Inherit …").
   const selectValue: string = rule?.mode ?? INHERIT_VALUE;
@@ -62,18 +66,24 @@ export function CategoryConsentRow({
   const modeOrder = asking ? ASKING_MODE_ORDER : MODE_ORDER;
   const label = (mode: ConsentMode) => modeLabel(mode, asking);
 
-  function handleModeChange(value: string) {
+  async function handleModeChange(value: string) {
     if (value === INHERIT_VALUE) {
       if (rule?.id) {
-        deleteRule.mutate({ id: rule.id, preferenceId });
+        deleteRule.mutate({ id: rule.id, preferenceId: rule.preference });
       }
       // No rule yet → already inheriting; nothing to do.
     } else {
-      upsertRule.mutate({
-        preference: preferenceId,
-        category: category.id,
-        mode: value as ConsentMode,
-      });
+      setSavingRow(true);
+      try {
+        const preference = await ensurePreference();
+        upsertRule.mutate({
+          preference,
+          category: category.id,
+          mode: value as ConsentMode,
+        });
+      } finally {
+        setSavingRow(false);
+      }
     }
   }
 
@@ -100,7 +110,7 @@ export function CategoryConsentRow({
         <Select
           value={selectValue}
           onValueChange={handleModeChange}
-          disabled={upsertRule.isPending || deleteRule.isPending}
+          disabled={savingRow || upsertRule.isPending || deleteRule.isPending}
         >
           <SelectTrigger className="w-64 shrink-0">
             <SelectValue />

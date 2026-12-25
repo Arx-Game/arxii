@@ -621,7 +621,12 @@ export async function resolveEpisode(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to resolve episode');
+  if (!res.ok) {
+    // The response carries the server's sentence, which EpisodeReadyCard shows.
+    const err = new Error('Failed to resolve episode') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<EpisodeResolution>;
 }
 
@@ -1055,7 +1060,12 @@ export async function offerStoryToGM(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to offer story to GM');
+  if (!res.ok) {
+    // The response carries the server's sentence, which ChangeMyGMDialog shows.
+    const err = new Error('Failed to offer story to GM') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<StoryGMOffer>;
 }
 
@@ -1198,7 +1208,7 @@ export interface NarrativeMessageResponse {
   id: number;
   body: string;
   category: string;
-  sender_account: number | null;
+  sent_by_person: boolean;
   related_story: number | null;
   related_beat_completion: number | null;
   related_episode_resolution: number | null;

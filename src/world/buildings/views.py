@@ -49,7 +49,7 @@ from world.buildings.serializers import (
 )
 from world.locations.constants import LOCATION_ROLE_RANK, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import is_owner, tenancies_for
+from world.locations.services import has_standing, is_owner, tenancies_for
 from world.projects.constants import ProjectKind
 
 _CHARACTER_NOT_FOUND = "Character not found."
@@ -75,7 +75,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
 
 @extend_schema(tags=["buildings"])
 class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
-    """Owner-facing building manager reads (#670): layout, budget, tenancies."""
+    """Building manager reads for the owner and trustees (#670): layout, budget, tenancies."""
 
     # Default read shape for spectacular introspection; each method also
     # carries its own @extend_schema (a bare ViewSet has no auto schema).
@@ -97,7 +97,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
             return Response({"detail": "No such building."}, status=status.HTTP_404_NOT_FOUND)
         entry_profile = building.entry_room
         entry_obj = entry_profile.objectdb if entry_profile is not None else None
-        if entry_obj is None or not is_owner(persona, entry_obj):
+        if entry_obj is None or not has_standing(persona, entry_obj, at_least=LocationRole.TRUSTEE):
             return Response(
                 {"detail": "You don't manage this building."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -183,8 +183,12 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         # #3902: RESIDENTS, not "holds any grant". This flag drives the RoomPanel's
         # tenant affordances, and a guest key is not a tenancy -- reading it as any-grant
         # would hand a visitor the resident's controls. `is_owner` stays the deed.
+        entry = building.entry_room if building is not None else None
         payload = {
             "building_id": building.pk if building is not None else None,
+            # Who the building page answers (#5829): asked of the entry room, as it is there.
+            "can_manage": entry is not None
+            and has_standing(persona, entry.objectdb, at_least=LocationRole.TRUSTEE),
             "is_owner": is_owner(persona, room_obj),
             "is_tenant": any(
                 LOCATION_ROLE_RANK.get(t.kind, -1) >= LOCATION_ROLE_RANK[LocationRole.TENANT]
@@ -220,7 +224,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         if profile is None:
             return Response({"detail": "No such room."}, status=status.HTTP_404_NOT_FOUND)
         room_obj = profile.objectdb
-        if not is_owner(persona, room_obj):
+        if not has_standing(persona, room_obj, at_least=LocationRole.TRUSTEE):
             return Response(
                 {"detail": "You don't manage this room."}, status=status.HTTP_403_FORBIDDEN
             )

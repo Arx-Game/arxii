@@ -37,7 +37,7 @@ from world.magic.services.resonance import grant_resonance
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models.affinity import Affinity
+    from world.magic.models.affinity import Affinity, AffinityInteraction
     from world.magic.models.fall_redemption import CompromiseActType
 
 
@@ -135,33 +135,20 @@ def perform_fall(
         return _perform_fall(character_sheet, target_affinity=target_affinity, scene=scene)
 
 
-def _perform_fall(
+def _open_pair(
     character_sheet: CharacterSheet,
-    *,
+    aura: CharacterAura,
+    from_affinity: Affinity,
     target_affinity: Affinity,
-    scene: object | None,
-) -> FallResult:
-    """The ceremony itself; ``perform_fall`` owns its transaction and the cache restore."""
-    config = get_fall_redemption_config()
-
-    # Resolve current dominant affinity from CharacterAura
-    try:
-        aura = CharacterAura.objects.get(character=character_sheet)
-    except CharacterAura.DoesNotExist as exc:
-        msg = "This character has no aura — they are not magically active."
-        raise FallEligibilityError(msg) from exc
-
-    if not aura.cached_shares:
-        msg = "This character has no aura — they are not magically active."
-        raise FallEligibilityError(msg)
-    from_affinity = aura.dominant_affinity
-
+) -> AffinityInteraction:
+    """The authored pair of this path, or ``FallEligibilityError`` saying why it is shut."""
+    threshold = get_fall_redemption_config().fall_threshold_percent
     # Gate 1: target affinity must have crossed the threshold
     target_percent = aura.percent_for(target_affinity)
-    if target_percent < config.fall_threshold_percent:
+    if target_percent < threshold:
         msg = (
             f"Your {target_affinity.name} affinity is only {target_percent}%; "
-            f"you must reach {config.fall_threshold_percent}% to convert."
+            f"you must reach {threshold}% to convert."
         )
         raise FallEligibilityError(msg)
 
@@ -188,6 +175,47 @@ def _perform_fall(
             f"{target_affinity.name}; the ceremony cannot be performed."
         )
         raise FallEligibilityError(msg) from exc
+    return pair
+
+
+def affinities_open_to_fall(character_sheet: CharacterSheet) -> list[Affinity]:
+    """The affinities ``perform_fall`` would take from this character now (#5765)."""
+    from world.magic.models.affinity import Affinity  # noqa: PLC0415
+
+    aura = CharacterAura.objects.filter(character=character_sheet).first()
+    if aura is None or not aura.cached_shares:
+        return []
+    dominant = aura.dominant_affinity
+    found = []
+    for affinity in Affinity.objects.order_by("name"):
+        try:
+            _open_pair(character_sheet, aura, dominant, affinity)
+        except FallEligibilityError:
+            continue
+        found.append(affinity)
+    return found
+
+
+def _perform_fall(
+    character_sheet: CharacterSheet,
+    *,
+    target_affinity: Affinity,
+    scene: object | None,
+) -> FallResult:
+    """The ceremony itself; ``perform_fall`` owns its transaction and the cache restore."""
+    # Resolve current dominant affinity from CharacterAura
+    try:
+        aura = CharacterAura.objects.get(character=character_sheet)
+    except CharacterAura.DoesNotExist as exc:
+        msg = "This character has no aura — they are not magically active."
+        raise FallEligibilityError(msg) from exc
+
+    if not aura.cached_shares:
+        msg = "This character has no aura — they are not magically active."
+        raise FallEligibilityError(msg)
+    from_affinity = aura.dominant_affinity
+
+    pair = _open_pair(character_sheet, aura, from_affinity, target_affinity)
     conversion_type = ConversionType(pair.conversion_type)
     # A crowded aura slows what the ceremony gives, by how much of the target affinity she
     # holds (#5347, call 52). Nothing is taken from her (rule 32a).

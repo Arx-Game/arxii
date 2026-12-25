@@ -47,12 +47,12 @@ challenge issuance all shipped a web surface, alongside the pre-existing Battle 
 with no GM (one a hostile cast began, or a mission's), is on Ready pace and opens its next
 round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
 choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
-act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
-a fight waits for a
-fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
-only yield and a mission party with a member away needs staff to end the fight. The owner has decided
-both: two duelists may simply end their duel, and an absent character in a mission fight does a
-plain default action; each gets its own issue.
+act or is busy with a longer technique is not waited for, and a flight ends a duel. A duelist whose
+opponent is away (no connection, `afk`, or idle) may end the duel, and nobody wins it (#5840).
+Still open:
+a fight waits for a fighter who is away, and a flight is rolled when the round resolves, so a
+mission party with a member away needs staff to end the fight. The owner has decided that an
+absent character in a mission fight does a plain default action; that is its own issue (#5841).
 
 **Fights finish their rounds (#5770):** a fighter who was beaten, knocked out or killed, or who
 fled, takes no further turn in that round. A fight or battle that paused for a lost connection goes
@@ -945,6 +945,9 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   warms its target; scene NPCs with no resist effort resist passively). Web `StandoffCard`,
   telnet `standoff`. What is not built yet is listed under "Later slices" in
   `docs/systems/standoffs.md`.
+- **A fight ends on a legend beat** - SHIPPED (#5849): a covenant's fight linked to a beat that
+  awards legend ends, completes the beat and pays those who fought, priced by the fight. A world
+  story's fight ends without the legend. Who is credited is in `docs/systems/stories.md`.
 - **Standoffs in GM-run scenes, slice 1 of #4121** - SHIPPED (#4354, ADR-4354-A, 2026-10-14):
   a story beat's opponent lines can open a standoff; in a scene a GM is running, a cause that
   fires becomes a GM prompt (Confirm, Hold for one action, Override with a reason) instead of

@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { gmKeys } from '@/gm/queries';
+import { tablesKeys } from '@/tables/queries';
 import type {
   CreateBeatScenarioBody,
   ListBeatsParams,
@@ -1027,6 +1028,8 @@ export function useDetachStoryFromTable() {
   return useMutation({
     mutationFn: (storyId: number) => api.detachStoryFromTable(storyId),
     onSuccess: (_, storyId) => {
+      // The table's story count and list.
+      qc.invalidateQueries({ queryKey: tablesKeys.all }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.story(storyId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.storyList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});

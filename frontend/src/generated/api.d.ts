@@ -10675,10 +10675,8 @@ export interface paths {
     /**
      * @description An invitee RSVPs accept/decline to their own persona invitation.
      *
-     *     The invitee (not the host) is the actor here; object-level "is this your
-     *     invitation" is enforced inside the Action (the persona must be the
-     *     invitation's ``target_persona``), so the permission class only checks
-     *     authentication.
+     *     The one who answers is the character the invitation names, when this account plays
+     *     them now, whichever character the tab plays.
      */
     post: operations['events_invitations_respond_create'];
     delete?: never;
@@ -19846,7 +19844,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List narrative message deliveries for the requesting account's character(s). */
+    /**
+     * @description List the story messages of one of the requester's characters.
+     *
+     *     The character is named by ``?character_sheet=``: the sheet page shows any of the
+     *     player's characters, not only the one the tab plays (ADR-5593, #5796).
+     */
     get: operations['narrative_my_messages_list'];
     put?: never;
     post?: never;
@@ -34828,6 +34831,7 @@ export interface components {
       costs: components['schemas']['CraftingQuoteCost'];
       affordable: boolean;
       max_quality_tier: components['schemas']['QualityTier'] | null;
+      minimum_quality_tier: components['schemas']['QualityTier'] | null;
       failure_risk: components['schemas']['CraftingQuoteRisk'][];
       station_status: components['schemas']['StationStatus'] | null;
       /** @description The recipe's check, such as Tailoring; empty when it has none. */
@@ -36312,6 +36316,7 @@ export interface components {
       is_paused?: boolean;
       /** @description The names of the fighters a paused fight waits for (#5770). */
       readonly waiting_for: string[];
+      readonly other_duelist_away: boolean;
       /**
        * Format: date-time
        * @description When the current declaration phase began.
@@ -36719,6 +36724,7 @@ export interface components {
     EstateSettlementStatusEnum: 'pending' | 'settled' | 'parked';
     /** @description Serializer for creating events. Host is derived from the request. */
     EventCreate: {
+      readonly id: number;
       name: string;
       description?: string;
       /** @description The room where this event takes place */
@@ -36734,7 +36740,7 @@ export interface components {
        * Format: date-time
        * @description IC datetime — derived from game clock, then adjustable
        */
-      scheduled_ic_time: string;
+      scheduled_ic_time?: string;
       /**
        * @description Time-of-day phase for the event (scene time freezes here)
        *
@@ -36762,7 +36768,7 @@ export interface components {
        * Format: date-time
        * @description IC datetime — derived from game clock, then adjustable
        */
-      scheduled_ic_time: string;
+      scheduled_ic_time?: string;
       /**
        * @description Time-of-day phase for the event (scene time freezes here)
        *
@@ -36867,6 +36873,22 @@ export interface components {
       target_organization?: number | null;
       target_society?: number | null;
       readonly target_name: string | null;
+      readonly event: number;
+      readonly event_name: string;
+      /** Format: date-time */
+      readonly event_scheduled_real_time: string;
+      /**
+       * @description The face that asked, told to the invitee only.
+       *
+       *     On a guest list others read, it could tie a mask to the host face beside it.
+       */
+      readonly invited_by_name: string | null;
+      /**
+       * @description The viewer's own character this invitation was sent to, else None.
+       *
+       *     Only that character's player is told: for anyone else it would name who wears a face.
+       */
+      readonly viewer_character_id: number | null;
       can_bring_guests?: boolean;
       readonly response: components['schemas']['Response7baEnum'];
       /** Format: date-time */
@@ -37540,6 +37562,7 @@ export interface components {
       building_id: number | null;
       is_owner: boolean;
       is_tenant: boolean;
+      can_manage: boolean;
       is_primary_home_here: boolean;
       visitor_entries: components['schemas']['VisitorEntryRow'][];
       resident_room: components['schemas']['ResidentRoom'] | null;
@@ -38416,8 +38439,6 @@ export interface components {
       reach_societies?: number[];
       /** @description For SPECIFIED reach, organizations whose members receive this gemit (may mix). */
       reach_organizations?: number[];
-      /** @description Null = system-generated. */
-      readonly sender_account: number | null;
       /** @description Optional: link to the era this gemit relates to. */
       related_era?: number | null;
       /** @description Optional: link to a specific story this gemit relates to. */
@@ -43200,23 +43221,29 @@ export interface components {
       | 'weather'
       | 'ability'
       | 'justice';
-    /** @description Player-facing message representation. Excludes ooc_note. */
+    /**
+     * @description Player-facing message representation. Excludes ooc_note.
+     *
+     *     Of the sender it says only whether a person or the game sent the message (#5833):
+     *     no account number and no name.
+     */
     NarrativeMessage: {
       readonly id: number;
       /** @description IC content shown to recipients. */
       readonly body: string;
       readonly category: components['schemas']['NarrativeCategoryEnum'];
-      /** @description Null = automated/system-sourced. */
-      readonly sender_account: number | null;
+      readonly sent_by_person: boolean;
       readonly related_story: number | null;
       readonly related_beat_completion: number | null;
       readonly related_episode_resolution: number | null;
       /** Format: date-time */
       readonly sent_at: string;
     };
+    /** @description One delivery, with whether the reader may open the story it is about. */
     NarrativeMessageDelivery: {
       readonly id: number;
       readonly message: components['schemas']['NarrativeMessage'];
+      readonly can_open_story: boolean;
       /**
        * Format: date-time
        * @description Timestamp when the message was pushed to the character's puppeted session. Null until online delivery or login catch-up delivers it.
@@ -56573,6 +56600,8 @@ export interface components {
       readonly progress: {
         [key: string]: unknown;
       } | null;
+      /** @description Whether the reader may send this story's OOC notice, so the page need not guess. */
+      readonly can_send_ooc: boolean;
       /** Format: date-time */
       readonly created_at: string;
       /** Format: date-time */
@@ -56734,12 +56763,14 @@ export interface components {
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
      *
      *     ``author_account`` is set from the requesting account (Evennia AccountDB)
-     *     in ``create()`` — it is never accepted from client input.
+     *     in ``create()`` — it is never accepted from client input, and its number is
+     *     never sent: a reader gets ``author_name``.
      */
     StoryNote: {
       readonly id: number;
       story: number;
-      readonly author_account: number | null;
+      /** @description A GM's account name. A player who owns the story is not named (#5833). */
+      readonly author_name: string | null;
       body: string;
       /** Format: date-time */
       readonly created_at: string;
@@ -56748,7 +56779,8 @@ export interface components {
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
      *
      *     ``author_account`` is set from the requesting account (Evennia AccountDB)
-     *     in ``create()`` — it is never accepted from client input.
+     *     in ``create()`` — it is never accepted from client input, and its number is
+     *     never sent: a reader gets ``author_name``.
      */
     StoryNoteRequest: {
       story: number;
@@ -58288,6 +58320,7 @@ export interface components {
       labels: components['schemas']['RelationshipLabel'][];
       depth: number | null;
       next_tier_threshold: number | null;
+      next_tier_cost: number | null;
       breakdown: components['schemas']['DepthBreakdown'] | null;
       summary: string;
       ap_this_week: number | null;
@@ -73910,6 +73943,7 @@ export interface operations {
   events_invitations_list: {
     parameters: {
       query?: {
+        answerable?: boolean;
         event?: number;
         /** @description A page number within the paginated result set. */
         page?: number;
@@ -85969,7 +86003,6 @@ export interface operations {
         page_size?: number;
         related_era?: number;
         related_story?: number;
-        sender_account?: number;
       };
       header?: never;
       path?: never;
@@ -86012,7 +86045,7 @@ export interface operations {
   };
   narrative_my_messages_list: {
     parameters: {
-      query?: {
+      query: {
         acknowledged?: boolean;
         /**
          * @description * `story` - Story update
@@ -86037,6 +86070,7 @@ export interface operations {
           | 'system'
           | 'visions'
           | 'weather';
+        character_sheet: number;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */

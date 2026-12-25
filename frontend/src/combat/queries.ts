@@ -6,6 +6,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import * as api from './api';
 import type {
   DispatchActionRequest,
@@ -83,17 +84,28 @@ export function invalidateConsequenceOutcomes(qc: QueryClient): void {
 }
 
 /**
+ * For a mutation whose buttons draw no error of their own (Join, Leave, the combo upgrade,
+ * the specialist choice): the server's sentence as a toast, once, for every caller (#5838).
+ * A hook whose caller shows the error itself leaves this off, or it would be said twice.
+ */
+function toastRefusal(error: Error): void {
+  toast.error(error.message);
+}
+
+/**
  * Mutation hook for a simple combat action whose only cache effect is to refresh
  * the encounter detail and the consequence-outcome panel. Hooks with extra
  * invalidations (useEndEncounter, useUpgradeCombo) stay bespoke.
  */
 function useEncounterMutation<TData, TArgs = void>(
   encounterId: number,
-  mutationFn: (args: TArgs) => Promise<TData>
+  mutationFn: (args: TArgs) => Promise<TData>,
+  onError?: (error: Error) => void
 ) {
   const qc = useQueryClient();
   return useMutation<TData, Error, TArgs>({
     mutationFn,
+    onError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
       invalidateConsequenceOutcomes(qc);
@@ -107,6 +119,7 @@ export function useResolvePendingSelection(encounterId: number) {
   return useMutation({
     mutationFn: (args: { selectionId: number; optionId: string }) =>
       api.resolvePendingSelection(encounterId, args.selectionId, args.optionId),
+    onError: toastRefusal,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
     },
@@ -270,6 +283,7 @@ export function useUpgradeCombo(encounterId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (comboId: number) => api.postUpgradeCombo(encounterId, comboId),
+    onError: toastRefusal,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: combatKeys.combos(encounterId) }).catch(() => {});
@@ -388,7 +402,7 @@ export function useFleeMutation(encounterId: number) {
  * Joins as the character this tab plays; no argument. Invalidates encounter key on success.
  */
 export function useJoinMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, () => api.postJoin(encounterId));
+  return useEncounterMutation(encounterId, () => api.postJoin(encounterId), toastRefusal);
 }
 
 /**
@@ -397,7 +411,7 @@ export function useJoinMutation(encounterId: number) {
  * Invalidates encounter key on success.
  */
 export function useLeaveMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, () => api.postLeave(encounterId));
+  return useEncounterMutation(encounterId, () => api.postLeave(encounterId), toastRefusal);
 }
 
 // ---------------------------------------------------------------------------

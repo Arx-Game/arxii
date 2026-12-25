@@ -24,6 +24,7 @@ from world.magic.exceptions import (
     ParticipantCountError,
     RitualFizzledError,
     RitualSessionError,
+    SessionExpiredError,
     SessionInviteClosedError,
     SessionNotInPendingError,
     SoulTetherError,
@@ -270,6 +271,12 @@ def _lock_unanswered(participant: RitualSessionParticipant) -> RitualSessionPart
     return locked
 
 
+def _refuse_expired(session: RitualSession) -> None:
+    """Raise SessionExpiredError once the session's time is up."""
+    if session.expires_at <= timezone.now():
+        raise SessionExpiredError
+
+
 def accept_session(
     *,
     participant: RitualSessionParticipant,
@@ -283,6 +290,7 @@ def accept_session(
     state and raises SessionNotInPendingError.
     """
     with transaction.atomic():
+        _refuse_expired(participant.session)
         locked = _lock_unanswered(participant)
         locked.state = ParticipantState.ACCEPTED
         locked.participant_kwargs = participant_kwargs
@@ -359,6 +367,7 @@ def fire_session(*, session: RitualSession) -> object:
     with transaction.atomic():
         locked = RitualSession.objects.select_for_update().get(pk=session.pk)
         locked.refresh_from_db()
+        _refuse_expired(locked)
         # Threshold check using the locked row's current participant states:
         if not _threshold_currently_met(locked):
             raise ThresholdNotMetError

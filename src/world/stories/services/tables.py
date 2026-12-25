@@ -11,7 +11,11 @@ from evennia.accounts.models import AccountDB
 from world.gm.constants import GMTableStatus
 from world.gm.models import GMProfile, GMTable
 from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryOwner
-from world.stories.exceptions import GroupStoryRequestError, StoryGMOfferError
+from world.stories.exceptions import (
+    GroupStoryRequestError,
+    StoryGMOfferError,
+    StoryGMOfferWaitingError,
+)
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
 from world.stories.services.progress import activate_running_story
 
@@ -74,6 +78,13 @@ def detach_story_from_table(*, story: Story) -> Story:
 # ---------------------------------------------------------------------------
 
 
+def offer_is_waiting(story: Story, gm: GMProfile) -> bool:
+    """Whether an offer of ``story`` to ``gm`` still waits for an answer."""
+    return StoryGMOffer.objects.filter(
+        story=story, offered_to=gm, status=StoryGMOfferStatus.PENDING
+    ).exists()
+
+
 def offer_story_to_gm(
     *,
     story: Story,
@@ -87,8 +98,8 @@ def offer_story_to_gm(
     - story.owner == CHARACTER
     - story.primary_table is None (must withdraw from current GM first)
 
-    A DB-level partial unique constraint prevents duplicate PENDING offers
-    for the same (story, GM) pair; IntegrityError will surface if violated.
+    A second offer to the same GM while one waits raises
+    ``StoryGMOfferWaitingError`` before the insert.
 
     On success: creates StoryGMOffer with status=PENDING; sends a
     NarrativeMessage to the GM so they see the offer in their feed.
@@ -98,6 +109,8 @@ def offer_story_to_gm(
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
         raise StoryGMOfferError(StoryGMOfferError.HAS_A_TABLE)
+    if offer_is_waiting(story, offered_to):
+        raise StoryGMOfferWaitingError
 
     with transaction.atomic():
         offer = StoryGMOffer.objects.create(
@@ -176,6 +189,8 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
         KIND_ACCEPTED/DECLINED: use story.character_sheet (the player's character).
 
     If no character_sheet is resolvable the notification is skipped gracefully.
+    The notice is the game's own and names no sender: the page reads a message that an
+    account sent as one from a GM (#5833).
     """
     # Lazy import to avoid circular dependency at module load time.
     from world.gm.services import get_notification_target_for_gm  # noqa: PLC0415
@@ -195,7 +210,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             f"A player has offered you their story '{story.title}'. "
             f"Visit your GM offer inbox to accept or decline."
         )
-        sender = offer.offered_by_account
     elif kind in (_KIND_ACCEPTED, _KIND_DECLINED):
         # Notify the player who made the offer (the story's character's account).
         character_sheet = story.character_sheet
@@ -204,7 +218,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             return
         verb = "accepted" if kind == _KIND_ACCEPTED else "declined"
         body = f"Your story offer for '{story.title}' has been {verb} by the GM."
-        sender = None
     else:
         return  # Unknown kind — ignore.
 
@@ -213,7 +226,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             recipients=[character_sheet],
             body=body,
             category=NarrativeCategory.SYSTEM,
-            sender_account=sender,
             related_story=story,
         )
     except Exception as exc:  # noqa: BLE001 — best-effort notify; capture, don't propagate

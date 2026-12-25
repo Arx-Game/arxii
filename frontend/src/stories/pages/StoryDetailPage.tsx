@@ -104,12 +104,9 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
     story.owner === 'character' &&
     (myActive?.character_stories ?? []).some((e) => e.story_id === storyId);
 
-  // The "Send OOC notice" CTA is rendered optimistically when the story has an
-  // attached GM table (primary_table != null). The API 403s if the caller is
-  // not the Lead GM or staff — that case surfaces as a toast from the dialog.
-  // This keeps the button accessible to staff browsing any story detail page
-  // without requiring a separate /api/user/is-staff check.
-  const canSendOOC = story != null && story.primary_table != null;
+  // The "Send OOC notice" CTA: a story at a GM's table, for those the server says
+  // may send one (its Lead GM and staff).
+  const canSendOOC = story?.primary_table != null && story.can_send_ooc === true;
 
   if (storyLoading) {
     return (
@@ -167,7 +164,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         {/* "Change GM" / "Offer to a GM" CTA */}
         {isOwnedCharacterStory && <ChangeMyGMDialog story={story} />}
 
-        {/* "Send OOC notice" CTA — optimistic render; API 403s for non-Lead-GMs */}
+        {/* "Send OOC notice" CTA */}
         {canSendOOC && <SendStoryOOCDialog story={story} />}
 
         {/* "Invite Story to Crossover" CTA — visible to any GM viewing the story */}

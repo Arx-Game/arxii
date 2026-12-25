@@ -46,7 +46,9 @@ import { useFocusStack, type FocusEntry } from '@/inventory/hooks/useFocusStack'
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import type { AppDispatch } from '@/store/store';
+import type { AppDispatch, RootState } from '@/store/store';
+import { useStore } from 'react-redux';
+import { saveBeforeSocket, unsavedEntryId } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useWakeResume } from './hooks/useWakeResume';
 import {
@@ -311,6 +313,7 @@ function useAutoStartSession(
   dispatch: AppDispatch,
   connect: (name: string) => Promise<unknown>
 ): void {
+  const store = useStore<RootState>();
   const autoStartSpent = useRef(false);
   const hasActiveSession = active ? Boolean(sessions[active]) : false;
   useEffect(() => {
@@ -318,8 +321,19 @@ function useAutoStartSession(
     autoStartSpent.current = true;
     if (hasActiveSession) return;
     dispatch(startSession(active));
-    connect(active).catch(() => {});
-  }, [active, hasActiveSession, dispatch, connect]);
+    const open = () => void connect(active).catch(() => {});
+    // #5844: login puts the socket on the saved character, so it has to be this one.
+    const { auth } = store.getState();
+    const entryId = unsavedEntryId(auth.account, active);
+    if (entryId === undefined) {
+      open();
+      return;
+    }
+    void saveBeforeSocket(entryId).then(() => {
+      // The player may have left the world while the save was out.
+      if (store.getState().game.sessions[active]) open();
+    });
+  }, [active, hasActiveSession, dispatch, connect, store]);
 }
 
 interface SceneThreadStateSyncArgs {

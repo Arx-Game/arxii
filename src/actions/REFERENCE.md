@@ -202,12 +202,14 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `project/donate` + sped by `project/check` Household Command),
   `ToggleUltraUpkeepAction` (`"toggle_ultra_upkeep"`) — bare invocation returns the
   owner-only condition/arrears status + cost quote, `confirm=True` pays/commissions
-  (thin over `world.buildings.condition_services`). Structural verbs reuse
-  `IsRoomOwnerPrerequisite`; success messages carry `Space: used/total`. Web-addressable
+  (thin over `world.buildings.condition_services`). Structural verbs ask
+  `IsRoomTrusteePrerequisite` (owner or trustee) through `_RoomBuilderAction`; style, settle,
+  refurbish, prepare and ultra-upkeep ask `IsRoomOwnerPrerequisite` (owner only) through
+  `_OwnerOnlyBuilderAction`; success messages carry `Space: used/total`. Web-addressable
   anchors (#670 PR2): structural actions resolve an explicit `room_id` kwarg first
   (`_resolve_room`; `to_room_id` on link, `exit_id` on unlink/rename scoped to the anchor
-  room) and fall back to `actor.location`; `IsRoomOwnerPrerequisite` reads `room_id` via
-  the kwargs-via-context convention and gates on the *resolved* room. `set_primary_home`
+  room) and fall back to `actor.location`; both prerequisites read `room_id` via
+  the kwargs-via-context convention and gate on the *resolved* room. `set_primary_home`
   stays deliberately location-anchored (tenant verb);
   `details_box.py` (#5403): `EditDetailsBoxAction` (`"edit_details_box"`, REGISTRY,
   `target_type=SELF`, web only), what a non-primary persona shows. Kwargs:

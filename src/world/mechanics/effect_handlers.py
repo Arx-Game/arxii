@@ -975,6 +975,16 @@ def _settle_authored_legend(
     if encounter is not None:
         from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
 
+        if context.encounter is None:
+            # A fight found through one earner prices only those enlisted in it.
+            sheets = [
+                sheet
+                for sheet in sheets
+                if any(
+                    row.encounter_id == encounter.pk for row in sheet.cached_combat_participations
+                )
+            ]
+
         participants, units, fight_size = encounter_claim_parts(encounter, sheets)
         return settle_legend_for(
             LegendClaim(
@@ -998,7 +1008,8 @@ def _fight_of(
     """The fight an effect fired in: the context's, else the one its earners are fighting in.
 
     Mid-round triggers (a volatile object, a clash) carry no encounter on their context, but
-    the characters the deed credits are enlisted in one that has not completed.
+    the characters the deed credits are enlisted in one that has not completed. A fight found
+    this way pays only the credited characters enlisted in it.
     """
     if context.encounter is not None:
         return context.encounter

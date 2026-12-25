@@ -33,9 +33,13 @@ from world.conditions.struggle_outcomes import (
 from world.covenants.perks.constants import Situation, SituationOriginSide
 from world.magic.audere_majora import AudereMajoraThreshold
 from world.magic.constants import (
+    IMBUING_RITUAL_NAME,
     SOULFRAY_SEED_TEMPLATE_NAME,
+    WEAVING_RITUAL_NAME,
     EffectKind,
     GainSource,
+    ParticipationRule,
+    RitualExecutionKind,
     TargetKind,
 )
 from world.magic.models import (
@@ -50,6 +54,7 @@ from world.magic.models import (
     ResonanceEnvironmentConfig,
     ResonanceGainConfig,
     ResonanceGainSourceStat,
+    Ritual,
     SoulTetherConfig,
     ThreadPullEffect,
     WeeklyMarkReturn,
@@ -477,6 +482,27 @@ def _anima_against_lethal_damage() -> list[DefaultSpec]:
     ]
 
 
+def _thread_rites() -> list[DefaultSpec]:
+    """The two ceremonies the code finds by name: weaving and imbuing a thread need them."""
+    return [
+        RowSpec(
+            group="Thread rites",
+            label=f"{name} (ritual)",
+            model=Ritual,
+            lookup={"name": name},
+            fields={
+                "name": name,
+                "description": PLACEHOLDER,
+                "narrative_prose": PLACEHOLDER,
+                "execution_kind": RitualExecutionKind.CEREMONY,
+                "participation_rule": ParticipationRule.SINGLE_ACTOR,
+                "client_hosted": True,
+            },
+        )
+        for name in (WEAVING_RITUAL_NAME, IMBUING_RITUAL_NAME)
+    ]
+
+
 def _capability_curve() -> list[DefaultSpec]:
     return settings_row("Capability curve", CapabilityPowerConfig, "Capability power settings")
 
@@ -486,6 +512,7 @@ def magic_rows(facts: Facts) -> list[DefaultSpec]:
     return [
         *_kindling(),
         *_moment_kindling(),
+        *_thread_rites(),
         *_path_grants(facts),
         *_thread_perk_points(),
         *_sineating(),

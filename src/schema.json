@@ -16337,6 +16337,10 @@ paths:
       description: ViewSet for managing event invitations.
       parameters:
       - in: query
+        name: answerable
+        schema:
+          type: boolean
+      - in: query
         name: event
         schema:
           type: number
@@ -16407,10 +16411,8 @@ paths:
       description: |-
         An invitee RSVPs accept/decline to their own persona invitation.
 
-        The invitee (not the host) is the actor here; object-level "is this your
-        invitation" is enforced inside the Action (the persona must be the
-        invitation's ``target_persona``), so the permission class only checks
-        authentication.
+        The one who answers is the character the invitation names, when this account plays
+        them now, whichever character the tab plays.
       parameters:
       - in: path
         name: id
@@ -30813,10 +30815,6 @@ paths:
         name: related_story
         schema:
           type: number
-      - in: query
-        name: sender_account
-        schema:
-          type: number
       tags:
       - narrative
       security:
@@ -30851,8 +30849,11 @@ paths:
   /api/narrative/my-messages/:
     get:
       operationId: narrative_my_messages_list
-      description: List narrative message deliveries for the requesting account's
-        character(s).
+      description: |-
+        List the story messages of one of the requester's characters.
+
+        The character is named by ``?character_sheet=``: the sheet page shows any of the
+        player's characters, not only the one the tab plays (ADR-5593, #5796).
       parameters:
       - in: query
         name: acknowledged
@@ -30884,6 +30885,11 @@ paths:
           * `weather` - Weather
           * `ability` - Ability access
           * `justice` - Justice
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       - name: page
         required: false
         in: query
@@ -59304,6 +59310,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/QualityTier'
           nullable: true
+        minimum_quality_tier:
+          allOf:
+          - $ref: '#/components/schemas/QualityTier'
+          nullable: true
         failure_risk:
           type: array
           items:
@@ -59321,6 +59331,7 @@ components:
       - costs
       - failure_risk
       - max_quality_tier
+      - minimum_quality_tier
       - station_status
     CraftingQuoteCost:
       type: object
@@ -62557,6 +62568,9 @@ components:
             type: string
           description: The names of the fighters a paused fight waits for (#5770).
           readOnly: true
+        other_duelist_away:
+          type: boolean
+          readOnly: true
         round_started_at:
           type: string
           format: date-time
@@ -62756,6 +62770,7 @@ components:
       - marks
       - objective
       - opponents
+      - other_duelist_away
       - outcome
       - participants
       - pending_attacks
@@ -63557,6 +63572,9 @@ components:
       type: object
       description: Serializer for creating events. Host is derived from the request.
       properties:
+        id:
+          type: integer
+          readOnly: true
         name:
           type: string
           maxLength: 255
@@ -63587,9 +63605,9 @@ components:
             * `dusk` - Dusk
             * `night` - Night
       required:
+      - id
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventCreateRequest:
       type: object
@@ -63628,7 +63646,6 @@ components:
       required:
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventDetail:
       type: object
@@ -63855,6 +63872,32 @@ components:
           type: string
           nullable: true
           readOnly: true
+        event:
+          type: integer
+          readOnly: true
+        event_name:
+          type: string
+          readOnly: true
+        event_scheduled_real_time:
+          type: string
+          format: date-time
+          readOnly: true
+        invited_by_name:
+          type: string
+          nullable: true
+          description: |-
+            The face that asked, told to the invitee only.
+
+            On a guest list others read, it could tie a mask to the host face beside it.
+          readOnly: true
+        viewer_character_id:
+          type: integer
+          nullable: true
+          description: |-
+            The viewer's own character this invitation was sent to, else None.
+
+            Only that character's player is told: for anyone else it would name who wears a face.
+          readOnly: true
         can_bring_guests:
           type: boolean
         response:
@@ -63871,12 +63914,17 @@ components:
           format: date-time
           readOnly: true
       required:
+      - event
+      - event_name
+      - event_scheduled_real_time
       - id
       - invited_at
+      - invited_by_name
       - responded_at
       - response
       - target_name
       - target_type
+      - viewer_character_id
     EventInvitationRequest:
       type: object
       properties:
@@ -65088,6 +65136,8 @@ components:
           type: boolean
         is_tenant:
           type: boolean
+        can_manage:
+          type: boolean
         is_primary_home_here:
           type: boolean
         visitor_entries:
@@ -65100,6 +65150,7 @@ components:
           nullable: true
       required:
       - building_id
+      - can_manage
       - is_owner
       - is_primary_home_here
       - is_tenant
@@ -67084,11 +67135,6 @@ components:
             type: integer
           description: For SPECIFIED reach, organizations whose members receive this
             gemit (may mix).
-        sender_account:
-          type: integer
-          readOnly: true
-          nullable: true
-          description: Null = system-generated.
         related_era:
           type: integer
           nullable: true
@@ -67104,7 +67150,6 @@ components:
       required:
       - body
       - id
-      - sender_account
       - sent_at
     GemitCreate:
       type: object
@@ -76937,7 +76982,11 @@ components:
         * `justice` - Justice
     NarrativeMessage:
       type: object
-      description: Player-facing message representation. Excludes ooc_note.
+      description: |-
+        Player-facing message representation. Excludes ooc_note.
+
+        Of the sender it says only whether a person or the game sent the message (#5833):
+        no account number and no name.
       properties:
         id:
           type: integer
@@ -76950,11 +76999,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/NarrativeCategoryEnum'
           readOnly: true
-        sender_account:
-          type: integer
+        sent_by_person:
+          type: boolean
           readOnly: true
-          nullable: true
-          description: Null = automated/system-sourced.
         related_story:
           type: integer
           readOnly: true
@@ -76978,10 +77025,12 @@ components:
       - related_beat_completion
       - related_episode_resolution
       - related_story
-      - sender_account
       - sent_at
+      - sent_by_person
     NarrativeMessageDelivery:
       type: object
+      description: One delivery, with whether the reader may open the story it is
+        about.
       properties:
         id:
           type: integer
@@ -76989,6 +77038,9 @@ components:
         message:
           allOf:
           - $ref: '#/components/schemas/NarrativeMessage'
+          readOnly: true
+        can_open_story:
+          type: boolean
           readOnly: true
         delivered_at:
           type: string
@@ -77007,6 +77059,7 @@ components:
             UI work.
       required:
       - acknowledged_at
+      - can_open_story
       - delivered_at
       - id
       - message
@@ -102351,6 +102404,11 @@ components:
             The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
             ``current_episode_id`` is null until the story is started.
           readOnly: true
+        can_send_ooc:
+          type: boolean
+          description: Whether the reader may send this story's OOC notice, so the
+            page need not guess.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -102372,6 +102430,7 @@ components:
             an archived covenant doesn''t cascade-delete its stories.'
       required:
       - active_gms
+      - can_send_ooc
       - chapters_count
       - character_sheet
       - completed_at
@@ -102706,17 +102765,20 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         id:
           type: integer
           readOnly: true
         story:
           type: integer
-        author_account:
-          type: integer
-          readOnly: true
+        author_name:
+          type: string
           nullable: true
+          description: A GM's account name. A player who owns the story is not named
+            (#5833).
+          readOnly: true
         body:
           type: string
         created_at:
@@ -102724,7 +102786,7 @@ components:
           format: date-time
           readOnly: true
       required:
-      - author_account
+      - author_name
       - body
       - created_at
       - id
@@ -102735,7 +102797,8 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         story:
           type: integer
@@ -105989,6 +106052,9 @@ components:
         next_tier_threshold:
           type: integer
           nullable: true
+        next_tier_cost:
+          type: integer
+          nullable: true
         breakdown:
           allOf:
           - $ref: '#/components/schemas/DepthBreakdown'
@@ -106018,6 +106084,7 @@ components:
       - is_own_side
       - is_soul_tether
       - labels
+      - next_tier_cost
       - next_tier_threshold
       - other_entry_id
       - other_sheet_id

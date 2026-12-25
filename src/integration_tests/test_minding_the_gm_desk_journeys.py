@@ -251,7 +251,7 @@ class KeepingATable(JourneyCase):
         ysmay = self.api(self.account_of(self.ysmay))
         page = ysmay.get(url)
         self.assertEqual(page.status_code, 404)
-        self.assertEqual(page.json(), {"detail": "No GMTable matches the given query."})
+        self.assertEqual(page.json(), {"detail": "Not found."})
         self.assertEqual(ysmay.get("/api/gm/tables/").json()["results"], [])
         self.assertEqual(ysmay.get(members).json()["results"], [])
 

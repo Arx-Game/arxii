@@ -243,7 +243,11 @@ Now `chain[0].default_mode`, the group's own, applies when the player set no rul
 or on any group above it. A player rule on any ancestor still wins, nearest first, so a
 player's All Antagonism rule still covers all eleven groups beneath it. No query is added. The
 Privacy page resolves the same way (`resolveEffectiveMode` in
-`frontend/src/consent/consentModes.ts`).
+`frontend/src/consent/consentModes.ts`). A player with no saved row sees every category with
+these defaults and the same person lists as anybody else (#5839). Opening the page writes
+nothing. The first change to the switch or to a category's mode saves the row
+(`ensurePreference` in `PrivacyPage.tsx`, one row for changes made together); adding to a list
+saves it on the server, and removing from one saves nothing.
 
 **The blacklist refuses in every mode (#5412).** Previously the blacklist was read only under
 "Everyone except my blacklist", so `deny/blacklist` under the default "Everyone" wrote a row
@@ -488,7 +492,7 @@ Consent Enforcement" above for the full contract.
 | `POST /api/consent/preferences/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Create preference for own tenure |
 | `PATCH /api/consent/preferences/<id>/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Update master switch / allow_social_actions |
 | `GET /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Scoped to requesting player's tenures |
-| `POST /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Set per-category mode |
+| `POST /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Set per-category mode; a category that has a rule already gets its mode changed (#5839) |
 | `PATCH /api/consent/category-rules/<id>/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Update per-category consent mode |
 | `DELETE /api/consent/category-rules/<id>/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Remove per-category rule (reverts to default) |
 | `GET /api/consent/whitelist/` | `SocialConsentWhitelistViewSet` | IsTenureOwner | Scoped to owner_tenure's player |

@@ -1,6 +1,7 @@
 import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -182,6 +183,7 @@ function TenancyAction({
   characterId,
   isOwner,
   buildingId,
+  canManage,
   isTenant,
   isPrimaryHome,
   setHomePending,
@@ -190,30 +192,40 @@ function TenancyAction({
   characterId: number;
   isOwner: boolean;
   buildingId?: number | null;
+  /** Owner or trustee: who the building page answers. */
+  canManage?: boolean;
   isTenant?: boolean;
   isPrimaryHome?: boolean;
   setHomePending: boolean;
   onSetHome: () => void;
 }) {
   const [builderOpen, setBuilderOpen] = useState(false);
-  if (isOwner && buildingId != null) {
-    return (
-      <div className="border-b p-2">
-        <Button variant="outline" size="sm" className="w-full" onClick={() => setBuilderOpen(true)}>
-          Manage Building
-        </Button>
-        <BuildingBuilderDialog
-          buildingId={buildingId}
-          characterId={characterId}
-          open={builderOpen}
-          onOpenChange={setBuilderOpen}
-        />
-      </div>
-    );
-  }
-  if (isTenant && !isPrimaryHome) {
-    return (
-      <div className="border-b p-2">
+  const manages = (isOwner || canManage) && buildingId != null;
+  // A trustee may also live here, so keeps the home button beside the builder's.
+  const offersHome = isTenant && !isPrimaryHome && !(isOwner && manages);
+  if (!manages && !offersHome) return null;
+  return (
+    <div className="flex flex-col gap-2 border-b p-2">
+      {manages && (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setBuilderOpen(true)}
+          >
+            Manage Building
+          </Button>
+          <BuildingBuilderDialog
+            buildingId={buildingId}
+            characterId={characterId}
+            isOwner={isOwner}
+            open={builderOpen}
+            onOpenChange={setBuilderOpen}
+          />
+        </>
+      )}
+      {offersHome && (
         <Button
           variant="outline"
           size="sm"
@@ -223,10 +235,9 @@ function TenancyAction({
         >
           Set as Home
         </Button>
-      </div>
-    );
-  }
-  return null;
+      )}
+    </div>
+  );
 }
 
 export function RoomPanel({
@@ -300,6 +311,12 @@ export function RoomPanel({
     },
   });
 
+  // Takes the tab up again: the saved choice goes before the socket (#5844).
+  const reconnect = async (name: string) => {
+    const entry = myRosterEntry((each) => each.name === name);
+    await (entry ? dispatch(switchTabCharacter(entry, connect)) : connect(name));
+  };
+
   if (!room || !character) {
     return (
       <RoomLocationRecovery
@@ -308,7 +325,7 @@ export function RoomPanel({
         status={roomStateResyncStatus}
         error={roomStateResyncError}
         requestRoomState={requestRoomState}
-        connect={connect}
+        connect={reconnect}
         send={send}
       />
     );
@@ -368,6 +385,7 @@ export function RoomPanel({
           characterId={characterId}
           isOwner={room.is_owner}
           buildingId={forRoom.data?.building_id}
+          canManage={forRoom.data?.can_manage}
           isTenant={forRoom.data?.is_tenant}
           isPrimaryHome={forRoom.data?.is_primary_home_here}
           setHomePending={setHome.isPending}

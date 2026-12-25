@@ -102,7 +102,9 @@ vi.mock('@/components/character', () => ({
   ApplicationSlot: () => <div data-testid="application-slot" />,
 }));
 vi.mock('@/narrative/components/MessagesSection', () => ({
-  MessagesSection: () => <div data-testid="messages-section" />,
+  MessagesSection: ({ characterId }: { characterId: number }) => (
+    <div data-testid="messages-section" data-character={characterId} />
+  ),
 }));
 vi.mock('@/friends/components/FriendButton', () => ({
   FriendButton: () => <button type="button">Friend</button>,
@@ -219,12 +221,12 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
   };
 }
 
-function mountSheet() {
+function mountSheet(address = '/1') {
   return renderWithProviders(
     <Routes>
       <Route path="/:id" element={<CharacterSheetPage />} />
     </Routes>,
-    { initialEntries: ['/1'] }
+    { initialEntries: [address] }
   );
 }
 
@@ -257,6 +259,26 @@ describe('CharacterSheetPage', () => {
     mockUseCharacterSheetQuery.mockReturnValue({
       data: makeSheet(),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+  });
+
+  // Regression for #5796: the story message counts link here, and the Messages are the
+  // sheet's own character's, not those of whoever is played.
+  it('opens the Messages of the sheet’s character from the address', () => {
+    mockUseRosterEntryQuery.mockReturnValue({
+      data: ENTRY,
+      isLoading: false,
+    } as UseQueryResult<RosterEntryData>);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1 }],
+    } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
+    mockUseCharacterSheetQuery.mockReturnValue({
+      data: makeSheet(),
+    } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+    browsingEntryId = 2;
+
+    mountSheet('/1?section=growth');
+
+    expect(screen.getByTestId('messages-section')).toHaveAttribute('data-character', '42');
   });
 
   it('shows loading state', () => {

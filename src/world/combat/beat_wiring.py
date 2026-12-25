@@ -195,11 +195,8 @@ def encounter_completed_beat_handler(*, payload: object) -> None:
     standoff_tier = (
         settled_tier(encounter) if encounter.outcome == EncounterOutcome.VICTORY else None
     )
-    if standoff_tier is not None:
-        record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=standoff_tier)
-        return
     try:
-        tier = classify_battle_outcome(encounter)
+        tier = standoff_tier or classify_battle_outcome(encounter)
     except EncounterOutcomeMapping.DoesNotExist:
         logger.exception(
             "No EncounterOutcomeMapping for outcome=%s risk=%s; beat %s left open "
@@ -210,7 +207,13 @@ def encounter_completed_beat_handler(*, payload: object) -> None:
         )
         return
 
-    record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=tier)
+    record_outcome_tier_completion(
+        progress=progress,
+        beat=beat,
+        outcome_tier=tier,
+        fought=_participant_personas(encounter),
+        encounter=encounter,
+    )
 
 
 def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:

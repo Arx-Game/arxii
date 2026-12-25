@@ -101,7 +101,8 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
     breaks it. ``join`` joins the fight in your room, ``leave`` leaves an open encounter
     between rounds, ``ready`` toggles your declared action as ready, ``combos`` lists the
     combos taking shape this round slot by slot, ``combo`` chains your declared action into
-    one, ``revert`` undoes a combo upgrade, and ``yield`` concedes a duel.
+    one, ``revert`` undoes a combo upgrade, and ``yield`` concedes a duel, or ends it with no
+    winner while the other player is away.
     """
 
     key = "combat"

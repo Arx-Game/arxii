@@ -15,7 +15,7 @@ from dataclasses import asdict
 from typing import cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db.models import Count, Model, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -56,7 +56,6 @@ from world.magic.constants import (
     RestrictionKind,
     RitualExecutionKind,
     TargetKind,
-    is_ghost_tutor_ritual,
     is_imbuing_ritual,
 )
 from world.magic.crossing.handlers import (
@@ -106,7 +105,6 @@ from world.magic.models import (
     Gift,
     GlimpseTag,
     PendingAlteration,
-    PendingRitualEffect,
     PoseEndorsement,
     Resonance,
     ResonanceGrant,
@@ -1662,18 +1660,19 @@ def _resolve_retune_kwargs(kwargs: dict) -> Response | None:
     return None
 
 
-def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
-    """``asdict`` dict factory that sends a model instance as its ``{id, name}`` reference.
+def _model_ref(value: object) -> object:
+    """A model instance as its ``{id, name}`` reference; anything else unchanged.
 
-    A service result may carry the rows it acted on (the Ritual of Falling returns its
-    from/to ``Affinity``); the JSON encoder cannot serialize a model.
+    A service result may be, or carry, the rows it acted on (the Rite of Attunement returns the
+    item, the Ritual of Falling its from/to ``Affinity``); the JSON encoder cannot serialize a
+    model.
     """
-    from django.db.models import Model  # noqa: PLC0415
+    return {"id": value.pk, "name": str(value)} if isinstance(value, Model) else value
 
-    return {
-        key: ({"id": value.pk, "name": str(value)} if isinstance(value, Model) else value)
-        for key, value in pairs
-    }
+
+def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
+    """``asdict`` dict factory that sends each model instance as its reference."""
+    return {key: _model_ref(value) for key, value in pairs}
 
 
 class RitualPerformView(APIView):
@@ -1736,30 +1735,6 @@ class RitualPerformView(APIView):
         return _validate_imbuing_amount(kwargs)
 
     @staticmethod
-    def _resolve_ghost_tutor_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:  # noqa: ARG004
-        """Resolve the ghost-tutor ``tradition_id`` kwarg in place.
-
-        Returns a 400 ``Response`` on invalid input, else ``None`` (with
-        ``kwargs["tradition"]`` resolved to an active ``Tradition`` instance).
-        """
-        from world.magic.models import Tradition  # noqa: PLC0415
-
-        tradition_id = kwargs.pop("tradition_id", None)
-        if not isinstance(tradition_id, int):
-            return Response(
-                {"detail": "Summoning a ghost tutor requires a tradition."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        tradition = Tradition.objects.filter(pk=tradition_id, is_active=True).first()
-        if tradition is None:
-            return Response(
-                {"detail": "No active tradition with that id."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        kwargs["tradition"] = tradition
-        return None
-
-    @staticmethod
     def _resolve_target_affinity_kwargs(kwargs: dict) -> Response | None:
         """Resolve the Ritual of Falling's ``target_affinity`` id in place.
 
@@ -1785,9 +1760,9 @@ class RitualPerformView(APIView):
     ) -> Response | None:
         """Turn the primitive-only kwargs surface into the objects the action wants.
 
-        Imbuing takes a Thread and carries ``thread_id``; ghost-tutor summoning takes
-        a Tradition and carries ``tradition_id`` (#2460). Returns an error Response
-        when either cannot be resolved, or None when the kwargs are ready.
+        Imbuing takes a Thread and carries ``thread_id``; a ritual whose form offers a pick
+        carries the picked row's id. Returns an error Response when a thread, resonance or
+        affinity cannot be resolved, or None when the kwargs are ready.
         """
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
@@ -1807,11 +1782,28 @@ class RitualPerformView(APIView):
         error = self._resolve_target_resonance_kwargs(kwargs)
         if error is not None:
             return error
-        if is_ghost_tutor_ritual(
-            name=ritual.name, service_function_path=ritual.service_function_path
-        ):
-            return self._resolve_ghost_tutor_kwargs(sheet, kwargs)
-        return self._resolve_target_affinity_kwargs(kwargs)
+        error = self._resolve_target_affinity_kwargs(kwargs)
+        if error is None:
+            self._resolve_chosen_row(sheet, ritual, kwargs)
+        return error
+
+    @staticmethod
+    def _resolve_chosen_row(sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> None:
+        """Turn the picked row's id into the row, in place, for a ritual whose form offers one.
+
+        Only a row the form offers this character is taken. One that is missing or not offered
+        is left out, and the action refuses the ritual in words (#5765). An affinity is
+        resolved before this, and ``perform_fall`` refuses one whose path is shut.
+        """
+        from world.magic.services.ritual_form import chosen_row, ritual_choice  # noqa: PLC0415
+
+        choice = ritual_choice(ritual)
+        if choice is None or isinstance(kwargs.get(choice.kwarg), Model):
+            return
+        row = chosen_row(choice, sheet, kwargs.pop(choice.field, None))
+        kwargs.pop(choice.kwarg, None)  # a bare number under the service's own name
+        if row is not None:
+            kwargs[choice.kwarg] = row
 
     @staticmethod
     def _resolve_owned_thread_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:
@@ -1855,28 +1847,35 @@ class RitualPerformView(APIView):
             return Response({"detail": err.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return None
 
-    def _run_imbue_finisher(self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> Response:
-        """Fuse the telnet ``thread imbue`` finisher onto a web-hosted Rite of Imbuing.
+    def _run_imbue_finisher(
+        self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict, components: list
+    ) -> Response:
+        """Perform a web-hosted Rite of Imbuing and the telnet ``thread imbue`` finisher.
 
         The canonical rite is CEREMONY-kind: performing it only mints the
         PendingRitualEffect the telnet finisher consumes. The web is the
-        "specialized host UI" (Ritual.client_hosted) and sends one POST, so the
-        finisher runs here -- without it the pending effect was created and the
-        imbue silently never happened (2026-07 audit).
+        "specialized host UI" (Ritual.client_hosted) and sends one POST, so both
+        run here -- without the finisher the pending effect was created and the
+        imbue silently never happened (2026-07 audit). A refused imbue leaves no
+        rite in progress and nothing spent (#5123, #5827).
         """
         from actions.definitions.imbue import ImbueAction  # noqa: PLC0415
+        from actions.definitions.ritual import perform_rite_and_finish  # noqa: PLC0415
 
-        finisher_result = ImbueAction().run(
-            actor=sheet.character,
-            thread=kwargs["thread"],
-            amount=kwargs["amount"],
-            resonance_id=kwargs["resonance"].pk,
+        actor = sheet.character
+        finisher_result = perform_rite_and_finish(
+            actor,
+            ritual,
+            lambda: ImbueAction().run(
+                actor=actor,
+                thread=kwargs["thread"],
+                amount=kwargs["amount"],
+                resonance_id=kwargs["resonance"].pk,
+            ),
+            components=components,
+            **kwargs,
         )
         if not finisher_result.success:
-            # The web sends one POST and has no later finisher to complete the rite, so a
-            # refused imbue ends it: left pending, the next valid imbue would be answered
-            # "A Rite of Imbuing is already in progress." (#5123).
-            PendingRitualEffect.objects.filter(character=sheet, ritual=ritual).delete()
             return Response({"detail": finisher_result.message}, status=status.HTTP_400_BAD_REQUEST)
         imbue_result = finisher_result.data.get("result")
         return Response(
@@ -1919,6 +1918,11 @@ class RitualPerformView(APIView):
 
         from actions.definitions.ritual import PerformRitualAction  # noqa: PLC0415
 
+        # The canonical Rite of Imbuing is CEREMONY-kind, and the web sends one POST
+        # for the rite and its finisher.
+        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
+            return self._run_imbue_finisher(sheet, ritual, kwargs, components)
+
         # Both telnet and web converge on PerformRitualAction.run() (#1331).
         # run() does not propagate the ritual-surface exceptions: the action
         # catches them and returns a failure ActionResult whose ``message`` is
@@ -1935,29 +1939,20 @@ class RitualPerformView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # The canonical Rite of Imbuing is CEREMONY-kind: performing it only
-        # mints the PendingRitualEffect the telnet ``thread imbue`` finisher consumes.
-        # The web is the "specialized host UI" (Ritual.client_hosted) and sends
-        # one POST — fuse the finisher here so thread/amount actually apply
-        # (2026-07 audit: without this the pending effect was created and the
-        # imbue silently never happened).
-        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
-            return self._run_imbue_finisher(sheet, ritual, kwargs)
-
         result = action_result.data.get("result")
+        # The action's line, which a service result may extend (the thread retune does), so
+        # the web shows what telnet prints.
         payload: dict = {
             "ritual_id": ritual.pk,
             "execution_kind": ritual.execution_kind,
+            "message": action_result.message,
         }
         if ritual.execution_kind == RitualExecutionKind.SERVICE and result is not None:
-            # The action's line, which a service result may extend (the thread retune does),
-            # so the web shows what telnet prints.
-            payload["message"] = action_result.message
             payload["new_perks_open"] = bool(action_result.data.get("new_perks_open"))
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
-                else result
+                else _model_ref(result)
             )
         return Response(payload, status=status.HTTP_200_OK)
 
@@ -3332,6 +3327,10 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 to_attr="references_cached",
             ),
         )
+        if self.action == "list":
+            # One that ran out is left out of the list; asked for by id it still answers,
+            # so that accepting or firing it is refused in words.
+            qs = qs.filter(expires_at__gt=timezone.now())
         user = self.request.user
         my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
         if self.action == "list":

@@ -728,8 +728,13 @@ class TrainingAndUnlocking(JourneyCase):
         self.assertIn(f"[{spec_row.pk}] Swords: 15 AP", told)
 
         self.assertIn(
+            f"You are already training {self.skill.name}. Change that training instead.",
+            self.telnet(self.ysmay, f"train skill add {self.skill.name} ap=5"),
+        )
+        other = SkillFactory()
+        self.assertIn(
             "Total allocated AP (85) would exceed weekly budget (80).",
-            self.telnet(self.ysmay, f"train skill add {self.skill.name} ap=50"),
+            self.telnet(self.ysmay, f"train skill add {other.name} ap=50"),
         )
         self.assertIn(
             "Training allocation updated.",
@@ -1183,7 +1188,8 @@ class LearningAGift(JourneyCase):
         )
 
         self.assertIn(
-            "You learn Soulsight.", self.telnet(self.ysmay, f"learn technique {self.offer.pk}")
+            "You begin training Soulsight:",
+            self.telnet(self.ysmay, f"learn technique {self.offer.pk}"),
         )
         meter = TechniqueProgress.objects.get(
             character_sheet=self.ysmay.sheet_data, technique=self.soulsight
@@ -1459,7 +1465,8 @@ class CatchingUpOnTidings(JourneyCase):
         self.assertEqual(rows.status_code, 200, rows.content)
         self.assertEqual(
             [(row["kind"], row["subject"], row["category"]) for row in rows.json()],
-            [("verdict", names["Jailed"], None)],
+            # A row with no category of its own is named for its kind (#5796).
+            [("verdict", names["Jailed"], "Verdict")],
         )
 
 
