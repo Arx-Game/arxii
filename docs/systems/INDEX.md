@@ -12381,6 +12381,8 @@ Extensions to Evennia models for additional data storage.
   and ADR-0298. `PoppedCachedProperty` is the same for a value that is not a list of rows (an object's
   `conditions` handler). Both are read again after the write that dropped them is rolled back (#5642).
   `fill_cold_lists(owners, name, load)` fills one kept list on many owners in one query.
+  `del parent.name` (or `pop_cached_rows(Model, pk, name)`) drops one, and a read in progress
+  on another thread then does not put the old rows back (#5370).
 - **Integrates with:** accounts, characters, Evennia core, codex (`CodexEntry.art`),
   character_creation (`StartingArea.crest_art`, `Beginnings.art`)
 - **Source:** `src/evennia_extensions/`

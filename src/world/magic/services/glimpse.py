@@ -90,7 +90,7 @@ def set_glimpse_tags(
     CharacterGlimpseTag.objects.bulk_create(CharacterGlimpseTag(aura=aura, tag=tag) for tag in tags)
     # The queryset delete and the bulk create run no row's save() or delete(), so the
     # aura's cached list is dropped here; the sheet reads it (#5193).
-    aura.__dict__.pop("cached_glimpse_tags", None)
+    del aura.cached_glimpse_tags
     refresh_glimpse_state(aura)
 
 

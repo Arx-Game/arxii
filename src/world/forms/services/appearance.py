@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 from django.utils import timezone
 from django.utils.functional import cached_property
 
+from evennia_extensions.cached_property import fill_cold_lists
 from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
 from world.forms.models import (
     CharacterForm,
@@ -1023,16 +1024,16 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
     masks = [p for p in personas if p.persona_type != PersonaType.PRIMARY]
     # Each mask's own cached box (#5403): the masks whose box nobody has read yet are read in
     # one query and keep it, so a page reads each box once, ever.
-    cold = [p for p in masks if "cached_details_box" not in p.__dict__]  # noqa: STRING_LITERAL - the cached list's name
-    if cold:
-        found = {
-            box.persona_id: box
-            for box in DetailsBox.objects.filter(persona__in=cold).select_related(
+    fill_cold_lists(
+        masks,
+        "cached_details_box",
+        lambda pks: (
+            (box.persona_id, box)
+            for box in DetailsBox.objects.filter(persona_id__in=pks).select_related(
                 "shown_species", "shown_gender", "shown_pronouns", "shown_height_band"
             )
-        }
-        for persona in cold:
-            persona.cached_details_box = [found[persona.pk]] if persona.pk in found else []
+        ),
+    )
     persona_boxes = {p.pk: _box(p) for p in masks}
 
     kinds = {}

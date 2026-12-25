@@ -362,7 +362,7 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     # AFTER the write would re-query the DB (which now includes the rows
     # just inserted below) and then append them again -- doubling the list,
     # which sticks for every later read of this identity-mapped instance. A
-    # cold cache is simply left alone.
+    # cold cache is dropped instead, in case a reader filled it during the write.
     existing = interaction.__dict__.get("cached_target_personas")
     InteractionTargetPersona.objects.bulk_create(
         [
@@ -376,8 +376,10 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     )
     if existing is not None:
         interaction.cached_target_personas = [*existing, *personas]
+    else:
+        del interaction.cached_target_personas
     # bulk_create calls no save(), so the rows list the feed reads is dropped here.
-    interaction.__dict__.pop("cached_interaction_targets", None)
+    del interaction.cached_interaction_targets
 
 
 def add_interaction_receivers(interaction: Interaction, personas: list[Persona]) -> None:

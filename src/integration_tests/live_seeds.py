@@ -2540,13 +2540,13 @@ def seed_glimpse_spec(*, username: str) -> GlimpseSpecSeed:  # noqa: PLR0915 - d
                 character=sheet
             )
             CharacterGlimpseTag.objects.filter(aura=aura).delete()
-            aura.__dict__.pop("cached_glimpse_tags", None)
+            del aura.cached_glimpse_tags
             aura.glimpse_story = ""
             aura.glimpse_memory = memory
             aura.save()
             refresh_glimpse_state(aura)
             CharacterDistinction.objects.filter(character=sheet).delete()
-            sheet.__dict__.pop("cached_distinctions", None)
+            del sheet.cached_distinctions
             # A character out of creation is on a path, and the sheet's editor offers the
             # answers that path can give: the draft's own, so not The Choosing's.
             CharacterPathHistory.objects.get_or_create(character=sheet, path=draft.selected_path)
