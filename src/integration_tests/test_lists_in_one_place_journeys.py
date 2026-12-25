@@ -33,6 +33,7 @@ from world.areas.models import Area
 from world.areas.positioning.factories import PositionFactory
 from world.areas.services import get_room_profile
 from world.covenants.factories import CharacterCovenantRoleFactory, MentorBondFactory
+from world.covenants.mentorship import dissolve_mentor_bond
 from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.gm.factories import GMProfileFactory
 from world.gm.services import set_looking_for_table
@@ -404,6 +405,7 @@ class ThePagesShowWhatWasWrittenSince(TwiceReadCase):
             ObjectDB.objects.get(pk=self.keys[name]) for name in ("corwen", "ysmay")
         )
         self.reader = self.api(self.account_of(self.ysmay))
+        self.sheet_url = f"/api/character-sheets/{self.ysmay.sheet_data.pk}/"
 
     def wares(self) -> dict[str, list[str]]:
         (square,) = self.page(self.MARKET, self.reader)
@@ -483,13 +485,26 @@ class ThePagesShowWhatWasWrittenSince(TwiceReadCase):
         read: set[str] = set()
         written: list[bool] = []
         with connection.execute_wrapper(write_after):
-            page = self.page(f"/api/character-sheets/{sheet.pk}/", self.reader)
+            page = self.page(self.sheet_url, self.reader)
         self.assertTrue(written)
         self.assertEqual([row["covenant"] for row in page["covenants"]], ["The Vigil"])
         self.assertEqual(
             [(row["role"], row["covenant"]) for row in page["mentors"]],
             [("Mentor", "The Vigil"), ("Student", "The Vigil")],
         )
+
+    def test_a_bond_that_the_game_ends_leaves_the_sheet(self) -> None:
+        """Regression for #5771. The sheet that was read before the bond ended kept it."""
+        bond = MentorBondFactory(
+            mentor_sheet=self.corwen.sheet_data, sidekick_sheet=self.ysmay.sheet_data
+        )
+
+        def mentors() -> list[str]:
+            return [row["role"] for row in self.page(self.sheet_url, self.reader)["mentors"]]
+
+        self.assertEqual(mentors(), ["Mentor"])
+        dissolve_mentor_bond(bond)
+        self.assertEqual(mentors(), [])
 
     def test_the_gm_browse_names_who_plays_a_character_now(self) -> None:
         """Regression for #5771. After a GM opened it once, a character that changed hands had

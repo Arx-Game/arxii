@@ -239,13 +239,7 @@ def _label_text(label: RelationshipLabel) -> str:
 
 
 def _format_relationships(relationships: list) -> list[str]:
-    """One line per side, with every side's labels read in ONE batched query.
-
-    Not ``prefetch_related("labels__type")`` on the feeding queryset (#3957 final review):
-    a prefetch writes its rows onto the idmapper-shared ``CharacterRelationship``, which
-    outlives the request and answers the next reader with this one's labels. The dict here
-    is per-request and cannot leak.
-    """
+    """One line per side, with every side's labels read in ONE batched query."""
     from world.relationships.reads import labels_by_relationship_id  # noqa: PLC0415
 
     if not relationships:

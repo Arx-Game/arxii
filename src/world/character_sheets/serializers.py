@@ -2231,11 +2231,8 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
             "target_companion",
         )
         .prefetch_related(
-            # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-            # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
-            # bare string does. Contained because this queryset's own rows are the only ones
-            # read here; never read .labels.all() off a side this queryset did not load.
-            Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
+            # All labels of a side stay on it, and a write to a label drops them (ADR-5771).
+            Prefetch(  # noqa: PREFETCH_STRING - every label of a side, not a narrowed list
                 "labels",
                 queryset=RelationshipLabel.objects.select_related(
                     "type", "type__counterpart", "replaced__type", "declared_by_tenure"
