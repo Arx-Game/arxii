@@ -266,6 +266,53 @@ class EachKindOfWriteReachesTheList(TwiceReadCase):
         self.assertEqual(len(written), 1)
         self.assertEqual(self.stalls(), (["Late", "The Tannery"], []))
 
+    def test_a_list_taken_away_between_the_two_looks_of_one_walk(self) -> None:
+        """Regression for #5771. Another request empties the kept list: it reads the square again,
+        puts a stall on it, or saves it through a serializer. The walk goes on all the same."""
+        notice_rollback = prefetched_lists._notice_rollback
+
+        def walk_while(take_away: Callable[[], object]) -> None:
+            def take_first(kept: Any) -> None:
+                if kept == ((MarketSquare, self.rope.pk), "stalls") and not taken:
+                    taken.append(kept)
+                    take_away()
+                notice_rollback(kept)
+
+            taken: list[Any] = []
+            with mock.patch.object(prefetched_lists, "_notice_rollback", take_first):
+                prefetch_related_objects([self.lantern, self.rope], "stalls__ware_listings")
+            self.assertEqual(len(taken), 1)
+
+        for name, take_away in {
+            "read again": self.lantern.refresh_from_db,
+            "a stall is put on it": lambda: self.lantern.stalls.add(self.cookshop),
+            "saved by a serializer": lambda: setattr(self.lantern, "_prefetched_objects_cache", {}),
+        }.items():
+            with self.subTest(name):
+                self.stalls()
+                walk_while(take_away)
+                self.assertTrue(self.questions(self.stalls), "the next reader reads anew")
+
+    def test_an_older_read_that_ends_after_a_newer_one(self) -> None:
+        """Regression for #5771. Django writes the rows of a read into the list already kept, so
+        an old read that came last left its rows there, and every later reader got them."""
+        MarketStall.objects.create(square_id=self.rope.pk, name="The Ironmonger")
+
+        def newer_first(execute: Any, sql: str, *args: Any) -> Any:
+            answer = execute(sql, *args)
+            if "marketstall" in sql and sql.startswith("SELECT") and not newer:
+                newer.append(MarketStall.objects.create(square_id=self.rope.pk, name="Late"))
+                # The newer read is another request's, which has its own notes.
+                with mock.patch.object(prefetched_lists, "_ASKED", prefetched_lists._Asked()):
+                    newer[:] = self.stalls()[1]
+            return answer
+
+        newer: list[Any] = []
+        with connection.execute_wrapper(newer_first):
+            prefetch_related_objects([self.rope], "stalls")
+        self.assertEqual(newer, ["Late", "The Ironmonger"])
+        self.assertEqual(self.stalls()[1], ["Late", "The Ironmonger"])
+
     def test_every_copy_of_the_parent(self) -> None:
         """Regression for #5771. A copy held across a flush of the identity map reads again,
         and one that was copied or pickled starts with no list."""
