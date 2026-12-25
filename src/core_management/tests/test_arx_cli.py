@@ -389,14 +389,13 @@ class TestCleanupVerdict(unittest.TestCase):
         launcher.symlink_to(shutil.which("sleep"))
         child = subprocess.Popen([str(launcher), "30"], cwd=workdir)
         try:
-            # The child's argv appears only once its exec has finished, so poll for it
-            # rather than reading it straight after Popen returns.
+            # The child's argv can still read as empty while it starts, so describe it until
+            # the description holds one. A separate read beforehand proves nothing about it.
             deadline = time.monotonic() + 2.0
-            while not Path(f"/proc/{child.pid}/cmdline").read_bytes():
-                if time.monotonic() > deadline:
-                    self.fail("the child's /proc/<pid>/cmdline stayed empty for two seconds")
-                time.sleep(0.02)
             info = _describe_process({"pid": child.pid, "cmdline": "sleep 30"})
+            while info.interpreter is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+                info = _describe_process({"pid": child.pid, "cmdline": "sleep 30"})
         finally:
             child.kill()
             child.wait()

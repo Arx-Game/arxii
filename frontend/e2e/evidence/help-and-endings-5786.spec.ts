@@ -119,7 +119,7 @@ const ENDED = {
 };
 
 /** The mission as the server tells it: before the help, after it, and once `end` is called. */
-async function mockMission(page: Page): Promise<() => void> {
+async function mockMission(page: Page, picking: object = PICKING): Promise<() => void> {
   let helped = false;
   let ended = false;
   await page.route('**/api/missions/journal/**', async (route) => {
@@ -132,7 +132,7 @@ async function mockMission(page: Page): Promise<() => void> {
       helped = true;
       await route.fulfill({ json: { group_beat: HELPED, resolved: null } });
     } else if (path.endsWith('/7/group-beat/')) {
-      const group_beat = helped ? HELPED : PICKING;
+      const group_beat = helped ? HELPED : picking;
       await route.fulfill({
         json: ended ? { group_beat: null, resolved: ENDED } : { group_beat, resolved: null },
       });
@@ -194,4 +194,17 @@ test('a player helps from the group card, and reads how the mission ended', asyn
   await expect(page.getByText('Awaiting report')).toBeVisible();
   await expect(page.getByText(CLOSING)).toBeVisible();
   await page.screenshot({ path: info.outputPath('04-journal-awaiting-report.png') });
+});
+
+test('a mission that goes on in another place says so on its card', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await mockRestRoutes(page);
+  await mockMission(page, { ...PICKING, options: [], support_moves: [] });
+  await reachReadySession(page);
+  await page.getByRole('button', { name: 'Stories', exact: true }).click();
+  await page.getByRole('button', { name: /The Broken Weir/ }).click();
+  await expect(page.getByTestId('group-beat-not-here')).toHaveText(
+    'There is nothing to do here. This mission goes on in another place.'
+  );
+  await page.screenshot({ path: info.outputPath('05-nothing-to-do-here.png') });
 });

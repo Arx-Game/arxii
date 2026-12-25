@@ -146,7 +146,7 @@ FERRIED = "<The ferryman asks no names and rows you over.>"
 SEARCHED = "<A drowned man's purse, heavy enough to share.>"
 DOOR_BREAKS = "<The door gives. Behind it the wheel has stopped.>"
 DOOR_HOLDS = "<The door holds, and somebody inside laughs.>"
-FILLER = "The party's effort resolves."
+FILLER = "The party has acted."
 ENDING = "<The weir will be mended. The clerk wants to hear of it.>"
 
 TURN_MONEY = 30

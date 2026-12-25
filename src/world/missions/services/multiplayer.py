@@ -87,7 +87,7 @@ PHASE_VOTE = "vote"
 
 
 #: What a player reads when staff wrote nothing for what the group came to.
-GROUP_RESOLVED_TEXT = "The party's effort resolves."
+GROUP_RESOLVED_TEXT = "The party has acted."
 
 
 def is_group_beat(instance: MissionInstance) -> bool:

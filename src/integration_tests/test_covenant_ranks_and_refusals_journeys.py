@@ -62,7 +62,7 @@ ONE_REQUEST = "A covenant can have one open request for a GM. Withdraw it before
 MEMBERS_ONLY = (
     "Only a member can engage this vow. You can return if the covenant inducts you again."
 )
-DORMANT = "This battle covenant is dormant — it must be raised again before you can engage."
+DORMANT = "This battle covenant is dormant. It must be raised again before you can engage."
 LADDER_AFTER = [("Warden", 1), ("Founder", 2), ("Herald", 3)]
 NO_GM_AUTHORITY = "You lack the authority to request a GM for this covenant."
 
