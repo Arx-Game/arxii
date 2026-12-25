@@ -1,0 +1,520 @@
+"""Journeys for a block or a mute closing requests, not only social actions (#5846).
+
+Maren and Tobin stand in the Lantern, and Wren stands beside them with no block. The Block
+window says "You won't see or be targeted by them", so a trade, an offer of treatment, an
+invitation to a ritual and a cast from one side of a block are refused before they are sent.
+An in-character mute does the same in one direction.
+
+Expected values come from issue #5846:
+
+- the refusal is the line a closed social action reads, "<target> is not receptive.", under
+  the face the sender is shown, so nothing tells a block from a closed setting;
+- nothing is written or paid, and the other player is told nothing;
+- the menu on a name leaves the row out;
+- a request that was waiting is left out of the target's lists, stays in the database, and
+  stays in the sender's list;
+- a fight both are in goes on, and healing an ally in it still works;
+- the staff flag is written when the target blocked the sender.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.test import override_settings, tag
+from django.urls import reverse
+from evennia.objects.models import ObjectDB
+
+from actions.definitions.conditions import TreatConditionAction
+from actions.factories import ActionTemplateFactory
+from commands import pending_actions
+from integration_tests.harness import JourneyCase
+from integration_tests.test_walking_the_durance_journeys import DuranceCase
+from world.character_sheets.models import CharacterSheet
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_every_check_outcome
+from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
+from world.combat.models import CombatEncounter
+from world.combat.test_helpers import make_fight
+from world.conditions.constants import DurationType, TreatmentTargetKind
+from world.conditions.factories import (
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+    TreatmentTemplateFactory,
+)
+from world.conditions.services import get_treatment_candidates, has_condition
+from world.items.trade.models import TradeSession
+from world.magic.constants import ParticipationRule, RitualExecutionKind
+from world.magic.factories import (
+    BinaryEffectTypeFactory,
+    CharacterAnimaFactory,
+    RitualCheckConfigFactory,
+    RitualFactory,
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
+)
+from world.magic.models import CharacterAnima, RitualSession, Technique
+from world.magic.models.techniques import ConditionTargetKind
+from world.magic.services.anima_ritual_action import ANIMA_RITUAL_ACTION_KEY
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.missions.models import MissionInvite
+from world.missions.services.run import staff_assign_mission
+from world.progression.exceptions import NoDuranceSiteError
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.scenes.action_constants import ActionRequestStatus
+from world.scenes.action_models import SceneActionRequest, SceneActionTarget
+from world.scenes.block_services import create_block
+from world.scenes.factories import SceneFactory
+from world.scenes.models import BlockContactFlag, Mute, Persona, Scene
+from world.scenes.services import create_mask
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.checks import seed_check_resolution_tables
+from world.traits.models import CheckOutcome, ResultChart
+from world.travel.factories import TravelHubFactory, TravelMethodFactory
+from world.travel.models import VoyageInvite
+from world.vitals.models import CharacterVitals
+
+REQUESTS = "/api/action-requests/"
+CAST = "/api/action-requests/cast/"
+SESSIONS = "/api/magic/rituals/sessions/"
+TRADES = "/api/items/trade-sessions/?status=proposed"
+TARGETS = "/api/action-targets/?status=pending"
+TOBIN_REFUSES = "Tobin is not receptive."
+NO_PENDING = "You have no pending action to respond to."
+ANIMA = 20
+
+
+def persona_of(character: ObjectDB) -> Persona:
+    return character.sheet_data.primary_persona
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class _ThreeInTheLantern(JourneyCase):
+    """Maren and what she can ask of somebody; Tobin, who is asked; Wren, with no block."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        pending_actions._LAST_ACTED.clear()
+        self.seed_social_engagement()
+        self.success = CheckOutcome.objects.get(name="Success")
+        self.hall = self.make_room("The Lantern")
+        self.maren = self.make_player("Maren", room=self.hall)
+        self.tobin = self.make_player("Tobin", room=self.hall)
+        self.wren = self.make_player("Wren", room=self.hall)
+        self.scene = SceneFactory(
+            room=self.hall,
+            participants=[self.account_of(c) for c in (self.maren, self.tobin, self.wren)],
+        )
+        CharacterAnimaFactory(character=self.maren.sheet_data, current=ANIMA, maximum=ANIMA)
+        fever = ConditionTemplateFactory(name="Marsh Fever")
+        TreatmentTemplateFactory(
+            name="Willow Poultice",
+            target_condition=fever,
+            target_kind=TreatmentTargetKind.PRIMARY,
+        )
+        for person in (self.maren, self.tobin, self.wren):
+            CharacterClassLevelFactory(
+                character=person.sheet_data,
+                character_class=CharacterClassFactory(),
+                level=1,
+                is_primary=True,
+            )
+            CharacterVitals.objects.create(
+                character_sheet=person.sheet_data, health=50, max_health=50, base_max_health=50
+            )
+            if person != self.maren:
+                ConditionInstanceFactory(target=person, condition=fever, severity=5)
+        self.warded = ConditionTemplateFactory(
+            name="Ash-Warded", default_duration_type=DurationType.SCENE
+        )
+        self.ward = self._technique("Ash Ward")
+        TechniqueAppliedConditionFactory(
+            technique=self.ward, condition=self.warded, target_kind=ConditionTargetKind.ALLY
+        )
+        self.lash = self._technique("Cinder Lash", hostile=True)
+        ritual = RitualFactory(
+            execution_kind=RitualExecutionKind.SCENE_ACTION,
+            service_function_path="",
+            flow=None,
+            author_account=self.account_of(self.maren),
+            known_by=self.maren.sheet_data,
+        )
+        RitualCheckConfigFactory(ritual=ritual, check_type=CheckTypeFactory())
+        self.circle = RitualFactory(name="Circle", participation_rule=ParticipationRule.FORMATION)
+        for person in (self.maren, self.tobin, self.wren):
+            self.watch(person)
+            self.connect_telnet(person)
+        # A typed cast reaches a face that has taken part in the scene.
+        for person in (self.tobin, self.wren):
+            self.telnet(person, "pose waits.")
+
+    def _technique(self, name: str, *, hostile: bool = False) -> Technique:
+        effect = {} if hostile else {"effect_type": BinaryEffectTypeFactory()}
+        technique = TechniqueFactory(
+            name=name,
+            damage_profile=hostile,
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory(name=f"{name} cast")),
+            **effect,
+        )
+        grant_technique(persona_of(self.maren), technique)
+        return technique
+
+    # -- the block ------------------------------------------------------------------------
+
+    def tobin_blocks_maren(self, *, his: Persona | None = None, hers: Persona | None = None):
+        create_block(
+            blocker_account=self.account_of(self.tobin),
+            blocker_persona=his or persona_of(self.tobin),
+            blocked_persona=hers or persona_of(self.maren),
+            reason="journey",
+            account_level=True,
+        )
+
+    def maren_blocks_tobin(self) -> None:
+        create_block(
+            blocker_account=self.account_of(self.maren),
+            blocker_persona=persona_of(self.maren),
+            blocked_persona=persona_of(self.tobin),
+            reason="journey",
+            account_level=True,
+        )
+
+    def tobin_mutes_maren(self) -> None:
+        Mute.objects.create(
+            owner=self.account_of(self.tobin).player_data,
+            muted_persona=persona_of(self.maren),
+            mute_ic=True,
+        )
+
+    # -- what Maren does, on each seam ----------------------------------------------------
+
+    def post(self, url: str, **body: Any):
+        with force_every_check_outcome(self.success):
+            return self.api_as(self.maren).post(url, body, format="json")
+
+    def action_body(self, **more: Any) -> dict[str, Any]:
+        return {"scene": self.scene.pk, "initiator_persona": persona_of(self.maren).pk, **more}
+
+    def treat_body(self, target: ObjectDB, face: Persona) -> dict[str, Any]:
+        candidate = get_treatment_candidates(
+            self.maren.sheet_data, target.sheet_data, Scene.objects.get(pk=self.scene.pk)
+        )[0]
+        return self.action_body(
+            action_key=TreatConditionAction.key,
+            target_persona=face.pk,
+            treatment_id=candidate["treatment"].pk,
+            target_condition_instance_id=candidate["target_effect"].pk,
+        )
+
+    def web_request(self, kind: str, target: ObjectDB, face: Persona) -> Any:
+        """One request the web client sends at ``face``, and the answer it got."""
+        if kind == "treatment":
+            return self.post(REQUESTS, **self.treat_body(target, face))
+        if kind == "anima ritual":
+            body = self.action_body(action_key=ANIMA_RITUAL_ACTION_KEY, target_persona=face.pk)
+            return self.post(REQUESTS, **body)
+        if kind == "ritual invitation":
+            return self.post(SESSIONS, ritual_id=self.circle.pk, invitee_persona_ids=[face.pk])
+        technique = self.ward if kind == "helpful cast" else self.lash
+        body = self.action_body(technique_id=technique.pk, target_persona=face.pk)
+        return self.post(CAST, **body)
+
+    def typed_request(self, kind: str, name: str) -> str:
+        line = {
+            "treatment": f"treat {name}=1",
+            "anima ritual": f"ritual anima {name}",
+            "ritual invitation": f"ritual draft Circle invite={name}",
+            "helpful cast": f"cast Ash Ward at {name}",
+            "hostile cast": f"cast Cinder Lash at {name}",
+        }[kind]
+        pending_actions._LAST_ACTED.clear()
+        with force_every_check_outcome(self.success):
+            return self.telnet(self.maren, line)
+
+    def trade(self, face: Persona):
+        return self.web(self.maren, "propose_trade", target_persona_id=face.pk).detail
+
+    def menu(self, face: Persona) -> dict[str, Any]:
+        url = reverse("actions:persona-menu", args=[self.maren.pk, face.pk])
+        response = self.api_as(self.maren).get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    # -- what must hold -------------------------------------------------------------------
+
+    def rows_written(self) -> tuple[int, int, int, int]:
+        return (
+            SceneActionRequest.objects.count(),
+            TradeSession.objects.count(),
+            RitualSession.objects.count(),
+            CombatEncounter.objects.count(),
+        )
+
+    def anima(self) -> int:
+        return CharacterAnima.objects.get(character=self.maren.sheet_data).current
+
+    def assert_all_refused(self, face: Persona, name: str, *, shown: str = "") -> None:
+        """``name`` is the face's name; ``shown`` is how the trade line shows it, where the
+        room knows a mask by its description."""
+        refusal = f"{name} is not receptive."
+        self.mailbox(self.tobin).lines.clear()
+        with self.subTest(web="trade"):
+            result = self.trade(face)
+            self.assertFalse(result.success)
+            self.assertEqual(result.message, f"{shown or name} is not receptive.")
+        with self.subTest(web="cast through dispatch"):
+            pending_actions._LAST_ACTED.clear()
+            result = self.web(
+                self.maren, "cast_technique", technique_id=self.ward.pk, target_persona_id=face.pk
+            ).detail
+            self.assertFalse(result.success)
+            self.assertEqual(result.message, refusal)
+        # The hostile cast comes last: one that went through would start a fight, and every
+        # line after it would be read inside that fight.
+        for kind in ("treatment", "anima ritual", "ritual invitation", "helpful cast"):
+            with self.subTest(telnet=kind):
+                self.assertIn(refusal, self.typed_request(kind, name))
+            with self.subTest(web=kind):
+                response = self.web_request(kind, self.tobin, face)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn(refusal, str(response.json()))
+        with self.subTest(web="hostile cast"):
+            response = self.web_request("hostile cast", self.tobin, face)
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn(refusal, str(response.json()))
+        with self.subTest(telnet="hostile cast"):
+            self.assertIn(refusal, self.typed_request("hostile cast", name))
+        self.assertEqual(self.rows_written(), (0, 0, 0, 0))
+        self.assertEqual(self.anima(), ANIMA)
+        self.assertFalse(has_condition(self.tobin, self.warded))
+        self.assertEqual(self.said(self.tobin), "")
+
+    def assert_menu_closed(self, face: Persona) -> None:
+        menu = self.menu(face)
+        keys = {row["key"] for row in menu["items"]}
+        self.assertNotIn("propose_trade", keys)
+        self.assertNotIn("treat", keys)
+        self.assertFalse(menu["anima_ritual_available"])
+
+
+@tag("regression")
+class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
+    """Regression for #5846."""
+
+    def test_the_target_has_blocked_her(self) -> None:
+        """Regression for #5846."""
+        self.tobin_blocks_maren()
+        self.assert_all_refused(persona_of(self.tobin), "Tobin")
+        self.assert_menu_closed(persona_of(self.tobin))
+        self.assertEqual(BlockContactFlag.objects.count(), 1)
+
+    def test_she_has_blocked_the_target(self) -> None:
+        """Regression for #5846."""
+        self.maren_blocks_tobin()
+        self.assert_all_refused(persona_of(self.tobin), "Tobin")
+        self.assert_menu_closed(persona_of(self.tobin))
+        self.assertEqual(BlockContactFlag.objects.count(), 0)
+
+    def test_the_target_has_muted_her(self) -> None:
+        """Regression for #5846."""
+        self.tobin_mutes_maren()
+        self.assert_all_refused(persona_of(self.tobin), "Tobin")
+        self.assert_menu_closed(persona_of(self.tobin))
+        self.assertEqual(BlockContactFlag.objects.count(), 0)
+
+    def test_a_masked_target_stays_masked(self) -> None:
+        """Regression for #5846. The refusal and the menu name the mask and nothing else."""
+        mask = create_mask(self.tobin.sheet_data, name="Figure")
+        self.telnet(self.tobin, "pose waits.")
+        self.tobin_blocks_maren(his=mask)
+        self.assert_all_refused(mask, "Figure", shown="a person wearing a Figure")
+        self.assert_menu_closed(mask)
+
+    def test_somebody_with_no_block_is_asked_as_before(self) -> None:
+        self.tobin_blocks_maren()
+        face = persona_of(self.wren)
+        keys = {row["key"] for row in self.menu(face)["items"]}
+        self.assertLessEqual({"propose_trade", "treat"}, keys)
+        self.assertTrue(self.menu(face)["anima_ritual_available"])
+        self.assertTrue(self.trade(face).success)
+        response = self.post(REQUESTS, **self.treat_body(self.wren, face))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertIn("drafted", self.telnet(self.maren, "ritual draft Circle invite=Wren"))
+        with force_every_check_outcome(self.success):
+            response = self.post(
+                CAST, **self.action_body(technique_id=self.ward.pk, target_persona=face.pk)
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(has_condition(self.wren, self.warded))
+        self.assertEqual(BlockContactFlag.objects.count(), 0)
+
+    def test_a_cast_on_herself_is_as_before(self) -> None:
+        self.tobin_blocks_maren()
+        response = self.post(CAST, **self.action_body(technique_id=self.ward.pk))
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_a_fight_both_are_in_goes_on(self) -> None:
+        make_fight(
+            pcs=[self.maren.sheet_data, self.tobin.sheet_data],
+            pc_health=None,
+            opponents=0,
+            scene=self.scene,
+            room=self.hall,
+        )
+        self.tobin_blocks_maren()
+        response = self.post(
+            CAST,
+            **self.action_body(technique_id=self.ward.pk, target_persona=persona_of(self.tobin).pk),
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(has_condition(self.tobin, self.warded))
+
+
+@tag("regression")
+class AWaitingRequestLeavesTheTargetsLists(_ThreeInTheLantern):
+    """Regression for #5846."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        face = persona_of(self.tobin)
+        response = self.post(REQUESTS, **self.treat_body(self.tobin, face))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.asked = response.json()["id"]
+        response = self.post(SESSIONS, ritual_id=self.circle.pk, invitee_persona_ids=[face.pk])
+        self.assertEqual(response.status_code, 201, response.content)
+        self.session = response.json()["id"]
+        self.assertTrue(self.trade(face).success)
+        # And as the second person named by a request aimed first at Wren.
+        SceneActionTarget.objects.create(
+            action_request=SceneActionRequest.objects.create(
+                scene=self.scene,
+                initiator_persona=persona_of(self.maren),
+                target_persona=persona_of(self.wren),
+                action_key="intimidate",
+            ),
+            target_persona=face,
+        )
+
+    def extra_targets_of_tobin(self) -> list[dict[str, Any]]:
+        return self.api_as(self.tobin).get(TARGETS).json()["results"]
+
+    def waiting_for(self, character: ObjectDB) -> dict[str, list[int]]:
+        client = self.api_as(character)
+        role = "incoming" if character == self.tobin else "outgoing"
+        invited = "?as_invitee=me" if character == self.tobin else ""
+        return {
+            "requests": [
+                row["id"]
+                for row in client.get(f"{REQUESTS}?status=pending&role={role}").json()["results"]
+            ],
+            "rituals": [row["id"] for row in client.get(f"{SESSIONS}{invited}").json()],
+            "trades": [row["id"] for row in client.get(TRADES).json()],
+        }
+
+    def assert_left_out(self) -> None:
+        self.assertEqual(
+            self.waiting_for(self.tobin), {"requests": [], "rituals": [], "trades": []}
+        )
+        self.assertEqual(self.extra_targets_of_tobin(), [])
+        self.assertNotIn("Circle", self.telnet(self.tobin, "ritual sessions"))
+        self.assertIn(NO_PENDING, self.telnet(self.tobin, "accept"))
+        hers = self.waiting_for(self.maren)
+        self.assertIn(self.asked, hers["requests"])
+        self.assertEqual(hers["rituals"], [self.session])
+        self.assertEqual(len(hers["trades"]), 1)
+        self.assertEqual(
+            SceneActionRequest.objects.get(pk=self.asked).status, ActionRequestStatus.PENDING
+        )
+
+    def test_before_the_block_he_is_shown_them(self) -> None:
+        mine = self.waiting_for(self.tobin)
+        self.assertEqual(mine["requests"], [self.asked])
+        self.assertEqual(len(self.extra_targets_of_tobin()), 1)
+        self.assertEqual(mine["rituals"], [self.session])
+        self.assertEqual(len(mine["trades"]), 1)
+        self.assertIn("Circle", self.telnet(self.tobin, "ritual sessions"))
+
+    def test_after_a_block_they_are_left_out(self) -> None:
+        """Regression for #5846."""
+        self.tobin_blocks_maren()
+        self.assert_left_out()
+
+    def test_after_a_mute_they_are_left_out(self) -> None:
+        """Regression for #5846."""
+        self.tobin_mutes_maren()
+        self.assert_left_out()
+
+
+@tag("regression")
+class AnInvitationAcrossABlockIsNotSent(JourneyCase):
+    """Regression for #5846. A voyage, a job and a training site, each asked across a block."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        harbor = TravelHubFactory(name="Harbor")
+        TravelHubFactory(name="Stonebridge")
+        TravelMethodFactory(name="Walking", is_default=True)
+        self.room = harbor.room_profile.objectdb
+        self.maren = self.make_player("Maren", room=self.room)
+        self.tobin = self.make_player("Tobin", room=self.room)
+
+    def tobin_blocks_maren(self) -> None:
+        create_block(
+            blocker_account=self.account_of(self.tobin),
+            blocker_persona=persona_of(self.tobin),
+            blocked_persona=persona_of(self.maren),
+            reason="journey",
+        )
+
+    def test_a_voyage_invitation(self) -> None:
+        """Regression for #5846."""
+        self.tobin_blocks_maren()
+        self.telnet(self.maren, "voyage Stonebridge")
+        self.assertIn(TOBIN_REFUSES, self.telnet(self.maren, "voyage invite Tobin"))
+        sent = self.web(
+            self.maren, "invite_to_voyage", target_persona_id=persona_of(self.tobin).pk
+        ).detail
+        self.assertEqual((sent.success, sent.message), (False, TOBIN_REFUSES))
+        self.assertEqual(VoyageInvite.objects.count(), 0)
+
+    def test_a_job_invitation(self) -> None:
+        """Regression for #5846."""
+        template = MissionTemplateFactory(name="<a job>")
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        job = staff_assign_mission(template, self.maren)
+        self.tobin_blocks_maren()
+        response = self.api_as(self.maren).post(
+            f"/api/missions/journal/{job.pk}/invite/",
+            {"invitee_persona_id": persona_of(self.tobin).pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json(), [TOBIN_REFUSES])
+        self.assertEqual(MissionInvite.objects.count(), 0)
+
+
+@tag("regression")
+class ATrainerWhoBlockedHerIsNotAsked(DuranceCase):
+    """Regression for #5846. The training site drafts the rite with its trainer."""
+
+    def test_the_site_opens_no_rite_with_them(self) -> None:
+        """Regression for #5846. It reads as a hall with no trainer for her."""
+        self.buy(self.wren)
+        trainer = CharacterSheet.objects.get(pk=self.tamsin_pk).character
+        create_block(
+            blocker_account=RosterTenureFactory(
+                roster_entry=RosterEntryFactory(character_sheet=trainer.sheet_data), end_date=None
+            ).player_data.account,
+            blocker_persona=persona_of(trainer),
+            blocked_persona=persona_of(self.wren),
+            reason="journey",
+        )
+
+        told = self.telnet(self.wren, "durance convene")
+
+        self.assertIn(NoDuranceSiteError.user_message, told)
+        self.assertNotIn("Tamsin", told)
+        self.assertFalse(RitualSession.objects.exists())

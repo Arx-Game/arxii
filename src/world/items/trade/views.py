@@ -15,6 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from web.api.mixins import ActingPersonaMixin
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.serializers import TradeSessionSerializer
+from world.scenes.block_services import closed_waiting_ids
 
 
 class TradeSessionFilterSet(django_filters.FilterSet):
@@ -47,10 +48,20 @@ class TradeSessionViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         sheet = persona.character_sheet if persona is not None else None
         if sheet is None:
             return TradeSession.objects.none()
+        hidden: set[int] = set()
+        if self.action == "list":
+            # A proposal waiting on a viewer who has since blocked or muted its sender (#5846).
+            hidden = closed_waiting_ids(
+                (row.pk, row.initiator_persona, row.counterparty_persona)
+                for row in TradeSession.objects.filter(
+                    counterparty_sheet=sheet, status=TradeSession.Status.PROPOSED
+                ).select_related("initiator_persona", "counterparty_persona")
+            )
         return (
             TradeSession.objects.filter(
                 Q(initiator_sheet=sheet) | Q(counterparty_sheet=sheet),
             )
+            .exclude(pk__in=hidden)
             .select_related("initiator_persona", "counterparty_persona")
             .prefetch_related(
                 Prefetch(

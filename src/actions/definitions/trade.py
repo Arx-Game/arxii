@@ -45,6 +45,7 @@ from world.items.trade.exceptions import (
     TradeItemUnavailable,
     TradeNotActive,
     TradeNotProposed,
+    TradeNotReceptive,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.services import (
@@ -61,7 +62,7 @@ from world.items.trade.services import (
 from world.roster.services.activity import is_player_character
 from world.roster.services.presence import session_count
 from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
-from world.scenes.block_services import sheet_blocked_for_viewer
+from world.scenes.block_services import request_closed_between
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -150,12 +151,12 @@ def _propose_refusal(
         return _CANNOT_TRADE_MESSAGE
     try:
         require_can_propose(actor_sheet, target_sheet)
+    except TradeNotReceptive:
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     except (TradeError, RecipientNotAdjacent) as exc:
         return exc.user_message
     if not _answers_a_trade(target_sheet):
         return _CANNOT_TRADE_MESSAGE
-    if _blocked(actor, target_sheet):
-        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     return None
 
 
@@ -164,23 +165,17 @@ def _answers_a_trade(sheet: CharacterSheet) -> bool:
     return is_player_character(sheet) or session_count(sheet.character) > 0
 
 
-def _blocked(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``Action.run`` takes it
-    target_sheet: CharacterSheet,
-) -> bool:
-    """A block between the two closes a trade, as it does a challenge (#3827, #5412)."""
-    account = actor.account
-    return account is not None and sheet_blocked_for_viewer(
-        viewer_account=account, sheet=target_sheet
-    )
-
-
 def trade_is_closed(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the viewer of the menu
     target_sheet: CharacterSheet,
 ) -> bool:
     """True when the menu on a name has no Trade row at all, as with ``challenge_is_closed``."""
-    return not _answers_a_trade(target_sheet) or _blocked(actor, target_sheet)
+    if not _answers_a_trade(target_sheet):
+        return True
+    actor_sheet = resolve_actor_sheet(actor)
+    return actor_sheet is not None and request_closed_between(
+        sender_sheet=actor_sheet, target_sheet=target_sheet
+    )
 
 
 @dataclass

@@ -3333,9 +3333,13 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             ),
         )
         user = self.request.user
+        my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
+        if self.action == "list":
+            from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
+
+            qs = qs.exclude(pk__in=sessions_closed_to(my_sheet_ids))
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)

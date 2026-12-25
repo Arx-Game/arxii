@@ -128,6 +128,30 @@ def _feedable_encounter(scene: Scene) -> CombatEncounter | None:
     ).first()
 
 
+def share_a_fight(scene: Scene, first: CharacterSheet, second: CharacterSheet) -> bool:
+    """True when both characters are in one unfinished fight of the scene (#5846).
+
+    In it as a combatant or, as the character a hostile cast was aimed at, as an opponent.
+    """
+
+    def fights(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
+        return (
+            CombatParticipant.objects.filter(
+                encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
+            ).exists()
+            or CombatOpponent.objects.filter(
+                encounter=encounter, objectdb=sheet.character, status=OpponentStatus.ACTIVE
+            ).exists()
+        )
+
+    return any(
+        fights(encounter, first) and fights(encounter, second)
+        for encounter in CombatEncounter.objects.filter(scene=scene).exclude(
+            status=RoundStatus.COMPLETED
+        )
+    )
+
+
 def refuse_caster_removed_by_gm(scene: Scene, caster_sheet: CharacterSheet) -> None:
     """Refuse a hostile cast by a caster a GM removed from the scene's fight (#4794), or who
     was beaten in it (#5770).

@@ -477,6 +477,10 @@ class RitualSessionError(Exception):
         super().__init__(self.user_message)
 
 
+class SessionInviteClosedError(RitualSessionError):
+    """A block or mute closes the invitation (#5846). Built with the refusal sentence."""
+
+
 class SessionNotInPendingError(RitualSessionError):
     user_message = "This ritual session is no longer accepting responses."
     SAFE_MESSAGES = frozenset({user_message})

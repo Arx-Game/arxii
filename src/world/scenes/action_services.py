@@ -502,6 +502,11 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         scene=scene,
     )
 
+    if action_template is None or action_template.category != ActionCategory.SOCIAL:
+        # A social action was asked above, through its consent path. Treatment and the anima
+        # ritual have none, so a block or mute is asked here (#5846).
+        _refuse_closed_requests(initiator_persona=initiator_persona, targets=targets, scene=scene)
+
     if action_template is not None and action_template.settles_allegiance:
         from world.npc_services.allegiance import allegiance_instance_on  # noqa: PLC0415
 
@@ -789,6 +794,32 @@ def _refuse_closed_social_targets(
             flag_blocked_contact_attempt(
                 initiator_persona=initiator_persona, target_persona=target, scene=scene
             )
+            raise ValidationError(not_receptive_refusal(target))
+
+
+def _refuse_closed_requests(
+    *, initiator_persona: Persona, targets: list[Persona | None], scene: Scene | None
+) -> None:
+    """Refuse a request with no social consent path across a block or mute (#5846).
+
+    A target that does not answer for itself takes what is done to it, as with a social
+    action.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+
+    for target in targets:
+        if (
+            target is not None
+            and _target_answers_for_itself(target)
+            and request_closed_between(
+                sender_sheet=initiator_persona.character_sheet,
+                target_sheet=target.character_sheet,
+                flag=True,
+                scene=scene,
+            )
+        ):
             raise ValidationError(not_receptive_refusal(target))
 
 

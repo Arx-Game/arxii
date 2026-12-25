@@ -11,6 +11,7 @@ import importlib
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
@@ -23,6 +24,7 @@ from world.magic.exceptions import (
     ParticipantCountError,
     RitualFizzledError,
     RitualSessionError,
+    SessionInviteClosedError,
     SessionNotInPendingError,
     SoulTetherError,
     ThresholdNotMetError,
@@ -38,7 +40,7 @@ from world.progression.exceptions import ClassLevelAdvancementError
 from world.societies.exceptions import OrganizationMembershipError
 
 if TYPE_CHECKING:
-    from world.scenes.models import Persona
+    from world.scenes.models import Persona, Scene
 
 SESSION_REFUSALS = (
     RitualSessionError,
@@ -52,6 +54,20 @@ own errors and those of every service a session ritual dispatches to (#5765)."""
 
 _FORMATION_MIN_PARTICIPANTS = 2
 """Every group ritual needs at least this many participants even without explicit bounds."""
+
+
+def _refuse_closed_invitations(
+    initiator: CharacterSheet, faces: Collection[Persona], scene: Scene | None
+) -> None:
+    """A block or mute with anybody invited refuses the whole draft, before any row (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import request_closed_between  # noqa: PLC0415
+
+    for face in faces:
+        if request_closed_between(
+            sender_sheet=initiator, target_sheet=face.character_sheet, flag=True, scene=scene
+        ):
+            raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=face.name))
 
 
 def draft_session(  # noqa: PLR0913
@@ -111,8 +127,10 @@ def draft_session(  # noqa: PLR0913
     ):
         raise ParticipantCountError
 
+    scene = get_active_scene(initiator.character.location)
+    _refuse_closed_invitations(initiator, faces.values(), scene)
+
     with transaction.atomic():
-        scene = get_active_scene(initiator.character.location)
         session = RitualSession.objects.create(
             ritual=ritual,
             initiator=initiator,
@@ -152,6 +170,39 @@ def draft_session(  # noqa: PLR0913
             validator = getattr(importlib.import_module(module_path), attr)  # noqa: GETATTR_LITERAL
             validator(session=session)
         return session
+
+
+def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
+    """Sessions whose waiting invitation a block or mute keeps out of these lists (#5846).
+
+    Only an invitation these characters have not answered. The rows stay, and the initiator's
+    own list is not filtered.
+    """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    joined = RitualSessionParticipant.objects.filter(
+        character_sheet_id__in=sheet_ids, state=ParticipantState.ACCEPTED
+    ).values("session_id")
+    rows = list(
+        RitualSessionParticipant.objects.filter(
+            character_sheet_id__in=sheet_ids, state=ParticipantState.INVITED
+        )
+        .exclude(session__initiator_id__in=sheet_ids)
+        .exclude(session_id__in=joined)
+        .select_related("persona")
+    )
+    if not rows:
+        return set()
+    leaders = {
+        row.session_id: row.persona
+        for row in RitualSessionParticipant.objects.filter(
+            session_id__in=[row.session_id for row in rows],
+            character_sheet_id=F("session__initiator_id"),
+        ).select_related("persona")
+    }
+    return closed_waiting_ids(
+        (row.session_id, leaders[row.session_id], row.persona) for row in rows
+    )
 
 
 def invitation_to_answer(

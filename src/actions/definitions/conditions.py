@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
@@ -128,17 +129,21 @@ class OfferTreatmentAction(Action):
             TARGET_EFFECT_CONDITION,
             TARGET_EFFECT_WOUND,
         )
-        request = create_action_request(
-            scene=scene,
-            initiator_persona=active_persona_for_sheet(helper_sheet),
-            target_persona=target_persona,
-            action_key=TreatConditionAction.key,
-            treatment=treatment,
-            target_condition_instance=(target_effect if is_condition_target else None),
-            target_pending_alteration=(target_effect if not is_condition_target else None),
-            target_wound=candidate["wound"],
-            thread_used=candidate.get("bond_thread"),
-        )
+        try:
+            request = create_action_request(
+                scene=scene,
+                initiator_persona=active_persona_for_sheet(helper_sheet),
+                target_persona=target_persona,
+                action_key=TreatConditionAction.key,
+                treatment=treatment,
+                target_condition_instance=(target_effect if is_condition_target else None),
+                target_pending_alteration=(target_effect if not is_condition_target else None),
+                target_wound=candidate["wound"],
+                thread_used=candidate.get("bond_thread"),
+            )
+        except ValidationError as exc:
+            # A block or mute, said as a closed social action is (#5846).
+            return ActionResult(success=False, message=" ".join(exc.messages))
         offered = (
             f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
             f"with {treatment.name}. {awaiting_note(request)}"

@@ -54,6 +54,7 @@ from world.scenes.action_services import (
     respond_to_action_request,
     respond_to_action_target,
 )
+from world.scenes.block_services import closed_waiting_ids
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
@@ -244,10 +245,22 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             interaction_id=OuterRef("result_interaction_id"),
             persona_id__in=persona_ids,
         )
+        hidden: set[int] = set()
+        if self.action == "list":
+            # Waiting requests from a sender the viewer has since blocked or muted (#5846).
+            hidden = closed_waiting_ids(
+                (row.pk, row.initiator_persona, row.target_persona)
+                for row in SceneActionRequest.objects.filter(
+                    target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
+                )
+                .exclude(initiator_persona_id__in=persona_ids)
+                .select_related("initiator_persona", "target_persona")
+            )
         return (
             SceneActionRequest.objects.filter(
                 Q(initiator_persona_id__in=persona_ids) | Q(target_persona_id__in=persona_ids)
             )
+            .exclude(pk__in=hidden)
             .annotate(viewer_perceived_result=Exists(viewer_perceived_result))
             .exclude(
                 Q(result_interaction__visibility=InteractionVisibility.PERCEIVED_ONLY)
@@ -1339,8 +1352,15 @@ class SceneActionTargetViewSet(viewsets.ReadOnlyModelViewSet):
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionTarget.objects.none()
+        hidden = closed_waiting_ids(
+            (row.pk, row.action_request.initiator_persona, row.target_persona)
+            for row in SceneActionTarget.objects.filter(
+                target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
+            ).select_related("action_request__initiator_persona", "target_persona")
+        )
         return (
             SceneActionTarget.objects.filter(target_persona_id__in=persona_ids)
+            .exclude(pk__in=hidden)
             .select_related(
                 "action_request",
                 "action_request__initiator_persona",

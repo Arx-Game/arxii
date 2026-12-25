@@ -458,6 +458,48 @@ def social_control_excluded_target_ids(
     return excluded
 
 
+def request_closed_between(
+    *,
+    sender_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    flag: bool = False,
+    scene: Any = None,
+) -> bool:
+    """True when a block or an IC mute closes a request from one character to another (#5846).
+
+    Read from the faces the two characters wear, never a face the caller names, so the answer
+    cannot say who is under a mask. The requests that are not social actions ask it: trades,
+    treatment, anima rituals, ritual sessions, casts and invitations. Social actions ask
+    through ``social_actions_closed_to_sender``. The caller words the refusal with
+    ``NOT_RECEPTIVE_REFUSAL`` under the name the sender is shown.
+
+    ``flag`` writes the staff flag for a blocked sender. A refusal passes it; a menu that
+    only reads which rows to offer does not.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    sender = active_persona_for_sheet(sender_sheet)
+    target = active_persona_for_sheet(target_sheet)
+    if not social_control_excluded_target_ids(initiator_persona=sender, target_personas=[target]):
+        return False
+    if flag:
+        flag_blocked_contact_attempt(initiator_persona=sender, target_persona=target, scene=scene)
+    return True
+
+
+def closed_waiting_ids(rows: Iterable[tuple[int, Persona, Persona]]) -> set[int]:
+    """The waiting requests a block or an IC mute keeps out of their target's lists (#5846).
+
+    Each row is ``(id, the sender's face, the face asked)``, as the request stored them. The
+    rows stay in the database, and the sender's own lists are not filtered.
+    """
+    return {
+        pk
+        for pk, sender, target in rows
+        if social_control_excluded_target_ids(initiator_persona=sender, target_personas=[target])
+    }
+
+
 def org_join_blocked(*, joining_sheet: CharacterSheet, member_sheets: Any) -> bool:
     """True if an active block sits between the joining player and any member's player (#1278).
 

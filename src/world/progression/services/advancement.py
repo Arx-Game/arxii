@@ -403,6 +403,7 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
 
     from world.areas.services import get_room_profile
     from world.magic.audere_majora import AudereMajoraThreshold
+    from world.magic.exceptions import SessionInviteClosedError
     from world.magic.models import Ritual
     from world.magic.services.sessions import draft_session
     from world.progression.models import ClassLevelUnlock, DuranceTrainingSite
@@ -438,17 +439,21 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
         except OfficiantIneligibleError:
             continue
         ritual = Ritual.objects.get(service_function_path=_DURANCE_SERVICE_PATH)
-        return draft_session(
-            ritual=ritual,
-            initiator=site.officiant,
-            proposed_terms="",
-            session_kwargs={"site_convened": "1"},
-            invitee_sheets=[inductee_sheet],
-            session_references=[],
-            initiator_participant_kwargs={},
-            initiator_references=[],
-            expires_at=timezone.now() + timedelta(hours=24),
-        )
+        try:
+            return draft_session(
+                ritual=ritual,
+                initiator=site.officiant,
+                proposed_terms="",
+                session_kwargs={"site_convened": "1"},
+                invitee_sheets=[inductee_sheet],
+                session_references=[],
+                initiator_participant_kwargs={},
+                initiator_references=[],
+                expires_at=timezone.now() + timedelta(hours=24),
+            )
+        except SessionInviteClosedError:
+            # A block or mute with this officiant: as if they did not train here (#5846).
+            continue
     raise NoDuranceSiteError
 
 
@@ -475,6 +480,7 @@ def convene_durance_registration_at_site(
     from django.utils import timezone
 
     from world.areas.services import get_room_profile
+    from world.magic.exceptions import SessionInviteClosedError
     from world.magic.models import Ritual
     from world.magic.services.sessions import draft_session
     from world.progression.models import DuranceTrainingSite
@@ -482,17 +488,20 @@ def convene_durance_registration_at_site(
     profile = get_room_profile(room)
     for site in DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True):
         ritual = Ritual.objects.get(service_function_path=_DURANCE_REGISTRATION_SERVICE_PATH)
-        return draft_session(
-            ritual=ritual,
-            initiator=site.officiant,
-            proposed_terms="",
-            session_kwargs={"site_convened": "1", "registration": "1"},
-            invitee_sheets=[inductee_sheet],
-            session_references=[],
-            initiator_participant_kwargs={},
-            initiator_references=[],
-            expires_at=timezone.now() + timedelta(hours=24),
-        )
+        try:
+            return draft_session(
+                ritual=ritual,
+                initiator=site.officiant,
+                proposed_terms="",
+                session_kwargs={"site_convened": "1", "registration": "1"},
+                invitee_sheets=[inductee_sheet],
+                session_references=[],
+                initiator_participant_kwargs={},
+                initiator_references=[],
+                expires_at=timezone.now() + timedelta(hours=24),
+            )
+        except SessionInviteClosedError:
+            continue
     raise NoDuranceSiteError
 
 
