@@ -9,21 +9,23 @@ import { ApiError } from '@/lib/errors';
  * plain string-Errors from not-yet-migrated call sites keep the old policy.
  */
 function retryTransientOnly(failureCount: number, error: unknown): boolean {
-  if (isRefusal(error)) return false;
+  if (error instanceof ApiError && error.status < 500) return false;
   return failureCount < 2;
 }
 
-function isRefusal(error: unknown): boolean {
-  return error instanceof ApiError && error.status < 500;
+/** When this tab last changed its character. What it read before then was for the old one. */
+let switchedAt = 0;
+export function keptAnswersAreForAnother(): void {
+  switchedAt = Date.now();
 }
 
 /**
- * What `throwOnError: true` means here. A read the server refuses replaces the page. One
- * that did not get through, as during a restart of the server, does so only while there is
- * nothing to show: a page that polls keeps what it already read.
+ * What `throwOnError: true` means here: a read that fails replaces the page only while the
+ * character has nothing to look at. A page that polls keeps what it already read, through a
+ * restart of the server too.
  */
-function throwUnlessShown(error: unknown, query: Pick<Query, 'state'>): boolean {
-  return isRefusal(error) || query.state.data === undefined;
+function throwUnlessShown(_error: unknown, { state }: Pick<Query, 'state'>): boolean {
+  return state.data === undefined || state.dataUpdatedAt < switchedAt;
 }
 
 export const queryClient = new QueryClient({

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useStore } from 'react-redux';
 
 import type { AccountData } from '@/evennia_replacements/types';
+import { keptAnswersAreForAnother } from '@/queryClient';
 import { readTabIdentity } from './browsingIdentity';
 import { useAppSelector } from './hooks';
 import { selectBrowsingEntryId } from './gameSlice';
@@ -59,8 +60,10 @@ export function useRefetchOnCharacterSwitch(): void {
         type: 'inactive',
         predicate: (query) => asksAsACharacter(query) && query.state.status === 'error',
       });
-    const markOld = (refetchType: 'none' | 'active') =>
+    const markOld = (refetchType: 'none' | 'active') => {
+      keptAnswersAreForAnother();
       void queryClient.invalidateQueries({ predicate: asksAsACharacter, refetchType });
+    };
 
     return store.subscribe(() => {
       const state = store.getState();

@@ -84,6 +84,8 @@ let saved: MyRosterEntry | null;
 let asked: string[];
 /** Set to hold the next training answer back until it is called. */
 let holdTraining: { release?: () => void } | null;
+/** The books do not get through, as during a restart of the server. */
+let booksCutOff: boolean;
 
 function account(): AccountData {
   return {
@@ -151,6 +153,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (path === '/api/currency/org-books/4/') {
     asked.push(`books ${character}`);
+    if (booksCutOff) throw new TypeError('Failed to fetch');
     // Only Aria belongs to the house.
     return character === '42'
       ? json(BOOKS)
@@ -219,6 +222,7 @@ beforeEach(() => {
   saved = ARIA;
   asked = [];
   holdTraining = null;
+  booksCutOff = false;
   sessionStorage.clear();
   queryClient.clear();
   store.dispatch(resetGame());
@@ -335,6 +339,41 @@ describe('a tab that changes its character (#5831)', () => {
     expect(await screen.findByText(refusal)).toBeInTheDocument();
     expect(screen.queryByText(/House Coffers/)).not.toBeInTheDocument();
     expect(asked).toEqual(['books 43']);
+  });
+
+  it("keeps a page through a failed read, and never the other character's", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false } });
+    const user = userEvent.setup();
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/orgs/4/books']}>
+              <CharactersBand characters={ROSTER} />
+              <Routes>
+                <Route path="/orgs/:orgId/books" element={<OrgBooksPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </Provider>
+    );
+    expect(await screen.findByText(/House Coffers/)).toBeInTheDocument();
+    await settled();
+
+    booksCutOff = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['org-books'] }));
+    // The page hears of a failed read one turn after the read has ended.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(asked).toEqual(['books 42', 'books 42']);
+    expect(screen.getByText(/House Coffers/)).toBeInTheDocument();
+
+    await user.click(card('Bianca'));
+    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.queryByText(/House Coffers/)).not.toBeInTheDocument();
+    queryClient.setDefaultOptions(defaults);
   });
 
   it('drops an answer still on its way for the character before', async () => {

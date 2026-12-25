@@ -1,13 +1,12 @@
 /**
  * What a page does when a read fails. A restart of the server fails every read for some
- * seconds, and the pages that poll, such as the badge for ritual invitations, meet it first.
+ * seconds, and the pages that poll meet it first.
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { ApiError } from '@/lib/errors';
 import { queryClient } from '@/queryClient';
 import { useRitualSessionInbox } from '@/rituals/queries';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -38,12 +37,16 @@ function Page() {
   );
 }
 
-function show() {
+/** The header's count of invitations, which stands above every page. */
+function Badge() {
+  const { data } = useRitualSessionInbox({ throwOnError: false });
+  return <p>{data?.length ?? 0} waiting</p>;
+}
+
+function show(page = <Page />) {
   render(
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>
-        <Page />
-      </ErrorBoundary>
+      <ErrorBoundary>{page}</ErrorBoundary>
     </QueryClientProvider>
   );
 }
@@ -89,13 +92,11 @@ describe('a read that fails', () => {
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
   });
 
-  it('gives the page up when the server refuses what it showed before', async () => {
-    show();
-    await screen.findByText('Playing Aster with 0 invitations');
-
-    fetchInbox.mockRejectedValue(new ApiError('You may not read this.', { status: 403 }));
-    await readAgain();
-
-    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+  it('leaves the site up when the badge has nothing to count', async () => {
+    fetchInbox.mockRejectedValue(NOT_THROUGH);
+    show(<Badge />);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(fetchInbox).toHaveBeenCalled();
+    expect(screen.getByText('0 waiting')).toBeInTheDocument();
   });
 });

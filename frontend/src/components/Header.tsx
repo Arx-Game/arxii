@@ -152,7 +152,7 @@ export function Header() {
   const badgeCounts: Record<NonNullable<NavDropdown['badge']>, number> = {
     'gm-attention': attention?.total ?? 0,
   };
-  const { data: inboxSessions } = useRitualSessionInbox();
+  const { data: inboxSessions } = useRitualSessionInbox({ throwOnError: false });
   const pendingInvitationCount = account ? (inboxSessions?.length ?? 0) : 0;
 
   // Docked-portrait chip (#3412): the app-wide surface for the account's

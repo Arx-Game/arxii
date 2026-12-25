@@ -29,7 +29,9 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
 - **Error boundaries** for graceful error handling. Two: the root one in `main.tsx` sits
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered
   by the root boundary may consume nothing mounted below it (no `useNavigate`, no app
-  context); "Go home" there is `window.location.assign('/')` (#4195)
+  context); "Go home" there is `window.location.assign('/')` (#4195). `throwOnError: true` on
+  a query reaches one of them only while its page has nothing to show (`queryClient.ts`), and
+  a query that anything outside the routes uses, such as a header badge, never throws
 - **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
   before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
   list). It knows a roll is the viewer's own by its `roller_persona_id`
