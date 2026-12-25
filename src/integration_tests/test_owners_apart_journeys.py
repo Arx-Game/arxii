@@ -120,6 +120,8 @@ class EachOwnerHasTheSharedRow(TwiceReadCase):
         """Regression for #5789. Another request that reads the same tag in the same moment
         does not put its own owner in this one's place."""
         errand = self.errand
+        # Both missions were read in ``setUp``, and Django left no note on the row itself.
+        self.assertFalse([key for key in vars(errand) if key.startswith("_prefetch_related_val")])
         errand._prefetch_related_val_missiontemplate_id = self.letter.pk
         other = Thread(
             target=setattr, args=(errand, "_prefetch_related_val_missiontemplate_id", self.salt.pk)
