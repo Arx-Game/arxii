@@ -512,7 +512,7 @@
 - `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
 - `grant_apartment(sheet: 'CharacterSheet', site: 'ApartmentSite') -> 'ApartmentRoom' - Give the character a bedroom at ``site``; the one they hold there if any.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
-- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a finished run the room its mission grants, if it grants one.`
+- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a run that succeeded the room its mission grants, if it grants one.`
 - `hall_index(place: 'HallPlace') -> 'int' - How many halls fill before the hall at ``place``.`
 - `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
 - `homes_of(persona: 'Persona') -> 'list[Home]' - The house buildings ``persona`` owns and the bedrooms they hold, in two queries.`
@@ -10151,6 +10151,7 @@
 - `staff_set_tier(*, side: 'CharacterRelationship', tier_number: 'int') -> 'CharacterRelationship' - Set a side's claimed tier by staff fiat (#4229): no XP, no capstone entry.`
 - `standing_tie_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has standing across their tie allocations (#3957).`
 - `standing_weekly_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has already promised for the week: ties + training (#3957).`
+- `tier_claim_cost(tier_number: 'int') -> 'int' - The XP that claiming ``tier_number`` costs; ``advance_tier`` charges it.`
 - `tier_reached_at_depth(depth: 'int') -> 'int' - The highest relationship tier whose depth threshold ``depth`` meets; 0 below every one.`
 
 

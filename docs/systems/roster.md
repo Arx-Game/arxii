@@ -296,7 +296,8 @@ them. The beta cutover relies on this to leave original characters on the Availa
 (#3055, ADR-3055).
 
 **Freeing a slot.** An original character is *frozen* (`freeze_character`, 30-day thaw
-cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A roster
+cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A thaw refused
+during the cooldown counts the wait in whole days, rounded up (#5839). A roster
 character is *given up* (`release_tenure`): the tenure ends and the entry returns to
 the Available shelf, refused while the character is puppeted. Both are player actions
 on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}/freeze/`,

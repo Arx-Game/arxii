@@ -123,7 +123,7 @@ describe('OrgPageInner', () => {
     expect(screen.getByText('The Gilded Compass')).toBeInTheDocument();
   });
 
-  it('renders the not-yet-public placeholder on query error (non-member / 404)', () => {
+  it('says only members can open the page on a query error (non-member / 404)', () => {
     mockedUseOrganizationQuery.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -136,10 +136,10 @@ describe('OrgPageInner', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/not yet public/i)).toBeInTheDocument();
+    expect(screen.getByText("Only members can open an organization's page.")).toBeInTheDocument();
   });
 
-  it('renders the not-yet-public placeholder on an empty (falsy) result', () => {
+  it('says only members can open the page on an empty (falsy) result', () => {
     mockedUseOrganizationQuery.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -152,7 +152,7 @@ describe('OrgPageInner', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/not yet public/i)).toBeInTheDocument();
+    expect(screen.getByText("Only members can open an organization's page.")).toBeInTheDocument();
   });
 
   it('renders stylings, facets, and features for a house org (#2079)', () => {

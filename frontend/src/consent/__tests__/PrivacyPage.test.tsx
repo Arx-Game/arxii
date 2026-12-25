@@ -178,6 +178,7 @@ function setupDefaultMocks() {
   vi.mocked(queries.useConsentPreference).mockReturnValue({
     data: mockPreferenceWithId,
     isLoading: false,
+    refetch: vi.fn().mockResolvedValue({ data: mockPreferenceWithId }),
   } as unknown as ReturnType<typeof queries.useConsentPreference>);
 
   vi.mocked(queries.useCreatePreference).mockReturnValue({
@@ -316,11 +317,13 @@ describe('PrivacyPage', () => {
     // Change first select (Romantic row) to "allowlist"
     fireEvent.change(selects[0], { target: { value: 'allowlist' } });
 
-    expect(upsertMutate).toHaveBeenCalledWith({
-      preference: mockPreferenceWithId.id,
-      category: mockCategories[0].id,
-      mode: 'allowlist',
-    });
+    await waitFor(() =>
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: mockPreferenceWithId.id,
+        category: mockCategories[0].id,
+        mode: 'allowlist',
+      })
+    );
   });
 
   // -------------------------------------------------------------------------
@@ -337,11 +340,13 @@ describe('PrivacyPage', () => {
     const selects = screen.getAllByTestId('mock-select');
     fireEvent.change(selects[0], { target: { value: 'all_but_blacklist' } });
 
-    expect(upsertMutate).toHaveBeenCalledWith({
-      preference: mockPreferenceWithId.id,
-      category: mockCategories[0].id,
-      mode: 'all_but_blacklist',
-    });
+    await waitFor(() =>
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: mockPreferenceWithId.id,
+        category: mockCategories[0].id,
+        mode: 'all_but_blacklist',
+      })
+    );
   });
 
   it('deletes the rule (reverts to inherited) when choosing Inherit (#2170)', async () => {
@@ -653,6 +658,7 @@ describe('PrivacyPage', () => {
     vi.mocked(queries.useConsentPreference).mockReturnValue({
       data: mockPreferenceNoId,
       isLoading: false,
+      refetch: vi.fn().mockResolvedValue({ data: mockPreferenceNoId }),
     } as unknown as ReturnType<typeof queries.useConsentPreference>);
 
     createMutateAsync.mockResolvedValue({ id: 99, tenure: 1, allow_social_actions: true });
@@ -668,6 +674,101 @@ describe('PrivacyPage', () => {
     await waitFor(() => {
       expect(createMutateAsync).toHaveBeenCalledWith({ tenure: 1 });
       expect(updateMutate).toHaveBeenCalledWith({ id: 99, body: { allow_social_actions: false } });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // A player with no saved settings (#5839)
+  // -------------------------------------------------------------------------
+
+  describe('with no saved settings', () => {
+    function withNoRow(saved: { id?: number } = mockPreferenceNoId) {
+      const mocks = setupDefaultMocks();
+      vi.mocked(queries.useConsentPreference).mockReturnValue({
+        data: mockPreferenceNoId,
+        isLoading: false,
+        refetch: vi.fn().mockResolvedValue({ data: saved }),
+      } as unknown as ReturnType<typeof queries.useConsentPreference>);
+      mocks.createMutateAsync.mockResolvedValue({ id: 99, tenure: 1, allow_social_actions: true });
+      return mocks;
+    }
+
+    async function openPage() {
+      renderWithProviders(<PrivacyPage />);
+      fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
+      return waitFor(() => screen.getAllByTestId('mock-select'));
+    }
+
+    it('draws each category with its default and writes nothing', async () => {
+      const { createMutateAsync, upsertMutate, updateMutate } = withNoRow();
+
+      const selects = await openPage();
+
+      expect(selects).toHaveLength(3);
+      expect(within(selects[0]).getByText('Default (Everyone)')).toBeInTheDocument();
+      expect(within(selects[2]).getByText('Default (Ask first)')).toBeInTheDocument();
+      expect(createMutateAsync).not.toHaveBeenCalled();
+      expect(upsertMutate).not.toHaveBeenCalled();
+      expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    it('lists the barred person and lets them back in without saving a row', async () => {
+      const { createMutateAsync, removeBlacklistMutate } = withNoRow();
+      vi.mocked(queries.useBlacklist).mockImplementation(
+        (_tenure, categoryId) =>
+          ({
+            data: {
+              count: categoryId === 20 ? 1 : 0,
+              results:
+                categoryId === 20
+                  ? [{ id: 7, blocked_tenure: 2, blocked_tenure_name: 'Hobb', category: 20 }]
+                  : [],
+            },
+            isLoading: false,
+          }) as unknown as ReturnType<typeof queries.useBlacklist>
+      );
+      await openPage();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove Hobb from blacklist' }));
+
+      expect(removeBlacklistMutate).toHaveBeenCalledWith({
+        id: 7,
+        ownerTenureId: 1,
+        categoryId: 20,
+      });
+      expect(createMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('makes one row for two quick changes', async () => {
+      const { createMutateAsync, upsertMutate } = withNoRow();
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+      fireEvent.change(selects[1], { target: { value: 'rivals' } });
+
+      await waitFor(() => expect(upsertMutate).toHaveBeenCalledTimes(2));
+      expect(createMutateAsync).toHaveBeenCalledTimes(1);
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: 99,
+        category: 10,
+        mode: 'allowlist',
+      });
+      expect(upsertMutate).toHaveBeenCalledWith({ preference: 99, category: 20, mode: 'rivals' });
+    });
+
+    it('uses a row that was made since the page was read', async () => {
+      const { createMutateAsync, upsertMutate } = withNoRow({ id: 12 });
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+
+      await waitFor(() => expect(upsertMutate).toHaveBeenCalledTimes(1));
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: 12,
+        category: 10,
+        mode: 'allowlist',
+      });
+      expect(createMutateAsync).not.toHaveBeenCalled();
     });
   });
 });

@@ -120,8 +120,11 @@ export function useUpsertCategoryRule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SocialConsentCategoryRuleRequest) => upsertCategoryRule(body),
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: consentKeys.categoryRules(data.preference) });
+    onSuccess: async (data) => {
+      const queryKey = consentKeys.categoryRules(data.preference);
+      // A first load still in flight may have been answered before this save.
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 }

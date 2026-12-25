@@ -12239,7 +12239,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   a skip the pool cannot pay), `credit_scene_depth(scene)` (called from `Scene.finish_scene`;
   first scene together per week, both must have taken part — it reads every `Interaction`
   in the scene, so a say counts as surely as a pose), `advance_tier(*, side,
-  journal_entry)` (cost `xp_per_tier × new tier`), `move_gauges(*, side, amount)`,
+  journal_entry)` (cost `tier_claim_cost(new tier)` = `xp_per_tier × new tier`, sent to the web
+  as the tie's `next_tier_cost`, #5839), `move_gauges(*, side, amount)`,
   `register_grievance`, `apply_relationship_bump`, `apply_affection_shift`,
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
   `mutual_hostile(a_sheet, b_sheet, *, a_face=None, b_face=None)` +

@@ -50,7 +50,7 @@ export function CraftingQuotePanel({
   }
   if (!quote) return null;
 
-  const { costs, affordable, max_quality_tier, failure_risk } = quote;
+  const { costs, affordable, max_quality_tier, minimum_quality_tier, failure_risk } = quote;
 
   const costParts: string[] = [];
   if (costs.action_points > 0) {
@@ -131,6 +131,11 @@ export function CraftingQuotePanel({
         </p>
       ) : (
         <p className="text-muted-foreground">No skill cap</p>
+      )}
+      {minimum_quality_tier != null && (
+        <p>
+          <span className="font-medium">Minimum quality:</span> {minimum_quality_tier.name}
+        </p>
       )}
       {failure_risk.length > 0 && (
         <p>

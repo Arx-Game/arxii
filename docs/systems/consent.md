@@ -243,7 +243,9 @@ Now `chain[0].default_mode`, the group's own, applies when the player set no rul
 or on any group above it. A player rule on any ancestor still wins, nearest first, so a
 player's All Antagonism rule still covers all eleven groups beneath it. No query is added. The
 Privacy page resolves the same way (`resolveEffectiveMode` in
-`frontend/src/consent/consentModes.ts`).
+`frontend/src/consent/consentModes.ts`). A player with no saved row sees every category with
+these defaults and both lists (#5839): opening the page writes nothing, and the first change
+saves the row (`ensurePreference` in `PrivacyPage.tsx`, one row for changes made together).
 
 **The blacklist refuses in every mode (#5412).** Previously the blacklist was read only under
 "Everyone except my blacklist", so `deny/blacklist` under the default "Everyone" wrote a row

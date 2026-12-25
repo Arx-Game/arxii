@@ -59364,6 +59364,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/QualityTier'
           nullable: true
+        minimum_quality_tier:
+          allOf:
+          - $ref: '#/components/schemas/QualityTier'
+          nullable: true
         failure_risk:
           type: array
           items:
@@ -59381,6 +59385,7 @@ components:
       - costs
       - failure_risk
       - max_quality_tier
+      - minimum_quality_tier
       - station_status
     CraftingQuoteCost:
       type: object
@@ -106049,6 +106054,9 @@ components:
         next_tier_threshold:
           type: integer
           nullable: true
+        next_tier_cost:
+          type: integer
+          nullable: true
         breakdown:
           allOf:
           - $ref: '#/components/schemas/DepthBreakdown'
@@ -106078,6 +106086,7 @@ components:
       - is_own_side
       - is_soul_tether
       - labels
+      - next_tier_cost
       - next_tier_threshold
       - other_entry_id
       - other_sheet_id
