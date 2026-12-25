@@ -12,6 +12,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from actions.errors import cooldown_refusal
+from core.message_text import as_written
 from world.worship.constants import (
     GODS_FAVORITE_CHOSEN,
     GODS_FAVORITE_PRINCE,
@@ -256,7 +257,7 @@ def _tell_room_without_a_scene(character, text: str, *, notify_character: bool) 
 
     location = character.location
     if location is not None:
-        location.msg_contents(text, exclude=[character])
+        location.msg_contents(as_written(text), exclude=[character])
     if not notify_character:
         return
     try:

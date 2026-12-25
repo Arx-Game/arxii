@@ -39,7 +39,15 @@ def as_written(text: str) -> str:
     return escaped.replace("{", "{{").replace("}", "}}")
 
 
-_PARSER = funcparser.FuncParser(funcparser.ACTOR_STANCE_CALLABLES)
+#: The names and verbs of a template. Evennia's set also holds text tools such as ``$space`` and
+#: ``$pad``, which no template here uses: they stay as text.
+_PARSER = funcparser.FuncParser(
+    {
+        name: function
+        for name, function in funcparser.ACTOR_STANCE_CALLABLES.items()
+        if name not in funcparser.FUNCPARSER_CALLABLES
+    }
+)
 
 
 def fill_template(

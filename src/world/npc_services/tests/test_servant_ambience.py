@@ -153,6 +153,24 @@ class PrepareMealBathTests(TestCase):
         self.assertIn("laid out for you.", lines[1])
         self.assertIn("prepare a meal for you.", lines[0])
 
+    @tag("regression")
+    def test_servant_lines_show_the_servants_name_as_it_was_written(self):
+        """Regression for #5859. The name was read as a part of the line's template."""
+        self.servant.functionary.name_override = "Corin {caller} $You()"
+        with (
+            patch("world.npc_services.servant_ambience.delay", side_effect=_immediate_delay),
+            patch(
+                "world.npc_services.servant_ambience.find_servant",
+                return_value=self.servant,
+            ),
+            patch.object(self.char, "msg") as mock_msg,
+        ):
+            prepare_meal(self.char)
+        lines = [str(call) for call in mock_msg.call_args_list]
+        self.assertEqual(len(lines), 2, lines)
+        for line in lines:
+            self.assertIn("Corin {caller} $You() ", line)
+
     def test_prepare_bath_recovers_fatigue(self):
         from actions.constants import ActionCategory
         from world.fatigue.services import apply_fatigue, get_or_create_fatigue_pool
