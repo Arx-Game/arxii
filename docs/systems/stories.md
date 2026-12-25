@@ -978,7 +978,7 @@ membership, the reward service itself — never the reverse).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None, story=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of `characters_seated_for` the `story` at `gm_table` (each once, a covenant's story without outsiders), excluding the GM's own characters, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
+| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None, story=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of `characters_seated_for` the `story` at `gm_table` (each once, and for a covenant's story only its members and those who take part), excluding the GM's own characters, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
 | `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, story, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
 
 ### feedback.py (#2123)

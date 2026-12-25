@@ -185,7 +185,7 @@ The stories system emits narrative messages automatically at two points:
 
 Recipients resolve by story scope:
 - CHARACTER → the story's owning `character_sheet`
-- GROUP → `characters_seated_for` the story at `story.primary_table`: each character seated there once. A covenant's story leaves out those who are not in the covenant.
+- GROUP → `characters_seated_for` the story at `story.primary_table`: each character seated there once. A covenant's story counts only the covenant's members and those who take part in the story.
 - GLOBAL → active `StoryParticipation` members' sheets
 
 ---
