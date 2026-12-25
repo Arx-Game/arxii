@@ -156,6 +156,7 @@ from world.missions.factories import (
 )
 from world.missions.services.run import staff_assign_mission
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus, SceneAction
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
@@ -1857,6 +1858,16 @@ class TwoCharactersOfOnePlayerInOneFight(_AFightWithAGm):
 
         self.assertEqual(answer.status_code, 403)
         self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
+
+    def test_a_request_that_names_nobody_still_acts_for_a_seated_character(self) -> None:
+        """With no tab identity and no saved selection, one of the player's own is taken."""
+        set_selected_entry(self.player.player_data, None)
+
+        answer = self.api(self.player).post(f"/api/combat/{self.fight_pk}/flee/")
+
+        self.assertEqual(answer.status_code, 200, answer.content)
+        fled = CombatRoundAction.objects.get(maneuver=CombatManeuver.FLEE)
+        self.assertEqual(fled.participant.character_sheet_id, self.wynn_pk)
 
 
 class _ABrawl(_AFightWithAGm):
