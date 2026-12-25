@@ -72,7 +72,7 @@ const LIVE_BEAT: BeatView = {
 const RESOLVED: ResolvedBeat = {
   instance_id: 7,
   outcome_name: null,
-  story_text: 'PLACEHOLDER you commit to it.',
+  story_text: "The Heist: you chose 'it'.",
   is_terminal: false,
   next_beat: null,
   epilogue: '',
@@ -168,7 +168,7 @@ describe('BeatCard', () => {
       { instanceId: 7, option_id: 31, approach_id: null },
       expect.anything()
     );
-    expect(screen.getByTestId('beat-result')).toHaveTextContent('PLACEHOLDER you commit to it.');
+    expect(screen.getByTestId('beat-result')).toHaveTextContent("The Heist: you chose 'it'.");
   });
 
   it('shows the not-here hint when no options are live', () => {

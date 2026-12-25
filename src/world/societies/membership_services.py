@@ -180,10 +180,10 @@ def covert_membership_secret_words(
     Shared by ``sync_covert_membership_secret`` and the character-creation waiting sheet,
     which lists the secret before it exists (#5206)."""
     return (
-        f"PLACEHOLDER {persona_name} is secretly a member of {organization.name}.",
+        f"{persona_name} is secretly a member of {organization.name}.",
         (
-            "PLACEHOLDER Exposure ties them to the organization's deeds — and "
-            "marks them for its enemies."
+            "If this comes out they would be linked to the organization's deeds. "
+            "Its enemies would target them."
         ),
     )
 

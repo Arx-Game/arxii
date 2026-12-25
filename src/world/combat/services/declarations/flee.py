@@ -28,6 +28,7 @@ from world.combat.models import (
     EngagementLock,
     FleeTierModifier,
 )
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
 from world.combat.services.encounter.config import get_flee_config
@@ -62,10 +63,7 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
 
     # Encounter status check
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot flee: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:

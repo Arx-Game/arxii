@@ -650,6 +650,8 @@ describe('ActionDeclarationCard: the Context of the focused action (#5381)', () 
   });
 
   it('shows no Context on a passive slot or before a technique is picked', async () => {
+    const results = MOCK_TECHNIQUES.map((a) => ({ ...a, action_category: 'social' }));
+    mockedFetchActions.mockResolvedValue({ count: 2, next: null, previous: null, results });
     const { unmount } = render(
       <ActionDeclarationCard
         characterId={1}
@@ -879,5 +881,61 @@ describe('ActionDeclarationCard: a leading pick (combat Strike, #4858)', () => {
     expect(screen.queryByText('Thread Pulls')).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('leading-pick'));
     expect(onSelect).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #5848 — a passive slot lists its own category
+// ---------------------------------------------------------------------------
+
+describe('ActionDeclarationCard: the technique list of a passive slot (#5848)', () => {
+  const byCategory = [
+    ['physical', 'Iron Stance', 201],
+    ['social', 'Cold Stare', 202],
+    ['mental', 'Still Mind', 203],
+  ] as const;
+
+  beforeEach(() => {
+    const results = byCategory.map(([action_category, display_name, technique_id]) => ({
+      ...MOCK_TECHNIQUES[0],
+      display_name,
+      action_category,
+      ref: { ...MOCK_TECHNIQUES[0].ref, technique_id },
+    }));
+    mockedFetchActions.mockResolvedValue({
+      count: results.length,
+      next: null,
+      previous: null,
+      results,
+    });
+    mockPickerHooks();
+  });
+
+  const show = (slot: ActionContext['slot']) =>
+    render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={1}
+        actionContext={emptyContext({ slot })}
+        onContextChange={() => {}}
+      />,
+      { wrapper: createWrapper() }
+    );
+
+  it.each(byCategory)('the %s passive slot lists only %s', async (category, name) => {
+    show(`passive-${category}`);
+
+    expect(await screen.findByText(name)).toBeInTheDocument();
+    for (const [, other] of byCategory) {
+      if (other !== name) expect(screen.queryByText(other)).not.toBeInTheDocument();
+    }
+  });
+
+  it('the focused slot still lists all of them', async () => {
+    show('focused');
+
+    for (const [, name] of byCategory) {
+      expect(await screen.findByText(name)).toBeInTheDocument();
+    }
   });
 });

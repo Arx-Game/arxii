@@ -285,7 +285,7 @@ here when the scar system exposes a minting API) atop a TEMPORARY reputational
 layer that fades at `HUMILIATION_TERM_DAYS` — the prestige hit (restored by
 `sentence_sweep_tick`'s restore leg, below) plus a persona-scoped examine/profile
 explanation, `active_humiliation_mark`, surfaced as `PersonaSerializer
-.humiliation_mark` (`world/scenes/serializers.py`) with neutral PLACEHOLDER copy
+.humiliation_mark` (`world/scenes/serializers.py`) with neutral copy
 (`constants.HUMILIATION_MARK_EXPLANATION` — never what the humiliation was, same
 rule as `apply_humiliation`). BRIG_TERM holds until `JusticeCase.sentence_ends_at`
 with a best-effort brig-visitation advert (`notifications.notify_brig_visitation`, OOC
@@ -412,8 +412,9 @@ seeded but INERT (substituted for `BRIG_TERM` at consult time) pending TehomCD's
 substrate; **magical-detection wiring** for `is_magically_concealed` (TehomCD, seam
 above); **the humiliation brand itself** — `mint_humiliation_brand` is a documented
 no-op seam pending TehomCD's scar-minting API (#2378 follow-up, ADR-0236); **realm
-sentencing-ladder content, execution-method prose, and every PLACEHOLDER copy string
-in the sentencing paths above** (lore/Apostate pass); **humiliation prose
+sentencing-ladder content, execution-method prose, and the lines players read in the
+sentencing paths above** (lore/Apostate pass: `HUMILIATION_MARK_EXPLANATION` and the
+sentence, verdict and imprisonment notices in `world/justice/notifications.py`); **humiliation prose
 specifically** stays Apostate-authored only — the mechanics hooks (`apply_humiliation`,
 `HUMILIATION_MARK_EXPLANATION`) are neutral by design and never narrative.
 

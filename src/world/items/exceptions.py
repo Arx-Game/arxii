@@ -285,9 +285,9 @@ class InsufficientMaterialStock(ItemError):
     silently clobbered a distinct, actively-used exception; see task-1-report.md deviations.
     """
 
-    user_message = "PLACEHOLDER: You don't have enough of that material."
+    user_message = "There is not enough of that material."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"PLACEHOLDER: You don't have enough of that material."},
+        {"There is not enough of that material."},
     )
 
 
@@ -316,9 +316,9 @@ class GrantRecipientNotMember(ItemError):
 class AskingPriceOutOfBounds(ItemError):
     """Raised when ``set_asking_price`` gets a pct outside 0..MAX_ASKING_PRICE_PCT (#696 gap 6)."""
 
-    user_message = "PLACEHOLDER: The asking price must be between 0 and 100 percent."
+    user_message = "The asking price must be between 0 and 100 percent."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"PLACEHOLDER: The asking price must be between 0 and 100 percent."},
+        {"The asking price must be between 0 and 100 percent."},
     )
 
 

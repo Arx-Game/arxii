@@ -20,6 +20,7 @@ from world.combat.models import (
     SustainedAction,
 )
 from world.combat.morale import move_morale
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.social_check import roll_social_check
 from world.combat.services.encounter.participant import join_encounter, refuse_join
 from world.combat.services.techniques.kindled_deed import award_rolled
@@ -122,10 +123,7 @@ def join_and_declare_rally(
 def _refuse_closed_declaration(encounter: CombatEncounter) -> None:
     """Raise unless ``encounter`` is taking declarations."""
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot rally: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
 

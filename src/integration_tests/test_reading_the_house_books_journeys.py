@@ -111,7 +111,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
             told = self.telnet(self.ysmay, f"hire offer {self.rounds.pk}")
         self.assertIn("7g 8s 8c banked after the usual leakage.", told)
         self.assertIn("1g 1s 3c went to the house's creditors.", told)
-        self.assertIn("allowances went out to 1 members.", told)
+        self.assertIn("Allowances went out to 1 members.", told)
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (337, 0))
         purse = self.api(self.account_of(self.ysmay)).get(
             f"/api/currency/purse/{self.ysmay.sheet_data.pk}/"
@@ -175,7 +175,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
         self.telnet(self.ysmay, "hire Old Marta")
         with force_check_outcome(CheckOutcomeFactory(name="A clean run", success_level=1)):
             told = self.telnet(self.ysmay, f"hire offer {self.rounds.pk}")
-        self.assertIn("raw materials were shared out to 1 members.", told)
+        self.assertIn("Raw materials went out to 1 members.", told)
         self.assertGreater(material_value(self.ysmay.sheet_data, iron), 0)
 
 

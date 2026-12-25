@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from server.reactor_timers import delay
 from world.npc_services.servant_fetch import find_servant
 
@@ -127,7 +128,7 @@ def _queue_pamper(
     from flows.service_functions.communication import message_location  # noqa: PLC0415
 
     servant = find_servant(actor.location)
-    servant_name = servant.get_active_target_name() if servant else "A servant"
+    servant_name = as_written(servant.get_active_target_name()) if servant else "A servant"
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)

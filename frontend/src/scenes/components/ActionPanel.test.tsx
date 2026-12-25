@@ -2496,7 +2496,7 @@ describe('ActionPanel', () => {
     vi.mocked(createActionRequest).mockResolvedValue({
       status: 'resolved',
       boon_refused: true,
-      detail: 'PLACEHOLDER: they do not have that to give.',
+      detail: 'They do not have that to give.',
     });
     await mockRosterWithPersona();
     const user = userEvent.setup();
@@ -2530,7 +2530,7 @@ describe('ActionPanel', () => {
     await user.click(within(setUp).getByRole('button', { name: 'Boon' }));
 
     await waitFor(() => {
-      expect(toastMock).toHaveBeenCalledWith('PLACEHOLDER: they do not have that to give.');
+      expect(toastMock).toHaveBeenCalledWith('They do not have that to give.');
     });
     // No success-path toast fired — the honest refusal is not a dispatched-
     // successfully outcome (disposition messages ride toast.success).

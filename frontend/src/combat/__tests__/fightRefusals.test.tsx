@@ -137,6 +137,21 @@ describe('the fight panel says why the server refused', () => {
     );
   });
 
+  it.each([
+    ['Cover', 'cover', 'maneuver-error'],
+    ['Rally', 'rally', 'rally-error'],
+  ])('on %s, beside the button', async (_, control, error) => {
+    showPanel('declaring', true, `Cannot ${control}: character is dead.`);
+
+    await userEvent.click(await screen.findByTestId(`${control}-ally-select`));
+    await userEvent.click(await screen.findByRole('option', { name: 'Tomas' }));
+    await userEvent.click(screen.getByTestId(`${control}-confirm-btn`));
+
+    expect(await screen.findByTestId(error)).toHaveTextContent(
+      `Cannot ${control}: character is dead.`
+    );
+  });
+
   it('on a combo upgrade', async () => {
     showPanel('declaring', true, 'Combo is not available for this declared action.');
 

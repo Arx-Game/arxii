@@ -21,7 +21,7 @@ import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from django.test import tag
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework.test import APIClient
@@ -29,6 +29,7 @@ from rest_framework.test import APIClient
 from actions.definitions import duels as duel_actions
 from integration_tests.harness import ComesAndGoes
 from server.conf.inputfuncs import execute_action
+from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import EncounterOutcome, OpponentStatus
 from world.combat.duels import create_lethal_duel, create_pvp_duel, resolve_duel_end
 from world.combat.factories import ThreatPoolFactory
@@ -41,6 +42,24 @@ from world.mechanics.models import CharacterEngagement
 from world.scenes.constants import RoundStatus
 from world.scenes.models import InteractionReceiver
 from world.scenes.presence import who_listing
+from world.stories.constants import (
+    BeatKind,
+    BeatOutcome,
+    BeatPredicateType,
+    StakeResolutionColumn,
+    StoryOwner,
+)
+from world.stories.factories import (
+    BeatFactory,
+    ChapterFactory,
+    EpisodeFactory,
+    StakeFactory,
+    StakeResolutionFactory,
+    StoryFactory,
+    StoryProgressFactory,
+)
+from world.stories.models import Beat, StakeOutcome
+from world.stories.services.stakes import activate_stakes_contract
 from world.vitals.models import CharacterVitals
 
 ENDED = "You end the duel. Nobody wins it."
@@ -209,6 +228,32 @@ class EndingADuel(DuelInTheArena):
         self.fall_idle(self.tobias_window)
 
         self.end_it()
+
+    def test_a_staked_duel_that_nobody_won_was_walked_away_from(self) -> None:
+        """The scene's running beat is the fight itself, and Wynn has a stake in it."""
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            wire_encounter_beat_triggers()
+        sheet = self.wynn.sheet_data
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
+        beat = BeatFactory(
+            episode=EpisodeFactory(chapter=ChapterFactory(story=story)),
+            predicate_type=BeatPredicateType.OUTCOME_TIER,
+            kind=BeatKind.ENCOUNTER,
+            outcome=BeatOutcome.UNSATISFIED,
+        )
+        stake = StakeFactory(beat=beat)
+        walked_away = StakeResolutionFactory(stake=stake, column=StakeResolutionColumn.WITHDRAWAL)
+        StoryProgressFactory(story=story, character_sheet=sheet)
+        activate_stakes_contract(beat, [sheet])
+        scene = self.duel().scene
+        scene.running_beat = beat
+        scene.save(update_fields=["running_beat"])
+        self.leave(self.tobias)
+
+        self.end_it()
+
+        self.assertEqual(StakeOutcome.objects.get(stake=stake).resolution_id, walked_away.pk)
+        self.assertEqual(Beat.objects.get(pk=beat.pk).outcome, BeatOutcome.UNSATISFIED)
 
     @tag("regression")
     def test_telnet_yield_ends_it_and_says_so(self) -> None:

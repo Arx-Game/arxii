@@ -56,7 +56,8 @@ template also names the building `Area`, its description and the exit from the C
 their bedroom (`set_room_display_data`) sets `has_own_text`, and templates then leave it
 alone. `room/restore` (`RestoreRoomTemplateAction`) puts it back.
 
-Unwritten templates read `[PLACEHOLDER]` text (`constants.DEFAULT_NAMES`).
+Unwritten templates read the stock names and lines in `constants.DEFAULT_NAMES` and
+`DEFAULT_DESCRIPTIONS`.
 
 Readers of `ObjectDisplayData.permanent_description` directly (the builder payloads and the
 grid export) see no text for an untouched apartment room.

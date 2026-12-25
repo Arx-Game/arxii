@@ -161,9 +161,7 @@ def _open_retaliation(
         org=pushing_org,
         origin=CrisisOrigin.AMBIENT,
         crisis_type=crisis_type,
-        description=(
-            f"PLACEHOLDER: {holder_name} answers the push into {turf.site_name} - knives out."
-        ),
+        description=(f"Retaliation from {holder_name} over the push into {turf.site_name}."),
     )
 
 

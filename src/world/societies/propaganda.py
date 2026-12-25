@@ -79,9 +79,8 @@ def launch_propaganda_campaign(
             threshold_target=threshold,
             description=description
             or (
-                # PLACEHOLDER player-facing prose — rewrite in the deployment's voice.
-                f"PLACEHOLDER: {campaign_name} — a propaganda campaign singing the "
-                f"praises of {owner_persona.name}. Coin fuels the crier's voice."
+                f"{campaign_name}: a propaganda campaign to praise "
+                f"{owner_persona.name}. Donations pay for the crier."
             ),
         )
         details = PropagandaDetails.objects.create(

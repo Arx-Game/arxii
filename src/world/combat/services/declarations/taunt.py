@@ -12,6 +12,7 @@ from world.combat.constants import (
     SurgeTriggerKind,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
@@ -118,10 +119,7 @@ def declare_taunt(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot taunt: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:
@@ -175,10 +173,7 @@ def join_and_declare_taunt(
 
     refuse_join(encounter, character_sheet)
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot taunt: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     if is_dead(character_sheet):
         msg = "Cannot taunt: character is dead."

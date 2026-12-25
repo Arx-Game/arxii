@@ -307,8 +307,8 @@ class TauntAction(_SocialTemplateAction):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
-            NOT_IN_ACTIVE_ROUND_MESSAGE,
             _active_combat_participant,
+            not_in_round_message,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
@@ -317,13 +317,13 @@ class TauntAction(_SocialTemplateAction):
         )
         if fighting is not None:
             if fighting.encounter.status != RoundStatus.DECLARING:
-                return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+                return ActionResult(success=False, message=not_in_round_message(actor))
             return _declare_taunt_in_fight(fighting, kwargs)
         joined = _taunt_a_fighter(actor, kwargs)
         if joined is not None:
             return joined
         if kwargs.get("opponent_id") is not None or kwargs.get("ally_participant_id") is not None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         _template, result = self._resolve_template(actor, context, **kwargs)
         _lay_taunted_after_roll(actor, kwargs, result)
         return result

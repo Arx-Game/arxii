@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.mechanics.types import ChallengeResolutionResult
@@ -32,10 +33,7 @@ def declare_succor(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot succor: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     if participant.status != ParticipantStatus.ACTIVE:
         msg = "Cannot succor: participant is no longer active in this encounter."

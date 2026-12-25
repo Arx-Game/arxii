@@ -381,12 +381,13 @@ class CGExplanationsSerializerPersonalizationPlaceholderTest(TestCase):
     Controller ruling: no seed-data migration for `PERSONALIZATION_COPY_KEYS` -
     `check_migration_seed_data` forbids it and authored content lives only in the
     database - so `to_dict()` itself fills any key with no row (or a blank row) with
-    a visible PLACEHOLDER marker rather than leaving it absent or empty.
+    the panel's stock label, or empty when the panel
+    should show nothing.
     """
 
-    def test_missing_key_returns_placeholder_marker(self) -> None:
+    def test_missing_key_returns_stock_label(self) -> None:
         explanations = CGExplanationsSerializer.to_dict()
-        assert explanations["personalize_heading"] == "PLACEHOLDER: personalize_heading"
+        assert explanations["personalize_heading"] == "Personalize"
 
     def test_authored_key_returns_its_own_text(self) -> None:
         CGExplanation.objects.update_or_create(
@@ -395,10 +396,10 @@ class CGExplanationsSerializerPersonalizationPlaceholderTest(TestCase):
         explanations = CGExplanationsSerializer.to_dict()
         assert explanations["personalize_heading"] == "Make it yours"
 
-    def test_blank_authored_row_still_returns_placeholder(self) -> None:
+    def test_blank_authored_row_still_returns_stock_label(self) -> None:
         CGExplanation.objects.update_or_create(key="personalize_heading", defaults={"text": ""})
         explanations = CGExplanationsSerializer.to_dict()
-        assert explanations["personalize_heading"] == "PLACEHOLDER: personalize_heading"
+        assert explanations["personalize_heading"] == "Personalize"
 
     def test_every_personalization_key_is_present(self) -> None:
         explanations = CGExplanationsSerializer.to_dict()
@@ -410,4 +411,4 @@ class CGExplanationsSerializerPersonalizationPlaceholderTest(TestCase):
         generic "none chosen" label when a section has no pick yet."""
         assert "personalize_summary_none" in PERSONALIZATION_COPY_KEYS
         explanations = CGExplanationsSerializer.to_dict()
-        assert explanations["personalize_summary_none"] == "PLACEHOLDER: personalize_summary_none"
+        assert explanations["personalize_summary_none"] == "None"

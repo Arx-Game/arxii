@@ -306,7 +306,21 @@ def _send_to_backend(  # noqa: PLR0913 - the dispatch's own parts
 def _require_declaring_round(ctx: RoundContext | None) -> None:
     """COMBAT: only surfaced during a DECLARING round; no round = invalid ref."""
     if ctx is None or not ctx.is_declaration_open:
-        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+        raise ActionDispatchError(
+            ActionDispatchError.UNKNOWN_ACTION_REF, user_message=_fight_moment_of(ctx)
+        )
+
+
+def _fight_moment_of(ctx: RoundContext | None) -> str | None:
+    """What the fight of a closed combat round is doing, or None outside a fight (#5848)."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+        fight_moment_sentence,
+    )
+
+    if not isinstance(ctx, CombatRoundContext):
+        return None
+    return fight_moment_sentence(ctx.participant.encounter.status)
 
 
 def _web_dispatch_kwargs(

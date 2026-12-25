@@ -107,8 +107,7 @@ class RenderRankingDisplayGatingTests(TestCase):
         society = SocietyFactory(name="House Hidden")
         display = _make_society_display(society)
         text = render_ranking_display(display, viewer)
-        self.assertIn("PLACEHOLDER", text)
-        self.assertIn("would know none", text)
+        self.assertIn("only reads these names to members", text)
 
     def test_society_prestige_member_with_no_top_n_gets_empty_narration(self) -> None:
         viewer = _make_primary_persona()
@@ -144,7 +143,7 @@ class RenderRankingDisplayGatingTests(TestCase):
         self.assertIn("Alice", text)
         self.assertIn("Bob", text)
         self.assertIn("Carol", text)
-        self.assertIn("PLACEHOLDER", text)
+        self.assertIn("The herald reads the top 3 of", text)
 
     def test_academy_legend_no_gate(self) -> None:
         """Anyone can read the academy legend rankings (Legend is public)."""
@@ -160,7 +159,7 @@ class RenderRankingDisplayGatingTests(TestCase):
             text = render_ranking_display(display, viewer)
         mock_top_n.assert_called_once_with(n=5)
         self.assertIn("Legendary Alice", text)
-        self.assertIn("most-legendary", text)
+        self.assertIn("most legendary", text)
 
     def test_academy_legend_works_with_no_viewer(self) -> None:
         """A passing stranger with no persona can still read the academy."""
@@ -248,8 +247,7 @@ class FashionRenderGatingTests(TestCase):
         society = SocietyFactory(name="House Veiled")
         display = _make_fashion_display(society)
         text = render_ranking_display(display, viewer)
-        self.assertIn("PLACEHOLDER", text)
-        self.assertIn("would know none", text)
+        self.assertIn("only reads these names to members", text)
 
     def test_member_with_rows_gets_ranking(self) -> None:
         viewer = _make_primary_persona()
@@ -270,7 +268,7 @@ class FashionRenderGatingTests(TestCase):
         self.assertIn("House Couture", text)
         self.assertIn("Vogue", text)
         self.assertIn("Drab", text)
-        self.assertIn("PLACEHOLDER", text)
+        self.assertIn("best dressed", text)
 
 
 class FashionScopeConstraintTests(TestCase):

@@ -52,6 +52,13 @@ export function useRefetchOnCharacterSwitch(): void {
     let saved = savedEntryId(store.getState());
 
     const drop = () => void queryClient.cancelQueries({ predicate: asksAsACharacter });
+    // A refusal kept for a page that is not on the screen was for the old character, and a
+    // page that throws its errors would show it to the new one without asking.
+    const forgetRefusals = () =>
+      queryClient.removeQueries({
+        type: 'inactive',
+        predicate: (query) => asksAsACharacter(query) && query.state.status === 'error',
+      });
     const markOld = (refetchType: 'none' | 'active') =>
       void queryClient.invalidateQueries({ predicate: asksAsACharacter, refetchType });
 
@@ -78,6 +85,7 @@ export function useRefetchOnCharacterSwitch(): void {
       if (next === asked) return;
       asked = next;
       drop();
+      forgetRefusals();
       markOld('none');
     });
   }, [store, queryClient]);

@@ -74,8 +74,7 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) ->
     takes from the character who left it (#5405). One clue lies in at most
     ``ACCUSATION_CLUE_HUB_CAP`` hubs however often it is planted: a rumor heard in several
     areas is planted once for each, and hubs open later (#5710). Existing placements keep
-    their original difficulty (no silent re-difficulty on re-runs). Clue name/description are
-    PLACEHOLDER prose.
+    their original difficulty (no silent re-difficulty on re-runs).
     """
     clue, _ = Clue.objects.get_or_create(
         target_kind=ClueTargetKind.SECRET,
@@ -83,8 +82,8 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) ->
         defaults={
             "name": "Whispers That Don't Add Up",
             "description": (
-                "PLACEHOLDER Something about this rumor's shape is off — the kind of "
-                "off a patient investigator could pull a thread from."
+                "Something about this rumor does not add up. "
+                "A patient investigator could find out why."
             ),
             "resolution_mode": ClueResolution.RESEARCH,
         },

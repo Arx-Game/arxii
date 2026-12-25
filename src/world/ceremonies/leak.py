@@ -159,10 +159,7 @@ def _observer_senses_twist(  # noqa: PLR0913
             target_secret=worship_secret,
             resolution_mode=ClueResolution.RESEARCH,
             name="Something off about the rite",
-            description=(
-                "PLACEHOLDER — the liturgy's forms bent subtly away from the "
-                "god they were spoken for."
-            ),
+            description="Parts of the rite did not fit the god it was said to be for.",
         )
     find_clue(entry, clue)
     return True

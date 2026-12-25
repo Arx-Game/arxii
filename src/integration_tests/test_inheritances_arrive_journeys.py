@@ -681,7 +681,7 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertIn(name, self.pack(self.rook))
         result = self.deliver()
         self.assertFalse(result.success)
-        self.assertIn("you no longer carry all of the take", result.message)
+        self.assertIn("You must still be carrying all of the take", result.message)
         self.assertEqual(len(self.stones()), 3)
         self.assertEqual(given.holder_character_sheet_id, sheet_of(self.rook).pk)
         self.assertEqual(len(self.pack(self.ysmay)), 2)

@@ -335,14 +335,11 @@ class SmearAction(Action):
         if not result.success:
             return _ActionResult(
                 success=True,
-                message="PLACEHOLDER The rumor dies on your lips; nobody bites.",
+                message="Your rumor does not catch on.",
             )
         return _ActionResult(
             success=True,
-            message=(
-                f"PLACEHOLDER You seed a poisonous little rumor about {target_persona.name}. "
-                "It's making the rounds."
-            ),
+            message=(f"You start a rumor about {target_persona.name}. People are repeating it."),
             data={"secret_id": result.surfaced_secret_id},
         )
 
@@ -395,13 +392,13 @@ class RefuteAccusationAction(Action):
         if not result.success:
             return _ActionResult(
                 success=True,
-                message="PLACEHOLDER Your case fails to land; the rumor keeps its teeth.",
+                message="You fail to disprove the rumor.",
             )
         return _ActionResult(
             success=True,
             message=(
-                "PLACEHOLDER You pick the story apart in front of everyone. "
-                "Some of the mud washes off its subject."
+                "You dispute the story in public. The person it is about gets some of their "
+                "reputation back."
             ),
             data={"secret_id": secret.pk},
         )
@@ -456,10 +453,7 @@ class DenounceFramerAction(Action):
             return _ActionResult(success=False, message=exc.user_message)
         return _ActionResult(
             success=True,
-            message=(
-                "PLACEHOLDER You lay the fabrication bare before the crowd, "
-                "and name the hand that stitched it."
-            ),
+            message=("You expose the story as a lie and name who made it up."),
             data={"secret_id": secret.pk},
         )
 

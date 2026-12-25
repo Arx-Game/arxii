@@ -245,11 +245,7 @@ def withdraw_from_treasury(
 
 
 def _instrument_template(denomination: str):
-    """Lazy ItemTemplate per denomination (repo bans seed migrations).
-
-    PLACEHOLDER descriptions — instrument flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate per denomination (repo bans seed migrations)."""
     from world.currency.constants import Denomination  # noqa: PLC0415
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
@@ -258,8 +254,7 @@ def _instrument_template(denomination: str):
         name=f"{label} (coin)",
         defaults={
             "description": (
-                f"PLACEHOLDER A minted {label}, worth "
-                f"{format_coppers(DENOMINATION_VALUES[denomination])}."
+                f"A minted {label} worth {format_coppers(DENOMINATION_VALUES[denomination])}."
             ),
         },
     )
@@ -311,7 +306,7 @@ def _loose_cache_template():
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Loose coins",
-        defaults={"description": "PLACEHOLDER A handful of mixed coins."},
+        defaults={"description": "A handful of mixed coins."},
     )
     return template
 
@@ -384,19 +379,16 @@ def redeem_instrument(
 
 
 def _favor_token_template():
-    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``).
-
-    PLACEHOLDER description — Golden Hare flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``)."""
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Golden Hare",
         defaults={
             "description": (
-                "PLACEHOLDER A gold coin stamped with a hare whose eyes are two "
-                "flecks of emerald. One deed done, waiting to be called in."
+                "A gold coin stamped with a hare whose eyes are two "
+                "flecks of emerald. It stands for one deed done "
+                "that can be called in."
             ),
         },
     )
