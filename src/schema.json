@@ -36381,7 +36381,7 @@ paths:
   /api/register/availability/:
     get:
       operationId: register_availability_retrieve
-      description: Return availability of requested credentials.
+      description: Return whether the username is free.
       tags:
       - register
       security:

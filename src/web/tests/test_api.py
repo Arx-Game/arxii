@@ -1,4 +1,5 @@
 from allauth.account.models import EmailConfirmationHMAC
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -12,6 +13,7 @@ from evennia_extensions.factories import (
 
 class WebAPITests(TestCase):
     def setUp(self):
+        cache.clear()  # the caller's allowance (AccountLookupThrottle)
         self.account = AccountDB.objects.create_user(
             username="tester",
             email="tester@test.com",
@@ -22,21 +24,17 @@ class WebAPITests(TestCase):
         url = reverse("api-register-availability")
         response = self.client.get(
             url,
-            {"username": "tester", "email": "tester@test.com"},
+            {"username": "tester"},
         )
         assert response.status_code == 200
-        data = response.json()
-        assert not data["username"]
-        assert not data["email"]
+        assert response.json() == {"username": False}
 
         response = self.client.get(
             url,
-            {"username": "newuser", "email": "new@test.com"},
+            {"username": "newuser"},
         )
         assert response.status_code == 200
-        data = response.json()
-        assert data["username"]
-        assert data["email"]
+        assert response.json() == {"username": True}
 
 
 class EmailVerificationAPITests(TestCase):

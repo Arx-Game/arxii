@@ -529,6 +529,8 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Account-wide menu reads. LocMemCache histories are approximate and process-local.
 TARGET_MENU_ACCOUNT_RATE = "120/min"
+# Sign-up lookups made before signing in, per caller address (#5692).
+ACCOUNT_LOOKUP_RATE = "10/min"
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [

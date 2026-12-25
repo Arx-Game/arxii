@@ -94,6 +94,10 @@ queue.
    followed on both pages; on a phone, a masked player's trade that is called off; a player
    whose connection is lost during a trade and comes back to it; and the menu on a name, on the
    game page and on the scene page.
+   `e2e/username-lookups.spec.ts` (#5692) reads what the sign-up form asks the server, then
+   spends the server's limit of 10 lookups a minute and signs up while it answers 429. It
+   needs no seed, and it runs after `e2e/user-journey.spec.ts`, whose test of a taken name
+   needs a lookup to be answered.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to
