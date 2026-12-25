@@ -38,12 +38,13 @@ const mockDeliveryUnread = {
     id: 10,
     body: 'A story unfolds before your eyes.',
     category: 'story' as const,
-    sender_account: null,
+    sent_by_person: false,
     related_story: 5,
     related_beat_completion: null,
     related_episode_resolution: null,
     sent_at: '2026-04-19T10:00:00Z',
   },
+  can_open_story: true,
   delivered_at: '2026-04-19T10:01:00Z',
   acknowledged_at: null,
 };
@@ -54,12 +55,13 @@ const mockDeliveryRead = {
     id: 11,
     body: 'The atmosphere shifts around you.',
     category: 'atmosphere' as const,
-    sender_account: 42,
+    sent_by_person: true,
     related_story: null,
     related_beat_completion: null,
     related_episode_resolution: null,
     sent_at: '2026-04-18T15:00:00Z',
   },
+  can_open_story: false,
   delivered_at: '2026-04-18T15:01:00Z',
   acknowledged_at: '2026-04-18T15:30:00Z',
 };
@@ -123,6 +125,34 @@ describe('MessagesSection', () => {
 
     expect(moved).not.toHaveBeenCalled();
     moved.mockRestore();
+  });
+
+  // Regression for #5833: the sender read "Account #12".
+  it('signs a message from a person "GM" and one from the game "System"', () => {
+    setupMocks();
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+
+    // "System" is also the name of a filter tab, so look beside each category badge.
+    const sender = (body: string) =>
+      screen.getByText(body).closest('div')!.firstElementChild!.children[1];
+    expect(sender('The atmosphere shifts around you.')).toHaveTextContent(/^GM$/);
+    expect(sender('A story unfolds before your eyes.')).toHaveTextContent(/^System$/);
+    expect(screen.queryByText(/Account #/)).not.toBeInTheDocument();
+  });
+
+  // Regression for #5833: "View story" was grey text that could not be clicked.
+  it('links to the story for a reader who may open it', () => {
+    setupMocks([mockDeliveryUnread]);
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+
+    expect(screen.getByRole('link', { name: 'View story' })).toHaveAttribute('href', '/stories/5');
+  });
+
+  it('shows no "View story" to a reader who may not open the story', () => {
+    setupMocks([{ ...mockDeliveryUnread, can_open_story: false }]);
+    render(<MessagesSection characterId={42} />, { wrapper: createWrapper() });
+
+    expect(screen.queryByText('View story')).not.toBeInTheDocument();
   });
 
   it('shows empty state when no messages', () => {

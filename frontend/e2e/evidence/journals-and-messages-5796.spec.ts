@@ -14,10 +14,11 @@ const delivery = (id: number, body: string) => ({
     id,
     body,
     category: 'story',
-    sender_account: null,
+    sent_by_person: false,
     related_story: null,
     sent_at: '2026-12-20T19:00:00Z',
   },
+  can_open_story: false,
   delivered_at: '2026-12-20T19:00:00Z',
   acknowledged_at: null,
 });

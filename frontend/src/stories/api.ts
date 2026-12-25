@@ -1198,7 +1198,7 @@ export interface NarrativeMessageResponse {
   id: number;
   body: string;
   category: string;
-  sender_account: number | null;
+  sent_by_person: boolean;
   related_story: number | null;
   related_beat_completion: number | null;
   related_episode_resolution: number | null;
