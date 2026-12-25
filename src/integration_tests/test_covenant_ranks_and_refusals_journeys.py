@@ -10,12 +10,16 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Any
 
-from django.test import tag
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import AccountFactory, ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
+from world.action_points.models import ActionPointPool
+from world.conditions.models import ConditionTemplate
+from world.conditions.services import apply_condition
 from world.covenants.constants import (
     BattleBinding,
     CommandTier,
@@ -37,6 +41,7 @@ from world.covenants.models import (
 )
 from world.covenants.services import create_covenant, end_covenant_role
 from world.covenants.types import CovenantFounder
+from world.dreams.models import DreamReflection
 from world.gm.constants import GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
@@ -47,7 +52,12 @@ from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.services import set_active_persona
 from world.stories.factories import StoryFactory
 from world.stories.models import GroupStoryRequest
+from world.travel.constants import TravelMode
+from world.travel.factories import TravelHubFactory, TravelMethodFactory, TravelRouteFactory
+from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.models import CharacterVitals
+from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
 
 ROLES_URL = "/api/covenants/character-roles/"
 RANKS_URL = "/api/covenants/ranks/"
@@ -337,6 +347,102 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertEqual(hobb.location, road)
         self.assertFalse(self.vow("Ysmay").engaged, "her covenant walked out")
         self.assertTold(ysmay, "Your vow dims")
+
+    def gathered(self) -> tuple[Any, Any, Any, Any]:
+        """Ysmay and Hobb of the covenant in the hall, and the road, with exits both ways.
+
+        Dunmore, who has left the covenant, stays: an emptied room ends its scene.
+        """
+        hall = self.who("Ysmay").location
+        road = ObjectDB.objects.get(pk=self.road_pk)
+        for name, room, destination in (("road", hall, road), ("hall", road, hall)):
+            ObjectDBFactory(
+                db_key=name,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=room,
+                destination=destination,
+            )
+        for name in ("Corvin", "Wren"):
+            self.who(name).move_to(road, quiet=True, move_hooks=False)
+        return self.who("Ysmay"), self.who("Hobb"), hall, road
+
+    def assert_both_lit(self) -> None:
+        for name in ("Ysmay", "Hobb"):
+            self.assertTrue(self.vow(name).engaged, name)
+
+    @tag("regression")
+    def test_the_first_to_walk_in_is_lit_when_the_next_arrives(self) -> None:
+        """Regression for a vow left dark for whoever walked into a room first."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+        self.telnet(ysmay, "hall")
+        self.telnet(hobb, "hall")
+        self.assert_both_lit()
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_going_down_into_a_dream_and_back_dims_and_lights(self) -> None:
+        ysmay, hobb, hall, _road = self.gathered()
+        deep = RoomProfileFactory(objectdb=self.make_room("The Deep"))
+        DreamReflection.objects.create(
+            waking_room=RoomProfile.objects.get_or_create(objectdb=hall)[0],
+            dream_room=RoomProfile.objects.get_or_create(objectdb=hall)[0],
+            descent_target=deep,
+        )
+        ensure_foundational_capabilities()
+        ensure_sleeping_condition()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.assert_both_lit()
+        apply_condition(
+            target=hobb, condition=ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
+        )
+        grant_dreamside_opening(hobb)
+
+        self.watch(ysmay)
+        down = self.web(hobb, "descend")
+        self.assertTrue(down.detail.success, down.detail.message)
+        self.assertFalse(self.vow("Ysmay").engaged, "Hobb sank out of the hall")
+        self.assertTold(ysmay, "Your vow dims")
+        up = self.web(hobb, "ascend")
+        self.assertTrue(up.detail.success, up.detail.message)
+        self.assert_both_lit()
+
+    def test_setting_out_on_a_voyage_and_coming_back_dims_and_lights(self) -> None:
+        ysmay, hobb, hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        hubs = [
+            TravelHubFactory(
+                name=name,
+                travel_modes=[TravelMode.LAND.value],
+                room_profile=RoomProfile.objects.get_or_create(objectdb=room)[0],
+            )
+            for name, room in (("Hallgate", hall), ("Roadend", road))
+        ]
+        TravelMethodFactory(name="Walking", is_default=True, travel_mode=TravelMode.LAND)
+        TravelRouteFactory(
+            origin_hub=hubs[0],
+            destination_hub=hubs[1],
+            travel_mode=TravelMode.LAND,
+            is_bidirectional=True,
+            distance=1,
+        )
+        pool = ActionPointPool.get_or_create_for_character(hobb)
+        pool.current = 40
+        pool.save()
+
+        for destination in ("Roadend", "Hallgate"):
+            self.telnet(hobb, f"voyage {destination}")
+            self.telnet(hobb, "voyage depart")
+            self.telnet(hobb, "voyage arrive")
+            if destination == "Roadend":
+                self.assertEqual(hobb.location, road)
+                self.assertFalse(self.vow("Ysmay").engaged, "Hobb rode off")
+        self.assertEqual(hobb.location, hall)
+        self.assert_both_lit()
 
     @tag("regression")
     def test_a_guest_who_holds_the_same_role_twice_still_speaks(self) -> None:

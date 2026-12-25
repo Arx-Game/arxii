@@ -1601,13 +1601,21 @@ def revalidate_engagements(
 def settle_vows(character: ObjectDB, source_location: ObjectDB | None) -> None:
     """Light and dim vows after ``character`` has changed rooms (#2051).
 
-    Hers may light or dim where she stands now, and those she left behind may dim.
+    Hers may light or dim where she stands now, those already there may light now that she
+    has come, and those she left behind may dim.
     """
     sheet = character.character_sheet
     room = character.location
     if sheet is not None and room is not None:
         evaluate_scene_engagement(character_sheet=sheet, room=room)
         revalidate_engagements(character_sheet=sheet, room=room)
+        for other in room.contents:
+            other_sheet = other.character_sheet
+            # The cached handler: an occupant in no covenant costs no query.
+            if other == character or other_sheet is None:
+                continue
+            if other_sheet.character.covenant_roles.active_memberships:
+                evaluate_scene_engagement(character_sheet=other_sheet, room=room)
 
     if source_location is None or source_location == room:
         return

@@ -912,7 +912,9 @@ Wired into two seams:
 - **`settle_vows(character, source_location)`** (`services.py`): every change of room
   takes it, by walking through an exit, recall, a portal, a voyage or waking elsewhere,
   because `Character.settle_into_room` calls it. It runs `evaluate_scene_engagement` and
-  `revalidate_engagements` for the mover where they are now, then revalidates each
+  `revalidate_engagements` for the mover where they are now, runs
+  `evaluate_scene_engagement` for each covenant member already there, so that whoever
+  walked in first is lit when the next arrives, then revalidates each
   occupant of the room they left who has an engaged covenant role (an occupant with no
   engaged role costs no query).
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the

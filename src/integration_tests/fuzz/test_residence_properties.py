@@ -290,6 +290,15 @@ class WhereAPersonLives(HoldersCase):
     )
     @example(acts=[("guild_rents", CHAMBER), ("choose", CHAMBER), ("guild_moves_out", CHAMBER)])
     @example(acts=[("buy", CHAMBER), ("choose", CHAMBER), ("sell", CHAMBER)])
+    @example(
+        acts=[
+            ("guild_rents", CHAMBER),
+            ("choose", CHAMBER),
+            ("buy", CHAMBER),
+            ("guild_moves_out", CHAMBER),
+            ("sell", CHAMBER),
+        ]
+    )
     def test_a_first_room_or_a_chosen_one_is_home_and_a_key_never_is(
         self, acts: list[tuple[str, str]]
     ) -> None:

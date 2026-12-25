@@ -1475,6 +1475,12 @@ def transfer_ownership(  # noqa: PLR0913
         else:
             existing_qs = existing_qs.filter(room_profile=room_profile)
         existing = existing_qs.first()
+        # Who held it until now, whether by a deed here or by one higher up.
+        previous = (
+            effective_owner_for_area(area)
+            if area is not None
+            else effective_owner(room_profile.objectdb)
+        )
         if existing is not None:
             existing.ended_at = when
             existing.save()
@@ -1492,8 +1498,10 @@ def transfer_ownership(  # noqa: PLR0913
         # Acquire a room with no home yet → it becomes your home until you change it (#1514).
         # Area-level ownership and org owners are skipped (no single character / not a room).
         maybe_default_residence(to_persona, room_profile)
-        if existing is not None:
-            end_lapsed_home_claims(organization=existing.holder_organization)
+        if previous is not None:
+            end_lapsed_home_claims(
+                persona=previous.holder_persona, organization=previous.holder_organization
+            )
         return ownership
 
 

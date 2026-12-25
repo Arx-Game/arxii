@@ -11,9 +11,10 @@ from django.test import tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from world.areas.factories import AreaFactory
 from world.locations.constants import HolderType, LocationParentType, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import end_tenancy, has_standing
+from world.locations.services import end_tenancy, has_standing, transfer_ownership
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -93,7 +94,8 @@ class AHomeLastsAsLongAsTheStanding(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        profile = RoomProfileFactory()
+        profile = RoomProfileFactory(area=AreaFactory())
+        self.profile = profile
         self.lodging = profile.objectdb
         self.ysmay = self.make_player("Ysmay", room=self.lodging)
         self.ysmay.home = None
@@ -136,3 +138,32 @@ class AHomeLastsAsLongAsTheStanding(JourneyCase):
         """Regression for a home that stayed hers after the house's lease had ended."""
         end_tenancy(self.lease)
         self.assert_no_longer_hers()
+
+    @tag("regression")
+    def test_a_deed_nearer_the_room_ends_the_home(self) -> None:
+        """Regression for a home that outlived a new deed that took the room from the house."""
+        end_tenancy(self.lease)
+        transfer_ownership(area=self.profile.area, to_organization=self.house)
+        self.assertIn("This is home now.", self.telnet(self.ysmay, "home/set"))
+        transfer_ownership(room_profile=self.profile, to_persona=self.head_persona())
+        self.assert_no_longer_hers()
+
+    @tag("regression")
+    def test_selling_a_deed_she_came_to_hold_later_ends_the_claim(self) -> None:
+        """Regression for a claimed home that stayed after her later deed was sold."""
+        transfer_ownership(room_profile=self.profile, to_persona=self.persona)
+        end_tenancy(self.lease)
+        transfer_ownership(room_profile=self.profile, to_persona=self.head_persona())
+        self.assert_no_longer_hers()
+
+    def head_persona(self):
+        return self.head.sheet_data.primary_persona
+
+    def test_a_tenancy_of_her_own_with_no_claim_mark_stays(self) -> None:
+        """A tenancy written before home claims were marked outlives the house's lease."""
+        own = LocationTenancy.objects.get(tenant_persona=self.persona)
+        own.notes = ""
+        own.save(update_fields=["notes"])
+        end_tenancy(self.lease)
+        self.assertTrue(has_standing(self.persona, self.lodging))
+        self.assertIn("This is home now.", self.telnet(self.ysmay, "home/set"))

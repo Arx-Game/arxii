@@ -2453,7 +2453,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   A home claimed through standing held elsewhere (an organization's lease or deed, or a grant
   over a whole area) is a tenancy marked with `HOME_CLAIM_NOTE`. It lasts no longer than that
   standing: `end_lapsed_home_claims()` runs when a tenancy ends, a member leaves or is put out,
-  and an organization's deed passes on. A lease with a last day gives the claim the same day.
+  and a location passes from whoever held it, by a deed there or higher up. A lease with a
+  last day gives the claim the same day, and a later renewal does not move that day.
   A persona who holds the deed themself claims nothing this way and keeps the home after a sale.
   `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
   now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
