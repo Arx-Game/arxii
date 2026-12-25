@@ -827,7 +827,8 @@ the tab's own.
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
   `AuthProvider`) marks every kept answer but `['account']` old when this tab's
   character changes, cancels the requests still out, and refetches what is on the
-  screen. The first character of a fresh tab is no switch. After "Clear Active
+  screen. The first character of a fresh tab is no switch, and neither is leaving the
+  world, which keeps the tab's stored character. After "Clear Active
   Character", a list that already shows something is refetched once the account
   says that none is saved, because a request with no header is answered for the
   saved one.

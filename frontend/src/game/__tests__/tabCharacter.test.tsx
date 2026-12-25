@@ -383,6 +383,25 @@ describe('a notice meant for the other character (#5844)', () => {
   });
 });
 
+describe('leaving the world (#5831)', () => {
+  // Regression for #5831: the tab keeps its character, so nothing is asked again.
+  it('asks nothing again, as the tab has not changed its character', async () => {
+    await playAster();
+    await pause(40);
+    fromHere();
+
+    act(() => {
+      store.dispatch(resetGame());
+    });
+    // The account is read again, as "Disconnect Character" does, and it has news.
+    roster = [ASTER, BRAM, entry(3, 44, 'Cato')];
+    await act(() => queryClient.refetchQueries({ queryKey: ['account'] }));
+    await pause(60);
+
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('a reload of a tab whose character is not the saved one (#5844)', () => {
   async function reload() {
     writeTabIdentity(ASTER);

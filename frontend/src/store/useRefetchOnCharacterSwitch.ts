@@ -65,7 +65,9 @@ export function useRefetchOnCharacterSwitch(): void {
         markOld('active');
       }
 
-      const next = selectBrowsingEntryId(state);
+      // Leaving the world empties the slice, but the tab keeps its stored character and
+      // its requests still name it: that is no switch.
+      const next = selectBrowsingEntryId(state) ?? readTabIdentity()?.entryId ?? null;
       if (next === shown) return;
       shown = next;
       if (asked === undefined) {
