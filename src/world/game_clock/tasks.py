@@ -379,8 +379,8 @@ def batch_ap_daily_regen() -> None:
 def batch_ap_weekly_regen() -> None:
     """Apply weekly AP regen to all character pools.
 
-    Weekly timing is tracked by the scheduler's ``ScheduledTaskRecord``;
-    there is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
+    Paid by ``weekly_rollover_task`` alone: a second job of its own paid it twice
+    (#5828). There is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
     exists for admin display of daily regen history).
     """
     from world.action_points.models import ActionPointConfig
@@ -636,14 +636,6 @@ def register_all_tasks() -> None:
             callable=batch_ap_daily_regen,
             interval=timedelta(hours=24),
             description="Apply daily AP regeneration.",
-        )
-    )
-    register_task(
-        CronDefinition(
-            task_key="ap.weekly_regen",
-            callable=batch_ap_weekly_regen,
-            interval=timedelta(days=7),
-            description="Apply weekly AP regeneration.",
         )
     )
     register_task(

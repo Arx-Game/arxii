@@ -18,7 +18,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useCharacterResonances, useThread, useThreadHubSummary } from '../queries';
-import { useAccountProgressionQuery } from '@/progression/queries';
+import { useAccountProgressionQuery, useCharacterXpLedgerQuery } from '@/progression/queries';
 import { threadMixInWords } from '../burn';
 import { ImbuePanel } from '../components/threads/ImbuePanel';
 import { XPLockBoundaryPanel } from '../components/threads/XPLockBoundaryPanel';
@@ -41,6 +41,8 @@ export function ThreadDetailPage() {
   );
   const { data: characterResonances } = useCharacterResonances(characterSheetIdFromThread);
   const { data: progressionData } = useAccountProgressionQuery();
+  // What is locked to the thread's owner from creation pays first (#5828).
+  const { data: xpLedger } = useCharacterXpLedgerQuery(thread?.owner ?? 0);
 
   const [renameOpen, setRenameOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
@@ -89,9 +91,9 @@ export function ThreadDetailPage() {
   // Find this thread's XP-lock prospect from summary.
   const prospect = summary?.near_xp_lock_thread_ids.find((p) => p.thread_id === thread.id) ?? null;
 
-  // Account available XP from progression data.
+  // What the thread's owner can spend: the account's XP and their own locked XP.
   // TODO: expose via a dedicated endpoint if progression data is not loaded.
-  const accountAvailableXP = progressionData?.xp?.current_available ?? 0;
+  const availableXP = (progressionData?.xp?.current_available ?? 0) + (xpLedger?.locked ?? 0);
 
   // Find resonance name from character resonances (fallback to resonance_name from thread).
   const characterResonance = characterResonances?.find((cr) => cr.resonance === thread.resonance);
@@ -244,11 +246,7 @@ export function ThreadDetailPage() {
       {!isRetired && <ThreadPerksPanel threadId={thread.id} characterSheetId={characterSheetId} />}
 
       {/* XPLockBoundaryPanel */}
-      <XPLockBoundaryPanel
-        thread={thread}
-        prospect={prospect}
-        accountAvailableXP={accountAvailableXP}
-      />
+      <XPLockBoundaryPanel thread={thread} prospect={prospect} accountAvailableXP={availableXP} />
 
       {/* PullEffectPreview */}
       <PullEffectPreview thread={thread} />

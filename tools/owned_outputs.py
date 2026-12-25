@@ -162,10 +162,7 @@ XP = OwnedOutput(
         # The model methods the seams call; they are the writers, not deciders.
         "world/progression/models/",
     ),
-    grandfathered={
-        # cross_thread_xp_lock spends XP by writing total_spent by hand.
-        "world/magic/services/threads.py": 1,
-    },
+    grandfathered={},
 )
 
 RESONANCE = OwnedOutput(

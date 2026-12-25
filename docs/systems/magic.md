@@ -211,7 +211,7 @@ drift apart.
 |---|---|
 | `learn_technique` (`services/technique_acquisition.py`) | Ownership resolves through `resolve_owned_gift`; cap and count run against the *held* gift. |
 | `charge_and_learn` (`services/gift_acquisition.py`) | Same. Critically, a child-gift holder is NOT treated as not-having-the-gift, so the teaching/Academy path demands no `GiftUnlock` receipt and mints no second `CharacterGift` or thread. |
-| `count_techniques_for_gift` | Counts `technique__gift_id__in=gift.lineage_ids` — one thread, one cap; inherited techniques are not a second budget. A technique known and still in training counts once, and `finishing=<technique>` leaves out the one about to be learned, so the last technique a gift allows can be finished (#5765). |
+| `count_techniques_for_gift` | Counts `technique__gift_id__in=gift.lineage_ids` — one thread, one cap; inherited techniques are not a second budget. A technique known and still in training counts once, `learned_only=True` leaves training out (the step to level 2 reads it so, #5828), and `finishing=<technique>` leaves out the one about to be learned, so the last technique a gift allows can be finished (#5765). |
 | `get_technique_cap_for_gift` / `_gift_thread_depth` | Unchanged; always called with the held gift, whose thread exists. |
 | `gift_threads_for(character, gift)` (`specialization/services.py`) | GIFT threads *covering* `gift` — on `gift` itself or on a descendant. A direct hold sorts first. |
 | `gift_resonances_for` | Reads `gift_threads_for`, so an inherited technique manifests at the character's thread resonances (the rows in order, leading first, #5123) instead of the ancestor's authored `Gift.resonances` list. |

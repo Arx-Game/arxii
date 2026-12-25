@@ -16,7 +16,7 @@ interface XPLockBoundaryPanelProps {
   thread: Thread;
   /** The nearest XP-lock prospect for this thread, or null if none upcoming. */
   prospect: NearXPLockProspect | null;
-  /** Account-level available XP. */
+  /** What the thread's owner can spend: the account's XP and their locked XP. */
   accountAvailableXP: number;
 }
 

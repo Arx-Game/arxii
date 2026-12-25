@@ -171,16 +171,20 @@ class AcceptTechniqueOfferAction(Action):
         offer = kwargs["offer"]
 
         try:
-            character_technique = accept_technique_offer_service(sheet, offer)
+            progress = accept_technique_offer_service(sheet, offer)
         except _ACQUISITION_EXC as exc:
             return ActionResult(success=False, message=_acquisition_error_message(exc))
 
         return ActionResult(
             success=True,
-            message=f"You learn {offer.technique.name}.",
+            message=(
+                f"You begin training {offer.technique.name}: {progress.points_accumulated} "
+                f"of {progress.total_required} points.\n"
+                f"Continue with: train technique {offer.technique.name}"
+            ),
             data={
                 "offer_id": offer.pk,
-                "character_technique_id": character_technique.pk,
+                "character_technique_id": progress.pk,
                 "technique_id": offer.technique_id,
             },
         )

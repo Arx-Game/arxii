@@ -212,7 +212,7 @@ money bands rather than being one task.
 | Task | Frequency | Source App |
 |------|-----------|------------|
 | AP daily regen | 24h real | action_points |
-| AP weekly regen | 7d real | action_points |
+| AP weekly regen | inside the weekly rollover, never a job of its own | action_points |
 | Journal weekly reset | daily sweep | journals |
 | Relationship weekly depth conversion | daily sweep | relationships (#3957) |
 | Form expiration cleanup | hourly | forms |

@@ -11,11 +11,12 @@ Two records are written per movement:
 * ``XPTransaction`` — the account's audit trail, now stamped with ``character``.
 * ``CharacterXP`` + ``CharacterXPTransaction`` — the character's own running totals.
 
-The character ledger is **attribution, not a second pool**. Nothing is debited from it
-when XP is spent; ``total_spent`` is a lifetime counter that may exceed ``total_earned``,
-because a player can pour XP earned on one character into another. The one exception is
-the non-transferable row CG conversion writes (``award_cg_conversion_xp``), which *is* a
-pool locked to its character — see ``CharacterXP``.
+The character's transferable row is **attribution, not a second pool**. Nothing is debited
+from it when XP is spent; ``total_spent`` is a lifetime counter that may exceed
+``total_earned``, because a player can pour XP earned on one character into another. The
+non-transferable row CG conversion writes (``award_cg_conversion_xp``) *is* a pool locked
+to its character (see ``CharacterXP``): a purchase for that character draws on it first and
+on the account's pool for the rest (#5828).
 """
 
 from __future__ import annotations
@@ -63,6 +64,14 @@ def _attribution_row(sheet: CharacterSheet) -> CharacterXP:
         defaults={"total_earned": 0, "total_spent": 0},
     )
     return row
+
+
+def locked_xp_available(sheet: CharacterSheet) -> int:
+    """The unspent experience locked to ``sheet`` from character creation."""
+    return sum(
+        row.current_available
+        for row in CharacterXP.objects.filter(character=sheet, transferable=False)
+    )
 
 
 def record_character_earn(
@@ -123,20 +132,24 @@ def spend_xp_for_character(
     reason: str = ProgressionReason.XP_PURCHASE,
     gm: AccountDB | None = None,
 ) -> XPTransaction | None:
-    """Debit the account's pool for something bought for ``sheet``, and attribute it.
+    """Pay for something bought for ``sheet``, and attribute it.
 
     The single seam every XP purchase goes through — class-level unlocks, skill
-    breakthroughs, gift unlocks, thread-weaving unlocks, distinction sheet changes.
-    Before #3748 each of those repeated the same four steps by hand, and while all five
-    stamped ``XPTransaction.character``, not one of them touched ``CharacterXP`` — so the
-    death-kudos cap, which reads that ledger, read a number nobody maintained.
+    breakthroughs, gift unlocks, thread-weaving unlocks, thread boundaries, distinction
+    sheet changes. Before #3748 each of those repeated the same four steps by hand, and
+    none touched ``CharacterXP``, the ledger the death-kudos cap reads.
 
-    Returns ``None`` for a free purchase (``amount <= 0``) so callers can keep
-    authoring zero-cost unlocks without a phantom transaction.
+    The experience locked to the character pays first and the account's pool pays the rest
+    (#5828), in one transaction. Each part has its own record: a ``CharacterXPTransaction``
+    with ``transferable=False`` for the locked part, and one with ``transferable=True`` plus
+    an ``XPTransaction`` for the account's part.
+
+    Returns the account's ``XPTransaction``, or ``None`` when the account paid nothing (a
+    free purchase, or one the locked experience covered).
 
     Raises:
         NoAccountForCharacterError: The sheet has no current tenure, so no paying account.
-        InsufficientXPError: The pool cannot cover ``amount``; carries
+        InsufficientXPError: The two together cannot cover ``amount``; carries
             ``required``/``available`` so callers can phrase their own refusal.
     """
     if amount <= 0:
@@ -152,15 +165,40 @@ def spend_xp_for_character(
         raise NoAccountForCharacterError
 
     with transaction.atomic():
+        locked_rows = list(
+            CharacterXP.objects.select_for_update().filter(character=sheet, transferable=False)
+        )
+        locked = sum(row.current_available for row in locked_rows)
         xp_tracker = get_or_create_xp_tracker(account)
-        if not xp_tracker.spend_xp(amount):
-            raise InsufficientXPError(required=amount, available=xp_tracker.current_available)
+        from_account = max(0, amount - locked)
+        # Refuse before anything changes: a rollback does not put a cached row back (ADR-0008).
+        if not xp_tracker.can_spend(from_account):
+            raise InsufficientXPError(
+                required=amount, available=locked + xp_tracker.current_available
+            )
 
-        record_character_spend(sheet, amount, reason, description)
+        remaining = amount - from_account
+        for row in locked_rows:
+            part = min(remaining, row.current_available)
+            if part > 0:
+                row.spend_xp(part)
+                remaining -= part
+        if amount > from_account:
+            CharacterXPTransaction.objects.create(
+                character=sheet,
+                amount=-(amount - from_account),
+                reason=reason,
+                description=description,
+                transferable=False,
+            )
+        if not from_account:
+            return None
 
+        xp_tracker.spend_xp(from_account)
+        record_character_spend(sheet, from_account, reason, description)
         return XPTransaction.objects.create(
             account=account,
-            amount=-amount,
+            amount=-from_account,
             reason=reason,
             description=description,
             character=sheet,
