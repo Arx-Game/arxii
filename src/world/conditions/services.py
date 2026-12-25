@@ -120,6 +120,7 @@ from world.conditions.types import (
     DamageInteractionResult,
     DecayTickSummary,
     InteractionResult,
+    PendingInteractionResult,
     PlaceCastScope,
     ResistanceModifierResult,
     RoundTickResult,
@@ -780,6 +781,8 @@ class _ApplyConditionParams:
     # #5403: this cast already applied this condition to this target, so this is a later row
     # of the same cast.
     rides_cast: bool = False
+    # Interaction rows already fired for this application and what it led to (#5854).
+    fired_rows: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -797,6 +800,13 @@ class _BulkConditionContext:
     prevention_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
     # All application interactions for the template set
     application_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
+    # What the context was built from, so it can be built again
+    targets: list["ObjectDB"] = field(default_factory=list)  # noqa: OBJECTDB_PARAM
+    templates: list[ConditionTemplate] = field(default_factory=list)
+
+    def reload(self) -> None:
+        """Read everything again, after a result condition was applied outside this context."""
+        vars(self).update(vars(_build_bulk_context(self.targets, self.templates)))
 
     def get_existing_instance(
         self,
@@ -883,9 +893,21 @@ def _build_bulk_context(
                 trigger=ConditionInteractionTrigger.ON_SELF_APPLIED,
                 outcome=ConditionInteractionOutcome.PREVENT_SELF,
             )
+            | Q(
+                condition_id__in=all_condition_ids,
+                other_condition_id__in=template_ids,
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+                outcome=ConditionInteractionOutcome.PREVENT_OTHER,
+            )
+            | Q(
+                condition_id__in=template_ids,
+                other_condition_id__in=all_condition_ids,
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+                outcome=ConditionInteractionOutcome.PREVENT_SELF,
+            )
         )
         .select_related("condition", "other_condition")
-        .order_by("-priority")
+        .order_by("-priority", "pk")
     )
 
     # 4. All application interactions involving these templates (1 query)
@@ -901,9 +923,14 @@ def _build_bulk_context(
                 other_condition_id__in=template_ids,
                 trigger=ConditionInteractionTrigger.ON_OTHER_APPLIED,
             )
+            | Q(
+                Q(condition_id__in=template_ids, other_condition_id__in=all_condition_ids)
+                | Q(condition_id__in=all_condition_ids, other_condition_id__in=template_ids),
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+            )
         )
-        .select_related("condition", "other_condition")
-        .order_by("-priority")
+        .select_related("condition", "other_condition", "result_condition__category")
+        .order_by("-priority", "pk")
     )
 
     return _BulkConditionContext(
@@ -911,7 +938,31 @@ def _build_bulk_context(
         existing_pairs=existing_pairs,
         prevention_interactions=prevention_interactions,
         application_interactions=application_interactions,
+        targets=targets,
+        templates=templates,
     )
+
+
+def _interaction_fires(
+    interaction: ConditionConditionInteraction, incoming_id: int, present_ids: set[int]
+) -> bool:
+    """Whether ``interaction`` fires as ``incoming_id`` arrives on a bearer of ``present_ids``.
+
+    The row belongs to ``condition`` and names ``other_condition``. "When this condition is
+    applied" is the first arriving on a bearer of the second, "When other condition is
+    applied" is the reverse, and "While both are present" is either (#5854).
+    """
+    owner_arrives = (
+        interaction.condition_id == incoming_id and interaction.other_condition_id in present_ids
+    )
+    other_arrives = (
+        interaction.other_condition_id == incoming_id and interaction.condition_id in present_ids
+    )
+    if interaction.trigger == ConditionInteractionTrigger.ON_SELF_APPLIED:
+        return owner_arrives
+    if interaction.trigger == ConditionInteractionTrigger.ON_OTHER_APPLIED:
+        return other_arrives
+    return owner_arrives or other_arrives
 
 
 def _check_prevention_from_context(
@@ -922,20 +973,18 @@ def _check_prevention_from_context(
     """Check prevention using pre-fetched interactions."""
     active_condition_ids = ctx.get_active_condition_ids(target_id)
     for interaction in ctx.prevention_interactions:
-        # Check "existing prevents incoming"
+        if not _interaction_fires(interaction, incoming_condition.pk, active_condition_ids):
+            continue
+        # "Existing prevents incoming"
         if (
-            interaction.other_condition_id == incoming_condition.pk
-            and interaction.condition_id in active_condition_ids
-            and interaction.trigger == ConditionInteractionTrigger.ON_OTHER_APPLIED
-            and interaction.outcome == ConditionInteractionOutcome.PREVENT_OTHER
+            interaction.outcome == ConditionInteractionOutcome.PREVENT_OTHER
+            and interaction.other_condition_id == incoming_condition.pk
         ):
             return interaction.condition
-        # Check "incoming self-prevents"
+        # "Incoming self-prevents"
         if (
-            interaction.condition_id == incoming_condition.pk
-            and interaction.other_condition_id in active_condition_ids
-            and interaction.trigger == ConditionInteractionTrigger.ON_SELF_APPLIED
-            and interaction.outcome == ConditionInteractionOutcome.PREVENT_SELF
+            interaction.outcome == ConditionInteractionOutcome.PREVENT_SELF
+            and interaction.condition_id == incoming_condition.pk
         ):
             return interaction.other_condition
     return None
@@ -1020,74 +1069,197 @@ def _landed_severity(severity: int, percent: int) -> int:
     return math.ceil(severity * percent / 100)
 
 
-def _interaction_match_id(interaction, incoming_id: int, active_ids: set[int]) -> int | None:
-    """Return the active condition paired with an incoming-condition interaction."""
-    if interaction.condition_id == incoming_id:
-        match_id = interaction.other_condition_id
-    elif interaction.other_condition_id == incoming_id:
-        match_id = interaction.condition_id
-    else:
-        return None
-    return match_id if match_id in active_ids else None
+#: The outcomes that put ``result_condition`` on the bearer.
+_RESULT_OUTCOMES = (
+    ConditionInteractionOutcome.MERGE,
+    ConditionInteractionOutcome.TRANSFORM_SELF,
+)
 
 
-def _remove_interaction_instance(  # noqa: PLR0913 - all args are mutation state for this operation
-    target,
-    instance,
-    match_id,
-    active_instances,
-    active_condition_ids,
-    ctx,
-    result,
+def _interaction_takes(interaction: ConditionConditionInteraction) -> set[int]:
+    """The conditions ``interaction`` takes off the bearer when it fires."""
+    owner, other = interaction.condition_id, interaction.other_condition_id
+    outcome = interaction.outcome
+    if outcome == ConditionInteractionOutcome.REMOVE_SELF:
+        return {owner}
+    if outcome == ConditionInteractionOutcome.REMOVE_OTHER:
+        return {other}
+    if outcome == ConditionInteractionOutcome.REMOVE_BOTH:
+        return {owner, other}
+    if interaction.result_condition_id is None:
+        # A transform or merge row with nothing to become does nothing.
+        return set()
+    if outcome == ConditionInteractionOutcome.MERGE:
+        return {owner, other}
+    if outcome == ConditionInteractionOutcome.TRANSFORM_SELF:
+        return {owner}
+    return set()
+
+
+def _remove_interaction_instance(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    ctx: _BulkConditionContext,
+    result: InteractionResult,
 ) -> None:
     """Remove an existing condition and update the bulk context consistently."""
-    result.removed.append(instance.condition)
     removed_condition = instance.condition
     removed_target_id = instance.target_id
+    result.removed.append(removed_condition)
+    had_triggers = bool(removed_condition.reactive_handler.reactive_trigger_definitions)
     instance.delete()
     _refresh_room_if_concealing(target, removed_condition)
-    active_instances.remove(instance)
-    active_condition_ids.discard(match_id)
+    # Its Trigger rows went with it; the cached handler must not fire them again.
+    if had_triggers and target.trigger_handler is not None:
+        target.trigger_handler.refresh()
+    ctx.active_instances_by_target[removed_target_id].remove(instance)
     # Clean existing_pairs so later batch entries don't resurrect it.
-    ctx.existing_pairs.pop((removed_target_id, match_id), None)
+    ctx.existing_pairs.pop((removed_target_id, removed_condition.pk), None)
+
+
+def _pending_result(
+    interaction: ConditionConditionInteraction,
+    replaced: list[ConditionInstance],
+    arriving: _ApplyConditionParams | None,
+) -> PendingInteractionResult:
+    """The result condition of a merge or transform, at what it replaces (#5854).
+
+    It takes the highest severity of what it replaces and the source of the row that had
+    it; on a tie the arriving application's, when the arriving one is replaced.
+    """
+    rows: list[_ApplyConditionParams | ConditionInstance] = [*replaced]
+    if arriving is not None:
+        rows.insert(0, arriving)
+    strongest = max(rows, key=attrgetter("severity"))
+    return PendingInteractionResult(
+        template=interaction.result_condition,
+        severity=strongest.severity,
+        source_character=strongest.source_character,
+        source_technique=strongest.source_technique,
+        source_persona=strongest.source_persona,
+        source_description=strongest.source_description,
+    )
+
+
+def _consumed_because(
+    interaction: ConditionConditionInteraction, incoming_condition: ConditionTemplate
+) -> str:
+    """Why the arriving condition is not on the bearer, in words for whoever applied it."""
+    partner = (
+        interaction.other_condition
+        if interaction.condition_id == incoming_condition.pk
+        else interaction.condition
+    )
+    if interaction.outcome == ConditionInteractionOutcome.REMOVE_BOTH:
+        return (
+            f"{interaction.condition.name} and {interaction.other_condition.name} "
+            "cancelled each other out"
+        )
+    if interaction.outcome == ConditionInteractionOutcome.MERGE:
+        return f"it became part of {interaction.result_condition.name}"
+    if interaction.outcome == ConditionInteractionOutcome.TRANSFORM_SELF:
+        return f"it became {interaction.result_condition.name}"
+    return f"it cannot last beside {partner.name}"
 
 
 def _process_interactions_from_context(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     incoming_condition: ConditionTemplate,
+    params: _ApplyConditionParams,
     ctx: _BulkConditionContext,
 ) -> InteractionResult:
-    """Process application interactions using pre-fetched data.
+    """Fire the rows this arrival meets, highest priority first.
+
+    One place for a single application and a batch. A row removes conditions already on
+    the bearer, and may take the arriving one too (``consumed_because``), which ends the
+    pass. "Remove this" and "Remove other" under the two "applied" triggers only ever take
+    the one already there. A result condition is not applied here: it is returned in
+    ``pending`` for ``_apply_pending_results``.
 
     Mutates ctx.active_instances_by_target in-place so subsequent
     iterations in bulk_apply_conditions see removals from earlier iterations.
     """
     result = InteractionResult()
-    active_instances = ctx.active_instances_by_target.get(target.pk, [])
-    active_condition_ids = {i.condition_id for i in active_instances}
-
     for interaction in ctx.application_interactions:
-        match_id = _interaction_match_id(interaction, incoming_condition.pk, active_condition_ids)
-        if match_id is None:
+        if interaction.pk in params.fired_rows:
             continue
-        existing_instance = next(
-            (i for i in active_instances if i.condition_id == match_id),
-            None,
-        )
-        if existing_instance is None:
+        active = ctx.active_instances_by_target.get(target.pk, [])
+        expired = _lazily_expired(active)
+        present = [i for i in active if i not in expired]
+        if not _interaction_fires(
+            interaction, incoming_condition.pk, {i.condition_id for i in present}
+        ):
             continue
-        if _should_remove_existing(interaction, incoming_condition):
-            _remove_interaction_instance(
-                target,
-                existing_instance,
-                match_id,
-                active_instances,
-                active_condition_ids,
-                ctx,
-                result,
+        takes = _interaction_takes(interaction)
+        only_the_one_there = (
+            interaction.outcome
+            in (
+                ConditionInteractionOutcome.REMOVE_SELF,
+                ConditionInteractionOutcome.REMOVE_OTHER,
             )
-
+            and interaction.trigger != ConditionInteractionTrigger.WHILE_BOTH_PRESENT
+        )
+        consumed = incoming_condition.pk in takes and not only_the_one_there
+        if only_the_one_there:
+            takes = takes - {incoming_condition.pk}
+        instances = [i for i in present if i.condition_id in takes]
+        if not instances and not consumed:
+            continue
+        params.fired_rows.add(interaction.pk)
+        if interaction.outcome in _RESULT_OUTCOMES:
+            result.pending.append(
+                _pending_result(interaction, instances, params if consumed else None)
+            )
+        for instance in instances:
+            _remove_interaction_instance(target, instance, ctx, result)
+        if consumed:
+            result.consumed_because = _consumed_because(interaction, incoming_condition)
+            break
     return result
+
+
+def _apply_pending_results(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    result: ApplyConditionResult,
+    interaction_results: InteractionResult,
+    fired_rows: set[int],
+) -> None:
+    """Apply each merge or transform result like any other condition, and report it.
+
+    Runs after the arrival is finished. ``fired_rows`` goes down the chain, so each row
+    fires at most once for one application and no chain runs forever. The severity is the
+    replaced one's, so the build rate is not applied to it again; a rate that takes the
+    result to nothing still keeps it off.
+    """
+    for pending in interaction_results.pending:
+        landed = None
+        if _built_severity(target, pending.template, pending.severity) > 0 or not pending.severity:
+            landed = apply_condition(
+                target,
+                pending.template,
+                severity=pending.severity,
+                source_character=pending.source_character,
+                source_technique=pending.source_technique,
+                source_persona=pending.source_persona,
+                source_description=pending.source_description,
+                apply_build_rate=False,
+                fired_rows=fired_rows,
+            )
+            result.removed_conditions.extend(landed.removed_conditions)
+            result.applied_conditions.extend(landed.applied_conditions)
+            if landed.instance is not None:
+                result.applied_conditions.append(landed.instance)
+        # Nothing in the game may claim a result that did not take hold.
+        # A result that merged on again did take hold, as what it then became.
+        if interaction_results.consumed_because and (
+            landed is None or not (landed.success or landed.applied_conditions)
+        ):
+            result.message = f"{pending.template.name} did not take hold in its place"
+    result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
+    if result.instance is not None and result.instance.pk is None:
+        # What it set off removed it again.
+        result.success, result.instance = False, None
+        result.message = "removed again by what it set off"
 
 
 def _compute_ingame_time_expires(template: ConditionTemplate) -> datetime | None:
@@ -1275,22 +1447,35 @@ def _apply_single(
     template: ConditionTemplate,
     params: _ApplyConditionParams,
     ctx: _BulkConditionContext,
-) -> ApplyConditionResult:
+) -> tuple[ApplyConditionResult, InteractionResult]:
     """Apply a single condition using pre-fetched context data.
 
     Core logic extracted from apply_condition. All DB reads come from ctx;
-    only writes (create/save/delete) hit the database.
+    only writes (create/save/delete) hit the database. The second value holds any result
+    condition the caller still has to apply (``_apply_pending_results``).
     """
     prevention = _check_prevention_from_context(target.pk, template, ctx)
     if prevention:
-        return ApplyConditionResult(
-            success=False,
-            was_prevented=True,
-            prevented_by=prevention,
-            message=f"{template.name} was prevented by {prevention.name}",
+        return (
+            ApplyConditionResult(
+                success=False,
+                was_prevented=True,
+                prevented_by=prevention,
+                message=f"{template.name} was prevented by {prevention.name}",
+            ),
+            InteractionResult(),
         )
 
-    interaction_results = _process_interactions_from_context(target, template, ctx)
+    interaction_results = _process_interactions_from_context(target, template, params, ctx)
+    if interaction_results.consumed_because:
+        return (
+            ApplyConditionResult(
+                success=False,
+                message=interaction_results.consumed_because,
+                removed_conditions=interaction_results.removed,
+            ),
+            interaction_results,
+        )
 
     existing = ctx.get_existing_instance(target.pk, template.pk)
     if template.is_clash_lock:
@@ -1310,8 +1495,10 @@ def _apply_single(
 
     if existing:
         if existing.stacks < template.max_stacks and not _is_sight_recast(template, params):
-            return _handle_stacking(existing, template, params, interaction_results)
-        return _handle_refresh(existing, template, params, interaction_results)
+            stacked = _handle_stacking(existing, template, params, interaction_results)
+            return stacked, interaction_results
+        refreshed = _handle_refresh(existing, template, params, interaction_results)
+        return refreshed, interaction_results
 
     apply_result = _create_instance(template, params, interaction_results)
 
@@ -1323,7 +1510,7 @@ def _apply_single(
             new_inst,
         )
 
-    return apply_result
+    return apply_result, interaction_results
 
 
 def _is_converted(instance: ConditionInstance, template: ConditionTemplate) -> bool:
@@ -1523,6 +1710,7 @@ def apply_condition(  # noqa: PLR0913
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     apply_build_rate: bool = True,
     source_persona: "Persona | None" = None,
+    fired_rows: set[int] | None = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
@@ -1542,6 +1730,11 @@ def apply_condition(  # noqa: PLR0913
     ``discovery_fallback`` is the character who receives a discoverable condition's
     discovery when the target cannot earn achievements; it defaults to
     ``source_character``.
+
+    A row may take this condition away as it arrives; the result then has no instance and
+    ``message`` says why. A result condition from a merge or transform row is applied
+    before this returns and listed in ``applied_conditions``. ``fired_rows`` is that
+    chain's own record; no other caller passes it.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1600,8 +1793,9 @@ def apply_condition(  # noqa: PLR0913
         source_description=source_description,
         source_vow=_resolve_source_vow_anchor(source_character),
         source_item=source_item,
+        fired_rows=fired_rows if fired_rows is not None else set(),
     )
-    result = _apply_single(target, condition, params, ctx)
+    result, interaction_results = _apply_single(target, condition, params, ctx)
 
     _invalidate_condition_handler(target)
 
@@ -1624,6 +1818,9 @@ def apply_condition(  # noqa: PLR0913
             ),
             location=target_location,
         )
+
+    if interaction_results.pending:
+        _apply_pending_results(target, result, interaction_results, params.fired_rows)
 
     return result
 
@@ -1720,7 +1917,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         cast_success_level=app.cast_success_level,
         rides_cast=(app.target.pk, app.template.pk) in cast_applied,
     )
-    result = _apply_single(app.target, app.template, params, ctx)
+    result, interaction_results = _apply_single(app.target, app.template, params, ctx)
 
     # Invalidate immediately after the mutation and BEFORE emitting
     # CONDITION_APPLIED, mirroring the single-target apply_condition ordering.
@@ -1760,6 +1957,10 @@ def _bulk_apply_one(  # noqa: PLR0913
         # true at the end of every item, so nothing read between items stacks onto,
         # or re-inserts, a spent marker.
         ctx.forget_spent_instances(app.target.pk)
+
+    if interaction_results.pending:
+        _apply_pending_results(app.target, result, interaction_results, params.fired_rows)
+        ctx.reload()
 
     return result
 
@@ -1955,7 +2156,7 @@ def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
     if cast_applied is None:
         cast_applied = set()
 
-    return [
+    results = [
         _bulk_apply_one(
             app,
             ctx,
@@ -1968,6 +2169,31 @@ def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
         )
         for app in applications
     ]
+    _disown_taken_later(applications, results)
+    return results
+
+
+def _disown_taken_later(
+    applications: list[BulkConditionApplication], results: list[ApplyConditionResult]
+) -> None:
+    """Hand back no instance for one a later item of the same batch removed (#5854).
+
+    It did land, so ``success`` stays; a caller must not read or save the deleted row.
+    """
+    removed = {
+        (app.target.pk, template.pk)
+        for app, result in zip(applications, results, strict=True)
+        for template in result.removed_conditions
+    }
+    for app, result in zip(applications, results, strict=True):
+        result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
+        if (
+            result.instance is not None
+            and result.instance.pk is None
+            and (app.target.pk, app.template.pk) in removed
+        ):
+            result.instance = None
+            result.message = "removed again by a later one"
 
 
 def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionApplication) -> None:
@@ -2602,32 +2828,6 @@ def expire_scene_scoped_conditions(
 # =============================================================================
 
 
-def _should_remove_existing(
-    interaction: ConditionConditionInteraction,
-    incoming_condition: ConditionTemplate,
-) -> bool:
-    """Determine if an interaction should remove the existing condition."""
-    outcome = interaction.outcome
-    is_existing_owner = interaction.condition != incoming_condition
-
-    if outcome == ConditionInteractionOutcome.REMOVE_SELF:
-        # Remove self = existing condition removes itself when it reacts
-        return is_existing_owner
-
-    if outcome == ConditionInteractionOutcome.REMOVE_OTHER:
-        # Remove other = incoming's interaction removes the existing
-        return not is_existing_owner
-
-    if outcome in (
-        ConditionInteractionOutcome.REMOVE_BOTH,
-        ConditionInteractionOutcome.MERGE,
-    ):
-        # These always remove the existing condition
-        return True
-
-    return False
-
-
 def _tally_damage_interaction(
     result: DamageInteractionResult, interaction: ConditionDamageInteraction
 ) -> None:
@@ -2686,6 +2886,9 @@ def process_damage_interactions(
 
     for interaction in interactions:
         instance = instance_map.get(interaction.condition_id)
+        # A condition an earlier row applied may have taken this one off (#5854).
+        if instance is not None and instance.pk is None:
+            continue
         if not instance:
             continue
 
@@ -2712,6 +2915,7 @@ def process_damage_interactions(
         )
         if apply_result.success and apply_result.instance:
             result.applied_conditions.append(apply_result.instance)
+        result.applied_conditions.extend(apply_result.applied_conditions)
 
     # Invalidate once after all interactions — covers removed conditions.
     # apply_condition (above) also invalidates, but if only removals occurred

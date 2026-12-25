@@ -1988,6 +1988,17 @@ class ConditionConditionInteraction(NaturalKeyMixin, SharedMemoryModel):
     class Meta:
         unique_together = ["condition", "other_condition", "trigger"]
 
+    def clean(self) -> None:
+        super().clean()
+        if (
+            self.outcome
+            in (ConditionInteractionOutcome.MERGE, ConditionInteractionOutcome.TRANSFORM_SELF)
+            and self.result_condition_id is None
+        ):
+            raise ValidationError(
+                {"result_condition": "Choose a result condition, or pick a different outcome."}
+            )
+
     def __str__(self) -> str:
         return (
             f"{self.condition.name} + {self.other_condition.name} "

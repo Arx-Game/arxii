@@ -121,6 +121,14 @@ For every new or changed effect field, effect row or handler in the diff:
    reads one shared predicate with them (`PlaceTest.harms_on_failure`,
    `adds_on_failure`). Ask for a test with each field blank.
 
+9. **Every choice on an authored row is read, and reaches the arriving side too (#5854).**
+   `ConditionConditionInteraction` offered seven outcomes and three triggers; three
+   outcomes, one trigger and `result_condition` were never acted on, because resolution
+   could only remove the condition that was already there. For a diff that adds or reads a
+   `TextChoices` column that drives an effect, walk each member (and each pairing of two
+   such columns) to the line that acts on it, in both directions of a two-sided row, and
+   for a single application and a batch.
+
 ## What a finding looks like
 
 Per finding: file:line of the effect (the field, row or handler), the
