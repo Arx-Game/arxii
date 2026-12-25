@@ -11,7 +11,11 @@ have no verb or button yet, so their dispatch seam is sent here directly
 
 from __future__ import annotations
 
+from datetime import timedelta
+from unittest.mock import Mock, patch
+
 from django.test import tag
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
@@ -21,28 +25,36 @@ from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import JourneyCase
-from world.areas.constants import AreaLevel
+from world.areas.constants import AreaLevel, GridOrigin
 from world.areas.factories import AreaFactory
+from world.areas.models import Area
 from world.buildings.constants import ConditionTier
 from world.buildings.factories import (
     BuildingFactory,
     BuildingKindFactory,
     BuildingListingFactory,
+    BuildingPermitDetailsFactory,
     DecorationKindFactory,
     PropertyGrantProfileFactory,
 )
 from world.buildings.models import (
     ArchitecturalStyle,
+    Building,
     BuildingListing,
     BuildingSizeTier,
     InteriorDesignDetails,
     ProjectTemplate,
     RoomDecoration,
 )
+from world.buildings.polish_services import apply_project_completion
 from world.buildings.property_grant_services import grant_property_house
 from world.buildings.room_services import link_rooms
+from world.buildings.seeds import ensure_building_size_tiers
 from world.conditions.factories import CapabilityTypeFactory
 from world.currency.services import get_or_create_purse
+from world.game_clock.models import ScheduledTaskRecord
+from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
+from world.game_clock.tasks import register_all_tasks
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
 from world.locations.constants import HolderType, LocationParentType, LocationRole
@@ -65,10 +77,13 @@ from world.mechanics.factories import (
 from world.mechanics.models import ObjectProperty
 from world.projects.constants import ProjectKind
 from world.projects.models import Project
+from world.projects.services import scan_active_projects
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
+from world.traits.services import ensure_canonical_check_outcome
 
+WEEKLY_UPKEEP_TASK = "buildings.weekly_upkeep"
 ROOM_USAGE_FIRST_LINE = "room dig <direction>="
 NOT_THE_GM = "Only the scene's GM or staff can do that."
 
@@ -875,14 +890,17 @@ class KeepingTheHouseUp(HouseCase):
         self.assertEqual(told.detail.message, "This room isn't part of a building.")
         self.assertFalse(Project.objects.exists())
 
+    @tag("regression")
     def test_bringing_a_granted_house_to_life(self) -> None:
-        """Web only: nothing sends ``start_building_activation`` yet (recorded on #3657)."""
+        """Regression for #5766. The house is hers from the grant, with no deed added by hand.
+
+        Web only: nothing sends ``start_building_activation`` yet (recorded on #3657).
+        """
         BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
         profile = PropertyGrantProfileFactory(
             activation_target_tier=ConditionTier.RAMSHACKLE, activation_cost_floor_coppers=100
         )
         granted = grant_property_house(self.owner, profile)
-        own_area(self.owner, granted.area)
         hall = granted.entry_room.objectdb
         self.ysmay.location = hall
         self.hobb.location = hall
@@ -908,7 +926,6 @@ class KeepingTheHouseUp(HouseCase):
         lively = grant_property_house(
             self.owner, PropertyGrantProfileFactory(activation_target_tier=None)
         )
-        own_area(self.owner, lively.area)
         told = self.web(
             self.ysmay, "start_building_activation", room_id=lively.entry_room.objectdb_id
         )
@@ -946,3 +963,283 @@ class KeepingTheHouseUp(HouseCase):
         )
         told = self.web(self.ysmay, "purchase_building", listing_id=listing.pk)
         self.assertEqual(told.detail.message, "That property has already sold.")
+
+
+@tag("regression")
+class TheWayIntoANewHouse(JourneyCase):
+    """Regression for #5766. A new house had no deed and no exit, so its owner could not use it.
+
+    Lantern Ward has one street, Lantern Street, and Ysmay and Hobb stand in it.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_room_size_tiers()
+        ensure_building_size_tiers()
+        self.ward = AreaFactory(name="Lantern Ward", level=AreaLevel.WARD)
+        self.street = self.street_in(self.ward, "Lantern Street")
+        self.ysmay = self.make_player("Ysmay", room=self.street)
+        self.hobb = self.make_player("Hobb", room=self.street)
+        self.cottage = PropertyGrantProfileFactory(
+            building_kind=BuildingKindFactory(name="Cottage"), ward_area=self.ward
+        )
+
+    def street_in(self, area: Area, name: str) -> ObjectDB:
+        """An outdoor room of ``area``, live in the world."""
+        room = self.make_room(name)
+        RoomProfile.objects.update_or_create(
+            objectdb=room, defaults={"area": area, "is_outdoor": True}
+        )
+        return room
+
+    def house_for(self, character: ObjectDB) -> Building:
+        return grant_property_house(character.sheet_data.primary_persona, self.cottage)
+
+    def hall_of(self, building: Building) -> ObjectDB:
+        return building.entry_room.objectdb
+
+    def staff_member(self) -> ObjectDB:
+        marrow = self.make_player("Marrow", room=self.make_room("The Map Room"))
+        staff(self, marrow)
+        return marrow
+
+    def test_she_walks_in_from_the_street_builds_and_walks_out(self) -> None:
+        """Regression for #5766. A granted house had no exit from its ward."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.telnet(self.ysmay, "cottage")
+        self.assertEqual(self.ysmay.location, hall)
+        self.assertIn("Kitchen dug.", self.telnet(self.ysmay, "room/dig north=Kitchen"))
+        self.assertEqual(exits_named(hall), ["north", "out"])
+        # The house is open to a caller, who still may not build in it.
+        self.telnet(self.hobb, "cottage")
+        self.assertEqual(self.hobb.location, hall)
+        self.assertIn("You don't own this room.", self.telnet(self.hobb, "room/dig east=Nook"))
+        self.telnet(self.ysmay, "out")
+        self.assertEqual(self.ysmay.location, self.street)
+
+    def test_the_name_of_a_granted_house_does_not_say_whose_it_is(self) -> None:
+        """Regression for #5766. ``where`` printed "grant for Ysmay" beside whoever stood there."""
+        house = self.house_for(self.ysmay)
+        self.telnet(self.hobb, "cottage")
+        self.assertEqual(self.hobb.location, self.hall_of(house))
+
+        online = [Mock(puppet=self.hobb)]
+        with patch("evennia.SESSION_HANDLER.get_sessions", return_value=online):
+            told = strip_ansi(self.telnet(self.hobb, "where"))
+
+        self.assertIn("Hobb: ", told)
+        self.assertIn("Cottage at Lantern Ward", told)
+        self.assertNotIn("grant for", told)
+
+    def test_two_houses_on_one_street_have_different_names(self) -> None:
+        """Regression for #5766. Each house of a ward has an exit of its own name."""
+        hers = self.hall_of(self.house_for(self.ysmay))
+        his = self.hall_of(self.house_for(self.hobb))
+        self.assertEqual(exits_named(self.street), ["Cottage", "Cottage 2"])
+        self.telnet(self.ysmay, "cottage")
+        self.assertEqual(self.ysmay.location, hers)
+        self.telnet(self.hobb, "cottage 2")
+        self.assertEqual(self.hobb.location, his)
+
+    def villa_on_a_permit(self) -> Building:
+        """Ysmay uses a permit in Lantern Ward, pays the project, and the villa is finished."""
+        kind = BuildingKindFactory(name="Villa")
+        self.ward.allowed_building_kinds.add(kind)
+        permit = BuildingPermitDetailsFactory(
+            building_kind=kind, item_instance__holder_character_sheet=self.ysmay.sheet_data
+        )
+        permit.approved_wards.add(self.ward)
+        told = self.web(
+            self.ysmay,
+            "activate_permit",
+            target=permit.item_instance,
+            target_size=1,
+            target_grandeur=1,
+        )
+        self.assertTrue(told.detail.success, told.detail.message)
+        project = Project.objects.get(kind=ProjectKind.BUILDING_CONSTRUCTION)
+        coppers = project.threshold_target * 100
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = coppers
+        purse.save()
+        self.telnet(self.ysmay, f"project/donate {project.pk}={coppers}")
+        ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Failure")
+        scan_active_projects()
+        return Building.objects.get(source_project=project)
+
+    def test_a_house_built_on_a_permit_is_hers_and_opens_on_the_street(self) -> None:
+        """Regression for #5766. A finished construction project left no deed and no exit."""
+        villa = self.villa_on_a_permit()
+        self.assertEqual(villa.owner_persona, self.ysmay.sheet_data.primary_persona)
+        self.telnet(self.ysmay, "villa")
+        self.assertEqual(self.ysmay.location, self.hall_of(villa))
+        self.assertIn("Kitchen dug.", self.telnet(self.ysmay, "room/dig north=Kitchen"))
+        self.telnet(self.ysmay, "out")
+        self.assertEqual(self.ysmay.location, self.street)
+
+    def test_a_house_built_on_a_permit_pays_its_upkeep_from_her_purse(self) -> None:
+        """Regression for #5766. With no owner named, the villa's upkeep had no purse to pay it.
+
+        The server's own scheduler charges the week: 120 coppers of upkeep out of 500.
+        """
+        villa = self.villa_on_a_permit()
+        apply_project_completion(
+            villa,
+            ProjectTemplate.objects.create(name="Marble Foyer", weekly_upkeep_cost=120),
+        )
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = 500
+        purse.save()
+        clear_registry()
+        self.addCleanup(clear_registry)
+        register_all_tasks()
+        for task in get_registered_tasks():
+            ScheduledTaskRecord.objects.create(
+                task_key=task.task_key,
+                enabled=task.task_key == WEEKLY_UPKEEP_TASK,
+                last_run_at=timezone.now() - timedelta(days=8),
+            )
+        self.assertEqual(run_due_tasks(), [WEEKLY_UPKEEP_TASK])
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 380)
+        self.assertEqual(run_due_tasks(), [], "one week is charged once")
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 380)
+        villa.refresh_from_db()
+        self.assertEqual(villa.upkeep_arrears, 0)
+
+    def test_a_bought_house_opens_on_the_street(self) -> None:
+        """Regression for #5766. A house bought for coin had no exit from its ward either."""
+        listing = BuildingListingFactory(
+            price_coppers=500,
+            building__area=AreaFactory(
+                name="The Corner House", level=AreaLevel.BUILDING, parent=self.ward
+            ),
+            building__kind=BuildingKindFactory(name="Townhouse"),
+        )
+        hall, profile = room_in_building(
+            self, "Entry Hall", listing.building.area, size=RoomSizeTier.objects.get(name="Modest")
+        )
+        listing.building.entry_room = profile
+        listing.building.save()
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = 500
+        purse.save()
+        told = self.web(self.ysmay, "purchase_building", listing_id=listing.pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.telnet(self.ysmay, "townhouse")
+        self.assertEqual(self.ysmay.location, hall)
+
+    def test_a_house_waits_for_its_ward_to_get_a_street(self) -> None:
+        """Regression for #5766. Staff publish the ward's first street and the house opens on it."""
+        bare = AreaFactory(name="Bare Ward", level=AreaLevel.WARD)
+        self.cottage.ward_area = bare
+        self.cottage.save()
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.assertEqual(exits_named(hall), [])
+
+        lane = self.street_in(bare, "Bare Lane")
+        RoomProfile.objects.filter(objectdb=lane).update_with_reason(
+            reason="the canvas digs a room unpublished", origin=GridOrigin.AUTHORED
+        )
+        profile = RoomProfile.objects.get(objectdb=lane)
+        profile.published_at = None
+        profile.is_outdoor = False
+        profile.save()
+        marrow = self.staff_member()
+        told = self.web(marrow, "staff_publish_room", room_id=lane.pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.assertEqual(exits_named(lane), [], "an indoor room is no street")
+        told = self.web(marrow, "staff_edit_room", room_id=lane.pk, is_outdoor=True)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.web(marrow, "staff_publish_room", room_id=lane.pk)
+        self.assertEqual(exits_named(lane), ["Cottage"], "publishing again adds no second exit")
+        self.ysmay.location = lane
+        self.telnet(self.ysmay, "cottage")
+        self.assertEqual(self.ysmay.location, hall)
+
+    def test_she_cannot_cut_her_house_off_from_the_street(self) -> None:
+        """Regression for #5766. The one way in cannot be removed from inside the house."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.ysmay.location = hall
+        self.assertIn(
+            "Removing that exit would cut off: Entry Hall.",
+            self.telnet(self.ysmay, "room/removeexit out"),
+        )
+        self.assertEqual(exits_named(hall), ["out"])
+        self.assertEqual(exits_named(self.street), ["Cottage"])
+
+    def test_she_cannot_drop_the_room_the_street_leads_to(self) -> None:
+        """Regression for #5766. Dropping a porch that staff linked to the street cut her off."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.ysmay.location = hall
+        self.telnet(self.ysmay, "room/dig south=Porch")
+        porch = ObjectDB.objects.get(db_key="Porch")
+        marrow = self.staff_member()
+        self.hobb.location = marrow.location
+        told = self.web(marrow, "staff_unlink_rooms", exit_id=exit_named(self.street, "Cottage").pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.web(
+            marrow,
+            "staff_link_rooms",
+            room_a_id=self.street.pk,
+            room_b_id=porch.pk,
+            name_ab="Porch",
+            name_ba="out",
+        )
+        self.telnet(self.ysmay, "south")
+        self.assertIn(
+            "Removing this room would cut off: Entry Hall.",
+            self.telnet(self.ysmay, "room/drop/confirm"),
+        )
+        self.assertEqual(self.ysmay.location, porch)
+
+    def test_a_caller_shown_out_stands_in_the_street(self) -> None:
+        """Regression for #5766. "north" sorts before "out", so he was shown into her kitchen."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.ysmay.location = hall
+        self.hobb.location = hall
+        self.telnet(self.ysmay, "room/dig north=Kitchen")
+        self.telnet(self.ysmay, "expel Hobb")
+        self.assertEqual(self.hobb.location, self.street)
+
+    def test_a_house_follows_the_streets_staff_move_and_remove(self) -> None:
+        """Regression for #5766. A house lost its way in with its street, or never got one."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        lane = self.street_in(self.ward, "Lamp Lane")
+        marrow = self.staff_member()
+        for character in (self.ysmay, self.hobb):
+            character.location = marrow.location
+        told = self.web(marrow, "staff_remove_room", room_id=self.street.pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.assertEqual(exits_named(lane), ["Cottage"])
+        self.assertEqual(exits_named(hall), ["out"])
+
+        # A house of a bare ward opens when a street is moved in, or an area that has one.
+        for name, moves_an_area in (("Ash Ward", False), ("Birch Ward", True)):
+            ward = AreaFactory(name=name, level=AreaLevel.WARD, origin=GridOrigin.AUTHORED)
+            self.cottage.ward_area = ward
+            self.cottage.save()
+            waiting = self.hall_of(self.house_for(self.hobb))
+            self.assertEqual(exits_named(waiting), [])
+            row = AreaFactory(name=f"{name} Row", level=AreaLevel.NEIGHBORHOOD)
+            road = self.street_in(row, f"{name} Road")
+            if moves_an_area:
+                told = self.web(marrow, "edit_area", area_id=row.pk, parent_id=ward.pk)
+            else:
+                told = self.web(marrow, "staff_move_room", room_id=road.pk, area_id=ward.pk)
+            self.assertTrue(told.detail.success, told.detail.message)
+            self.assertEqual(exits_named(waiting), ["out"], name)
+
+    def test_a_building_nobody_owns_stays_shut(self) -> None:
+        """Regression for #5766. Publishing a street opens owned houses only."""
+        area = AreaFactory(name="The Shell", level=AreaLevel.BUILDING, parent=self.ward)
+        building = BuildingFactory(area=area)
+        shell, profile = room_in_building(
+            self, "Shell Hall", area, size=RoomSizeTier.objects.get(name="Modest")
+        )
+        building.entry_room = profile
+        building.save()
+        self.web(self.staff_member(), "staff_publish_room", room_id=self.street.pk)
+        self.assertEqual(exits_named(shell), [])

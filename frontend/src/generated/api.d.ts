@@ -4834,7 +4834,7 @@ export interface paths {
      *
      *     Returns character sheet data for a single character. The response
      *     includes a `can_edit` flag based on whether the requesting user is
-     *     the original creator or staff.
+     *     the character's present player or staff.
      */
     get: operations['character_sheets_retrieve'];
     put?: never;
