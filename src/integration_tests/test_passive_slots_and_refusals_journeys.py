@@ -306,7 +306,7 @@ class AFighterWhoHasLeftAlready(_Weir):
         mira.save()
 
         self.assertIn(
-            "You are not in an encounter you can leave right now.",
+            "You are not in a fight that you can leave.",
             self.telnet(mira, "combat leave"),
         )
 

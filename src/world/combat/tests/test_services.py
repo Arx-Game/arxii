@@ -421,7 +421,7 @@ class LeaveEncounterTest(TestCase):
 
     def test_leave_blocked_when_party_combat(self) -> None:
         participant = make_fight(status=RoundStatus.BETWEEN_ROUNDS).participant
-        with pytest.raises(ValueError, match="not one you can leave"):
+        with pytest.raises(ValueError, match="only leave an open fight"):
             leave_encounter(participant)
 
 

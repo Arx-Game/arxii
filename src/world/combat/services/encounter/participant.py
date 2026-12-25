@@ -31,8 +31,8 @@ BEATEN_MESSAGE = CasterBeaten.user_message
 CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 ALREADY_LEFT_MESSAGE = "You have already left this fight."
-NOT_A_LEAVABLE_FIGHT_MESSAGE = "This fight is not one you can leave."
-NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE = "You are not in an encounter you can leave right now."
+NOT_A_LEAVABLE_FIGHT_MESSAGE = "You can only leave an open fight."
+NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE = "You are not in a fight that you can leave."
 _SIDES_OF_A_DUEL = 2
 
 
