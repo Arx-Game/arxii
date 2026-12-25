@@ -20,6 +20,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
+from actions.factories import ConsequencePoolFactory
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import ComesAndGoes
 from web.api.mixins import ACTING_CHARACTER_HEADER
@@ -27,11 +28,12 @@ from world.action_points.models import ActionPointPool
 from world.areas.factories import AreaFactory
 from world.buildings.factories import BuildingKindFactory
 from world.buildings.seeds import ensure_building_permit_template
+from world.channels.constants import ChannelKind
 from world.channels.factories import ChannelFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.currency.services import get_or_create_purse
-from world.items.factories import ItemInstanceFactory, OutfitFactory
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, OutfitFactory
 from world.npc_services.factories import (
     FunctionaryFactory,
     NPCRoleFactory,
@@ -39,6 +41,7 @@ from world.npc_services.factories import (
     PermitOfferDetailsFactory,
 )
 from world.npc_services.models import NPCStanding
+from world.npc_services.services import adjust_npc_affection
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import InteractionFactory
@@ -187,6 +190,20 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
         standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
         self.assertEqual(standing.affection, 3)
 
+    @tag("regression")
+    def test_regard_lost_after_a_conversation_was_left_stays_lost(self) -> None:
+        """Regression for #5593. Replacing the conversation wrote back its own total, and what
+        the clerk had come to feel since was undone."""
+        for _ in range(2):
+            self.start("kestrel")
+            self.chat_as("kestrel")
+        standing = NPCStanding.objects.get(persona=self.sheet("kestrel").primary_persona)
+        adjust_npc_affection(standing.persona, standing.npc_persona, delta=-5)
+
+        again = self.start("kestrel")
+
+        self.assertEqual(again.data["current_rapport"], 1)
+
 
 class PagesOfTwoTabs(TwoTabs):
     @tag("regression")
@@ -284,6 +301,22 @@ class PagesOfTwoTabs(TwoTabs):
             joined.data["display_label"].endswith("player of Marlow"), joined.data["display_label"]
         )
 
+    @tag("regression")
+    def test_a_channel_the_tabs_character_may_not_speak_in_offers_nobody(self) -> None:
+        """Regression for #5593. Kestrel belongs to the organization, and Marlow does not."""
+        org = OrganizationFactory()
+        OrganizationMembershipFactory(
+            organization=org, persona=self.sheet("kestrel").primary_persona
+        )
+        channel = ChannelFactory(kind=ChannelKind.ORG, organization=org)
+
+        joined = self.post(
+            "marlow", reverse("channels:channel-subscription-list"), {"channel": channel.pk}
+        )
+
+        self.assertEqual(joined.status_code, status.HTTP_201_CREATED, joined.data)
+        self.assertIsNone(joined.data["display_tenure"], joined.data)
+
 
 class ALentNpcsThings(TwoTabs):
     """Marlow is lent. The borrower sees and uses its things, and the owner does not."""
@@ -330,5 +363,19 @@ class ALentNpcsThings(TwoTabs):
             with self.subTest(url=url):
                 response = owner.get(url)
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-        used = owner.post(f"/api/items/inventory/{self.coat.pk}/use/", {}, format="json")
-        self.assertEqual(used.status_code, status.HTTP_404_NOT_FOUND)
+
+    @tag("regression")
+    def test_only_the_borrower_uses_them(self) -> None:
+        """Regression for #4418. The owner used what the borrower was told is not there."""
+        self.coat.template = ItemTemplateFactory(
+            name="Flask", is_consumable=True, max_charges=2, on_use_pool=ConsequencePoolFactory()
+        )
+        self.coat.charges = 2
+        self.coat.save()
+        url = f"/api/items/inventory/{self.coat.pk}/use/"
+
+        refused = self.api(self.account()).post(url, {}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_404_NOT_FOUND)
+        used = self.api(self.borrower).post(url, {}, format="json")
+        self.assertEqual(used.status_code, status.HTTP_200_OK, used.data)
+        self.assertEqual(used.data["charges_remaining"], 1)

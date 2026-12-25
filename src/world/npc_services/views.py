@@ -83,6 +83,7 @@ from world.npc_services.serializers import (
 from world.npc_services.services import (
     InteractionSession,
     RecordedProfileError,
+    adjust_npc_affection,
     complete_recorded_profile,
     serialize_npc_session_state,
 )
@@ -254,20 +255,22 @@ def _rehydrate(request: Request, character_id: int) -> InteractionSession:
 def _close_left_behind(request: Request, character: "Character") -> None:
     """End the conversation a new one of the same character replaces.
 
-    A reload of the page closes the dialog without ending it. Regard gained in it was paid
-    for, so it is kept the way ending the conversation keeps it. A conversation that moved
-    no regard writes nothing, so it cannot undo regard earned since it was opened.
+    A reload of the page closes the dialog without ending it. The regard it moved was paid
+    for, so that much is added to what the NPC feels now. Ending the conversation would write
+    its own total instead, and undo whatever moved the regard since it was opened.
     """
     key = _session_key(character.pk)
     state = request.session.get(key)
     if state is None:
         return
-    if state["current_rapport"] != state["opening_rapport"]:
+    moved = state["current_rapport"] - state["opening_rapport"]
+    if moved:
         try:
             left = _rehydrate(request, character.pk)
         except NotFound:
             return
-        end_npc_interaction.run(actor=character, session=left)
+        if left.npc_persona is not None:
+            adjust_npc_affection(left.persona, left.npc_persona, delta=moved)
     request.session.pop(key, None)
 
 
