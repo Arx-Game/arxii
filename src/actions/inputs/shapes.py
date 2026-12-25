@@ -157,8 +157,8 @@ class Shape(ABC):
         """Why the actor cannot name anything of this shape now, or None when they can.
 
         ``bind_inputs`` refuses with it before looking anything up, so a closed moment never
-        reads as a name not found. Only an input the value was given to is asked, so an action
-        that also works without that input is not refused.
+        reads as a name not found. An optional input with no default that was left out is not
+        asked, so an action that also works without it is not refused.
         """
         return None
 

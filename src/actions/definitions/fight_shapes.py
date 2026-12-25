@@ -269,6 +269,9 @@ class ActiveClash(Shape):
     The value is the ``Clash`` row.
     """
 
+    def closed_to(self, actor: ObjectDB) -> str | None:
+        return _no_round(actor)
+
     def _rows(self, actor: ObjectDB) -> list[Any]:
         from world.combat.constants import ClashStatus  # noqa: PLC0415
         from world.combat.models import Clash  # noqa: PLC0415

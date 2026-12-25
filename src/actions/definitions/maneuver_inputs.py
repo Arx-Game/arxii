@@ -94,7 +94,14 @@ class AnyFighter(Shape):
         return (ActiveAlly(), ActiveOpponent())
 
     def closed_to(self, actor: ObjectDB) -> str | None:
-        return ActiveAlly().closed_to(actor)
+        """Why the actor's own fight takes no name now. In no fight, a name is just not found:
+        ``taunt`` and ``use`` work there too, and a mistyped name must be named."""
+        from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+            NOT_IN_ACTIVE_ROUND_MESSAGE,
+        )
+
+        reason = ActiveAlly().closed_to(actor)
+        return None if reason == NOT_IN_ACTIVE_ROUND_MESSAGE else reason
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return any(each.admits(actor, value, bound) for each in self._shapes())

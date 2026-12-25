@@ -3564,8 +3564,9 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. A shape that cannot be
   read at this moment says why (`Shape.closed_to`), and `bind_inputs` refuses with that line before
   looking anything up. The fight's ally and foe shapes use it: with no round taking declarations
-  the line is the maneuvers' own (`not_in_round_message`), never that the name was not found. Only an
-  input that was given a value is asked, so `rally` and `taunt` outside a fight still work. The
+  the line is the maneuvers' own (`not_in_round_message`), never that the name was not found. An
+  optional input with no default that was left out is not asked, so `rally` outside a fight still
+  works, and `AnyFighter` (`taunt`, `use ... on`) says it only to somebody in a fight. The
   `command-forms`
   hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
   [command-syntax.md](command-syntax.md).

@@ -525,7 +525,12 @@ class APageAMomentBehind(_AtTheWeir):
             with self.subTest(status=status):
                 self.set_status(status)
                 self.assert_both_routes_say(lambda _name, said=sentence: said)
-                for line in ("combat cover Tomas", "combat rally Tomas", "combat parley Bandit"):
+                for line in (
+                    "combat cover Tomas",
+                    "combat rally Tomas",
+                    "combat parley Bandit",
+                    "clash Bandit with Still Water",
+                ):
                     with self.subTest(line=line):
                         self.assertIn(sentence, self.telnet(self.mira(), line))
 
@@ -537,6 +542,24 @@ class APageAMomentBehind(_AtTheWeir):
         for line in ("combat cover Tomas", "combat parley Bandit"):
             with self.subTest(line=line):
                 self.assertIn("You are not in an active combat round.", self.telnet(sefa, line))
+
+    @tag("regression")
+    def test_a_mistyped_taunt_outside_a_fight_names_the_name(self) -> None:
+        """Regression for #5843. The line said that she was in no combat round."""
+        self.set_status(RoundStatus.COMPLETED)
+
+        self.assertIn("'Tomsa' not found.", self.telnet(self.mira(), "taunt Tomsa"))
+        taunted = self.telnet(self.mira(), "taunt Tomas")
+        self.assertNotIn("active combat round", taunted)
+        self.assertNotIn("not found", taunted)
+
+    def test_a_request_without_a_name_reads_the_number_it_sent(self) -> None:
+        self.gm_removes()
+
+        response = self.post("cover", {"ally_participant_id": self.tomas_seat_pk})
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["detail"], f"'{self.tomas_seat_pk}' not found.")
 
     def test_a_rally_and_a_cast_outside_a_fight_still_work(self) -> None:
         self.set_status(RoundStatus.COMPLETED)
