@@ -967,6 +967,7 @@ def anima_band_for(current: int, maximum: int) -> str:
 # old frontend filtered on a field the serializer never sent, making web
 # imbuing unreachable on every server).
 IMBUING_RITUAL_NAME = "Rite of Imbuing"
+WEAVING_RITUAL_NAME = "Rite of Weaving"
 IMBUING_SERVICE_PATH = "world.magic.services.spend_resonance_for_imbuing"
 
 

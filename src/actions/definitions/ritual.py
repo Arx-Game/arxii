@@ -20,7 +20,7 @@ very early; magic/combat models pull in much of the world graph).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -330,6 +330,60 @@ class PerformRitualAction(Action):
         )
 
 
+class _FinisherRefused(Exception):
+    """Carries a refusal out of the transaction so the rite before it is undone."""
+
+    def __init__(self, result: ActionResult) -> None:
+        super().__init__(result.message)
+        self.result = result
+
+
+def perform_rite_and_finish(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ritual: Any,
+    finisher: Callable[[], ActionResult],
+    *,
+    components: list[Any],
+    **rite_kwargs: Any,
+) -> ActionResult:
+    """Perform a ceremony and its finisher as one act, for a web request that sends one POST.
+
+    The rite runs with its own checks and costs, and a rite that refuses is answered as it
+    would be alone. A finisher that refuses undoes the rite, so nothing is left pending and
+    nothing is spent. The finisher runs alone when ``ritual`` is None or was performed
+    earlier and still waits.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.magic.models import PendingRitualEffect  # noqa: PLC0415
+
+    sheet = actor.sheet_data
+    waiting = PendingRitualEffect.objects.filter(character=sheet, ritual=ritual)
+    if ritual is None or waiting.exists():
+        return finisher()
+    channelled = sheet.anima_or_none if ritual.anima_requirement > 0 else None
+    try:
+        with _spend_restored_on_raise(components, channelled), transaction.atomic():
+            rite = PerformRitualAction().run(
+                actor=actor, ritual=ritual, components_provided=components, **rite_kwargs
+            )
+            if not rite.success:
+                return rite
+            result = finisher()
+            if not result.success:
+                raise _FinisherRefused(result)
+    except _FinisherRefused as refused:
+        return refused.result
+    return result
+
+
+def carried_components(actor: ObjectDB) -> list[Any]:  # noqa: OBJECTDB_PARAM - the actor
+    """The items ``actor`` carries: what a rite performed alone may take its components from."""
+    return [
+        instance for obj in actor.contents if (instance := obj.item_instance_or_none) is not None
+    ]
+
+
 @contextmanager
 def _spend_restored_on_raise(components: list[Any], anima: Any) -> Iterator[None]:
     """Put what a perform spends back in memory when the perform raises after spending it.
@@ -442,13 +496,13 @@ class PerformNamedRitualAction(PerformRitualAction):
             fields = self._service_fields(ritual, kwargs)
         if isinstance(fields, ActionResult):
             return fields
-        components = [
-            instance
-            for obj in actor.contents
-            if (instance := obj.item_instance_or_none) is not None
-        ]
         return PerformRitualAction.execute(
-            self, actor, context, ritual=ritual, components_provided=components, **fields
+            self,
+            actor,
+            context,
+            ritual=ritual,
+            components_provided=carried_components(actor),
+            **fields,
         )
 
     # -- the Rite of Honors ----------------------------------------------------------------

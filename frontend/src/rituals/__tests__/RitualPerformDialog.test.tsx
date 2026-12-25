@@ -9,6 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { RitualPerformDialog } from '../components/RitualPerformDialog';
@@ -51,6 +52,7 @@ function makeMutationError(error: Error) {
 }
 
 vi.mock('@/rituals/queries');
+vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 vi.mocked(queries.usePerformRitual).mockReturnValue(makeMutationIdle());
 
 // Mock domain field backing APIs (required by field components rendered via RitualForm)
@@ -326,5 +328,25 @@ describe('RitualPerformDialog', () => {
     // Verify reset was called
     expect(mockReset).toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the server's line when the ritual is done", async () => {
+    mockMutate.mockImplementation((_body, options) =>
+      options.onSuccess({
+        ritual_id: 1,
+        execution_kind: 'CEREMONY',
+        message: 'You begin Soul Tether.',
+      })
+    );
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <RitualPerformDialog {...defaultProps} />
+      </Wrapper>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /perform/i }));
+
+    expect(toast.success).toHaveBeenCalledWith('You begin Soul Tether.');
   });
 });

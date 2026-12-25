@@ -484,6 +484,11 @@ class SessionNotInPendingError(RitualSessionError):
     SAFE_MESSAGES = frozenset({user_message})
 
 
+class SessionExpiredError(RitualSessionError):
+    user_message = "This ritual invitation has run out."
+    SAFE_MESSAGES = frozenset({user_message})
+
+
 class ThresholdNotMetError(RitualSessionError):
     user_message = "Not enough participants have accepted yet."
     SAFE_MESSAGES = frozenset({user_message})

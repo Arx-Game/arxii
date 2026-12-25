@@ -4931,6 +4931,10 @@ inductee's current Path). PC or academy NPC. Validated by `assert_can_officiate`
 **Testament.** The inductee's `participant_kwargs["testament"]` string is their player-composed
 oration. The service appends a citation of their qualifying `LegendEntry` deeds (up to 3,
 by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`.
+The pose is sent live to whoever may read the stored one, after the session commits, both here
+and at the registration rite (#5827). The registration rite (`register_durance_via_session`) refuses a character who
+is registered already ("Corvin is already registered for the Durance."), and it sends the room
+no line of its own: no antiphon text has been written and there is no place to write one.
 **No `LegendEntry` is minted** for within-tier advances. No resonance plumbing is added
 (a Ritual of the Durance is just a Scene → normal social-scene benefits apply). No boons are stacked on
 the inductee.
@@ -8259,6 +8263,26 @@ Telnet parity: `train technique <technique> [=<ap>]` / bare `train technique` fo
 | `/thread-pull-preview/?character_sheet=<id>` | POST | Read-only preview; body `{tier, thread_ids[] (any resonances), payers? ({thread_id: resonance_id}), burn_parts? ([{resonance_id, points}]), action_context?, technique_id?, target_id?, wound_id?}`; returns resonance/anima cost + `affordable` + `resolved_effects[]` + `per_thread[]` (every held resonance as a payer option with its cost, balance, effects and `level_read`) |
 | `/rituals/perform/?character_sheet=<id>` | POST | Dispatch a Ritual via `PerformRitualAction.run()` (`actions/definitions/ritual.py`, key `perform_ritual`; shared with telnet `CmdRitual`, #1331). Body `{ritual_id, kwargs, components[]}`; Imbuing takes `{thread_id, resonance_id}` in kwargs (the view resolves the thread; `resonance_id` must be a resonance the character holds, #5123) |
 | `/teaching-offers/` | GET | Read-only list of `ThreadWeavingTeachingOffer` records |
+
+**The two thread rites (#5827).** `WeaveThreadAction` and `ImbueAction` each finish a
+CEREMONY ritual found by name ("Rite of Weaving", "Rite of Imbuing"). The default-rows
+button's "Thread rites" group creates both, `client_hosted`, with `PLACEHOLDER` text; a ritual
+of either name that staff already have is left as it is. On telnet the rite is its own step
+(`ritual Rite of Weaving`, then `thread weave`). The web sends one request: `POST /threads/`
+and the imbue form of `/rituals/perform/` both go through `perform_rite_and_finish`
+(`actions/definitions/ritual.py`), which runs the rite with its own checks and costs (the weave
+takes components from what the character carries, as telnet does; imbuing takes the request's
+`components`) and then the finisher. A refused finisher undoes the rite, so nothing is pending
+or spent. A rite performed earlier and still waiting is finished without being performed again.
+A second live thread on one anchor is refused with "You already have a thread on that. Imbue it
+instead."
+
+**The answer to a ritual for one person** carries `message`, the line telnet prints, and the
+Rituals page shows it.
+
+**An invitation that ran out** (`RitualSession.expires_at`): `accept_session` and
+`fire_session` raise `SessionExpiredError` ("This ritual invitation has run out."), and both
+lists (`GET /rituals/sessions/`, `ritual sessions`) leave it out. No job deletes the row.
 
 **API conventions.**
 - A mutation acts as the tab's character (`X-Character-ID`, read as `acting_persona`), or,

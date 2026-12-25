@@ -554,7 +554,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     who may initiate the ritual without coupling magic to any specific domain),
     `PendingRitualEffect` (in-progress CEREMONY record; unique per `(character, ritual)`;
     created by `PerformRitualAction`, consumed by finisher action `WeaveThreadAction`
-    or `ImbueThreadAction`),
+    or `ImbueAction`; the web performs rite and finisher together through
+    `actions.definitions.ritual.perform_rite_and_finish`, #5827),
     `RitualComponentRequirement` (exactly one of three modes, by `CheckConstraint`:
     template-mode `item_template`; touchstone-mode `min_touchstone_tier` FK to
     `ResonanceTier`, #707, ADR-0087; target-resonance mode `matches_target_resonance` with

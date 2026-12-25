@@ -105,7 +105,6 @@ from world.magic.models import (
     Gift,
     GlimpseTag,
     PendingAlteration,
-    PendingRitualEffect,
     PoseEndorsement,
     Resonance,
     ResonanceGrant,
@@ -1848,28 +1847,35 @@ class RitualPerformView(APIView):
             return Response({"detail": err.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return None
 
-    def _run_imbue_finisher(self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> Response:
-        """Fuse the telnet ``thread imbue`` finisher onto a web-hosted Rite of Imbuing.
+    def _run_imbue_finisher(
+        self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict, components: list
+    ) -> Response:
+        """Perform a web-hosted Rite of Imbuing and the telnet ``thread imbue`` finisher.
 
         The canonical rite is CEREMONY-kind: performing it only mints the
         PendingRitualEffect the telnet finisher consumes. The web is the
-        "specialized host UI" (Ritual.client_hosted) and sends one POST, so the
-        finisher runs here -- without it the pending effect was created and the
-        imbue silently never happened (2026-07 audit).
+        "specialized host UI" (Ritual.client_hosted) and sends one POST, so both
+        run here -- without the finisher the pending effect was created and the
+        imbue silently never happened (2026-07 audit). A refused imbue leaves no
+        rite in progress and nothing spent (#5123, #5827).
         """
         from actions.definitions.imbue import ImbueAction  # noqa: PLC0415
+        from actions.definitions.ritual import perform_rite_and_finish  # noqa: PLC0415
 
-        finisher_result = ImbueAction().run(
-            actor=sheet.character,
-            thread=kwargs["thread"],
-            amount=kwargs["amount"],
-            resonance_id=kwargs["resonance"].pk,
+        actor = sheet.character
+        finisher_result = perform_rite_and_finish(
+            actor,
+            ritual,
+            lambda: ImbueAction().run(
+                actor=actor,
+                thread=kwargs["thread"],
+                amount=kwargs["amount"],
+                resonance_id=kwargs["resonance"].pk,
+            ),
+            components=components,
+            **kwargs,
         )
         if not finisher_result.success:
-            # The web sends one POST and has no later finisher to complete the rite, so a
-            # refused imbue ends it: left pending, the next valid imbue would be answered
-            # "A Rite of Imbuing is already in progress." (#5123).
-            PendingRitualEffect.objects.filter(character=sheet, ritual=ritual).delete()
             return Response({"detail": finisher_result.message}, status=status.HTTP_400_BAD_REQUEST)
         imbue_result = finisher_result.data.get("result")
         return Response(
@@ -1911,9 +1917,11 @@ class RitualPerformView(APIView):
             return error
 
         from actions.definitions.ritual import PerformRitualAction  # noqa: PLC0415
-        from world.magic.services.ritual_form import (  # noqa: PLC0415
-            SOUL_TETHER_RESCUE_SERVICE_PATH,
-        )
+
+        # The canonical Rite of Imbuing is CEREMONY-kind, and the web sends one POST
+        # for the rite and its finisher.
+        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
+            return self._run_imbue_finisher(sheet, ritual, kwargs, components)
 
         # Both telnet and web converge on PerformRitualAction.run() (#1331).
         # run() does not propagate the ritual-surface exceptions: the action
@@ -1931,33 +1939,21 @@ class RitualPerformView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # The canonical Rite of Imbuing is CEREMONY-kind: performing it only
-        # mints the PendingRitualEffect the telnet ``thread imbue`` finisher consumes.
-        # The web is the "specialized host UI" (Ritual.client_hosted) and sends
-        # one POST — fuse the finisher here so thread/amount actually apply
-        # (2026-07 audit: without this the pending effect was created and the
-        # imbue silently never happened).
-        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
-            return self._run_imbue_finisher(sheet, ritual, kwargs)
-
         result = action_result.data.get("result")
+        # The action's line, which a service result may extend (the thread retune does), so
+        # the web shows what telnet prints.
         payload: dict = {
             "ritual_id": ritual.pk,
             "execution_kind": ritual.execution_kind,
+            "message": action_result.message,
         }
         if ritual.execution_kind == RitualExecutionKind.SERVICE and result is not None:
-            # The action's line, which a service result may extend (the thread retune does),
-            # so the web shows what telnet prints.
-            payload["message"] = action_result.message
             payload["new_perks_open"] = bool(action_result.data.get("new_perks_open"))
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
                 else _model_ref(result)
             )
-        elif ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
-            # Its own action performs it and answers with a line, not a result.
-            payload["message"] = action_result.message
         return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -3331,6 +3327,10 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 to_attr="references_cached",
             ),
         )
+        if self.action == "list":
+            # One that ran out is left out of the list; asked for by id it still answers,
+            # so that accepting or firing it is refused in words.
+            qs = qs.filter(expires_at__gt=timezone.now())
         user = self.request.user
         if user.is_staff:
             return qs.order_by("-created_at")
