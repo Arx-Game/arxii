@@ -236,14 +236,11 @@ class _RespondCommand(ArxCommand):
         if args.isdigit():
             return qs.filter(pk=int(args)).first()
         # A request from a sender since blocked or muted is not offered (#5846).
-        return next(
-            (
-                row
-                for row in qs.order_by("-id")
-                if not closed_waiting_ids([(row.pk, row.initiator_persona, row.target_persona)])
-            ),
-            None,
+        waiting = list(qs.order_by("-id").select_related("initiator_persona", "target_persona"))
+        hidden = closed_waiting_ids(
+            (row.pk, row.initiator_persona, row.target_persona) for row in waiting
         )
+        return next((row for row in waiting if row.pk not in hidden), None)
 
 
 class _PromptResponseCommand(_RespondCommand):

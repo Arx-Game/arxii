@@ -179,6 +179,7 @@ def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
     own list is not filtered.
     """
     from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     joined = RitualSessionParticipant.objects.filter(
         character_sheet_id__in=sheet_ids, state=ParticipantState.ACCEPTED
@@ -189,7 +190,7 @@ def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
         )
         .exclude(session__initiator_id__in=sheet_ids)
         .exclude(session_id__in=joined)
-        .select_related("persona")
+        .select_related("persona", "character_sheet", "session__initiator")
     )
     if not rows:
         return set()
@@ -200,8 +201,14 @@ def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
             character_sheet_id=F("session__initiator_id"),
         ).select_related("persona")
     }
+    # A face since removed, or no row for the initiator: the face worn now stands in.
     return closed_waiting_ids(
-        (row.session_id, leaders[row.session_id], row.persona) for row in rows
+        (
+            row.session_id,
+            leaders.get(row.session_id) or active_persona_for_sheet(row.session.initiator),
+            row.persona or active_persona_for_sheet(row.character_sheet),
+        )
+        for row in rows
     )
 
 

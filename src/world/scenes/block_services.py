@@ -491,13 +491,54 @@ def closed_waiting_ids(rows: Iterable[tuple[int, Persona, Persona]]) -> set[int]
     """The waiting requests a block or an IC mute keeps out of their target's lists (#5846).
 
     Each row is ``(id, the sender's face, the face asked)``, as the request stored them. The
-    rows stay in the database, and the sender's own lists are not filtered.
+    rows stay in the database, and the sender's own lists are not filtered. The same Block and
+    IC mute scope as ``social_control_excluded_target_ids``, read in three queries however
+    many requests and senders there are, since a list has many senders and one reader.
     """
-    return {
-        pk
-        for pk, sender, target in rows
-        if social_control_excluded_target_ids(initiator_persona=sender, target_personas=[target])
-    }
+    rows = list(rows)
+    if not rows:
+        return set()
+
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+
+    player_ids_by_sheet = dict(
+        RosterTenure.objects.filter(
+            roster_entry__character_sheet_id__in={
+                face.character_sheet_id for _pk, *faces in rows for face in faces
+            },
+            end_date__isnull=True,
+        ).values_list("roster_entry__character_sheet_id", "player_data_id")
+    )
+    players = set(player_ids_by_sheet.values())
+    blocks = list(_active_blocks().filter(owner_id__in=players, blocked_player_id__in=players))
+    mutes = list(Mute.objects.filter(owner_id__in=players, mute_ic=True))
+
+    closed: set[int] = set()
+    for pk, sender, target in rows:
+        sender_player = player_ids_by_sheet.get(sender.character_sheet_id)
+        target_player = player_ids_by_sheet.get(target.character_sheet_id)
+        if sender_player is None or target_player is None:
+            continue
+        if any(
+            {block.owner_id, block.blocked_player_id} == {sender_player, target_player}
+            and _block_matches_target(
+                block,
+                target=target,
+                initiator=sender,
+                target_player_id=target_player,
+                initiator_player_id=sender_player,
+            )
+            for block in blocks
+        ) or any(
+            mute.owner_id == target_player
+            and (
+                mute.muted_persona_id == sender.pk
+                or (mute.account_level and mute.muted_player_id == sender_player)
+            )
+            for mute in mutes
+        ):
+            closed.add(pk)
+    return closed
 
 
 def org_join_blocked(*, joining_sheet: CharacterSheet, member_sheets: Any) -> bool:
