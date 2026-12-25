@@ -83,7 +83,7 @@ A complete lightweight marker is the only path to `status:implementing` without
 `spec:approved`. A standard/heavyweight packet still requires the human-authorized
 spec gate after its product brief and technical design are complete.
 
-**Slices of an approved spec.** Slices are only for parallel builds; an approved spec otherwise ships as one PR that closes its issue (ADR-5072, Step 2). A slice issue declares its parent with one line `Slice N of #M` before `<!-- spec:start -->` (or at the top of a body without spec markers). `validate-discovery.sh` then passes `status:implementing` only if #M is open and carries `spec:approved`, and fails closed on a fetch error, a closed or missing parent, or more than one parent line. The slice's marker is its honest lane (`heavyweight` or `standard`, `state=complete`). Never write a lightweight marker to get past the check; that marker is for genuinely bounded work only, and a dispatch for a slice must say so.
+**Slices of an approved spec.** An approved spec ships as one PR that closes its issue (ADR-5804, Step 2). Slices are for parallel builds. They are also the last resort for a change that stays over the size limit after its scope and its build were made smaller. A slice issue declares its parent with one line `Slice N of #M` before `<!-- spec:start -->` (or at the top of a body without spec markers). `validate-discovery.sh` then passes `status:implementing` only if #M is open and carries `spec:approved`, and fails closed on a fetch error, a closed or missing parent, or more than one parent line. The slice's marker is its honest lane (`heavyweight` or `standard`, `state=complete`). Never write a lightweight marker to get past the check; that marker is for genuinely bounded work only, and a dispatch for a slice must say so.
 
 **Two equally valid approval routes.** Accept an existing `spec:approved` label
 immediately, without receipts, identity attribution or historical reconstruction;
@@ -321,13 +321,11 @@ later gets closed as should-not-do (#1357/#1358).
 (owner ruling 2026-10-31, after #4783's two follow-ups sat waiting on him with
 nothing to decide):
 
-- **Decided extension.** The spec or the maintainer's recorded rulings already
-  say what it is, it reuses a pattern the spec builds or the code has, and it adds
-  no player- or staff-facing surface the spec hasn't shown. A missing tuning
-  number does not make it undecided (config values never gate). It is **in
-  scope**: list it in the spec's Scope section as a numbered build step and build
-  it in the same PR, without a new spec approval. Never park one as a follow-up
-  for the maintainer to pick up.
+- **Extension.** Something more that the spec could do, and that needs no
+  decision. It is **in scope only when the spec's promise is untrue without it**;
+  then it is a numbered build step, and it needs no new spec approval. Otherwise
+  leave it out and name it in one line under "Left out". Never file it for the
+  maintainer to pick up, and never build it because it is close by (ADR-5804).
 - **Design question.** A fork whose answer could change what the spec promises
   a player, remove something a design built, or touch what cannot be put back.
   Only this kind stops the build (Step 9). Anything else, choose and say what you
@@ -335,19 +333,28 @@ nothing to decide):
 - **New capability.** Something nothing in the game promises yet: ask first,
   as below.
 
-**An approved spec ships as one PR that closes its issue** (ADR-5072; owner
-rulings 2026-11-08 and 2026-11-11: "We should only use slices if we can do
-parallel implementations - if they're sequential, then they buy us nothing").
-The numbered Scope items are build order inside that PR. A gate inside the work,
-such as a demo the maintainer approves before one part is built, is a pause in
-the same PR, not a reason to split. **Slices are only for parallel builds:** split
+**Size the spec before you post it** (ADR-5804, CLAUDE.md "Keep a change small").
+Count the files the Scope items will touch, tests and docs included. Above 40, run
+`scope-simplicity-critic` on the spec again with that number, and take its cuts
+into the spec. The spec says how many files it expects and what was left out. Do
+not reach for several PRs here: a spec that needs them is too large a spec.
+
+**An approved spec below the limit ships as one PR that closes its issue.** The
+numbered Scope items are build order inside that PR. A gate inside the work, such
+as a demo the maintainer approves before one part is built, is a pause in the same
+PR, not a reason to split. **Slices have two uses.** One is a parallel build: split
 when two or more parts touch independent files and none needs another's output,
 so separate implementers can build them at once. Then the parent stays open while
 slices remain, because a slice skips the spec gate only while its parent is open
 and carries `spec:approved`. Each slice gets its own child issue (`Slice N of #M`,
 filed with `file-followup.sh` when implementation starts, slice 1 included) and
-its PR closes that child, never the parent. Never slice a sequence where each
-part builds on the last; that is one PR.
+its PR closes that child, never the parent. The other use is the last resort for a
+change that is still over 50 files or 10,000 lines after its scope and its build
+were made smaller. There each slice is built on the branch of the one before, so
+nothing waits for a merge (`PR_BASE=<that branch>` for `open-pr.sh`), and its body
+says what was tried first. When the slice before it has merged, merge `main` into
+the next one, change its base to `main`, and enqueue it then. Enqueuing it earlier
+would merge it into the other branch and leave its issue open.
 
 **Before posting the spec, and before any issue body you file, dispatch the
 `plain-prose-reviewer` agent (Haiku, `tools/agents/`) on the text** and fix every
@@ -400,6 +407,13 @@ straight to `superpowers:subagent-driven-development`.** Subagent-driven is the
 standing default for this project; the execution-mode selection is not a
 decision the user wants to make. (Inline execution is only for when subagents
 are unavailable.)
+
+**Keep it small while you build.** Build what the plan lists and nothing beside it.
+After each part, run `lean-diff-reviewer` on that part's diff and take its
+findings in before the next part starts, while deleting is still cheap. The commit
+hook prints the size of the branch once it passes 30 files or 5,000 lines. When it
+does, stop adding and go through the order in CLAUDE.md: less scope, a simpler
+build, and only then slices.
 
 Follow the plan if one exists; otherwise implement directly. Commit
 frequently. The plan's spec-review-loop applies to brainstorming runs; for
@@ -455,6 +469,11 @@ On conflict (exit 4):
   `strategy`).
 
 ### 5. Push & open PR
+
+`open-pr.sh` stops above 50 files or 10,000 changed lines. Go back to "Keep it
+small while you build". Set `PR_SIZE_REASON` only when the change cannot be
+divided (a regenerated migration chain, a rename that has to land at once); it goes
+into the body and says what was taken out and why the rest cannot be smaller.
 
 **This step runs automatically once implementation + task/whole-branch review
 are clean — it is not a separate phase requiring a fresh user request or
@@ -581,8 +600,9 @@ and address (or consciously drop) these findings directly.
 Only file a follow-up for something that genuinely needs its own PR — a
 separable system, scope well beyond this issue, or an open design question
 needing a human call — and say what the blocker is in the issue body.
-**A decided extension of the approved spec is not a follow-up**: it is in scope
-(Step 2's three kinds) and is built in this PR; it does not wait on anyone.
+**An extension of the approved spec is never a follow-up issue.** Step 2's three
+kinds say what happens to it: it is built in this PR when the spec's promise is
+untrue without it, and otherwise it is left out and named in one line.
 For each such follow-up, call
 `scripts/file-followup.sh <title> <body-path> <labels...>` NOW (before
 opening the PR) and collect the issue numbers.
@@ -901,14 +921,15 @@ Run `scripts/post-merge-cleanup.sh <branch> <pr-N>`. Read the JSON:
   file with `scripts/file-followup.sh` only for a genuine, stated blocker
   (CLAUDE.md "Fold In, Don't File" — the same default as Step 5).
 
-#### Checkpoints and parallel slices
+#### Checkpoints and slices
 
 Most specs ship as one PR (Step 2), so this applies in two cases: a checkpoint
-the build paused at, and a parallel slice set. If the merged PR closed a
+the build paused at, and a set of slices. If the merged PR closed a
 `Slice N of #M` issue, read #M's Scope section and its open slice children.
 Then, without asking:
 
-- **Open parallel slices remain:** run `scripts/start-work.sh` on each one not
+- **Open slices remain:** for one that was built on the merged branch, change its
+  base to `main` and enqueue it. For the others run `scripts/start-work.sh` on each one not
   yet started and carry it through this same lifecycle (no spec gate: the
   validator passes it while #M is open with `spec:approved`). Tell the
   maintainer in one line what you are starting; they can stop it, but nothing
