@@ -122,8 +122,7 @@ class TreatmentCandidateViewTests(ApiClientMixin, TestCase):
 
     def test_a_signed_out_request_is_refused(self) -> None:
         """Whose wounds can be treated is for a signed-in player to ask."""
-        self.client.force_authenticate(user=None)
-        response = self._get()
+        response = self._get(client=self.api())
         assert response.status_code in (
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
@@ -134,7 +133,9 @@ class TreatmentCandidateViewTests(ApiClientMixin, TestCase):
         """The X-Character-ID header must name a character the account plays."""
         SceneFactory(is_active=True, room=self.room)
         _give_account_character(AccountFactory(), self.target_char)
-        response = self._get(character_header=str(self.target_char.id))
+        client = self.api(self.user)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.target_char.pk))
+        response = self._get(client=client)
         assert response.status_code == status.HTTP_403_FORBIDDEN
         assert "candidates" not in response.data
 

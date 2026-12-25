@@ -718,7 +718,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         self.assertEqual(oldest["outcome_name"], "Success")
         self.assertEqual(oldest["scene_id"], self.scene.pk)
         # The pose alone was about the goal as well, so the goal's record holds it alone.
-        of_the_goal = self.as_ysmay().get(
+        of_the_goal = self.api_as(self.ysmay).get(
             "/api/quirks/tagged-checks/",
             {"goal": self.goal.pk, "character_sheet": self.ysmay.pk},
         )
@@ -734,7 +734,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
 
         self.assertEqual(noted.status_code, 200, noted.content)
         self.assertEqual(noted.json()["note"], "The first time she enjoyed losing.")
-        cleared = self.as_ysmay().patch(
+        cleared = self.api_as(self.ysmay).patch(
             f"/api/quirks/tagged-checks/{oldest['id']}/?character_sheet={self.ysmay.pk}",
             {"note": ""},
             format="json",
