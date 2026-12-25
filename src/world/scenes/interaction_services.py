@@ -2556,7 +2556,7 @@ def record_mutter_interaction(  # noqa: PLR0913 - on_before_push is the #3783 le
 
     ``language`` (#2993) stamps only the full-text interaction -- the
     fragment is already garbled by the mutter mechanic itself, so it stays
-    untagged. ``on_before_push`` runs before the full row's push, as in ``record_interaction``.
+    untagged. ``on_before_push`` is ``record_interaction``'s, called for the full text.
     """
     receiver_personas = personas_for_characters(receivers) or []
 

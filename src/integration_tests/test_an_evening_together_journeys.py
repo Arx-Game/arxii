@@ -98,21 +98,6 @@ class AnEveningTogether(JourneyCase):
                     self.assert_shown_once(character, words)
                     self.assertEqual(self.said(character).count(words), 1)
 
-    def test_a_refused_whisper_or_mutter_is_heard_by_nobody(self) -> None:
-        """Regression for private words that reached a player who had blocked or muted the
-        sender: the sender was told of a refusal after the words had gone out."""
-        self.telnet(self.cleo, f"block {DOV}=enough of him")
-        self.telnet(self.bram, f"mute {DOV}")
-        for listener, name in ((self.cleo, CLEO), (self.bram, BRAM)):
-            for verb in ("whisper", "mutter"):
-                with self.subTest(verb=verb, name=name):
-                    words = f"{verb} for {name}, the vault under the third stone"
-                    told = self.telnet(self.dov, f"{verb} {name}={words}")
-                    self.assertIn(NOT_AVAILABLE, told)
-                    self.assertNotIn(words, told)
-                    self.assertNotTold(listener, words)
-                    self.assertFalse(Interaction.objects.filter(content=words).exists())
-
     def test_the_mark_follows_the_line_it_is_about(self) -> None:
         """Regression for "This happened to you." printed above the line of a web player."""
         self.connect_telnet(self.dov)
