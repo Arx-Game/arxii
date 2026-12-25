@@ -293,13 +293,13 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         """Whether the sender is told that ``character`` is not online.
 
         So they are when no session plays them. A ``dropped`` page, one that a block or a mute
-        keeps from them, is one they never learn of, so its answer says no more than ``who``
-        does: they read as away while they are concealed, or wear a face that the sender has
-        not traced to them.
+        keeps from them, is one they never learn of, so its answer tells the sender nothing
+        new: they read as away while they are concealed from the sender, or wear a face that
+        the sender has not traced to them.
         """
+        from world.conditions.services import can_perceive, is_concealed  # noqa: PLC0415
         from world.roster.services.presence import session_count  # noqa: PLC0415
         from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
-        from world.scenes.presence import who_listing  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         if not session_count(character):
@@ -307,10 +307,8 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         if not dropped:
             return False
         worn = active_persona_for_sheet(character.sheet_data)
-        shown = {entry.persona_id for entry in who_listing(self._sender_account())}
-        return worn.pk not in shown or not identity_revealed_to_viewer(
-            worn, viewer_sheet=sender_char.sheet_data
-        )
+        unseen = is_concealed(character) and not can_perceive(sender_char, character)
+        return unseen or not identity_revealed_to_viewer(worn, viewer_sheet=sender_char.sheet_data)
 
     def func(self) -> None:
         """Execute the page command."""

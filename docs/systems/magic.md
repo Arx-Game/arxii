@@ -6876,7 +6876,8 @@ full design is `docs/architecture/soul-tether.md`; the corruption side is `docs/
   the partner accepts, then the first fires (`accept_soul_tether_via_session`). Telnet `tether burden|bear`
   drafts that session; there is no direct REST route. The two tether rites have code names on their rows,
   so players read `Ritual.player_name` ("Rite of the Soul Tether", "Rite of Soul Tether Rescue"),
-  while commands and services still look them up by `name`. On the web each player picks the resonance of
+  while services look them up by `name`. A typed ritual name may be either one (`RitualRow` in
+  `actions/definitions/ritual_inputs.py`). On the web each player picks the resonance of
   their own half (#5765): the one who begins with `resonance_id`, an invited Sinner with
   `sinner_resonance_id` as they accept (telnet `ritual join <id> role=sinner resonance=<name>`).
   Telnet's `resonance=` names the Sinner's half and `channel=` the Sineater's, whoever begins. A

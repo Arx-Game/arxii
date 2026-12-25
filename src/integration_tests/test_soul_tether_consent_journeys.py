@@ -190,6 +190,25 @@ class EveryLineNamesTheRiteInWords(_TwoWillingSouls):
 
 
 @tag("regression")
+class TheShownNameCanBeTyped(_TwoWillingSouls):
+    """Regression for the two tether rites showing a name that typing was refused."""
+
+    def test_the_shown_name_drafts_the_session(self) -> None:
+        told = self.telnet(
+            self.ysmay, f"ritual draft {RITE} invite=Corvin role=sinner resonance=Ruin"
+        )
+
+        self.assertIn(f"drafted: {RITE}.", told)
+
+    def test_the_shown_name_performs_like_the_code_name(self) -> None:
+        by_code_name = self.telnet(self.corvin, "ritual soul_tether_rescue")
+
+        self.assertEqual(
+            self.telnet(self.corvin, "ritual Rite of Soul Tether Rescue"), by_code_name
+        )
+
+
+@tag("regression")
 class ARefusedBondSaysWhyWhenFired(_TwoWillingSouls):
     """Regression for #5479.
 

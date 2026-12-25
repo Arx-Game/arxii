@@ -33,6 +33,7 @@ from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import PersonaDiscoveryFactory
 from world.scenes.models import BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.tasks import block_finalize_task
+from world.stealth.services import start_sneaking
 from world.traits.factories import CheckSystemSetupFactory
 
 
@@ -319,6 +320,27 @@ class KeepingSomeoneOut(JourneyCase):
         ConditionInstanceFactory(target=self.ysmay, condition=shrouded)
         for sender in (self.hobb, self.bram):
             self.assertEqual(self.telnet(sender, "page Ysmay=Hm?").strip(), away)
+        self.assertNotTold(self.ysmay, "pages:")
+
+    @tag("regression")
+    def test_a_dropped_page_to_a_hider_the_sender_sees_reads_as_sent(self) -> None:
+        """Regression for a blocked or muted sender who could see a hidden Ysmay being told
+        that she was not online, which only a dropped page did."""
+        self.bring_online(self.ysmay, self.hobb, self.bram)
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.ysmay, "mute Bram=ooc")
+        ConditionTemplateFactory(
+            name="Concealed",
+            category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
+        )
+        self.assertTrue(start_sneaking(self.ysmay))
+        away = "Character 'Ysmay' is not online."
+
+        for sender in (self.hobb, self.bram):
+            self.assertEqual(self.telnet(sender, "page Ysmay=Hm?").strip(), away)
+            self.telnet(self.ysmay, f"sneak/reveal {sender.db_key}")
+            told = self.telnet(sender, "page Ysmay=I see you.")
+            self.assertEqual(told.strip(), "You page Ysmay: I see you.")
         self.assertNotTold(self.ysmay, "pages:")
 
     def test_a_page_reaches_somebody_who_wears_a_mask(self) -> None:
