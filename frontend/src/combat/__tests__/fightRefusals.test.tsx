@@ -75,8 +75,26 @@ const choice = {
   resolved: false,
 };
 
+const bandit = {
+  id: 9,
+  name: 'Bandit',
+  status: 'active',
+  tier: 'mook',
+  health_percentage: 100,
+  active_conditions: [],
+  harvest_offers: [],
+};
+
+/** The body of the declaration the page posted: a combat route's, or a dispatch's kwargs. */
+function posted(): Record<string, unknown> {
+  const call = vi.mocked(apiFetch).mock.calls.find(([, options]) => options?.method === 'POST');
+  const body = JSON.parse(String(call?.[1]?.body));
+  return body.kwargs ?? body;
+}
+
 /** Show the panel for one fight; every POST is refused with `sentence`, in its route's way. */
 function showPanel(status: string, joined: boolean, sentence: string, extra: object = {}) {
+  vi.mocked(apiFetch).mockClear();
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
     if (url.endsWith('/dispatch/')) return json({ success: false, message: sentence });
     if (options?.method === 'POST') return json({ detail: sentence }, 400);
@@ -150,6 +168,33 @@ describe('the fight panel says why the server refused', () => {
     expect(await screen.findByTestId(error)).toHaveTextContent(
       `Cannot ${control}: character is dead.`
     );
+  });
+
+  it.each([
+    ['Cover', 'cover', 'maneuver-error'],
+    ['Rally', 'rally', 'rally-error'],
+  ])('on %s, sends the name it showed beside the id', async (_, control, error) => {
+    showPanel('declaring', true, "'Tomas' not found.");
+
+    await userEvent.click(await screen.findByTestId(`${control}-ally-select`));
+    await userEvent.click(await screen.findByRole('option', { name: 'Tomas' }));
+    await userEvent.click(screen.getByTestId(`${control}-confirm-btn`));
+
+    expect(await screen.findByTestId(error)).toHaveTextContent("'Tomas' not found.");
+    expect(posted()).toMatchObject({
+      ally_participant_id: 2,
+      labels: { ally_participant_id: 'Tomas' },
+    });
+  });
+
+  it('on Parley, sends the name it showed beside the id', async () => {
+    showPanel('declaring', true, "'Bandit' not found.", { opponents: [bandit] });
+
+    await userEvent.click(await screen.findByTestId('opponent-menu-trigger-9'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Parley/ }));
+
+    expect(await screen.findByText("'Bandit' not found.")).toBeInTheDocument();
+    expect(posted()).toMatchObject({ opponent_id: 9, labels: { opponent_id: 'Bandit' } });
   });
 
   it('on a combo upgrade', async () => {

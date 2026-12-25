@@ -582,7 +582,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey,
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
       void label;
     });
@@ -653,7 +653,7 @@ describe('CombatantsList', () => {
       expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'taunt',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
     });
 
@@ -694,7 +694,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'combat_engage',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
     });
 
@@ -755,7 +755,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'combat_disengage',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
       expect(screen.queryByTestId('opponent-combat_engage-10')).not.toBeInTheDocument();
     });
@@ -1047,7 +1047,7 @@ describe('ally taunt menu', () => {
     expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'taunt',
-      kwargs: { ally_participant_id: 2 },
+      kwargs: { ally_participant_id: 2, labels: { ally_participant_id: 'Kira' } },
     });
   });
 

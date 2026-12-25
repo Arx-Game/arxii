@@ -93,6 +93,9 @@ class AnyFighter(Shape):
     def _shapes(self) -> tuple[Shape, ...]:
         return (ActiveAlly(), ActiveOpponent())
 
+    def closed_to(self, actor: ObjectDB) -> str | None:
+        return ActiveAlly().closed_to(actor)
+
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return any(each.admits(actor, value, bound) for each in self._shapes())
 

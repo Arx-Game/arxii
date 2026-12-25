@@ -53,6 +53,18 @@ def declaring_participant(
     )
 
 
+def _no_round(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> str | None:
+    """Why no fighter can be named now, or None while a round takes the actor's declarations.
+
+    The line the maneuvers' own gates give, so a closed round never reads as a name not found.
+    """
+    from actions.definitions.combat_maneuvers import not_in_round_message  # noqa: PLC0415
+
+    return None if declaring_participant(actor) else not_in_round_message(actor)
+
+
 def _encounter(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> CombatEncounter | None:
@@ -66,6 +78,9 @@ class ActiveOpponent(Shape):
 
     The value is the ``CombatOpponent`` row. The web names one by ``<name>_id``.
     """
+
+    def closed_to(self, actor: ObjectDB) -> str | None:
+        return _no_round(actor)
 
     def _rows(self, actor: ObjectDB) -> list[CombatOpponent]:
         from world.combat.constants import OpponentStatus  # noqa: PLC0415
@@ -104,6 +119,9 @@ class ActiveAlly(Shape):
     Typed, a name is matched as ``rows_named`` matches a worn face, so a masked ally answers
     only to the face worn. The value is the ``CombatParticipant`` row.
     """
+
+    def closed_to(self, actor: ObjectDB) -> str | None:
+        return _no_round(actor)
 
     def _rows(self, actor: ObjectDB) -> list[CombatParticipant]:
         from world.combat.constants import ParticipantStatus  # noqa: PLC0415
