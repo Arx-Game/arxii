@@ -13,9 +13,11 @@ import { fireEvent, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const connectMock = vi.fn();
+const reconnectMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: connectMock,
+    reconnect: reconnectMock,
     send: vi.fn(),
     disconnectAll: vi.fn(),
     executeAction: vi.fn(),
@@ -52,6 +54,7 @@ import {
   startSession,
   setSessionConnectionStatus,
   setSessionLifecycle,
+  setSessionEntryError,
 } from '@/store/gameSlice';
 import { readTabIdentity } from '@/store/browsingIdentity';
 import type { MyRosterEntry } from '@/roster/types';
@@ -174,6 +177,23 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
 
     expect(screen.getByText('Connection lost.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
-    await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Aria'));
+    await waitFor(() => expect(reconnectMock).toHaveBeenCalledWith('Aria'));
+  });
+
+  it("shows the server's refusal in a scene instead of a lost connection", () => {
+    // Regression for a banner that said the connection was lost after a refusal.
+    store.dispatch(setSessionEntryError({ character: 'Aria', error: 'Aria cannot be played.' }));
+    store.dispatch(setSessionLifecycle({ character: 'Aria', lifecycleState: 'entry-error' }));
+    renderWithProviders(
+      <GameWindow
+        characters={[aria, bianca]}
+        onModeChange={vi.fn()}
+        personaId={null}
+        sceneFeed={{ sceneId: '7', interactions: [], hasNextPage: false, fetchNextPage: vi.fn() }}
+      />
+    );
+
+    expect(screen.getByText('Aria cannot be played.')).toBeInTheDocument();
+    expect(screen.queryByText('Connection lost.')).not.toBeInTheDocument();
   });
 });

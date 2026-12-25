@@ -825,6 +825,9 @@ the tab's own.
   is not dropped: the switch line names the new character to that session alone, and
   its rooms are shown. The game
   page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
+  They connect with `useGameSocket().reconnect`, which also replaces a socket that is open
+  but never entered (the server refused the character, or has not answered). After a
+  refusal a scene's banner shows the server's own sentence.
 - **A switch asks the server again (#5831).** Most query keys do not name the
   character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
   `AuthProvider`) marks every kept answer but `['account']` old when this tab's

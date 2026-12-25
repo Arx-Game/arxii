@@ -229,7 +229,10 @@ function GameWindowStatus({
   const gaveUp = !awaitingRoom && showsScene && effectiveLifecycle === 'entry-error';
   let entryCopy = 'Connection lost. Reconnecting…';
   if (gaveUp) {
-    entryCopy = session.isConnected ? 'Connection error.' : 'Connection lost.';
+    // A refusal is the server's own sentence, and its connection is not lost.
+    entryCopy = session.isConnected
+      ? 'Connection error.'
+      : (session.entryError ?? 'Connection lost.');
   } else if (session.isConnected) {
     entryCopy = 'Waiting for a location.';
   }
@@ -614,7 +617,7 @@ export function GameWindow({
   // conversation tab is its own audience and is identified by its own key.
   const draftConversation = selectedConversation ?? ROOM_ANCHOR_CONVERSATION;
   const dispatch = useAppDispatch();
-  const { connect, requestRoomState } = useGameSocket();
+  const { connect, reconnect, requestRoomState } = useGameSocket();
   const selectCharacter = useSelectCharacterMutation();
   const { sessions, active } = useAppSelector((state) => state.game);
 
@@ -853,15 +856,15 @@ export function GameWindow({
   const { effectiveLifecycle, playReady } = gameWindowReadiness(session, lifecycleState);
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
 
-  const handleTabClick = async (name: MyRosterEntry['name']) => {
+  const handleTabClick = async (name: MyRosterEntry['name'], open = connect) => {
     const entry = characters.find((c) => c.name === name);
     // A session whose character the roster no longer lists under that name.
     if (!entry) {
       dispatch(setActiveSession(name));
-      if (!sessions[name].isConnected) connect(name);
+      if (!sessions[name].isConnected) open(name);
       return;
     }
-    await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
+    await dispatch(switchTabCharacter(entry, open, selectCharacter.mutateAsync));
   };
 
   return (
@@ -882,14 +885,14 @@ export function GameWindow({
             characters={characters}
             active={active}
             sessions={sessions}
-            onTabClick={handleTabClick}
+            onTabClick={(name) => void handleTabClick(name)}
             onRetryLocation={() => {
               if (!active) return;
               if (session.isConnected) {
                 requestRoomState(active);
               } else {
                 // Takes the tab up again: the saved choice goes before the socket (#5844).
-                void handleTabClick(active);
+                void handleTabClick(active, reconnect);
               }
             }}
             attentionOptionsFor={attentionOptionsFor}
@@ -946,7 +949,7 @@ export function GameWindow({
             notes={visibleNoteList}
             effectiveLifecycle={effectiveLifecycle}
             active={active}
-            connect={handleTabClick}
+            connect={(name) => handleTabClick(name, reconnect)}
             onAvatarClick={onAvatarClick}
             onAddTarget={onAddTarget}
             onAttachAction={onAttachAction}

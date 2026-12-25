@@ -471,6 +471,25 @@ describe('the Reconnect buttons of the game page (#5844)', () => {
   });
 });
 
+describe('Reconnect on a socket that is open but never entered', () => {
+  // Regression for a Reconnect button that did nothing once the server had refused the
+  // character or had not answered, because the old socket was still open.
+  it('replaces the socket', async () => {
+    writeTabIdentity(ASTER);
+    unread = 'pending';
+    renderPage(<GamePage />);
+    await waitFor(() => expect(log).toContain('socket'), { timeout: 3000 });
+    const first = FakeSocket.instances[0];
+    act(() => first.open());
+    act(() => first.push('command_error', { command: 'puppet', error: 'Not yet.' }));
+
+    const [button] = await screen.findAllByRole('button', { name: 'Reconnect' });
+    await userEvent.click(button);
+
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
+  });
+});
+
 describe('an automatic reconnect (#5844)', () => {
   afterEach(async () => {
     // Let the save land and the account be read again.

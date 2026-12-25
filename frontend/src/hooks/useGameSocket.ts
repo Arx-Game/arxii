@@ -1227,16 +1227,12 @@ export function useGameSocket() {
   );
 
   /**
-   * Resume a session after the browser wakes from a suspended page.
-   *
-   * A suspended WebSocket can remain in OPEN state while its transport is
-   * already unusable. Remove it before starting the replacement so the stale
-   * close event cannot reset the fresh session. This is deliberately separate
-   * from explicit disconnect: wake recovery is not player intent to leave.
+   * Remove and close this character's socket, if any, ahead of its replacement, so the
+   * stale close event cannot reset the fresh session. This is deliberately separate from
+   * explicit disconnect: replacing a socket is not player intent to leave.
    */
-  const resume = useCallback(
+  const dropSocket = useCallback(
     (character: MyRosterEntry['name']) => {
-      cancelReconnectTimer(character);
       const socket = sockets[character];
       if (socket) {
         delete sockets[character];
@@ -1263,9 +1259,35 @@ export function useGameSocket() {
           console.warn('[socket] wake resume could not close the replaced socket', error);
         }
       }
+    },
+    [dispatch]
+  );
+
+  /**
+   * Resume a session after the browser wakes from a suspended page: a suspended
+   * WebSocket can remain in OPEN state while its transport is already unusable.
+   */
+  const resume = useCallback(
+    (character: MyRosterEntry['name']) => {
+      cancelReconnectTimer(character);
+      dropSocket(character);
       connect(character, true).catch(swallowReconnectError);
     },
-    [connect, dispatch]
+    [connect, dropSocket]
+  );
+
+  /**
+   * The player's press of Reconnect. A socket can be open and never entered (the server
+   * refused the character, or has not answered), and `connect` leaves an open socket
+   * alone, so this replaces it and starts a fresh retry budget.
+   */
+  const reconnect = useCallback(
+    (character: MyRosterEntry['name']) => {
+      clearReconnect(character);
+      dropSocket(character);
+      return connect(character);
+    },
+    [connect, dropSocket]
   );
 
   const send = useCallback(
@@ -1407,6 +1429,7 @@ export function useGameSocket() {
     sendConsole,
     disconnectAll,
     executeAction,
+    reconnect,
     requestRoomState,
     currentGeneration,
   };
