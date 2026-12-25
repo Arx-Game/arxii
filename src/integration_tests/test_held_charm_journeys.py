@@ -26,9 +26,14 @@ from commands import pending_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
-from world.conditions.constants import DurationType
+from world.conditions.constants import (
+    ConditionInteractionOutcome,
+    ConditionInteractionTrigger,
+    DurationType,
+)
 from world.conditions.factories import (
     ConditionCategoryFactory,
+    ConditionConditionInteractionFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
@@ -254,6 +259,38 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.assertEqual(self.names_listed(self.hobb), ["Charmed", "Warmed"])
         # #5560: accepting is the moment it lands, so he is told its line then, once.
         self.assertEqual(self.mailbox(self.hobb).lines.count("<Charmed lands>"), 1)
+
+    def test_a_charm_that_two_conditions_merge_into_waits_for_him_too(self) -> None:
+        """Regression for #5854. What the merge took is gone, whatever he answers."""
+        besotted = self.behaviour_changing("Besotted")
+        wistful = ConditionTemplateFactory(name="Wistful")
+        ConditionConditionInteractionFactory(
+            condition=wistful,
+            other_condition=self.charmed,
+            trigger=ConditionInteractionTrigger.ON_OTHER_APPLIED,
+            outcome=ConditionInteractionOutcome.MERGE,
+            result_condition=besotted,
+        )
+        galen = self.player("Galen")
+        ConditionInstanceFactory(
+            target=self.hobb, condition=wistful, severity=5, source_character=galen
+        )
+        self.cast(self.hobb)
+
+        self.assertEqual(self.row_of(self.hobb, besotted), (True, True))
+        self.assertTold(self.hobb, "Honeyed Words reached you and offers Besotted.")
+        (waiting,) = self.conditions_listed(self.hobb, awaiting_consent="true")
+        self.assertEqual(
+            (waiting["source_character_name"], waiting["source_technique_name"]),
+            ("Ysmay", "Honeyed Words"),
+        )
+        self.assertEqual(waiting["nudge_source"], "technique")
+        self.assertIsNone(self.row_of(self.hobb, self.charmed))
+        self.assertIsNone(self.row_of(self.hobb, wistful))
+
+        declined = self.telnet(self.hobb, "nudge decline Besotted")
+        self.assertIn("You decline Besotted, and the rest of the cast stays.", declined)
+        self.assertEqual(self.names_listed(self.hobb), ["Warmed"])
 
     def test_typing_nudge_decline_removes_only_the_charm(self) -> None:
         self.cast(self.hobb)

@@ -238,11 +238,11 @@ class GatherEvidenceAction(Action):
         if not result.success:
             return ActionResult(
                 success=True,
-                message="PLACEHOLDER You paw through the scene but come away with nothing usable.",
+                message="You search but find no evidence you can use.",
             )
         return ActionResult(
             success=True,
-            message="PLACEHOLDER You quietly pocket what the crime left behind.",
+            message="You quietly take the evidence.",
             data={"evidence_id": evidence.pk},
         )
 
@@ -282,11 +282,11 @@ class DisposeEvidenceAction(Action):
         if not result.success:
             return ActionResult(
                 success=True,
-                message="PLACEHOLDER You can't quite bring yourself to make it disappear cleanly.",
+                message="You fail to destroy the evidence.",
             )
         return ActionResult(
             success=True,
-            message="PLACEHOLDER The evidence is gone, as far as anyone can prove.",
+            message="You destroy the evidence.",
         )
 
 
@@ -362,8 +362,8 @@ class StartFrameJobAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"PLACEHOLDER You spread the evidence across the workbench and set to work "
-                f"on {target_persona.name}'s ruin. Advance it with |wproject/check {project.pk}|n."
+                f"You start to frame {target_persona.name} with the evidence. "
+                f"Advance it with |wproject/check {project.pk}|n."
             ),
             data={"project_id": project.pk},
         )
@@ -434,9 +434,7 @@ class ProduceCaseEvidenceAction(Action):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message=(
-                "PLACEHOLDER The clerk unseals the case file and lays the evidence in your hands."
-            ),
+            message=("The clerk opens the case file and hands you the evidence."),
             data={"evidence_id": evidence.pk},
         )
 
@@ -477,18 +475,15 @@ class ExamineEvidenceAction(Action):
         if not result.success:
             return ActionResult(
                 success=True,
-                message="PLACEHOLDER You pore over it but can't say what, if anything, is off.",
+                message="You examine it but cannot tell if anything is wrong.",
             )
         if evidence.tamper_quality is not None:
             return ActionResult(
                 success=True,
-                message=(
-                    "PLACEHOLDER Something IS off: the seams of a forger's hand. "
-                    "You've found a thread worth pulling."
-                ),
+                message=("Someone has tampered with this evidence. You have a lead to follow."),
                 data={"evidence_id": evidence.pk},
             )
         return ActionResult(
             success=True,
-            message="PLACEHOLDER Nothing is off about it; the evidence is what it seems.",
+            message="This evidence has not been tampered with.",
         )

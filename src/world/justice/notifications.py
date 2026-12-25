@@ -96,20 +96,14 @@ def notify_verdict(case: JusticeCase, *, reason: str = VerdictNotifyReason.VERDI
 
 
 def _verdict_body(case: JusticeCase, reason: str) -> str:
-    """The reason-specific PLACEHOLDER body — never reaffirms a voided sentence."""
+    """The reason-specific body — never reaffirms a voided sentence."""
     if reason == VerdictNotifyReason.CARRIED_OUT:
-        return (
-            f"PLACEHOLDER: The magistrates of {case.area.name} report the sentence "
-            "has been carried out."
-        )
+        return f"The magistrates of {case.area.name} report the sentence has been carried out."
     if reason == VerdictNotifyReason.VOIDED:
-        return (
-            f"PLACEHOLDER: The magistrates of {case.area.name} report the sentence "
-            "was not carried out."
-        )
+        return f"The magistrates of {case.area.name} report the sentence was not carried out."
 
     verdict_label = Verdict(case.verdict).label
-    body = f"PLACEHOLDER: The magistrates of {case.area.name} have ruled: {verdict_label}"
+    body = f"The magistrates of {case.area.name} have ruled: {verdict_label}"
     if case.sentence_kind:
         body += f" - sentence: {SentenceKind(case.sentence_kind).label}"
     return body
@@ -156,10 +150,7 @@ def notify_brig_visitation(case: JusticeCase) -> int:
     if tenure is None:
         return 0
 
-    message = (
-        f"PLACEHOLDER (OOC): {case.persona.name} is imprisoned in "
-        f"{case.area.name} and can be visited."
-    )
+    message = f"(OOC) {case.persona.name} is imprisoned in {case.area.name} and can be visited."
     accounts = friender_accounts(tenure, case.persona)
     for account in accounts:
         account.msg(message)

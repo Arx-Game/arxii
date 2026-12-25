@@ -247,6 +247,7 @@ class ActionDispatchError(Exception):
     TARGET_CONFLICT = "target_conflict"
     STILL_SUSTAINING = "still_sustaining"
     CANNOT_ACT = "cannot_act"
+    PASSIVE_WRONG_CATEGORY = "passive_wrong_category"
     LETHAL_RISK_UNACKNOWLEDGED = "lethal_risk_unacknowledged"
     CAST_INTO_STRIKE = "cast_into_strike"
     RESONANCE_NOT_ON_GIFT_THREAD = "resonance_not_on_gift_thread"
@@ -287,6 +288,7 @@ class ActionDispatchError(Exception):
         TARGET_CONFLICT: "An action cannot target both an opponent and an ally.",
         STILL_SUSTAINING: "You are still holding a working together and cannot act.",
         CANNOT_ACT: "You are in no state to act.",
+        PASSIVE_WRONG_CATEGORY: "That technique does not belong in that passive slot.",
         LETHAL_RISK_UNACKNOWLEDGED: ("Acknowledge the lethal risk of this duel before acting."),
         CAST_INTO_STRIKE: "That technique enchants a Strike: pick Strike, then enchant with it.",
         RESONANCE_NOT_ON_GIFT_THREAD: ResonanceNotOnGiftThread.user_message,

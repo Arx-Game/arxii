@@ -11,12 +11,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '@/components/AuthProvider';
 import type { AccountData } from '@/evennia_replacements/types';
 import { CharactersBand } from '@/home/hall/CharactersBand';
+import { OrgBooksPage } from '@/org_books/pages/OrgBooksPage';
 import { TrainingCard } from '@/progression/components/advancement/TrainingCard';
 import { queryClient } from '@/queryClient';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
@@ -62,6 +63,21 @@ const ROSTER = [ARIA, BIANCA];
 const SKILL: Record<string, string> = { '42': 'Fencing', '43': 'Sailing' };
 const DESTINATION: Record<string, string> = { '42': 'Arx Harbour', '43': 'Far Isle' };
 
+const BOOKS = {
+  organization_id: 4,
+  organization_name: 'House Coffers',
+  balance: 0,
+  graft_pct: 10,
+  uncollected_total: 50,
+  steward_role_id: 9,
+  spend_rank_max: 1,
+  income_streams: [],
+  debts: [],
+  obligations: [],
+  contributions: [],
+  ledger: [],
+};
+
 /** The account's saved character, moved by `POST /api/roster/entries/select/`. */
 let saved: MyRosterEntry | null;
 /** Every list request, as `<path> <character>`. */
@@ -87,9 +103,9 @@ function account(): AccountData {
   } as unknown as AccountData;
 }
 
-function json(body: unknown): Response {
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -132,6 +148,13 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       });
     }
     return answer;
+  }
+  if (path === '/api/currency/org-books/4/') {
+    asked.push(`books ${character}`);
+    // Only Aria belongs to the house.
+    return character === '42'
+      ? json(BOOKS)
+      : json({ detail: 'You are not a member of that organization.' }, 403);
   }
   if (path === '/api/travel/voyages/') {
     asked.push(`voyages ${character}`);
@@ -270,6 +293,48 @@ describe('a tab that changes its character (#5831)', () => {
     await user.click(card('Aria'));
 
     expect(await screen.findByText('Fencing')).toBeInTheDocument();
+  });
+
+  it('refuses a page to one character and still shows it to the other', async () => {
+    // Regression for #5831. A refusal stood in the way of the character who may read the
+    // page, and it was asked for three times while the other character's figures showed.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter>
+              <CharactersBand characters={ROSTER} />
+              <Link to="/orgs/4/books">Books</Link>
+              <Link to="/">Hall</Link>
+              <Routes>
+                <Route path="/" element={null} />
+                <Route path="/orgs/:orgId/books" element={<OrgBooksPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </Provider>
+    );
+    const openBooksAs = async (name: string) => {
+      await user.click(screen.getByRole('link', { name: 'Hall' }));
+      await user.click(card(name));
+      asked = [];
+      await user.click(screen.getByRole('link', { name: 'Books' }));
+    };
+    const refusal = 'You are not a member of that organization.';
+
+    await openBooksAs('Bianca');
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+
+    await openBooksAs('Aria');
+    expect(await screen.findByText(/House Coffers/)).toBeInTheDocument();
+
+    await openBooksAs('Bianca');
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(screen.queryByText(/House Coffers/)).not.toBeInTheDocument();
+    expect(asked).toEqual(['books 43']);
   });
 
   it('drops an answer still on its way for the character before', async () => {

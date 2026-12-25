@@ -180,7 +180,7 @@ class AcceptTechniqueOfferAction(Action):
             message=(
                 f"You begin training {offer.technique.name}: {progress.points_accumulated} "
                 f"of {progress.total_required} points.\n"
-                f"Continue with: train technique {offer.technique.name}"
+                f"Continue with 'train technique {offer.technique.name}'."
             ),
             data={
                 "offer_id": offer.pk,

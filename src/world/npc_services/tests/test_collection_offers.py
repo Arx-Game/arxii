@@ -66,7 +66,7 @@ class CollectionOfferTests(TestCase):
         self.assertIn("banked", result.message)
         self.assertFalse(result.payload["catastrophe"])
         self.assertEqual(result.payload["auto_sold"], 0)
-        self.assertNotIn("surplus stores", result.message)
+        self.assertNotIn("Extra stores", result.message)
 
     def test_catastrophe_toasts_the_loss(self) -> None:
         outcome = CheckOutcomeFactory(name="offer_collect_cata", success_level=-2)
@@ -94,7 +94,7 @@ class CollectionOfferTests(TestCase):
         self.assertGreater(result.payload["debt_principal_paid"], 0)
         self.assertEqual(result.payload["allowance_member_count"], 1)
         self.assertIn("went to the house's creditors", result.message)
-        self.assertIn("allowances went out to 1 members", result.message)
+        self.assertIn("Allowances went out to 1 members", result.message)
         purse = get_or_create_purse(self.persona.character_sheet)
         purse.refresh_from_db()
         self.assertGreater(purse.balance, 0)
@@ -111,7 +111,7 @@ class CollectionOfferTests(TestCase):
         with force_check_outcome(outcome):
             result = run_collection(self.offer, self.persona)
         self.assertEqual(result.payload["material_allowance_member_count"], 1)
-        self.assertIn("raw materials were shared out to 1 members", result.message)
+        self.assertIn("Raw materials went out to 1 members", result.message)
 
     def test_collection_auto_sells_excess_materials_and_reports_it(self) -> None:
         """#2540 slice 2: with no active piloted member to draw the allowance, a big
@@ -125,7 +125,7 @@ class CollectionOfferTests(TestCase):
         with force_check_outcome(outcome):
             result = run_collection(self.offer, self.persona)
         self.assertGreater(result.payload["auto_sold"], 0)
-        self.assertIn("surplus stores were sold off for", result.message)
+        self.assertIn("Extra stores were sold off for", result.message)
         treasury = get_or_create_treasury(self.family)
         treasury.refresh_from_db()
         self.assertGreaterEqual(treasury.balance, result.payload["auto_sold"])

@@ -746,9 +746,10 @@ WHISPERS_FRAME = (
 #: CGExplanation keys the Gift stage's "make it yours" panel reads (#4099). Every
 #: sentence on that panel is one of these rows, authored in admin; none is a string
 #: in the component. A key missing from the database is filled at read time by
-#: `CGExplanationsSerializer.to_dict()` with a visible PLACEHOLDER marker (controller
-#: ruling: no seed-data migration - authored content lives in the database, and the
-#: repo's `check_migration_seed_data` hook forbids seeding it from a migration).
+#: `CGExplanationsSerializer.to_dict()` with its entry in `PERSONALIZATION_COPY_DEFAULTS`,
+#: or with an empty string (controller ruling: no seed-data migration - authored content
+#: lives in the database, and the repo's `check_migration_seed_data` hook forbids seeding
+#: it from a migration).
 PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     "personalize_heading",
     "personalize_name_title",
@@ -769,6 +770,20 @@ PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     #: Screen 1's funnel-door rows) — one generic key shared by all four rows.
     "personalize_summary_none",
 )
+
+#: What the make-it-yours panel reads for a key staff have not written yet (#5858).
+#: A key left out here reads as nothing and the panel hides that line.
+PERSONALIZATION_COPY_DEFAULTS: dict[str, str] = {
+    "personalize_heading": "Personalize",
+    "personalize_name_title": "Name and description",
+    "personalize_flourish_title": "Perk",
+    "personalize_form_title": "Specialized form",
+    "personalize_price_title": "Price",
+    "personalize_name_label": "Name",
+    "personalize_description_label": "Description",
+    "personalize_needs_resonance": "Choose a Gift resonance first.",
+    "personalize_summary_none": "None",
+}
 
 #: ``draft_data`` key for creation-time technique personalization picks (#4099).
 #: Maps a technique id (string key, JSON has no int keys) to its picks — name,

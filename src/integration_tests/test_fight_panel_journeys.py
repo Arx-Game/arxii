@@ -396,7 +396,7 @@ class ARefusalSaysWhy(_AtTheWeir):
         for verb in ("flee", "ready", "revert_combo"):
             with self.subTest(verb=verb):
                 self.assertRefused(
-                    self.post(self.mira(), verb), "You are not in an active combat round."
+                    self.post(self.mira(), verb), "The round is being resolved right now."
                 )
 
     @tag("regression")
@@ -436,11 +436,10 @@ class ARefusalSaysWhy(_AtTheWeir):
         """Regression for #5838. The answer read that the status was wrong, not which."""
         self.assertRefused(
             self.gm().post(f"/api/combat/{self.encounter_pk}/begin_round/"),
-            "Cannot begin declaration phase: encounter status is 'Declaring', "
-            "expected 'Between Rounds'.",
+            "The fight is taking declarations right now.",
         )
         self.set_status(RoundStatus.BETWEEN_ROUNDS)
         self.assertRefused(
             self.gm().post(f"/api/combat/{self.encounter_pk}/resolve_round/"),
-            "Cannot resolve round: encounter status is 'Between Rounds', expected 'Declaring'.",
+            "The fight is between rounds.",
         )

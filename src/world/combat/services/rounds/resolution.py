@@ -31,7 +31,10 @@ from world.combat.services.damage.passive_techniques import (
     _refresh_participant_trigger_handlers,
     _resolve_passive_actions,
 )
-from world.combat.services.declarations.declaration_validation import RoundStepRefusedError
+from world.combat.services.declarations.declaration_validation import (
+    RoundStepRefusedError,
+    fight_moment_sentence,
+)
 from world.combat.services.encounter.completion import (
     _check_encounter_completion,
     complete_encounter,
@@ -180,10 +183,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
 
     enc = CombatEncounter.objects.select_for_update().get(pk=encounter.pk)
     if enc.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot resolve round: encounter status is "
-            f"'{enc.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(enc.status)
         raise RoundStepRefusedError(msg)
     if enc.is_paused:
         raise FightPausedError(FightPausedError.user_message)

@@ -916,7 +916,7 @@ class BankingWithTheHouse(JourneyCase):
         self.assertIn("Ysmay", told)
         result = self.deliver(self.ysmay, keep_item_ids=[second.pk])
         self.assertFalse(result.detail.success)
-        self.assertIn("cannot keep what you are not carrying for this house", result.detail.message)
+        self.assertIn("You can keep only items that you carry", result.detail.message)
         self.assertEqual(self.open_transits().count(), 2)
         result = self.deliver(self.ysmay, keep_item_ids=[kept.pk])
         self.assertTrue(result.detail.success, result.detail.message)
@@ -933,7 +933,7 @@ class BankingWithTheHouse(JourneyCase):
         sold.save(update_fields=["holder_character_sheet"])
         result = self.deliver(self.ysmay)
         self.assertFalse(result.detail.success)
-        self.assertIn("you no longer carry all of the take", result.detail.message)
+        self.assertIn("You must still be carrying all of the take", result.detail.message)
         self.assertEqual(self.open_transits().count(), 1)
         sold.holder_character_sheet = sheet_of(self.ysmay)
         sold.save(update_fields=["holder_character_sheet"])
@@ -1052,7 +1052,7 @@ class TradingInTheSquare(JourneyCase):
             self.ysmay, "sell_materials", material_category_id=cordwood.pk, amount=5000
         )
         self.assertFalse(result.detail.success)
-        self.assertIn("don't have enough", result.detail.message)
+        self.assertIn("There is not enough of that material.", result.detail.message)
         for bad_amount in (0, "lots", None):
             result = self.web(
                 self.ysmay, "sell_materials", material_category_id=cordwood.pk, amount=bad_amount

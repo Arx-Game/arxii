@@ -167,11 +167,6 @@ def _evidence_template():
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Incriminating evidence",
-        defaults={
-            "description": (
-                "PLACEHOLDER Traces of a crime — the kind of thing someone would "
-                "rather no one else ever held."
-            )
-        },
+        defaults={"description": ("Evidence of a crime that someone wants kept hidden.")},
     )
     return template

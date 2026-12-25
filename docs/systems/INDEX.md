@@ -853,6 +853,17 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
     toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
     focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
+  - **Passive slots and the fight's state (#5848):** a passive slot takes a technique of its own
+    `action_category`. The fight panel lists only those (`ActionDeclarationCard`), and
+    `_validate_passive_slot` refuses any other with `PASSIVE_WRONG_CATEGORY`; a passive the round's row
+    already holds is left alone. Telnet `cast/secondary` takes the slot from the technique. A declaration
+    or round step made at the wrong moment answers with `fight_moment_sentence(status)`
+    (`declaration_validation.py`): in the combat services, at the actions' declaring gates
+    (`not_in_round_message`), and on a cast sent from the page (`_require_declaring_round`). Setting
+    off an object keeps "The declaration window for this round is closed." An unfit character reads
+    `CANNOT_ACT_SENTENCE`. A refused leave reads `leave_refusal(sheet)`: the fight's kind or moment
+    while the seat is active, otherwise that they have left, or that a GM removed them, for a fight
+    in this room.
   - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
     `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
     `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads
@@ -6884,7 +6895,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   caller that already resolved the run's outcome elsewhere. Returns `DistributionResult`, which
   carries `material_allowance: MaterialAllowanceResult` alongside `allowance` and `auto_sold:
   int` (coppers minted to the treasury from the auto-sell leg, 0 when nothing sold)). Both entry
-  points append one PLACEHOLDER report line ("raw materials were shared out to N members")
+  points append one report line ("Raw materials went out to N members")
   only when `material_allowance.total_by_category` is non-empty.
   `auto_sell_excess_materials(*, organization)` (`world.currency.services`, #2540 slice 2;
   asking price #696 gap 6) - the org-level analogue of `market.sell_materials`: for each
@@ -7516,7 +7527,8 @@ companion. Full detail: [companions.md](companions.md).
   (`narrate_companion_loss`) and named in the owner's private aftermath
   digest. `resolve_bonded_companion(opponent)` is the shared "is this ALLY
   opponent someone's living companion" resolver, also used by the #3575
-  surge. Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
+  surge. `companion_opponent(companion, encounter)` asks the same from the
+  companion's side: its own active place in that fight, if any (#5853). Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
 - **Cross-app dependencies:** `world.character_sheets`, `world.magic`
   (Gift/Thread/ThreadPullEffect), `world.checks` (`perform_check`).
 - **Source:** `src/world/companions/`
@@ -8245,8 +8257,10 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
   the door (`holding_halves`). `window open` / `window close` still ask about the room the window
   is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
-  guard different rooms, the person has standing in both, and the building has another way round,
-  `lock` and new bars go on both exits (`exits_a_lock_moves`, `exits_bars_go_on`).
+  guard different rooms, the person has standing in both, and each room has another way out that is
+  not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
+  `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
+  exit that guards that room, so whoever is inside can still leave.
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the

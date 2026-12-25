@@ -254,8 +254,9 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
 
     Returns:
         List of ``AppliedConditionResult``, one per ``BulkConditionApplication``
-        submitted, in the same order.  Empty list when no rows pass the SL gate
-        or all resolved target lists are empty.
+        submitted, in the same order, each followed by one for every merge or transform
+        result it landed (#5854).  Empty list when no rows pass the SL gate or all
+        resolved target lists are empty.
     """
     if applied_condition_rows is None:
         rows = list(technique.condition_applications.select_related("condition").all())
@@ -336,6 +337,18 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
                 success=result.success,
                 instance=result.instance,
             )
+        )
+        # A merge or transform result landed by this cast, held for consent like the rest.
+        out.extend(
+            AppliedConditionResult(
+                target=app.target,
+                condition=instance.condition,
+                severity_applied=instance.severity,
+                duration_rounds=instance.rounds_remaining,
+                success=True,
+                instance=instance,
+            )
+            for instance in result.applied_conditions
         )
     hold_behaviour_changes(
         out,

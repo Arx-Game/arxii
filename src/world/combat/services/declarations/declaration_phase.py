@@ -9,7 +9,10 @@ from django.utils import timezone
 
 from world.combat.constants import EncounterType, OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
-from world.combat.services.declarations.declaration_validation import RoundStepRefusedError
+from world.combat.services.declarations.declaration_validation import (
+    RoundStepRefusedError,
+    fight_moment_sentence,
+)
 from world.combat.services.encounter.bonds import _dissolve_graduated_bonds
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.combat.services.encounter.going_on import fight_goes_on_by_itself
@@ -88,10 +91,7 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
         msg = "The standoff has not broken yet."
         raise RoundStepRefusedError(msg)
     if enc.status != RoundStatus.BETWEEN_ROUNDS:
-        msg = (
-            f"Cannot begin declaration phase: encounter status is "
-            f"'{enc.get_status_display()}', expected 'Between Rounds'."
-        )
+        msg = fight_moment_sentence(enc.status)
         raise RoundStepRefusedError(msg)
 
     has_opponents = CombatOpponent.objects.filter(

@@ -522,7 +522,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         )
 
         if action_key not in BOON_ACTION_KEYS:
-            msg = "PLACEHOLDER: that request cannot carry a boon."
+            msg = "That request cannot carry a boon. Use a boon request instead."
             raise ValidationError(msg)
         validate_boon_ask(
             ask=boon,

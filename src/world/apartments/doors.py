@@ -100,10 +100,11 @@ def _room_cut_off(exit_obj: ObjectDB):
     return here if here.pk in cut else there
 
 
-def _cut_without(exit_obj: ObjectDB) -> set[int] | None:
+def _cut_without(exit_obj: ObjectDB, *, held_too: bool = False) -> set[int] | None:
     """The rooms that cannot reach the building's entry without this door.
 
-    None when the door does not join two rooms of one building that has an entry.
+    None when the door does not join two rooms of one building that has an entry. With
+    ``held_too``, a door that is locked or barred counts as no way through either.
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.areas.grid_services import stranded_rooms  # noqa: PLC0415
@@ -113,13 +114,32 @@ def _cut_without(exit_obj: ObjectDB) -> set[int] | None:
     building = building_for_room(here)
     if building is None or building.entry_room is None or building_for_room(there) != building:
         return None
+    room_ids = set(
+        RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
+    )
+    dropped = {each.pk for each in exit_pair(exit_obj)}
+    if held_too:
+        dropped |= _held_exit_ids(room_ids)
     return stranded_rooms(
         anchor_room_id=building.entry_room.objectdb_id,
-        room_ids=set(
-            RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
-        ),
-        drop_exit_ids=frozenset(each.pk for each in exit_pair(exit_obj)),
+        room_ids=room_ids,
+        drop_exit_ids=frozenset(dropped),
     )
+
+
+def _held_exit_ids(room_ids: set[int]) -> set[int]:
+    """Both exits of every locked or barred door between these rooms."""
+    from world.areas.grid_services import exits_for_rooms  # noqa: PLC0415
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+
+    held = exits_for_rooms(room_ids).filter(
+        Q(exit_profile__is_locked=True)
+        | Q(
+            exit_profile__bars_details__isnull=False,
+            exit_profile__bars_details__dissolved_at__isnull=True,
+        )
+    )
+    return {half.pk for each in held for half in exit_pair(each)}
 
 
 def holding_halves(exit_obj: ObjectDB) -> list[ObjectDB]:
@@ -164,32 +184,38 @@ def rooms_the_door_opens_to(exit_obj: ObjectDB, persona: Persona) -> list[tuple]
 
 def exits_a_lock_moves(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
     """What locking ``exit_obj`` locks: itself, or the way back where only that one guards
-    a room of ``persona``'s, or both (``_both_ways``). From inside a bedroom, its door.
+    a room of ``persona``'s, or both (``_between_own_rooms``). From inside a bedroom, its door.
     """
     room = apartment_left_by(exit_obj)
     if room is not None:
         return [room.door.objectdb]
-    return _both_ways(exit_obj, persona) or [rooms_the_door_opens_to(exit_obj, persona)[0][0]]
+    return _between_own_rooms(exit_obj, persona) or [
+        rooms_the_door_opens_to(exit_obj, persona)[0][0]
+    ]
 
 
 def exits_bars_go_on(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
-    """The exits that bars ordered at ``exit_obj`` go on: itself, or both (``_both_ways``)."""
-    return _both_ways(exit_obj, persona) or [exit_obj]
+    """The exits that bars ordered at ``exit_obj`` go on: itself, or ``_between_own_rooms``."""
+    return _between_own_rooms(exit_obj, persona) or [exit_obj]
 
 
-def _both_ways(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
-    """Both exits of a door that is shut in both directions at once, else none.
+def _between_own_rooms(exit_obj: ObjectDB, persona: Persona) -> list[ObjectDB]:
+    """The exits to shut of a door whose exits guard different rooms, both ``persona``'s.
 
-    That is a door whose exits guard different rooms, both ``persona``'s, with another way
-    round: each room keeps a way out, so nobody is shut in.
+    Both, while each room has another way out that is not locked or barred. When this door is
+    the last way out of one of them, only the exit that guards that room: its lock keeps
+    people out and lets them leave. None for any other door.
     """
     opens = rooms_the_door_opens_to(exit_obj, persona)
     if len(opens) < 2 or opens[0][1] == opens[1][1]:  # noqa: PLR2004 - a door's two exits
         return []
-    cut = _cut_without(exit_obj)
-    if cut is None or any(room.pk in cut for _, room in opens):
+    cut = _cut_without(exit_obj, held_too=True)
+    if cut is None:
         return []
-    return [half for half, _ in opens]
+    last_way_out = [half for half, room in opens if room.pk in cut]
+    if len(last_way_out) == len(opens):
+        return []
+    return last_way_out or [half for half, _ in opens]
 
 
 def forcing_refused(exit_obj: ObjectDB) -> bool:

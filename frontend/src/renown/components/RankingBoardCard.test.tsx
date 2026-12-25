@@ -26,7 +26,7 @@ function withProviders(children: ReactNode) {
 const BOARD: RankingBoard = {
   display_id: 5,
   ranking_type: 'society_prestige',
-  title: 'PLACEHOLDER Those the Society holds highest',
+  title: 'The Society: highest prestige',
   cloaked: false,
   rows: [
     { persona_name: 'Alice', band_label: 'PLACEHOLDER the foremost' },
