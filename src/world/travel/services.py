@@ -511,6 +511,7 @@ def complete_voyage(voyage: Voyage, caller) -> None:
         voyage.refresh_from_db()
 
 
+@transaction.atomic
 def abandon_voyage(voyage: Voyage, caller) -> None:
     """End voyage at current hub. Participants stay where they are.
 
