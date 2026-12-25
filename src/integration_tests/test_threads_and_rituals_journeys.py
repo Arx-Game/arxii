@@ -243,19 +243,21 @@ class WeavingAThread(ThreadsAndRitualsCase):
         )
 
         refused = self.api_as(self.ysmay).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.ysmay_pk}",
             {
                 "ritual_id": rite.pk,
+                "components": [item.pk],
                 "kwargs": {"thread_id": Thread.objects.get().pk, "amount": 500},
             },
             format="json",
         )
 
         self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertFalse(self.pending())
-        self.assertTrue(ItemInstance.objects.filter(pk=item.pk).exists())
+        self.assertIn("This thread cannot grow", refused.json()["detail"])
         flush_cache()
-        self.assertEqual(CharacterAnima.objects.get(pk=anima.pk).current, 10)
+        amber_left = ItemInstance.objects.filter(pk=item.pk).exists()
+        anima_left = CharacterAnima.objects.get(pk=anima.pk).current
+        self.assertEqual((self.pending(), amber_left, anima_left), (False, True, 10))
 
     def test_a_second_thread_on_the_same_thing_is_refused_in_words(self) -> None:
         """Regression for #5827."""
