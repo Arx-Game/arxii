@@ -54,10 +54,11 @@ from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
-from world.character_creation.factories import BeginningsFactory
+from world.character_creation.factories import BeginningsFactory, StartingAreaFactory
 from world.character_creation.models import (
     Beginnings,
     SchoolingLine,
+    StartingArea,
     TraditionStateLine,
 )
 from world.character_creation.offers import schooling_training_points
@@ -1307,6 +1308,7 @@ class BeforeTheSettingsStaffTypedIn(BeforeAnyPress):
         )
         DistinctionCategoryFactory(slug="physical", name="Physical")
         SpeciesFactory(name="Vampire")
+        StartingAreaFactory(name="Perdition", grants_residence_tenancy=True)
         CheckTypeFactory(name="Ceremony Rites", category=CheckCategoryFactory(name="Social"))
         VitalsConsequenceConfig.objects.create(
             pk=1,
@@ -1515,6 +1517,7 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
             ),
             (0, 1, 0, 0, 0, 0),
         )
+        self.assertFalse(StartingArea.objects.get(name="Perdition").grants_residence_tenancy)
         self.assertEqual(CheckType.objects.get(name="Ceremony Rites").category.name, "Faith")
         self.assertEqual(TechniqueStyle.objects.get(name="Susurration").cast_concealment, 2)
         self.assertEqual(

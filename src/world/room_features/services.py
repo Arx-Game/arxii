@@ -934,7 +934,7 @@ def _trigger_alarm(actor, room, room_profile: RoomProfile) -> None:
     # is_owner(persona, room) OR is_tenant(persona, room), so notification must
     # reach both an owner-persona (if any) AND active tenant-personas (if any),
     # not just whichever resolves first (#2177 whole-branch review, Important #1:
-    # a tenant-only room -- e.g. a starting apartment bedroom,
+    # a tenant-only room -- e.g. a StartingArea.grants_residence_tenancy home,
     # with no LocationOwnership row anywhere in the cascade -- was silently
     # dropping this half of the reaction). Org-held ownership/tenancy is a
     # narrower, separately-tested no-op (test_alarm_org_holder_does_not_crash_or_notify)

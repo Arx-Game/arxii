@@ -515,6 +515,8 @@
 - `hall_index(place: 'HallPlace') -> 'int' - How many halls fill before the hall at ``place``.`
 - `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
 - `note_resident_text(profile: 'RoomProfile') -> 'None' - After an edit of a room: whether an apartment bedroom now has words of its own.`
+- `reapply_piece(site: 'ApartmentSite', piece: 'str') -> 'None' - Carry a piece's template to its rooms again, the placeholder where it has none.`
+- `rename_resident_doors(sheet: 'CharacterSheet', name: 'str') -> 'None' - Carry a character's new name to the doors of their bedrooms.`
 - `restore_template_text(room: 'ApartmentRoom') -> 'None' - Put a bedroom back to its template's name and description.`
 - `template_description(site: 'ApartmentSite', piece: 'str') -> 'str'`
 - `template_name(site: 'ApartmentSite', piece: 'str') -> 'str'`
@@ -1802,6 +1804,7 @@
 - `clear_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot') -> 'None' - Delete a slot answer and recompute state.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
+- `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
 - `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
@@ -1814,6 +1817,7 @@
 - `finalize_magic_data(draft: 'CharacterDraft', sheet: 'CharacterSheet') -> 'None' - Give the new character its magic from the draft's picks (``provision_magic``, #4224).`
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
+- `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`

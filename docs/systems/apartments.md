@@ -24,7 +24,9 @@ direction clockwise from north (`Wing`). Nine halls make a floor, 20 floors
 Exits: Circle to a building's first central hall is named for the building ("... 2" for the
 second), and `out` leads back. Wings hang off their floor's central hall by direction,
 central halls stack by `up` and `down`. A bedroom's door is named for its resident and the
-way out of the bedroom is `out`.
+way out of the bedroom is `out`. A door also answers to the first word of the name, and
+`rename_character` carries a new name to it (`rename_resident_doors`). That is the one path
+that renames a character: `rename_persona` refuses the primary persona.
 
 ## Granting
 
@@ -48,7 +50,9 @@ identity map and the rooms' kept contents.
 A room with no description of its own reads its template
 (`RoomState.description` -> `untouched_room_description`). A name is the game object's key,
 which the whole game reads, so `apply_template` writes names and sizes to untouched rooms in
-one update each; the admin page calls it on save. A resident who renames or redescribes
+one update each; the admin page calls it for the templates a save added or changed. A
+deleted template row puts its rooms back to the placeholder (`reapply_piece`). The building
+template also names the building `Area`, its description and the exit from the Circle. A resident who renames or redescribes
 their bedroom (`set_room_display_data`) sets `has_own_text`, and templates then leave it
 alone. `room/restore` (`RestoreRoomTemplateAction`) puts it back.
 
@@ -65,13 +69,25 @@ grid export) see no text for an untouched apartment room.
 - `forcing_refused`: picking, breaking (`PickLockAction`, `BreakExitAction`) and
   `strike_thing` refuse the door unless the resident allows it (`door allow <exit>`,
   `door forbid <exit>`). Such a door is not offered as something to strike in a fight.
-- `hidden_door_ids(hall, viewer)`: the door of a resident who is away (`CharacterSheet`
-  activity not active, or lifecycle not alive) is not listed, named or walked through,
+- `hidden_door_ids(hall, viewer)`: the door of a resident who is away (`activity_state`
+  not active: no sign-in for 30 days or a declared hiatus) or is retired or dead is not
+  listed, named or walked through. A captured or comatose character whose player is about
+  keeps their door,
   except by the resident, anyone holding a tenancy or key to the room, and story runners.
   One query for a hall.
 
 ## Query cost
 
 Granting takes the same number of queries at 2 and at 180 residents, and so does a repeat
-`look` or room-state send in a hall. A first look after the server starts reads each door's
-own rows, as any room with many exits does.
+`look` or room-state send in a hall. A first look costs the same with 2 doors as with 20:
+`flows.object_states.exit_state.preload_exits` reads each kind of per-exit row in one query
+before the exits' commands and states are made (`Exit.at_cmdset_get`, `BaseState.contents`).
+It fills only what an exit does not hold, so writes drop it as before. It serves every room.
+
+## Concurrency
+
+`grant_apartment` locks the site row. `TwoGrantsAtOnceTests` in
+`integration_tests/test_apartment_journeys.py` races two grants; it needs PostgreSQL.
+
+`StartingArea.grants_residence_tenancy` is still a column and controls nothing; it is removed
+in the next pull request of #5819.
