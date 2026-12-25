@@ -142,12 +142,15 @@ class TheTabsCharacterAnswersTheRite(_TwoTabs):
         self.assertEqual(again.status_code, 400, again.content)
         self.assertEqual(self._states(session)["Corvin"], ParticipantState.INVITED)
 
-    def test_the_only_character_invited_answers_from_any_tab(self) -> None:
-        """Regression guard: an invitation is still answered by the character it names."""
-        session = self._drafted(self.corvin)
-        response = self._send(self.odalys, session, "accept")
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self._states(session), {"Corvin": ParticipantState.ACCEPTED})
+    def test_an_invitation_is_not_answered_in_another_characters_tab(self) -> None:
+        """Regression for an invitation answered by the player's other character."""
+        for answer in ("accept", "decline"):
+            with self.subTest(answer):
+                session = self._drafted(self.corvin)
+                response = self._send(self.odalys, session, answer)
+                self.assertEqual(response.status_code, 403, response.content)
+                self.assertEqual(self._states(session), {"Corvin": ParticipantState.INVITED})
+                self.assertLess(self._send(self.corvin, session, answer).status_code, 300)
 
     def test_a_tab_that_was_not_invited_does_not_pick_between_two_who_were(self) -> None:
         """Regression for a third tab that answered for whichever character came first."""
@@ -160,15 +163,6 @@ class TheTabsCharacterAnswersTheRite(_TwoTabs):
                     self._states(session),
                     {"Corvin": ParticipantState.INVITED, "Odalys": ParticipantState.INVITED},
                 )
-
-    def test_the_character_who_began_the_rite_is_not_counted_as_invited(self) -> None:
-        """Regression guard: one invitation is answered when the player began the rite."""
-        session = self._drafted(self.odalys, by=self.corvin)
-        response = self._send(self.sable, session, "accept")
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(
-            set(session.participants.values_list("state", flat=True)), {ParticipantState.ACCEPTED}
-        )
 
 
 @tag("regression")

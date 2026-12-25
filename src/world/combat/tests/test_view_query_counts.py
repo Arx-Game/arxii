@@ -30,6 +30,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
@@ -57,6 +58,8 @@ class _SharedSetupMixin:
             roster_entry__character_sheet__character=cls.player_character,
             player_data__account=cls.player_account,
         )
+        # Logged in: the character is chosen, so a request with no tab header acts as them.
+        set_selected_entry(cls.player_tenure.player_data, cls.player_tenure.roster_entry)
 
         # Second player participant — proves participants prefetch holds.
         cls.player2_account = AccountFactory(username="qc_player2")

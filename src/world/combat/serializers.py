@@ -9,6 +9,7 @@ from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from actions.serializers import SoulfrayWarningSerializer
 from actions.target_resolution import web_ids_of
@@ -2229,40 +2230,57 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             return False
         if not request or not request.user.is_authenticated:
             return False
-        viewer_ids = self._get_viewer_character_ids(request)
-        for participant in obj.participants_cached:
-            if participant.character_sheet.character_id not in viewer_ids:
-                continue
-            other = other_duelist(participant)
-            return other is not None and duelist_is_away(other)
-        return False
+        participant = self._acting_seat(obj)
+        if participant is None:
+            return False
+        other = other_duelist(participant)
+        return other is not None and duelist_is_away(other)
+
+    def _acting_seat(self, obj: CombatEncounter) -> CombatParticipant | None:
+        """The seat of the character the request acts as, or None (#5593).
+
+        The one the fight's own actions act for. A tab naming a character the account can
+        no longer act as still reads the fight, as an onlooker.
+        """
+        view = self.context.get("view")
+        if view is None:
+            return None
+        try:
+            persona = view.acting_persona
+        except PermissionDenied:
+            return None
+        if persona is None:
+            return None
+        return next(
+            (
+                p
+                for p in obj.participants_cached
+                if p.character_sheet_id == persona.character_sheet_id
+            ),
+            None,
+        )
 
     def get_is_participant(self, obj: CombatEncounter) -> bool:
-        """Check whether the requesting user has a character in this encounter."""
-        request = self.context.get("request")
-        if not request or not request.user.is_authenticated:
-            return False
-        character_ids = self._get_viewer_character_ids(request)
-        return any(p.character_sheet.character_id in character_ids for p in obj.participants_cached)
+        """Whether the character the request acts as has a seat in this encounter."""
+        return self._acting_seat(obj) is not None
 
     @extend_schema_field(StandoffViewSerializer(allow_null=True))
     def get_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:
         """The standoff as the viewer's own participant sees it; None for anyone else.
 
         Built per viewer (angles, faction rule detail and unread things are private), so a
-        viewer who is not a participant, or an encounter past its standoff, gets None.
-        A user playing two characters in the encounter gets the first one's view.
+        viewer whose acting character has no seat, or an encounter past its standoff, gets
+        None.
         """
         # Round 0 is the only standoff window; a fight in progress costs no query.
         # build_standoff_view does the authoritative is_in_standoff check.
         if obj.round_number != 0:
             return None
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        for participant in obj.participants_cached:
-            if participant.character_sheet.character_id in viewer_ids:
-                view = build_standoff_view(obj, participant.character_sheet)
-                return None if view is None else StandoffViewSerializer(view).data
-        return None
+        participant = self._acting_seat(obj)
+        if participant is None:
+            return None
+        view = build_standoff_view(obj, participant.character_sheet)
+        return None if view is None else StandoffViewSerializer(view).data
 
     @extend_schema_field(GMStandoffViewSerializer(allow_null=True))
     def get_gm_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:
@@ -2290,22 +2308,17 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """
         if obj.round_number != 0 or self.context.get("is_gm", False):
             return None
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        if any(
-            participant.character_sheet.character_id in viewer_ids
-            for participant in obj.participants_cached
-        ):
+        if self._acting_seat(obj) is not None:
             return None
         summary = build_standoff_summary(obj)
         return None if summary is None else StandoffSummarySerializer(summary).data
 
     @extend_schema_field(PendingSelectionSerializer(many=True))
     def get_pending_selections(self, obj: CombatEncounter) -> list[dict[str, Any]]:
-        """Expose specialist choices only to their owner or a GM."""
+        """Expose specialist choices only to the acting character's seat or a GM."""
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return []
-        viewer_ids = self.context.get("viewer_character_ids", set())
         is_gm = bool(self.context.get("is_gm", False) or request.user.is_staff)
         rows = (
             PendingSelection.objects.filter(encounter=obj)
@@ -2313,7 +2326,8 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             .order_by("created_at", "pk")
         )
         if not is_gm:
-            rows = rows.filter(participant__character_sheet__character_id__in=viewer_ids)
+            seat = self._acting_seat(obj)
+            rows = rows.none() if seat is None else rows.filter(participant=seat)
         return PendingSelectionSerializer(rows, many=True).data  # type: ignore[return-value]
 
     @extend_schema_field(SustainedActionSerializer(many=True))
@@ -2395,26 +2409,6 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         ranks = effective_speed_ranks(active)
         active.sort(key=lambda p: (ranks[(ENTITY_TYPE_PC, p.pk)], p.pk))
         return [p.pk for p in active]
-
-    def _get_viewer_character_ids(self, request: object) -> set[int] | frozenset[int]:
-        """Get character_sheet IDs for the requesting user.
-
-        Resolution order:
-        1. Serializer context (populated by ``_build_serializer_context``)
-        2. ``request.user.played_character_sheet_ids`` (cached on the
-           Account typeclass; invalidated by RosterTenure mutations)
-        Caches into context after fetching so subsequent fields in the
-        same serializer pass don't re-read.
-        """
-        cached = self.context.get("viewer_character_ids")
-        if cached is not None:
-            return cached
-        try:
-            character_ids = request.user.played_character_sheet_ids  # type: ignore[union-attr]
-        except AttributeError:
-            character_ids = frozenset()
-        self.context["viewer_character_ids"] = character_ids
-        return character_ids
 
     def get_is_gm(self, obj: CombatEncounter) -> bool:
         """Check whether the requesting user is GM of the linked scene."""
@@ -2751,7 +2745,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(DeclaredSetOffSerializer(allow_null=True))
     def get_declared_set_off(self, obj: CombatEncounter) -> dict[str, object] | None:
-        """The object the viewer's own challenge declaration this round is aimed at (#4154).
+        """The object the acting character's challenge declaration is aimed at (#4154).
 
         Read from the participant's ``RoundChallengeDeclaration``, so a set-off that is not a
         cast (which has no round action to carry it) still shows what was declared, and it
@@ -2759,21 +2753,15 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         participant who declared no challenge, and for a declared action that sets nothing
         off (an object action whose approach is not aimed at a volatile property). Never
         another participant's declaration.
-        A user playing two characters in the encounter gets the first one's.
         """
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        participant_ids = [
-            participant.pk
-            for participant in obj.participants_cached
-            if participant.character_sheet.character_id in viewer_ids
-        ]
-        if not participant_ids:
+        seat = self._acting_seat(obj)
+        if seat is None:
             return None
         declaration = (
             RoundChallengeDeclaration.objects.filter(
                 encounter=obj,
                 round_number=obj.round_number,
-                participant_id__in=participant_ids,
+                participant=seat,
                 challenge_approach__application__target_property__detonation__isnull=False,
             )
             .select_related("challenge_instance__target_object")

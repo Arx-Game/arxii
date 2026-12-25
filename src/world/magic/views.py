@@ -42,8 +42,13 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
-from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.mixins import ActingPersonaMixin, acting_sheet, acting_sheet_ids
+from web.api.permissions import (
+    PlaysCatalogSheet,
+    named_sheet,
+    query_character_sheet_id,
+    readable_sheet_ids,
+)
 from world.character_sheets.models import CharacterSheet
 from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
@@ -3284,6 +3289,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     - fire: initiator-only, threshold-gated
     """
 
+    # Every write is the acting character's (``acting_persona``, #5593): the invitation
+    # answered, the anima paid and the right to fire or cancel. Reading covers every
+    # character in ``readable_sheet_ids``. A comment, not the docstring, which
+    # is published as each endpoint's description.
+
     pagination_class = None
     filter_backends = [DjangoFilterBackend]
     filterset_class = RitualSessionFilterSet
@@ -3299,9 +3309,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         context = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated:
-            context["my_sheet_ids"] = set(
-                RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids()
-            )
+            context["my_sheet_ids"] = readable_sheet_ids(user)
         return context
 
     def get_queryset(self):
@@ -3331,7 +3339,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
+        my_sheet_ids = readable_sheet_ids(user)
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)
@@ -3413,30 +3421,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
         return Response(out.data, status=status.HTTP_201_CREATED)
 
-    def _invitation_answered(self, session: RitualSession) -> RitualSessionParticipant | None:
-        """The invitation this request answers: the one of the character the tab plays.
-
-        Where that character was not invited, it is the one of the account's other character,
-        and only when exactly one was invited. The character who began the rite was not.
-        """
-        from world.magic.services.sessions import invitation_to_answer  # noqa: PLC0415
-
-        persona = self.acting_persona
-        if persona is not None:
-            own = invitation_to_answer(session.pk, [persona.character_sheet_id])
-            if own is not None:
-                return own
-        account = cast(AccountDB, self.request.user)
-        invited = set(
-            RitualSessionParticipant.objects.filter(
-                session=session,
-                character_sheet_id__in=RosterEntry.objects.for_account(account).character_ids(),
-            )
-            .exclude(character_sheet_id=session.initiator_id)
-            .values_list("character_sheet_id", flat=True)
-        )
-        return invitation_to_answer(session.pk, invited) if len(invited) == 1 else None
-
     @action(detail=True, methods=["post"])
     def accept(self, request: Request, pk: int | None = None) -> Response:
         """Accept invitation, supplying participant_kwargs + references.
@@ -3460,10 +3444,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             SESSION_REFUSALS,
             accept_session,
             fire_session,
+            invitation_to_answer,
         )
 
         session = self.get_object()
-        participant = self._invitation_answered(session)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3507,10 +3492,13 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Decline invitation. Returns 204 if session was deleted, 200 otherwise."""
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
         from world.magic.serializers import RitualSessionDetailSerializer  # noqa: PLC0415
-        from world.magic.services.sessions import decline_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            decline_session,
+            invitation_to_answer,
+        )
 
         session = self.get_object()
-        participant = self._invitation_answered(session)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3540,8 +3528,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         from world.magic.services import ritual_pool  # noqa: PLC0415
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
+        my_sheet_ids = acting_sheet_ids(self)
         contributor_sheet = None
         if session.initiator_id in my_sheet_ids:
             contributor_sheet = session.initiator

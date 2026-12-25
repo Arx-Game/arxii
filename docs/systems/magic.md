@@ -4974,9 +4974,7 @@ removed): the one invited, and for the initiator the one worn at drafting. Every
 one included, shows that name whatever is worn since (ADR-5403-E). `initiator_id` and a
 participant's `character_sheet_id` are null for a viewer who may not link that face to the
 character.
-On the web the invitation of the character the tab plays is answered. Where that character has none,
-it is the one of the account's other character, and only when exactly one was invited. The
-character who began the rite does not count as invited.
+On the web a tab answers only the invitation of the character it plays (`acting_persona`, #5593).
 
 **Origin scene (#2159).** `RitualSession.scene` (nullable FK → `scenes.Scene`, `SET_NULL`)
 captures the initiator's active scene at draft time via the canonical `get_active_scene`

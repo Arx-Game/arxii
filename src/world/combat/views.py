@@ -30,6 +30,7 @@ from actions.errors import NOT_FOUND_TEMPLATE, ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef, ActionResult, DispatchResult
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import readable_sheet_ids
 from world.areas.positioning.models import Position
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import (
@@ -546,6 +547,7 @@ class CombatEncounterViewSet(
         # request's active conditions in context.
         encounter = self.get_object()
         context = self.get_serializer_context()
+        context["viewer_character_ids"] = self._viewer_character_ids(request)
         self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
         return Response(self.get_serializer_class()(encounter, context=context).data)
@@ -1547,16 +1549,8 @@ class CombatEncounterViewSet(
     # --- Helpers ---
 
     def _viewer_character_ids(self, request: Request) -> frozenset[int]:
-        """Return character_sheet ids the request user currently plays.
-
-        Reads the cached property on ``request.user`` (the ``Account``
-        typeclass exposes ``played_character_sheet_ids``); falls back to
-        an empty set for anonymous / non-Account users.
-        """
-        try:
-            return request.user.played_character_sheet_ids
-        except AttributeError:
-            return frozenset()
+        """The character_sheet ids whose side of a fight the user may read."""
+        return readable_sheet_ids(request.user)
 
     def _serialize_encounter(
         self,
@@ -1655,18 +1649,20 @@ class CombatEncounterViewSet(
         request: Request,
         encounter: CombatEncounter,
     ) -> CombatParticipant | None:
-        """Get the requesting user's active participant from cached data.
+        """The seat of the character the request acts as, or None.
 
-        Walks ``participants_cached`` (prefetched on the encounter) and
-        reads ``viewer_character_ids`` from the per-request cache — no
-        new DB queries when the encounter is warm.
+        ``acting_persona``, never another of the account's characters (#5593). Walks
+        ``participants_cached`` (prefetched on the encounter), so no new DB queries
+        when the encounter is warm.
         """
-        character_ids = self._viewer_character_ids(request)
+        persona = self.acting_persona
+        if persona is None:
+            return None
         return next(
             (
                 p
                 for p in encounter.participants_cached
-                if p.character_sheet.character_id in character_ids
+                if p.character_sheet_id == persona.character_sheet_id
             ),
             None,
         )
