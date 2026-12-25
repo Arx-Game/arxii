@@ -263,7 +263,14 @@ class BaseState:
         contained Evennia object (from self.obj.contents) into its corresponding state.
         """
         # Assumes self.obj.contents is a list of Evennia objects.
+        self._preload_exits()
         return [self.context.get_state_by_pk(obj.pk) for obj in self.obj.contents]
+
+    def _preload_exits(self) -> None:
+        """Read the exits' rows together before a state is made for each (#5819)."""
+        from flows.object_states.exit_state import preload_exits  # noqa: PLC0415
+
+        preload_exits(self.obj.contents_get(content_type="exit"))
 
     def get_categories(self) -> dict[str, object]:
         """
@@ -348,6 +355,7 @@ class BaseState:
 
     def _get_contents(self, content_type: str) -> list["BaseState"]:
         """Return contained states of the given type that should be displayed."""
+        self._preload_exits()
         states = [
             self.context.get_state_by_pk(obj.pk)
             for obj in self.obj.contents_get(content_type=content_type)

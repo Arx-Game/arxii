@@ -355,3 +355,41 @@ class ManyResidentsTests(JourneyCase):
         upstairs = grant_apartment(self._sheet(181), ApartmentSite.objects.get(pk=site.pk))
         self.assertEqual((upstairs.hall.floor, upstairs.hall.wing), (2, Wing.CENTRAL))
         self.assertEqual(at_one, at_180)
+
+
+class ColdHallTests(ApartmentScenario):
+    """The first look after the server starts costs the same however many doors there are."""
+
+    def _cold_counts(self, hall_pk: int) -> tuple[int, int]:
+        """Queries for a first telnet ``look`` and a first web room send in the hall."""
+        counts = []
+        for act in ("look", "web"):
+            visitor = self.stand_in(self.wren_pk, ObjectDB.objects.get(pk=hall_pk))
+            self.connect_telnet(visitor)
+            flush_cache()
+            # An object with anything held in memory survives a plain flush; a restart
+            # keeps none of them.
+            ObjectDB.flush_instance_cache(force=True)
+            visitor = ObjectDB.objects.get(pk=self.wren_pk)
+            self.connect_telnet(visitor)
+            with (
+                patch.object(type(visitor), "has_account", True),
+                CaptureQueriesContext(connection) as queries,
+            ):
+                if act == "look":
+                    self.telnet(visitor, "look")
+                else:
+                    visitor.send_room_state()
+            counts.append(len(queries))
+        return counts[0], counts[1]
+
+    def test_two_doors_cost_what_twenty_do(self) -> None:
+        hall_pk = self.hall().pk
+        self._cold_counts(hall_pk)  # warms what a server keeps whatever the room
+        at_two = self._cold_counts(hall_pk)
+        for number in range(3, 21):
+            circle = ObjectDB.objects.get(pk=ApartmentSite.objects.get(pk=self.site_pk).circle_id)
+            sheet = self.make_player(f"Lodger{number}", room=circle).character_sheet
+            grant_apartment(sheet, ApartmentSite.objects.get(pk=self.site_pk))
+        at_twenty = self._cold_counts(hall_pk)
+        self.assertEqual(at_two, at_twenty)
