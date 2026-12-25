@@ -80,6 +80,7 @@ if TYPE_CHECKING:
 
     from actions.models.consequence_pools import ConsequencePool
     from world.checks.types import ResolutionContext
+    from world.combat.models import CombatEncounter
     from world.gm.models import GMProfile
     from world.items.models import ItemInstance
     from world.scenes.models import Persona, Scene as SceneModel
@@ -146,6 +147,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
     resolved_by: GMProfile | None = None,
     outcome_key: str = "",
     danger_declared_after: str = RenownRisk.NONE,
+    from_run: bool = False,
 ) -> BeatCompletion:
     """Record a GM's manual outcome on a GM_MARKED beat.
 
@@ -182,8 +184,11 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         - beat.predicate_type == GM_MARKED
         - outcome in {SUCCESS, FAILURE}
 
+    ``from_run`` - True when a mission run reports the ending, not a GM. A run has to end,
+        so legend nobody can be credited with is left out and logged (#5849).
+
     Raises ``LegendAwardScopeError`` or ``LegendAwardParticipantMissingError`` before
-    anything is written when the beat's legend could be credited to nobody.
+    anything is written when a GM's mark has legend nobody could be credited with.
 
     Flips beat.outcome in-place, creates and returns a BeatCompletion row.
     """
@@ -211,7 +216,13 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         extra_participants=extra_participants,
         outcome_key=outcome_key,
     )
-    _check_legend_can_be_credited(beat, outcome, progress, explicit_participants, outcome_key)
+    legend_unpayable = False
+    if from_run:
+        legend_unpayable = _legend_must_be_left_out(
+            beat, outcome, progress, explicit_participants, outcome_key
+        )
+    else:
+        _check_legend_can_be_credited(beat, outcome, progress, explicit_participants, outcome_key)
     completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
@@ -231,6 +242,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         explicit_participants=explicit_participants,
         resolved_by=resolved_by,
         outcome_key=outcome_key,
+        legend_unpayable=legend_unpayable,
     )
 
 
@@ -265,9 +277,13 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
     *,
     participants: list[Persona] | None = None,
     extra_participants: list[Persona] | None = None,
+    fought: list[Persona] | None = None,
     outcome_key: str = "",
 ) -> list[Persona] | None:
     """Who a completion names: for a GROUP story's legend with nobody named, its members.
+
+    ``fought`` is the faces of those who fought the fight that ends the beat; when the
+    completion awards legend and nobody is named, they stand in ahead of the members.
 
     A completion that awards no legend keeps what was named, so its stakes and effects
     reach nobody new. So does a beat under a stakes contract: the contract has its own list
@@ -282,7 +298,29 @@ def _marked_participants(  # noqa: PLR0913 - keyword-only past the run and its b
         return participants
     if _legend_pool(beat, outcome, outcome_key) is None:
         return participants
-    return _expiry_participants(progress, owner)
+    return fought or _expiry_participants(progress, owner)
+
+
+def _legend_must_be_left_out(
+    beat: Beat,
+    outcome: BeatOutcome,
+    progress: AnyStoryProgress,
+    participants: list[Persona] | None,
+    outcome_key: str = "",
+) -> bool:
+    """For a completion that play decides: True, and logged, when nobody can get its legend.
+
+    A fight, battle, check or mission has to end, so the beat completes without the legend
+    where a GM's mark would be refused. Asked before anything is written (#5849).
+    """
+    from world.societies.exceptions import LegendError  # noqa: PLC0415
+
+    try:
+        _check_legend_can_be_credited(beat, outcome, progress, participants, outcome_key)
+    except LegendError as exc:
+        logger.warning("Beat %s completes without its legend: %s", beat.pk, exc.user_message)
+        return True
+    return False
 
 
 def _check_legend_can_be_credited(
@@ -680,6 +718,8 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     skip_effect_types: frozenset[str] = frozenset(),
     defer_notify: bool = False,
     pays_legend: bool = True,
+    legend_unpayable: bool = False,
+    encounter: CombatEncounter | None = None,
 ) -> BeatCompletion:
     """Persist the outcome, create the BeatCompletion, and fire its consequence pool.
 
@@ -721,6 +761,12 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     ``pays_legend`` - False only for a battle's own conclusion, which pays the staked beat's
     Legend itself at fight size Battle (#4599): the beat share is not paid a second time.
 
+    ``legend_unpayable`` - nobody can be credited, so every LEGEND_AWARD is left unfired,
+    on the beat's pool and on its stakes' branches (#5849).
+
+    ``encounter`` - the fight that ended the beat; it prices the beat pool's legend, as
+    the fight is already marked complete by now.
+
     A withdrawal (combat FLED/ABANDONED) never reaches this function - it
     resolves through the separate resolve_stakes_for_withdrawal instead,
     leaving the beat's own outcome untouched (#3559).
@@ -744,8 +790,13 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
         activation = get_open_activation(beat)
         settlement_pool = _pool_for_outcome(beat, outcome)
         completion_skip = skip_effect_types
-        if activation is not None:
-            completion_skip |= frozenset({EffectType.LEGEND_AWARD})
+        # A contract pays the legend itself; unpayable legend pays nobody.
+        legend_skip = (
+            frozenset({EffectType.LEGEND_AWARD})
+            if activation is not None or legend_unpayable
+            else frozenset()
+        )
+        completion_skip |= legend_skip
         beat.outcome = outcome
         beat.outcome_key = outcome_key
         beat.save(update_fields=["outcome", "outcome_key", "updated_at"])
@@ -759,6 +810,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
             explicit_participants=explicit_participants,
             outcome_tier=outcome_tier,
             skip_effect_types=completion_skip,
+            encounter=encounter,
         )
 
         granted_items: list[ItemInstance] = []
@@ -771,9 +823,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
             explicit_participants=explicit_participants,
             outcome_tier=outcome_tier,
             outcome_key=completion.outcome_key,
-            skip_effect_types=(
-                frozenset({EffectType.LEGEND_AWARD}) if activation is not None else frozenset()
-            ),
+            skip_effect_types=legend_skip,
             granted_items=granted_items,
         )
 
@@ -843,10 +893,14 @@ def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
     participants: list[Persona] | None = None,
     gm_notes: str = "",
     pays_legend: bool = True,
+    fought: list[Persona] | None = None,
+    encounter: CombatEncounter | None = None,
 ) -> BeatCompletion:
     """Record a machine-graded outcome on an OUTCOME_TIER beat.
 
     ``pays_legend`` is False when a battle's own conclusion pays the beat's Legend.
+    ``fought`` and ``encounter`` come from a fight: who fought, and the fight that prices
+    the legend. A completion that names nobody credits a covenant's members at the table.
 
     success_level > 0 is SUCCESS, otherwise FAILURE. The pool fires at the
     best authored tier not exceeding the roll (clamp_tier_to_pool, #3559); the
@@ -873,15 +927,20 @@ def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
         owner=owner,
         outcome_tier=outcome_tier,
     )
+    credited = _marked_participants(
+        progress, beat, outcome, participants=participants, fought=fought
+    )
     return _create_completion_and_fire_pool(
         beat=beat,
         outcome=outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
         owner=owner,
-        explicit_participants=participants if owner == StoryOwner.GROUP else None,
+        explicit_participants=credited,
         outcome_tier=outcome_tier,
         pays_legend=pays_legend,
+        legend_unpayable=_legend_must_be_left_out(beat, outcome, progress, credited),
+        encounter=encounter if owner == StoryOwner.GROUP else None,
     )
 
 
@@ -924,15 +983,19 @@ def record_scenario_outcome(  # noqa: PLR0913
         outcome_tier=outcome_tier,
         outcome_key=outcome_key,
     )
+    credited = _marked_participants(
+        progress, beat, outcome, participants=participants, outcome_key=outcome_key
+    )
     return _create_completion_and_fire_pool(
         beat=beat,
         outcome=outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
         owner=owner,
-        explicit_participants=participants if owner == StoryOwner.GROUP else None,
+        explicit_participants=credited,
         outcome_tier=outcome_tier,
         outcome_key=outcome_key,
+        legend_unpayable=_legend_must_be_left_out(beat, outcome, progress, credited, outcome_key),
     )
 
 
@@ -1718,7 +1781,8 @@ def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona
     """Who an expiry credits: the character, or the table's present members.
 
     GROUP owner has no completing character to derive from, so the table's
-    members whose membership is still open stand in (#3558 Decision 7).
+    members whose membership is still open stand in (#3558 Decision 7). A character with
+    two faces seated is listed once, under the face seated first (#5849).
     GLOBAL owner credits nobody. CHARACTER owner returns [] deliberately:
     _character_owner_participants already prepends the face
     progress.character_sheet wears, so returning it here too would double it in the
@@ -1733,7 +1797,10 @@ def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona
         memberships = GMTableMembership.objects.filter(
             table=progress.gm_table, left_at__isnull=True
         ).select_related("persona")
-        return [m.persona for m in memberships]
+        faces: dict[int, Persona] = {}
+        for membership in memberships.order_by("pk"):
+            faces.setdefault(membership.persona.character_sheet_id, membership.persona)
+        return list(faces.values())
     return []
 
 
@@ -1772,6 +1839,7 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
     explicit_participants: list[Persona] | None = None,
     outcome_tier: CheckOutcome | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
+    encounter: CombatEncounter | None = None,
 ) -> None:
     """Fire the consequence pool matching the completion's outcome, if any.
 
@@ -1814,6 +1882,7 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
         participants=participants,
         outcome_tier=outcome_tier,
         skip_effect_types=skip_effect_types,
+        encounter=encounter,
     )
 
 
@@ -1903,6 +1972,7 @@ def _fire_pool_with_context(  # noqa: PLR0913
     participants: list[Persona],
     outcome_tier: CheckOutcome | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
+    encounter: CombatEncounter | None = None,
 ) -> None:
     """Guard, contextualize, and fire one consequence pool for a beat.
 
@@ -1930,6 +2000,7 @@ def _fire_pool_with_context(  # noqa: PLR0913
         scene=None,
         participants=participants,
         outcome_tier=outcome_tier,
+        encounter=encounter,
     )
     _apply_pool(
         pool=pool,

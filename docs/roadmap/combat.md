@@ -945,6 +945,9 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   warms its target; scene NPCs with no resist effort resist passively). Web `StandoffCard`,
   telnet `standoff`. What is not built yet is listed under "Later slices" in
   `docs/systems/standoffs.md`.
+- **A fight ends on a legend beat** - SHIPPED (#5849): a covenant's fight linked to a beat that
+  awards legend ends, completes the beat and pays those who fought, priced by the fight. A world
+  story's fight ends without the legend. Who is credited is in `docs/systems/stories.md`.
 - **Standoffs in GM-run scenes, slice 1 of #4121** - SHIPPED (#4354, ADR-4354-A, 2026-10-14):
   a story beat's opponent lines can open a standoff; in a scene a GM is running, a cause that
   fires becomes a GM prompt (Confirm, Hold for one action, Override with a reason) instead of
