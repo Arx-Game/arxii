@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from world.items.constants import ARMOR_ARCHETYPES, BodyRegion, GearArchetype
 from world.items.crafting.constants import CostConsumption
 from world.items.models import EquippedItem, ItemInstance, ItemSubstance, ItemTemplate
-from world.items.services.materialize import materialize_item_game_object
+from world.items.services.materialize import create_item_for_character
 from world.magic.exceptions import HarvestNotConfigured
 
 if TYPE_CHECKING:
@@ -53,7 +53,7 @@ def mint_primum_items(
 
     The item is the template whose ``primum_substance`` is ``substance``. A stackable template
     mints stacks (one stack unless ``quantity`` is past its stack size); any other mints one
-    item per unit. Each is materialised as a physical object she carries. Raises
+    item per unit. Raises
     ``HarvestNotConfigured`` when no template is the Primum item of ``substance``.
     """
     template = ItemTemplate.objects.filter(primum_substance=substance).first()
@@ -64,17 +64,10 @@ def mint_primum_items(
         counts = [min(stack_size, quantity - done) for done in range(0, quantity, stack_size)]
     else:
         counts = [1] * quantity
-    minted: list[ItemInstance] = []
-    for count in counts:
-        instance = ItemInstance.objects.create(
-            template=template,
-            holder_character_sheet=sheet,
-            quantity=count,
-            quality_tier=quality_tier,
-        )
-        materialize_item_game_object(instance, sheet)
-        minted.append(instance)
-    return minted
+    return [
+        create_item_for_character(template, sheet, quantity=count, quality_tier=quality_tier)
+        for count in counts
+    ]
 
 
 def stamp_primum_substances(

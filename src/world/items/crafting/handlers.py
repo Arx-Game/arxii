@@ -200,14 +200,11 @@ class ItemCreateHandler(CraftingHandler):
     ) -> ItemInstance:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.items.constants import OwnershipEventType  # noqa: PLC0415
-        from world.items.models import (  # noqa: PLC0415
-            ItemInstance as _ItemInstance,
-            OwnershipEvent,
-        )
-        from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+        from world.items.models import OwnershipEvent  # noqa: PLC0415
+        from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
         overrides = output_overrides or {}
-        output_template = overrides.get("output_template")
+        output_template = overrides["output_template"]
         custom_name = overrides.get("custom_name", "")
         custom_description = overrides.get("custom_description", "")
         crafter_character = overrides.get("crafter_character")
@@ -223,15 +220,15 @@ class ItemCreateHandler(CraftingHandler):
         except Persona.DoesNotExist:
             active_persona = None
 
-        instance = _ItemInstance.objects.create(
-            template=output_template,
+        instance = create_item_for_character(
+            output_template,
+            crafter_sheet,
             quality_tier=quality_tier,
             custom_name=custom_name,
             custom_description=custom_description,
             # Crafter-picked form (#2907), pre-validated to the template's wear
             # family in run_crafting_recipe. None = template's authored default.
             silhouette=overrides.get("silhouette"),
-            holder_character_sheet=crafter_sheet,
             crafter_character_sheet=crafter_sheet,
             crafter_persona_display=active_persona,
             # The designer is whoever wrote the name or description (#2066 dual
@@ -246,7 +243,6 @@ class ItemCreateHandler(CraftingHandler):
             to_character_sheet=crafter_sheet,
             to_persona_display=active_persona,
         )
-        materialize_item_game_object(instance, crafter_sheet)
         self._record_commission_loop(instance, crafter_sheet, active_persona, overrides)
         return instance
 

@@ -20883,6 +20883,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/FashionPresentation'
           description: ''
+  /api/items/finishing-passes/:
+    get:
+      operationId: items_finishing_passes_list
+      description: |-
+        The bought pieces that still wait for a name from the face the request acts as (#5757).
+
+        A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+        refuses any other, so another face's pieces are not listed.
+      parameters:
+      - in: query
+        name: listing
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - items
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFinishingPassList'
+          description: ''
+  /api/items/finishing-passes/{id}/:
+    get:
+      operationId: items_finishing_passes_retrieve
+      description: |-
+        The bought pieces that still wait for a name from the face the request acts as (#5757).
+
+        A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+        refuses any other, so another face's pieces are not listed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this finishing pass.
+        required: true
+      tags:
+      - items
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinishingPass'
+          description: ''
   /api/items/gem-cuts/:
     post:
       operationId: items_gem_cuts_create
@@ -64734,6 +64796,27 @@ components:
       - distinction_id
       - name
       - prompt
+    FinishingPass:
+      type: object
+      description: A bought piece that still waits for its name (#5757).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        listing:
+          type: integer
+          readOnly: true
+        item_instance:
+          type: integer
+          readOnly: true
+        item_name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - item_instance
+      - item_name
+      - listing
     FixtureAffinity:
       type: object
       description: One axis a fixture kind mitigates (negative value = mitigation).
@@ -81285,6 +81368,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureType'
+    PaginatedFinishingPassList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishingPass'
     PaginatedFlowDefinitionListList:
       type: object
       required:
