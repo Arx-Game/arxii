@@ -246,7 +246,7 @@ export function unspentItems(
   const data = draft.draft_data;
   if (cgRemaining > 0) {
     items.push({
-      text: `${countNoun(cgRemaining, 'CG point')}, which become ${cgRemaining * conversionRate} XP when the character is approved`,
+      text: `${countNoun(cgRemaining, 'CG point')} (${cgRemaining * conversionRate} XP at approval)`,
     });
   }
   if (draft.career_points_unspent > 0) {

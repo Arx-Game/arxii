@@ -77,7 +77,7 @@ character-creation/
 │   │                        #   the saves a stage makes when it opens stay out (#5773)
 │   ├── chapterRail.ts       # `useChapterRail()`: the slot at the foot of the right-hand
 │   │                        #   panel that a stage's own list portals into (#5148)
-│   ├── RecordRail.tsx       # Marginalia: the "CG selections" rows + a Note aside. The rows
+│   ├── RecordRail.tsx       # Marginalia: the "Selections" rows + a Note aside. The rows
 │   │                        #   come from `../cgRecord.ts` (#5199): `cgRecord(draft)` gives
 │   │                        #   `head` (Name, Origin, Beginning, Species, Gender, Family or
 │   │                        #   Surname, Path, Tradition) and `points`, and a stage writes
@@ -523,7 +523,7 @@ character-creation/
         │                         #   Recent History box are removed, and their copy keys
         │                         #   are not read; the Background is one box on Final
         │                         #   Touches); the list of choices,
-        │                         #   sent to the slot under the chapter's "CG selections"
+        │                         #   sent to the slot under the chapter's "Selections"
         │                         #   (#5148). The life ends on its last stage: no count
         │                         #   line and no paragraph of the picks (#5201).
         │                         #   Earlier shape, still true underneath: grids by stage
@@ -708,7 +708,7 @@ lines are gone.
 column on every stage, and the chapter's own rail is the last column of `.chapter`, so the
 two rails stand at the same two edges whatever the stage holds.
 
-- A stage's rail is its `aside`: the "CG selections" record (`RecordRail`) and the
+- A stage's rail is its `aside`: the "Selections" record (`RecordRail`) and the
   stage's notes. Every stage shows the same record (owner ruling 2026-11-16, #5148:
   stage 3 "should appear identical to the other stages, and then just have the choices
   under it"). A stage that needs a list of its own in the panel does not replace the

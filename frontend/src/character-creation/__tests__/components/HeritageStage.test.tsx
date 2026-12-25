@@ -100,8 +100,8 @@ describe('HeritageStage', () => {
         { queryClient }
       );
 
-      expect(screen.getByText(/please select a starting area first/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go to origin selection/i })).toBeInTheDocument();
+      expect(screen.getByText(/no starting realm chosen/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /go to origin/i })).toBeInTheDocument();
     });
 
     it('navigates back to Origin stage when button clicked', async () => {
@@ -113,7 +113,7 @@ describe('HeritageStage', () => {
         { queryClient }
       );
 
-      const button = screen.getByRole('button', { name: /go to origin selection/i });
+      const button = screen.getByRole('button', { name: /go to origin/i });
       await user.click(button);
 
       expect(mockOnStageSelect).toHaveBeenCalledWith(Stage.ORIGIN);
@@ -442,7 +442,7 @@ describe('HeritageStage', () => {
       expect(within(summary).queryByText(/no cost/i)).toBeNull();
       // The cost sits on the codex line in the body, once.
       const codexLine = within(list).getByText('Codex: Umbral Nobility').closest('p');
-      expect(codexLine).toHaveTextContent(/Codex: Umbral Nobility · No cost/);
+      expect(codexLine).toHaveTextContent(/Codex: Umbral Nobility No cost/);
       expect(within(list).getAllByText(/no cost/i)).toHaveLength(1);
       expect(screen.queryByText(/hover/i)).not.toBeInTheDocument();
     });
@@ -485,7 +485,7 @@ describe('HeritageStage', () => {
         <HeritageStage draft={mockDraftWithHeritage} onStageSelect={mockOnStageSelect} />,
         { queryClient }
       );
-      const rail = await screen.findByRole('heading', { name: 'CG selections' });
+      const rail = await screen.findByRole('heading', { name: 'Selections' });
       expect(rail).toBeInTheDocument();
       expect(screen.getByRole('group', { name: 'Gender' })).toBeInTheDocument();
     });
@@ -502,7 +502,7 @@ describe('HeritageStage', () => {
         />,
         { queryClient }
       );
-      await screen.findByRole('heading', { name: 'CG selections' });
+      await screen.findByRole('heading', { name: 'Selections' });
       expect(screen.queryByText('Available')).not.toBeInTheDocument();
       expect(screen.queryByText('CG points overspent')).not.toBeInTheDocument();
       view.unmount();
@@ -514,7 +514,7 @@ describe('HeritageStage', () => {
         />,
         { queryClient }
       );
-      await screen.findByRole('heading', { name: 'CG selections' });
+      await screen.findByRole('heading', { name: 'Selections' });
       expect((await screen.findAllByText('CG points overspent')).length).toBeGreaterThan(0);
       expect(screen.queryByText('Available')).not.toBeInTheDocument();
     });

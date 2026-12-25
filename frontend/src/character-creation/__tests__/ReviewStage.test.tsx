@@ -437,6 +437,11 @@ describe('ReviewStage', () => {
       'quiet-link',
       'record-frame',
       'unwritten',
+      // LabelParts: Tailwind utilities, not cg.css.
+      'inline-flex',
+      'flex-wrap',
+      'items-baseline',
+      'gap-x-3',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
@@ -459,7 +464,7 @@ describe('ReviewStage', () => {
     expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
       'Tarot cardTwo of Cups'
     );
-    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Cup', { selector: '.plate-kicker *' })).toBeInTheDocument();
   });
 
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
@@ -614,7 +619,7 @@ describe('ReviewStage', () => {
       });
       renderReview(draft, { onStageSelect });
       expect(listed()).toEqual([
-        '15 CG points, which become 30 XP when the character is approved',
+        '15 CG points (30 XP at approval)',
         '1 career point',
         '30 skill points',
         '2 technique picks',
@@ -641,7 +646,7 @@ describe('ReviewStage', () => {
       renderReview(draft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       expect(screen.getByRole('heading', { name: 'Unspent' })).toBeInTheDocument();
-      expect(screen.getByText(/Left unspent: 2 career points\./)).toBeInTheDocument();
+      expect(screen.getByText('2 career points', { selector: 'p' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
       expect(submit).toHaveBeenCalled();
     });

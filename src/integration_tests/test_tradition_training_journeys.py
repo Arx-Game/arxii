@@ -519,7 +519,7 @@ class TraditionsTeachCGJourney(_StanceDrafts, FinalizationTestMixin, JourneyCase
 
         The sentence itself is joined in `TraditionPicker.tsx` and asserted by the component
         test `GiftStage.test.tsx` ("Teaches Reflection", "Teaches Reflection and Heroism",
-        "Teaches Reflection, Heroism and Villainy"); this journey asserts the exact names it
+        "Teaches Reflection, Heroism, and Villainy"); this journey asserts the exact names it
         is composed from, in order, for a Tradition that teaches Heroism, one that teaches
         both, one that teaches neither, and the self-taught one.
         """

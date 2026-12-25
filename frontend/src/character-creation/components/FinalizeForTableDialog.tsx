@@ -151,8 +151,7 @@ export function FinalizeForTableDialog({
         <DialogHeader>
           <DialogTitle>Finalize for a Table</DialogTitle>
           <DialogDescription>
-            Create this character directly on the Available roster for one of your GM tables, with a
-            new story tied to it.
+            Adds the character to the Available roster with a new story on the table.
           </DialogDescription>
         </DialogHeader>
 
@@ -189,7 +188,6 @@ export function FinalizeForTableDialog({
                 id="finalize-story-title"
                 value={storyTitle}
                 onChange={(e) => setStoryTitle(e.target.value)}
-                placeholder="e.g. The Salt Road"
                 required
                 aria-describedby={
                   fieldErrors.story_title ? 'finalize-story-title-error' : undefined
@@ -206,7 +204,6 @@ export function FinalizeForTableDialog({
                 id="finalize-story-description"
                 value={storyDescription}
                 onChange={(e) => setStoryDescription(e.target.value)}
-                placeholder="What's this story about?"
                 rows={3}
                 className="resize-y"
               />

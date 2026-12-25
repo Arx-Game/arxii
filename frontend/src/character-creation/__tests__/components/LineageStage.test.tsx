@@ -99,8 +99,8 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      expect(screen.getByText(/please select a starting area first/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go to origin selection/i })).toBeInTheDocument();
+      expect(screen.getByText(/no starting realm chosen/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /go to origin/i })).toBeInTheDocument();
     });
 
     it('navigates back to Origin stage when button clicked', async () => {
@@ -112,7 +112,7 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      const button = screen.getByRole('button', { name: /go to origin selection/i });
+      const button = screen.getByRole('button', { name: /go to origin/i });
       await user.click(button);
 
       expect(mockOnStageSelect).toHaveBeenCalledWith(Stage.ORIGIN);
@@ -129,8 +129,8 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      expect(screen.getByText(/please select a beginnings option first/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go to heritage selection/i })).toBeInTheDocument();
+      expect(screen.getByText(/no beginning chosen/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /go to heritage/i })).toBeInTheDocument();
     });
 
     it('navigates back to Heritage stage when button clicked', async () => {
@@ -143,7 +143,7 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      const button = screen.getByRole('button', { name: /go to heritage selection/i });
+      const button = screen.getByRole('button', { name: /go to heritage/i });
       await user.click(button);
 
       expect(mockOnStageSelect).toHaveBeenCalledWith(Stage.HERITAGE);
@@ -175,7 +175,7 @@ describe('LineageStage', () => {
       );
 
       expect(
-        await screen.findByText(/the family paths for this beginning are not set up yet/i)
+        await screen.findByText(/no family paths for this beginning yet/i)
       ).toBeInTheDocument();
       expect(await screen.findByRole('article', { name: 'The household' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /select/i })).toBeNull();
@@ -183,7 +183,7 @@ describe('LineageStage', () => {
   });
 
   describe('The right-hand panel (#5148)', () => {
-    it('is the same CG selections panel as every other stage, with the life listed under it', async () => {
+    it('is the same Selections panel as every other stage, with the life listed under it', async () => {
       const draft: CharacterDraft = {
         ...mockDraftWithHeritageNoUpbringing,
         current_stage: Stage.LINEAGE,
@@ -193,8 +193,8 @@ describe('LineageStage', () => {
       renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
         queryClient: createTestQueryClient(),
       });
-      const panel = screen.getByRole('complementary', { name: /marginalia/i });
-      expect(within(panel).getByRole('heading', { name: 'CG selections' })).toBeInTheDocument();
+      const panel = screen.getByRole('complementary', { name: /notes/i });
+      expect(within(panel).getByRole('heading', { name: 'Selections' })).toBeInTheDocument();
       const rows = Array.from(panel.querySelectorAll('.record-rail .row')).map((row) => [
         row.querySelector('dt')?.textContent,
         row.querySelector('dd')?.textContent,
@@ -210,7 +210,6 @@ describe('LineageStage', () => {
         ['Tradition', 'not yet chosen'],
         ['CG points', '20 of 100 spent'],
       ]);
-      expect(within(panel).getByText('Stage 3 of 10')).toHaveClass('rail-ledger');
       // The life's choices come after it, in the same panel, and print no purse.
       const choices = await within(panel).findByRole('region', { name: 'Life So Far' });
       expect(panel.querySelector('.record-rail')!.compareDocumentPosition(choices)).toBe(

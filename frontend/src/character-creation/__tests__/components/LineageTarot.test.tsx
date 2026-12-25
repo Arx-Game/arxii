@@ -305,7 +305,7 @@ describe('LineageTarot - Tarot Naming Ritual', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText(/draw a card to determine your surname/i)).toBeInTheDocument();
+        expect(screen.getByText('No card drawn.')).toBeInTheDocument();
       });
     });
 

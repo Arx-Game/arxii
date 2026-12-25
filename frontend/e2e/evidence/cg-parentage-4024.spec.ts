@@ -47,7 +47,7 @@ test.describe('Upbringing parentage (#4024) on the production bundle', () => {
     await expect(page.getByRole('radio', { name: 'A new family' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'An established family' })).not.toBeChecked();
     await expect(page.getByText('Adoptive parents')).toBeVisible();
-    await expect(page.getByText(/Tree of Souls; the first parent/)).toHaveCount(0);
+    await expect(page.getByText(/Tree of Souls\. The first parent/)).toHaveCount(0);
     // Adoptive parents pass nothing by blood: no species line or picker.
     await expect(page.getByText('First parent')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Other parent species' })).toHaveCount(0);

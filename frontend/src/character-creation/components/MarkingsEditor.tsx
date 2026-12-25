@@ -21,6 +21,7 @@
  * its heading and one button by default.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -140,7 +141,12 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
             <Entry
               key={marking.id}
               name={marking.name}
-              tag={`${kindLabel(marking.kind)} · ${regionLabel(marking.body_region)}`}
+              tag={
+                <LabelParts>
+                  {kindLabel(marking.kind)}
+                  {regionLabel(marking.body_region)}
+                </LabelParts>
+              }
               chosen={false}
               open
             >

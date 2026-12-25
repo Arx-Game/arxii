@@ -264,7 +264,8 @@ describe('StrengthStep', () => {
       { resonance_id: 1, weight: 2 },
       { resonance_id: 5, weight: 6 },
     ]);
-    expect(screen.getByText('Arderi 2 · Praedari 6')).toBeInTheDocument();
+    expect(screen.getByText('Arderi 2')).toBeInTheDocument();
+    expect(screen.getByText('Praedari 6')).toBeInTheDocument();
     expect(screen.getByText('Abyssal, with a Primal side')).toBeInTheDocument();
     expect(
       screen.getByText('Most of your strength comes from what you do to others.')

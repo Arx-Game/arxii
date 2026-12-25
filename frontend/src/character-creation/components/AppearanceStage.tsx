@@ -28,15 +28,7 @@ import { HelpWord } from '@/help/HelpWord';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import {
-  ChapterLeaf,
-  Field,
-  Marginalia,
-  Note,
-  RecordRail,
-  stageEyebrow,
-  type RecordRow,
-} from '../folio';
+import { ChapterLeaf, Field, Marginalia, Note, RecordRail, type RecordRow } from '../folio';
 import {
   characterCreationKeys,
   useBuilds,
@@ -501,10 +493,8 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
             : []),
           record.points,
         ]}
-        ledger={stageEyebrow(draft.current_stage)}
       />
       <Marginalia id="note-appearance">
-        {/* PLACEHOLDER: Apostate rewrite */}
         <Note lead="Age">
           must be between {ageMin} and {ageMax} years.
           {heritage?.first_appeared_ic_year != null && (
@@ -514,47 +504,17 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
             </>
           )}
         </Note>
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Birthday">
-          is the day your character celebrates each year. Friends will see it coming up in the Town
-          Crier’s tidings.
-        </Note>
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Height">
-          is a category first and an exact figure within it second.
-          {draft.height_band && (
-            <>
-              {' '}
-              Other characters see you as “{draft.height_band.display_name}” rather than your exact
-              height.
-            </>
-          )}
-        </Note>
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Build">is your character’s body type.</Note>
-        {draft.selected_species && (
-          // PLACEHOLDER: Apostate rewrite
-          <Note lead="Physical features">
-            are drawn from the palette your species offers, plus anything a parent line passes down.
-          </Note>
+        {draft.height_band && (
+          <Note lead="Height">Other characters see you as “{draft.height_band.display_name}”.</Note>
         )}
         {/* Moved from MarkingsEditor.tsx, which has no margin of its own. */}
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Markings">
-          are tattoos, scars, brands and birthmarks: what your character’s skin remembers. Clothing
-          conceals a marking at the regions it covers; revealing garments and the in-game reveal
-          bare it. Optional.
-        </Note>
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Physical description">
-          is optional, and is appended to the automatic description.
-        </Note>
+        <Note lead="Markings">Clothing hides a marking on the parts it covers.</Note>
       </Marginalia>
     </>
   );
 
   const ageHint = draft.selected_species?.eternal_youth
-    ? 'Your species keeps its eternal youth; apparent age locks in the early twenties.'
+    ? 'Your species does not look older than the early twenties.'
     : // Unseeded copy key today; renders nothing until staff write it.
       copy?.appearance_age_hint;
 

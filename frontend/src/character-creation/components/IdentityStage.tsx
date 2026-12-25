@@ -16,7 +16,7 @@
 import { HelpWord } from '@/help/HelpWord';
 import { useForm } from 'react-hook-form';
 import { useStageFormSave } from '../useStageFormSave';
-import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
+import { ChapterLeaf, Field, Marginalia, Note, RecordRail } from '../folio';
 import { useCGExplanations, useUpdateDraft, useWorshippedBeings } from '../queries';
 import type { BeforeLeave, CharacterDraft } from '../types';
 import { Stage } from '../types';
@@ -71,13 +71,9 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
           { label: 'Secret worship', value: draft.secret_worship?.name },
           record.points,
         ]}
-        ledger={stageEyebrow(draft.current_stage)}
       />
       <Marginalia id="note-identity">
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Secret worship">
-          is the truth behind the front. Choosing one mints a Secret others might uncover.
-        </Note>
+        <Note lead="Secret worship">creates a Secret that others can uncover.</Note>
       </Marginalia>
     </>
   );
@@ -95,8 +91,7 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
         <HelpWord copyKey="identity_name_heading">{copy?.identity_name_heading ?? 'Name'}</HelpWord>
       </h2>
       <p className="ledger-line" data-testid="identity-name">
-        {fullNamePreview ||
-          (copy?.identity_name_missing ?? 'No first name yet; it is asked on the first page.')}
+        {fullNamePreview || (copy?.identity_name_missing ?? 'No first name yet.')}
       </p>
 
       <h2 className="section-h">
@@ -104,30 +99,30 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
           {copy?.identity_concept_heading ?? 'Concept'}
         </HelpWord>
       </h2>
-      <Field id="concept" label="Character concept">
+      <div className="field">
         <input
           id="concept"
           type="text"
+          aria-label="Character concept"
           {...register('concept')}
-          placeholder="A short tagline"
           maxLength={255}
         />
-      </Field>
+      </div>
 
       <h2 className="section-h">
         <HelpWord copyKey="identity_quote_heading">
           {copy?.identity_quote_heading ?? 'Quote'}
         </HelpWord>
       </h2>
-      <Field id="quote" label="Character quote">
+      <div className="field">
         <input
           id="quote"
           type="text"
+          aria-label="Character quote"
           {...register('quote')}
-          placeholder="A signature quote or motto..."
           maxLength={500}
         />
-      </Field>
+      </div>
 
       <h2 className="section-h">
         <HelpWord copyKey="identity_worship_heading">

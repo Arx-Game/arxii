@@ -442,14 +442,6 @@ describe('GlimpseSection', () => {
     );
   });
 
-  it('renders the default story hint under the story textarea', () => {
-    renderSection(createMockDraft({ id: 1, draft_data: {} }));
-
-    expect(
-      screen.getByText('The detail behind any of the picks above goes here; the picks stay short.')
-    ).toBeInTheDocument();
-  });
-
   it('renders no heading of its own: the h2 above this mount is GiftStage’s job', () => {
     renderSection(createMockDraft({ id: 1, draft_data: {} }));
 
