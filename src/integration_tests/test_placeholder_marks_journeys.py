@@ -49,7 +49,7 @@ from world.magic.factories import (
 )
 from world.magic.models import Gift, Technique, Tradition
 from world.magic.seeds_touchstones import ensure_attunement_ritual
-from world.missions.factories import MissionTemplateFactory
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.scenes.factories import SceneFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.clusters import CLUSTER_SEEDERS
@@ -102,6 +102,13 @@ class MarkingWhatNobodyWrote(_PressesTheMarkButtons, AdminJourneyCase):
         self.assertContains(page, f'name="row" value="magic.Gift:{self.ember.pk}"')
         self.assertContains(page, "Mark as PLACEHOLDER")
         self.assertContains(page, 'name="table" value="magic.Gift"')
+
+    def test_a_row_of_a_table_without_names_has_no_box(self) -> None:
+        """Regression for a ticked mission step that was neither marked nor listed."""
+        step = MissionNodeFactory(flavor_text="PLACEHOLDER The gate is shut.")
+        page = self.client.get(QUEUE_URL, {"model": "missions.MissionNode"})
+        self.assertContains(page, f'data-row="missions.MissionNode:{step.pk}"')
+        self.assertNotContains(page, f'name="row" value="missions.MissionNode:{step.pk}"')
 
     def test_a_whole_table_is_shown_first_then_marked_then_unmarked(self) -> None:
         before = self.names()

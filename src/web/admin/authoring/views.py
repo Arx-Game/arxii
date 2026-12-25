@@ -88,6 +88,7 @@ out; the POST from that page writes it.
 
 from __future__ import annotations
 
+from collections.abc import Container
 from dataclasses import dataclass
 
 from django.contrib import messages
@@ -362,7 +363,9 @@ def _editor_url(model_label: str, pk: object, filters: QueueFilters, pos: int) -
     return f"{reverse('admin_authoring_editor')}?{query}"
 
 
-def _queue_row(row: BacklogRow, pos: int, filters: QueueFilters) -> dict:
+def _queue_row(
+    row: BacklogRow, pos: int, filters: QueueFilters, named_tables: Container[str]
+) -> dict:
     """One queue row plus its two links, mirroring `_entry_row` below.
 
     The links are built here rather than on `BacklogRow` itself for the same
@@ -374,6 +377,8 @@ def _queue_row(row: BacklogRow, pos: int, filters: QueueFilters) -> dict:
         # A table with no credit columns has no Workbench editor; its admin form is the link.
         "editor_url": _editor_url(row.model_label, row.pk, filters, pos) if row.credited else None,
         "admin_url": admin_change_url(row.model_label, row.pk),
+        # The mark goes into the name, so a row of a table without one has no box to tick.
+        "has_name": row.model_label in named_tables,
     }
 
 
@@ -433,9 +438,10 @@ def authoring_queue_fragment(request: HttpRequest) -> HttpResponse:
     filtered = _filtered_rows(rows, filters)
     total = len(filtered)
     visible = filtered[:_QUEUE_DISPLAY_CAP]
+    named_tables = named_credited_tables()
 
     context = {
-        "rows": [_queue_row(row, pos, filters) for pos, row in enumerate(visible)],
+        "rows": [_queue_row(row, pos, filters, named_tables) for pos, row in enumerate(visible)],
         "total": total,
         "count_noun": filters.count_noun,
         "scope_label": filters.scope_label,

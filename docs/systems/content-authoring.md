@@ -133,7 +133,7 @@ the word in front of its name. On the workbench queue, tick rows, or choose a mo
 **Every row**, then press **Mark as PLACEHOLDER**. The page that opens shows how many names
 change, the new names, and the rows left out with the reason. Nothing is written until you
 press the button there, and nothing at all if the rows changed in between. **Take the mark
-off** works the same way.
+off** works the same way. A row whose table has no name column has no box to tick.
 
 The mark goes into the row's own `name` (`PLACEHOLDER <name>`), so every place that reads the
 name from the row shows it. Items already made from an item template take the new name too,

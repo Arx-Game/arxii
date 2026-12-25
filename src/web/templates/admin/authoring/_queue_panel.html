@@ -174,7 +174,7 @@ writer lost their domain on every credited row.
     {% for entry in rows %}
     <tr data-row="{{ entry.row.model_label }}:{{ entry.row.pk }}">
       <td>
-        {% if entry.row.credited %}
+        {% if entry.has_name %}
         <input type="checkbox" name="row" value="{{ entry.row.model_label }}:{{ entry.row.pk }}"
                aria-label="{{ entry.row.identity }}">
         {% endif %}
