@@ -96,6 +96,18 @@ def _target_meets_prerequisites(technique: Technique, caster_od, persona: Person
     return prerequisites_met(prereqs, caster_od, target_od)
 
 
+def _defaults_to_caster(technique: Technique) -> bool:
+    """True when the technique, cast with nobody named, lands on the caster (#5777).
+
+    A heal or a ward for one ally: the caster is an ally of her own, and the cast is paid for,
+    so it never lands on nobody. An attack with nobody named still strikes nobody.
+    """
+    return (
+        technique.target_type == ActionTargetType.SINGLE
+        and derive_target_relationship(technique) == ConditionTargetKind.ALLY
+    )
+
+
 def _check_target_prerequisites(
     technique: Technique,
     initiator_persona: Persona,
@@ -103,7 +115,8 @@ def _check_target_prerequisites(
 ) -> None:
     """Enforce target_prerequisites for explicit (SELF/SINGLE) targets — raises on failure.
 
-    For target_type=SELF, the caster IS the target — but the real call site
+    For target_type=SELF, the caster IS the target (as she is for a technique for one ally
+    cast with nobody named, ``_defaults_to_caster``) — but the real call site
     (world/scenes/cast_services.py) conventionally omits an explicit target for a SELF
     cast, so target_personas is []. Check initiator_persona directly against the
     prerequisites in that case rather than relying on target_personas being populated.
@@ -127,9 +140,10 @@ def _check_target_prerequisites(
     caster_od = initiator_persona.character_sheet.character
     msg = "Target does not meet this technique's targeting requirement."
 
-    if technique.target_type == ActionTargetType.SELF and not _target_meets_prerequisites(
-        technique, caster_od, initiator_persona
-    ):
+    lands_on_caster = technique.target_type == ActionTargetType.SELF or (
+        not target_personas and _defaults_to_caster(technique)
+    )
+    if lands_on_caster and not _target_meets_prerequisites(technique, caster_od, initiator_persona):
         raise InvalidCastTarget(msg)
 
     for persona in target_personas:
@@ -432,7 +446,8 @@ def resolve_targets(
 
     Resolution rules:
     - SELF       → [initiator_persona]
-    - SINGLE     → supplied_personas[:1]  (cardinality validated upstream)
+    - SINGLE     → supplied_personas[:1]  (cardinality validated upstream); with nobody
+                   supplied, [initiator_persona] for a technique for an ally, else nobody
     - AREA       → the caster alone for a SELF relationship; otherwise everybody else the
                    caster can see in the room
     - FILTERED_GROUP → the supplied personas, the caster included when picked, except by a
@@ -450,6 +465,8 @@ def resolve_targets(
         return [initiator_persona]
 
     if target_type == ActionTargetType.SINGLE:
+        if not supplied_personas and _defaults_to_caster(technique):
+            return [initiator_persona]
         return supplied_personas[:1]
 
     relationship = derive_target_relationship(technique)

@@ -160,10 +160,10 @@ class StagedPutInTests(TestCase):
         ):
             with self.assertRaises(ValueError):
                 self.read(values, pending)
-        with patch.object(Action, "_dead_gate_reason", return_value="dead"):
+        with patch("actions.base.dead_gate_reason", return_value="dead"):
             assert self.read(bound, frozenset({"container_item_id"})).reasons == ["dead"]
         with (
-            patch.object(Action, "_dead_gate_reason", return_value=""),
+            patch("actions.base.dead_gate_reason", return_value=""),
             patch.object(Action, "_offscreen_gate_reason", return_value="offscreen"),
         ):
             assert self.read(bound, frozenset({"container_item_id"})).reasons == ["offscreen"]

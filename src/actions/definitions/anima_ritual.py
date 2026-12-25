@@ -164,12 +164,15 @@ class AskAnimaPartnerAction(Action):
         from django.core.exceptions import ObjectDoesNotExist, ValidationError  # noqa: PLC0415
 
         from world.magic.services.anima_ritual_action import (  # noqa: PLC0415
-            ritual_consent_sentence,
             start_partner_ritual,
         )
         from world.magic.services.soul_tether import send_stored_notice  # noqa: PLC0415
         from world.scenes.action_constants import ActionRequestStatus  # noqa: PLC0415
-        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            get_active_scene,
+            non_web_sessions,
+        )
+        from world.scenes.request_prompts import awaiting_note, waiting_line  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         scene = get_active_scene(actor.location)
@@ -194,20 +197,15 @@ class AskAnimaPartnerAction(Action):
             return ActionResult(success=False, message="; ".join(err.messages))
         if request.status != ActionRequestStatus.PENDING:
             return ActionResult(success=True, message="")
-        sentence = ritual_consent_sentence(request)
-        asked = f"{initiator_persona.name} asks you to take part in their ritual."
-        how = f"Type |waccept {request.pk}|n to agree or |wdeny {request.pk}|n to refuse."
-        # Stored, as the ritual's result lines are: a partner who is offline reads it at login.
-        send_stored_notice(
-            sheets[1],
-            " ".join(part for part in (asked, sentence, how) if part),
-            ooc_note="Anima ritual request",
-        )
+        # A partner on telnet has just been told by the request itself (#5777). Anyone else gets
+        # it stored, as the ritual's result lines are: a partner who is offline reads it at login.
+        if not non_web_sessions(partner):
+            send_stored_notice(sheets[1], waiting_line(request), ooc_note="Anima ritual request")
         return ActionResult(
             success=True,
             message=(
                 f"You ask {target_persona.name} to take part in your ritual. "
-                f"Awaiting their response (request #{request.pk})."
+                f"{awaiting_note(request)}"
             ),
         )
 

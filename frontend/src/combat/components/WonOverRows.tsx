@@ -37,6 +37,7 @@ import {
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import { createActionRequest } from '@/scenes/actionQueries';
+import { showActionResponse } from '@/scenes/components/showActionResultNotes';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
@@ -203,7 +204,10 @@ function WonOverRowItem({
         initiator_persona: initiatorPersonaId,
         target_persona_id: row.persona_id ?? undefined,
       }),
-    onSuccess: invalidateAfterAction,
+    onSuccess: (response) => {
+      showActionResponse(response);
+      invalidateAfterAction();
+    },
     onError: (err) => toast.error(errorMessage(err, 'settle this')),
   });
 

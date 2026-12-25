@@ -89,6 +89,7 @@ class OfferTreatmentAction(Action):
         from world.conditions.services import get_treatment_candidates  # noqa: PLC0415
         from world.scenes.action_services import create_action_request  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.request_prompts import awaiting_note  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         scene = get_active_scene(actor.location)
@@ -138,13 +139,13 @@ class OfferTreatmentAction(Action):
             target_wound=candidate["wound"],
             thread_used=candidate.get("bond_thread"),
         )
+        offered = (
+            f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
+            f"with {treatment.name}. {awaiting_note(request)}"
+        )
         return ActionResult(
             success=True,
-            message=(
-                f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
-                f"with {treatment.name}. "
-                f"Awaiting their response (request #{request.pk})."
-            ),
+            message=offered.rstrip(),
             data={"request_id": request.pk},
         )
 

@@ -1706,6 +1706,37 @@ describe('GamePage', () => {
       }
     });
 
+    // Regression for #5777.
+    it("shows the change in an NPC's regard from an action sent with a line", async () => {
+      const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => 'toast-id');
+      mockCreateActionRequest.mockResolvedValue({
+        status: 'resolved',
+        result: { disposition_message: "Orrin's regard for you warms slightly." },
+      });
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+      renderWithProviders(<GamePage />);
+      await screen.findByTestId('action-panel');
+      const props = mockCommandInputProps.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      try {
+        act(() =>
+          props.onSubmitAction(
+            { actionKey: 'flirt', name: 'Flirt', requiresTarget: true, targetPersonaId: 9 },
+            'attempt-1'
+          )
+        );
+
+        await waitFor(() =>
+          expect(successSpy).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+        );
+      } finally {
+        successSpy.mockRestore();
+        mockCreateActionRequest.mockReset();
+      }
+    });
+
     it('does not render the scene toolset when there is no active scene', () => {
       dispatch(setAccount(mockAccount));
       dispatch(startSession(ACTIVE_NAME));

@@ -951,6 +951,8 @@ class EntranceAction(_SocialTemplateAction):
         except (MagicError, InvalidCastTarget) as exc:
             # user_message, never str(exc) — exception detail must not reach players.
             return _ActionResult(success=False, message=exc.user_message)
+        except ValidationError as exc:
+            return _ActionResult(success=False, message="; ".join(exc.messages))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             return self._register_entrance_soulfray_pending(

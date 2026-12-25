@@ -717,6 +717,42 @@ guarded by a resolvability check so a request with no real resolution path — n
 matching `ActionTemplate`, no custom resolver, not a standalone cast — stays PENDING
 instead of raising).
 
+### Every action reaches somebody (#5777)
+
+A request waits for its target, so one that names nobody would wait forever.
+
+- **The create endpoint refuses it.** An action for one person with no target gets a 400,
+  "Choose a target first." (`_validate_cardinality`). An `action_key` that is in no registry
+  counts as one for one person. An entrance worked with a technique never becomes a request
+  (`_create_technique_entrance`).
+- **Every web control asks for the target first.** The action panel's boosts and the composer's
+  general list open the same `TargetPicker` as a plain action. The panel makes way for its
+  picker and opens again on the action's card, or on the cast.
+- **`actionRoute` (`frontend/src/scenes/actionRoute.ts`) says how an action leaves the page**,
+  from `ref.backend`: `turn` (a fight's technique, which only the turn panel can declare),
+  `resolve` (a challenge, or a capability used on an object) or `ask`. The action panel offers
+  `ask` and `resolve`; the persona menu and the composer offer `ask`. An action with no
+  `target_spec`, such as a GM's "Set the stage", goes to the dispatch endpoint too.
+- **A dead character** gets telnet's words from the create and cast endpoints
+  (`actions.base.dead_gate_reason`), since neither reaches `Action.run()`.
+- **A target on telnet is told** (`world/scenes/request_prompts.py`, `tell_waiting_target`): one
+  line with what is asked, by the face the target sees, and the replies to type. It goes to
+  sessions with no web page open, and never to a player who has blocked or muted the one who
+  asks. A Boon is left out until the line can say what is asked (#5430). `accept` finds a
+  request aimed at any face of the character, and a refused answer reads the same there as on
+  the web (`request_refusal_text`).
+- **"Awaiting their response"** is said only of a request that waits (`awaiting_note`). For an
+  NPC nobody plays, the player reads the result and the change in the NPC's regard. On the web
+  every control that sends an action shows both through `showActionResponse`.
+
+**A cast** asks `technique_performable` once, at the start of `request_technique_cast`, so a
+character whose Path's style or the technique itself needs a capability they lack is refused
+with what is missing ("You are not able to do that. Speaking needs a voice.") before anything
+is charged, before a hostile cast starts a fight and before one waits for its target. It is not
+asked again when the target agrees. A technique for one ally cast with nobody named
+("Self / Room") lands on the caster (`resolve_targets`); an attack with nobody named still
+strikes nobody.
+
 ### Played NPCs: no consent, a flipped roll, and the cast list (#4418, ADR-4418)
 
 `_persona_is_npc` reads `not is_player_character(sheet)`, and `is_player_character`

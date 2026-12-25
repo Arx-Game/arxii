@@ -212,18 +212,17 @@ class CastTechniqueAction(Action):
         except Technique.DoesNotExist:
             return ActionResult(success=False, message="Technique not found.")
 
-        target: Persona | None = None
-        if target_persona_id is not None:
-            target = known_persona(target_persona_id)
-            if target is None:
-                return ActionResult(success=False, message="Target persona not found.")
+        target = known_persona(target_persona_id) if target_persona_id is not None else None
+        if target is None and target_persona_id is not None:
+            return ActionResult(success=False, message="Target persona not found.")
 
         preferred_resonance, resonance_refusal = self._named_resonance(preferred_resonance_id)
         if resonance_refusal is not None:
             return ActionResult(success=False, message=resonance_refusal)
 
+        from django.core.exceptions import ValidationError  # noqa: PLC0415
+
         from world.magic.exceptions import MagicError  # noqa: PLC0415
-        from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
 
         chosen_wound, wound_refusal = self._named_wound(focused_wound_id, target)
         if wound_refusal is not None:
@@ -242,12 +241,11 @@ class CastTechniqueAction(Action):
                 cast_openly=cast_openly,
                 chosen_wound=chosen_wound,
             )
-        except (MagicError, InvalidCastTarget) as exc:
-            # Surface magic-layer failures (e.g. invalid/inert pull
-            # declarations) as clean failure results; anything else propagates
-            # so programming errors stay visible. user_message, never str(exc)
-            # (exception detail must not reach players).
+        except MagicError as exc:
+            # user_message, never str(exc) — exception detail must not reach players.
             return ActionResult(success=False, message=exc.user_message)
+        except ValidationError as exc:
+            return ActionResult(success=False, message="; ".join(exc.messages))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             from commands.pending_actions import PendingCast, register_pending  # noqa: PLC0415

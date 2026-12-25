@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
-import type { ActionResultData } from '../actionTypes';
+import { toastDispositionMessage } from '../actionQueries';
+import type { ActionRequestResponse, ActionResultData } from '../actionTypes';
 import { ActionResultNotes } from './ActionResultNotes';
 import { hasActionResultNotes } from './hasActionResultNotes';
 
@@ -19,4 +20,14 @@ export function showActionResultNotes(result: ActionResultData | undefined): voi
       />
     )
   );
+}
+
+/**
+ * Everything the player who sent an action reads at once: the change in an NPC's regard and
+ * what the action did to them. Every control that sends one calls this, so the result reads
+ * the same whichever control it was (#5777).
+ */
+export function showActionResponse(response: ActionRequestResponse): void {
+  toastDispositionMessage(response);
+  showActionResultNotes(response.result);
 }

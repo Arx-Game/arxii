@@ -18,7 +18,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from actions.base import dead_gate_reason
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
+from actions.definitions.cast import CastTechniqueAction
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.registry import get_action
 from actions.target_resolution import character_in_front_of
 from actions.types import TargetType
@@ -46,8 +49,8 @@ from world.scenes.action_serializers import (
     TechniqueCastCreateSerializer,
 )
 from world.scenes.action_services import (
-    ResistOnlyError,
     create_action_request,
+    request_refusal_text,
     respond_to_action_request,
     respond_to_action_target,
 )
@@ -183,13 +186,6 @@ def _result_for_responder(result: EnhancedSceneActionResult) -> EnhancedSceneAct
     return result
 
 
-def _respond_error_detail(exc: ValueError) -> str:
-    """The 400 detail for a refused consent response: a resist-only refusal says so (#4418)."""
-    if isinstance(exc, ResistOnlyError):
-        return exc.user_message
-    return "Unable to process this action request."
-
-
 class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
 
@@ -290,7 +286,11 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @staticmethod
     def _validate_cardinality(action_key: str, target_ids: list[int]) -> None:
-        """Raise DRFValidationError if target_ids conflict with the action's target_type."""
+        """Raise DRFValidationError if target_ids conflict with the action's target_type.
+
+        An action for one person that names nobody is refused too: the request would wait
+        for an answer that nobody can give (#5777).
+        """
         registered_action = get_action(action_key)
         cardinality = (
             registered_action.target_type if registered_action is not None else TargetType.SINGLE
@@ -299,6 +299,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             raise DRFValidationError(
                 {"target_persona_ids": "This action targets a single persona."}
             )
+        if cardinality == TargetType.SINGLE and not target_ids:
+            raise DRFValidationError({"detail": TARGET_MISSING_MESSAGE})
         if cardinality in (TargetType.AREA, TargetType.FILTERED_GROUP) and not target_ids:
             raise DRFValidationError(
                 {"target_persona_ids": "This action requires at least one target."}
@@ -320,6 +322,16 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         for target_id in target_ids:
             if target_id is not None and character_in_front_of(actor, target_id) is None:
                 raise DRFValidationError({"detail": CANNOT_SEE_THEM_MESSAGE})
+
+    @staticmethod
+    def _refuse_dead_actor(initiator_persona: Persona, action_key: str) -> None:
+        """Raise the one 400 for a dead character, in the words telnet uses (#5777).
+
+        These endpoints never reach ``Action.run()``, which asks this for every action.
+        """
+        reason = dead_gate_reason(initiator_persona.character_sheet.character, action_key)
+        if reason:
+            raise DRFValidationError({"detail": reason})
 
     @staticmethod
     def _worn_ritual_partner(action_key: str, target_persona: Persona | None) -> Persona | None:
@@ -457,12 +469,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         treatment_id = serializer.validated_data.get("treatment_id")
         if treatment_id is None:
             raise DRFValidationError({"treatment_id": "treat_condition requires a treatment_id."})
-        # treat_condition is a heal-another flow: it always targets a single other persona.
-        # Cardinality allows 0 targets for SINGLE actions, so guard explicitly.
-        if target_persona is None:
-            raise DRFValidationError(
-                {"target_persona": "treat_condition requires a target persona."}
-            )
 
         target_effect, target_effect_type = self._resolve_treatment_target_effect(serializer)
 
@@ -613,6 +619,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         receiver_ids: list[int] = serializer.validated_data.get("delivery_receiver_ids", [])
         self._refuse_target_not_here(initiator_persona, [*target_ids, *receiver_ids])
+
+        self._refuse_dead_actor(initiator_persona, action_key)
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -804,7 +812,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @extend_schema(request=ConsentResponseSerializer)
     @action(detail=True, methods=[HTTPMethod.POST], url_path="respond")
-    def respond(self, request: Request, pk: int | None = None) -> Response:  # noqa: C901
+    def respond(self, request: Request, pk: int | None = None) -> Response:
         """Respond to a pending action request (accept/deny).
 
         When ``target_persona_id`` is present in the payload the caller is
@@ -851,9 +859,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                     resist_effort=resist_effort,
                     blacklist_actor=blacklist_actor,
                 )
-            except ValueError as exc:
+            except (MagicError, ValueError) as exc:
                 return Response(
-                    {"detail": _respond_error_detail(exc)},
+                    {"detail": request_refusal_text(exc)},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             action_target.refresh_from_db()
@@ -893,15 +901,13 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
-        except ValueError as exc:
+        except (MagicError, ValueError, TreatmentError) as exc:
+            # A treatment the gates refuse at acceptance names its own reason, and the offer
+            # stays open (#5363). So does a cast that can no longer be made.
             return Response(
-                {"detail": _respond_error_detail(exc)},
+                {"detail": request_refusal_text(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except TreatmentError as exc:
-            # A treatment the gates refuse at acceptance names its own reason, and the offer
-            # stays open (#5363).
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
 
         action_request.refresh_from_db()
         response_data = SceneActionRequestSerializer(
@@ -1003,6 +1009,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        self._refuse_dead_actor(initiator_persona, CastTechniqueAction.key)
         technique = get_object_or_404(Technique, pk=technique_id)
 
         use_base_form: bool = vd.get("use_base_form", False)
