@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from http import HTTPMethod
 import logging
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Prefetch, Q, QuerySet
@@ -25,7 +26,7 @@ from rest_framework.serializers import BaseSerializer, Serializer
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from actions.constants import ActionBackend
-from actions.errors import ActionDispatchError
+from actions.errors import NOT_FOUND_TEMPLATE, ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef, ActionResult, DispatchResult
 from web.api.mixins import ActingPersonaMixin
@@ -111,6 +112,7 @@ from world.combat.services import (
     scan_round_combos,
     update_encounter_settings,
 )
+from world.combat.services.declarations.declaration_validation import RoundStepRefusedError
 from world.combat.services.declarations.rally import rally_resonance_choices
 from world.combat.services.encounter.participant import SeatRefusedError
 from world.combat.services.encounter.pause import FightPausedError, toggle_pause
@@ -150,6 +152,9 @@ _ERR_INVALID_STATUS = "Encounter is not in a valid status for this action."
 _ERR_ALREADY_COMPLETED = "Encounter is already completed."
 _ERR_COMBO_UPGRADE = "Cannot upgrade to the requested combo."
 _ERR_REMOVE_OPPONENT = "Opponent is not active in this encounter."
+# These views send ids and no labels, so the input layer's not-found line can only quote a
+# database number back. That line stays behind the view's own.
+_NUMBER_NOT_FOUND = re.compile(re.escape(NOT_FOUND_TEMPLATE).replace(re.escape("{typed}"), r"\d+"))
 
 
 def _blank_opponent_level(
@@ -712,6 +717,8 @@ class CombatEncounterViewSet(
             began = begin_round_or_break_standoff(
                 encounter, initiated_by_pc_side=None, opened_by_a_person=True
             )
+        except RoundStepRefusedError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError:
             return Response(
                 {"detail": _ERR_INVALID_STATUS},
@@ -735,7 +742,7 @@ class CombatEncounterViewSet(
         encounter = self.get_object()
         try:
             resolve_or_put_back(encounter)
-        except (ActionDispatchError, FightPausedError) as exc:
+        except (ActionDispatchError, FightPausedError, RoundStepRefusedError) as exc:
             return Response(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1054,8 +1061,8 @@ class CombatEncounterViewSet(
                 {"detail": _ERR_NO_ACTION},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self._dispatch_combat_action(participant.character_sheet.character, "combat_ready")
-        return self._serialize_encounter(request, encounter)
+        result = self._dispatch_combat_action(participant.character_sheet.character, "combat_ready")
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def my_action(self, request: Request, pk: int | None = None) -> Response:
@@ -1114,12 +1121,7 @@ class CombatEncounterViewSet(
             "combat_combo",
             {"combo_id": combo_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_COMBO_UPGRADE},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_COMBO_UPGRADE)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def revert_combo(self, request: Request, pk: int | None = None) -> Response:
@@ -1137,8 +1139,10 @@ class CombatEncounterViewSet(
                 {"detail": _ERR_NO_ACTION},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self._dispatch_combat_action(participant.character_sheet.character, "combat_revert")
-        return self._serialize_encounter(request, encounter)
+        result = self._dispatch_combat_action(
+            participant.character_sheet.character, "combat_revert"
+        )
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     # --- Participation ---
 
@@ -1168,12 +1172,7 @@ class CombatEncounterViewSet(
             "combat_join",
             {"encounter_id": encounter.pk, "character_sheet_id": sheet.pk},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_ALREADY_JOINED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_ALREADY_JOINED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def flee(self, request: Request, pk: int | None = None) -> Response:
@@ -1190,12 +1189,7 @@ class CombatEncounterViewSet(
                 status=status.HTTP_403_FORBIDDEN,
             )
         result = self._dispatch_combat_action(participant.character_sheet.character, "combat_flee")
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def leave(self, request: Request, pk: int | None = None) -> Response:
@@ -1212,12 +1206,7 @@ class CombatEncounterViewSet(
                 status=status.HTTP_403_FORBIDDEN,
             )
         result = self._dispatch_combat_action(participant.character_sheet.character, "combat_leave")
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_INVALID_STATUS},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_INVALID_STATUS)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def cover(self, request: Request, pk: int | None = None) -> Response:
@@ -1244,12 +1233,7 @@ class CombatEncounterViewSet(
             "combat_cover",
             {"ally_participant_id": ally.pk},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def use_item(self, request: Request, pk: int | None = None) -> Response:
@@ -1287,12 +1271,7 @@ class CombatEncounterViewSet(
             "combat_use",
             action_kwargs,
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def interpose(self, request: Request, pk: int | None = None) -> Response:
@@ -1323,12 +1302,7 @@ class CombatEncounterViewSet(
             "combat_interpose",
             {"ally_participant_id": ally.pk if ally is not None else None},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(request=RallySerializer, responses=EncounterDetailSerializer)
     @action(detail=True, methods=[HTTPMethod.POST])
@@ -1353,12 +1327,7 @@ class CombatEncounterViewSet(
             "rally",
             {"ally_participant_id": ally.pk, **_resonance_kwargs(serializer)},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(
         parameters=[
@@ -1423,13 +1392,7 @@ class CombatEncounterViewSet(
             "combat_dig_deep",
             _resonance_kwargs(serializer),
         )
-        if not self._action_succeeded(result):
-            detail = result.detail.message if isinstance(result.detail, ActionResult) else ""
-            return Response(
-                {"detail": detail or _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def demoralize(self, request: Request, pk: int | None = None) -> Response:
@@ -1453,12 +1416,7 @@ class CombatEncounterViewSet(
             "combat_demoralize",
             {"opponent_id": opponent_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(request=TauntTargetSerializer, responses=EncounterDetailSerializer)
     @action(detail=True, methods=[HTTPMethod.POST])
@@ -1492,13 +1450,7 @@ class CombatEncounterViewSet(
             "taunt",
             action_kwargs,
         )
-        if not self._action_succeeded(result):
-            detail = result.detail.message if isinstance(result.detail, ActionResult) else ""
-            return Response(
-                {"detail": detail or _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def parley(self, request: Request, pk: int | None = None) -> Response:
@@ -1522,12 +1474,7 @@ class CombatEncounterViewSet(
             "combat_parley",
             {"opponent_id": opponent_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="resolve-selection")
     def resolve_selection(self, request: Request, pk: int | None = None) -> Response:
@@ -1738,7 +1685,21 @@ class CombatEncounterViewSet(
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=registry_key)
         return dispatch_player_action(actor, ref, action_kwargs or {})
 
-    @staticmethod
-    def _action_succeeded(result: DispatchResult) -> bool:
-        """True when a REGISTRY dispatch ran its action and it reported success."""
-        return isinstance(result.detail, ActionResult) and result.detail.success
+    def _answer(
+        self,
+        request: Request,
+        encounter: CombatEncounter,
+        result: DispatchResult,
+        fallback: str,
+    ) -> Response:
+        """The encounter when the dispatched action succeeded, else a 400 with its sentence.
+
+        ``fallback`` is for an action that gave no sentence fit for the web.
+        """
+        detail = result.detail if isinstance(result.detail, ActionResult) else None
+        if detail is not None and detail.success:
+            return self._serialize_encounter(request, encounter)
+        sentence = detail.message if detail is not None else None
+        if not sentence or _NUMBER_NOT_FOUND.fullmatch(sentence):
+            sentence = fallback
+        return Response({"detail": sentence}, status=status.HTTP_400_BAD_REQUEST)

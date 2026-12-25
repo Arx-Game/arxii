@@ -836,6 +836,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
+  - **What the fight's requests answer when refused (#5838):** every `CombatEncounterViewSet` request that
+    dispatches an action returns the action's own sentence as `detail` (`_answer`); the view's fixed line is
+    used only for an action with no sentence, or one that only quotes a number (`'12' not found.`, the input
+    layer's line to a view that sends ids with no labels). Begin Round and Resolve Round answer with
+    `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
+    toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
+    focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
   - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
     `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
     `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads

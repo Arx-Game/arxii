@@ -3300,7 +3300,10 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   `CombatRoundAction.cast_resonance`, the record of the resonance the declared cast is worked in; the web body key
   and telnet's `variant=<resonance>` both arrive as `preferred_resonance_id`; every other combat declaration
   writes the field back to None, while a passive-slot call keeps the focused cast's value unless the thread has
-  lost it since, which drops it to None. An enchanted Strike names no resonance and shows no picker: it is always
+  lost it since, which drops it to None. A passive-slot call also keeps the focused cast's Fury step, its
+  resonance and its accepted Soulfray risk (#5838); a new focused cast replaces all three, so one with no
+  Fury step takes the earlier step away, and a passive sent before the cast takes nothing from it.
+  An enchanted Strike names no resonance and shows no picker: it is always
   worked in the default resonance (a worn alternate self's, else the Gift thread's leading one), and its combat
   descriptor carries no `cast_resonance_options`. A scene cast confirmed after the Soulfray warning carries the resonance, the
   form, `cast_openly` and any pull.

@@ -156,9 +156,9 @@ function CompanionOrderCard({
         return;
       }
       toast.success(result.message ?? `${companion.name} has a new order.`);
-    } catch {
+    } catch (err) {
       setDraft(savedDraft);
-      setError('The companion order could not be sent.');
+      setError(err instanceof Error ? err.message : 'The companion order could not be sent.');
     }
   }
 
