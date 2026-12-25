@@ -161,7 +161,11 @@ Supports further query params (via `NarrativeMessageDeliveryFilter`):
 - `related_story` — filter by related story pk
 - `acknowledged` — boolean; true to show only acknowledged deliveries, false for unacknowledged
 
-Player payload excludes `ooc_note`. Staff/GM-facing rendering should use `NarrativeMessageWithOOCSerializer` in custom views.
+Player payload excludes `ooc_note`, and says of the sender only `sent_by_person` (true when an
+account sent it, false for the game): no account number or name, here, on `send-ooc` or on gemits
+(#5833). Each delivery also carries `can_open_story`: whether the story it is about opens for the
+reader as the character the request acts as (`stories_readable_by`, one query for the page; staff
+read every story). The page shows "View story" only then. Staff/GM-facing rendering should use `NarrativeMessageWithOOCSerializer` in custom views.
 
 ### `POST /api/narrative/deliveries/{pk}/acknowledge/`
 
@@ -189,7 +193,8 @@ Recipients resolve by story scope:
 ## Frontend (shipped)
 
 The React surface lives in `frontend/src/narrative/`: `MessagesSection.tsx` +
-`MessageRow.tsx` (the messages of the sheet's own character, "Load more" adding below),
+`MessageRow.tsx` (the messages of the sheet's own character, "Load more" adding below; the sender
+reads "GM" or "System", and "View story" links to `/stories/:id`),
 `UnreadNarrativeBadge.tsx` (unread count of the character that is played, linking to her sheet at
 `?section=growth#messages`, as the Hall's "Story messages" row does). `useGameSocket` refreshes the
 messages, their counts and the gemits when a message or gemit arrives.

@@ -233,6 +233,14 @@ internals: `visible_internal_description` (from `beat.internal_description`) and
 scoped to their own character's completions/resolutions. `no_access` → empty
 list.
 
+**The log of an ended story (#5833).** `StoryViewSet.log` reads the run through
+`services/story_log.py::story_log_progress`: the active progress row, else the
+ended one (for a Group story, the latest run at a table where the reader sits).
+So the rule is the same before and after the end: a Group story's log takes a
+seat at the run's table, and the entries are that run's. A war covenant is
+dissolved by its story's end; its members at that moment still read the story
+and its log (`stories_readable_by`).
+
 The two enforcement points are deliberately separate: serializer
 `to_representation` guards node-level authoring prose; `serialize_story_log`
 guards per-beat/per-resolution narrative internals.
@@ -867,7 +875,7 @@ Append-only OOC authorial memory attached to a Story — general story notes and
 | `body` | TextField | Note content (blank/whitespace-only rejected by serializer) |
 | `created_at` | DateTimeField (auto_now_add) | |
 
-No `Meta.ordering` on the model; the ViewSet queryset orders `-created_at`. Access is gated by `CanAccessStoryNotes` (staff, story owner, active GM, or Lead GM of the story's primary table).
+No `Meta.ordering` on the model; the ViewSet queryset orders `-created_at`. Access is gated by `CanAccessStoryNotes` (staff, story owner, active GM, or Lead GM of the story's primary table). The API sends `author_name`, never the account number (#5833): the account name of staff or a GM, "Story owner" for an owner who is a player, null when there is no author.
 
 ---
 
@@ -1139,7 +1147,7 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 | AggregateBeatContributionViewSet | `/api/aggregate-beat-contributions/` | Read-only |
 | AssistantGMClaimViewSet | `/api/assistant-gm-claims/` | Read-only (AGM creates via custom action) |
 | SessionRequestViewSet | `/api/session-requests/` | Read-only |
-| StoryNoteViewSet | `/api/story-notes/` | **Append-only** (list + retrieve + create only; PATCH/PUT/DELETE → 405). Access gated by `CanAccessStoryNotes`: staff, story owner, active GM, or Lead GM of the story's primary table. `?story=<id>` filter (`StoryNoteFilter`). `author_account` stamped server-side. OOC authorial memory — never plain-player-visible |
+| StoryNoteViewSet | `/api/story-notes/` | **Append-only** (list + retrieve + create only; PATCH/PUT/DELETE → 405). Access gated by `CanAccessStoryNotes`: staff, story owner, active GM, or Lead GM of the story's primary table. `?story=<id>` filter (`StoryNoteFilter`). `author_account` stamped server-side and read back only as `author_name`. OOC authorial memory — never plain-player-visible |
 
 **Who reads a story's parts (#5693).** `StoryScopedMixin` in `views.py` gives each part's
 viewset the rows of the stories the caller may see, through its `story_path`:

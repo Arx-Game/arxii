@@ -269,7 +269,7 @@ from world.stories.services.era import advance_era, archive_era
 from world.stories.services.participation import create_story_participation
 from world.stories.services.progress import get_active_progress_for_story
 from world.stories.services.save_transition import OutcomeInput, save_transition_with_outcomes
-from world.stories.services.story_log import serialize_story_log
+from world.stories.services.story_log import serialize_story_log, story_log_progress
 from world.stories.services.transitions import routing_requirement_met
 from world.stories.types import (
     AnyStoryProgress,
@@ -518,7 +518,7 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         The viewer role is determined by classify_story_log_viewer_role.
         """
         story = self.get_object()
-        progress = get_active_progress_for_story(story)
+        progress = story_log_progress(story, request.user)
         viewer_role = classify_story_log_viewer_role(request.user, story, progress)
         if viewer_role == VIEWER_ROLE_NO_ACCESS:
             msg = "You do not have access to this story's log."
@@ -3218,7 +3218,9 @@ class StoryNoteViewSet(
     """
 
     queryset = (
-        StoryNote.objects.select_related("story", "author_account").all().order_by("-created_at")
+        StoryNote.objects.select_related("story__primary_table", "author_account__gm_profile")
+        .all()
+        .order_by("-created_at")
     )
     serializer_class = StoryNoteSerializer
     permission_classes = [permissions.IsAuthenticated, CanAccessStoryNotes]

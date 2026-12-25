@@ -3361,15 +3361,33 @@ class StoryNoteSerializer(serializers.ModelSerializer):
     """List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
     ``author_account`` is set from the requesting account (Evennia AccountDB)
-    in ``create()`` — it is never accepted from client input.
+    in ``create()`` — it is never accepted from client input, and its number is
+    never sent: a reader gets ``author_name``.
     """
 
     story = serializers.PrimaryKeyRelatedField(queryset=Story.objects.all())
+    author_name = serializers.SerializerMethodField()
 
     class Meta:
         model = StoryNote
-        fields = ["id", "story", "author_account", "body", "created_at"]
-        read_only_fields = ["id", "author_account", "created_at"]
+        fields = ["id", "story", "author_name", "body", "created_at"]
+        read_only_fields = ["id", "author_name", "created_at"]
+
+    def get_author_name(self, note: StoryNote) -> str | None:
+        """A GM's account name. A player who owns the story is not named (#5833)."""
+        from world.stories.permissions import user_is_staff_or_story_gm  # noqa: PLC0415
+
+        author = note.author_account
+        if author is None:
+            return None
+        story = note.story
+        # A GM who no longer runs the story still signs theirs, unless the story is their own.
+        former_gm = (
+            author.gm_profile_or_none is not None and author.pk not in story.owner_account_ids
+        )
+        if former_gm or user_is_staff_or_story_gm(author, story):
+            return author.username
+        return "Story owner"
 
     def validate_story(self, story: Story) -> Story:
         """Create-scope (Layer 2): requester must be able to access the story.

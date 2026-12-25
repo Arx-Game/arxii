@@ -30813,10 +30813,6 @@ paths:
         name: related_story
         schema:
           type: number
-      - in: query
-        name: sender_account
-        schema:
-          type: number
       tags:
       - narrative
       security:
@@ -67092,11 +67088,6 @@ components:
             type: integer
           description: For SPECIFIED reach, organizations whose members receive this
             gemit (may mix).
-        sender_account:
-          type: integer
-          readOnly: true
-          nullable: true
-          description: Null = system-generated.
         related_era:
           type: integer
           nullable: true
@@ -67112,7 +67103,6 @@ components:
       required:
       - body
       - id
-      - sender_account
       - sent_at
     GemitCreate:
       type: object
@@ -76945,7 +76935,11 @@ components:
         * `justice` - Justice
     NarrativeMessage:
       type: object
-      description: Player-facing message representation. Excludes ooc_note.
+      description: |-
+        Player-facing message representation. Excludes ooc_note.
+
+        Of the sender it says only whether a person or the game sent the message (#5833):
+        no account number and no name.
       properties:
         id:
           type: integer
@@ -76958,11 +76952,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/NarrativeCategoryEnum'
           readOnly: true
-        sender_account:
-          type: integer
+        sent_by_person:
+          type: boolean
           readOnly: true
-          nullable: true
-          description: Null = automated/system-sourced.
         related_story:
           type: integer
           readOnly: true
@@ -76986,10 +76978,12 @@ components:
       - related_beat_completion
       - related_episode_resolution
       - related_story
-      - sender_account
       - sent_at
+      - sent_by_person
     NarrativeMessageDelivery:
       type: object
+      description: One delivery, with whether the reader may open the story it is
+        about.
       properties:
         id:
           type: integer
@@ -76997,6 +76991,9 @@ components:
         message:
           allOf:
           - $ref: '#/components/schemas/NarrativeMessage'
+          readOnly: true
+        can_open_story:
+          type: boolean
           readOnly: true
         delivered_at:
           type: string
@@ -77015,6 +77012,7 @@ components:
             UI work.
       required:
       - acknowledged_at
+      - can_open_story
       - delivered_at
       - id
       - message
@@ -102714,17 +102712,20 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         id:
           type: integer
           readOnly: true
         story:
           type: integer
-        author_account:
-          type: integer
-          readOnly: true
+        author_name:
+          type: string
           nullable: true
+          description: A GM's account name. A player who owns the story is not named
+            (#5833).
+          readOnly: true
         body:
           type: string
         created_at:
@@ -102732,7 +102733,7 @@ components:
           format: date-time
           readOnly: true
       required:
-      - author_account
+      - author_name
       - body
       - created_at
       - id
@@ -102743,7 +102744,8 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         story:
           type: integer

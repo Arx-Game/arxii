@@ -11,7 +11,13 @@ from world.narrative.models import (
 
 
 class NarrativeMessageSerializer(serializers.ModelSerializer):
-    """Player-facing message representation. Excludes ooc_note."""
+    """Player-facing message representation. Excludes ooc_note.
+
+    Of the sender it says only whether a person or the game sent the message (#5833):
+    no account number and no name.
+    """
+
+    sent_by_person = serializers.SerializerMethodField()
 
     class Meta:
         model = NarrativeMessage
@@ -19,13 +25,16 @@ class NarrativeMessageSerializer(serializers.ModelSerializer):
             "id",
             "body",
             "category",
-            "sender_account",
+            "sent_by_person",
             "related_story",
             "related_beat_completion",
             "related_episode_resolution",
             "sent_at",
         ]
         read_only_fields = fields
+
+    def get_sent_by_person(self, obj: NarrativeMessage) -> bool:
+        return obj.sender_account_id is not None
 
 
 class NarrativeMessageWithOOCSerializer(NarrativeMessageSerializer):
@@ -37,12 +46,20 @@ class NarrativeMessageWithOOCSerializer(NarrativeMessageSerializer):
 
 
 class NarrativeMessageDeliverySerializer(serializers.ModelSerializer):
+    """One delivery, with whether the reader may open the story it is about."""
+
+    # The view decides that once for all its rows and passes the ids in the context as
+    # ``openable_story_ids`` (the function of that name in ``views``).
     message = NarrativeMessageSerializer(read_only=True)
+    can_open_story = serializers.SerializerMethodField()
 
     class Meta:
         model = NarrativeMessageDelivery
-        fields = ["id", "message", "delivered_at", "acknowledged_at"]
+        fields = ["id", "message", "can_open_story", "delivered_at", "acknowledged_at"]
         read_only_fields = fields
+
+    def get_can_open_story(self, obj: NarrativeMessageDelivery) -> bool:
+        return obj.message.related_story_id in self.context.get("openable_story_ids", ())
 
 
 # ---------------------------------------------------------------------------
@@ -81,12 +98,11 @@ class GemitSerializer(serializers.ModelSerializer):
             "reach",
             "reach_societies",
             "reach_organizations",
-            "sender_account",
             "related_era",
             "related_story",
             "sent_at",
         ]
-        read_only_fields = ["id", "sender_account", "sent_at"]
+        read_only_fields = ["id", "sent_at"]
 
 
 class GemitCreateSerializer(serializers.ModelSerializer):

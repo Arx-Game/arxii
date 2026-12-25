@@ -38421,8 +38421,6 @@ export interface components {
       reach_societies?: number[];
       /** @description For SPECIFIED reach, organizations whose members receive this gemit (may mix). */
       reach_organizations?: number[];
-      /** @description Null = system-generated. */
-      readonly sender_account: number | null;
       /** @description Optional: link to the era this gemit relates to. */
       related_era?: number | null;
       /** @description Optional: link to a specific story this gemit relates to. */
@@ -43205,23 +43203,29 @@ export interface components {
       | 'weather'
       | 'ability'
       | 'justice';
-    /** @description Player-facing message representation. Excludes ooc_note. */
+    /**
+     * @description Player-facing message representation. Excludes ooc_note.
+     *
+     *     Of the sender it says only whether a person or the game sent the message (#5833):
+     *     no account number and no name.
+     */
     NarrativeMessage: {
       readonly id: number;
       /** @description IC content shown to recipients. */
       readonly body: string;
       readonly category: components['schemas']['NarrativeCategoryEnum'];
-      /** @description Null = automated/system-sourced. */
-      readonly sender_account: number | null;
+      readonly sent_by_person: boolean;
       readonly related_story: number | null;
       readonly related_beat_completion: number | null;
       readonly related_episode_resolution: number | null;
       /** Format: date-time */
       readonly sent_at: string;
     };
+    /** @description One delivery, with whether the reader may open the story it is about. */
     NarrativeMessageDelivery: {
       readonly id: number;
       readonly message: components['schemas']['NarrativeMessage'];
+      readonly can_open_story: boolean;
       /**
        * Format: date-time
        * @description Timestamp when the message was pushed to the character's puppeted session. Null until online delivery or login catch-up delivers it.
@@ -56739,12 +56743,14 @@ export interface components {
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
      *
      *     ``author_account`` is set from the requesting account (Evennia AccountDB)
-     *     in ``create()`` — it is never accepted from client input.
+     *     in ``create()`` — it is never accepted from client input, and its number is
+     *     never sent: a reader gets ``author_name``.
      */
     StoryNote: {
       readonly id: number;
       story: number;
-      readonly author_account: number | null;
+      /** @description A GM's account name. A player who owns the story is not named (#5833). */
+      readonly author_name: string | null;
       body: string;
       /** Format: date-time */
       readonly created_at: string;
@@ -56753,7 +56759,8 @@ export interface components {
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
      *
      *     ``author_account`` is set from the requesting account (Evennia AccountDB)
-     *     in ``create()`` — it is never accepted from client input.
+     *     in ``create()`` — it is never accepted from client input, and its number is
+     *     never sent: a reader gets ``author_name``.
      */
     StoryNoteRequest: {
       story: number;
@@ -85974,7 +85981,6 @@ export interface operations {
         page_size?: number;
         related_era?: number;
         related_story?: number;
-        sender_account?: number;
       };
       header?: never;
       path?: never;

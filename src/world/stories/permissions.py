@@ -3,13 +3,14 @@ from typing import Any, cast
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Model, Q, QuerySet
+from django.db.models import F, Model, Q, QuerySet
 from evennia.objects.models import ObjectDB
 from rest_framework import permissions
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
+from world.covenants.constants import BattleBinding
 from world.covenants.models import CharacterCovenantRole
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
@@ -1554,7 +1555,9 @@ def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Bea
 
 def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
     """A Personal story of one of the characters, and a Group story whose table seats one,
-    ended or not. A covenant's story is held only while one is in that covenant too."""
+    ended or not. A covenant's story is held only while one is in that covenant too, or was
+    when the story ended and the covenant was dissolved: a war covenant is dissolved by its
+    story's end, which ends every membership (#5833)."""
     seated = GroupStoryProgress.objects.filter(
         gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
         gm_table__memberships__left_at__isnull=True,
@@ -1562,9 +1565,20 @@ def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q
     in_covenant = CharacterCovenantRole.objects.filter(
         character_sheet_id__in=sheet_ids, left_at__isnull=True
     )
+    sworn_at_the_end = Story.objects.filter(
+        covenant__battle_binding=BattleBinding.CAMPAIGN,
+        covenant__campaign_story_id=F("pk"),
+        covenant__dissolved_at__isnull=False,
+        covenant__memberships__character_sheet_id__in=sheet_ids,
+        covenant__memberships__left_at__gte=F("completed_at"),
+    )
     return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | (
         Q(owner=StoryOwner.GROUP, pk__in=seated.values("story_id"))
-        & (Q(covenant__isnull=True) | Q(covenant_id__in=in_covenant.values("covenant_id")))
+        & (
+            Q(covenant__isnull=True)
+            | Q(covenant_id__in=in_covenant.values("covenant_id"))
+            | Q(pk__in=sworn_at_the_end.values("pk"))
+        )
     )
 
 

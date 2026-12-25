@@ -176,6 +176,8 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
         KIND_ACCEPTED/DECLINED: use story.character_sheet (the player's character).
 
     If no character_sheet is resolvable the notification is skipped gracefully.
+    The notice is the game's own and names no sender: the page reads a message that an
+    account sent as one from a GM (#5833).
     """
     # Lazy import to avoid circular dependency at module load time.
     from world.gm.services import get_notification_target_for_gm  # noqa: PLC0415
@@ -195,7 +197,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             f"A player has offered you their story '{story.title}'. "
             f"Visit your GM offer inbox to accept or decline."
         )
-        sender = offer.offered_by_account
     elif kind in (_KIND_ACCEPTED, _KIND_DECLINED):
         # Notify the player who made the offer (the story's character's account).
         character_sheet = story.character_sheet
@@ -204,7 +205,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             return
         verb = "accepted" if kind == _KIND_ACCEPTED else "declined"
         body = f"Your story offer for '{story.title}' has been {verb} by the GM."
-        sender = None
     else:
         return  # Unknown kind — ignore.
 
@@ -213,7 +213,6 @@ def _send_offer_notification(offer: StoryGMOffer, *, kind: str) -> None:
             recipients=[character_sheet],
             body=body,
             category=NarrativeCategory.SYSTEM,
-            sender_account=sender,
             related_story=story,
         )
     except Exception as exc:  # noqa: BLE001 — best-effort notify; capture, don't propagate

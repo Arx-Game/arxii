@@ -1,13 +1,18 @@
 """Custom exception handling for API views."""
 
 import logging
+import re
 
 from django.conf import settings
+from django.http import Http404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
 logger = logging.getLogger(__name__)
+
+# What ``get_object_or_404`` says. It names a model, which means nothing to a reader (#5833).
+_FRAMEWORK_NOT_FOUND = re.compile(r"No \w+ matches the given query\.")
 
 
 def custom_exception_handler(exc, context):
@@ -18,6 +23,8 @@ def custom_exception_handler(exc, context):
     to bad input, not server errors. Unhandled exceptions become 5xx and are
     logged at ERROR with full traceback.
     """
+    if isinstance(exc, Http404) and _FRAMEWORK_NOT_FOUND.fullmatch(str(exc)):
+        exc = Http404()  # no sentence of its own, so the answer is "Not found."
     response = exception_handler(exc, context)
 
     view = context.get("view", "unknown")
