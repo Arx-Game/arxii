@@ -2621,10 +2621,18 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `participant_fields(ritual)`, not the authored blob. The form gives every field a label and
   every select its `choices` (older rows say `options`), reads the covenant types that older
   rows spell in capitals, leaves out `hidden` fields and the search for the invited people,
-  and adds the pick a group ritual's service cannot do without: the covenant or organization a
-  session is about (sent as a reference, `emits_reference`), and for a Sinner who was invited to
-  a Soul Tether the resonance of their half. A new service with such a pick is added to that
-  module. The picks of rituals for one person are not added.
+  and adds the pick a service cannot do without: the covenant or organization a session is
+  about (sent as a reference, `emits_reference`), for a Sinner who was invited to a Soul Tether
+  the resonance of their half, and for one performer the affinity, tradition, item or Sinner.
+  A new service with such a pick is added to that module.
+  A one-person pick (`RitualChoice`) lists only what the service would take from this character:
+  `affinities_open_to_fall`, `summonable_traditions`, `attunable_items` and
+  `rescuable_sinners`. A Sinner is listed only at corruption stage 3 or higher and only under a
+  face the Sineater knows (`knows_who_wears`), by the name the Sineater sees. The scene and the
+  resonance cost are left to the rescue to refuse. The perform view takes only a row the form
+  offers (the affinity goes to `perform_fall`, which refuses a shut path), and
+  `PerformRitualAction` refuses a missing pick. The rescue is performed by
+  `RescueSinnerAction`, and `bond_resonance` finds the resonance it draws down.
   `begun_on_covenant_page` marks the rites that have a button on the covenant's page.
 - **Contribute endpoint:** `POST /api/magic/ritual-sessions/{id}/contribute/`
   (`{kind, amount?, victim_sheet_id?, lethal?}`; initiator or ACCEPTED participant;

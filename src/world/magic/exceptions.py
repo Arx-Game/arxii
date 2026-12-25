@@ -421,6 +421,8 @@ class RescueValidationError(SoulTetherError):
         {
             "Soul Tether rescue ritual failed validation.",
             "Sinner must be at corruption stage 3 or higher to be rescued.",
+            "Soul Tether bond is not fully formed.",
+            "Soul Tether bond is missing its resonance thread.",
             "Both characters must be in the same scene for the rescue ritual.",
             "Rescue ritual already performed for this Sinner this scene.",
             "Sineater has insufficient resonance for the ritual cost.",
