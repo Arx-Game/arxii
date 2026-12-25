@@ -53,6 +53,14 @@ the request can send, and where that becomes a sentence on the web and on telnet
 fires after a `SharedMemoryModel` row was changed is a finding too: the rollback restores the
 database and leaves the cached row changed, so ask the guard before the write.
 
+**A refusal on a path that play drives is a stuck game (#5849).** The same pool guard raised
+inside the end of a fight, a decisive check, a battle and a mission, where nobody is there to
+read a refusal: the fight could not end. For every guard reached from a completion, a trigger
+handler, a clock or a cron, the answer is never a raise. It skips the part that cannot be done,
+logs why and lets the rest happen. Ask what the guard sees on each of those paths when nobody
+is named, and whether the thing that was to price or pay the effect is still findable at that
+moment (a finished fight no longer counts as the fight its fighters are in).
+
 **What to check in the diff.** For every helper that raises on a subset of its input type,
 new or newly called:
 

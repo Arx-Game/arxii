@@ -640,6 +640,8 @@ for the old "park it and let a GM review" path, all deleted along with
   the fight itself as the objective). Anything else grades nothing - a brawl
   during a heist never closes the heist, and combat/battle grading each touch
   at most one beat, never every beat sharing the scene.
+- **Play always ends the beat (#5849):** a fight, battle, decisive check, mission run,
+  contribution or deadline that ends a legend beat never raises for who to credit. See "Who a completion credits" below.
 - **Outlier clamp:** a roll that lands above or below every authored tier no
   longer parks the beat - `clamp_tier_to_pool` (`world.checks
   .consequence_resolution`) fires the best authored tier of the same polarity
@@ -786,6 +788,38 @@ auto-evaluated beat all pay the beat share and can end the story. A battle's own
 its routed beat at fight size Battle, so the tail is told `pays_legend=False` for it and the
 beat share is not paid twice.
 
+#### Who a completion credits (#5837, #5849)
+
+One function decides it, `stories.services.beats._marked_participants`. It matters for a
+covenant's (GROUP) story, when the completion awards legend (from the beat's pool or a stake
+branch):
+
+| How the beat ends | Who is credited |
+|---|---|
+| A beat under an open stakes contract | the contract's own list; the pool's `LEGEND_AWARD` is not fired |
+| Somebody is named (a mission run's faces) | those named |
+| A fight | the faces of the characters who fought |
+| A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one entry for each character |
+
+"Those who fought" are the characters still in the fight when it ends; when there are none, the
+members stand in. A character with two faces seated is listed once: standing, regard and reward
+writers use the face seated first, and a legend deed goes to the face the character is wearing.
+
+A completion that awards no legend keeps what was named, so its effects reach nobody new.
+
+A fight is already marked complete when its beat is graded, so it is passed to the beat pool's
+`ResolutionContext.encounter`, which prices that pool's legend (a stake branch's legend is not
+passed it). A character's own story pays that character. Legend still needs a price. With no contract, no passed fight
+and no declared danger, the pool pays only when a credited character is in a fight that is still
+running, and at that fight's danger. A mission run does not price the beat's pool.
+
+When nobody can be credited (a world story, or an empty table), a GM's mark is refused before
+anything is written. Every other way completes the beat instead: `_create_completion_and_fire_pool`
+asks `_legend_goes_to_nobody`, every `LEGEND_AWARD` is left unfired, the other effects and the
+stakes still fire, and a warning is logged. A mission run on a beat a GM would mark passes
+`from_run=True` to skip the refusal. A fled or abandoned fight leaves a withdrawal
+branch's `LEGEND_AWARD` unfired the same way.
+
 `clean()` enforces owner consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 
 ---
@@ -888,10 +922,10 @@ All services in `src/world/stories/services/`.
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `evaluate_auto_beats` | `(progress: AnyStoryProgress) -> None` | Re-evaluates all non-GM_MARKED beats; flips UNSATISFIED beats whose predicate is now met; writes BeatCompletion rows; calls `maybe_create_session_request` on exit. GROUP and GLOBAL stories take any active member who meets the predicate, `FACTION_STANDING_AT_LEAST` and `NPC_REGARD_AT_LEAST` included (#5837). A completion that awards legend credits a covenant's table members; where nobody can be credited (a world story) the beat stays open and a warning is logged. |
-| `record_gm_marked_outcome` | `(*, progress, beat, outcome, gm_notes="", participants=None, extra_participants=None, resolved_by=None, outcome_key="") -> BeatCompletion` | GM manually resolves a GM_MARKED beat; raises `BeatNotResolvableError` if wrong type or invalid outcome. `resolved_by` (#2123) - the marking GM's `GMProfile` (Lead GM or an approved Assistant GM); when set and the outcome is SUCCESS/FAILURE, credits GM Story Reward XP via `world.stories.services.gm_rewards.credit_gm_story_reward` after commit. `None` (the default, and always the case from the machine-graded `record_outcome_tier_completion`) skips the award. On a GROUP story, a completion that awards legend (from the beat's pool or a stake branch), with nobody named and no open stakes contract: the members with a seat at the run's table are credited, through `_expiry_participants` (#5837); a beat under a contract keeps the contract's own list. A legend nobody could be given raises `LegendAwardScopeError` or `LegendAwardParticipantMissingError` before anything is written. |
+| `record_gm_marked_outcome` | `(*, progress, beat, outcome, gm_notes="", participants=None, extra_participants=None, resolved_by=None, outcome_key="", from_run=False) -> BeatCompletion` | GM manually resolves a GM_MARKED beat; raises `BeatNotResolvableError` if wrong type or invalid outcome. `resolved_by` (#2123) - the marking GM's `GMProfile` (Lead GM or an approved Assistant GM); when set and the outcome is SUCCESS/FAILURE, credits GM Story Reward XP via `world.stories.services.gm_rewards.credit_gm_story_reward` after commit. `None` (the default, and always the case from the machine-graded `record_outcome_tier_completion`) skips the award. On a GROUP story, a completion that awards legend (from the beat's pool or a stake branch), with nobody named and no open stakes contract: the members with a seat at the run's table are credited, through `_expiry_participants` (#5837); a beat under a contract keeps the contract's own list. A legend nobody could be given raises `LegendAwardScopeError` or `LegendAwardParticipantMissingError` before anything is written, unless `from_run=True` (a mission run reports the ending; see "Who a completion credits"). |
 | `legend_mark_refusal` | `(*, progress, beat, outcome, participants, extra_participants) -> str \| None` | Why a mark would be refused for its legend; `MarkBeatInputSerializer` asks it so the web answers 400 with the sentence (#5837) |
 | `record_aggregate_contribution` | `(*, beat, character_sheet, points, source_note="") -> AggregateBeatContribution` | Records contribution, re-evaluates beat atomically, flips to SUCCESS if threshold crossed |
-| `record_outcome_tier_completion` | `(*, progress, beat, outcome_tier, participants=None, gm_notes="") -> BeatCompletion` | Machine-graded outcome on an OUTCOME_TIER beat (#3559): `success_level > 0` is SUCCESS, else FAILURE; the pool fires at the best authored tier not exceeding the roll (`clamp_tier_to_pool`), the completion records the true tier. A fled or abandoned fight never reaches this - see `resolve_stakes_for_withdrawal` |
+| `record_outcome_tier_completion` | `(*, progress, beat, outcome_tier, participants=None, gm_notes="", pays_legend=True, fought=None, encounter=None) -> BeatCompletion` | Machine-graded outcome on an OUTCOME_TIER beat (#3559): `success_level > 0` is SUCCESS, else FAILURE; the pool fires at the best authored tier not exceeding the roll (`clamp_tier_to_pool`), the completion records the true tier. A fled or abandoned fight never reaches this - see `resolve_stakes_for_withdrawal` |
 | `record_scenario_outcome` | `(*, progress, beat, outcome, outcome_tier, outcome_key, participants=None) -> BeatCompletion` | Records a scenario run's ending on an OUTCOME_TIER beat (#3565, closes #3560); called from `world.missions.services.beat.on_mission_complete_for_beat` via `beat_outcome_for_route`. `outcome` is SUCCESS or FAILURE only - the scenario graph already decided it (the terminal route's authored `beat_outcome`, or the tier's sign, or SUCCESS for a tier-less BRANCH terminal). `outcome_tier` is the graded tier for a CHECK/ENCOUNTER terminal (fires the tier-aware pool) or `None` for a BRANCH terminal (fires the coarse pool). `outcome_key` is the `MissionOption.key` that ended the run, written to `BeatCompletion.outcome_key` and denormalised onto `Beat.outcome_key` for `TransitionRequiredOutcome.required_outcome_key` to route on |
 | `beat_for_scene_conclusion` | `(scene, explicit_beat) -> Beat \| None` | The one beat a concluded fight or battle may grade (#3559) - see [Objective-first grading](#objective-first-grading-3559) above |
 | `expire_overdue_beats` | `(now=None) -> int` | Cron sweep; completes every UNSATISFIED past-deadline beat via `expire_beat` (#3558), one savepoint per beat (`_expire_each`); returns the count of beats whose outcome changed. Idempotent |
