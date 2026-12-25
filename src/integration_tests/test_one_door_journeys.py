@@ -178,6 +178,24 @@ class TheDoorHolds(OneDoorCase):
         self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.hall)
         self.assertEqual(self.walk(self.stranger, nook, "south"), self.hall)
 
+    def test_a_door_beside_it_between_the_same_rooms_stays_its_own(self) -> None:
+        hatch = exit_between("hatch", self.hall, self.let)
+        hatch_back = exit_between("flap", self.let, self.hall)
+        self.stand(self.tenant, self.let)
+        self.telnet(self.tenant, "lock flap")
+        self.assertEqual(self.walk(self.stranger, self.hall, "west"), self.let)
+        self.assertEqual(self.walk(self.stranger, self.hall, hatch.key), self.hall)
+        self.assertEqual(self.walk(self.stranger, self.let, hatch_back.key), self.hall)
+
+    def test_a_room_behind_a_let_room_keeps_its_own_lock(self) -> None:
+        study, _ = room_in_building(self, "Study", self.area, size=None, grid=(-2, 0, 0))
+        exit_between("north", self.let, study)
+        exit_between("south", study, self.let)
+        self.stand(self.owner, study)
+        self.telnet(self.owner, "lock south")
+        self.assertEqual(self.walk(self.stranger, self.let, "north"), self.let)
+        self.assertEqual(self.walk(self.stranger, study, "south"), self.let)
+
     def test_a_knock_is_heard_from_either_side(self) -> None:
         self.telnet(self.tenant, "lock east")
         self.watch(self.tenant, self.stranger)

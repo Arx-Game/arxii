@@ -667,7 +667,10 @@ class IsExitRoomOwnerPrerequisite(Prerequisite):
 
     The room comes from the door (``room_the_lock_guards``), asked of the ``exit``
     kwarg and its way back, so it does not matter which side the actor stands on.
+    A window's shutter is not a lock: ``door=False`` asks about the room it is in.
     """
+
+    door: bool = True
 
     def is_met(
         self,
@@ -678,6 +681,8 @@ class IsExitRoomOwnerPrerequisite(Prerequisite):
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
         from world.apartments.doors import rooms_the_door_opens_to  # noqa: PLC0415
+        from world.locations.constants import LocationRole  # noqa: PLC0415
+        from world.locations.services import has_standing  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         exit_obj = (context or {}).get("kwargs", {}).get("exit")
@@ -687,7 +692,15 @@ class IsExitRoomOwnerPrerequisite(Prerequisite):
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             return False, ONLY_CHARACTERS_MESSAGE
-        if rooms_the_door_opens_to(exit_obj, active_persona_for_sheet(sheet)):
+        persona = active_persona_for_sheet(sheet)
+        if self.door:
+            met = bool(rooms_the_door_opens_to(exit_obj, persona))
+        else:
+            # TENANT (#3902): access control, which a guest key is not.
+            met = exit_obj.location is not None and has_standing(
+                persona, exit_obj.location, at_least=LocationRole.TENANT
+            )
+        if met:
             return True, ""
         return False, "You don't have standing in that room."
 

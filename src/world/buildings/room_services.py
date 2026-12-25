@@ -318,18 +318,18 @@ def link_rooms(
 
 
 def exit_pair(exit_obj: DefaultObject) -> list[DefaultObject]:
-    """The exit and its reverse-direction sibling (if one exists)."""
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    """The exit and its reverse-direction sibling (if one exists).
 
-    pair = [exit_obj]
-    reverse = ObjectDB.objects.filter(
-        db_typeclass_path=EXIT_TYPECLASS_PATH,
-        db_location=exit_obj.db_destination,
-        db_destination=exit_obj.db_location,
-    ).first()
-    if reverse is not None:
-        pair.append(reverse)
-    return pair
+    Read from the two rooms' cached contents, since every step through a door asks (#5829).
+    Two rooms may be linked twice: the n-th exit each way are one door.
+    """
+    here, there = exit_obj.location, exit_obj.destination
+    if here is None or there is None:
+        return [exit_obj]
+    forward = sorted(e.pk for e in here.contents if e.destination == there)
+    back = sorted((e for e in there.contents if e.destination == here), key=lambda e: e.pk)
+    place = forward.index(exit_obj.pk) if exit_obj.pk in forward else 0
+    return [exit_obj, *back[place : place + 1]]
 
 
 def unlink_rooms(*, persona: Persona, exit_obj: DefaultObject) -> None:
