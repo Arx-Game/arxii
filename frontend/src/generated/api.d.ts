@@ -8707,8 +8707,8 @@ export interface paths {
     /**
      * @description POST /api/covenants/character-roles/{id}/engage/
      *
-     *     Engage the membership for scene presence.  Returns 400 when the
-     *     IC prerequisite is not met (no covenant members present in scene).
+     *     Engage the membership for scene presence.  Returns 400 with the reason
+     *     when the vow cannot be engaged.
      */
     post: operations['covenants_character_roles_engage_create'];
     delete?: never;
@@ -8921,7 +8921,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     get: operations['covenants_ranks_list'];
@@ -8949,7 +8949,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     get: operations['covenants_ranks_retrieve'];
@@ -8968,7 +8968,7 @@ export interface paths {
      *     (requester's active membership must have rank.can_manage_ranks=True).
      *
      *     All rank management operations route through the Task 5 service functions
-     *     (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+     *     (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
      *     No business logic lives in the view.
      */
     patch: operations['covenants_ranks_partial_update'];
@@ -38719,8 +38719,6 @@ export interface components {
     GroupStoryRequest: {
       readonly id: number;
       readonly covenant: number;
-      /** @description The covenant officer who posted this request. */
-      readonly requested_by_account: number;
       /** @description Optional pitch text. Visible to the whole (staff-vetted) GM pool. */
       readonly message: string;
       /** @default pending */

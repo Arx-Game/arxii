@@ -203,6 +203,24 @@ class CommandSeatTakenError(CovenantError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 
+class SupremeCommanderEngagedError(CommandSeatTakenError):
+    """Raised when a second Supreme Commander of a covenant engages (#5794)."""
+
+    user_message = (
+        "Only one Supreme Commander can be engaged at a time. Ask the other one to disengage first."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class ChampionEngagedError(CommandSeatTakenError):
+    """Raised when a second Champion of a covenant engages (#5794)."""
+
+    user_message = (
+        "Only one Champion can be engaged at a time. Ask the other one to disengage first."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class CovenantRiteError(CovenantError):
     """Base for covenant rite activation failures."""
 
