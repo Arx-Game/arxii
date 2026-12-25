@@ -45,6 +45,7 @@ from actions.errors import InputRefused
 from web.api.mixins import ActingPersonaMixin, acting_sheet
 from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
+from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
@@ -308,7 +309,7 @@ class AffinityViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None  # Three rows; a picker needs all of them.
 
 
-class ResonanceViewSet(viewsets.ReadOnlyModelViewSet):
+class ResonanceViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only list of Resonance rows with their Affinity, for pickers.
 
     The character-creation Gift stage lists every Resonance and stores the chosen
@@ -487,7 +488,7 @@ def _facet_match(facet: Facet, *, matched: bool) -> dict[str, object]:
     return data
 
 
-class GiftViewSet(viewsets.ModelViewSet):
+class GiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for Gift records.
 
@@ -871,7 +872,7 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(aura).data)
 
 
-class CharacterResonanceViewSet(viewsets.ModelViewSet):
+class CharacterResonanceViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterResonance records.
 
@@ -906,7 +907,7 @@ class CharacterResonanceViewSet(viewsets.ModelViewSet):
         return queryset.filter(character_sheet_id__in=sheet_ids)
 
 
-class CharacterGiftViewSet(viewsets.ModelViewSet):
+class CharacterGiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterGift records.
 

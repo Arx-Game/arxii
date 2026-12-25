@@ -31572,7 +31572,7 @@ export interface components {
       grants_species_languages?: boolean;
       /** @description CG point cost for this beginning; summed with species gift grant costs into the character-creation points budget. */
       cg_point_cost?: number;
-      /** @description Get codex entry IDs granted by this beginnings choice. */
+      /** @description Ids of the granted codex entries the reader may open. */
       readonly codex_entry_ids: number[];
       readonly heritage: components['schemas']['HeritageAnchor'] | null;
       /** @description Whether this Beginnings has no active route yet, so Lineage cannot be finished. */
@@ -50572,7 +50572,7 @@ export interface components {
       readonly stats: components['schemas']['PathTraitRef'][];
       readonly skill: components['schemas']['PathTraitRef'] | null;
       /**
-       * @description Get codex entry IDs granted by this path.
+       * @description Ids of the granted codex entries the reader may open.
        *
        *     Read from ``cached_codex_grants`` populated by the ViewSet prefetch.
        */
@@ -58253,12 +58253,12 @@ export interface components {
       /** @description Display ordering within lists (lower numbers appear first). */
       readonly sort_order: number;
       /**
-       * @description Get codex entry IDs granted by this tradition.
+       * @description Ids of the granted codex entries the reader may open.
        *
        *     Read from the ``cached_codex_grants`` attr populated by the
-       *     ``Beginnings.cached_beginning_traditions`` prefetch. Same data for
-       *     every caller (no per-request filter), so attaching to the shared
-       *     Tradition instance is safe.
+       *     ``Beginnings.cached_beginning_traditions`` prefetch. The attr holds every
+       *     grant for every caller, so attaching it to the shared Tradition instance
+       *     is safe; what this reader may open is cut here, per response.
        */
       readonly codex_entry_ids: number[];
       readonly state: string | null;
