@@ -26,7 +26,7 @@ _APPROVE = "approve"
 _DENY = "deny"
 _LIST = "list"
 
-#: ``<slug>[,rank] justification=<text>``: what is asked about, then why.
+#: ``<slug> justification=<text>``: what is asked about, then why.
 _SUBMIT_LINE = re.compile(
     r"^(?P<target>[^=]+?)\s+justification\s*=\s*(?P<why>.+)$", re.IGNORECASE | re.DOTALL
 )
@@ -41,7 +41,7 @@ class SheetRequestDesk:
 
     Usage:
       sheet/request                          - list your requests
-      sheet/request add <slug>[,rank] justification=<text>
+      sheet/request add <slug> justification=<text>
       sheet/request remove <slug> justification=<text>
       sheet/request cancel <id>
       sheet/request approve <id>
@@ -82,32 +82,17 @@ class SheetRequestDesk:
         return self.lines
 
     def _submit(self, kind: str, rest: str) -> None:
-        wanted = "<slug>[,rank]" if kind == _ADD else "<slug>"
         line = _SUBMIT_LINE.match(rest.strip())
         if line is None:
-            self.msg(f"Usage: sheet/request {kind} {wanted} justification=<text>")
+            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
             return
 
-        slug = line["target"].strip()
-        justification = line["why"].strip()
-        rank = None
-        if kind == _ADD and "," in slug:
-            slug, rank_raw = (p.strip() for p in slug.rsplit(",", 1))
-            try:
-                rank = int(rank_raw)
-            except ValueError:
-                self.msg("rank must be a whole number.")
-                return
-
-        kwargs: dict[str, Any] = {
-            "request_type": f"distinction_{kind}",
-            "justification": justification,
-            "distinction_slug": slug,
-        }
-        if rank is not None:
-            kwargs["rank"] = rank
-
-        result = SubmitSheetUpdateRequestAction().run(self.caller, **kwargs)
+        result = SubmitSheetUpdateRequestAction().run(
+            self.caller,
+            request_type=f"distinction_{kind}",
+            justification=line["why"].strip(),
+            distinction_slug=line["target"].strip(),
+        )
         self.msg(result.message)
 
     def _cancel(self, rest: str) -> None:

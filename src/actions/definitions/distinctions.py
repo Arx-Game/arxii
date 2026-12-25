@@ -362,7 +362,6 @@ class SubmitSheetUpdateRequestAction(Action):
     ``request_type=<"distinction_add"|"distinction_remove">``,
     ``distinction_slug=<str>`` (for add) or
     ``character_distinction_id=<int>`` (for remove),
-    optional ``rank=<int>`` (for add),
     ``justification=<str>``.
     """
 

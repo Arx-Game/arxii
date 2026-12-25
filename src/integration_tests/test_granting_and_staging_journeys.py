@@ -352,7 +352,11 @@ class AwardingADistinction(JourneyCase):
 
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request add silver-tongue").strip(),
-            "Usage: sheet/request add <slug>[,rank] justification=<text>",
+            "Usage: sheet/request add <slug> justification=<text>",
+        )
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request add silver-tongue,3 justification=More").strip(),
+            "No active distinction found with slug 'silver-tongue,3'.",
         )
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request remove cursed").strip(),
