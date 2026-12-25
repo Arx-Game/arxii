@@ -11277,6 +11277,17 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   **A challenge is between faces (#5403):** `challenger_persona` and `challenged_persona`
   hold the faces worn when it was sent; the web inbox and `duel` name those faces, and the
   inbox sends a duellist's sheet id only to a viewer who may link the face.
+  **Ending a duel with a player who is away (#5840):** the registry action `yield` is the duel's
+  one button and telnet's `combat yield`. With the other duelist present it is `yield_duel`: they
+  win. With their player away (`duels.duelist_is_away`) it is `end_duel_without_winner`:
+  `ABANDONED`, no `duel_winner`, so no aftermath rolls and no combat statistics, and staked beats
+  take their withdrawal branch. Away is `roster.services.presence.player_is_away`: no session
+  (`players_away`), or every session is quiet (the `afk` marker, or `idle_bucket` not active,
+  which is 15 minutes without input). `EncounterDetailSerializer.other_duelist_away` tells the
+  two duelists only; the panel then reads "End the duel" and sends `end_without_winner`, which
+  the action refuses if the other player is back. Input is a typed line, a websocket
+  `execute_action`, or a REST write (`web.web_input.WebInputMiddleware`, which skips the read
+  marks an open page sends by itself).
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:

@@ -4,8 +4,9 @@
  * Two independent components surfaced by CombatTurnPanel when relevant, plus the
  * shared `registryRef` dispatch helper:
  *
- * 1. DuelYieldControls — Yield button shown while an active duel is in progress.
- *    Dispatches registry action 'yield'. Guards on `isActiveDuel` (caller derives
+ * 1. DuelYieldControls — the one button of an active duel: Yield, or "End the duel"
+ *    while the other duelist is away (#5840). Dispatches registry action 'yield' and
+ *    says which of the two it showed. Guards on `isActiveDuel` (caller derives
  *    this from encounter.encounter_type === 'duel' && encounter.status !== 'completed').
  *
  * 2. DuelAcknowledgeRiskBanner — Full-width warning shown when the encounter is
@@ -27,9 +28,10 @@
  * Part of #568 — Duels feature, Task 14. Inbox wiring + challenge_id threading: #1180.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
-import { useDispatchPlayerAction } from '@/combat/queries';
+import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 
 // ---------------------------------------------------------------------------
@@ -59,30 +61,55 @@ export interface DuelYieldControlsProps {
    * && encounter.is_participant.
    */
   isActiveDuel: boolean;
+  /** The encounter, read again after a refused press. */
+  encounterId: number;
+  /** The server's answer: the other duelist's player is away (#5840). */
+  otherDuelistAway: boolean;
 }
 
 /**
- * Yield button shown during an active duel.
+ * The duel's one button: Yield, or "End the duel" while the other duelist is away.
  *
- * Renders null when `isActiveDuel` is false. Shows a "yielded" confirmation
- * state after the dispatch succeeds (prevents double-fire).
+ * Renders null when `isActiveDuel` is false. After the dispatch succeeds it shows the
+ * server's sentence in place of the button (prevents double-fire).
  */
-export function DuelYieldControls({ characterId, isActiveDuel }: DuelYieldControlsProps) {
+export function DuelYieldControls({
+  characterId,
+  isActiveDuel,
+  encounterId,
+  otherDuelistAway,
+}: DuelYieldControlsProps) {
   const { mutateAsync, isPending } = useDispatchPlayerAction(characterId);
-  const [yielded, setYielded] = useState(false);
+  const queryClient = useQueryClient();
+  const [confirmed, setConfirmed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // "… is back, so the duel goes on." stops being true when they drop out again.
+  useEffect(() => {
+    if (otherDuelistAway) setError(null);
+  }, [otherDuelistAway]);
+
   if (!isActiveDuel) return null;
+
+  const label = otherDuelistAway ? 'End the duel' : 'Yield Duel';
+  const pendingLabel = otherDuelistAway ? 'Ending…' : 'Yielding…';
 
   async function handleYield() {
     setError(null);
     try {
-      const result = await mutateAsync(registryRef('yield'));
+      // A press on "End the duel" says so: if the other player is back by now, the server
+      // refuses it, and nobody loses.
+      const result = await mutateAsync(
+        registryRef('yield', otherDuelistAway ? { end_without_winner: true } : {})
+      );
       if (isDispatchFailure(result)) {
+        // Refused, so the fight is not as this page last read it. A success waits for the
+        // next regular read, which replaces these controls and the sentence with them.
+        void queryClient.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) });
         setError(result.message ?? 'Failed to yield');
         return;
       }
-      setYielded(true);
+      setConfirmed(result.message ?? 'You have yielded the duel.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to yield');
     }
@@ -92,12 +119,12 @@ export function DuelYieldControls({ characterId, isActiveDuel }: DuelYieldContro
     <div className="space-y-2" data-testid="duel-yield-section">
       <p className="section-label">Duel</p>
 
-      {yielded ? (
+      {confirmed !== null ? (
         <div
           className="rounded-md border border-muted-foreground/40 bg-muted px-3 py-2 text-center text-sm text-muted-foreground"
           data-testid="duel-yield-confirmed"
         >
-          You have yielded the duel.
+          {confirmed}
         </div>
       ) : (
         <button
@@ -112,10 +139,10 @@ export function DuelYieldControls({ characterId, isActiveDuel }: DuelYieldContro
             'disabled:cursor-not-allowed disabled:opacity-50',
             isPending
               ? 'border-border bg-muted text-muted-foreground'
-              : 'border-amber-500/60 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+              : 'border-amber-500/60 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300'
           )}
         >
-          {isPending ? 'Yielding…' : 'Yield Duel'}
+          {isPending ? pendingLabel : label}
         </button>
       )}
 

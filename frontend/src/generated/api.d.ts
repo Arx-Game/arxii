@@ -36316,6 +36316,7 @@ export interface components {
       is_paused?: boolean;
       /** @description The names of the fighters a paused fight waits for (#5770). */
       readonly waiting_for: string[];
+      readonly other_duelist_away: boolean;
       /**
        * Format: date-time
        * @description When the current declaration phase began.
