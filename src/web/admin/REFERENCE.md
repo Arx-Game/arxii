@@ -14,7 +14,7 @@ builder and dashboard does, its files, URLs, tests and change history. Rules and
 `web/admin/import_hub/views.py`, `templates/admin/import_hub.html`; `staff_member_required`)
 listing every way authored content comes in, each with its own preview and confirm: the table
 pastes (superuser-only cards: distinctions, `admin_distinction_paste`; place names,
-`admin_place_name_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
+`admin_place_name_paste`; a grid, `admin_grid_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
 disaster recovery because its merge/replace can overwrite credited rows, ADR-0201), and the
 private content-repo load (`admin_content_load`, empty databases only). Game Setup's import
 links point at the hub.
@@ -28,6 +28,17 @@ links point at the hub.
   exists), or repeated earlier in the table, is skipped; a name a `Title` bears creates with a note (the layout tool skips it at
   draw). Create writes one transaction and one admin `LogEntry` per culture. This is how the
   banks reach production; `world/seeds/place_names.py` loads them on an empty database.
+
+- **Grid from a table** (#5866) - `web/admin/import_hub/grid.py` (`grid_paste`, `admin_grid_paste`,
+  template `import_hub/grid.html`): `area`, `room` and `exit` rows, told apart by the first cell. The
+  page lists each kind's columns. An area is found by its `slug` and a room by its `fixture_key`
+  (`area-slug/room-slug`). One that exists is skipped; an exit row makes the pair, there and back.
+  Errors: a name that resolves to nothing, a map square already taken, a way out already in use, an
+  area no smaller than its parent, an area staff did not build. Rooms go through
+  `grid_services.create_room` as AUTHORED drafts, open-air when marked outdoors. The "Open the new
+  rooms to players now" box publishes them. The preview makes four queries however long the table
+  is. One admin `LogEntry` per area. This is how a city's outline reaches production; its text never
+  enters this repository.
 
 **Export Data** (the header's other button) saves game configuration as a portable JSON
 fixture; the fixture upload on the hub loads one.
@@ -2375,7 +2386,7 @@ Defined in `services.py` as `HARDCODED_EXCLUDED_APPS` (canonical location, impor
 
 - `_export_preview/` - Export preview page with model inventory
 - `_export/` - POST endpoint that accepts selected models and returns fixture JSON
-- `_import/` - the Import Data hub (#5001); `_import/place_names/` - place names from a table
+- `_import/` - the Import Data hub (#5001); `_import/grid/` - a grid from a table (#5866); `_import/place_names/` - place names from a table
 - `_import_upload/` - File upload form / fixture analysis
 - `_import_execute/` - Execute import with per-model actions
 - `_exclude/` - Toggle model exclusion

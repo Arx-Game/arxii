@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {% translate 'Site administration' %}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% comment %}forms.css: `.form-row`, `.submit-row` (#3667); a page off base_site links it itself.{% endcomment %}
+<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin_import_hub' %}">Import Data</a>
+  &rsaquo; Grid from a table
+</div>
+{% endblock %}
+
+{% block content %}
+{% include "admin/tuning/_panel_css.html" %}
+<div id="grid-paste-root">
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="module">
+      <h2>Paste rows</h2>
+      <div class="description">One row per line, columns separated by a pipe:
+        <ul>{% for line in columns %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+        A row may name what already exists or what a row above it makes. An exit row makes both
+        ways. Directions: {{ directions }}. What exists is skipped, never updated. Nothing is
+        deleted.</div>
+      <fieldset class="module aligned">
+        <div class="form-row">
+          <div>
+            <label for="id_text">Rows</label>
+            <textarea id="id_text" name="text" rows="16" cols="100" class="vLargeTextField">{{ text }}</textarea>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="checkbox-row">
+            <input type="checkbox" id="id_publish" name="publish"{% if publish %} checked{% endif %}>
+            <label for="id_publish" class="vCheckboxLabel">Open the new rooms to players now</label>
+          </div>
+        </div>
+      </fieldset>
+      <div class="submit-row">
+        <input type="submit" name="action" value="check" class="default">
+      </div>
+    </div>
+    {% include "admin/_paste_preview.html" %}
+  </form>
+</div>
+{% endblock %}
