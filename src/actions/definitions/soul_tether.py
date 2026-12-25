@@ -93,7 +93,7 @@ def _sinners_bound(
 # The Sinner who has a plea waiting, an offer waiting, or a bond with the actor as Sineater.
 PLEAING_SINNER = SinnerWaiting(_sinners_with_plea, RefusalReason.NO_PENDING_OFFER)
 OFFERING_SINNER = SinnerWaiting(_sinners_with_offer, RefusalReason.NO_PENDING_OFFER)
-BOUND_SINNER = SinnerWaiting(_sinners_bound, RefusalReason.NO_SOUL_TETHER)
+BOUND_SINNER = SinnerWaiting(_sinners_bound, RefusalReason.NO_SOUL_TETHER, by_known_face=True)
 
 
 @dataclass

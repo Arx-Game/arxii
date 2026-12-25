@@ -18,6 +18,7 @@ from unittest.mock import patch
 from django.test import override_settings, tag
 from evennia.utils.ansi import strip_ansi
 
+from actions.definitions.soul_tether import BOUND_SINNER
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import (
@@ -119,6 +120,8 @@ NOT_IN_HER_AURA = (
     "Cancel this ritual and begin again with one that is."
 )
 NO_CHOICE = "A required choice was not provided."
+NOT_HERE_TO_RESCUE = "'the face' not found."
+NOT_TOGETHER = "Both characters must be in the same scene for the rescue ritual."
 #: The field types the web client can draw (``frontend/src/rituals/components/fields/index.ts``).
 DRAWN_TYPES = {
     "text",
@@ -970,6 +973,18 @@ class BindingASoulTether(_SeededRituals):
                 self.assertEqual(refused.json()["detail"], words)
                 self.assertEqual(self._halves(), {})
 
+    def _ask_the_rescue_route(self, sinner: Any, scene: Any) -> Any:
+        """Corvin sends a Sinner's number to the route of its own that the rescue also has."""
+        return self.corvin_page.client.post(
+            "/api/magic/soul-tether/rescue/",
+            {
+                "sinner_sheet_id": sinner.sheet_data.pk,
+                "resonance_id": self.dusk.pk,
+                "scene_id": scene.pk,
+            },
+            format="json",
+        )
+
     @finishes("soul_tether_rescue")
     def test_the_sineater_pulls_the_sinner_back(self) -> None:
         """Regression for #5765."""
@@ -977,7 +992,7 @@ class BindingASoulTether(_SeededRituals):
         CharacterResonanceFactory(
             character_sheet=self.corvin.sheet_data, resonance=self.dusk, balance=1000
         )
-        place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
+        scene = place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
         ritual = Ritual.objects.get(name="soul_tether_rescue")
         pick = {"sinner_sheet_id": self.ysmay.sheet_data.pk}
         # Below stage 3 there is nobody to rescue.
@@ -991,13 +1006,35 @@ class BindingASoulTether(_SeededRituals):
         refused = self.corvin_page.send_perform(ritual.pk, pick)
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(refused.json()["detail"], NO_CHOICE)
+        # Nor does his command say it: the wearer is answered as any masked stranger is.
+        create_mask(self.wren.sheet_data, name="the Hound")
+        for face in ("Stag", "Hound"):
+            told = strip_ansi(self.telnet(self.corvin, f"sineater rescue the {face}"))
+            self.assertEqual(told.replace(face, "face"), NOT_HERE_TO_RESCUE)
+        self.assertEqual(BOUND_SINNER.offered(self.corvin, {}), [])
+        refused = self._ask_the_rescue_route(self.ysmay, scene)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(refused.json(), [NOT_TOGETHER])
         set_active_persona(self.ysmay.sheet_data, self.ysmay.sheet_data.primary_persona)
+        self.assertEqual(BOUND_SINNER.offered(self.corvin, {}), [self.ysmay.sheet_data])
         self.assertEqual(self.corvin_page.offered("soul_tether_rescue"), ["Ysmay"])
         with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
             response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(SoulTetherRescue.objects.get().sinner_sheet, self.ysmay.sheet_data)
         self.assertIn("Ysmay", response.json()["message"])
+
+    def test_a_refused_rescue_says_nothing_of_a_strangers_corruption(self) -> None:
+        """Regression for #5765. No tether binds Wren to him, whatever her corruption is."""
+        scene = place_in_active_scene(self.wren.sheet_data, self.corvin.sheet_data)
+        told = []
+        for stage in (0, 3):
+            if stage:
+                with_corruption_at_stage(self.wren.sheet_data, self.dusk, stage=stage)
+            refused = self._ask_the_rescue_route(self.wren, scene)
+            self.assertEqual(refused.status_code, 400, refused.content)
+            told.append(refused.json())
+        self.assertEqual(told, [["No active Soul Tether exists between these characters."]] * 2)
 
 
 @tag("regression")
