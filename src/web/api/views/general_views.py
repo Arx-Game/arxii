@@ -18,11 +18,12 @@ from web.api.throttles import AccountLookupThrottle
 def _typed_text(typed: object) -> str | None:
     """``typed`` with the spaces around it cut, or None when no name or address can hold it.
 
-    The database refuses to look up some characters, a NUL or a lone surrogate, with an
-    error instead of "no such row". Sign-up refuses them in the same way.
+    Blank text is kept as "", which each lookup answers as it answers a name or an address
+    nobody holds. The database refuses to look up some characters, a NUL or a lone
+    surrogate, with an error instead of "no such row". Sign-up refuses them in the same way.
     """
     try:
-        return serializers.CharField().run_validation(typed)
+        return serializers.CharField(allow_blank=True).run_validation(typed)
     except serializers.ValidationError:
         return None
 
@@ -213,8 +214,9 @@ class ResendEmailVerificationAPIView(APIView):
 
     def _resend_to_address(self, request) -> Response:
         """Mail the address if it is waiting to be verified. Every address gets one answer."""
-        email = _typed_text(request.data.get("email"))
-        if email is None:
+        typed = request.data.get("email")
+        email = _typed_text(typed)
+        if not typed or email is None:
             return Response(
                 {"detail": "Email address is required"},
                 status=status.HTTP_400_BAD_REQUEST,
