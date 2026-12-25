@@ -1803,6 +1803,12 @@ def end_tenancy(
     tenancy.ends_at = ended_at if ended_at is not None else timezone.now()
     tenancy.save()
     _maybe_clear_residence_on_tenancy_end(tenancy)
+    if tenancy.tenant_persona is not None:
+        from world.buildings.polish_services import (  # noqa: PLC0415
+            recompute_persona_prestige_from_dwellings,
+        )
+
+        recompute_persona_prestige_from_dwellings(tenancy.tenant_persona)
     return tenancy
 
 

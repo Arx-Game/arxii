@@ -97,6 +97,7 @@ class ForRoomResultSerializer(serializers.Serializer):
     building_id = serializers.IntegerField(allow_null=True)
     is_owner = serializers.BooleanField()
     is_tenant = serializers.BooleanField()
+    can_manage = serializers.BooleanField()
     is_primary_home_here = serializers.BooleanField()
     visitor_entries = VisitorEntryRowSerializer(many=True)
     resident_room = ResidentRoomSerializer(allow_null=True)

@@ -37561,6 +37561,7 @@ export interface components {
       building_id: number | null;
       is_owner: boolean;
       is_tenant: boolean;
+      can_manage: boolean;
       is_primary_home_here: boolean;
       visitor_entries: components['schemas']['VisitorEntryRow'][];
       resident_room: components['schemas']['ResidentRoom'] | null;

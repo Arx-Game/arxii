@@ -2434,7 +2434,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `set_primary_home()`: it now also writes `CharacterSheet.current_residence` (via
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
-  by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
+  by minting a personal tenancy first via `grant_tenancy()`. `end_tenancy()` recounts
+  `prestige_from_dwellings` (as `hand_over_building` does for seller and buyer, #5829) and clears
   `current_residence` when nothing else gives any persona of the character TENANT-or-above
   standing in that room. The daily trickle asks for that standing too, because a sold deed or an
   ended organization lease clears nothing.
@@ -7258,16 +7259,18 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   plus the #1930 condition family `settle_building_arrears`,
   `refurbish_building`, `prepare_building`, `toggle_ultra_upkeep` (bare
   invocation prints the owner-only condition/arrears status; `confirm` pays) —
-  owner-gated (`IsRoomOwnerPrerequisite`) except home
-  (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
+  gated on owner-or-trustee (`IsRoomTrusteePrerequisite`, #5829) except the four
+  upkeep verbs and `set_building_style`, which are the owner's (`IsRoomOwnerPrerequisite`),
+  and home/grant (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
   explicit `room_id` anchor (+ `to_room_id`/`exit_id`) so the web canvas can
   operate building-wide; the prerequisite gates on the resolved room (#670 PR2).
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
-  at `/api/buildings/`):** `manager/<building_id>/` (owner-gated manager
+  at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
   payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
   queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
-  `is_owner`, `is_tenant`, `is_primary_home_here` — ids/booleans only),
+  `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
+  `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
   `?character_id=` validated via `RosterEntry.objects.for_account` →
   `active_persona_for_sheet`. Writes go through action dispatch, never REST.
@@ -7290,11 +7293,11 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   w/ codex subjects/entries/clues).
 - **Comfort fixtures + owner build-HUD (#1514 close-out):**
   `PlaceFixtureAction`/`RemoveFixtureAction` (keys `place_room_fixture` /
-  `remove_room_fixture`, owner-gated, `room_id` anchor; telnet `room/fixture` /
+  `remove_room_fixture`, owner or trustee, `room_id` anchor; telnet `room/fixture` /
   `room/removefixture`) — the first production callers of
   `place_decoration`/`remove_decoration`. `ensure_decoration_kinds()` seeds 3
   PLACEHOLDER kinds. HUD read: `GET
-  /api/buildings/manager/room/<room_id>/comfort/` (owner-gated) — enclosure,
+  /api/buildings/manager/room/<room_id>/comfort/` (owner or trustee) — enclosure,
   comfort level/points/amenity, per-axis pressure/mitigation/net
   (`world.locations.services.room_exposure_breakdown`), placed fixtures, and
   the kinds catalog; rendered by `ComfortSection` in the web builder's room
@@ -7336,7 +7339,7 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   profile) -> Building` (creates the Area/Building/entry-room shape
   `complete_building_construction` produces, minus the permit/project, and ends in
   the same `hand_over_building`),
-  `start_building_activation(*, persona, building) -> Project` (owner-gated,
+  `start_building_activation(*, persona, building) -> Project` (owner or trustee,
   `BUILDING_ACTIVATION` kind, `SINGLE_THRESHOLD`, cost = `profile.
   activation_cost_floor_coppers × building.target_size`), `complete_building_
   activation(project, outcome_tier=None)` (kind handler — sets
@@ -7347,8 +7350,7 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `ConditionServiceError`) — the first-time bring-to-life arc is deliberately
   the `BUILDING_ACTIVATION` project, not the instant purse-priced refurbish
   path. Action: `StartBuildingActivationAction` (`"start_building_activation"`,
-  owner-gated via `IsRoomOwnerPrerequisite`, same family as the #1930
-  condition actions). Dev seed: `world.buildings.seeds.ensure_placeholder_
+  owner or trustee via `IsRoomTrusteePrerequisite`). Dev seed: `world.buildings.seeds.ensure_placeholder_
   property_grant_profile` (cluster `"property_grants"`) — a generic
   placeholder profile/kind so the feature is exercisable before real content
   wires a `Beginnings` row at it.
@@ -8233,6 +8235,16 @@ Unified modifier system — categories, types, sources, and per-character modifi
 - **Locks carry a level (#5350):** `ExitProfile.is_locked` and `lock_level`, read through
   `is_locked` / `set_locked` in `evennia_extensions/services/exits.py`. See `mechanics.md` "Locks
   carry a level".
+- **Which room a door guards (#5829):** a door is two exits, paired by
+  `world.buildings.room_services.exit_pair`. `room_the_lock_guards(exit)`
+  (`world/apartments/doors.py`) names the one room a lock or bars on either of them guard: the
+  bedroom at an apartment; within a building, the room the door cuts off from the entry; else the
+  room in a building, then the one let to someone other than its owner, then the one with an owner,
+  then the one the exit leads into. The lock stops those with no standing there from going in,
+  from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
+  `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
+  the door (`holding_halves`). `window open` / `window close` still ask about the room the window
+  is in (`door=False`). An apartment door ignores a lock or bars on the way out.
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the

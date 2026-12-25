@@ -65132,6 +65132,8 @@ components:
           type: boolean
         is_tenant:
           type: boolean
+        can_manage:
+          type: boolean
         is_primary_home_here:
           type: boolean
         visitor_entries:
@@ -65144,6 +65146,7 @@ components:
           nullable: true
       required:
       - building_id
+      - can_manage
       - is_owner
       - is_primary_home_here
       - is_tenant
