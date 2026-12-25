@@ -5,7 +5,7 @@ from django.contrib.auth import logout
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from evennia.accounts.models import AccountDB
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,6 +13,19 @@ from rest_framework.views import APIView
 from web.api.payload_helpers import build_account_payload_context
 from web.api.serializers import AccountPlayerSerializer
 from web.api.throttles import AccountLookupThrottle
+
+
+def _typed_text(typed: object) -> str | None:
+    """``typed`` with the spaces around it cut, or None when no name or address can hold it.
+
+    The database refuses to look up some characters, a NUL or a lone surrogate, with an
+    error instead of "no such row". Sign-up refuses them in the same way.
+    """
+    try:
+        return serializers.CharField().run_validation(typed)
+    except serializers.ValidationError:
+        return None
+
 
 VERIFICATION_SENT = "Verification email sent"
 #: What an address typed in before signing in is answered, whatever we hold for it (#5692).
@@ -51,7 +64,7 @@ class RegisterAvailabilityAPIView(APIView):
     def get(self, request, *args, **kwargs):
         """Return whether the username is free."""
         # Availability check, not queryset filtering
-        username = request.query_params.get("username")  # noqa: USE_FILTERSET
+        username = _typed_text(request.query_params.get("username"))  # noqa: USE_FILTERSET
         if username is None:
             return Response(
                 {"detail": "username parameter required"},
@@ -200,8 +213,8 @@ class ResendEmailVerificationAPIView(APIView):
 
     def _resend_to_address(self, request) -> Response:
         """Mail the address if it is waiting to be verified. Every address gets one answer."""
-        email = request.data.get("email")
-        if not email:
+        email = _typed_text(request.data.get("email"))
+        if email is None:
             return Response(
                 {"detail": "Email address is required"},
                 status=status.HTTP_400_BAD_REQUEST,

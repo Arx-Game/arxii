@@ -1,5 +1,7 @@
 """Tests for email verification endpoints."""
 
+import json
+
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -41,6 +43,23 @@ class AccountLookupsBeforeSignInTests(TestCase):
         self.assertEqual({answer.status_code for answer in answers}, {status.HTTP_200_OK})
         self.assertEqual(len({answer.content for answer in answers}), 1)
         self.assertEqual([message.to for message in mail.outbox], [["unverified@example.com"]])
+
+    def test_text_no_name_or_address_can_hold_is_refused(self):
+        """Regression for a crash of both lookups (HTTP 500) on text the database refuses.
+
+        The sign-up form answers 400 for the same text. One sentence serves every address,
+        so the refusal tells nothing about the ones we hold.
+        """
+        with self.subTest("username"):
+            name = self.client.get(self.AVAILABILITY, {"username": "wren\x00"})
+            self.assertEqual(name.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(name.json(), {"detail": "username parameter required"})
+        for typed in ("wren\x00@example.com", "wren\ud800@example.com", {"wren": 1}):
+            with self.subTest(typed=ascii(typed)):
+                body = json.dumps({"email": typed})
+                mailed = self.client.post(self.RESEND, body, content_type="application/json")
+                self.assertEqual(mailed.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(mailed.json(), {"detail": "Email address is required"})
 
     @override_settings(ACCOUNT_LOOKUP_RATE="2/min")
     def test_repeated_lookups_have_to_wait(self):
