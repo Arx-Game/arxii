@@ -22,6 +22,7 @@ from evennia_extensions.models import PlayerData
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
 from world.scenes.constants import SceneAction, ScenePrivacyMode
+from world.scenes.exceptions import SceneHoldsLinesError
 from world.scenes.filters import (
     PersonaFilter,
     SceneFilter,
@@ -181,6 +182,12 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer: BaseSerializer[Scene]) -> None:
         scene = serializer.save()
         broadcast_scene_message(scene, SceneAction.UPDATE)
+
+    def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except SceneHoldsLinesError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_409_CONFLICT)
 
     def get_permissions(self) -> list[BasePermission]:
         """

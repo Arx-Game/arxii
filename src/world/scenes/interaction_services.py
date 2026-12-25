@@ -1841,11 +1841,13 @@ def _ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:
 
 def mark_very_private(
     interaction: Interaction,
-    persona: Persona,
-) -> None:
+    account: AccountDB,
+) -> bool:
     """Mark an interaction as very_private. One-way operation.
 
-    Any receiver or the writer can escalate.
+    The player who wrote the line and any player who was told it can escalate
+    (``InteractionQuerySet.of_party``); a later player of the same character cannot (#5741).
+    Returns whether the line is now very private by this player's word.
 
     TODO: Callers should mark whole conversation threads at once, not single
     interactions. A future ``mark_thread_very_private()`` should find all
@@ -1853,28 +1855,24 @@ def mark_very_private(
     directions within a time window) and mark them all. Thread detection
     logic deferred as a UX concern -- the per-interaction primitive is correct.
     """
-    is_receiver = InteractionReceiver.objects.filter(
-        interaction=interaction,
-        persona__character_sheet_id=persona.character_sheet_id,
-    ).exists()
-    is_writer = interaction.persona_id == persona.pk
-
-    if not (is_receiver or is_writer):
-        return
+    if not Interaction.objects.filter(pk=interaction.pk).of_party(account).exists():
+        return False
 
     interaction.visibility = InteractionVisibility.VERY_PRIVATE
     interaction.save(update_fields=["visibility"])
+    return True
 
 
 def delete_interaction(
     interaction: Interaction,
-    persona: Persona,
+    account: AccountDB,
 ) -> bool:
-    """Hard-delete an interaction if the requester is the writer and within 30 days.
+    """Hard-delete an interaction if this player wrote it, within the last 30 days.
 
+    A later player of the same character did not write it (``written_by_player``, #5741).
     Returns True if deleted, False if not allowed.
     """
-    if interaction.persona_id != persona.pk:
+    if not Interaction.objects.filter(pk=interaction.pk).written_by_player(account).exists():
         return False
 
     age = timezone.now() - interaction.timestamp
