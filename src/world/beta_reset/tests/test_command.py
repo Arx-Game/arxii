@@ -1,8 +1,4 @@
-"""Command-layer argument-gating tests for ``arx manage beta_reset`` (#3055 PR 2).
-
-Mirrors the ``call_command`` pattern in
-``world/locations/tests/test_cleanup.py::CleanupDecayedModifiersCommandTests``.
-"""
+"""Command-layer argument-gating tests for ``arx manage beta_reset`` (#3055 PR 2)."""
 
 from __future__ import annotations
 

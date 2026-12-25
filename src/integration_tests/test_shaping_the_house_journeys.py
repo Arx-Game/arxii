@@ -21,7 +21,7 @@ from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionBackend
 from actions.player_interface import get_player_actions
-from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import JourneyCase
@@ -57,8 +57,14 @@ from world.game_clock.task_registry import clear_registry, get_registered_tasks,
 from world.game_clock.tasks import register_all_tasks
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
-from world.locations.constants import HolderType, LocationParentType, LocationRole
+from world.locations.constants import (
+    AP_REGEN_TARGET_NAMES,
+    HolderType,
+    LocationParentType,
+    LocationRole,
+)
 from world.locations.models import LocationOwnership, LocationTenancy, LocationValueModifier
+from world.locations.services import grant_tenancy
 from world.magic.factories import (
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
@@ -68,19 +74,24 @@ from world.magic.factories import (
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
+from world.magic.models.trickle import TrickleAccrual
+from world.magic.services.gain import get_residence_resonances, resonance_daily_tick
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
     ChallengeTemplateFactory,
     PropertyFactory,
 )
-from world.mechanics.models import ObjectProperty
+from world.mechanics.models import ModifierTarget, ObjectProperty
+from world.mechanics.services import get_modifier_total
 from world.projects.constants import ProjectKind
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
+from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.traits.services import ensure_canonical_check_outcome
 
 WEEKLY_UPKEEP_TASK = "buildings.weekly_upkeep"
@@ -444,6 +455,37 @@ class ShapingTheHouse(HouseCase):
         )
         self.assertFalse(tagged.exists())
 
+    def test_a_private_scene_keeps_its_room_off_the_public_list(self) -> None:
+        """A publicly listed room hosts only public scenes (#1287): its owner cannot list it
+        while a private one runs there, and staff "can never force a room public" over it."""
+        refusal = "A non-public scene is happening here; it must end before the room can be public."
+        self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public private"))
+        scene = SceneFactory(location=self.entry_profile, privacy_mode=ScenePrivacyMode.PRIVATE)
+        marrow = self.make_player("Marrow", room=self.make_room("The Street"))
+        account = self.account_of(marrow)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+
+        def staff_edit(**changes: object) -> str:
+            told = self.web(marrow, "staff_edit_room", room_id=self.entry.pk, **changes)
+            return told.detail.message
+
+        self.assertIn(refusal, self.telnet(self.ysmay, "room/public public"))
+        self.assertEqual(staff_edit(is_public=True), refusal)
+        self.assertFalse(RoomProfile.objects.get(pk=self.entry_profile.pk).is_public)
+        # Staff need no standing for the rest of the edit, and a new name keeps the description.
+        self.assertIn("Room updated.", self.telnet(self.ysmay, "room/desc Warm light."))
+        self.assertEqual(staff_edit(name="The Long Hall"), "The Long Hall updated.")
+        shown = ObjectDisplayData.objects.get(object=self.entry)
+        self.assertEqual(
+            (shown.longname, shown.permanent_description), ("The Long Hall", "Warm light.")
+        )
+
+        scene.is_active = False
+        scene.save(update_fields=["is_active"])
+        self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public public"))
+        self.assertTrue(RoomProfile.objects.get(pk=self.entry_profile.pk).is_public)
+
     def test_a_stranger_may_not_restructure(self) -> None:
         for line in (
             "room/dig north=Cellar",
@@ -581,7 +623,10 @@ class ShapingTheHouseFromTheCanvas(HouseCase):
             description="Lived in.",
         )
         self.assertEqual(told.detail.message, "Room updated.")
-        self.assertEqual(ObjectDisplayData.objects.get(object=self.entry).longname, "Remote Edit")
+        shown = ObjectDisplayData.objects.get(object=self.entry)
+        self.assertEqual(
+            (shown.longname, shown.permanent_description), ("Remote Edit", "Lived in.")
+        )
         # ... and the owner from her own hall, with no id at all.
         told = self.web(self.ysmay, "edit_room", name="The Hall")
         self.assertEqual(told.detail.message, "Room updated.")
@@ -740,13 +785,85 @@ class KeepingTheHousehold(HouseCase):
             "the owner's home is minted as her own tenancy",
         )
 
+    def test_a_key_gives_no_home_and_a_tenancy_does(self) -> None:
+        """A key is "a key to the front door and nothing else" (ADR-0305). The first room he
+        rents is his home and residence, and its aura is his to draw on (#2036). Losing a key
+        leaves all three, and an eviction leaves only the home he recalls to."""
+        self.hobb.home = None
+        sheet = self.hobb.sheet_data
+        copperi = ResonanceFactory(name="Copperi")
+        for player in (self.ysmay, self.hobb):
+            CharacterResonanceFactory(character_sheet=player.sheet_data, resonance=copperi)
+        self.assertIn("You tag this room with", self.telnet(self.ysmay, "room/aura Copperi"))
+
+        def lives() -> tuple[int | None, int | None, set]:
+            return self.hobb.db_home_id, sheet.current_residence_id, get_residence_resonances(sheet)
+
+        self.assertIn("Hobb now holds a key here.", self.telnet(self.ysmay, "room/key Hobb"))
+        self.assertEqual(lives(), (None, None, set()))
+        self.assertIn("You have no standing in this room.", self.telnet(self.hobb, "room/home"))
+        key = LocationTenancy.objects.get(tenant_persona=sheet.primary_persona)
+
+        self.assertIn("Hobb is now a tenant here.", self.telnet(self.ysmay, "room/tenant Hobb"))
+        settled = (self.entry.pk, self.entry_profile.pk, {copperi})
+        self.assertEqual(lives(), settled)
+        told = self.web(self.ysmay, "end_room_tenancy", tenancy_id=key.pk)
+        self.assertEqual(told.detail.message, "Tenancy ended.")
+        self.assertEqual(lives(), settled)
+        self.assertIn("Tenancy ended.", self.telnet(self.ysmay, "room/evict Hobb"))
+        self.assertEqual(lives(), (self.entry.pk, None, set()))
+
+    @tag("regression")
+    def test_a_trustee_lives_there_only_when_he_says_so(self) -> None:
+        """Regression for #5677. "A trustee may hold real authority over a keep they have never
+        slept in" (#3902), so the trusteeship is no home until he calls the hall one."""
+        self.hobb.home = None
+        sheet = self.hobb.sheet_data
+
+        self.assertIn("Hobb is now a trustee here.", self.telnet(self.ysmay, "room/trustee Hobb"))
+        self.assertEqual((self.hobb.db_home_id, sheet.current_residence_id), (None, None))
+
+        self.assertIn("This is home now.", self.telnet(self.hobb, "home/set"))
+        self.assertEqual(
+            (self.hobb.db_home_id, sheet.current_residence_id),
+            (self.entry.pk, self.entry_profile.pk),
+        )
+
+    @tag("regression")
+    def test_a_home_pays_until_the_lease_that_keeps_it_is_gone(self) -> None:
+        """Regression for #5677. Hobb's guild leases the hall as well. When his own tenancy ends
+        he still lives there through the guild, and when the lease goes his days pay nothing."""
+        self.hobb.home = None
+        sheet = self.hobb.sheet_data
+        copperi = ResonanceFactory(name="Copperi")
+        for player in (self.ysmay, self.hobb):
+            CharacterResonanceFactory(character_sheet=player.sheet_data, resonance=copperi)
+        self.telnet(self.ysmay, "room/aura Copperi")
+        guild = OrganizationFactory(name="The Lamplighters")
+        OrganizationMembershipFactory(organization=guild, persona=sheet.primary_persona)
+        lease = grant_tenancy(
+            kind=LocationRole.TENANT, room_profile=self.entry_profile, tenant_organization=guild
+        )
+
+        def days_paid() -> int:
+            resonance_daily_tick()
+            return TrickleAccrual.objects.filter(character_sheet=sheet).count()
+
+        self.telnet(self.ysmay, "room/tenant Hobb")
+        self.assertEqual(days_paid(), 1)
+        self.assertIn("Tenancy ended.", self.telnet(self.ysmay, "room/evict Hobb"))
+        self.assertEqual(days_paid(), 2)
+        told = self.web(self.ysmay, "end_room_tenancy", tenancy_id=lease.pk)
+        self.assertEqual(told.detail.message, "Tenancy ended.")
+        self.assertEqual(days_paid(), 2)
+
 
 class KeepingTheHouseUp(HouseCase):
     def setUp(self) -> None:
         super().setUp()
         DecorationKindFactory(name="Great Hearth")
         DecorationKindFactory(name="Rug", amenity=50, cost_coppers=40)
-        DecorationKindFactory(name="Chandelier", amenity=200, cost_coppers=500_000)
+        DecorationKindFactory(name="Chandelier", amenity=2500, cost_coppers=500_000)
         ProjectTemplate.objects.create(name="Gilded Hall", base_cost=10)
         ArchitecturalStyle.objects.create(name="Antique Imperial", is_default=True)
         BuildingKindFactory(name="Workshop")
@@ -807,6 +924,31 @@ class KeepingTheHouseUp(HouseCase):
         self.assertIn("'Palace' not found.", self.telnet(self.ysmay, "room/renovate Palace"))
         told = self.telnet(self.ysmay, "room/renovate Workshop")
         self.assertIn("'Workshop' renovation commissioned (project #", told)
+
+    def test_a_finer_home_rests_its_owner_faster(self) -> None:
+        """A home's comfort level less 5 is added to the action points its people regain each
+        day and each week (#1514). A level is 8 from 2,500 points, and a fixture's amenity is
+        points."""
+
+        def rest() -> list[int]:
+            targets = [ModifierTarget.objects.get(name=name) for name in AP_REGEN_TARGET_NAMES]
+            return [get_modifier_total(self.ysmay.sheet_data, target) for target in targets]
+
+        self.purse.balance = 2_000_000
+        self.purse.save()
+        # A thing can have the hall as its home. It rests nobody and stops no work on the hall.
+        board = ObjectDBFactory(db_key="Notice Board", location=self.entry)
+        board.home = self.entry
+        self.assertIn("Rug placed.", self.telnet(self.ysmay, "room/fixture Rug"))
+        self.assertIn("Chandelier placed.", self.telnet(self.ysmay, "room/fixture Chandelier"))
+        self.assertIn("This is home now.", self.telnet(self.ysmay, "room/home"))
+        self.assertEqual(rest(), [3, 3])
+        self.assertIn(
+            "Chandelier removed.", self.telnet(self.ysmay, "room/removefixture Chandelier")
+        )
+        self.assertEqual(rest(), [0, 0], "a rug alone leaves the hall at level 5")
+        self.assertIn("Chandelier placed.", self.telnet(self.ysmay, "room/fixture Chandelier"))
+        self.assertEqual(rest(), [3, 3])
 
     def test_the_condition_of_the_house(self) -> None:
         told = self.telnet(self.ysmay, "room/settle")

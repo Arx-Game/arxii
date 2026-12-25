@@ -146,8 +146,8 @@
   Spec C) alongside the #1514 Evennia `home`, and accepts org-derived owner/tenant
   standing — not only a direct `LocationTenancy` row — by minting a personal tenancy
   first (`grant_tenancy`) when the persona's only standing comes from a shared
-  family/org/Academy grant. `end_tenancy` clears `current_residence` when the ended
-  tenancy was the declared residence. `CmdHome`'s `home/set` switch was consolidated
+  family/org/Academy grant. `end_tenancy` clears `current_residence` when none of the
+  character's personas may live in that room any more (#5677). `CmdHome`'s `home/set` switch was consolidated
   onto the same `SetPrimaryHomeAction` seam `room/home` and the web "Set as Home" button
   use (previously a duplicated, drifted hand-rolled check).
 - **Room aura tagging (a room's declared magical character):** `room/aura <resonance>` /
