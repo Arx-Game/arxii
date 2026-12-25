@@ -23,8 +23,11 @@ if TYPE_CHECKING:
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 #: POSTs an open page sends by itself when news arrives, with nobody at the keyboard: the
-#: read marks of a channel and of poses on screen, and the lookup of which pulls apply.
-_SENT_BY_THE_PAGE = frozenset({"channel-subscription-mark-read", "play-read", "applicable-pulls"})
+#: read marks of a channel and of poses on screen, the lookup of which pulls apply, and the
+#: preview of a chosen pull.
+_SENT_BY_THE_PAGE = frozenset(
+    {"channel-subscription-mark-read", "play-read", "applicable-pulls", "thread-pull-preview"}
+)
 
 
 class WebInputMiddleware:
@@ -34,10 +37,13 @@ class WebInputMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        response = self.get_response(request)
+        return self.get_response(request)
+
+    def process_view(self, request: HttpRequest, *_view: object) -> None:
+        # Before the view runs: a declaration can resolve a whole round, and its player
+        # must not read as away meanwhile.
         if request.method not in _READS and request.user.is_authenticated:
             self._stamp(request)
-        return response
 
     @staticmethod
     def _stamp(request: HttpRequest) -> None:

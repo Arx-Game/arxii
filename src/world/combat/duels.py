@@ -443,6 +443,20 @@ def end_duel_without_winner(encounter: CombatEncounter) -> CombatEncounter:
     return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.ABANDONED)
 
 
+def lock_unfinished_duel(encounter: CombatEncounter) -> bool:
+    """Lock the duel's row and say whether it is still going on. Call inside a transaction.
+
+    Waits out a round that is resolving. The status comes back as a bare value because a
+    model query hands back the shared cached instance without rereading its fields.
+    """
+    status = (
+        CombatEncounter.objects.select_for_update()
+        .values_list("status", flat=True)
+        .get(pk=encounter.pk)
+    )
+    return status != RoundStatus.COMPLETED
+
+
 def yield_duel(participant: CombatParticipant) -> CombatEncounter:
     """Yield the duel — the yielding participant LOSES.
 

@@ -11286,8 +11286,10 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   which is 15 minutes without input). `EncounterDetailSerializer.other_duelist_away` tells the
   two duelists only; the panel then reads "End the duel" and sends `end_without_winner`, which
   the action refuses if the other player is back. Input is a typed line, a websocket
-  `execute_action`, or a REST write (`web.web_input.WebInputMiddleware`, which skips the read
-  marks an open page sends by itself).
+  `execute_action`, or a REST write (`web.web_input.WebInputMiddleware`, which stamps before the
+  view runs and skips what an open page sends by itself: read marks, the pull lookup and the pull
+  preview). `yield` locks the duel's row first (`duels.lock_unfinished_duel`) and refuses when the
+  duel is already over.
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:

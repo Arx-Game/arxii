@@ -24,11 +24,13 @@ from unittest.mock import MagicMock, patch
 from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
+from rest_framework.test import APIClient
 
+from actions.definitions import duels as duel_actions
 from integration_tests.harness import ComesAndGoes
 from server.conf.inputfuncs import execute_action
-from world.combat.constants import EncounterOutcome
-from world.combat.duels import create_lethal_duel, create_pvp_duel
+from world.combat.constants import EncounterOutcome, OpponentStatus
+from world.combat.duels import create_lethal_duel, create_pvp_duel, resolve_duel_end
 from world.combat.factories import ThreatPoolFactory
 from world.combat.models import CombatEncounter
 from world.conditions.constants import DurationType
@@ -44,6 +46,7 @@ from world.vitals.models import CharacterVitals
 ENDED = "You end the duel. Nobody wins it."
 YIELDED = "You yield the duel."
 BACK = "The duel goes on because Tobias is back."
+OVER = "The duel is already over."
 FULL_HEALTH = 100
 LONG_IDLE = 16 * 60  # the Who list calls 15 minutes without input idle
 
@@ -102,6 +105,12 @@ class DuelInTheArena(ComesAndGoes):
 
         session.update_session_counters.side_effect = stamp
         return session
+
+    def signed_in(self, character: ObjectDB) -> APIClient:
+        """A browser tab with a session cookie, which is how a real page is signed in."""
+        client = self.api_as(character)
+        client.force_login(character.db_account)
+        return client
 
     def fall_idle(self, window: MagicMock) -> None:
         window.cmd_last_visible = time.time() - LONG_IDLE
@@ -229,6 +238,47 @@ class EndingADuel(DuelInTheArena):
         self.assertEqual(self.press(end=False), (True, ENDED))
         self.assert_nobody_won()
 
+    @tag("regression")
+    def test_a_no_sent_as_text_is_a_plain_yield(self) -> None:
+        """Regression for #5840. The string "false" was read as "End the duel"."""
+        with self.captureOnCommitCallbacks(execute=True):
+            result = self.web(self.wynn, "yield", end_without_winner="false").detail
+
+        self.assertEqual((result.success, result.message), (True, YIELDED))
+
+    # -- the duel is decided while the press is on its way ---------------------
+
+    def decided_during_the_press(self, winner: ObjectDB, loser: ObjectDB, *, end: bool) -> None:
+        """A round gives ``winner`` the duel just after Wynn's press found it still open."""
+        find = duel_actions._active_duel_participant
+
+        def find_then_decide(actor: ObjectDB) -> Any:
+            participant = find(actor)
+            duel = participant.encounter
+            body = duel.opponents.get(mirrors_participant__character_sheet_id=loser.sheet_data.pk)
+            body.status = OpponentStatus.DEFEATED
+            body.save(update_fields=["status"])
+            resolve_duel_end(duel)
+            return participant
+
+        with patch.object(duel_actions, "_active_duel_participant", find_then_decide):
+            self.assertEqual(self.press(end=end), (False, OVER))
+
+        self.assertEqual(self.duel().outcome, EncounterOutcome.VICTORY)
+        self.assertEqual(self.duel().duel_winner_id, winner.sheet_data.pk)
+
+    @tag("regression")
+    def test_ending_a_duel_that_was_just_decided_keeps_its_winner(self) -> None:
+        """Regression for #5840. "End the duel" wrote nobody over the round's winner."""
+        self.fall_idle(self.tobias_window)
+
+        self.decided_during_the_press(self.tobias, self.wynn, end=True)
+
+    @tag("regression")
+    def test_yielding_a_duel_that_was_just_decided_keeps_its_winner(self) -> None:
+        """Regression for #5840. Yield wrote the other player over the round's winner."""
+        self.decided_during_the_press(self.wynn, self.tobias, end=False)
+
     # -- the other player is back a moment before the press --------------------
 
     def back_again(self) -> None:
@@ -257,7 +307,7 @@ class EndingADuel(DuelInTheArena):
         """Regression for #5840. A player who played by clicking read as idle."""
         self.fall_idle(self.tobias_window)
 
-        response = self.api_as(self.tobias).post(
+        response = self.signed_in(self.tobias).post(
             f"/api/actions/characters/{self.tobias_pk}/dispatch/",
             {"ref": {"backend": "registry", "registry_key": "duel_status"}, "kwargs": {}},
             format="json",
@@ -268,6 +318,26 @@ class EndingADuel(DuelInTheArena):
         self.back_again()
 
     @tag("regression")
+    def test_a_choice_still_being_handled_already_counts(self) -> None:
+        """Regression for #5840. The press was answered as if the player were still idle."""
+        self.fall_idle(self.tobias_window)
+        answers: list[tuple[bool, str]] = []
+
+        def press_meanwhile(_actor: ObjectDB) -> list[str]:
+            answers.append(self.press(end=True))
+            return []
+
+        with patch.object(duel_actions, "duel_status_lines", press_meanwhile):
+            self.signed_in(self.tobias).post(
+                f"/api/actions/characters/{self.tobias_pk}/dispatch/",
+                {"ref": {"backend": "registry", "registry_key": "duel_status"}, "kwargs": {}},
+                format="json",
+            )
+
+        self.assertEqual(answers, [(False, BACK)])
+        self.assert_goes_on()
+
+    @tag("regression")
     def test_a_choice_over_the_websocket_ends_the_idle_time(self) -> None:
         """Regression for #5840. A player who played by clicking read as idle."""
         self.fall_idle(self.tobias_window)
@@ -276,13 +346,16 @@ class EndingADuel(DuelInTheArena):
 
         self.back_again()
 
+    @tag("regression")
     def test_a_page_asking_for_news_or_marking_it_read_is_not_input(self) -> None:
+        """Regression for #5840. The open fight page kept an absent player here."""
         self.fall_idle(self.tobias_window)
-        client = self.api_as(self.tobias)
+        client = self.signed_in(self.tobias)
 
         self.page(self.tobias)
         client.post("/api/play/read/", {"poses": []}, format="json")
         client.post("/api/magic/applicable-pulls/", {}, format="json")
+        client.post("/api/magic/thread-pull-preview/", {}, format="json")
         client.post("/api/channels/subscriptions/999/mark-read/", format="json")
 
         self.assertEqual(self.who("Tobias"), "idle")

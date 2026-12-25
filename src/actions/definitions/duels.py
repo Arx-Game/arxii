@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -23,6 +24,7 @@ from actions.definitions.encounter_inputs import CharacterHere
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text, sent_as
 from actions.inputs.shapes import PersonSeen
+from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import (
@@ -628,20 +630,26 @@ class YieldAction(Action):
         from world.combat.duels import (  # noqa: PLC0415
             duelist_is_away,
             end_duel_without_winner,
+            lock_unfinished_duel,
             other_duelist,
             yield_duel,
         )
 
-        other = other_duelist(participant)
-        if other is not None and duelist_is_away(other):
-            encounter = end_duel_without_winner(participant.encounter)
-            message = "You end the duel. Nobody wins it."
-        elif kwargs.get("end_without_winner") and other is not None:
-            name = _duellist_name(actor, other.character_sheet, None)
-            return ActionResult(success=False, message=f"The duel goes on because {name} is back.")
-        else:
-            encounter = yield_duel(participant)
-            message = "You yield the duel."
+        with transaction.atomic():
+            if not lock_unfinished_duel(participant.encounter):
+                return ActionResult(success=False, message="The duel is already over.")
+            other = other_duelist(participant)
+            if other is not None and duelist_is_away(other):
+                encounter = end_duel_without_winner(participant.encounter)
+                message = "You end the duel. Nobody wins it."
+            elif truthy_kwarg(kwargs.get("end_without_winner")) and other is not None:
+                name = _duellist_name(actor, other.character_sheet, None)
+                return ActionResult(
+                    success=False, message=f"The duel goes on because {name} is back."
+                )
+            else:
+                encounter = yield_duel(participant)
+                message = "You yield the duel."
 
         return ActionResult(
             success=True,
