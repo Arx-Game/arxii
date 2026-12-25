@@ -34,7 +34,10 @@ from world.achievements.discovery import announce_access_change
 from world.magic.constants import AcquisitionOrigin
 from world.magic.exceptions import (
     GiftNotOwned,
+    MagicError,
+    TechniqueAlreadyInTraining,
     TechniqueCapExceeded,
+    TechniqueGrantRefused,
 )
 from world.magic.services.gift_acquisition import (
     count_techniques_for_gift,
@@ -47,7 +50,17 @@ from world.magic.types.training import TechniqueTeachingSources
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models import CharacterTechnique, Technique, TechniqueProgress
+    from world.magic.models import (
+        CharacterTechnique,
+        Technique,
+        TechniqueGrant,
+        TechniqueProgress,
+    )
+
+#: The service of a rite that teaches the technique of its ``TechniqueGrant``.
+LEARN_FROM_RITUAL_SERVICE_PATH = (
+    "world.magic.services.technique_acquisition.learn_technique_from_ritual"
+)
 
 
 def _training_room_discounted_ap_cost(ap_cost: int, location: object | None) -> int:
@@ -94,9 +107,10 @@ def enforce_can_learn(
     Raises:
         UltimateNotLearnable, GiftNotOwned, TechniqueRequirementsNotMet,
         TechniqueCapExceeded: as ``learn_technique`` documents them.
+        TechniqueAlreadyInTraining: ``starting``, and a meter for it is already open.
         ValueError: Learner already knows this technique.
     """
-    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+    from world.magic.models import CharacterTechnique, TechniqueProgress  # noqa: PLC0415
 
     # An ultimate is never learned through an ordinary route (#4098). Checked first, even
     # ahead of GM fiat: ultimates are reserved for the Audere reveal.
@@ -112,6 +126,11 @@ def enforce_can_learn(
     if CharacterTechnique.objects.filter(character=learner, technique=technique).exists():
         msg = f"{learner} already knows {technique.name}."
         raise ValueError(msg)
+    if (
+        starting
+        and TechniqueProgress.objects.filter(character_sheet=learner, technique=technique).exists()
+    ):
+        raise TechniqueAlreadyInTraining(technique.name)
 
     # Prerequisites (#4097 fix round 2): the same gate charge_and_learn runs.
     if check_prerequisites:
@@ -187,6 +206,7 @@ def learn_technique(  # noqa: PLR0913
             technique (Path, gift, technique, skill, ...) is not met —
             skipped for ``origin=GM_GRANT`` and ``completing_progress=True``.
         TechniqueCapExceeded: At the cap for this gift at current thread level.
+        TechniqueAlreadyInTraining: ``ap_cost > 0`` and a meter for it is already open.
         ValueError: Learner already knows this technique.
     """
     from world.magic.models import (  # noqa: PLC0415
@@ -248,6 +268,25 @@ def technique_teaching_sources(technique: Technique) -> TechniqueTeachingSources
         academy_names=tuple(academy_names),
         player_teacher_count=TechniqueTeachingOffer.objects.filter(technique=technique).count(),
     )
+
+
+def enforce_grant_teaches(learner: CharacterSheet, grant: TechniqueGrant) -> None:
+    """Raise ``TechniqueGrantRefused`` in words when ``grant`` cannot teach ``learner`` now.
+
+    Asked before a book is used up and before a rite's components and anima are spent.
+    """
+    try:
+        enforce_can_learn(
+            learner,
+            grant.technique,
+            starting=grant.acquisition_ap_cost > 0,
+            check_prerequisites=True,
+        )
+    except MagicError as exc:
+        raise TechniqueGrantRefused(exc.user_message) from exc
+    except ValueError as exc:
+        msg = f"You already know {grant.technique.name}."
+        raise TechniqueGrantRefused(msg) from exc
 
 
 def learn_technique_from_ritual(*, character_sheet, ritual, **_kwargs):

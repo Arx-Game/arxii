@@ -839,20 +839,14 @@ class ActivatePermitAction(Action):
 
 
 def _check_technique_grant(actor: ObjectDB, grant) -> ActionResult | None:
-    """Refuse a gated item grant before the item can be consumed."""
-    from world.magic.exceptions import UltimateNotLearnable  # noqa: PLC0415
-    from world.magic.services.gift_acquisition import enforce_not_ultimate  # noqa: PLC0415
-    from world.progression.services.spends import check_requirements_for_technique  # noqa: PLC0415
+    """Refuse a grant that cannot teach the actor before the item can be consumed."""
+    from world.magic.exceptions import TechniqueGrantRefused  # noqa: PLC0415
+    from world.magic.services.technique_acquisition import enforce_grant_teaches  # noqa: PLC0415
 
     try:
-        enforce_not_ultimate(grant.technique)
-    except UltimateNotLearnable as exc:
+        enforce_grant_teaches(actor.sheet_data, grant)
+    except TechniqueGrantRefused as exc:
         return ActionResult(success=False, message=exc.user_message)
-    met, failed = check_requirements_for_technique(actor, grant.technique)
-    if not met:
-        from world.magic.exceptions import TechniqueRequirementsNotMet  # noqa: PLC0415
-
-        return ActionResult(success=False, message=TechniqueRequirementsNotMet(failed).user_message)
     return None
 
 

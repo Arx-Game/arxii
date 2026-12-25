@@ -123,6 +123,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.perks import ThreadPerk
+from world.magic.models.sessions import RitualSessionParticipant
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -3309,7 +3310,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         from world.magic.models.sessions import (  # noqa: PLC0415
             RitualSession,
-            RitualSessionParticipant,
             RitualSessionReference,
         )
 
@@ -3416,6 +3416,24 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
         return Response(out.data, status=status.HTTP_201_CREATED)
 
+    def _invitation_answered(self, session_id: int) -> RitualSessionParticipant | None:
+        """The invitation this request answers: the one of the character the tab plays.
+
+        Where that character was not invited, it is the one of another character of the
+        account: an invitation is answered by the character it names.
+        """
+        from world.magic.services.sessions import invitation_to_answer  # noqa: PLC0415
+
+        persona = self.acting_persona
+        if persona is not None:
+            own = invitation_to_answer(session_id, [persona.character_sheet_id])
+            if own is not None:
+                return own
+        account = cast(AccountDB, self.request.user)
+        return invitation_to_answer(
+            session_id, set(RosterEntry.objects.for_account(account).character_ids())
+        )
+
     @action(detail=True, methods=["post"])
     def accept(self, request: Request, pk: int | None = None) -> Response:
         """Accept invitation, supplying participant_kwargs + references.
@@ -3439,13 +3457,10 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             SESSION_REFUSALS,
             accept_session,
             fire_session,
-            invitation_to_answer,
         )
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = self._invitation_answered(session.pk)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3489,15 +3504,10 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Decline invitation. Returns 204 if session was deleted, 200 otherwise."""
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
         from world.magic.serializers import RitualSessionDetailSerializer  # noqa: PLC0415
-        from world.magic.services.sessions import (  # noqa: PLC0415
-            decline_session,
-            invitation_to_answer,
-        )
+        from world.magic.services.sessions import decline_session  # noqa: PLC0415
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = self._invitation_answered(session.pk)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3522,7 +3532,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Pay anima into the session's pool (#3001): channel, prick, gash, or sacrifice."""
         from world.magic.constants import AnimaContributionKind, ParticipantState  # noqa: PLC0415
         from world.magic.exceptions import RitualPoolError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionContributeSerializer,
             RitualSessionDetailSerializer,

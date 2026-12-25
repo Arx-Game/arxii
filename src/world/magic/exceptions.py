@@ -100,6 +100,16 @@ class TechniqueAlreadyInTraining(MagicError):
         super().__init__(self.user_message)
 
 
+class TechniqueGrantRefused(MagicError):
+    """A book or a rite that teaches a technique cannot teach it to this character."""
+
+    user_message = "You cannot learn that technique."
+
+    def __init__(self, user_message: str) -> None:
+        self.user_message = user_message
+        super().__init__(user_message)
+
+
 class TechniqueRequirementsNotMet(MagicError):
     """Raised when a technique-acquisition route finds an unmet active requirement
     (``charge_and_learn``, ``learn_technique`` — #4097).

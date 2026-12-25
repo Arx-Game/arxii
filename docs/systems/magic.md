@@ -4660,7 +4660,7 @@ meter-creation (`ap_cost > 0`) branches. `learn_technique` skips the check in tw
 cases: `origin=AcquisitionOrigin.GM_GRANT` (a GM award is deliberate fiat) and
 `completing_progress=True` (the meter-fill call `contribute_to_technique_progress`
 makes — the check already ran when that meter was created, whichever route created
-it). The item-scroll route additionally runs `check_requirements_for_technique`
+it). The item-scroll route additionally runs `enforce_grant_teaches` (below)
 as a pre-flight check *before* `use_item()` consumes the item's charge, since
 `use_item()` is its own committed transaction a post-use refusal can't roll back —
 a gated scroll is refused without being spent.
@@ -4669,6 +4669,11 @@ a gated scroll is refused without being spent.
 check_prerequisites)` (`technique_acquisition.py`) holds every refusal `learn_technique` makes.
 `contribute_to_technique_progress` calls it before it spends action points when the session would
 fill the meter, because a rollback does not put a cached pool back (ADR-0008).
+A book or a rite that carries a `TechniqueGrant` asks through `enforce_grant_teaches(learner,
+grant)`: the book before its use is spent, the rite before its components and anima are. Whatever
+stands in the way (a gift not held, a full gift, a technique known or in training, a missing
+prerequisite) comes back as one `TechniqueGrantRefused` with the words the player reads. Opening a
+second meter for a technique in training is refused by `enforce_can_learn` itself.
 
 **CG pick list exclusion:** a character-creation draft has no `CharacterSheet` yet,
 so `check_requirements_for_technique` cannot be evaluated against it. Instead,
@@ -4964,6 +4969,8 @@ removed): the one invited, and for the initiator the one worn at drafting. Every
 one included, shows that name whatever is worn since (ADR-5403-E). `initiator_id` and a
 participant's `character_sheet_id` are null for a viewer who may not link that face to the
 character.
+On the web the invitation of the character the tab plays is answered. Where that character has none,
+it is the one of the account's other character that was invited.
 
 **Origin scene (#2159).** `RitualSession.scene` (nullable FK → `scenes.Scene`, `SET_NULL`)
 captures the initiator's active scene at draft time via the canonical `get_active_scene`
