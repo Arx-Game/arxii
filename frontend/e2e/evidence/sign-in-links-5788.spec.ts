@@ -3,8 +3,9 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 /**
  * Review evidence for #5788 on the production bundle: the refusal of a sign-in, the page of
  * a verification link that is opened a second time, the menus of a player and of a GM, the
- * GM's dashboard, the roster's gender choices, and the page after one that failed. Every
- * `/api/**` call is answered by fixtures shaped like the server's answers.
+ * GM's dashboard, the roster's gender choices, the page after one that failed, and the step
+ * that a player still owes after a provider sent them back. Every `/api/**` call is answered
+ * by fixtures shaped like the server's answers.
  */
 const shoot = (page: Page, info: TestInfo, name: string) =>
   page.screenshot({ path: info.outputPath(name), animations: 'disabled' });
@@ -156,4 +157,77 @@ test('the page after one that failed', async ({ page }, info) => {
   await expect(page.getByRole('heading', { name: 'Roster' })).toBeVisible();
   await expect(page.getByText('Something went wrong')).toHaveCount(0);
   await shoot(page, info, '07-the-next-page.png');
+});
+
+/**
+ * What `GET /api/auth/browser/v1/auth/session` answers (401) while a sign-in waits for
+ * `step`. Copied from the server's answers in `test_the_session_names_the_step_a_sign_in_waits_for`
+ * of `src/integration_tests/test_sign_in_links_journeys.py`.
+ */
+const sessionWaitingFor = (step: object) => ({
+  status: 401,
+  data: {
+    flows: [
+      { id: 'login' },
+      { id: 'signup' },
+      { id: 'provider_redirect', providers: ['facebook', 'google', 'discord'] },
+      { id: 'provider_token', providers: ['facebook', 'google'] },
+      step,
+    ],
+  },
+  meta: { is_authenticated: false },
+});
+
+/** The session address, answered as waiting; returns how often the page asked it. */
+async function sessionWaits(page: Page, step: object): Promise<() => number> {
+  let asked = 0;
+  await page.route('**/api/auth/browser/v1/auth/session', (route) => {
+    asked += 1;
+    return route.fulfill({ status: 401, json: sessionWaitingFor(step) });
+  });
+  return () => asked;
+}
+
+test('back from a provider, a player with two-factor sign-in is asked for the code', async ({
+  page,
+}, info) => {
+  await answer(page, 'visitor');
+  const asked = await sessionWaits(page, {
+    id: 'mfa_authenticate',
+    is_pending: true,
+    types: ['totp'],
+  });
+  await page.goto('/auth/callback?next=%2Froster');
+  const code = page.getByLabel('Authenticator code or recovery code');
+  await expect(code).toBeVisible();
+  await expect(page.getByText('Login Failed')).toHaveCount(0);
+  expect(asked()).toBeGreaterThan(0);
+  await shoot(page, info, '08-back-from-a-provider-code.png');
+
+  // The code is taken: the player is signed in, and the page that was asked for opens.
+  const codes: unknown[] = [];
+  await page.route('**/api/auth/browser/v1/auth/2fa/authenticate', (route) => {
+    codes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 200, meta: { is_authenticated: true } } });
+  });
+  await page.route('**/api/user/', (route) => route.fulfill({ json: account(false) }));
+  await code.fill('123456');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Roster' })).toBeVisible();
+  await expect(page).toHaveURL(/\/roster$/);
+  expect(codes).toEqual([{ code: '123456' }]);
+});
+
+test('back from a provider, a player with an unverified address can send the mail again', async ({
+  page,
+}, info) => {
+  await answer(page, 'visitor');
+  const asked = await sessionWaits(page, { id: 'verify_email', is_pending: true });
+  await page.goto('/auth/callback');
+  await expect(page.getByRole('heading', { name: 'Check Your Email' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resend Verification Email' })).toBeVisible();
+  await expect(page).toHaveURL(/\/register\/verify-email$/);
+  await expect(page.getByText('Login Failed')).toHaveCount(0);
+  expect(asked()).toBeGreaterThan(0);
+  await shoot(page, info, '09-back-from-a-provider-verify.png');
 });
