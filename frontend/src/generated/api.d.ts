@@ -30873,8 +30873,10 @@ export interface components {
        *     * `lethal` - Lethal
        */
       risk_level?: components['schemas']['RiskLevelEnum'];
-      /** @description Set when a participant disconnects (#1899) — see maybe_pause_battle_for_disconnect. */
+      /** @description Waits for a player who lost the connection (#1899); cleared when everyone still fighting is back (#5770). See settle_battle_pause. */
       is_paused?: boolean;
+      /** @description The names of the characters a paused battle waits for (#5770). */
+      readonly waiting_for: string[];
       /** @description The battle's current (latest non-completed) round, or None. */
       readonly round: {
         [key: string]: unknown;
@@ -36284,6 +36286,8 @@ export interface components {
       /** @description Minutes before auto-resolving in timed mode. */
       pace_timer_minutes?: number;
       is_paused?: boolean;
+      /** @description The names of the fighters a paused fight waits for (#5770). */
+      readonly waiting_for: string[];
       /**
        * Format: date-time
        * @description When the current declaration phase began.

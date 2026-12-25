@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_player_character
 from world.scenes.factories import SceneFactory
 
 
@@ -79,7 +80,7 @@ class UnpuppetPausesCombatBattleMissionTests(TestCase):
         # wiring. Mirrors the room setup `UnpuppetFinishesEmptySceneTests` uses above.
         self.room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
         self.character = CharacterFactory(db_key="PauseTester", location=self.room)
-        self.sheet = CharacterSheetFactory(character=self.character)
+        self.sheet = make_player_character(CharacterSheetFactory(character=self.character))
 
     def test_disconnect_pauses_combat_encounter(self) -> None:
         from world.combat.constants import ParticipantStatus
@@ -130,7 +131,7 @@ class UnpuppetPausesCombatBattleMissionTests(TestCase):
 
     def test_disconnect_with_no_combat_battle_mission_does_not_raise(self) -> None:
         """No active combat/battle/mission participation (but sheet_data exists)
-        — the three maybe_pause_* calls are each individually a no-op; must not
+        — the three pause calls are each individually a no-op; must not
         raise. Does NOT exercise the `sheet_data is None` guard branch — see
         `test_disconnect_with_no_character_sheet_does_not_raise` for that."""
         self.character.at_post_unpuppet()  # No participation rows anywhere — must not raise.
@@ -139,7 +140,7 @@ class UnpuppetPausesCombatBattleMissionTests(TestCase):
         """Regression (#1899 whole-branch review): a sheet-less character (no
         CharacterSheet at all) must short-circuit at the
         `getattr(self, "sheet_data", None) is None` guard in
-        Character.at_post_unpuppet before any maybe_pause_* call — must not raise."""
+        Character.at_post_unpuppet before any pause call — must not raise."""
         sheetless = CharacterFactory(db_key="NoSheet", location=self.room)
 
         sheetless.at_post_unpuppet()
