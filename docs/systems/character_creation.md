@@ -1066,6 +1066,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/form-options/{species_id}/` - Form traits for a species; each
   option carries `color_hex`, the colour the page draws for a colour option (#5241)
 - `GET /api/character-creation/can-create/` - Eligibility check
+- `codex_entry_ids` (beginnings, traditions, paths) and `codex_entry_id` (species, gifts,
+  technique options, naming ritual, and the resonances of `/api/magic/`), here and nested in a draft, hold only entries the
+  reader may open through `/api/codex/` (#5689; the rule is in `codex.md`, Visibility Rules)
 - `GET /api/character-creation/beginnings/{id}/perspectives/` - That beginning's
   `is_perspective=True` codex grants, ungated by codex knowledge (CG shop window,
   ADR-0224, #3281)

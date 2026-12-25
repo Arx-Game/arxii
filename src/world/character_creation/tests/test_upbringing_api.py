@@ -4,6 +4,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import AnchorSource, FamilyPath, QuestionKind, Stage
 from world.character_creation.factories import (
     BeginningsFactory,
@@ -142,7 +143,7 @@ class UpbringingListTest(TestCase):
 
 class DraftUpbringingPatchTest(TestCase):
     def setUp(self):
-        self.account = AccountDB.objects.create_user(username="patcher", password="x")
+        self.account = AccountFactory(username="patcher")
         self.template = OriginTemplateFactory(allows_claim_family=True)
         self.draft = CharacterDraftFactory(
             account=self.account,
@@ -348,7 +349,7 @@ class DraftDerivedAnchorsTest(TestCase):
     """Ruling L: the draft response carries the resolved org a client can't derive itself."""
 
     def setUp(self):
-        self.account = AccountDB.objects.create_user(username="derived", password="x")
+        self.account = AccountFactory(username="derived")
         self.family = FamilyFactory(influence=3)
         self.house = OrganizationFactory(name="Hold", family=self.family)
         self.template = OriginTemplateFactory(allows_claim_family=True, allows_name_family=False)

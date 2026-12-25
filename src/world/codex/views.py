@@ -144,6 +144,27 @@ class CodexVisibilityMixin:
         return public_ids | set(self._knowledge_by_entry())
 
 
+class CodexLinksMixin(CodexVisibilityMixin):
+    """A view whose rows link to codex entries, such as a character creation list (#5689).
+
+    Puts the ids this reader may open in the serializer context, where
+    ``VisibleEntryIdField`` and ``visible_grant_entry_ids`` read them, so a row names an
+    entry only when the link to it would open.
+    """
+
+    def _selected_roster_entries(self) -> list[RosterEntry]:
+        """Every character on the account: the link opens for the player if any of them knows
+        the entry. ``?character=`` is the view's own filter here and may name a sheet."""
+        if not self.request.user.is_authenticated:
+            return []
+        return self.request.user.get_available_roster_entries()
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["visible_entry_ids"] = self._visible_entry_ids()
+        return context
+
+
 class CodexCategoryViewSet(CodexVisibilityMixin, viewsets.ReadOnlyModelViewSet):
     """List and retrieve codex categories with a visible subtree."""
 
