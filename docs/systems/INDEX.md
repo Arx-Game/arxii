@@ -11174,7 +11174,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   web `POST /api/combat/duel-challenges/propose_lethal_duel/`
   (`DuelChallengeViewSet.propose_lethal_duel`, gated by `IsEncounterGMOrStaff` — widened
   #3068 from `{"create"}` to also cover this action, same staff-or-scene-GM-or-owner scene
-  gate `CombatEncounterViewSet.create` uses) via the `GMEncounterControls` "Start Lethal
+  gate `CombatEncounterViewSet.create` uses, and held to the GM's danger limit like any
+  encounter risk, `gm.services.danger_problem`, #5729) via the `GMEncounterControls` "Start Lethal
   Duel" dialog (`frontend/src/combat/sections/GMEncounterControls.tsx`); telnet `encounter
   duel <character> <name> <tier> <pool>` (`ProposeLethalDuelAction`,
   `actions/definitions/duels.py`, `src/commands/encounter.py`). The player's accept/decline

@@ -21,6 +21,7 @@ from world.combat.beat_wiring import activate_stakes_for_scene
 from world.combat.cast_seed import _opponent_kwargs_from_sheet
 from world.combat.chosen_ground import compute_on_chosen_ground
 from world.combat.constants import (
+    COMBAT_RISK_TO_LEGEND,
     SIGNIFICANT_NPC_TIERS,
     DuelChallengeStatus,
     EncounterOutcome,
@@ -44,6 +45,7 @@ from world.standoffs.services.state import begin_round_or_break_standoff
 from world.vitals.services import can_act
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -227,6 +229,17 @@ def create_lethal_duel(
     begin_round_or_break_standoff(enc, initiated_by_pc_side=None)
 
     return enc
+
+
+def lethal_duel_problem(user: AccountDB | None) -> str | None:
+    """Why ``user`` may not propose a lethal duel as a GM, or None when they may (#5729).
+
+    A lethal duel is as dangerous as an encounter set to that risk, so the GM's level limits it
+    the same way (``gm.services.danger_problem``). The web and telnet both ask here.
+    """
+    from world.gm.services import danger_problem  # noqa: PLC0415
+
+    return danger_problem(user, COMBAT_RISK_TO_LEGEND[RiskLevel.LETHAL])
 
 
 def create_lethal_duel_challenge(

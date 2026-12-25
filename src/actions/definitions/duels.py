@@ -715,7 +715,8 @@ class ProposeLethalDuelAction(Action):
     ``create_lethal_duel`` ever runs. A GM can never force this open.
 
     Gated to the current scene's GM/owner or staff — mirrors the web
-    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate.
+    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate - and to the GM's
+    danger limit (``lethal_duel_problem``, #5729).
     """
 
     key: str = "propose_lethal_duel"
@@ -751,10 +752,14 @@ class ProposeLethalDuelAction(Action):
     ) -> ActionResult:
         from commands.exceptions import CommandError  # noqa: PLC0415
         from commands.utils.gm_resolution import (  # noqa: PLC0415
+            resolve_account_or_none,
             resolve_character_sheet_in_room,
             resolve_model_by_pk_or_name,
         )
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
         from world.combat.models import ThreatPool  # noqa: PLC0415
         from world.scenes.place_services import ensure_scene_for_location  # noqa: PLC0415
 
@@ -765,6 +770,9 @@ class ProposeLethalDuelAction(Action):
         scene = ensure_scene_for_location(room)
         if not _actor_may_gm_scene(actor, scene):
             return ActionResult(success=False, message="Only the scene's GM or staff can do that.")
+        problem = lethal_duel_problem(resolve_account_or_none(actor))
+        if problem:
+            return ActionResult(success=False, message=problem)
 
         opponent_name = kwargs.get("opponent") or opponent_name
         threat_pool_id = kwargs.get("pool") or threat_pool_id
