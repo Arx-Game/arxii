@@ -23,7 +23,7 @@ from world.events.factories import EventFactory, EventHostFactory, EventInvitati
 from world.events.models import Event, EventHost, EventInvitation
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import PersonaFactory
-from world.scenes.models import Block, Persona, Scene, SceneParticipation
+from world.scenes.models import Block, Mute, Persona, Scene, SceneParticipation
 
 EVENTS = "/api/events/"
 INVITATIONS = "/api/events/invitations/"
@@ -257,6 +257,29 @@ class TheHallsInvitations(EventsOfTwoCharacters):
         self.assertEqual(listed["results"], [])
         self.assertEqual(self.api_as(cass).get(f"{EVENTS}{event.pk}/").status_code, 404)
         self.assertNotIn("Hana's Night", strip_ansi(self.telnet(cass, "event")))
+
+    @tag("regression")
+    def test_a_muted_players_invitation_and_notice_do_not_arrive(self) -> None:
+        """Regression for #5795. The invitation recorded no sender, so a mute missed it too.
+
+        The mute is of the whole player. A mute of one face hides what that face says in a scene.
+        """
+        event = self.event(self.first_face("hana"), name="Hana's Night")
+        gil = self.who("gil")
+        Mute.objects.create(
+            owner=self.account_of(gil).player_data,
+            muted_persona=self.first_face("hana"),
+            muted_player=self.account_of(self.who("hana")).player_data,
+            account_level=True,
+        )
+        self.watch(gil)
+
+        sent = self.invite("hana", event, self.first_face("gil"))
+
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertNotTold(gil, "Hana's Night")
+        listed = self.api_as(gil).get(f"{INVITATIONS}?answerable=true").json()
+        self.assertEqual(listed["results"], [])
 
     @tag("regression")
     def test_an_invitation_is_sent_only_in_a_face_of_the_senders_own(self) -> None:

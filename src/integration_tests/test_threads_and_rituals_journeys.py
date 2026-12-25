@@ -38,6 +38,7 @@ from world.magic.factories import (
     CharacterAuraFactory,
     CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
+    ImbuingRitualFactory,
     ResonanceFactory,
     RitualCheckConfigFactory,
     RitualComponentRequirementFactory,
@@ -49,7 +50,7 @@ from world.magic.factories import (
     ensure_conversion_pairs,
     set_aura_split,
 )
-from world.magic.models import PendingRitualEffect, Resonance, Ritual, Thread
+from world.magic.models import CharacterAnima, PendingRitualEffect, Resonance, Ritual, Thread
 from world.magic.models.sessions import RitualSession
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.progression.models import (
@@ -211,6 +212,50 @@ class WeavingAThread(ThreadsAndRitualsCase):
         # The item still pays the rite of the weave that follows.
         self.assertEqual(self.weave_on_the_web().status_code, 201)
         self.assertFalse(ItemInstance.objects.filter(pk=item.pk).exists())
+
+    def test_the_web_finishes_a_rite_begun_at_the_command_line(self) -> None:
+        """Regression for #5827. The web's weave was told the rite was already in progress."""
+        WeavingCeremonyFactory()
+        self.typed(self.ysmay, f"ritual {WEAVING}")
+        self.assertTrue(self.pending())
+
+        response = self.weave_on_the_web()
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.threads(), 1)
+        self.assertFalse(self.pending())
+
+    def test_a_refused_imbue_keeps_the_component_and_the_anima(self) -> None:
+        """Regression for #5827. The rite was paid for before the imbue was refused."""
+        WeavingCeremonyFactory()
+        self.assertEqual(self.weave_on_the_web().status_code, 201)
+        CharacterResonanceFactory(
+            character_sheet=self.ysmay.sheet_data, resonance=self.resonance, balance=3
+        )
+        anima = CharacterAnimaFactory(character=self.ysmay.sheet_data, current=10, maximum=10)
+        template = ItemTemplateFactory(name="A drop of amber")
+        rite = ImbuingRitualFactory(anima_requirement=4)
+        RitualComponentRequirementFactory(ritual=rite, item_template=template)
+        item = ItemInstanceFactory(
+            template=template,
+            holder_character_sheet=self.ysmay.sheet_data,
+            game_object=ObjectDBFactory(db_key="a drop", location=self.ysmay),
+        )
+
+        refused = self.api_as(self.ysmay).post(
+            PERFORM_URL,
+            {
+                "ritual_id": rite.pk,
+                "kwargs": {"thread_id": Thread.objects.get().pk, "amount": 500},
+            },
+            format="json",
+        )
+
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertFalse(self.pending())
+        self.assertTrue(ItemInstance.objects.filter(pk=item.pk).exists())
+        flush_cache()
+        self.assertEqual(CharacterAnima.objects.get(pk=anima.pk).current, 10)
 
     def test_a_second_thread_on_the_same_thing_is_refused_in_words(self) -> None:
         """Regression for #5827."""
