@@ -313,7 +313,7 @@ def pose_number_in_scene(interaction: Interaction) -> int | None:
     scene = interaction.scene
     if scene is None or interaction.persona is None:
         return None
-    for number, row in _numbered_poses({interaction.persona.pk}, scene):
+    for number, row in numbered_poses({interaction.persona.pk}, scene):
         if row.pk == interaction.pk:
             return number
     return None
@@ -681,7 +681,7 @@ def get_endorseable_poses_in_scene(
     return visible_poses_of_faces(endorser_sheet, {face.pk}, scene)
 
 
-def _numbered_poses(face_ids: set[int], scene: Scene) -> list[tuple[int, Interaction]]:
+def numbered_poses(face_ids: set[int], scene: Scene) -> list[tuple[int, Interaction]]:
     """Every pose and whisper of these faces in ``scene`` with its number, hidden ones included."""
     rows = (
         Interaction.objects.filter(
@@ -703,7 +703,7 @@ def visible_poses_of_faces(
     """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
     endorser_account = player_of_sheet(endorser_sheet)
 
-    numbered = _numbered_poses(face_ids, scene)
+    numbered = numbered_poses(face_ids, scene)
     if not numbered:
         return []
     all_interactions = [interaction for _, interaction in numbered]

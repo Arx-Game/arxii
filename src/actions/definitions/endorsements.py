@@ -483,8 +483,8 @@ class WithdrawPoseEndorsementAction(Action):
         from world.magic.exceptions import EndorsementValidationError  # noqa: PLC0415
         from world.magic.models import PoseEndorsement  # noqa: PLC0415
         from world.magic.services.gain import (  # noqa: PLC0415
+            numbered_poses,
             player_of_sheet,
-            pose_number_in_scene,
             withdraw_pose_endorsement,
         )
 
@@ -493,18 +493,20 @@ class WithdrawPoseEndorsementAction(Action):
         if isinstance(found, str):
             return ActionResult(success=False, message=found)
         scene, sheet = found
+        face = _face_of(person)
         # Her own picks, not the poses she may read now: a pose hidden since stays withdrawable.
         mine = PoseEndorsement.objects.filter(
             endorser_sheet=sheet,
             interaction__scene=scene,
-            interaction__persona=_face_of(person),
+            interaction__persona=face,
             settled_at__isnull=True,
         ).select_related("resonance", "interaction__persona")
-        numbered = ((pose_number_in_scene(row.interaction), row) for row in mine)
-        picks = sorted(
-            ((number, row) for number, row in numbered if number is not None),
-            key=lambda pair: pair[0],
-        )
+        picked = {row.interaction_id: row for row in mine}
+        picks = [
+            (number, picked[pose.pk])
+            for number, pose in numbered_poses({face.pk}, scene)
+            if pose.pk in picked
+        ]
         wanted = kwargs.get("pose")
         if wanted is not None:
             picks = [pair for pair in picks if pair[0] == wanted]

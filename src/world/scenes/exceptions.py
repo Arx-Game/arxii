@@ -8,10 +8,7 @@ from typing import ClassVar
 class SceneHoldsLinesError(Exception):
     """A scene that is not public still holds lines, so it was not deleted (#5741)."""
 
-    user_message: str = (
-        "This scene is not public and holds lines, so it cannot be deleted. "
-        "Its privacy is what keeps those lines from other readers."
-    )
+    user_message: str = "This scene is not public and holds lines. It cannot be deleted."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
     def __init__(self) -> None:

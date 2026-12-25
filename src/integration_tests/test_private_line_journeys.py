@@ -39,10 +39,7 @@ from world.scenes.models import (
     Scene,
 )
 
-KEPT = (
-    "This scene is not public and holds lines, so it cannot be deleted. "
-    "Its privacy is what keeps those lines from other readers."
-)
+KEPT = "This scene is not public and holds lines. It cannot be deleted."
 
 
 class DeletingAPrivateScene(ScenePermissionJourneyCase):
