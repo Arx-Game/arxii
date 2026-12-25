@@ -326,8 +326,12 @@ def _execute_unless_a_racing_confirm_did(session: TradeSession) -> None:
 def _relocate_staked_item(
     item: ItemInstance, *, to_sheet: CharacterSheet, session: TradeSession
 ) -> None:
-    """Hand one staked item to the other party and record the trade on it."""
-    from world.items.services.holding import hand_item_over  # noqa: PLC0415
+    """Hand one staked item to the other party and record the trade on it.
+
+    What is in a staked bag was not on the table, so it stays with the bag's owner, as in a
+    sale.
+    """
+    from world.items.services.holding import hand_item_over, leave_contents  # noqa: PLC0415
 
     previous_holder_sheet = item.holder_character_sheet
     # The faces the two traded as (#5403), so the item's history names who each side saw.
@@ -345,6 +349,8 @@ def _relocate_staked_item(
     )
     try:
         hand_item_over(item, to_sheet, event=event)
+        if previous_holder_sheet is not None:
+            leave_contents(item, previous_holder_sheet.character)
     except NotReachable as exc:
         raise TradeItemUnavailable from exc
 

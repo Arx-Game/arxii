@@ -74,6 +74,14 @@ def _create_item_object_db(instance: ItemInstance, location: ObjectDB) -> Object
     return game_object
 
 
+def require_name_fits(name: str) -> None:
+    """Refuse a name the item's game object cannot keep. Ask before anything is written."""
+    from world.items.exceptions import ITEM_NAME_MAX_LENGTH, ItemNameTooLong  # noqa: PLC0415
+
+    if len(name) > ITEM_NAME_MAX_LENGTH:
+        raise ItemNameTooLong
+
+
 def sync_item_object_key(instance: ItemInstance) -> None:
     """Keep the item's game object key equal to the instance's display name (#4338).
 

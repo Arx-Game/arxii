@@ -66,6 +66,7 @@ from world.items.crafting.models import (
     CraftingRecipe,
     LabStationDetails,
 )
+from world.items.exceptions import DesignAlreadyWritten
 from world.items.factories import (
     CraftingRecipeConsequenceFactory,
     ItemInstanceFactory,
@@ -1602,6 +1603,43 @@ class WhatIsBoughtArrives(JourneyCase):
         result = self.web(linnet, "market_finish_ware", finishing_pass_id=right.pk, name="x" * 256)
         self.assertEqual(result.detail.message, refusal)
         self.assertEqual(self.item("coat").custom_name, "")
+
+    @tag("regression")
+    def test_a_late_name_does_not_write_over_the_next_owners_words(self) -> None:
+        """Regression for the right to name a bought coat. Linnet gave the coat away unnamed,
+        Corwen wrote its name and description, and her late name replaced his words."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        self.telnet(linnet, f"market/buyware {listing.pk}")
+        right = FinishingPass.objects.get(listing=listing)
+        self.telnet(linnet, "give Plain Coat to Corwen")
+        template = self.item("coat").template
+        template.facet_capacity = 1
+        template.save(update_fields=["facet_capacity"])
+        corwen.location = self.thing("shop")
+        give_coppers(corwen, self.FEE)
+        with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=2)):
+            result = self.web(
+                corwen,
+                "market_service_craft",
+                offer_id=self.keys["offer"],
+                item_instance_id=self.keys["coat"],
+                target_id=self.keys["kestrel"],
+                name="Kestrel Coat",
+                description="Grey wool, and a bird at the collar.",
+            )
+        self.assertTrue(result.detail.success, result.detail.message)
+
+        for words in ({"name": "Rag"}, {"description": "A rag."}):
+            result = self.web(linnet, "market_finish_ware", finishing_pass_id=right.pk, **words)
+            coat = self.item("coat")
+            self.assertEqual(
+                (coat.custom_name, coat.custom_description),
+                ("Kestrel Coat", "Grey wool, and a bird at the collar."),
+            )
+            self.assertFalse(result.detail.success)
+            self.assertEqual(result.detail.message, DesignAlreadyWritten.user_message)
+        self.assertEqual(self.item("coat").designer_character_sheet, sheet_of(corwen))
 
     @tag("regression")
     def test_a_piece_is_not_used_up_as_its_own_material(self) -> None:
