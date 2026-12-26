@@ -50,9 +50,9 @@ import {
   useUnsubmitDraft,
   useWithdrawDraft,
 } from '../queries';
-import type { CharacterDraft } from '../types';
+import type { ApplicationStatus, CharacterDraft } from '../types';
 import { Stage, STAGE_LABELS } from '../types';
-import { applicationStatusLine, draftFullName } from '../utils';
+import { draftFullName } from '../utils';
 import { extractErrorMessage } from '@/lib/errors';
 
 /** How one distinction entry arrived, for the record ledger (#3675 fix round 3):
@@ -416,7 +416,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'revisions_requested' && (
           <>
-            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             {thread}
             <Link className="quiet-link" to="/characters/create/application">
               View Application
@@ -435,7 +435,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'approved' && (
           <div className="plate-door">
-            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             <Link className="quiet-link" to="/characters/create/application">
               View Application
             </Link>
@@ -446,7 +446,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && (appStatus === 'denied' || appStatus === 'withdrawn') && (
           <>
-            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
+            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
             <TerminalActions />
           </>
         )}
@@ -464,7 +464,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           id="after"
           titleId="after-title"
           titleAs="h2"
-          title={applicationStatusLine(appStatus!, plateName)}
+          title={getBannerMessage(appStatus!, plateName)}
           imprint
           quiet={{
             label: 'Review it again',
@@ -521,6 +521,31 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       )}
     </>
   );
+}
+
+// =============================================================================
+// Application status message (the second night plate's title / a ledger line)
+// =============================================================================
+
+function getBannerMessage(status: ApplicationStatus, name: string): string {
+  // Short by ruling (#5206, owner 2026-11-25: "the brevity is stylistic"). The submitted
+  // line no longer reads the `review_banner_submitted` copy key: a staff-authored sentence
+  // cannot carry the character's name.
+  // No date (#5773): `expires_at` is set on a denial or withdrawal, and nothing is deleted on it.
+  switch (status) {
+    case 'submitted':
+      return `${name} submitted and awaiting review.`;
+    case 'in_review':
+      return `${name} in review.`;
+    case 'revisions_requested':
+      return `${name} sent back for revisions.`;
+    case 'approved':
+      return `${name} approved.`;
+    case 'denied':
+      return `${name} denied.`;
+    case 'withdrawn':
+      return `${name} withdrawn.`;
+  }
 }
 
 // =============================================================================

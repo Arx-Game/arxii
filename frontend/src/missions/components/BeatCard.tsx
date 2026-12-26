@@ -70,8 +70,6 @@ interface BeatCardProps {
   instanceId: number;
   /** Stable identifier of the player's current room (refetch key). */
   roomKey: string;
-  /** The step is tied to no place (`compass_anywhere`), so with no option it waits for an act. */
-  followsCharacter?: boolean;
 }
 
 export function BeatResult({
@@ -114,7 +112,7 @@ export function BeatResult({
   );
 }
 
-export function BeatCard({ instanceId, roomKey, followsCharacter = false }: BeatCardProps) {
+export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const { data: beat, isLoading } = useBeat(instanceId, roomKey);
   const resolve = useResolveBeat();
   const { dismiss } = useEndedMissions();
@@ -152,9 +150,7 @@ export function BeatCard({ instanceId, roomKey, followsCharacter = false }: Beat
       <BeatTrack track={beat.track} />
       {beat.options.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="beat-not-here">
-          {followsCharacter
-            ? 'There is no choice to make here. This step ends when the character does what it asks.'
-            : 'There is nothing to do here. This mission goes on in another place.'}
+          There is nothing to do here. This mission goes on in another place.
         </p>
       ) : (
         <div className="space-y-1" data-testid="beat-options">

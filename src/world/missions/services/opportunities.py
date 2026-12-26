@@ -7,8 +7,7 @@ Groups:
     'something stirs here' flavor line (previewing their pool would
     spoil the draw + need side-effect surgery).
   - your organizations: MISSION offers on NPCRoles whose faction_affiliation
-    is an org the character's persona belongs to, when an NPC of that role
-    would offer it to them now (``npc_would_offer``).
+    is an org the character's persona belongs to, capped per org.
 
 No accept-from-panel — discovery points you AT the world; acceptance stays
 at the giver/board (the tab is the map, not the door).
@@ -188,7 +187,6 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
         return []
     from world.npc_services.constants import OfferKind  # noqa: PLC0415
     from world.npc_services.models import NPCServiceOffer  # noqa: PLC0415
-    from world.npc_services.services import npc_would_offer  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     org_ids = set(
@@ -201,12 +199,10 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     offers = NPCServiceOffer.objects.filter(
         role__faction_affiliation_id__in=org_ids,
         kind=OfferKind.MISSION,
-        role__is_active=True,
-    ).select_related("role", "role__faction_affiliation", "mission_offer_details__mission_template")
+        is_active=True,
+    ).select_related("role", "role__faction_affiliation")
     rows: list[OpportunityRow] = []
     for offer in offers:
-        if not npc_would_offer(offer, character=cast("Character", character), npc_persona=None):
-            continue
         org_name = offer.role.faction_affiliation.name if offer.role.faction_affiliation else ""
         rows.append(
             OpportunityRow(
