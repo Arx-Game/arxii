@@ -9,6 +9,7 @@ import { store } from '@/store/store';
 import { hydrateActiveCharacter, resetGame } from '@/store/gameSlice';
 
 import { fallbackEntry, useLoanEndFallback } from '../useLoanEndFallback';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const dropSession = vi.fn();
 const postSelectEntry = vi.fn().mockResolvedValue({});
@@ -17,17 +18,14 @@ vi.mock('@/roster/api', async (importOriginal) => ({
   postSelectEntry: (...args: unknown[]) => postSelectEntry(...args),
 }));
 
-function entry(id: number, name: string, roster_type: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    roster_type,
-    is_story_npc: roster_type === 'NPC',
-    character_id: id * 10,
-  } as unknown as MyRosterEntry;
-}
-const ilsa = entry(1, 'Ilsa', 'PC');
-const mira = entry(2, 'Sergeant Mira', 'NPC');
+const ilsa = makeRosterEntry({ name: 'Ilsa', roster_type: 'PC', character_id: 10 });
+const mira = makeRosterEntry({
+  id: 2,
+  name: 'Sergeant Mira',
+  roster_type: 'NPC',
+  is_story_npc: true,
+  character_id: 20,
+});
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

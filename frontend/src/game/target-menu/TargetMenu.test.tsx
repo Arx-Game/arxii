@@ -10,6 +10,9 @@ import { setAccount } from '@/store/authSlice';
 import type { CheckCardData } from '@/checks/types';
 import { fetchTargetMenu } from './targetMenuApi';
 import { TargetMenu } from './TargetMenu';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 vi.mock('@/combat/queries', () => ({ useDispatchPlayerAction: vi.fn() }));
 vi.mock('./targetMenuApi', async () => {
@@ -20,19 +23,13 @@ vi.mock('./targetMenuApi', async () => {
 const mockDispatch = vi.mocked(useDispatchPlayerAction);
 const mockFetch = vi.mocked(fetchTargetMenu);
 
-const authoredRef = {
+const authoredRef = makeActionRef({
   backend: 'world_interaction',
-  challenge_instance_id: null,
-  approach_id: null,
-  technique_id: null,
-  registry_key: null,
   application_id: 99,
   target_object_id: 100,
-};
-const checkCard: CheckCardData = {
+});
+const checkCard: CheckCardData = makeCheckCard({
   check_name: 'Mysticism',
-  difficulty_word: 'Hard',
-  rank_gap: -1,
   can_kill: true,
   results: [
     {
@@ -50,21 +47,15 @@ const checkCard: CheckCardData = {
       outcomes: [{ label: 'The blaze', hidden: false, can_kill: true, weight_percent: 100 }],
     },
   ],
-  modifiers: [],
-};
-const authoredAction = {
+});
+const authoredAction = makePlayerAction({
   backend: 'world_interaction',
   display_name: 'Ignite',
   description: 'An authored action.',
   check_card: checkCard,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
   check_type: { id: 1, name: 'Mysticism' },
-  action_template: null,
   ref: authoredRef,
-  target_spec: null,
-  enhancements: [],
-};
+});
 
 const menu = {
   actor_id: 7,
@@ -137,46 +128,40 @@ describe('TargetMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     store.dispatch(
-      setAccount({
-        id: 1,
-        username: 'test',
-        display_name: 'Test',
-        last_login: null,
-        email: '',
-        email_verified: true,
-        can_create_characters: false,
-        character_slots: { total: 1, used: 0, activity_total: 0, activity_used: 0, holders: [] },
-        is_staff: false,
-        is_gm: false,
-        is_guide: false,
-        available_characters: [
-          {
-            id: 7,
-            roster_entry_id: 1,
-            name: 'Current',
-            portrait_url: null,
-            character_type: 'PC',
-            roster_status: 'Active',
-            personas: [],
-            last_location: null,
-            currently_puppeted_in_session: false,
-          },
-          {
-            id: 8,
-            roster_entry_id: 2,
-            name: 'Other',
-            portrait_url: null,
-            character_type: 'PC',
-            roster_status: 'Active',
-            personas: [],
-            last_location: null,
-            currently_puppeted_in_session: false,
-          },
-        ],
-        pending_applications: [],
-        selected_entry_id: 1,
-        selected_entry: null,
-      })
+      setAccount(
+        makeAccount({
+          username: 'test',
+          display_name: 'Test',
+          email: '',
+          can_create_characters: false,
+          character_slots: { total: 1, used: 0, activity_total: 0, activity_used: 0, holders: [] },
+          available_characters: [
+            {
+              id: 7,
+              roster_entry_id: 1,
+              name: 'Current',
+              portrait_url: null,
+              character_type: 'PC',
+              roster_status: 'Active',
+              personas: [],
+              last_location: null,
+              currently_puppeted_in_session: false,
+            },
+            {
+              id: 8,
+              roster_entry_id: 2,
+              name: 'Other',
+              portrait_url: null,
+              character_type: 'PC',
+              roster_status: 'Active',
+              personas: [],
+              last_location: null,
+              currently_puppeted_in_session: false,
+            },
+          ],
+          selected_entry_id: 1,
+        })
+      )
     );
     store.dispatch(startSession('Current'));
     store.dispatch(setActiveSession('Current'));

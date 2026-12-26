@@ -3,16 +3,14 @@ import { handleRoulettePayload } from '../handleRoulettePayload';
 import { enqueueRoulette } from '@/store/rouletteSlice';
 import type { AppDispatch } from '@/store/store';
 import type { CheckWheelPayload } from '@/checks/types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
 vi.mock('@/store/rouletteSlice', () => ({
   enqueueRoulette: vi.fn((payload) => ({ type: 'roulette/enqueueRoulette', payload })),
 }));
 
-const payload: CheckWheelPayload = {
-  title: '<Sneak past the guard>',
-  roller_name: '<Roller>',
+const payload: CheckWheelPayload = makeCheckWheel({
   roller_persona_id: 4,
-  check_name: '<Stealth>',
   difficulty_word: 'Hard',
   rank_gap: -1,
   levels: [
@@ -28,11 +26,7 @@ const payload: CheckWheelPayload = {
     },
     { success_level: 1, name: 'Success', weight: 400, percent: 40, can_kill: false, outcomes: [] },
   ],
-  landed_level: 1,
-  landed_outcome_index: null,
-  revealed_label: null,
-  discovery: null,
-};
+});
 
 describe('handleRoulettePayload', () => {
   let mockDispatch: AppDispatch;

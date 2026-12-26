@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CheckLineData } from '@/checks/types';
 import type { FeedNote } from '@/hooks/types';
 import { interleaveNotes, visibleRolls } from './feedRows';
+import { makeCheckLine } from '@/test/utils/checkFixtures';
 
 const note = (id: string, timestamp: string): FeedNote => ({
   id,
@@ -68,29 +68,47 @@ describe('interleaveNotes (#3856)', () => {
   });
 });
 
-const roll = (rollerPersonaId: number): CheckLineData => ({
-  outcome_id: 1,
-  roller_persona_id: rollerPersonaId,
-  roller_name: '<Roller>',
-  check_name: '<Check>',
-  difficulty_word: null,
-  rank_gap: null,
-  success_level: 1,
-  success_level_name: '<Good>',
-  outcome_label: '<Fine>',
-  can_kill: false,
-  is_critical: false,
-});
-
 describe('visibleRolls (#5373)', () => {
   it('drops a row that only another roller rolled when the switch is off', () => {
-    const rows = visibleRolls([{ key: 'theirs', check_lines: [roll(8)] }], false, new Set([7]));
+    const rows = visibleRolls(
+      [
+        {
+          key: 'theirs',
+          check_lines: [
+            makeCheckLine({
+              outcome_id: 1,
+              roller_persona_id: 8,
+              difficulty_word: null,
+              rank_gap: null,
+            }),
+          ],
+        },
+      ],
+      false,
+      new Set([7])
+    );
 
     expect(rows).toEqual([]);
   });
 
   it('keeps a row the viewer rolled when the switch is off', () => {
-    const rows = visibleRolls([{ key: 'mine', check_lines: [roll(7)] }], false, new Set([7]));
+    const rows = visibleRolls(
+      [
+        {
+          key: 'mine',
+          check_lines: [
+            makeCheckLine({
+              outcome_id: 1,
+              roller_persona_id: 7,
+              difficulty_word: null,
+              rank_gap: null,
+            }),
+          ],
+        },
+      ],
+      false,
+      new Set([7])
+    );
 
     expect(rows.map((row) => row.key)).toEqual(['mine']);
   });

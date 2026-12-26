@@ -1,4 +1,5 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { CHARACTER, NYX } from './support/gameHarness';
 
 // #3856 PR 1: a look result, a mistyped command, an item line, an arrival, a
 // narrative emit and a departure each reach the web client as a typed `text`
@@ -6,21 +7,6 @@ import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 // lists you first and pressing your row sends `look me`. REST and the socket
 // are fixtures (the same shape as `game-entry.spec.ts` and
 // `narrative-play-delivery.spec.ts`); the Python tests pin the server's typing.
-
-const CHARACTER = {
-  id: 1,
-  name: 'Tehom',
-  character_id: 18,
-  profile_picture_url: null,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-};
-
-const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 const SCENE = {
   id: 1,

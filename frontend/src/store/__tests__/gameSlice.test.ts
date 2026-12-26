@@ -45,6 +45,7 @@ import type {
 } from '@/hooks/types';
 import { GAME_MESSAGE_TYPE } from '@/hooks/types';
 import { clearNarrativeBodyCache, narrativeBodyCache } from '@/game/narrativeRetention';
+import { makeSceneSummary } from '@/test/utils/sceneFixtures';
 
 const reducer = gameSlice.reducer;
 
@@ -144,18 +145,6 @@ const createRoomStateObject = (
   dbref,
   name,
   thumbnail_url,
-});
-
-const createSceneSummary = (
-  id: number,
-  name: string,
-  description: string = '',
-  has_unseen_observer: boolean = false
-): SceneSummary => ({
-  id,
-  name,
-  description,
-  has_unseen_observer,
 });
 
 const createStateWithSession = (
@@ -306,7 +295,7 @@ describe('gameSlice', () => {
       it('preserves existing session data when session already exists', () => {
         const existingMessages = [{ ...createGameMessage('Hello'), id: '123' }];
         const existingRoom = createRoomData(1, 'Test Room');
-        const existingScene = createSceneSummary(1, 'Test Scene');
+        const existingScene = makeSceneSummary();
         const existingCommandNames = ['look'];
 
         const initialState = createStateWithSession('TestCharacter', {
@@ -1176,7 +1165,11 @@ describe('gameSlice', () => {
     describe('setting scene', () => {
       it('sets scene for existing session', () => {
         const initialState = createStateWithSession('TestCharacter', {});
-        const scene = createSceneSummary(42, 'Epic Battle', 'A fierce combat ensues');
+        const scene = makeSceneSummary({
+          id: 42,
+          name: 'Epic Battle',
+          description: 'A fierce combat ensues',
+        });
 
         const result = reducer(
           initialState,
@@ -1187,9 +1180,9 @@ describe('gameSlice', () => {
       });
 
       it('replaces existing scene', () => {
-        const oldScene = createSceneSummary(1, 'Old Scene');
+        const oldScene = makeSceneSummary({ name: 'Old Scene' });
         const initialState = createStateWithSession('TestCharacter', { scene: oldScene });
-        const newScene = createSceneSummary(2, 'New Scene');
+        const newScene = makeSceneSummary({ id: 2, name: 'New Scene' });
 
         const result = reducer(
           initialState,
@@ -1200,7 +1193,7 @@ describe('gameSlice', () => {
       });
 
       it('can set scene to null', () => {
-        const scene = createSceneSummary(1, 'Test Scene');
+        const scene = makeSceneSummary();
         const initialState = createStateWithSession('TestCharacter', { scene });
 
         const result = reducer(
@@ -1215,7 +1208,7 @@ describe('gameSlice', () => {
     describe('non-existent session', () => {
       it('does nothing if session does not exist', () => {
         const initialState = createStateWithSession('ExistingCharacter', {});
-        const scene = createSceneSummary(1, 'Test Scene');
+        const scene = makeSceneSummary();
 
         const result = reducer(initialState, setSessionScene({ character: 'NonExistent', scene }));
 
@@ -1227,12 +1220,11 @@ describe('gameSlice', () => {
     describe('scene data preservation', () => {
       it('preserves all scene fields', () => {
         const initialState = createStateWithSession('TestCharacter', {});
-        const scene: SceneSummary = {
+        const scene: SceneSummary = makeSceneSummary({
           id: 999,
           name: 'The Grand Finale',
           description: 'Everything comes together in an epic conclusion',
-          has_unseen_observer: false,
-        };
+        });
 
         const result = reducer(
           initialState,
@@ -1244,7 +1236,7 @@ describe('gameSlice', () => {
 
       it('handles scene with empty description', () => {
         const initialState = createStateWithSession('TestCharacter', {});
-        const scene = createSceneSummary(1, 'Minimal Scene', '');
+        const scene = makeSceneSummary({ name: 'Minimal Scene' });
 
         const result = reducer(
           initialState,
@@ -1433,7 +1425,10 @@ describe('gameSlice', () => {
               [createRoomStateObject('#100', 'Door')],
               [createRoomStateObject('#200', 'North')]
             ),
-            scene: createSceneSummary(1, 'Battle', 'An epic battle'),
+            scene: makeSceneSummary({
+              name: 'Battle',
+              description: 'An epic battle',
+            }),
             sceneInteractions: [],
             threadLastSeen: { room: 5 },
             sceneBaselineId: null,
@@ -1488,7 +1483,7 @@ describe('gameSlice', () => {
       expect(state.sessions['Hero'].unread).toBe(0); // Active session
 
       // Start scene
-      const scene = createSceneSummary(1, 'Adventure Begins');
+      const scene = makeSceneSummary({ name: 'Adventure Begins' });
       state = reducer(state, setSessionScene({ character: 'Hero', scene }));
       expect(state.sessions['Hero'].scene).toEqual(scene);
 
@@ -1585,8 +1580,8 @@ describe('the rail selection (#4129)', () => {
   });
 
   it('setSessionScene with a different scene id resets the selection to All', () => {
-    const sceneOne = createSceneSummary(1, 'Scene One');
-    const sceneTwo = createSceneSummary(2, 'Scene Two');
+    const sceneOne = makeSceneSummary({ name: 'Scene One' });
+    const sceneTwo = makeSceneSummary({ id: 2, name: 'Scene Two' });
     let state = withSession();
     state = reducer(state, setSessionScene({ character, scene: sceneOne }));
     state = reducer(state, setActiveThreadTab({ character, threadKey: 'whisper:1,2' }));
@@ -1595,8 +1590,8 @@ describe('the rail selection (#4129)', () => {
   });
 
   it('the room row survives a scene change (decision 3)', () => {
-    const sceneOne = createSceneSummary(1, 'Scene One');
-    const sceneTwo = createSceneSummary(2, 'Scene Two');
+    const sceneOne = makeSceneSummary({ name: 'Scene One' });
+    const sceneTwo = makeSceneSummary({ id: 2, name: 'Scene Two' });
     let state = withSession();
     state = reducer(state, setSessionScene({ character, scene: sceneOne }));
     state = reducer(state, setActiveThreadTab({ character, threadKey: 'room' }));
@@ -1605,7 +1600,7 @@ describe('the rail selection (#4129)', () => {
   });
 
   it('setSessionScene with the same scene id leaves the selection alone', () => {
-    const scene = createSceneSummary(1, 'Scene One');
+    const scene = makeSceneSummary({ name: 'Scene One' });
     let state = withSession();
     state = reducer(state, setSessionScene({ character, scene }));
     state = reducer(state, setActiveThreadTab({ character, threadKey: 'whisper:1,2' }));
