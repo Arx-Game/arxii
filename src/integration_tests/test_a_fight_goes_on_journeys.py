@@ -2070,15 +2070,14 @@ class TwoCharactersOfOnePlayerInOneFight(_AFightWithAGm):
         self.assertEqual(answer.status_code, 403)
         self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
 
-    def test_a_request_that_names_nobody_still_acts_for_a_seated_character(self) -> None:
-        """With no tab identity and no saved selection, one of the player's own is taken."""
+    def test_a_request_that_names_nobody_acts_for_nobody(self) -> None:
+        """With no tab identity and no saved selection, none of the player's own is taken."""
         set_selected_entry(self.player.player_data, None)
 
         answer = self.api(self.player).post(f"/api/combat/{self.fight_pk}/flee/")
 
-        self.assertEqual(answer.status_code, 200, answer.content)
-        fled = CombatRoundAction.objects.get(maneuver=CombatManeuver.FLEE)
-        self.assertEqual(fled.participant.character_sheet_id, self.wynn_pk)
+        self.assertEqual(answer.status_code, 403, answer.content)
+        self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
 
 
 class _ABrawl(_AFightWithAGm):
