@@ -54,6 +54,7 @@ from world.scenes.factories import (
 from world.scenes.models import InteractionTargetPersona, Persona
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.types import EnhancedSceneActionResult
+from world.traits.factories import CheckOutcomeFactory
 
 
 def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
