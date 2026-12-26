@@ -370,7 +370,8 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         # Trap is although the pool it inherits from is held.
         html = self.open(self.stage_url("Tearing")).html
         select = re.search(r'<select name="pool-pool".*?</select>', html, re.DOTALL).group()
-        self.assertEqual(
+        # The database decides whether "common" sorts before "Fraying".
+        self.assertCountEqual(
             re.findall(r"<option [^>]*>([^<]+)</option>", select),
             [
                 "New pool",
