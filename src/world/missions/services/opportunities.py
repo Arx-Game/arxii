@@ -199,7 +199,6 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     offers = NPCServiceOffer.objects.filter(
         role__faction_affiliation_id__in=org_ids,
         kind=OfferKind.MISSION,
-        is_active=True,
     ).select_related("role", "role__faction_affiliation")
     rows: list[OpportunityRow] = []
     for offer in offers:
