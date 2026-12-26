@@ -205,6 +205,7 @@ class WhoseDeathIsAllowed(HypothesisTestCase):
     @example(PLAYER_HERE, NPC, False, "none", False, -1)
     @example(PLAYER_AWAY, NOBODY, False, "none", False, -1)
     @example(PLAYER_HERE, NOBODY, False, "none", False, -1)
+    @example(PLAYER_HERE, NOBODY, False, "none", True, -1)
     @example(NPC, PLAYER_HERE, False, "none", False, -1)
     @example(UNHELD, PLAYER_HERE, False, "none", False, -1)
     @example(NPC, NPC, True, "none", False, -1)

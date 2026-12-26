@@ -1499,7 +1499,7 @@ data already on the page:
   `@tag("postgres")`), `EscalationTickTests` (declared-this-round vs.
   `afk_peril_override` gating), `RescueResolutionTests` (RESCUE clears Surrounded)
 - `src/world/vitals/tests/test_peril_pools.py::EnsureSurroundedContentTests` (#1733) —
-  the pool a player's own foe draws from holds no death
+  Surrounded has 3 stages, and the pool a player's own foe draws from holds no death
 - `src/integration_tests/fuzz/test_who_may_die_properties.py::WhoseDeathIsAllowed` (#5676) —
   each failed roll moves a bleed-out on one stage and the last kills only where a death is
   allowed, through `_advance_staged_peril_condition`, which `advance_surrounded` shares

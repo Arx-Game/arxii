@@ -14,11 +14,18 @@ from world.vitals.factories import (
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class EnsureSurroundedContentTests(TestCase):
-    """The pool a player's own foe draws from when Surrounded (#1733, ADR-0023).
+    """Surrounded, and the pool a player's own foe draws from in it (#1733, ADR-0023).
 
     Gates on SEED_SAMPLE_CONTENT (#2698) — the Surrounded ConditionTemplate is
     content-repo-owned.
     """
+
+    def test_creates_condition_with_three_stages(self) -> None:
+        from world.vitals.factories import ensure_surrounded_content
+
+        result = ensure_surrounded_content()
+        assert result["condition"].name == "Surrounded"
+        assert [s.stage_order for s in result["stages"]] == [1, 2, 3]
 
     def test_pvp_pool_has_no_death_row(self) -> None:
         from world.vitals.factories import ensure_surrounded_content
