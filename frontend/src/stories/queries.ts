@@ -263,9 +263,9 @@ export function useStoryList(params?: ListStoriesParams) {
  * Browse all stories the current user can see (backend-scoped).
  * Optionally filtered by owner. Used by BrowseStoriesPage.
  */
-export function useBrowseStories(owner?: string, page = 1) {
+export function useBrowseStories(owner?: string) {
   // 100 is the most the server gives in one page.
-  const params: ListStoriesParams = { page, page_size: 100, ...(owner && { owner }) };
+  const params: ListStoriesParams = { page_size: 100, ...(owner && { owner }) };
   return useQuery({
     queryKey: storiesKeys.storyList(params),
     queryFn: () => api.listStories(params),

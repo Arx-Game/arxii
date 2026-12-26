@@ -3046,8 +3046,8 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
 - **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
   that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
-  so the author's own cut (without the responders they muted) is made by
-  `JournalEntryDetailSerializer.get_responses` and is never written on the entry. `create_journal_entry` stores one
+  so a reader's own cut (the author's muted responders) goes to the serializer as
+  `context["responses"]` and is never written on the entry. `create_journal_entry` stores one
   tag for spellings that differ in case or outer spaces and drops blank ones; a response is
   dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`

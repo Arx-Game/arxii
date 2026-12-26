@@ -10,7 +10,6 @@ import { useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { NextPrevPagination } from '@/staff/components/listControls';
 import { useBrowseStories } from '../queries';
 import { OwnerBadge } from '../components/OwnerBadge';
 import type { AssignableStoryOwner, StoryList, StoryOwner } from '../types';
@@ -124,13 +123,9 @@ function StorySection({ title, stories }: StorySectionProps) {
 
 function BrowseStoriesInner() {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
-  const [page, setPage] = useState(1);
   // When a specific owner chip is selected, pass it as a query param.
   // When 'all', no owner filter — backend returns everything visible.
-  const { data, isLoading } = useBrowseStories(
-    ownerFilter === 'all' ? undefined : ownerFilter,
-    page
-  );
+  const { data, isLoading } = useBrowseStories(ownerFilter === 'all' ? undefined : ownerFilter);
 
   if (isLoading) return <LoadingSkeletons />;
 
@@ -176,10 +171,7 @@ function BrowseStoriesInner() {
         {FILTER_CHIPS.map((chip) => (
           <button
             key={chip.value}
-            onClick={() => {
-              setOwnerFilter(chip.value);
-              setPage(1);
-            }}
+            onClick={() => setOwnerFilter(chip.value)}
             className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
               ownerFilter === chip.value
                 ? 'border-primary bg-primary text-primary-foreground'
@@ -193,13 +185,6 @@ function BrowseStoriesInner() {
 
       {/* Content */}
       {renderAny()}
-
-      <NextPrevPagination
-        page={page}
-        hasPrevious={Boolean(data?.previous)}
-        hasNext={Boolean(data?.next)}
-        onPageChange={setPage}
-      />
     </div>
   );
 }

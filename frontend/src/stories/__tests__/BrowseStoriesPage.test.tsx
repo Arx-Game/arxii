@@ -164,7 +164,7 @@ describe('BrowseStoriesPage', () => {
 
     // After click, useBrowseStories should be called with 'group' owner
     // (the mock still returns all stories, so all rows are still shown in flat mode)
-    expect(queries.useBrowseStories).toHaveBeenCalledWith('group', 1);
+    expect(queries.useBrowseStories).toHaveBeenCalledWith('group');
   });
 
   it('switching to Personal filter hides owner section headers', async () => {
