@@ -1026,9 +1026,10 @@ class Character(ObjectParent, DefaultCharacter):
         ``test_move_look`` pins.
         """
         super(DefaultCharacter, self).at_post_move(source_location, move_type=move_type, **kwargs)
-        # Taken now, so a move made while arriving cannot overwrite it.
+        # Taken now, so a move made while arriving cannot overwrite it. Deleted, not blanked:
+        # Evennia keeps an object with any ``ndb`` value when it flushes its cache.
         unseen_by = self.ndb.unseen_leaving or frozenset()
-        self.ndb.unseen_leaving = None
+        del self.ndb.unseen_leaving
         carried = None
         self._send_arrival_look()
 
