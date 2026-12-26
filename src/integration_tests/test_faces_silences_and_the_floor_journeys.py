@@ -631,6 +631,20 @@ class KeepingAFriendsList(JourneyCase):
         )
         self.assertEqual(self.friends_of(self.ysmay), 1)
 
+    def test_the_one_who_keeps_the_list_is_told_when_her_friend_comes_and_goes(self) -> None:
+        self.telnet(self.ysmay, "friend Hobb")
+        ysmays, hobbs = self.account_of(self.ysmay), self.account_of(self.hobb)
+        self.watch(ysmays, hobbs)
+
+        self.hobb.at_post_unpuppet(account=hobbs)
+        self.assertTold(ysmays, "Hobb has gone offline.")
+        self.hobb.at_post_puppet()
+        self.assertTold(ysmays, "Hobb has come online.")
+
+        self.ysmay.at_post_unpuppet(account=ysmays)
+        self.ysmay.at_post_puppet()
+        self.assertNotIn("[Friends]", self.said(hobbs))
+
     def test_someone_she_has_blocked_cannot_be_her_friend(self) -> None:
         self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         refusal = "That character is not available to add as a friend right now."
