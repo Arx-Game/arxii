@@ -2331,8 +2331,10 @@ def _lock_pull_anima(character_sheet: CharacterSheet, anima_total: int) -> Chara
         character=character_sheet,
     )
     if anima.current < anima_total:
-        msg = "Insufficient anima for this pull."
-        raise ResonanceInsufficient(msg)
+        msg = f"Need {anima_total} anima for this pull, have {anima.current}."
+        refusal = ResonanceInsufficient(msg)
+        refusal.user_message = "You do not have enough anima for this pull."
+        raise refusal
     return anima
 
 

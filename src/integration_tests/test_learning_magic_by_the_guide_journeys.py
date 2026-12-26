@@ -7,7 +7,7 @@ enemy's name, so one word has to be enough wherever it names one of them.
 - A cast outside a fight finds a person of the scene by one word of their name.
 - In a fight an ally and an enemy are found the same way. A word two enemies share gets the
   numbered list, and a whole name still wins over a word of another.
-- A pull that does nothing on a cast says so, in the words of a pull.
+- A pull that does nothing on a cast says so, and a pull short of anima names the anima.
 - A cast that opens a fight says that a fight began.
 - A yielded duel names the one winner, and a showy cast in a duel shakes neither player.
 """
@@ -39,7 +39,7 @@ from world.magic.factories import (
     ThreadFactory,
     ThreadPullCostFactory,
 )
-from world.magic.models import CharacterResonance
+from world.magic.models import CharacterAnima, CharacterResonance
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.tests.cast_test_helpers import (
@@ -101,6 +101,21 @@ class OnTheDocks(JourneyCase):
 
 @tag("regression")
 class CastingAtAFriend(OnTheDocks):
+    def lamplight_thread(self) -> CharacterResonance:
+        """Bram's thread to Hearth Comfort, and the 10 points he holds to pull it with."""
+        sheet = self.bram.sheet_data
+        row = CharacterResonanceFactory(character_sheet=sheet, balance=10, lifetime_earned=10)
+        ThreadFactory(
+            owner=sheet,
+            resonance=row.resonance,
+            target_kind=TargetKind.TECHNIQUE,
+            target_trait=None,
+            target_technique=self.comfort,
+            level=0,
+            name="Lamplight",
+        )
+        return row
+
     def test_a_first_name_finds_a_person_of_the_scene(self) -> None:
         """Regression for a cast that knew its target by the whole name only."""
         self.both_pose()
@@ -135,17 +150,7 @@ class CastingAtAFriend(OnTheDocks):
     def test_a_pull_that_does_nothing_says_so(self) -> None:
         """Regression for a pull that was refused with "Invalid imbue amount."."""
         self.both_pose()
-        sheet = self.bram.sheet_data
-        row = CharacterResonanceFactory(character_sheet=sheet, balance=10, lifetime_earned=10)
-        ThreadFactory(
-            owner=sheet,
-            resonance=row.resonance,
-            target_kind=TargetKind.TECHNIQUE,
-            target_trait=None,
-            target_technique=self.comfort,
-            level=0,
-            name="Lamplight",
-        )
+        row = self.lamplight_thread()
         ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
 
         told = self.telnet(self.bram, "cast hearth comfort at Tessaly Marsh pull=Lamplight tier=1")
@@ -153,6 +158,20 @@ class CastingAtAFriend(OnTheDocks):
         self.assertIn("This pull would have no effect on that action.", told)
         self.assertNotIn("imbue", told)
         self.assertEqual(CharacterResonance.objects.get(pk=row.pk).balance, 10)
+
+    def test_a_pull_without_the_anima_names_the_anima(self) -> None:
+        """Regression for a pull short of anima that said the resonance was too little."""
+        self.both_pose()
+        self.lamplight_thread()
+        ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=5)
+        anima = CharacterAnima.objects.get(character=self.bram.sheet_data)
+        anima.current = 2
+        anima.save()
+
+        told = self.telnet(self.bram, "cast hearth comfort at tessaly pull=Lamplight tier=1")
+
+        self.assertIn("You do not have enough anima for this pull.", told)
+        self.assertNotIn("resonance", told)
 
     def test_a_cast_that_opens_a_fight_says_a_fight_began(self) -> None:
         """Regression for a hostile cast that said it had resolved when it opened a fight."""
