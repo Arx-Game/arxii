@@ -916,8 +916,9 @@ others.
   rows and their option lists, the setup-gate absence, the four pick
   routes' redirects and 400s, and the panel's own styling guard). Each builder page has a
   journey module under `src/integration_tests/` (`test_*_builder_journeys.py`,
-  `test_tradition_slate_journeys.py`, `test_standoff_pages_journeys.py`), and the rules every
-  page keeps are asserted once, in `builder_pages.py` there.
+  `test_tradition_slate_journeys.py`, `test_standoff_pages_journeys.py`). The rules these pages
+  share are asserted once, in `builder_pages.py` there; the Power Builder and the Volatile Object
+  Kind builder journeys do not take them.
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
 
@@ -1348,9 +1349,9 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   field it lists and `page.html` does not draw is posted absent and saved as off, 0 or
   blank. The page shipped without `final_touches_prompt` and two fields since removed
   (#5283): none could be authored here, and every save cleared them.
-  Every builder page is held to this: `CreditedPageRules
-  .test_saving_the_page_untouched_changes_nothing` (`src/integration_tests/builder_pages.py`)
-  saves a page as it was drawn and compares every stored column.
+  Every page whose journey takes its rules from `builder_pages.py` is held to this:
+  `SuperuserPageRules.test_saving_the_page_untouched_changes_nothing` saves a page as it was
+  drawn and compares every stored column.
   The slug is not required: blank means "made from the name" (`clean_slug`, as the table
   paste makes it), because a required field under the folded "More" cannot be focused and
   the browser then stops Save with no message.

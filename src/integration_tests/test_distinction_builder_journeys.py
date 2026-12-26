@@ -243,7 +243,8 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertEqual(saved.fields[f"{row}-unlocked_by"], [str(jailbird.pk)])
 
     def test_an_offer_nothing_opens_is_refused(self) -> None:
-        page = self.open(self.url).add_row("offers", chapter=OfferChapter.APPEARANCE)
+        page = self.open(self.url).fill(name="Refused Rename")
+        page.add_row("offers", chapter=OfferChapter.APPEARANCE)
 
         self.assert_refused(page, "This chapter's offers need an opener.")
 
@@ -280,11 +281,13 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
             "Offered somewhere; a player can reach it.",
         ):
             self.assertIn(line, page.text)
-        # Both offers sort at 3; the tradition step comes first in creation, so it leads.
+        # Both offers sort at 3; the tradition step is declared before the personality grid.
         rows = [self.offer_row(page, chapter) for chapter in ("tradition_step", "personality")]
         places = [page.html.index(f'name="{row}-chapter"') for row in rows]
         self.assertEqual(places, sorted(places))
-        self.assertIn("Trained since youth.", page.text.split("How it reads")[-1])
+        preview = page.html.split('class="arx-offer-preview"')[1].split("</div>")[0]
+        self.assertIn("Trained since youth.", preview)
+        self.assertNotIn("She learned it properly.", preview)
 
     def test_the_rail_warns_of_a_card_no_player_can_reach(self) -> None:
         loose = DistinctionFactory(name="Loose End", description="PLACEHOLDER needs real prose")

@@ -178,6 +178,7 @@ class PastingDistinctions(BuilderPageCase):
             (OfferChapter.BACKGROUNDS, LifeStage.CHILDHOOD, "Treatment"),
         )
         self.assertEqual((careers.beat.name, careers.group), ("Past Careers", ""))
+        self.assertEqual((moments.arrives_as, careers.arrives_as), (choice, choice))
         self.assertEqual((moments.player_line, moments.written_by), ("A great house.", self.writer))
         (wonder,) = self.offers_of("Stormcalled")
         self.assertEqual(wonder.written_by, self.writer)

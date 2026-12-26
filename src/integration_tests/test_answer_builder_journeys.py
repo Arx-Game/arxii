@@ -166,6 +166,19 @@ class AnswerBuilder(ReviewedPageRules, BuilderPageCase):
                     (line.facet_id, line.text), (self.wolf_pk, "The wolf is at the sill.")
                 )
 
+    def test_save_and_continue_stays_on_the_answer_just_written(self) -> None:
+        page = self.open(self.cell("Partial Success"))
+        page.fill("answer", delay_text="Snow falls.", answer_text="The door waits.")
+
+        response = self.submit(page, save_continue="Save and continue editing")
+
+        written = Answer.objects.get(answer_text="The door waits.")
+        self.assertRedirects(
+            response,
+            self.cell("Partial Success", answer=str(written.pk)),
+            fetch_redirect_response=False,
+        )
+
     def test_a_tier_carries_only_the_parts_its_rules_allow(self) -> None:
         for tier, part, told in (
             (
