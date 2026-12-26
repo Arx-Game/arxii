@@ -42,6 +42,7 @@ class ManagerRoomSerializer(serializers.Serializer):
     floor = serializers.IntegerField()
     is_entry = serializers.BooleanField()
     tenancies = ManagerTenancySerializer(many=True)
+    may_appoint_trustee = serializers.BooleanField()
 
 
 class ManagerExitSerializer(serializers.Serializer):

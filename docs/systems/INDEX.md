@@ -7305,7 +7305,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
   - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
-    included, #5766) / `rename_exit`
+    included, #5766) / `rename_exit`. These two and `dig_room` refuse a name or alias that
+    another exit of the room already has
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7333,8 +7334,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
   at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
-  payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
-  queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
+  payload — rooms w/ sizes+grid+tenancies+`may_appoint_trustee`, exits, budget, floors;
+  pinned at 12 queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
   `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
   `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
@@ -8311,7 +8312,9 @@ Unified modifier system — categories, types, sources, and per-character modifi
   from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
   `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
   the door (`holding_halves`). `window open` / `window close` still ask about the room the window
-  is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
+  is in (`door=False`). When `link_rooms` makes a way round a held door, a lock or bars that would
+  turn to the other room move to the door's other exit, and the link is refused where neither exit
+  would still guard the same room (`guards_turned_by_a_new_way`, `move_guard`). An apartment door ignores a lock or bars on the way out. Where the two exits
   guard different rooms, the person has standing in both, and each room has another way out that is
   not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
   `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
