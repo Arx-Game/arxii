@@ -47,6 +47,8 @@ def sneak_instance(character: ObjectDB) -> ConditionInstance | None:  # noqa: OB
         if (
             instance.condition.name == CONCEALED_TEMPLATE_NAME
             and instance.source_description == SNEAK_SOURCE
+            and not instance.is_suppressed
+            and instance.resolved_at is None
         ):
             return instance
     return None

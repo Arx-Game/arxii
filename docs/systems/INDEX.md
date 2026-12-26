@@ -2068,8 +2068,7 @@ shapeshift lifecycle.
   `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
   sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
-  `switch_form(character, target_form)`, `revert_to_true_form(character)` (with no true form
-  on record the body goes back to no active form),
+  `switch_form(character, target_form)`, `revert_to_true_form(character)`,
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
   `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
   / `real_traits` / `FaceRead` (one reading of a face per render)

@@ -72,8 +72,6 @@ class BattleViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         ``BattleSideSerializer``/``BattlePlaceSerializer``/etc. read the
         matching ``cached_*`` attrs via their ``source=`` kwarg.
         """
-        from world.conditions.services import in_force_q  # noqa: PLC0415
-
         return [
             Prefetch(
                 "sides",
@@ -110,7 +108,10 @@ class BattleViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
                         "character_sheet__character__condition_instances",
                         queryset=ConditionInstance.objects.select_related(
                             "condition", "current_stage"
-                        ).filter(in_force_q()),
+                        ).filter(
+                            is_suppressed=False,
+                            resolved_at__isnull=True,
+                        ),
                         to_attr="cached_active_conditions",
                     ),
                     # #3389: BattleParticipantSerializer.get_declared_this_round

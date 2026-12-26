@@ -182,11 +182,11 @@ def _character_is_in_audere(character: ObjectDB) -> bool:
 def _character_has_fatigue_collapse_immune(character: ObjectDB) -> bool:
     """Return True if the character has any active condition granting fatigue_collapse_immune."""
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     return ConditionInstance.objects.filter(
-        in_force_q(),
         target=character,
+        is_suppressed=False,
+        resolved_at__isnull=True,
         condition__properties__name="fatigue_collapse_immune",
     ).exists()
 

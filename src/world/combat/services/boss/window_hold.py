@@ -43,7 +43,6 @@ class WindowHold:
 def windows_held_open(encounter: CombatEncounter) -> list[WindowHold]:
     """The bosses whose open window a hold keeps open this round, one row per boss."""
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.npc_services.allegiance import allegiance_instances_for  # noqa: PLC0415
 
     in_window = list(
@@ -70,9 +69,10 @@ def windows_held_open(encounter: CombatEncounter) -> list[WindowHold]:
     lock_sources: dict[int, ObjectDB | None] = {
         instance.target_id: instance.source_character
         for instance in ConditionInstance.objects.filter(
-            in_force_q(),
             target_id__in=objectdb_ids,
             condition__is_clash_lock=True,
+            resolved_at__isnull=True,
+            is_suppressed=False,
             source_character__isnull=False,
         )
         .select_related("source_character")

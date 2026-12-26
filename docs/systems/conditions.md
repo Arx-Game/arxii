@@ -455,11 +455,8 @@ from world.conditions.services import (
     process_damage_interactions,   # Handle condition reactions to damage (wired into combat #2018)
 
     # Suppression
-    suppress_condition,            # Temporarily disable effects (no rounds: until lifted)
+    suppress_condition,            # Temporarily disable effects
     unsuppress_condition,          # Re-enable effects
-    # A suppressed condition takes no part in any rule. Applying it again lands on the
-    # held row (stack or refresh) and it stays suppressed. Once suppressed_until has
-    # passed it is in force again for every reader (in_force_q / handlers.is_active_at).
 
     # A card's percent on one condition (#5381); each takes (character_sheet, condition)
     get_condition_build_rate_percent_modifier, # How fast the condition builds on the character

@@ -302,7 +302,6 @@ def report_hidden_presence(
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.player_submissions.models import PlayerReport  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -321,9 +320,10 @@ def report_hidden_presence(
     )
     concealed_ids = set(
         ConditionInstance.objects.filter(
-            in_force_q(),
             target_id__in=occupant_ids,
             condition__category__conceals_from_perception=True,
+            is_suppressed=False,
+            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
     concealed_ids.discard(reporter_persona.character_sheet_id)

@@ -217,7 +217,6 @@ def _resolve_sent_flying_markers(encounter: CombatEncounter) -> None:
     """
     from world.combat.sent_flying_content import SENT_FLYING_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionInstance, ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     try:
         template = ConditionTemplate.get_by_name(SENT_FLYING_CONDITION_NAME)
@@ -237,9 +236,9 @@ def _resolve_sent_flying_markers(encounter: CombatEncounter) -> None:
     character_ids = [p.character_sheet.character_id for p in marked]
     still_marked_ids = set(
         ConditionInstance.objects.filter(
-            in_force_q(),
             condition=template,
             target_id__in=character_ids,
+            is_suppressed=False,
         ).values_list("target_id", flat=True)
     )
 

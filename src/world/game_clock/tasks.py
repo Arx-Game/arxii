@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 from functools import partial
 import logging
 from pathlib import Path
@@ -44,8 +44,7 @@ def aging_birthday_tick_task() -> None:
     ic_start = (
         record.last_ic_run_at
         if record is not None and record.last_ic_run_at is not None
-        # The first day of year 1 has no day before it.
-        else ic_now - min(timedelta(days=1), ic_now - datetime.min.replace(tzinfo=ic_now.tzinfo))
+        else ic_now - timedelta(days=1)
     )
     aged = run_birthday_tick(ic_start=ic_start, ic_end=ic_now)
     if aged:
