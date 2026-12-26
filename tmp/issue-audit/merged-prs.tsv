@@ -1,0 +1,415 @@
+5928	2026-12-26			Cleanup: a pledge says in plain words what its pact gives
+5927	2026-12-26		#5926	Bug fixes: five faults a new player meets in a first mission
+5926	2026-12-26		#5925,#5858,#3539,#5909	Plain English for the player pages
+5925	2026-12-26		#5924,#5858	Plain English for the lines the server writes
+5924	2026-12-26		#5896,#5897,#5923,#5920,#5919,#5916,#5922,#5915,#5903,#5906,#5918,#5901,#5907,#5917,#5921,#5908,#5914	Fifteen repairs found by playing the game
+5923	2026-12-26			Bug fixes: a fight nobody could join, and three faults in a staff member's day
+5922	2026-12-26			Bug fix: two exits of one name, turned locks and a second voyage
+5921	2026-12-26		#5879	Bug fixes: journal replies, story browsing, and a story taken from a table
+5920	2026-12-26			Find people and enemies by a part of their name in casts and fights
+5919	2026-12-26			Bug fixes: character creation and a scene, played on a phone
+5918	2026-12-26			Bug fixes: seven small faults in the web client
+5917	2026-12-26			Bug fixes: five faults that stop a game master's evening
+5916	2026-12-26			Bug fixes: a voyage's leader can depart, and the Market has a link
+5915	2026-12-26			Bug fixes: four things a new player reads on the first evening
+5914	2026-12-26			Bug fix: visitors read an error page while a deployment builds
+5913	2026-12-26			Cleanup: plain English for the lines the rest of the game writes
+5912	2026-12-26			Plain English for the texts of the magic, combat and worship pages
+5911	2026-12-26			Plain English for the texts of the play pages
+5910	2026-12-26			Plain words on the player pages for sheets, goods and the rest
+5909	2026-12-26			Plain English for the first pages and character creation
+5908	2026-12-26			Read a fight once for all the result lines of a round
+5907	2026-12-26			Bug fix: telnet and the browser read the same evening
+5906	2026-12-26			Bug fixes: six small faults around money, crafting and estates
+5905	2026-12-26			Cleanup: plain English for the lines in the actions files d to m
+5904	2026-12-26			Cleanup: plain English for the server's magic, fight and covenant lines
+5903	2026-12-26			Small repair: refusals a player reads are told in plain words
+5902	2026-12-26			Plain English for command help and replies, commands m to z
+5901	2026-12-26		#5712	Bug fix: a deeper dream shows the wrong room, and four more small faults
+5900	2026-12-26			Plain English for the server lines in the action files a to c
+5899	2026-12-26			Plain English for the lines of actions, files n to z
+5898	2026-12-26		#1715,#1714,#2008,#2010,#4858,#1918,#1921,#1843,#3294,#4091,#5436,#1909,#3858,#4101,#1514,#5123,#3941,#3287	Plain English for command help, commands a to l
+5897	2026-12-26		#5895,#5896,#5891,#5868,#5889,#5870,#5876,#5888	Six repairs before the deploy in one merge
+5896	2026-12-26		#5877,#5895,#5867,#5869,#5873,#5875,#5878,#5880,#5881,#5883,#5884,#5894,#5870	Ten repairs before the deploy in one merge
+5895	2026-12-26		#5893,#5865,#5872,#5874,#5877,#5879,#5882,#5885,#5886,#5887,#5890,#5892	Twelve repairs before the deploy in one merge
+5894	2026-12-26			Bug fixes: a new player's way into the game
+5893	2026-12-26			New feature: placeholder first mission for characters who start in Salvation
+5892	2026-12-26		#5770,#5880	Bug fix: fights that were open during the deploy go on
+5891	2026-12-26		#5882	Bug fixes: what a group meets in an evening of roleplay together
+5890	2026-12-26			Bug fixes: two dead ends in character creation
+5889	2026-12-26	#5846	#5846,#5867	Bug fix: a block does not stop the other requests between players
+5888	2026-12-26			Bug fix: some conditions end without their ordinary after-effects
+5887	2026-12-26			New feature: staff mark unwritten content as PLACEHOLDER
+5886	2026-12-26			Bug fixes: a traded bag, a late name, and a crafted name that is too long
+5885	2026-12-26			Bug fix: two sign-up lookups crash on text the database refuses
+5884	2026-12-26			Bug fix: character creation refuses card picks after some answers
+5883	2026-12-26		#5873	Bug fix: rites answered by the wrong character, and books and rites that teach nothing
+5882	2026-12-26			Bug fixes: refused whispers, a masked name, and leaving a round
+5881	2026-12-26			Bug fix: shared missions lose a reward or count an answer twice
+5880	2026-12-26		#5864	Bug fix: a server restart replaces an open page with an error
+5879	2026-12-26			Bug fixes: who is told about a story, and who starts its session
+5878	2026-12-26			Bug fixes: leaving a fight, and two characters in one fight
+5877	2026-12-26			Bug fix: a fight keeps one character's choices for the player's other character
+5876	2026-12-26			Bug fixes: an old table seat, and a mutter that was already answered
+5875	2026-12-26			Bug fixes: a page stays private, and a new character writes as themselves
+5874	2026-12-26			Bug fix: a failed approval leaves the new character in the room
+5873	2026-12-26			Bug fix: a fight or ritual acts for the wrong one of a player's characters
+5872	2026-12-26		#5643	Bug fix: some pages act for the wrong one of a player's characters
+5871	2026-12-26	#5866	#5866,#5001	New feature: staff paste a whole city grid as one table
+5870	2026-12-26			Bug fixes: voyages, and covenant vows when somebody changes rooms
+5869	2026-12-26			Bug fixes: typed commands that give a wrong answer
+5868	2026-12-26		#5881	Bug fixes: a lost letter, the story author page, and two rules
+5867	2026-12-26		#5820,#5889,#5777	Bug fix: a block does not stop trades, treatment, rituals or casts
+5865	2026-12-26		#5843,#5848	Bug fix: the fight panel says why Cover, Rally, and Parley are refused
+5864	2026-12-25		#5857,#5856,#5860,#5861,#5862,#5863	Five bug-fix and cleanup pull requests in one merge
+5863	2026-12-25	#5854	#5820,#5854,#5864	Bug fix: conditions that cancel, merge or transform each other do nothing
+5862	2026-12-25	#5853	#5820,#5853	Bug fix: orders to a companion are ignored or end in an error
+5861	2026-12-25	#5858	#5857,#2853,#5858	Cleanup: rewrite the lines that players see marked PLACEHOLDER
+5860	2026-12-25	#5859	#5859	Bug fix: a player-made name can stop the server
+5857	2026-12-25		#5826,#5835,#5830,#5836,#5847,#5851,#5832,#5834,#5842,#5843,#5845,#5850,#5852,#5855	Merge 14 finished pull requests together
+5856	2026-12-25	#5848	#5843,#5838,#5848	Bug fix: a passive slot takes any technique, and fight refusals read like code
+5855	2026-12-25	#5844	#5842,#5844	Bug fix: a notice's button or a reload brings up the wrong character
+5852	2026-12-25	#5840	#5820,#5840,#4098,#5841	Bug fix: a duel with an absent player can only be lost
+5851	2026-12-25	#5849	#5847,#5849,#5857	Bug fix: a fight cannot end when its story beat gives legend
+5850	2026-12-25	#5829	#5820,#5829	Bug fix: locks, trustees and lost homes do not work as described
+5847	2026-12-25	#5837	#5836,#5837,#5764,#4599	Bug fix: a GM cannot mark or resolve some beats, and some buttons do nothing
+5845	2026-12-25	#5839	#5820,#5839	Bug fix: privacy settings, costs and refusals that mislead a player
+5843	2026-12-25	#5838	#5820,#5838	Bug fix: the fight panel loses a choice and hides why it refuses
+5842	2026-12-25	#5831	#5820,#5831,#5857	Bug fix: pages keep showing the other character after a switch
+5836	2026-12-25	#5833	#5830,#5833	Bug fix: story messages and GM notes are signed with an account number
+5835	2026-12-25	#5827	#5826,#5827	Bug fix: threads cannot be woven, and some rituals fail or say nothing
+5834	2026-12-25	#5828	#5820,#5828	Bug fix: training, experience and action points are counted wrong
+5832	2026-12-25	#5795	#5820,#5795,#5712,#5034	Bug fix: events act for the wrong character, and their invitations go stale
+5830	2026-12-25	#5796	#5820,#5796,#5749	Bug fix: journals, mail and story messages show old or missing entries
+5826	2026-12-25		#5820,#5772,#5857	Bug fix: four rituals for one person cannot be done on the web
+5825	2026-12-25	#5788	#5788,#5798	Bug fix: no page links to the list of stories
+5824	2026-12-25	#5819	#5819,#5822	New feature: knock on a door, visit a friend's room from outside, and see anyone's homes (#5819)
+5823	2026-12-25	#5683,#5697	#5683,#5697,#5721,#5701,#5706,#5704,#5702,#5720,#5726,#5724,#5718,#5034,#5692,#5700,#5714,#5709,#5746	Test cleanup: journeys replace unit tests (nine pull requests)
+5822	2026-12-25	#5821	#5821,#5819	New feature: every new character gets a bedroom of their own (part 1 of 2)
+5820	2026-12-25	#5626,#5694,#5722,#5705,#5711	#5626,#5694,#5722,#5705,#5711,#5707,#5739,#5740,#5742,#5735	Cleanup: new fonts and plainer text in the web client (five pull requests)
+5818	2026-12-25		#5715,#5816	Bug fix: a GM's request list shows requests for their own character
+5817	2026-12-25		#5816	Small fixes: Enter on the sign-up form, and seven lines in plain words
+5816	2026-12-25	#5757,#5773,#5794,#5780,#5786,#5686,#5751,#5775,#5764,#5774,#5770,#5777,#5778,#5771,#5789	#5810,#5715,#5762,#5806,#5809,#5779,#5800,#5807,#5785,#5797,#5752,#5798,#5782,#5811,#5769,#5781,#5776,#5790,#5791,#5812,#5813	Merge 21 finished pull requests together
+5815	2026-12-25	#5753,#5766,#5700,#4793,#5695,#5741,#5710,#5729,#5431,#5693,#5765,#5692,#5677,#5728,#5712,#5759,#5758,#5699	#5808,#5763,#5768,#5733,#5713,#5736,#5744,#5717,#5716,#5738,#5730,#5732,#5772,#5737,#5734,#5731,#5787,#5767,#5761,#5756,#5762	Merge 20 finished pull requests together
+5813	2026-12-25	#5789	#5812,#5801,#5789,#5783	Bug fix: when two things share a tag or a room, only one of them shows it
+5812	2026-12-25	#5771	#5723,#5783,#5771,#5789	Bug fix: lists on the Market and other pages stay old until a restart
+5811	2026-12-25		#5764,#5769,#5732	Bug fix: a GM cannot open a first table and a player cannot leave one on the web
+5810	2026-12-25		#5770,#5776,#5763	Bug fix: a fight paused by a lost connection never goes on
+5809	2026-12-25		#5773,#5779,#5716	Bug fix: a character that waits for review can still be changed
+5808	2026-12-25		#5765,#5772	Bug fix: the last technique that a gift allows cannot be learned
+5807	2026-12-25		#5774,#5781,#5736,#5744,#5713,#5730	Bug fix: a spell on a group reaches the people who are there
+5806	2026-12-25		#5692,#5737	Bug fix: the sign-up lookups answer every address alike and have a limit
+5805	2026-12-25	#5804	#5804,#5762	Process change: keep pull requests small by limiting scope first
+5803	2026-12-25	#5802	#5802	Bug fix: finding someone by name, or a place's poses, reads the whole table
+5800	2026-12-25	#5794	#5772,#5794,#1298	Bug fix: covenant ranks, minor members and refusals on the covenant page
+5799	2026-12-25		#5701,#5702,#5704,#5706,#5707,#5720,#5724,#5726,#5739,#5713,#5742,#5735,#5784,#5767,#5781,#5752,#5776,#5420	Review bot: how much review a pull request gets follows what it touches
+5798	2026-12-25		#5752,#5788,#5749	Bug fix: links and pages around sign-in lead to the wrong place
+5797	2026-12-25	#5786,#5686	#5785,#5786,#5686,#5749	Bug fix: help in a shared mission from the web, and endings that everybody reads
+5793	2026-12-25	#5792	#5792	Bug fix: a character's roster entry carries fields meant for staff
+5791	2026-12-25	#5778	#5767,#5778,#5781,#5713,#5736,#5744,#5739,#5754	Bug fix: replies and some scene controls do not work
+5790	2026-12-25	#5777	#5767,#5777,#4675,#5430	Bug fix: actions and casts in a scene reach nobody
+5787	2026-12-25	#5712	#5696,#5712	Bug fix: pausing the game clock breaks toughing out a hazard and dating a new event
+5785	2026-12-25	#5780	#5749,#5780,#5763,#5715,#5797	Bug fix: missions shared by several players stall and lose rewards
+5784	2026-12-25	#5687	#5749,#5687,#5746,#5779	Bug fix: the emails about a reviewed character carry the reviewer's comment
+5782	2026-12-25	#5775	#5762,#5775,#2540	Bug fix: inherited and reclaimed items never reach the new owner
+5781	2026-12-25	#5774	#5763,#5807,#5774,#5736,#5744,#5713,#5730	Bug fix: rooms, tables and scenes lose track of who is present
+5779	2026-12-25	#5773	#5809,#5773,#5716,#5749	Bug fix: character creation keeps answers that no longer fit
+5776	2026-12-25	#5770	#5763,#5810,#5770,#5781	Combat fixes: beaten fighters still act, and pauses never end
+5772	2026-12-25	#5765	#5808,#5765	Bug fix: some rituals for several people cannot be begun or finished
+5769	2026-12-25	#5764	#5732,#5811,#5764,#1853,#5760	Bug fix: a GM cannot run a table or a story on the web
+5768	2026-12-25	#5766	#5690,#5727,#5766	Bug fix: a new house has no deed or way in, and a roster character's new player cannot spend points
+5767	2026-12-25	#5759	#5759	Bug fix: some poses, whispers and scene actions are never sent
+5763	2026-12-25	#5753	#5753,#5776	Bug fix: duels and fights stop before anyone can win them
+5762	2026-12-25	#5757	#5757,#5782,#5761	Bug fix: goods that a player buys, salvages or orders never arrive
+5761	2026-12-25	#5758	#5758,#5762	Bug fix: players cannot open the trade window
+5760	2026-12-25		#5034	Bug fix: five event, staging, draft and scene requests skip a check the game needs
+5756	2026-12-25	#5699	#5755,#5699	Bug fix: nicks, screen size, who and saved sign-ins need stricter checks
+5755	2026-12-25	#5679	#5679,#5699	Bug fix: ban and boot do not keep a player out of the web client
+5754	2026-12-25	#5703	#5703,#4346,#5713,#5791	Bug fix: a pose addressed with @ to a two-word name reaches nobody
+5752	2026-12-25	#5751	#5751,#5798	Bug fix: applying for a roster character breaks for staff and players
+5750	2026-12-24	#5747	#5747,#5746	New feature: placeholder rooms and first missions, so a new player on production has somewhere to go
+5749	2026-12-24	#5746	#5746,#5678,#5747	Bug fix: a new player's road loses staff comments, mission endings and finished missions
+5748	2026-12-24	#5745	#5745,#5701,#5744	Cleanup: pictures of a changed screen come from CI, not from git
+5744	2026-12-25	#5741	#5741,#5736,#2728	Bug fix: private scene lines keep their readers, and only their own player may delete them
+5742	2026-12-25	#5705	#5705,#5739,#5735,#5627,#5707	Cleanup: remove the AI tells from character creation
+5740	2026-12-25	#5722	#5722,#5739,#5735,#5627,#5707	Cleanup: remove the AI tells from the character sheet and magic
+5739	2026-12-25	#5694	#5694,#5707,#5735,#5627	Cleanup: remove the AI tells from scenes and play
+5738	2026-12-25	#5729	#5729,#5715	Bug fix: a lethal duel follows the GM's danger limit, and the server sets a champion duel enemy's strength
+5737	2026-12-25	#5692	#5692,#5806,#3426,#5755	Bug fix: some pages and actions skip a visibility or membership check
+5736	2026-12-25	#5695	#5695,#2996,#5715,#5781	Bug fix: scene edits, poses and reactions check permission before they run
+5735	2026-12-25	#5711	#5711,#5627	Cleanup: replace the web client's fonts with Brygada and Sofia Sans
+5734	2026-12-25	#5677	#5677,#1514,#1522,#2036,#2222,#3902	Test cleanup: location tests become journeys and property tests
+5733	2026-12-25	#5700	#5700	Bug fix: a dice table and four pages skip a check the game needs
+5732	2026-12-25	#5693	#5693,#4397,#5715	Bug fix: only the GM who runs a table or a story can change it
+5731	2026-12-25	#5728	#5727,#5728,#5725	Bug fix: a forger rolls for trial evidence, and a character submits real evidence once in a case
+5730	2026-12-25	#5431	#5431,#5438	Bug fix: add a missing presence check to scene requests and casts (#5431)
+5727	2026-12-25	#5690	#5690,#5768,#2378	Bug fix: five requests check that the character belongs to the player
+5726	2026-12-25		#5697,#5288,#5381	Test cleanup, group F: checks and progression
+5724	2026-12-25		#5697	Test cleanup, group G: properties and journeys replace unit tests in five packages
+5723	2026-12-25	#5370	#5370,#5783,#5368	Bug fix: a sheet read while a card is granted no longer keeps listing the old cards
+5721	2026-12-25	#5683	#5683,#5643	Test cleanup: API tests say which character they act as in one way
+5720	2026-12-25		#5697,#5680,#5681,#5683	Test cleanup, group E: 802 unit tests in five packages give way to properties and journeys
+5719	2026-12-25	#5689	#5689,#4364	Bug fix: character creation shows codex links the player cannot open
+5718	2026-12-25		#5697,#2608	Test cleanup, group H: journeys replace unit tests in four packages
+5717	2026-12-25	#5710	#5710,#1146	Bug fix: six faults the test cleanup found in the game
+5716	2026-12-25		#5779	Bug fix: eight creation, covenant and NPC requests skip a check the game needs
+5714	2026-12-25	#5709	#5709,#5702,#2833	Bug fix: consent settings and organization jobs do not follow their own rules
+5713	2026-12-25	#4793	#4793,#5754,#4791,#5703	Bug fix: add someone to a pose from the menu on their name (#4793)
+5708	2026-12-25	#5685	#5685,#5558,#5350	Cleanup: one function opens every project
+5707	2026-12-25	#5626	#5626	Cleanup: web client headings and labels no longer address the player
+5706	2026-12-25		#5697,#5704	Test cleanup, group B: 724 unit tests in nine packages give way to properties and journeys
+5704	2026-12-25		#5697,#5706	Test cleanup, group C: journeys and properties replace unit tests in nine packages
+5702	2026-12-25		#5697	Test cleanup, group D: journeys replace unit tests in five packages
+5701	2026-12-25		#5697,#3319	Test cleanup: eight small packages now test the game's rules
+5696	2026-12-25	#5674	#5674,#5341,#5250,#5248	Bug fix: pausing, resuming or speeding up the game clock counts the wrong amount of in-game time
+5688	2026-12-25		#5680	Test cleanup: seed the level tables once for every test database
+5678	2026-12-24			Walk a new player's whole road, with stub first missions
+5672	2026-12-23	#5671	#5671,#5424	Combat fixes: vow perks and other boosts add no damage to a cast
+5670	2026-12-23	#5669	#5669,#5672,#5668	Default-rows button: add the settings staff still type in from the guide
+5668	2026-12-23	#5664,#5374	#5664,#5374,#5666	New feature: anima can block lethal damage, and any damage can kill
+5667	2026-12-23			Build(deps): bump sqlparse from 0.6.0 to 0.6.1
+5665	2026-12-22	#5662	#5662	New feature: the default-rows button adds the settings eleven features still lack
+5663	2026-12-22	#5659	#5659	Bug fix: a hidden caster's name no longer reaches those who missed the cast
+5661	2026-12-22	#5660	#5660,#2845,#5652,#5640	New feature: the default-rows button adds the settings several features still lack
+5656	2026-12-22	#5657	#5657,#5644	Bug fix: a slow server's room no longer shows a connection error
+5655	2026-12-22	#5654	#5654,#5346,#5651	New feature: staff edit a card's words on the character creation page
+5653	2026-12-22		#3069	Bug fix: a scene's GM can end it over telnet without owning it
+5652	2026-12-22	#5618	#5618,#5644,#5646,#5648	New feature: clear moments kindle a Primal resonance by themselves
+5651	2026-12-22	#5650	#5650,#5255,#5381	Bug fix: a renamed card shows its new name on every character creation page
+5649	2026-12-22	#5647,#5565	#5647,#5565	Bug fix: a condition's stacks make its penalties and bonuses stronger
+5648	2026-12-22	#5642	#5642,#5617,#5636	New feature: aura sight draws the swirling aura
+5646	2026-12-22	#5640	#5640,#5649,#5609	New feature: the default rows button makes the rest of the settings rows and conditions the authoring guide lists
+5644	2026-12-22	#5603	#5603,#5210,#5640,#5646,#5645,#5643,#5648	New feature: the tutorial adds a step where a new character learns their anima ritual from an NPC at Shroudwatch Academy
+5643	2026-12-22	#5593	#5593,#5604,#5288,#5290	Cleanup and bug fix: every web request finds its acting persona in one place
+5639	2026-12-22	#5617	#5617,#5614,#2994	New feature: aura sight and Empathy read how deeply a character feels (#5617)
+5638	2026-12-22	#5538,#5540,#5541,#5542,#5543,#5544,#5545,#5546,#5547,#5548,#5549,#5550,#5551,#5552,#5553,#5637	#5459,#5539,#5538,#5540,#5541,#5542,#5543,#5544,#5545,#5546,#5547,#5548,#5549,#5550,#5551,#5552,#5553,#5637	Resolve 16 weekly SonarCloud findings
+5636	2026-12-22			Tooling fix: CI runs in about ten minutes
+5635	2026-12-21		#24044	Build(deps-dev): bump vite from 6.4.5 to 6.4.6 in /frontend
+5634	2026-12-21		#12829,#12757,#12809,#12791,#12780,#12778,#12701,#12730,#1140,#1443,#1429,#1481,#1468,#1448,#1446,#1435,#1436,#1432,#4172,#4179	Build(deps): bump the routine-minor-patch group in /frontend with 29 updates
+5632	2026-12-21		#2054,#2045,#2042,#2038,#2039,#2037,#2040,#2026,#2055,#31689,#31690,#31694,#31695	Build(deps): bump the routine-minor-patch group with 6 updates
+5631	2026-12-21	#5630	#5630,#5255,#5381	Layout fix: the personality cards on Final Touches use the page's whole width, as the Lineage cards do
+5629	2026-12-21	#5628	#5628,#5616	Tooling fix: the player-text check reads command help
+5625	2026-12-21	#5622	#5622	Admin forms show fewer boxes: 42 folded away and 16 hidden on the eleven most used pages
+5624	2026-12-21	#5623	#5623,#5600	Admin front page search lists its matches at the top, above the groups
+5619	2026-12-21	#5612	#5612	New feature: make a vampire or a dhampir in character creation
+5616	2026-12-21	#5614	#5614,#5628,#5629,#5617,#5618,#5620	New feature: a declared feeling kindles a resonance
+5615	2026-12-21			Design critics check for reuse first
+5613	2026-12-21	#5611	#5611,#5341	Character creation: exact shades, a second color and Uncanny colors for hair, eyes and skin
+5610	2026-12-19	#5609	#5609,#5607	New feature: the default-rows button fills blank fields, adds missing links and makes the guide's rows
+5608	2026-12-19	#5607	#5607,#5582	New feature: staff create the missing default rows with one button
+5606	2026-12-19	#5605	#5605	Limit character creation colors to the species and the parents
+5604	2026-12-19	#5210	#5210,#5603	New feature: a character with no anima ritual creates one from the sheet's Magic tab
+5602	2026-12-19	#5600	#5600,#5352,#5597,#5601,#5595	Admin front page and sidebar list only pinned and recently used pages
+5601	2026-12-19	#5599	#5599,#5597,#5595	Admin History shows what each change was: the value before and after
+5598	2026-12-19		#5437	Bug fix: staff can set a kindled strength's size on the Kindling config page
+5597	2026-12-19	#5596	#5596,#5595	Admin cleanup: credit is automatic and shows only on a row's History page
+5595	2026-12-19	#5594	#5594,#4094	Admin fix: Save and add another keeps the saved row's fields
+5592	2026-12-19	#5591	#5591	Bug fix: applying to a story accepts only a character the account plays
+5590	2026-12-19	#5589	#5589,#5586,#5580,#5512,#5578	Bug fix: the player-copy check tries a failed fetch again and prints the error
+5588	2026-12-19	#5584	#5584	Test cleanup: combat tests start from one shared fight builder
+5586	2026-12-18	#5585	#5585	Cleanup and bug fix: one place answers which account plays a character
+5582	2026-12-19	#5581	#5581,#5580	New feature: staff create the lever rows the code reads with a button
+5580	2026-12-18	#5579	#5579,#5381,#5341	New feature: a card can change how fast a condition fades on its holder
+5578	2026-12-18		#5574	Test fix: the residence test no longer fails on the SQLite tier
+5576	2026-12-18	#5575	#5575	Performance cleanup: the weekly food step makes seven queries for every domain
+5574	2026-12-18	#5557	#5557,#5403	Performance fix: a repeat say and a repeat step read nothing from the database
+5573	2026-12-18	#5572	#5572,#5490,#5492	Bug fix: the nightly R2 backup job makes its weekly and monthly copies
+5571	2026-12-17	#5570	#5570,#5558	Bug fix: staff can create durability rows, so breaking things works in production
+5569	2026-12-17	#5568	#5568,#5561,#5341	Conditions: helpful or harmful is now the condition's own tick, not its category's
+5567	2026-12-17	#5566	#5566	Conditions: a round timer no longer moves a bearer into a stage that has a severity threshold
+5564	2026-12-16	#5563	#5563,#5561,#5562,#2853	Conditions: each stage can have its own line in a look
+5562	2026-12-16	#5560	#5560,#5561	Conditions: the bearer is told a line when one lands, and its description can be looked up
+5561	2026-12-16	#5559	#5559,#5556,#5564	Condition template: remove three tick boxes that repeat other fields
+5558	2026-12-17	#5350	#5350,#5557	Rework command parsing and capabilities, and add breakable doors and locks
+5556	2026-12-16	#5555	#5555	Condition admin: a stage's effect rows save, and a stored value that is no longer a choice is named
+5554	2026-12-17			Prose checks: flag short slogans that end on a bare verb
+5537	2026-12-14		#5535	Copy: drop the PLACEHOLDER marker from the approved hidden-presence lines
+5536	2026-12-14		#5535	Docs: ADR-5534 says a future remote watcher must announce itself
+5535	2026-12-14	#5534	#5534,#1225	Fix: hidden characters are always announced, and sneaking allies can see each other
+5533	2026-12-14			Ratchet the player copy baseline to 15 nobody clauses
+5532	2026-12-14			Update Django to 5.2.20
+5530	2026-12-14		#12757,#12791,#12780,#12778,#12701,#12730,#1429,#1382,#1383,#1435,#1436,#1432,#1424,#1423,#1414,#1411,#4152,#4153,#5399,#5407,#5344,#5396	Build(deps): bump the routine-minor-patch group in /frontend with 28 updates
+5527	2026-12-14		#1162,#1368,#1322,#1514,#1291,#1500,#1539,#1546,#1547,#1550,#1541,#1534,#1535,#29768,#30607,#30835,#30836,#30584,#30615,#30609,#31156,#28305,#30831,#30881,#30629	Build(deps): bump the routine-minor-patch group with 5 updates
+5526	2026-12-14		#5350	Fix searches that find concealed characters, and two command parsing bugs
+5525	2026-12-14		#5512,#2003,#4599	Rename the story's owner and scope fields
+5524	2026-12-14			Flag 'nobody' clauses and help sentences in player copy
+5523	2026-12-13		#5517	Refuse an unknown meter preset on a condition
+5522	2026-12-13			Fix test git fixtures that can mark the real repo bare
+5521	2026-12-13	#5519	#5519	Streamline issue entry, approval and resume across harnesses
+5518	2026-12-13			Fix local frontend builds under pnpm 12
+5517	2026-12-13	#5495	#5495	Give combat, conditions and negotiations shared, staff-authored progress meters
+5516	2026-12-12	#5204	#5204,#5395,#5210	Magic stage cleanup: the motif and facets leave character creation, and a list of one arrives open
+5515	2026-12-13	#5494	#5494	Keep unseen poses unread when opening a conversation
+5514	2026-12-12	#5317	#5317,#5341,#5223	Bug fix: a card that changes a statistic or a skill is counted once
+5513	2026-12-13	#5509	#5509	Replace hardcoded XP, resonance and money amounts with named award sizes
+5512	2026-12-13	#4599	#4599,#5510,#3466	Legend should require risk the characters actually endured, not only declared risk
+5511	2026-12-13		#5508	Add review tooling for the text players read
+5510	2026-12-13		#4599,#5509	Add a guard so each game output keeps one owner seam
+5508	2026-12-13	#5423	#5423	Feature: study people and things, with magical sight as capabilities
+5507	2026-12-11	#5328	#5328	One Taunt action for scenes and fights, leaving a Taunted condition
+5506	2026-12-11	#5503	#5503,#5504	A technique's capability counts only when it is cast
+5505	2026-12-11	#5422	#5422	Add a Mage Scar entry line that the room reads when its bearer arrives
+5504	2026-12-11	#4445	#4445,#5074,#4154,#5498	Add item capability grants: a carried torch or crowbar gives its capability
+5502	2026-12-11	#4456	#4456,#5308	Imbuing a thread and learning to weave one become checks
+5501	2026-12-11		#3288,#5422	Entry lines no longer name a sneaking arrival
+5500	2026-12-11	#2731	#2731	Organization threads give their free boost while the character is on the organization's business
+5499	2026-12-11	#4439	#4439,#2550	Let a being with an avatar lead a Court
+5498	2026-12-11	#5406	#5406	Rename the callup command to conjure and audit other command names
+5497	2026-12-11	#5372	#5437,#5372,#5495	Decide one progress bar for every meter (ADR-5372)
+5496	2026-12-11	#5482	#5482	Play reader bug fixes from the game UI audit
+5493	2026-12-11			Fix judicial execution so the executed character dies through the normal death path
+5491	2026-12-10	#5485	#5485	Harness cleanup: fewer stops and fewer rules
+5490	2026-12-10	#3152	#3152	Add backup retention: keep daily, weekly and monthly dumps
+5489	2026-12-10	#5453,#5454,#5455,#5456,#5457,#5458,#5460,#5461,#5462,#5463,#5464,#5465,#5466,#5467,#5468,#5469,#5470	#5459,#5453,#5454,#5455,#5456,#5457,#5458,#5460,#5461,#5462,#5463,#5464,#5465,#5466,#5467,#5468,#5469,#5470	Fix weekly SonarCloud findings
+5488	2026-12-10	#5484	#5484,#5438	Evidence process rework: stop once satisfied, and drop the review report
+5487	2026-12-10	#5486	#5486,#5485	Folder guide cleanup: move reference detail out of the auto-loaded guides
+5483	2026-12-10	#5203	#5203	Review shows the whole character and says what is left unspent
+5481	2026-12-10			Docs fix: the tooling roadmap follows the new unit-test removal rule
+5480	2026-12-09	#5479	#5479	Bug fix: forming a Soul Tether needs the partner's consent
+5478	2026-12-08	#5439	#5439	Consent change: a Story NPC that a staff account holds is asked first, as a player character is
+5477	2026-12-08			Admin cleanup: a new credited row starts credited to the operator
+5476	2026-12-08			Admin tidy: named front page groups, folded small blocks, and favor targets sorted last
+5475	2026-12-08			Region map names styled by tier, and county lines in every view
+5472	2026-12-08	#5471	#5471,#4248	Test rule change: a unit test is removed when the PR names the test that replaces it
+5451	2026-12-08	#5452	#5452	Appearance stage layout fixes
+5450	2026-12-07	#5436	#5436	Fight healing fix: injuries below the major-wound size can be healed in a fight
+5448	2026-12-08	#5447	#5447,#5315	Character creation lists height bands and builds that cannot be picked
+5446	2026-12-07			Update a dependency to address a security alert
+5443	2026-12-07		#4146,#4140,#4145	Build(deps): bump framer-motion from 14.14.0 to 15.0.0 in /frontend
+5442	2026-12-07		#15635,#30493,#30524,#30466,#30349,#30260,#30457,#29600,#30385,#30058,#30384,#30447,#30503,#30416	Build(deps): bump the routine-minor-patch group with 6 updates
+5441	2026-12-07		#5662,#5660,#5625,#5657,#5651,#5629,#5649,#12587,#12684,#12648,#12649,#12575,#12644,#12637,#12612,#12588,#1382,#1383,#1424,#1423,#1414,#1411,#1401	Build(deps): bump the routine-minor-patch group in /frontend with 12 updates
+5438	2026-12-09	#5403	#5403,#5440	Redesign how a character looks to others (#5403)
+5437	2026-12-07	#5424	#5424,#5381	Combat rework: damage, toughness and anima cost become levels
+5434	2026-12-06	#5381	#5381,#5427,#5341,#5429,#5425,#5433	Final Touches redesign: personality cards, quirks and reveries
+5433	2026-12-06	#5412	#5412,#5381,#5430,#5431	Consent settings fix: a social action is hidden and refused when the target's settings exclude the sender
+5432	2026-12-07		#1107,#1100,#1080,#1057,#1049,#1000,#1106,#1003,#1009,#1062,#1014,#1098,#1018,#1058,#1019,#1082,#1025,#1105,#1027,#1101,#1029,#1036	Build(deps): bump filelock from 4.2.1 to 4.3.0
+5429	2026-12-06	#5405	#5405,#5428,#5424	Check difficulty rework: levels replace fixed numbers
+5426	2026-12-07			Atlas exit fix: an exit named for a direction gets its short alias
+5425	2026-12-06			Rename cleanup: eff_intensity becomes effective_power
+5421	2026-12-04		#5405	New design reviewer: a Fable agent looks for gaps in a nearly finished design
+5420	2026-12-04	#4881	#4881,#4812,#3756,#4502,#5135,#3979,#3675,#3726,#3957,#3983,#4091,#4208,#4354,#4361,#4122,#4415,#4467,#4475,#4570,#4593,#4551,#4664,#4659	Migration chain regeneration: generation 3 replaces generation 2
+5419	2026-12-04	#5417	#5417	Journey test cleanup: one helper for posting an admin form
+5416	2026-12-04	#5415	#5415,#4881	Migration cleanup: rewording a field's help text or choices no longer needs a migration
+5414	2026-12-07	#5413	#5413,#5410,#5407	Retry PostgreSQL connections during database startup
+5401	2026-12-03	#5397	#5397	Fix Soulfray to start only below 0 anima, and warn before a cast that would start it
+5400	2026-12-02	#5202	#5202	Careers set a character's minimum age, one press changes a career, and the rank marks can be pressed
+5399	2026-12-02	#4775	#4775	A check's aspect bonus is the best match plus the average of the rest
+5398	2026-12-02	#5373	#5373	Check display rework: one card, line and wheel show every roll, and no screen shows a difficulty number
+5396	2026-12-02	#4458	#4458,#5395	Thread perks replace the three older perk systems
+5395	2026-12-02	#5394	#5394,#5341,#5210	The magic check rolls the Path's stat and skill
+5393	2026-12-02			Build(deps): bump cross-spawn from 7.0.6 to 7.1.2 in /frontend
+5392	2026-12-03	#4154	#4154,#5398,#4445	Setting off volatile objects: any capability can set one off, and only enemies are caught
+5391	2026-12-03			Prose check fixes after an AI-sounding title reached the owner
+5390	2026-12-03	#5288	#5288	Bug fixes: a character's data is found through the roster tenure and the selected character, not the account
+5389	2026-12-03	#5352	#5352	Admin query count fixes: content flags and the one-row config admins' Add check
+5388	2026-12-03	#5313,#5314	#5313,#5314	Entry diagnostics: e2e specs record websocket frames, and a failed restore is logged
+5387	2026-12-03	#5287	#5287	Room panel Refresh fix: a never-set replay cache reads as empty
+5383	2026-12-02	#5156	#5156,#3933,#4128,#4130	CI runs the fixture-backed Playwright specs, and the 31 failing today are fixed (#5156)
+5382	2026-12-02	#5222	#5222	Changing an anima ritual's statistic or skill changes what the character rolls (#5222)
+5380	2026-12-02	#5315	#5315	A card's taller height band bonus opens that many taller bands in character creation (#5315)
+5379	2026-12-02	#5316	#5316	Capable Mentor's aspect bonus counts in checks and shows on the Bonuses band (#5316)
+5378	2026-12-02	#4982	#4982,#4549	A player defines an undefined house in character creation; founder and founding are retired from its copy, glossary and names (#4982)
+5377	2026-12-01	#5376	#5376	just reads an optional, gitignored local.just, so a Windows host can name its shell without changing the justfile
+5375	2026-12-01	#5337	#5337	Distinction effect wording fixes and a disguise sight rule change
+5371	2026-12-01	#5369	#5369	Six faults from the character creation walk of 2026-11-30 are fixed
+5368	2026-12-01	#5283	#5283,#5241,#5292	Striking features: a feature, a quality and a description, stored as the allure, menace or majesty modifier itself
+5367	2026-12-01	#5363	#5363,#3771	Bug fixes: faults found while testing the charged rooms work
+5365	2026-12-01	#5364	#5364,#5000	Server reload fixes for the web port and Sentry's release tag
+5362	2026-11-30			Build(deps-dev): bump @testing-library/jest-dom from 7.0.1 to 8.0.0 in /frontend
+5360	2026-11-30		#2029,#2030,#15635,#30493,#30524,#30466,#30349,#30260,#30457,#29600,#30385,#30058,#30384,#30447,#30503,#30416	Build(deps): bump the routine-minor-patch group with 7 updates
+5358	2026-11-30		#12587,#12684,#12648,#12649,#12575,#12644,#12637,#12612,#12588,#1382,#1383,#1392,#1373,#1364,#1358,#1349,#1348,#1728,#1744,#5298,#5304,#5299	Build(deps): bump the routine-minor-patch group in /frontend with 11 updates
+5357	2026-12-01	#5347,#5353,#5354	#5347,#5353,#5354,#3771,#5342,#5355,#5356	New feature: stoking the Abyss into casts, affinity edges, and one struggle system
+5349	2026-11-30		#5233	Bug fix: staff can set the 15 condition settings the admin page left out
+5348	2026-11-29	#5346	#5346,#5341	Help entries: mouse over a heading or label for an explanation, click to read it in the side panel, and telnet help reads the same entry
+5345	2026-11-29		#5342	Bug fixes: four faults seen on other screens during the charged rooms review
+5344	2026-11-29	#5338	#5338	Bug fix: the Durance card no longer prints a null XP cost
+5343	2026-11-29	#5340	#5340,#5336	Bug fix: watch-ci.sh no longer reports a replaced check run as a failure
+5342	2026-11-30	#3771	#3771,#5351,#5350	New: casting in Abyssal places
+5339	2026-11-28		#5332,#5331	Agents check their prose for sentences that need a second read
+5336	2026-11-28	#5327	#5327,#5333,#5335,#5326	Resonance is earned by attested acts: an authored choice pays at once, and a marked pose or journal entry pays for the rest
+5335	2026-11-28	#5326	#5326,#5327,#5334	Traditions decide which of Villainy, Heroism and Reflection they teach, and a magical skill is learned from a teacher
+5332	2026-11-28	#5331	#5331,#5204,#5210	Character creation: Review's age link opens Appearance, no family heading over nothing, the careers allowance said once, and the stage list in plain words (#5331)
+5330	2026-11-28	#5329	#5329,#5312,#5325,#5323,#5319,#5175,#5031,#5003,#4510	enqueue-pr.sh tells a code-scanning permission error from a security finding, and the pre-push hook passes a push with nothing new (#5329)
+5325	2026-11-28	#5324	#5324	The Deity Editor keeps unsaved typing in the browser and warns before a tab closes with it
+5323	2026-11-28	#5292	#5292,#5141,#2611,#5335	The Glimpse gives a magical bonus from each of four parts, every part takes one answer, and a Glimpse written in play gives the same bonuses
+5322	2026-11-28	#5321	#5321,#5320	Batch unclaimed title counts for the Almanach realm picker
+5319	2026-11-28	#5206	#5206,#5315,#5316,#5317,#5318,#5331,#5292,#5323	A player awaiting approval can read their character's sheet, with every bonus their cards gave
+5312	2026-11-24	#5310	#5310,#5308,#5289	Agents post real screenshots of a frontend change on its PR, and the evidence check stops failing on its own upload steps
+5311	2026-11-27	#5308	#5308,#5309,#5307	Villainy, Heroism and Reflection: a bonus resonance check on every earned gain and a worth check on every spend (#5308)
+5307	2026-11-24	#5301,#5302,#5303,#5304,#5305,#5306	#5301,#5302,#5303,#5304,#5305,#5306	Refactor six SonarCloud complexity findings
+5300	2026-11-23		#15635,#30493,#30524,#30466,#30349,#30260,#30457,#29600,#30385,#30058,#30384,#30447,#30503,#30416	Build(deps): bump the routine-minor-patch group with 4 updates
+5298	2026-11-23		#62438,#62351,#62423,#62425,#62311,#61978,#62163	Build(deps-dev): bump typescript from 5.6.3 to 5.9.3 in /frontend
+5297	2026-11-23		#5506,#4833,#5173,#5346,#5474,#5347,#5622,#5621,#5592,#5598,#5593,#5595,#5573,#12628,#12643,#12587,#12644,#12637,#12612,#12588,#12543,#1364,#1358,#1349	Build(deps): bump the routine-minor-patch group in /frontend with 9 updates
+5296	2026-11-23	#5295	#5295	The admin list of Affinities shows the start of each description, so every row fits on screen
+5294	2026-11-23	#5293	#5293	Players read each affinity's description in creation's Strength step and on the sheet's aura
+5291	2026-11-23	#5290	#5290,#4802,#4889	A masked endorser's badge and the battle roster stop naming the real character
+5289	2026-11-22	#4889,#4033	#4889,#4033	Players give their disguises and alternate selves their own portrait and description
+5286	2026-11-22	#5280	#5280,#5288	The anima ritual is a scene with a partner that feeds the caster's aura in proportion, with an attunement to change it
+5285	2026-11-22	#4587	#4587	Staff author a line for each reactive condition moment: strike back, guard, provoke, grace, once-only spent
+5284	2026-11-22	#5201	#5201	Lineage folds its tarot deck and drops the per-beat Next and the boxes at its foot (#5201)
+5281	2026-11-22	#5282	#5280,#5282	A grilling session comes before any brief or spec: the maintainer talks, the agent quotes
+5279	2026-11-22	#2741,#2740	#2741,#2740	An Academy trainer's instruction adds a staff-set bonus to every training session, and a technique is learned with its casting skill
+5278	2026-11-22	#4323	#4323	The terms that end a standoff earn the character resonance, renown and a witnessed deed, graded by the roll
+5277	2026-11-21	#4248	#4248,#5262,#5263,#5264	Mutation runs show what a test guards, and unit tests are retired on that evidence (#4248)
+5268	2026-11-21		#12587,#12612,#12588,#12543,#12535,#12526,#12501,#1364,#1358,#1349,#1348,#1341,#1336,#1333,#1323,#1725,#5248,#5242,#5240,#5208,#5249,#3803,#5225	Build(deps): bump the routine-minor-patch group across 1 directory with 11 updates
+5267	2026-11-21		#2021,#2019,#2022,#30081,#28772,#30087,#29748,#29789,#30079,#30078,#30209,#30189,#30035,#30168,#30173,#30172,#29231,#30375,#30211,#30368,#30259	Build(deps): bump the routine-minor-patch group across 1 directory with 4 updates
+5266	2026-11-21	#5270	#5270	Update the Autobahn runtime dependency
+5265	2026-11-21	#5269	#5269	Refresh frontend transitive dependency pins
+5261	2026-11-21	#5255	#5255	The enemy is asked only of a card that starts with one; personality cards are picked on Identity (#5255)
+5259	2026-11-21			Build(deps-dev): bump jsdom from 26.1.0 to 31.0.1 in /frontend
+5258	2026-11-21			Build(deps): bump sonner from 1.7.4 to 2.0.8 in /frontend
+5256	2026-11-21	#5254	#5254,#5252	The review-evidence check carries a visual review across test-only commits and a matching hand merge of main
+5253	2026-11-21	#5248	#5248,#5250	A Game clock page in the staff hub: pause, resume, set the date and the speed, and choose whether characters age through a jump (#5248)
+5252	2026-11-21	#5231	#5231	Characters draw strength from a feeling and from what they do to others: creation picks, drift, casting, the Abyssal temptation and Sineating all follow
+5247	2026-11-21	#5241	#5241,#3739,#5220	Appearance: numeric birthday, compact selectors with colour swatches, and ten free points of feature qualities (#5241)
+5246	2026-11-21	#5240	#5240	arx start no longer kills test runs or servers in other worktrees
+5244	2026-11-21	#5245	#5245,#4985,#4987,#4989,#4998,#5029,#4983	Roadmap: record the realm layout tool, charters and claims built under #4983
+5243	2026-11-21	#4349	#4349,#5229,#5224	Divine intervention is one graded roll with a favor cost, and shrine prayer, officiant favor and Chosen anima scale with what the character does (#4349)
+5242	2026-11-21	#5251	#5251	Phone access doc: run Remote Control as an interactive session inside zellij
+5239	2026-11-21	#4034	#4034,#4346	The web client no longer carries the unmounted command palette or stores per-command descriptors (#4034)
+5237	2026-11-21	#5074	#5074,#5066,#5233	Magical gear puts a condition on its wearer: mantles and enchanted items
+5235	2026-11-21	#5232	#5232	Agent guidance: a lean diff reviewer, demos that show only what changes, and specs with collapsed sections
+5234	2026-11-21	#4896	#4896,#4901	Configure grouped Dependabot updates and timely security alert triage
+5230	2026-11-21	#5226	#5226,#3751,#2996	The play reader's doors share one privacy gate, a reference pages, and Chronological mode keeps its offset
+5228	2026-11-21	#3055	#3055,#5227	The beta cutover returns roster characters to Available, reserves original characters to their creator, carries over named characters, and refuses incomplete ledgers (#3055)
+5225	2026-11-21	#5199	#5199,#3630,#5205,#5224	The stage list and the selections panel report what is true of each stage (#5199)
+5224	2026-11-20	#5223	#5223	Attributes & Skills: 350 statistic points with 110 to place, and the stage's labels as ruled (#5223)
+5221	2026-11-20	#5220	#5220	The Anima Check's statistic and skill are two dropdowns, not 28 buttons (#5220)
+5218	2026-11-20	#5219	#5219	Require failing baseline evidence for bug fixes
+5215	2026-11-19	#5214	#5214	The region map read asks for every area's holder at once, not three queries per area (#5214)
+5213	2026-11-19	#5197	#5197	Character creation marks a path, tradition or beginning that cannot be finished yet as Not Yet Implemented (#5197)
+5212	2026-11-18	#5200	#5200,#5201	The Lineage stage of character creation fits a phone (#5200)
+5211	2026-11-18	#5207	#5207,#5208,#5202	Character creation copy slips: counts agree with their nouns, no Available tag, the home page and footer say what is true (#5207)
+5209	2026-11-18	#5198	#5198,#5204,#5199	Character creation keeps an untouched statistics spread, refreshes the gift list after a path change, and opens each stage at its top (#5198)
+5196	2026-11-19	#5195	#5195,#5119	Fix conversion offer inbox tenure lookup
+5194	2026-11-18	#5193	#5193,#5192	A Glimpse tag can stand alone in its group, so Fugue excludes the other Reflection answers (#5193)
+5192	2026-11-18	#5191	#5191,#3675	The Glimpse choices in character creation are cards of one size under the axis name (#5191)
+5190	2026-11-17	#5189	#5189	Region map: rivers are unbroken lines drawn by hand, seeded by the map file's major rivers (#5189)
+5188	2026-11-17	#5181	#5181,#5179	A kindled deed pays part at once and sets a share aside to claim by pose or journal, the Anima ritual earns resonance with a partner, and each affinity has its own earn and learn rates (#5181)
+5187	2026-11-17	#5125,#5121	#5125,#5121	Every major Gift works one shared substance; Primum lives in lairs and creatures, can be harvested and crafted into gear, and strengthens matching casts (#5125)
+5186	2026-11-17	#5185	#5185	Lazy pages load their own stylesheet when Django serves the build; the family page no longer fails with "Unable to preload CSS"
+5184	2026-11-17	#5183	#5183,#5159	The migration compatibility guard reports without refusing a deploy during alpha (#5183)
+5182	2026-11-17	#5177	#5177,#5179	Sineating is a ritual, the Mire is corruption a Sineater carries and settles by absolving, condemning or succumbing, and both feel its impulses (#5177)
+5180	2026-11-17	#5178	#5178,#4872,#5160,#4830	Character creation has one Background box at Final Touches; the per-stage Background Notes and Recent History are removed
+5176	2026-11-17	#4751	#4751	One settling rite: the old Rite of Atonement is removed, each affinity sets its range before Unsettled, and embracing pays at direction rates (#4751)
+5175	2026-11-17	#5162,#5163,#5164,#5165,#5166,#5167,#5168,#5169,#5170,#5171,#5172,#5173	#5162,#5163,#5164,#5165,#5166,#5167,#5168,#5169,#5170,#5171,#5172,#5173	Fix weekly SonarCloud findings
+5174	2026-11-16	#5157	#5157	Region map: tier toggles, visible baronies and capitals, and Adjust across the kingdom (#5157)
+5161	2026-11-16	#5160	#5160,#4874	The life page opens with every stage and section expanded, and the box at the end of a stage is Background Notes with a placeholder saying where the text goes
+5159	2026-11-16	#5158	#5158,#5119	Guard the running server from incompatible migrations
+5155	2026-11-16	#5154	#5154,#4220,#4115	In a scene the story column follows its newest line again (#5154)
+5153	2026-11-16		#20812,#21065,#20894,#20828,#21077,#21074,#21068,#20895,#20829,#20619,#20564,#20554,#20549,#20538,#20520,#20596,#20563,#20504,#20529,#20453,#20381,#20391,#20394,#20208,#20115	Build(deps-dev): bump @eslint/js from 9.32.0 to 9.39.5 in /frontend
+5152	2026-11-17			Build(deps): bump react, react-dom and @types/react in /frontend
+5151	2026-11-17			Build(deps): update six compatible backend dependencies
+5150	2026-11-16			Build(deps): update six compatible frontend dependencies
+5149	2026-11-16	#5148	#5148,#4874	View in Codex opens a new tab, a trait on a card explains itself on hover, and stage 3 has the same right-hand panel as every other stage
+5147	2026-11-16	#5146	#5146	Restart: Clear All Choices stands between Back and Next and asks first, and Back is the same button as Next
+5145	2026-11-16	#5144	#5144	Character creation follows the window, and the CG points ledger is the page's right-hand rail
+5143	2026-11-16	#5140	#5140,#5135	apiFetch refuses a URL on another origin, so the session cookie never leaves the site (CodeQL alert #96)
+5142	2026-11-16	#5141	#5141,#5136	The CG points move with a card click, and the ledger prints Starting and Remaining
+5139	2026-11-16	#5093	#5093,#4720,#2115,#5010	A check rank is the level someone acts at, and every number that scales with level lives in rows staff edit
+5138	2026-11-15	#5137	#5137	Clicking Arx II opens the home page, even while a character is connected
+5136	2026-11-15	#5134	#5134	A clicked distinction card shows at once, and the save costs the same however many cards are held
+5135	2026-11-15	#5124,#5129	#5124,#5129	A resonance is kindled by what it cares about: drawing strength, giving in, earning by acting, and settling the aura through reflection (#5124)
+5132	2026-11-15	#5133	#5133	Hooks so an unattended agent never waits on a permission prompt
+5131	2026-11-15	#5130	#5130	An established family is joined only through an open seat, and the seat card names its relation to the head
+5128	2026-11-15	#5123	#5123,#5129,#5093	A character with several resonances: mixed threads, a payer per pull, and Unsettled in place of drift

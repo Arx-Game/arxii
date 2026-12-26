@@ -1,0 +1,6 @@
+5814	2026-12-25	test-run/two-batches	Test run, do not merge: 40 pull requests together
+5801	2026-12-25	claude/5789-shared-rows	Bug fix: when two things share a tag or a room, only one of them shows it
+5783	2026-12-25	claude/5771-lists-stay-fresh	Bug fix: lists on the Market and other pages stay old until a restart
+5715	2026-12-25	bug-fix-scene-mission-and-gm-checks	Bug fix: five scene, story and mission requests skip a check the game needs
+5633	2026-12-21	dependabot/uv/ty-1.5.0	Build(deps): bump ty from 0.0.8 to 1.5.0
+5587	2026-12-18	chore-5583-cleanup-the-roll-converts-an-authored-di	Cleanup: the roll converts an authored difficulty level to points itself
