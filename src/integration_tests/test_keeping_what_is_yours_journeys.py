@@ -773,10 +773,12 @@ class CommissioningAShip(JourneyCase):
         self.assertIn(f"Hull upgrade to level 3 begins (project #{hull.pk}).", told)
         self.assertEqual(hull.owner_persona_id, self.persona.pk)
         self.assertIn(
-            "That upgrade is not valid.", self.telnet(self.ysmay, "ship upgrade stat=hull level=1")
+            "You cannot make that upgrade.",
+            self.telnet(self.ysmay, "ship upgrade stat=hull level=1"),
         )
         self.assertIn(
-            "That upgrade is not valid.", self.telnet(self.ysmay, "ship upgrade stat=hull level=9")
+            "You cannot make that upgrade.",
+            self.telnet(self.ysmay, "ship upgrade stat=hull level=9"),
         )
         self.assertEqual(Project.objects.filter(kind=ProjectKind.FORTIFICATION_UPGRADE).count(), 1)
 
@@ -929,7 +931,7 @@ class KeepingALabStation(JourneyCase):
             "'level' must be a whole number of 1 or more.", self.telnet(self.ysmay, "lab upgrade")
         )
         self.assertIn(
-            "Level 9 exceeds this feature kind's maximum of 5.",
+            "Level 9 is too high. The highest level for this kind of feature is 5.",
             self.telnet(self.ysmay, "lab install level=9"),
         )
         self.assertFalse(Project.objects.exists())
@@ -957,7 +959,7 @@ class KeepingALabStation(JourneyCase):
             "That would not be an upgrade.", self.telnet(self.ysmay, "lab upgrade level=1")
         )
         self.assertIn(
-            "Level 9 exceeds this feature kind's maximum of 5.",
+            "Level 9 is too high. The highest level for this kind of feature is 5.",
             self.telnet(self.ysmay, "lab upgrade level=9"),
         )
         self.assertIn(
@@ -1029,7 +1031,7 @@ class KeepingALabStation(JourneyCase):
         self.lab.install_mechanism = RoomFeatureInstallMechanism.RITUAL
         self.lab.save(update_fields=["install_mechanism"])
         self.assertIn(
-            "This feature kind cannot be installed via a project.",
+            "A project cannot install this kind of feature.",
             self.telnet(self.ysmay, "lab install"),
         )
         self.assertFalse(Project.objects.exists())

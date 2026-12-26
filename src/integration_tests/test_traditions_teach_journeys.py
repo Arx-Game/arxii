@@ -404,7 +404,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
         self.assertIsNone(row.mentor_id)
         self.assertEqual(self.notices(self.ysmay), ["Hobb declined to teach you Villainy."])
         self.assertIn(
-            "Nobody has asked you to teach, and you teach nobody.",
+            "You have no requests to teach and no students.",
             self.telnet(self.hobb, "train skill requests"),
         )
         self.telnet(self.ysmay, f"train skill update {row.pk} mentor={self.hobb.key}")
@@ -429,7 +429,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
 
         for character in (self.ysmay, pell):
             self.assertIn(
-                "Nobody has asked you to teach, and you teach nobody.",
+                "You have no requests to teach and no students.",
                 self.telnet(character, "train skill requests"),
             )
             self.assertIn(
