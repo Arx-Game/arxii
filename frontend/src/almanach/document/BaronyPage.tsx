@@ -28,6 +28,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useDraft } from '@/world-builder/document/useDraft';
 
 import { useLandShapes } from '../queries';
@@ -72,7 +73,13 @@ export function BaronyPage({ barony, onSave }: BaronyPageProps) {
   return (
     <>
       <h4 className="sec">
-        {barony.name} <span className="tier">barony{barony.is_seat ? ' · seat' : ''}</span>
+        {barony.name}{' '}
+        <span className="tier">
+          <LabelParts>
+            barony
+            {barony.is_seat && 'seat'}
+          </LabelParts>
+        </span>
       </h4>
       <div className="chain">
         {barony.in !== '' && (

@@ -19,6 +19,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAccount } from '@/store/hooks';
 import { urls } from '@/utils/urls';
@@ -155,15 +156,11 @@ export function FamilyPageInner({ familyId }: { familyId: number | undefined }) 
   // a family with no house, or a house with nothing written, has to show.
   const description = house?.description || family.description;
   const title = styled ? `House ${family.name}` : family.name;
-  const eyebrow = [`${family.kind.name} ${styled ? 'House' : 'Family'}`, tree.realm_name]
-    .filter(Boolean)
-    .join(' · ');
+  const kindName = `${family.kind.name} ${styled ? 'House' : 'Family'}`;
   const arms = [
     house?.colors ? `Colours: ${house.colors}` : '',
     house?.sigil_description ? `Sigil: ${house.sigil_description}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
   const selected = nodes.find((n) => n.id === selectedId) ?? null;
   const slots = seats?.slots ?? [];
   const pools = seats?.pools ?? [];
@@ -171,10 +168,19 @@ export function FamilyPageInner({ familyId }: { familyId: number | undefined }) 
   return (
     <article className="family-page">
       <header className={styled ? 'family-plate' : 'family-head'}>
-        <span className="family-eyebrow">{eyebrow}</span>
+        <span className="family-eyebrow">
+          <LabelParts>
+            {kindName}
+            {tree.realm_name}
+          </LabelParts>
+        </span>
         <h1>{title}</h1>
         {house?.words && <p className="family-words">“{house.words}”</p>}
-        {arms && <p className="family-arms">{arms}</p>}
+        {arms.length > 0 && (
+          <p className="family-arms">
+            <LabelParts>{arms}</LabelParts>
+          </p>
+        )}
       </header>
 
       {description && (

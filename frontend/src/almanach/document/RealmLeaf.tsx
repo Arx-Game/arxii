@@ -27,6 +27,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -145,10 +146,10 @@ export function RealmLeaf({ houseId, houseName, realm, onSwear, extra }: RealmLe
             <span className="label">demesne</span>
             <div className="val">
               {realm.demesne.length > 0 ? (
-                <>
-                  {realm.demesne.length} ·{' '}
+                <LabelParts>
+                  {realm.demesne.length}
                   {realm.demesne.map((row) => row.name || 'Undefined').join(', ')}
-                </>
+                </LabelParts>
               ) : (
                 <abbr title="none">—</abbr>
               )}

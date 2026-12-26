@@ -4,9 +4,10 @@
  * Family, Create Kin. The realm ladder behind the noble roll is the page
  * that was here before.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useAlmanachMutation, useFront, useRealms, useSearch } from '../queries';
 import type { SearchHit } from '../types';
 import { CreateFamilyForm } from './CreateFamilyForm';
@@ -54,23 +55,39 @@ function Roll({
           const name = r.name as string;
           const kind = r.kind as string;
           let to: string | null = null;
-          let meta = '';
+          let meta: ReactNode = '';
           if (kind === 'realm') {
             to = `/staff/almanach/realms/${id}`;
             meta =
-              (r.titles as number) > 0
-                ? `${r.titles} titles · ${r.held} held · ${r.unclaimed} unclaimed`
-                : 'nothing planted';
+              (r.titles as number) > 0 ? (
+                <LabelParts className="flex-nowrap">
+                  {`${r.titles} titles`}
+                  {`${r.held} held`}
+                  {`${r.unclaimed} unclaimed`}
+                </LabelParts>
+              ) : (
+                'nothing planted'
+              );
           } else if (kind === 'house') {
             to = houseUrl(id);
             meta = (r.sub as string) ?? '';
           } else if (kind === 'city') {
-            meta = `${plural(r.families as number, 'family', 'families')} · ${plural(r.gangs as number, 'gang', 'gangs')} · ${plural(r.crew_slots as number, 'crew slot', 'crew slots')}`;
+            meta = (
+              <LabelParts className="flex-nowrap">
+                {plural(r.families as number, 'family', 'families')}
+                {plural(r.gangs as number, 'gang', 'gangs')}
+                {plural(r.crew_slots as number, 'crew slot', 'crew slots')}
+              </LabelParts>
+            );
           } else if (kind === 'family' && 'on_record' in r) {
             to = familyUrl(id);
-            meta = `${r.sub ? `${r.sub} · ` : ''}${r.on_record} on record${
-              (r.appable as number) > 0 ? ` · ${r.appable} appable` : ''
-            }`;
+            meta = (
+              <LabelParts className="flex-nowrap">
+                {r.sub as string}
+                {`${r.on_record} on record`}
+                {(r.appable as number) > 0 && `${r.appable} appable`}
+              </LabelParts>
+            );
           } else if (kind === 'family') {
             to = houseUrl(id);
             meta = (r.sub as string) ?? '';
@@ -165,8 +182,10 @@ export function FrontPage() {
             <li key={`${hit.kind}-${hit.id}`}>
               <Link to={hitUrl(hit)}>{hit.name}</Link>
               <span className="meta">
-                {hit.kind}
-                {hit.sub ? ` · ${hit.sub}` : ''}
+                <LabelParts>
+                  {hit.kind}
+                  {hit.sub}
+                </LabelParts>
               </span>
             </li>
           ))}

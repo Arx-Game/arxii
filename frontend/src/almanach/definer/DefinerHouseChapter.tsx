@@ -23,6 +23,7 @@
  */
 import { useId } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import type { HouseTemplateOption } from '@/character-creation/api';
 
 import { houseHeading } from '../copy';
@@ -168,8 +169,10 @@ export function DefinerHouseChapter({
               <button type="button" className="tip" aria-describedby={nameGlossId}>
                 {styledName}
                 <span className="bub" id={nameGlossId}>
-                  {charter?.particle.born} for those born to the house ·{' '}
-                  {charter?.particle.taken_in} for those who marry in
+                  <LabelParts>
+                    {`${charter?.particle.born} for those born to the house`}
+                    {`${charter?.particle.taken_in} for those who marry in`}
+                  </LabelParts>
                 </span>
               </button>
             ) : (
@@ -186,7 +189,6 @@ export function DefinerHouseChapter({
                 {template.default_succession_law.codex_entry_id != null && (
                   <>
                     {' '}
-                    ·{' '}
                     <a href={urls.codexEntry(template.default_succession_law.codex_entry_id)}>
                       codex
                     </a>

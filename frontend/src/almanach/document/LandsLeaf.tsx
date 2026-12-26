@@ -42,7 +42,7 @@ export function LandsLeaf({ houseName, lands, onDescribe }: LandsLeafProps) {
         <div className="field">
           <span className="label">produces</span>
           <div className="val">
-            {lands.produces.length > 0 ? lands.produces.join(' · ') : <abbr title="none">—</abbr>}
+            {lands.produces.length > 0 ? lands.produces.join(', ') : <abbr title="none">—</abbr>}
           </div>
         </div>
         <div className="field">

@@ -20,6 +20,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { LabelParts } from '@/components/LabelParts';
 import { characterCreationKeys, useCGExplanations } from '@/character-creation/queries';
 import { extractErrorMessage } from '@/lib/errors';
 import { restoreCGCopyVersion, restoreHelpVersion, saveCGCopy, saveHelpEntry } from './api';
@@ -79,13 +80,15 @@ export function VersionList({
             <span className="help-version-what">
               <span className="help-version-text">{version.text}</span>
               <span className="help-version-when">
-                {new Date(version.created_at).toLocaleString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-                {version.saved_by ? ` · ${version.saved_by}` : ''}
+                <LabelParts className="flex-nowrap">
+                  {new Date(version.created_at).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                  {version.saved_by}
+                </LabelParts>
               </span>
             </span>
             <button

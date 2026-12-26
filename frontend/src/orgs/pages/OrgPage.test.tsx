@@ -400,7 +400,8 @@ describe('OrgPageInner', () => {
     expect(screen.getByText('6000')).toBeInTheDocument();
     expect(screen.getByText('-800')).toBeInTheDocument();
     expect(screen.getByText(/2nd of 11 polities/)).toBeInTheDocument();
-    expect(screen.getByText(/prestige rank 3/)).toBeInTheDocument();
+    // Regression for the second fact beginning in lower case once the dot before it was gone.
+    expect(screen.getByText(/Prestige rank 3/)).toBeInTheDocument();
   });
 
   describe('Standing Declarations (#3290)', () => {

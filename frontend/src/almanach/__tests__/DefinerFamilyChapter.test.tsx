@@ -218,7 +218,7 @@ test('the rendered tree shows "player character" on the definer row and the moth
   expect(screen.getByText('head of house')).toBeInTheDocument();
   // I3 — the definer's own `.rel` carries her relation word too, not just
   // her place in the line.
-  expect(screen.getByText('child · heir')).toBeInTheDocument();
+  expect(screen.getByText('child, heir')).toBeInTheDocument();
 
   // I1 (fix round 1) — head + spouse (union) + definer(child, edges to
   // both) renders the definer exactly once, and the spouse nests beside
@@ -302,7 +302,7 @@ test('the "family slots" row falls back to the named kin count', () => {
   expect(onRecordField).toHaveTextContent('3');
 });
 
-test('the "family slots" row reads "N · M named" once the template carries starting_kin_slots', () => {
+test('the "family slots" row shows the slot count and the named count once the template carries starting_kin_slots', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
@@ -317,7 +317,7 @@ test('the "family slots" row reads "N · M named" once the template carries star
   );
 
   const defineField = screen.getByText('family slots').closest('.field');
-  expect(defineField).toHaveTextContent('5 · 2 named');
+  expect(defineField).toHaveTextContent('5 2 named');
 });
 
 // C1 (fix round 1) — "at most one head": the option drops out of the

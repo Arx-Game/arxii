@@ -12,6 +12,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import { Plate, PlateHead } from '@/components/folio';
 import { EventCard } from '@/events/components/EventCard';
 import { fetchEvents } from '@/events/queries';
@@ -57,8 +58,10 @@ function TimePlate() {
             {capitalize(clock.date_display)} — {pad(clock.hour)}:{pad(clock.minute)}
           </p>
           <p className="text-muted-foreground">
-            {capitalize(clock.season)}, {capitalize(clock.phase)}
-            {clock.paused && ' · Paused'}
+            <LabelParts>
+              {`${capitalize(clock.season)}, ${capitalize(clock.phase)}`}
+              {clock.paused && 'Paused'}
+            </LabelParts>
           </p>
         </div>
       ) : (
