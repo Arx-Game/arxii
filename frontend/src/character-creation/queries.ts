@@ -321,7 +321,8 @@ const heldCardsKey = (draftId: number) => distinctionKeys.draftDistinctions(draf
 const draftOffersPrefix = (draftId: number) =>
   [...characterCreationKeys.all, 'draft-offers', draftId] as const;
 
-export function useUpdateDraft() {
+/** Saves the draft. ``refusalOnPage``: the caller shows the server's refusal itself. */
+export function useUpdateDraft({ refusalOnPage = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: DRAFT_UPDATE_MUTATION_KEY,
@@ -354,8 +355,10 @@ export function useUpdateDraft() {
       }
       // The page goes back to what it showed before, so it says why. One line, however many
       // saves fail together. A cut connection has no sentence of the server's to show.
-      const said = error instanceof ApiError ? error.message : DRAFT_NOT_SAVED;
-      toast.error(said, { id: 'cg-draft-save' });
+      const refused = error instanceof ApiError;
+      if (!(refused && refusalOnPage)) {
+        toast.error(refused ? error.message : DRAFT_NOT_SAVED, { id: 'cg-draft-save' });
+      }
       // What it showed before may hold another change that failed too: read the draft again.
       if (queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) <= 1) {
         void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
