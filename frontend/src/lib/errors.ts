@@ -77,6 +77,8 @@ function sentencesOf(value: unknown): string[] {
 function collectFieldErrors(body: Record<string, unknown>): Record<string, string[]> | null {
   const collected: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(body)) {
+    // One word under a top-level key is a code or a value, and no sentence.
+    if (typeof value === 'string' && !/\S\s+\S/.test(value)) continue;
     const sentences = sentencesOf(value);
     if (sentences.length > 0) collected[key] = sentences;
   }
@@ -120,7 +122,7 @@ export async function throwApiError(res: Response, fallback: string): Promise<ne
   } catch {
     // body wasn't JSON; keep the fallback
   }
-  const message = detail ?? (fieldErrors ? joinSentences(fieldErrors) : fallback);
+  const message = detail ?? ((fieldErrors && joinSentences(fieldErrors)) || fallback);
   throw new ApiError(message, { status: res.status, detail, fieldErrors });
 }
 

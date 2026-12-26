@@ -21,7 +21,15 @@ _FIELD_WORDS = {
     "item_instance": "item",
     "room_profile": "room",
     "roster_entry": "character",
+    # A tenure is one player's time with a character, and the picker shows the character.
+    "allowed_tenure": "character",
+    "blocked_tenure": "character",
+    "recipient_tenure": "recipient",
+    "sender_tenure": "sender",
 }
+
+# What a refusal under no field is about.
+_NO_FIELD_WORDS = "answer"
 
 _MISSING = "{label} is missing."
 _GONE = "That {words} was not found."
@@ -37,6 +45,8 @@ _STOCK_SENTENCES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"This field may not be (null|blank)\.", _MISSING),
         (r"This list may not be empty\.", _MISSING),
         (r"No file was submitted\.", _MISSING),
+        (r"This field must be unique\.", "There is already one with that {words}."),
+        (r"The fields .* must make a unique set\.", "That is already there."),
         (r'Invalid pk ".*" - object does not exist\.', _GONE),
         (r"Object with \w+=.* does not exist\.", _GONE),
         (r"Incorrect type\. Expected .*", _UNREAD),
@@ -69,7 +79,7 @@ _STOCK_SENTENCES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 def _field_words(field: str) -> str:
     """The name of a field as words: ``reporter_persona`` is "reporter persona"."""
     if field in ("", "detail", "non_field_errors"):
-        return "answer"
+        return _NO_FIELD_WORDS
     name = re.sub(r"_(id|ids|pk)$", "", field)
     return _FIELD_WORDS.get(name, name.replace("_", " "))
 
@@ -97,7 +107,8 @@ def plain_errors(errors: object, field: str = "") -> object:
             said = plain.format(
                 label=words[:1].upper() + words[1:], words=words, **match.groupdict()
             )
-            return ErrorDetail(said, code=getattr(errors, "code", None))
+            code = errors.code if isinstance(errors, ErrorDetail) else None
+            return ErrorDetail(said, code=code)
     return errors
 
 

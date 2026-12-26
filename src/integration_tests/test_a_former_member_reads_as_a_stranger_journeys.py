@@ -197,6 +197,6 @@ class AFormerMemberReadsAsAStranger(JourneyCase):
                     str(refused.data).replace(str(npc_id), "N"),
                     str(unknown.data).replace(str(missing), "N"),
                 )
-                self.assertIn("object does not exist", str(refused.data))
+                self.assertIn("was not found.", str(refused.data))
                 added = mara.post(url, {**rest, field: hobb_id}, format="json")
                 self.assertEqual(added.status_code, 201, added.data)
