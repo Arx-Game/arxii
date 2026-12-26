@@ -270,7 +270,7 @@ class JournalEntryEditSerializer(serializers.Serializer):
             or _ABOUT_PERSONA_FIELD in attrs
         )
         if not has_content and not has_override:
-            msg = "At least one of title, body, posthumous_override, or about is required."
+            msg = "Change at least one part of the entry."
             raise serializers.ValidationError(msg)
         return attrs
 
@@ -290,6 +290,6 @@ class JournalSettingsSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         if _DISPOSITION_FIELD not in attrs and _RETORT_CONSENT_FIELD not in attrs:
-            msg = "At least one of disposition or retort_consent is required."
+            msg = "Change at least one setting."
             raise serializers.ValidationError(msg)
         return attrs

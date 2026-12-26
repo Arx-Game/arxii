@@ -208,7 +208,7 @@ class LookingAhead(PathCase):
             ({"path_id": self.path_pks["reeds"]}, "not found"),
             ({"path_id": self.path_pks["rust"]}, "Path does not exist or is not active."),
             ({"path_id": 999999}, "Path does not exist or is not active."),
-            ({}, "This field is required."),
+            ({}, "Path is missing."),
         ):
             with self.subTest(asked=asked):
                 refused = client.put(self.mine, asked, format="json")
@@ -220,7 +220,7 @@ class LookingAhead(PathCase):
             client.put(INTENT, {"path_id": self.path_pks["anvil"]}, format="json"),
         ):
             self.assertEqual(unnamed.status_code, 400)
-            self.assertIn("character_sheet is required.", str(unnamed.data))
+            self.assertIn("Pick a character first.", str(unnamed.data))
         intent = PathIntent.objects.get(character_sheet_id=self.wren_pk)
         self.assertEqual(intent.intended_path_id, self.path_pks["hammer"])
 
