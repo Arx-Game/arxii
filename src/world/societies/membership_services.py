@@ -246,9 +246,14 @@ def invite_to_organization(
 ) -> OrganizationMembershipOffer:
     """Create an INVITE offer from one member to another persona.
 
-    Not atomic: the staff flag of a refusal across a block has to stay (#5846).
+    Not atomic as a whole: the staff flag of a refusal across a block has to stay (#5846).
+    A waiting invitation that a block or mute keeps out of the invitee's lists gives way to
+    this one, since nobody but its sender knows of it.
     """
-    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
+    from world.scenes.block_services import (  # noqa: PLC0415
+        closed_request_faces,
+        closed_waiting_ids,
+    )
     from world.societies.models import OrganizationMembershipOffer  # noqa: PLC0415
 
     _assert_generic_organization(organization)
@@ -263,25 +268,37 @@ def invite_to_organization(
     if active_membership_for_persona(organization, to_persona) is not None:
         raise AlreadyOrganizationMemberError
 
-    if OrganizationMembershipOffer.objects.filter(
-        organization=organization,
-        to_persona=to_persona,
-        kind=OrganizationMembershipOffer.Kind.INVITE,
-        status=OrganizationMembershipOffer.Status.PENDING,
-    ).exists():
-        raise OrganizationOfferPendingError
-
     if closed_request_faces(
         sender_sheet=from_persona.character_sheet, faces=[to_persona], flag=True
     ):
         raise InviteeNotReceptiveError(to_persona.name)
 
-    return OrganizationMembershipOffer.objects.create(
-        organization=organization,
-        from_persona=from_persona,
-        to_persona=to_persona,
-        kind=OrganizationMembershipOffer.Kind.INVITE,
+    waiting = (
+        OrganizationMembershipOffer.objects.filter(
+            organization=organization,
+            to_persona=to_persona,
+            kind=OrganizationMembershipOffer.Kind.INVITE,
+            status=OrganizationMembershipOffer.Status.PENDING,
+        )
+        .select_related("from_persona")
+        .first()
     )
+    if waiting is not None and not closed_waiting_ids(
+        [(waiting.pk, waiting.from_persona, to_persona)]
+    ):
+        raise OrganizationOfferPendingError
+
+    with transaction.atomic():
+        if waiting is not None:
+            waiting.status = OrganizationMembershipOffer.Status.CANCELLED
+            waiting.resolved_at = timezone.now()
+            waiting.save(update_fields=["status", "resolved_at"])
+        return OrganizationMembershipOffer.objects.create(
+            organization=organization,
+            from_persona=from_persona,
+            to_persona=to_persona,
+            kind=OrganizationMembershipOffer.Kind.INVITE,
+        )
 
 
 @transaction.atomic
