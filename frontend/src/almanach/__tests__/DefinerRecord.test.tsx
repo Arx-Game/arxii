@@ -143,8 +143,14 @@ test('the family line quotes every kin, styled and descriptored, a nameless kin 
       seatName="Fervor"
       seatTier="duchy"
       swornTo="Piropa"
-      landLine="Fervor · 2 baronies · seat Ascua, the Torre Accesa · coast, volcanic · farmland"
-      estateLine="Casa Candela · Perdition"
+      landLine={[
+        'Fervor',
+        '2 baronies',
+        'seat Ascua, the Torre Accesa',
+        'coast, volcanic',
+        'farmland',
+      ]}
+      estateLine={['Casa Candela', 'Perdition']}
       realmId={1}
       youName="Given name"
       reset={vi.fn()}
@@ -153,11 +159,14 @@ test('the family line quotes every kin, styled and descriptored, a nameless kin 
     />
   );
 
-  expect(
-    screen.getByText(
-      'Estuosa za Candela · Dario zas Candela, consort · Given name za Candela, heir · a child, to be defined'
-    )
-  ).toBeInTheDocument();
+  for (const part of [
+    'Estuosa za Candela',
+    'Dario zas Candela, consort',
+    'Given name za Candela, heir',
+    'a child, to be defined',
+  ]) {
+    expect(screen.getByText(part)).toBeInTheDocument();
+  }
 });
 
 test('Submit for review posts the nested claim payload and reports success up', async () => {
@@ -176,8 +185,14 @@ test('Submit for review posts the nested claim payload and reports success up', 
       seatName="Fervor"
       seatTier="duchy"
       swornTo="Piropa"
-      landLine="Fervor · 2 baronies · seat Ascua, the Torre Accesa · coast, volcanic · farmland"
-      estateLine="Casa Candela · Perdition"
+      landLine={[
+        'Fervor',
+        '2 baronies',
+        'seat Ascua, the Torre Accesa',
+        'coast, volcanic',
+        'farmland',
+      ]}
+      estateLine={['Casa Candela', 'Perdition']}
       realmId={1}
       youName="Given name"
       reset={reset}

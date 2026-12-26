@@ -10,12 +10,13 @@
  * `landLine`/`estateLine` arrive pre-composed from `DefinerAlmanach`
  * (`landBaseLine`, `./steps`, plus this plate's own shapes/produces
  * suffix) rather than being rebuilt here — `RecordSoFar`'s abbreviated "the
- * land" row needs the same base clause, so the shell builds it once and
- * hands both callers a plain string.
+ * land" row needs the same base parts, so the shell builds them once and
+ * hands both callers a list.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { LabelParts } from '@/components/LabelParts';
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
 import { submitHouseClaim } from '@/character-creation/api';
 import { characterCreationKeys } from '@/character-creation/queries';
@@ -103,7 +104,7 @@ function familyLine(
   draft: DefinerDraft,
   youName: string,
   particle: { born: string; taken_in: string } | undefined
-): string {
+): string[] {
   const born = particle?.born ?? '';
   const takenIn = particle?.taken_in ?? '';
   const namedKin = draft.kin.filter((kin) => !kin.is_household);
@@ -117,7 +118,7 @@ function familyLine(
     appendDefinerEntry(entries, draft, relation, youName, born, takenIn);
     appendKinEntries(entries, namedKin, relation, draft, born, takenIn);
   }
-  return entries.join(' · ');
+  return entries;
 }
 
 export interface DefinerRecordProps {
@@ -130,8 +131,8 @@ export interface DefinerRecordProps {
   seatName: string;
   seatTier: string;
   swornTo: string;
-  landLine: string;
-  estateLine: string;
+  landLine: string[];
+  estateLine: string[];
   realmId: number;
   youName: string;
   reset: UseDefinerDraftResult['reset'];
@@ -182,8 +183,8 @@ export function DefinerRecord({
         {houseHeading(draft.house_name)}{' '}
         <span className="tier">
           {tierNoun(seatTier, 1)} of {seatName}
-          {swornTo !== '' && <> · sworn to {swornTo}</>}
-        </span>
+        </span>{' '}
+        {swornTo !== '' && <span className="tier">sworn to {swornTo}</span>}
       </h3>
       <div className="row3">
         <div className="field">
@@ -213,15 +214,25 @@ export function DefinerRecord({
       </div>
       <div className="field">
         <span className="label">the family</span>
-        <div className="val">{familyLine(draft, youName, charter?.particle)}</div>
+        <div className="val">
+          <LabelParts>{familyLine(draft, youName, charter?.particle)}</LabelParts>
+        </div>
       </div>
       <div className="field">
         <span className="label">the land</span>
-        <div className="val">{landLine !== '' ? landLine : <abbr title="none">—</abbr>}</div>
+        <div className="val">
+          {landLine.length > 0 ? <LabelParts>{landLine}</LabelParts> : <abbr title="none">—</abbr>}
+        </div>
       </div>
       <div className="field">
         <span className="label">the estate</span>
-        <div className="val">{estateLine !== '' ? estateLine : <abbr title="none">—</abbr>}</div>
+        <div className="val">
+          {estateLine.length > 0 ? (
+            <LabelParts>{estateLine}</LabelParts>
+          ) : (
+            <abbr title="none">—</abbr>
+          )}
+        </div>
       </div>
       <div className="savebar">
         <span className="note">{REVIEW_NOTE}</span>

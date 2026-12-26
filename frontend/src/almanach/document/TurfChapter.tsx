@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useAlmanachMutation } from '../queries';
 import type { AlmanachTurf } from '../types';
 import { orgUrl } from '../shared/tier';
@@ -44,12 +45,15 @@ export function TurfChapter({
           <span className="label">wards</span>
           <div className="val">
             {turf && turf.wards.length > 0 ? (
-              turf.wards
-                .map(
-                  (w) =>
-                    `${w.name} · grip ${w.grip}${w.base_value ? ` · ${w.base_value.toLocaleString()} c / week` : ''}`
-                )
-                .join(', ')
+              turf.wards.map((w) => (
+                <div key={w.name}>
+                  <LabelParts>
+                    {w.name}
+                    {`grip ${w.grip}`}
+                    {w.base_value ? `${w.base_value.toLocaleString()} c / week` : null}
+                  </LabelParts>
+                </div>
+              ))
             ) : (
               <span className="meta">none</span>
             )}

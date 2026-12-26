@@ -321,7 +321,7 @@ export function FamilyChapter({
     gender: '',
     isDeceased: row.is_deceased,
     believedDeceased: row.believed_deceased,
-    inTheHouseAs: `household · ${row.position}`,
+    inTheHouseAs: `household, ${row.position}`,
     bornInto: '',
     description: '',
   });
@@ -350,7 +350,7 @@ export function FamilyChapter({
     const placed = relationOverrides?.[node.id] ?? relationOverride ?? relationLabel(depth);
     const relation =
       node.id === family.head_id
-        ? [placed, HEAD_OF_HOUSE].filter((word) => word !== '').join(' · ')
+        ? [placed, HEAD_OF_HOUSE].filter((word) => word !== '').join(', ')
         : placed;
     const selected = selectedId === node.id;
     // A consort rendered beside their partner never carries the union's

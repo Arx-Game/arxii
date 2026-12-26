@@ -33,7 +33,7 @@ function noteFor(node: AlmanachFamilyNode, familyId: number | null) {
   if (familyId != null && node.family_id !== familyId) notes.push('married in');
   if (isDead(node)) notes.push('rip');
   if (node.sheet_id != null) notes.push('PC');
-  return notes.join(' · ');
+  return notes.join(', ');
 }
 
 export function RulerSlot({ titleId, houseId, holderId, holderName }: RulerSlotProps) {

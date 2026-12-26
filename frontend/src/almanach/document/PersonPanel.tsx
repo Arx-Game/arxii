@@ -45,7 +45,7 @@ export interface PersonPanelSubject {
   isDeceased: boolean;
   believedDeceased: boolean;
   /** The tree-position or household-position label ("head of house",
-   * "consort", "household · ward", ...). */
+   * "consort", "household, ward", ...). */
   inTheHouseAs: string;
   /** `''` when not derivable from the payload. */
   bornInto: string;

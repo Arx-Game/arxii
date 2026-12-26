@@ -118,10 +118,7 @@ export function DeclareStandingDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Declare Standing</DialogTitle>
-          <DialogDescription>
-            Officially declare a persona favored or disfavored by{' '}
-            <strong>{organizationName}</strong>. Once per person per IC week.
-          </DialogDescription>
+          <DialogDescription>Once per person per IC week.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

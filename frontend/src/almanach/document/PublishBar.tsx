@@ -49,7 +49,7 @@ function houseRow(house: AlmanachHouseDocumentHouse): ChapterRow {
     written: fields.length - missing.length,
     total: fields.length,
     placeholder:
-      missing.length > 0 ? missing.map(([label]) => label).join(' · ') : 'words · colors · sigil',
+      missing.length > 0 ? missing.map(([label]) => label).join(', ') : 'words, colors, sigil',
   };
 }
 
@@ -71,7 +71,7 @@ function landsRow(lands: AlmanachDocumentLands): ChapterRow {
     chapter: 'Lands',
     written: total - missing.length,
     total,
-    placeholder: missing.length > 0 ? missing.map((barony) => barony.name).join(' · ') : '—',
+    placeholder: missing.length > 0 ? missing.map((barony) => barony.name).join(', ') : '—',
   };
 }
 

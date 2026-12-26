@@ -13,6 +13,7 @@
  */
 import { useState, type ReactNode } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import { CLAIM, REVIEW_NOTE, STATES, houseHeading } from '../copy';
 import { LadderTable } from '../ladder/LadderTable';
 import { LevelBar } from '../ladder/LevelBar';
@@ -123,7 +124,10 @@ export function SeatPicker({
                       setTierOpen(false);
                     }}
                   >
-                    {capitalize(tierNoun(tier, 2))} · {unclaimedForTier(unclaimedByTier, tier)}
+                    <LabelParts>
+                      {capitalize(tierNoun(tier, 2))}
+                      {unclaimedForTier(unclaimedByTier, tier)}
+                    </LabelParts>
                   </button>
                 </li>
               ))}

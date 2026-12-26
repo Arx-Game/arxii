@@ -16,7 +16,6 @@ export function RealmsHubPage() {
 
   return (
     <main className="realms-hub">
-      <span className="realm-eyebrow">World</span>
       <h1>Realms</h1>
       {isLoading && (
         <div className="realms-hub-grid" aria-busy="true">

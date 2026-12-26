@@ -14,7 +14,7 @@
  * row's own " (crown)"-suffixed `sworn_to`, review fix round 1) plus
  * `default tithe` (`AlmanachRealm.default_tithe_pct`), followed by a
  * `useCharter(realmId)`-backed "Charter" section (final review deferred
- * item 1) — succession (with its codex link), particle (born · taken-in),
+ * item 1) — succession (with its codex link), particle (born, taken-in),
  * and the realm's own quiddity prompt, the same three facts the contents
  * rail's inert "Charter" `<li>` promises without a page to back them; that
  * `<li>` stays inert (no separate Charter route built) since the record
@@ -30,6 +30,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { useQueryClient } from '@tanstack/react-query';
 
+import { LabelParts } from '@/components/LabelParts';
 import { worldBuilderKeys } from '@/world-builder/queries';
 import { useAlmanachMutation, useCharter, useHouses, useLadder, useRealms } from './queries';
 import { buildLadderTree, crownSwornTo, defaultPressedTier, levelBarTiers } from './ladder/tree';
@@ -149,7 +150,7 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
   // empire/kingdom/duchy under) or the ladder carries no rows at all.
   const topTier = levelBarTiers(rows)[0] ?? null;
   const allowRootPlant = topTier === null || effectivePressedTier === topTier;
-  // Plate I's tier span reads "Grand Principality · Piropa" — the realm's
+  // Plate I's tier span reads "Grand Principality, Piropa" — the realm's
   // own formal name plus whoever holds its crown, read off any row's own
   // " (crown)"-suffixed `sworn_to` (`almanach_reads`'s only place that
   // suffix appears) rather than a field the realm read doesn't carry.
@@ -186,10 +187,7 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
             <span className="label">Realm</span>
             <ol>
               <li className="cur">The Ladder</li>
-              <li className="ro">
-                Charter
-                <small>succession, particles, quiddities</small>
-              </li>
+              <li className="ro">Charter</li>
             </ol>
           </div>
           <div className="mv">
@@ -215,7 +213,10 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
             <RealmSwitcher realm={realm} realms={realms} realmId={realmId} />
             {(realm?.formal_name || crownHolder) && (
               <span className="tier">
-                {[realm?.formal_name, crownHolder].filter(Boolean).join(' · ')}
+                <LabelParts>
+                  {realm?.formal_name}
+                  {crownHolder}
+                </LabelParts>
               </span>
             )}
           </h3>
@@ -278,7 +279,7 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
                   {charter.succession_law.name}
                   {charter.succession_law.codex_entry_id != null && (
                     <>
-                      {' · '}
+                      {' '}
                       <Link to={urls.codexEntry(charter.succession_law.codex_entry_id)}>codex</Link>
                     </>
                   )}
@@ -290,7 +291,10 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
             <dt>particle</dt>
             <dd>
               {charter ? (
-                `${charter.particle.born} · ${charter.particle.taken_in}`
+                <LabelParts>
+                  {charter.particle.born}
+                  {charter.particle.taken_in}
+                </LabelParts>
               ) : (
                 <abbr title="none">—</abbr>
               )}
