@@ -52,6 +52,7 @@ function flameResonance(overrides: Partial<CharacterResonance> = {}): CharacterR
     } as CharacterResonance['resonance_detail'],
     balance: 3,
     lifetime_earned: 10,
+    claimed_at: '2026-01-01T00:00:00Z',
     ...overrides,
   });
 }

@@ -75,6 +75,9 @@ import { makeJournalEntry } from '@/test/utils/journalFixtures';
 function othersEntry(overrides: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
   return makeJournalEntry({
     author: 99,
+    author_name: 'Someone Else',
+    body: 'The rain fell softly on the manor roof.',
+    created_at: '2026-01-01T00:00:00Z',
     title: 'A Quiet Evening',
     author_persona_id: 3,
     ...overrides,

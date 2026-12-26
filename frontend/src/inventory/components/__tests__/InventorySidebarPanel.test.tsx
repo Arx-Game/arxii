@@ -29,6 +29,7 @@ const mockEquipped = vi.mocked(useEquippedItems);
 
 const LINEN_TUNIC: Partial<ItemInstance> = {
   game_object_id: 101,
+  display_description: 'A simple linen tunic, well-tailored.',
   template: {
     id: 10,
     name: 'Linen Tunic',

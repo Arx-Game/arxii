@@ -13,6 +13,9 @@ import { makeJournalEntry } from '@/test/utils/journalFixtures';
 
 const rows = [
   makeJournalEntry({
+    author_name: 'Corvin Ashe',
+    body: 'A third time, then, and plainly.',
+    created_at: '2026-09-18T00:00:00Z',
     title: 'Third correction',
     tags: [{ id: 1, name: 'council' }],
     response_count: 1,

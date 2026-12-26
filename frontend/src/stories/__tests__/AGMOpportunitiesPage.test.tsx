@@ -48,6 +48,8 @@ function createWrapper() {
 // ---------------------------------------------------------------------------
 
 const AGM_BEAT: Partial<Beat> = {
+  chapter_title: 'Chapter One',
+  internal_description: 'Infiltrate the fortress under cover of night.',
   visibility: 'visible',
   player_hint: undefined,
   agm_eligible: true,

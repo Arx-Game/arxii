@@ -3189,7 +3189,7 @@ describe('ActionPanel', () => {
         ],
       });
       vi.mocked(fetchMyQuirks).mockResolvedValue({
-        quirks: [makeQuirk({ id: 13, kind: 'struggle' })],
+        quirks: [makeQuirk({ id: 13, kind: 'struggle', name: 'Taking the bait' })],
       } as unknown as Awaited<ReturnType<typeof fetchMyQuirks>>);
       vi.mocked(fetchReveries).mockResolvedValue({ held: 2, limit: 7 });
     }

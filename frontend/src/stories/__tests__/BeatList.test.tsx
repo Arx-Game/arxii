@@ -44,6 +44,16 @@ import * as storiesQueries from '../queries';
 import * as boundariesQueries from '@/boundaries/queries';
 import { makeBeat } from '@/test/utils/storyFixtures';
 
+function testBeat(overrides: Partial<Beat> = {}): Beat {
+  return makeBeat({
+    episode_title: 'Test Episode',
+    chapter_title: 'Test Chapter',
+    story_title: 'Test Story',
+    internal_description: 'The villain confronts the hero',
+    ...overrides,
+  });
+}
+
 function mockBeatList(beats: Beat[]) {
   vi.mocked(storiesQueries.useBeatList).mockReturnValue({
     data: { count: beats.length, next: null, previous: null, results: beats },
@@ -62,8 +72,8 @@ function mockBeatList(beats: Beat[]) {
 
 describe('BeatList — pending sign-off query-to-prop wiring (#1853)', () => {
   it('forwards a matching entry treasured_subject_ids to the corresponding BeatRow', () => {
-    const beatWithPending = makeBeat();
-    const beatWithoutPending = makeBeat({ id: 2 });
+    const beatWithPending = testBeat();
+    const beatWithoutPending = testBeat({ id: 2 });
     mockBeatList([beatWithPending, beatWithoutPending]);
 
     vi.mocked(boundariesQueries.useMyPendingTreasuredSignoffs).mockReturnValue({
@@ -82,8 +92,8 @@ describe('BeatList — pending sign-off query-to-prop wiring (#1853)', () => {
   });
 
   it('leaves pendingSignoffSubjectIds undefined for a beat with no matching entry', () => {
-    const beatWithPending = makeBeat();
-    const beatWithoutPending = makeBeat({ id: 2 });
+    const beatWithPending = testBeat();
+    const beatWithoutPending = testBeat({ id: 2 });
     mockBeatList([beatWithPending, beatWithoutPending]);
 
     vi.mocked(boundariesQueries.useMyPendingTreasuredSignoffs).mockReturnValue({
@@ -101,7 +111,7 @@ describe('BeatList — pending sign-off query-to-prop wiring (#1853)', () => {
   });
 
   it('calls useMyPendingTreasuredSignoffs with an empty array when tenureId is not provided', () => {
-    mockBeatList([makeBeat(), makeBeat({ id: 2 })]);
+    mockBeatList([testBeat(), testBeat({ id: 2 })]);
 
     vi.mocked(boundariesQueries.useMyPendingTreasuredSignoffs).mockReturnValue({
       data: undefined,

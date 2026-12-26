@@ -10,6 +10,7 @@ import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 const room: WorldBuilderRoom = makeWorldBuilderRoom({
   id: 5,
   name: 'Grand Hall',
+  description: 'A hall.',
   size_name: 'Grand',
   origin: 'story',
   occupant_count: 2,

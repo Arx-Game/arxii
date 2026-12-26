@@ -16,7 +16,12 @@ import { TableMemberRoster } from '../components/TableMemberRoster';
 import { makeGMTable } from '@/test/utils/tableFixtures';
 
 function soloTable(viewerRole: GMTableViewerRole): GMTable {
-  return makeGMTable({ member_count: 1, story_count: 0, viewer_role: viewerRole });
+  return makeGMTable({
+    description: 'A test table',
+    member_count: 1,
+    story_count: 0,
+    viewer_role: viewerRole,
+  });
 }
 
 function makeMembership(overrides: Partial<GMTableMembership> = {}): GMTableMembership {

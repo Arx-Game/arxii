@@ -29,7 +29,7 @@ import { TableBeings } from '../components/TableBeings';
 import { timeLeft } from '../stewardTime';
 import { makeGMTable } from '@/test/utils/tableFixtures';
 
-const table: GMTable = makeGMTable({ member_count: 4, story_count: 0 });
+const table: GMTable = makeGMTable({ name: 'The Whitlow table', member_count: 4, story_count: 0 });
 
 const tiers = [
   { id: 5, name: 'Critical Success', success_level: 2 },

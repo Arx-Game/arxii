@@ -297,6 +297,7 @@ describe('SheetPanel', () => {
         id: 13,
         kind: 'struggle',
         name: 'Taking the bait',
+        description: 'Challenge her and she will rise to it, whatever it costs.',
         visibility: 'public',
         public_reach: 'rumor',
         secret_level: 1,

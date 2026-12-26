@@ -36,6 +36,9 @@ function createWrapper() {
 }
 
 const mockRitual = makeRitual({
+  name: 'Accept Soul Tether',
+  description: 'Form a soul tether bond.',
+  narrative_prose: 'Two souls entwined...',
   input_schema: {
     fields: [
       {

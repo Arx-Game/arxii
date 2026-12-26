@@ -78,7 +78,7 @@ function makeQueryClient(): QueryClient {
  * need a handle on the same client instance the component reads/writes.
  */
 function renderDialog(
-  tables: GMTable[] = [makeGMTable()],
+  tables: GMTable[] = [makeGMTable({ name: 'The Salt Road' })],
   client: QueryClient = makeQueryClient()
 ) {
   const utils = render(
@@ -182,7 +182,7 @@ describe('FinalizeForTableDialog', () => {
     } as unknown as ReturnType<typeof queries.useFinalizeDraftForTable>);
 
     const user = userEvent.setup();
-    renderDialog([makeGMTable({ id: 42 })]);
+    renderDialog([makeGMTable({ id: 42, name: 'The Salt Road' })]);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '42');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');

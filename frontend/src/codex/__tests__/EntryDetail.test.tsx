@@ -25,6 +25,8 @@ import { makeCodexEntry } from '@/test/utils/codexFixtures';
 function shroudEntry(overrides: Partial<CodexEntryDetail> = {}): CodexEntryDetail {
   return makeCodexEntry({
     name: 'The Shroud',
+    summary: 'A grey veil no army and no messenger ever crossed.',
+    lore_content: 'Full lore content.',
     subject: 2,
     subject_name: 'Geography',
     subject_path: [

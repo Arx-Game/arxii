@@ -31,20 +31,8 @@ describe('OutfitCard', () => {
         i,
         makeItemInstance({
           id: i,
-          game_object_id: i + 1000,
-          template: {
-            id: i + 100,
-            name: `Item ${i}`,
-            weight: '1.00',
-            size: 1,
-            value: 0,
-            is_container: false,
-            is_stackable: false,
-            is_consumable: false,
-            is_craftable: true,
-            image_url: '',
-          },
           display_name: `Item ${i}`,
+          display_description: 'A simple piece.',
         })
       )
     );
@@ -85,7 +73,12 @@ describe('OutfitCard', () => {
   });
 
   it('renders without crashing when no callbacks are provided', () => {
-    const slots = [makeSlot(1, makeItemInstance({ display_name: 'Tunic' }))];
+    const slots = [
+      makeSlot(
+        1,
+        makeItemInstance({ display_name: 'Tunic', display_description: 'A simple piece.' })
+      ),
+    ];
     render(<OutfitCard outfit={makeOutfit({ character_sheet: 1, slots: slots })} />);
     expect(screen.getByText('Court Attire')).toBeInTheDocument();
   });

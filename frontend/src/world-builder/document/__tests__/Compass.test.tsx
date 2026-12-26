@@ -92,6 +92,7 @@ vi.mock('../../atlas/AddDialog', () => ({
 
 function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
   return makeWorldBuilderRoom({
+    name: 'City Center',
     is_outdoor: true,
     enclosure: 'open_air',
     grid_x: null,

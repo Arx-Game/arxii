@@ -241,6 +241,7 @@ describe('Codex Query Hooks', () => {
       const mockEntry = makeCodexEntry({
         name: 'Bene',
         summary: 'Resonance of giving',
+        lore_content: 'Full content',
         subject_name: 'Celestial',
         subject_path: [
           { type: 'category' as const, id: 1, name: 'Magic' },

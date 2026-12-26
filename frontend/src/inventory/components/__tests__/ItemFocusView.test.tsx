@@ -89,6 +89,8 @@ function silverBrooch(overrides: Partial<ItemInstance> = {}): ItemInstance {
       sort_order: 4,
     },
     display_name: 'Silver Brooch',
+    display_description:
+      'A delicate **silver brooch** etched with:\n\n- looping vines\n- a single garnet\n\nIts clasp turns smoothly.',
     ...overrides,
   });
 }

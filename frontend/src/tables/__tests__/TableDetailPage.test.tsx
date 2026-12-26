@@ -78,7 +78,13 @@ function createWrapper(path = '/tables/1') {
 // ---------------------------------------------------------------------------
 
 function visitedTable(overrides: Partial<GMTable> = {}): GMTable {
-  return makeGMTable({ member_count: 3, story_count: 2, viewer_role: 'none', ...overrides });
+  return makeGMTable({
+    description: 'A test table',
+    member_count: 3,
+    story_count: 2,
+    viewer_role: 'none',
+    ...overrides,
+  });
 }
 
 // ---------------------------------------------------------------------------

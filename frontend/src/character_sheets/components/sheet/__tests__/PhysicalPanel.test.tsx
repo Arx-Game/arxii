@@ -4,10 +4,12 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { PhysicalPanel } from '../PhysicalPanel';
 import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const sheet = makeCharacterSheet({
+  identity: {} as CharacterSheetPayload['identity'],
   appearance: {
     height_inches: null,
     height_band: null,

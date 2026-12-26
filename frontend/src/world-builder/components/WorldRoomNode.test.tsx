@@ -9,6 +9,7 @@ import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 const baseRoom: WorldBuilderRoom = makeWorldBuilderRoom({
   id: 1,
   is_social_hub: true,
+  name: 'Golden Hart Taproom',
   fixture_key: 'arx-city/golden-hart-taproom',
 });
 

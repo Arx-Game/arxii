@@ -95,7 +95,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={false}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );
@@ -108,7 +108,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );
@@ -123,7 +123,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );
@@ -138,7 +138,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );
@@ -159,7 +159,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );
@@ -191,7 +191,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit({ slots: [slot] })}
+        outfit={makeOutfit({ description: 'Silks and silver.', slots: [slot] })}
         carriedItems={[]}
       />
     );
@@ -211,7 +211,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit({ slots: [slot] })}
+        outfit={makeOutfit({ description: 'Silks and silver.', slots: [slot] })}
         carriedItems={[]}
       />
     );
@@ -242,7 +242,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[carried]}
       />
     );
@@ -278,7 +278,7 @@ describe('EditOutfitDialog', () => {
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit()}
+        outfit={makeOutfit({ description: 'Silks and silver.' })}
         carriedItems={[]}
       />
     );

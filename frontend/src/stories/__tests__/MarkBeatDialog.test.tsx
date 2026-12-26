@@ -35,11 +35,20 @@ import * as queries from '../queries';
 import { toast } from 'sonner';
 import { makeBeat } from '@/test/utils/storyFixtures';
 
+function testBeat(overrides: Partial<Beat> = {}): Beat {
+  return makeBeat({
+    episode_title: 'Test Episode',
+    chapter_title: 'Test Chapter',
+    story_title: 'Test Story',
+    ...overrides,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const mockGmMarkedBeat: Beat = makeBeat({ id: 200, story_id: 1, order: 2, can_mark: true });
+const mockGmMarkedBeat: Beat = testBeat({ id: 200, story_id: 1, order: 2, can_mark: true });
 
 // ---------------------------------------------------------------------------
 // Helpers

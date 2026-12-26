@@ -5,6 +5,7 @@ import type { PayerOption } from '../../../types';
 import { makePayerOption, makeThread } from '@/test/utils/threadFixtures';
 
 const thread = makeThread({
+  name: 'Pyromancy',
   level: 30,
   target_kind: 'GIFT',
   resonance_name: 'Fury',

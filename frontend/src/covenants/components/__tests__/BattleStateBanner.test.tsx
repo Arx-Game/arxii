@@ -75,6 +75,8 @@ const makeCovenant = (overrides: Partial<CovenantWithBattleState> = {}): Covenan
     ...overrides,
   }) as CovenantWithBattleState;
 
+const riseRitual = (): RitualWithSchema => makeRitual({ id: 200, name: 'Call the Banners' });
+
 function mockRituals(rituals: RitualWithSchema[], isLoading = false) {
   const data: PaginatedRitualList = {
     count: rituals.length,
@@ -108,7 +110,7 @@ describe('BattleStateBanner', () => {
 
   it('renders the dormant banner with an enabled Raise button that opens the dialog', async () => {
     const user = userEvent.setup();
-    mockRituals([makeRitual({ id: 200 })]);
+    mockRituals([riseRitual()]);
 
     render(
       <BattleStateBanner
@@ -130,7 +132,7 @@ describe('BattleStateBanner', () => {
   it('renders a Stand Down button that calls the stand-down mutation when risen', async () => {
     const user = userEvent.setup();
     const mutate = mockStandDown();
-    mockRituals([makeRitual({ id: 200 })]);
+    mockRituals([riseRitual()]);
 
     render(
       <BattleStateBanner
@@ -148,7 +150,7 @@ describe('BattleStateBanner', () => {
   });
 
   it('renders nothing for a non-battle covenant', () => {
-    mockRituals([makeRitual({ id: 200 })]);
+    mockRituals([riseRitual()]);
 
     const { container } = render(
       <BattleStateBanner
@@ -163,7 +165,7 @@ describe('BattleStateBanner', () => {
   });
 
   it('disables Raise for a non-active member', () => {
-    mockRituals([makeRitual({ id: 200 })]);
+    mockRituals([riseRitual()]);
 
     render(
       <BattleStateBanner

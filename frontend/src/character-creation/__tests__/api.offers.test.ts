@@ -56,6 +56,7 @@ describe('character-creation/api getDraftOffers', () => {
         makeVisibleOffer({
           distinction_id: 42,
           name: 'Silver Tongue',
+          player_line: 'You always know the right thing to say.',
           chapter: 'glimpse',
           opener_label: 'Wonder',
           cost_per_rank: 5,
