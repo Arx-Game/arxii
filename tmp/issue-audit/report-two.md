@@ -105,7 +105,7 @@ Tasks:
 ### #2844 Placeholder tuning constants
 
 The admin rows moved to #5341. What is left is still Python:
-- `world/tasking/spy_payouts.py:26-30` (report days, coin bands; residue difficulty also here).
+- `world/tasking/spy_payouts.py:26-30` (report days, coin bands; the `RESIDUE_TRAIL_DIFFICULTY` the issue lists no longer exists).
 - `world/societies/houses/constants.py:44-59` (covert window, opportunity lifetime, ambient spawn percents, boons).
 - `world/societies/proclamations.py:31-32` (`_SUPPORT_PCT`, `_PROVOKE_PCT`).
 
