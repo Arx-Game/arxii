@@ -13,7 +13,7 @@ export function EmailVerifyPage() {
     const performVerification = async () => {
       if (!key) {
         setStatus('error');
-        setErrorMessage('Invalid verification link - missing key');
+        setErrorMessage('This verification link is not complete.');
         return;
       }
 
@@ -23,9 +23,7 @@ export function EmailVerifyPage() {
       } catch (error) {
         setStatus('error');
         setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : 'Failed to verify email. The link may be expired or invalid.'
+          error instanceof Error ? error.message : 'That link did not work. It may have expired.'
         );
       }
     };
@@ -55,9 +53,6 @@ export function EmailVerifyPage() {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-foreground">Verifying Email</h1>
-          <p className="mt-2 text-muted-foreground">
-            Please wait while we verify your email address...
-          </p>
         </div>
       </div>
     );
@@ -83,18 +78,10 @@ export function EmailVerifyPage() {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-foreground">Email Verified!</h1>
-          <p className="mt-2 text-muted-foreground">
-            Your email address has been successfully verified. You can now log in to {SITE_NAME}!
-          </p>
+          <p className="mt-2 text-muted-foreground">You can now log in to {SITE_NAME}.</p>
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-md bg-green-50 p-4">
-            <p className="text-sm text-green-800">
-              🎉 Welcome to {SITE_NAME}! You can now log in and start playing.
-            </p>
-          </div>
-
           <Button asChild className="w-full">
             <Link to="/login">Continue to Login</Link>
           </Button>
@@ -122,7 +109,6 @@ export function EmailVerifyPage() {
           </svg>
         </div>
         <h1 className="text-2xl font-bold text-foreground">Verification Failed</h1>
-        <p className="mt-2 text-muted-foreground">We couldn't verify your email address.</p>
       </div>
 
       <div className="space-y-4">

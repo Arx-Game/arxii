@@ -35,7 +35,7 @@ const COPY: Record<
   freeze: {
     title: (name) => `Freeze ${name}?`,
     body: (name) =>
-      `${name} keeps everything and stops using a slot. Thawing is possible after 30 days.`,
+      `${name} keeps everything and stops using a slot. ${name} can be thawed after 30 days.`,
   },
   thaw: {
     title: (name) => `Thaw ${name}?`,

@@ -90,7 +90,7 @@ function OccasionsPlate() {
         Occasions
       </PlateHead>
       {events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No events scheduled. How indolent.</p>
+        <p className="text-sm text-muted-foreground">No events scheduled.</p>
       ) : (
         <div className="divide-y">
           {events.slice(0, 5).map((event) => (
@@ -115,7 +115,7 @@ function CrierPlate() {
         The Crier
       </PlateHead>
       {gemits.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No news. A little unsettling.</p>
+        <p className="text-sm text-muted-foreground">No news.</p>
       ) : (
         <ul className="space-y-2">
           {gemits.map((gemit) => (
