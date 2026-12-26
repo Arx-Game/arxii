@@ -200,6 +200,12 @@ defenses:
   ownership-role-gated *installation rights* beyond the existing owner/tenant Project
   gate (see "Ownership design notes" below).
 
+## Built (2026-12-25, #5866, a whole grid from one table)
+
+- The Import Data page takes a city's areas, rooms and exits as one pasted table, previews every
+  row and makes them all or none (`web/admin/import_hub/grid.py`). It adds only. The rooms are
+  drafts unless staff tick the box that opens them. The Atlas stays the place to edit them.
+
 ## Built (2026-07-17, epic #2436 slice 1 / #2448 — grid identity + export/import)
 
 - **Authored-vs-runtime grid identity (ADR-0140):** `Area` gained a permanent unique

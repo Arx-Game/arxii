@@ -4006,7 +4006,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 - **Import Data hub (#5001):** the admin header's Import Data button opens
   `web/admin/import_hub/` (`import_hub`): the table pastes (distinctions; place names,
   `place_names.py`, `culture | name | weight`, additions only, the production route for the
-  realm place banks), the JSON fixture upload (disaster recovery), the content-repo load. Pastes
+  realm place banks; a city grid, `grid.py`, `area`/`room`/`exit` rows, #5866), the JSON fixture upload (disaster recovery), the content-repo load. Pastes
   share `web/admin/paste_common.py` and `templates/admin/_paste_preview.html`; a superuser with
   no contributor is linked and credited on the spot. Details: `src/web/admin/CLAUDE.md`.
 - **Distinctions are offered by CG chapter, not gated by a stage (#3675, ADR-0280):** the
