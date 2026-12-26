@@ -12,11 +12,13 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.db.models import OuterRef, QuerySet, Subquery
 
+from core.message_text import as_written
 from world.scenes.constants import PlaceStatus, SceneAction, ScenePrivacyMode
 from world.scenes.models import Scene
 from world.scenes.place_models import Place, PlacePresence
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -45,14 +47,17 @@ def create_scene_in_room(
     name: str,
     privacy_mode: ScenePrivacyMode,
     event: Event | None = None,
+    by_account: AccountDB | None = None,
 ) -> Scene:
     """Create the active scene of a room, and announce it to the people there (#5753).
 
     Every new scene that is held in a room is created here, so every one is announced. The
     announcement goes out when the transaction commits: whoever creates the scene marks its
     owners in the same transaction, and each page is told whether its player is one.
+    ``by_account`` is the player whose own command begins the scene and answers them.
     """
     from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+    from world.scenes.scene_admin_services import tell_telnet_of_scene  # noqa: PLC0415
     from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
 
     scene = Scene.objects.create(name=name, room=room, privacy_mode=privacy_mode, event=event)
@@ -62,6 +67,9 @@ def create_scene_in_room(
     # (lines not recorded in it, its GM refused the GM verbs) until a reload.
     invalidate_active_scene_cache(room)
     transaction.on_commit(lambda: broadcast_scene_message(scene, SceneAction.START))
+    tell_telnet_of_scene(
+        room, f"A scene begins here: {as_written(scene.name)}.", by_account=by_account
+    )
     return scene
 
 
@@ -70,6 +78,7 @@ def ensure_scene_for_location(
     *,
     name: str | None = None,
     privacy_mode: ScenePrivacyMode | None = None,
+    by_account: AccountDB | None = None,
 ) -> Scene:
     """Get or create an active scene for the given room.
 
@@ -82,6 +91,7 @@ def ensure_scene_for_location(
         name: Optional name for a new scene. Defaults to room name.
         privacy_mode: Privacy for a newly-created scene. When omitted, derived
             from the room — PUBLIC if publicly listed, else PRIVATE.
+        by_account: The player whose own command begins the scene, if one does.
 
     Returns:
         The active Scene for this room.
@@ -98,7 +108,10 @@ def ensure_scene_for_location(
         )
 
     scene = create_scene_in_room(
-        room, name=name or f"Scene at {room.key}", privacy_mode=privacy_mode
+        room,
+        name=name or f"Scene at {room.key}",
+        privacy_mode=privacy_mode,
+        by_account=by_account,
     )
 
     # Auto-engage Durance covenant for room occupants when a new scene starts (Slice B §4.10)

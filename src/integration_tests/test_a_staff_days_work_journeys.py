@@ -45,6 +45,7 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
+    TechniqueStyleFactory,
 )
 from world.magic.models import Technique
 from world.magic.models.techniques import ConditionTargetKind
@@ -155,9 +156,9 @@ class AWrittenTechniqueInAFight(JourneyCase):
             encounter=self.encounter, name="Hound", health=200, max_health=200
         )
 
-    def _technique(self, name: str, **fields) -> Technique:
+    def _technique(self, name: str, *, style=None, **fields) -> Technique:
         technique = TechniqueFactory(
-            gift=GiftFactory(name="Tide"),
+            gift=GiftFactory(name="Tide", style=style),
             name=name,
             target_type=ActionTargetType.SINGLE,
             anima_cost=1,
@@ -192,8 +193,8 @@ class AWrittenTechniqueInAFight(JourneyCase):
             .content
         )
 
-    def _holding_technique(self) -> Technique:
-        technique = self._technique("Undertow")
+    def _holding_technique(self, **fields) -> Technique:
+        technique = self._technique("Undertow", **fields)
         TechniqueAppliedConditionFactory(
             technique=technique,
             condition=ConditionTemplateFactory(name="Brinebound"),
@@ -207,6 +208,22 @@ class AWrittenTechniqueInAFight(JourneyCase):
         line = self._line(self._holding_technique())
 
         self.assertEqual(line, "Hobb’s Undertow lands on Hound.")
+
+    @tag("regression")
+    def test_whoever_cannot_tell_who_cast_does_not_read_a_miss(self) -> None:
+        """Regression for the line of a hidden caster, which told the same success as a miss."""
+        self.make_player("Mira", room=self.encounter.room)
+        technique = self._holding_technique(
+            style=TechniqueStyleFactory(name="Veiled", cast_concealment=3)
+        )
+
+        self._line(technique)
+
+        lines = Interaction.objects.filter(mode=InteractionMode.OUTCOME)
+        self.assertCountEqual(
+            lines.values_list("content", flat=True),
+            ["Hobb’s Undertow lands on Hound.", "Something takes hold of Hound."],
+        )
 
     def test_a_technique_that_deals_no_damage_can_still_miss(self) -> None:
         line = self._line(self._holding_technique(), outcome="Failure")
