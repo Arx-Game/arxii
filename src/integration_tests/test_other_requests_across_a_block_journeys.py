@@ -23,7 +23,7 @@ from actions.constants import ActionTargetType, TargetKind as ActionTargetKind
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
-from integration_tests.test_sineating_journeys import ENTREAT, SineatingJourneyCase
+from integration_tests.test_sineating_journeys import ENTREAT, OPTIONS, SineatingJourneyCase
 from world.action_points.models import ActionPointConfig
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
@@ -481,6 +481,20 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             )
             counts.append(blocks_read())
         self.assertEqual(len(set(counts)), 1, counts)
+
+    def test_the_composer_offers_no_plea_to_a_closed_sineater(self) -> None:
+        """Regression for #5846: the composer offered a plea that the pose then refused."""
+        row = self.sineating_plea()
+
+        def offered() -> list[str]:
+            sheet = self.ysmay.sheet_data.pk
+            answer = self.web_of(self.ysmay).get(f"{OPTIONS}?character_sheet={sheet}")
+            return [each["role"] for each in answer.json()["results"]]
+
+        self.assertEqual(offered(), ["entreat"])
+        self.block(row)
+        self.assertEqual(offered(), [])
+        self.assertFalse(BlockContactFlag.objects.exists())
 
     def test_a_refused_plea_posts_no_pose(self) -> None:
         """Regression for #5846: the room read the pose, and then she was refused."""
