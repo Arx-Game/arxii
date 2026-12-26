@@ -158,7 +158,7 @@ async function creation(page: Page, stage: number, firstCard: boolean) {
 
 const panelOf = (page: Page) => page.locator('.interview .chapter > aside');
 
-/** The "Selections" part of the right-hand panel: what it reads and how it is set. */
+/** The "CG selections" part of the right-hand panel: what it reads and how it is set. */
 async function selections(page: Page) {
   const panel = panelOf(page);
   const style = (target: Locator) =>
@@ -178,11 +178,13 @@ async function selections(page: Page) {
     heading: await panel.locator('.record-rail .rail-label').textContent(),
     labels: await panel.locator('.record-rail dt').allTextContents(),
     values: await panel.locator('.record-rail dd').allTextContents(),
+    stageLine: await panel.locator('.rail-ledger').textContent(),
     box: { x: Math.round(box.x), width: Math.round(box.width) },
     panelBorder: await panel.evaluate((el) => getComputedStyle(el).borderLeft),
     headingStyle: await style(panel.locator('.record-rail .rail-label')),
     labelStyle: await style(panel.locator('.record-rail dt').first()),
     valueStyle: await style(panel.locator('.record-rail dd').first()),
+    stageLineStyle: await style(panel.locator('.rail-ledger')),
   };
 }
 
@@ -198,30 +200,10 @@ test.describe('character creation, three fixes from a look at production (#5148)
     if (oldBuild) return;
 
     const life = await selections(page);
-    expect(life.heading).toBe('Selections');
-    expect(life.labels).toEqual([
-      'Origin',
-      'Beginning',
-      'Species',
-      'Gender',
-      'Surname',
-      'Path',
-      'Tradition',
-      'CG points',
-    ]);
-    expect(life.values).toEqual([
-      'Arx City',
-      'Misbegotten',
-      'Human',
-      'Female',
-      'not yet chosen',
-      'not yet chosen',
-      'not yet chosen',
-      '5 of 100 spent',
-    ]);
-    // #5705 took the stage line off the panel; the stage number stands over the title.
-    await expect(page.locator('.interview .rail-ledger')).toHaveCount(0);
-    await expect(page.locator('.interview .chapter-no')).toHaveText('Stage 3 of 10');
+    expect(life.heading).toBe('CG selections');
+    expect(life.labels).toEqual(['Origin', 'Beginnings', 'Species', 'Gender', 'CG points']);
+    expect(life.values).toEqual(['Arx City', 'Misbegotten', 'Human', 'Female', '5 of 100 spent']);
+    expect(life.stageLine).toBe('Stage 3 of 10');
 
     // The choices come after it in the same panel, by life stage, with their prices.
     const panel = panelOf(page);
@@ -253,12 +235,13 @@ test.describe('character creation, three fixes from a look at production (#5148)
     await page.screenshot({ path: shot('3-heritage-panel.png') });
     expect(heritage.labels).toEqual(life.labels);
     expect(heritage.values).toEqual(life.values);
-    await expect(page.locator('.interview .rail-ledger')).toHaveCount(0);
+    expect(heritage.stageLine).toBe('Stage 2 of 10');
     expect(heritage.box).toEqual(life.box);
     expect(heritage.panelBorder).toBe(life.panelBorder);
     expect(heritage.headingStyle).toEqual(life.headingStyle);
     expect(heritage.labelStyle).toEqual(life.labelStyle);
     expect(heritage.valueStyle).toEqual(life.valueStyle);
+    expect(heritage.stageLineStyle).toEqual(life.stageLineStyle);
     expect(errors).toEqual([]);
   });
 
@@ -302,8 +285,7 @@ test.describe('character creation, three fixes from a look at production (#5148)
     await expect(box).toHaveCount(0);
     // Bring the card into the window first and let the scroll finish: scrolling closes
     // the box, and `hover()` would otherwise scroll and point in one step.
-    // Centred, so there is room under the word: near the window's foot the box opens above.
-    await bookishCard.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await bookishCard.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await poise.hover();
     await page.screenshot({ path: shot('5-hover-on-poise.png') });
@@ -343,7 +325,7 @@ test.describe('character creation, three fixes from a look at production (#5148)
     // After a scroll has closed the box, the next movement over the word shows it again.
     await poise.hover();
     await expect(box).toBeVisible();
-    await page.mouse.wheel(0, -40);
+    await page.mouse.wheel(0, 40);
     await expect(box).toHaveCount(0);
     await page.waitForTimeout(300);
     const at = (await poise.boundingBox())!;

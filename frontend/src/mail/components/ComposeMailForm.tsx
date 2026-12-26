@@ -185,16 +185,15 @@ function LetterForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-2">
       <div className="flex gap-2">
-        {replyTo || initialRecipientTenureId != null ? (
+        {initialRecipientTenureId != null ? (
           <div className="flex w-64 flex-col justify-end pb-1">
-            <span className="text-sm font-medium">
-              To: {replyTo ? replyTo.sender_display : initialRecipientDisplay}
-            </span>
+            <span className="text-sm font-medium">To: {initialRecipientDisplay}</span>
           </div>
         ) : (
           <TenureSearch
+            key={replyTo?.id ?? 'new'}
             value={recipient}
-            initialDisplay={recipientName}
+            initialDisplay={replyTo ? '' : recipientName}
             onChange={(id, name) => address(id, name ?? '', senderTenure)}
           />
         )}

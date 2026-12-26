@@ -13088,10 +13088,6 @@ WebSocket-based game interface for MUD interaction.
   open), `CHARACTER_DIED`, `ESTATE_SETTLEMENT_OPENED` and `OOB`.
   `src/web/tests/test_message_type_parity.py` fails when a server type has no case in
   `frontend/src/hooks/types.ts`.
-- **A game Server stopped and started alone:** the Portal keeps the web sockets, but no
-  character is in the world on them. After a cold start `portal_sessions_sync`
-  (`server/conf/sessionhandler.py`) closes each signed-in web socket that holds no
-  character, with no reason, so the client connects again and takes its character up.
 - **Source:** `frontend/src/game/`
 
 ### Roster UI

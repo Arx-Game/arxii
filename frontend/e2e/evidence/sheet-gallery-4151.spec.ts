@@ -255,7 +255,6 @@ function sheetPayload(viewer: 'owner' | 'stranger' | 'friend') {
   return {
     id: SHEET_ID,
     can_edit: owner,
-    staff_edit: null,
     identity: {
       name: 'Ilsavet du Verane',
       fullname: 'Ilsavet du Verane',
@@ -278,7 +277,6 @@ function sheetPayload(viewer: 'owner' | 'stranger' | 'friend') {
       worship: null,
       worship_sincere: null,
       current_mood: null,
-      mood: [],
       vacancy: null,
     },
     appearance: {
@@ -288,28 +286,23 @@ function sheetPayload(viewer: 'owner' | 'stranger' | 'friend') {
       description: '',
       form_traits: [],
       striking_features: [],
-      unknown_lines: [],
     },
     stats: {},
-    buffed_stats: {},
-    bonuses: [],
     skills: [],
     path: null,
     distinctions: [],
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
+      never_do: '',
+      protect: '',
+      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
     },
     goals: [],
-    quirks: [],
-    known_for: [],
     beats: [],
-    secrets: [],
-    natural_weapons: [],
-    combat_style: null,
     personas: [],
     theming: {},
     profile_picture: lookUrl('coat', 120, 30, 360),
@@ -362,18 +355,6 @@ async function mockSheet(page: Page, viewer: 'owner' | 'stranger' | 'friend') {
     }
     if (p === `/api/roster/kin/tree/${SHEET_ID}/`)
       return route.fulfill({ json: { family: null, nodes: [], parentage: [], unions: [] } });
-    if (p === '/api/goals/my-goals/') {
-      return route.fulfill({
-        json: {
-          goals: [],
-          points_used: 0,
-          points_total: 30,
-          points_remaining: 30,
-          point_limit: 30,
-        },
-      });
-    }
-    if (p === '/api/quirks/my-quirks/') return route.fulfill({ json: { quirks: [] } });
     if (p === '/api/roster/mail/unread-count/') return route.fulfill({ json: { count: 0 } });
     if (p.startsWith('/api/vitals/'))
       return route.fulfill({ status: 404, json: { detail: 'Not provided by this fixture.' } });
@@ -418,11 +399,7 @@ test.describe('The Gallery (#4151) on the production bundle', () => {
     await expect(page.getByText('Click a look to wear it.')).toHaveCount(0);
     await page.screenshot({ path: shot('01-owner-plate-1280.png') });
     await openGallery(page);
-    // Two facts set apart by space, with no dot between them (#5627).
-    await expect(page.locator('.gallery-count span > span')).toHaveText([
-      '9 pictures',
-      '10.9 MB of 100.0 MB',
-    ]);
+    await expect(page.getByText('9 pictures · 10.9 MB of 100.0 MB')).toBeVisible();
     await page.screenshot({ path: shot('02-owner-gallery-1280.png'), fullPage: true });
     await page.locator('.gallery-looks .gallery-pic').first().hover();
     await page.screenshot({ path: shot('03-owner-hover-look-1280.png'), fullPage: true });

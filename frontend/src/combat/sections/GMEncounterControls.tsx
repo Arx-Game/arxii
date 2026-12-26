@@ -466,7 +466,7 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
         <div className="space-y-1">
           <Label className="text-[10px]">Pace</Label>
           <Select value={encounter.pace_mode} onValueChange={handlePaceChange}>
-            <SelectTrigger data-testid="encounter-pace-select" className="h-8 w-56 text-xs">
+            <SelectTrigger data-testid="encounter-pace-select" className="h-8 w-32 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -19,7 +19,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/components/AuthProvider';
 import type { AccountData } from '@/evennia_replacements/types';
 import { GamePage } from '@/game/GamePage';
-import { RoomPanel } from '@/game/components/RoomPanel';
 import { useGameSocket, __resetGameSocketModuleStateForTests } from '@/hooks/useGameSocket';
 import { TrainingCard } from '@/progression/components/advancement/TrainingCard';
 import { queryClient } from '@/queryClient';
@@ -776,23 +775,5 @@ describe('the composer after the tab changes its character', () => {
         { action: 'pose', kwargs: expect.objectContaining({ text: 'bows.' }) },
       ],
     ]);
-  });
-});
-
-// Regression for a pressed Reconnect that waited without a limit on a save that hangs.
-describe('a pressed Reconnect', () => {
-  it('connects although the save of the character hangs', async () => {
-    selectAnswer = 'hangs';
-    queryClient.setQueryData(['my-roster-entries'], roster);
-    renderPage(<RoomPanel character="Bram" room={null} scene={null} />);
-    await waitFor(() => expect(store.getState().auth.account).not.toBeNull());
-    act(() => {
-      store.dispatch(startSession('Bram'));
-    });
-    fromHere();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
-
-    await waitFor(() => expect(log).toEqual(['save 2', 'socket']), { timeout: 4000 });
   });
 });

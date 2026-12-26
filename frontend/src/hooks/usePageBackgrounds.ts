@@ -35,9 +35,6 @@ export function pageBackgroundStyle(
   if (artUrl) {
     return { backgroundImage: `url(${artUrl})`, backgroundSize: 'cover' };
   }
-  // The theme sets how light the gradient is, so the page's text can be read on it.
-  const [color1, color2] = getGradientColors(gradientSeed).map((color, stop) =>
-    color.replace(/\d+%\)$/, `var(--page-wash-${stop + 1}))`)
-  );
+  const [color1, color2] = getGradientColors(gradientSeed);
   return { background: `linear-gradient(135deg, ${color1}, ${color2})` };
 }

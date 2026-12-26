@@ -37,9 +37,6 @@ KEPT_KEY = "kept_through_own_ban"
 class ServerSessionHandler(BaseServerSessionHandler):
     """Evennia's handler, with a ban check at sign-in and a close the web client keeps to."""
 
-    #: Set by ``at_server_cold_start`` and read by the session sync that follows it.
-    started_cold = False
-
     def login(self, session, account, force=False, testmode=False):
         """Refuse a banned account; every other sign-in is Evennia's.
 
@@ -67,21 +64,6 @@ class ServerSessionHandler(BaseServerSessionHandler):
             super().portal_sessions_sync(portalsessionsdata)
         finally:
             self._end_banned_sessions()
-        if self.started_cold:
-            self.started_cold = False
-            self._reconnect_web_sessions_without_a_character()
-
-    def _reconnect_web_sessions_without_a_character(self) -> None:
-        """Close the web sockets a stopped Server left signed in and out of the world.
-
-        A Server that stops takes every character out of play, and the Portal keeps the
-        sockets. The web client takes its character up on a new socket only, so an idle page
-        would miss every new line while it still said "In world". No reason goes with the
-        close, so the client connects again.
-        """
-        for session in self._account_sessions():
-            if not session.puppet and self._on_web(session):
-                self.disconnect(session, reason="")
 
     def enforce_ban(self, ban: Bans, typed_by: AccountDB) -> None:
         """End the open sessions a ban covers, except those of the account that typed it.

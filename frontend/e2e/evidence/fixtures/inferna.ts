@@ -569,13 +569,10 @@ export function buildPiropaDocument(published: boolean): HouseDocument {
       particle: { born: 'aza', taken_in: 'azas' },
       default_succession_law: { name: 'Infernal Enatic - Durance', codex_entry_id: 12 },
       patron: null,
-      charter_questions: [],
-      facets: [
+      aspects: [
         {
           definition: 'Quiddity',
-          definition_id: 1,
           option: 'Glamour',
-          option_id: 101,
           description:
             "Grandeur is the house's due, and a slight is answered before the ball has ended.",
           being_name: '',
@@ -592,7 +589,6 @@ export function buildPiropaDocument(published: boolean): HouseDocument {
       observances: [],
     },
     family: {
-      family_id: 5001,
       nodes: [
         {
           id: 1,
@@ -682,57 +678,20 @@ export function buildPiropaDocument(published: boolean): HouseDocument {
       obligation_pct: null,
       holds: 'the crown',
       demesne: [
-        {
-          title_id: PERDITION,
-          name: 'Perdition',
-          held_by: 'Piropa',
-          demesne: 0,
-          vassals: 0,
-          population: 0,
-        },
-        {
-          title_id: BOCHORNO,
-          name: 'Bochorno',
-          held_by: 'Piropa',
-          demesne: 0,
-          vassals: 0,
-          population: 0,
-        },
-        {
-          title_id: LUMBRE,
-          name: 'Lumbre',
-          held_by: 'Piropa',
-          demesne: 0,
-          vassals: 0,
-          population: 0,
-        },
-        {
-          title_id: SEAWATCH,
-          name: 'Seawatch',
-          held_by: 'Piropa',
-          demesne: 0,
-          vassals: 0,
-          population: 0,
-        },
+        { title_id: PERDITION, name: 'Perdition', held_by: 'Piropa', demesne: 0, vassals: 0 },
+        { title_id: BOCHORNO, name: 'Bochorno', held_by: 'Piropa', demesne: 0, vassals: 0 },
+        { title_id: LUMBRE, name: 'Lumbre', held_by: 'Piropa', demesne: 0, vassals: 0 },
+        { title_id: SEAWATCH, name: 'Seawatch', held_by: 'Piropa', demesne: 0, vassals: 0 },
       ],
       vassals: [
-        {
-          title_id: ARDOR,
-          name: 'Ardor',
-          held_by: 'Solano',
-          demesne: 2,
-          vassals: 0,
-          population: 0,
-        },
-        { title_id: FERVOR, name: 'Fervor', held_by: '', demesne: 2, vassals: 2, population: 0 },
-        { title_id: CALDERA, name: 'Caldera', held_by: '', demesne: 1, vassals: 1, population: 0 },
-        { title_id: UNDEF_DUCHY, name: '', held_by: '', demesne: 1, vassals: 0, population: 0 },
+        { title_id: ARDOR, name: 'Ardor', held_by: 'Solano', demesne: 2, vassals: 0 },
+        { title_id: FERVOR, name: 'Fervor', held_by: '', demesne: 2, vassals: 2 },
+        { title_id: CALDERA, name: 'Caldera', held_by: '', demesne: 1, vassals: 1 },
+        { title_id: UNDEF_DUCHY, name: '', held_by: '', demesne: 1, vassals: 0 },
       ],
       realm_id: REALM_ID,
       default_tithe_pct: 10,
       realm_theme: 'inferna',
-      holds_title_id: VAMPA,
-      holds_tier: 'duchy',
     },
     lands: {
       count: 4,
@@ -791,10 +750,5 @@ export function buildPiropaDocument(published: boolean): HouseDocument {
         description: '',
       },
     ],
-    // #4239: the chapters every family page carries. This house holds no turf.
-    books: { income_week: 1200, uncollected: 300, treasury: 5000, streams: 3 },
-    forces: [],
-    openings: { appable: [], posts: [], vacant_seats: [] },
-    turf: null,
   };
 }

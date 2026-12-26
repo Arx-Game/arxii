@@ -4,6 +4,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import {
   CHARACTER,
   mockRestRoutes,
+  NYX,
   reachReadySession,
   type Connection,
 } from '../support/gameHarness';
@@ -445,11 +446,6 @@ async function openScene(
       `/api/actions/characters/${CHARACTER.character_id}/personas/${SER_ALDRIC.persona_id}/menu/`
     ) {
       await route.fulfill({ json: ALDRIC_MENU });
-    } else if (p === `/api/actions/characters/${CHARACTER.character_id}/people-here/`) {
-      // Who the character sees here, which the target pickers list (#5777).
-      await route.fulfill({
-        json: [{ persona_id: SER_ALDRIC.persona_id, name: SER_ALDRIC.name, thumbnail_url: null }],
-      });
     } else if (p === '/api/scenes/1/') {
       await route.fulfill({ json: SCENE });
     } else if (p === '/api/goals/my-goals/') {
@@ -463,11 +459,7 @@ async function openScene(
     } else if (p === '/api/magic/threads/') {
       await route.fulfill({ json: { count: 1, next: null, previous: null, results: [THREAD] } });
     } else if (p === '/api/magic/applicable-pulls/') {
-      // Who is asking travels as a header (#5643); the body holds only the action's context.
-      sent.applicablePulls.push({
-        ...(route.request().postDataJSON() as Record<string, unknown>),
-        acting_character: route.request().headers()['x-character-id'],
-      });
+      sent.applicablePulls.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({
         json: [
           {
@@ -588,7 +580,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expect(panel.getByText('Thread', { exact: true })).toBeVisible();
         await expect(panel.getByText('Her rivalry with Ser Aldric')).toBeVisible();
         expect(sent.applicablePulls.at(-1)).toMatchObject({
-          acting_character: String(CHARACTER.character_id),
+          character_sheet_id: CHARACTER.character_id,
           target_persona_id: 99,
           scene_id: 1,
           exclude_gift: true,
@@ -682,17 +674,12 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
 
         await page.getByRole('button', { name: 'Attach action' }).click();
         await page.getByRole('button', { name: 'Intimidate' }).click();
-        // An action on a person asks who it is for before it is attached (#5777).
-        await page.getByRole('button', { name: 'Ser Aldric' }).click();
-        await expect(page.getByRole('button', { name: 'Detach action' })).toContainText(
-          'Ser Aldric'
-        );
+        await expect(page.getByRole('button', { name: 'Detach action' })).toBeVisible();
         const composer = page.locator('.play-composer-safe');
-        // The draft is the composer's one textarea; the Context has inputs of its own.
         await composer
-          .locator('textarea')
+          .getByRole('textbox')
           .fill('sets her cup down very carefully. "Say that again," she says, already standing.');
-        // An action on someone opens the Context by itself (#5381), so nothing is clicked here.
+        await composer.getByRole('button', { name: 'Context' }).click();
         await composer
           .getByRole('combobox', { name: 'Goal' })
           .selectOption({ label: '1. Win the summer tourney' });
@@ -725,7 +712,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         }
         await page.screenshot({ path: shot(`composer-context-${theme}-${at.width}.png`) });
 
-        await composer.locator('textarea').press('Enter');
+        await composer.getByRole('textbox').press('Enter');
         await expect.poll(() => sent.poses.length).toBe(1);
         await expect.poll(() => sent.actionRequests.length).toBe(1);
         // The roll is recorded once: the three fields go with the action, none with the pose.
@@ -853,8 +840,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
               name: 'Quiet courtyard',
               description: 'Rain rests on the stones.',
             },
-            // The harness's Nyx has the persona id these fixtures give Ser Aldric.
-            characters: [SER_ALDRIC],
+            characters: [NYX, SER_ALDRIC],
             objects: [],
             exits: [],
             scene: {
@@ -892,7 +878,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       if (at.width < 960) await panes.getByRole('button', { name: 'Rail' }).click();
       await row.click();
       if (at.width < 960) await panes.getByRole('button', { name: 'Story' }).click();
-      await expect(page.getByText('Whisper to Ser Aldric', { exact: true })).toBeVisible();
+      await expect(page.getByText('Whisper → Ser Aldric')).toBeVisible();
 
       await page.getByRole('button', { name: 'Attach action' }).click();
       // The server's own list of what may be done to him, under his name.
@@ -905,7 +891,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       // The aim and the thread pull are in the Context, asked about this target.
       await expect(composer.getByText('Her rivalry with Ser Aldric')).toBeVisible();
       expect(sent.applicablePulls.at(-1)).toMatchObject({
-        acting_character: String(CHARACTER.character_id),
+        character_sheet_id: CHARACTER.character_id,
         target_persona_id: 99,
         scene_id: 1,
       });
@@ -940,7 +926,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         } else {
           // A third player is not sent the row: nothing of the whisper or the action is on
           // their page.
-          await expect(page.getByText('No poses yet.')).toBeVisible();
+          await expect(page.getByText('Begin the scene')).toBeVisible();
           await expect(page.getByTestId('pending-action-line')).toHaveCount(0);
           await expect(page.getByText(/Say that again|trying to intimidate/)).toHaveCount(0);
         }
