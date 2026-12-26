@@ -1269,9 +1269,9 @@ insert, and `OfferStoryToGMInputSerializer` answers with its sentence (#5837).
 
 | System | Integration point |
 |--------|------------------|
-| **character_sheets** | `StoryProgress.character_sheet`, `BeatCompletion.character_sheet`; `CharacterSheet.cached_achievements_held` and `cached_active_condition_templates` for beat evaluation; `CharacterSheet.current_level` for `CHARACTER_LEVEL_AT_LEAST` |
+| **character_sheets** | `StoryProgress.character_sheet`, `BeatCompletion.character_sheet`; `CharacterSheet.cached_achievements_held` for beat evaluation; `CharacterSheet.current_level` for `CHARACTER_LEVEL_AT_LEAST` |
 | **achievements** | `Beat.required_achievement` FK; `CharacterAchievement` queried for `ACHIEVEMENT_HELD` evaluation; `sheet.invalidate_achievement_cache()` must be called after granting achievements |
-| **conditions** | `Beat.required_condition_template` FK; `ConditionInstance` queried for `CONDITION_HELD` evaluation; `sheet.invalidate_condition_cache()` must be called after applying conditions |
+| **conditions** | `Beat.required_condition_template` FK; `CONDITION_HELD` asks the character's own conditions (`character.conditions.has_template`), so a condition that has faded to nothing or is suppressed does not count |
 | **codex** | `Beat.required_codex_entry` FK; `CharacterCodexKnowledge.status == KNOWN` per RosterEntry for `CODEX_ENTRY_UNLOCKED` evaluation |
 | **gm** | `GMProfile` for `resolved_by`, `assigned_gm`, AGM claim actors; `GMTable` for GROUP owner progress and primary_table permission check; `GMTableMembership` for queryset filtering |
 | **roster** | `RosterEntry` used in `BeatCompletion.roster_entry` and `AggregateBeatContribution.roster_entry` for audit trail |

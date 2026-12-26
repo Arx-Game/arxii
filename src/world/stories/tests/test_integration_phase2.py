@@ -296,7 +296,6 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
             condition=condition_template,
             is_suppressed=False,
         )
-        sheet2.invalidate_condition_cache()
 
         evaluate_auto_beats(group_progress)
         condition_beat.refresh_from_db()

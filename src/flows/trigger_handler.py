@@ -105,7 +105,16 @@ class TriggerHandler:
         return [t for t in self._by_event.get(event_name, []) if self._is_active(t)]
 
     def _is_active(self, trigger: "Trigger") -> bool:
-        """Stage-scoped triggers are active only when the condition is at that stage."""
+        """Whether a cached trigger still acts.
+
+        One whose row is gone does not, nor one whose condition faded to nothing. A
+        stage-scoped trigger acts only while the condition is at that stage.
+        """
+        if trigger.pk is None:  # deleted with its condition, and not yet dropped from the cache
+            return False
+        source = trigger.source_condition
+        if source is not None and source.resolved_at is not None:
+            return False
         if trigger.source_stage is None or trigger.source_condition is None:
             return True
         current = trigger.source_condition.current_stage

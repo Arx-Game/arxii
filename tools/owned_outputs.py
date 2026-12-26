@@ -268,12 +268,9 @@ CONDITIONS = OwnedOutput(
     allowed=("world/conditions/",),
     grandfathered={
         "world/areas/positioning/plummet.py": 2,
-        "world/combat/services/upkeep/upkeep.py": 2,
-        "world/game_clock/tasks.py": 1,
         "world/magic/services/corruption.py": 1,
-        "world/magic/services/effect_handlers.py": 1,
         "world/magic/services/resonance_environment.py": 2,
-        "world/magic/services/soul_tether.py": 3,
+        "world/magic/services/soul_tether.py": 2,
         "world/vitals/aging.py": 1,
         "world/vitals/services.py": 1,
     },

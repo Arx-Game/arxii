@@ -451,7 +451,9 @@ def _lay(
     condition that lands is not sent for one a place laid (``tell_condition_landed``).
     """
     character = sheet.character
-    instance = get_condition_instance(character, template, include_suppressed=True)
+    instance = get_condition_instance(
+        character, template, include_suppressed=True, include_faded=True
+    )
     if instance is not None and instance.resolved_at is not None:
         remove_condition(character, template, include_suppressed=True)
         instance = None

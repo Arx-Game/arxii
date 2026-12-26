@@ -255,7 +255,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
         _refresh_room_if_concealing,
-        _teardown_removed_condition_instance,
+        end_conditions,
         tell_condition_landed,
     )
 
@@ -264,7 +264,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     name = condition_display_name(instance)
     bearer = instance.target
     if not accept:
-        _teardown_removed_condition_instance(bearer, instance)
+        end_conditions([instance])
         kept = (
             "keep the heal"
             if _is_a_mend(instance.source_technique)

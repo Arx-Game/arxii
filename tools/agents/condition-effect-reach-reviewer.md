@@ -129,6 +129,12 @@ For every new or changed effect field, effect row or handler in the diff:
    such columns) to the line that acts on it, in both directions of a two-sided row, and
    for a single application and a batch.
 
+10. **A condition that is over is over for every reader and every ending (#5888).** A
+    condition faded to severity 0 keeps its row with `resolved_at` set. Screens filtered it
+    and rolls did not, and the death it held back was never settled. For a diff that reads
+    `ConditionInstance` rows or ends one, check the read uses `in_force_q()`, `is_active_at`
+    or `resolved_at__isnull=True`, and that a new way of ending settles what a removal does.
+
 ## What a finding looks like
 
 Per finding: file:line of the effect (the field, row or handler), the

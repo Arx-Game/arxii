@@ -158,7 +158,7 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 
 **Wave 3 — New beat predicate types:**
 - `ACHIEVEMENT_HELD` — evaluates against `CharacterSheet.cached_achievements_held`; config field: `required_achievement` FK (achievements.Achievement)
-- `CONDITION_HELD` — evaluates against active `ConditionInstance` via `CharacterSheet.cached_active_condition_templates`; config: `required_condition_template` FK (conditions.ConditionTemplate)
+- `CONDITION_HELD` — evaluates against the character's active conditions (`character.conditions.has_template`); config: `required_condition_template` FK (conditions.ConditionTemplate)
 - `CODEX_ENTRY_UNLOCKED` — evaluates `CharacterCodexKnowledge.status == KNOWN` per RosterEntry; config: `required_codex_entry` FK (codex.CodexEntry)
 - `STORY_AT_MILESTONE` — cross-story dependency with `referenced_story`, `referenced_milestone_type` (STORY_RESOLVED / CHAPTER_REACHED / EPISODE_REACHED), `referenced_chapter`, `referenced_episode`; evaluated without a CharacterSheet so usable in GROUP/GLOBAL owner
 - Beat config fields are nullable on the model; `clean()` enforces exactly the right fields for each predicate type

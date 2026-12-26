@@ -443,7 +443,9 @@ def _fresh_condition_instance(sheet: CharacterSheet, offer: PactOffer) -> Condit
 
     target = sheet.character
     condition = offer.condition
-    existing = get_condition_instance(target, condition, include_suppressed=True)
+    existing = get_condition_instance(
+        target, condition, include_suppressed=True, include_faded=True
+    )
     if existing is not None and existing.resolved_at is not None:
         _detach_instance(existing)
         remove_condition(target, condition, include_suppressed=True)
@@ -493,7 +495,9 @@ def sign_being_pact(sheet: CharacterSheet, offer: PactOffer) -> CharacterPact:
     guard.watch_created(
         DevotionStanding, CharacterPact, PactPeriodDetails, Project, ConditionInstance
     )
-    existing = get_condition_instance(sheet.character, offer.condition, include_suppressed=True)
+    existing = get_condition_instance(
+        sheet.character, offer.condition, include_suppressed=True, include_faded=True
+    )
     linked = (
         list(CharacterPact.objects.filter(condition_instance=existing))
         if existing is not None
