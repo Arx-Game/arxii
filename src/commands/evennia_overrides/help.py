@@ -1,8 +1,4 @@
-"""Evennia's ``help`` and ``sethelp``, each with one change.
-
-``help <word>`` shows the command of that name before the category of that name.
-
-``sethelp`` is staff-only and unable to change or remove an entry (#5346).
+"""Evennia's ``sethelp``, staff-only and unable to change or remove an entry (#5346).
 
 Evennia's own command is open to any account holding its ``Helper`` permission and can
 replace, extend, relock, recategorise and delete a help entry. None of that keeps the
@@ -16,13 +12,7 @@ both of which keep what a change replaces.
 from collections.abc import Generator
 from typing import Any, ClassVar
 
-from django.conf import settings
-from evennia.commands.command import Command
-from evennia.commands.default.help import (
-    CmdHelp as EvenniaCmdHelp,
-    CmdSetHelp as EvenniaCmdSetHelp,
-    HelpCategory,
-)
+from evennia.commands.default.help import CmdSetHelp as EvenniaCmdSetHelp
 
 from world.help.services import name_conflict
 
@@ -34,34 +24,6 @@ _ALREADY_THERE = (
     '"{name}" already has a help entry. Change it on the admin\'s Help entries page, '
     "which keeps the text a change replaces."
 )
-
-
-class CmdHelp(EvenniaCmdHelp):  # noqa: COMMAND_FORMS - Evennia's help reader with no Arx action
-    """
-    Get help.
-
-    Usage:
-      help
-      help <command, topic or category>
-    """
-
-    def do_search(
-        self, query: str, entries: list[Any], search_fields: list[dict[str, Any]] | None = None
-    ) -> tuple[Any, list[str]]:
-        """Evennia's search, except that a command beats a category of the same name.
-
-        ``combat`` and ``travel`` are both, and the category lists other commands only.
-        """
-        match, suggestions = super().do_search(query, entries, search_fields)
-        if isinstance(match, HelpCategory):
-            prefixes = settings.CMD_IGNORE_PREFIXES
-            asked = query.lstrip(prefixes)
-            for entry in entries:
-                if isinstance(entry, Command) and asked in {
-                    name.lstrip(prefixes) for name in (entry.key, *entry.aliases)
-                }:
-                    return entry, suggestions
-        return match, suggestions
 
 
 class CmdSetHelp(EvenniaCmdSetHelp):  # noqa: COMMAND_FORMS - Evennia's staff help-entry command with no Arx action

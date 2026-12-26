@@ -112,7 +112,7 @@ from commands.evennia_overrides.communication import (
     CmdTabletalk,
     CmdWhisper,
 )
-from commands.evennia_overrides.help import CmdHelp, CmdSetHelp
+from commands.evennia_overrides.help import CmdSetHelp
 from commands.evennia_overrides.items import (
     CmdPut,
     CmdRemove,
@@ -311,7 +311,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdBoot,
             # #5346: Evennia's sethelp, staff-only and able to add an entry only.
             CmdSetHelp,
-            CmdHelp,
             CmdGet,
             CmdDrop,
             CmdGive,
@@ -741,7 +740,6 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
         # #1463 — online roster: who's online, by active persona, coarse idle.
         self.add(CmdWho())
         self.add(CmdNick())
-        self.add(CmdHelp())
         self.add(CmdOption())
         self.add(CmdPromptReply())
         # #2122 — own-status-only roster check (browsing stays web-first).

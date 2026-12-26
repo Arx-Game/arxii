@@ -2537,7 +2537,6 @@ def record_mutter_interaction(  # noqa: PLR0913 - on_before_push is the #3783 le
     character: ObjectDB,
     receivers: list[ObjectDB],
     content: str,
-    fragment: str,
     language: Language | None = None,
     reply_to: ReplyTarget | None = None,
     on_before_push: Callable[[Interaction | None], None] | None = None,
@@ -2547,8 +2546,6 @@ def record_mutter_interaction(  # noqa: PLR0913 - on_before_push is the #3783 le
     The full text persists receiver-scoped (exactly like a whisper); the
     fragment persists PUBLIC — because the fragment is what the room
     heard, and the log never shows more than the room heard (#900/#903).
-    ``fragment`` is the ``mutter_fragment`` the caller tells the room, so the row and
-    the telnet line hold the same words.
     Returns (full, fragment); ephemeral scenes push without persisting and
     return (None, None) exactly like the other recorders.
 
@@ -2568,12 +2565,12 @@ def record_mutter_interaction(  # noqa: PLR0913 - on_before_push is the #3783 le
         reply_to=reply_to,
         on_before_push=on_before_push,
     )
-    overheard = record_interaction(
+    fragment = record_interaction(
         character=character,
-        content=fragment,
+        content=mutter_fragment(content),
         mode=InteractionMode.MUTTER,
     )
-    return full, overheard
+    return full, fragment
 
 
 def render_challenge_outcome_narration(

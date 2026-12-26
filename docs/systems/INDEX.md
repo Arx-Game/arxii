@@ -6422,8 +6422,7 @@ Every arrival announces whatever moved the character (#5534): a quiet move and s
 `tel/quiet` still re-roll and announce, a hidden login and a dreamwalk announce the
 same nameless line. One concealment roll per room per visit
 (`.ndb` anti-spam token); arriving re-rolls automatically — failure strips the
-stance and the arrival is a normal visible one. The room is not told of the attempt; the
-character alone reads `SEEN_ON_ARRIVAL_LINE`, as one still hidden reads `SLIP_IN_LINE`.
+stance quietly and the arrival is a normal visible one.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
