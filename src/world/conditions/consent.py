@@ -231,10 +231,14 @@ def hold_behaviour_changes(
     """Hold each newly landed behaviour-changing condition on another player character.
 
     A row created before ``since`` is one she already carried, which the apply only refreshed
-    or stacked, so it is never held and a decline never removes it.
+    or stacked, so it is never held and a decline never removes it. A block or mute takes the
+    change off again, as if declined, except in a fight both are in, which goes on as it is
+    (``share_a_fight``, #5846).
     """
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
     from world.conditions.services import _teardown_removed_condition_instance  # noqa: PLC0415
     from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     held = [
         result
@@ -247,10 +251,13 @@ def hold_behaviour_changes(
     ]
     if not held:
         return
+    scene = get_active_scene(offered_by.location)
     closed = closed_request_targets(
         sender_sheet=offered_by.sheet_data,
         target_sheets=[result.target.sheet_data for result in held],
         flag=True,
+        scene=scene,
+        unless=lambda sheet: share_a_fight(scene, offered_by.sheet_data, sheet),
     )
     for result in held:
         # A block or mute answers for her: the change is not offered and does not land (#5846).
@@ -264,11 +271,14 @@ def shown_nudges(
     bearer: ObjectDB,  # noqa: OBJECTDB_PARAM - any character that can be offered a nudge
     nudges: Iterable[ConditionInstance],
 ) -> list[ConditionInstance]:
-    """The held nudges ``bearer`` is shown: none from across a block or mute (#5846).
+    """The held nudges ``bearer`` is shown: none from across a block or mute (#5846), except
+    from somebody she shares a fight with, since the fight goes on as it is.
 
     One held before the block stays held, and is still answered by its number.
     """
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
     from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     nudges = list(nudges)
@@ -276,7 +286,13 @@ def shown_nudges(
         return []
     face = active_persona_for_sheet(bearer.sheet_data)
     hidden = closed_waiting_ids((each.pk, each.source_persona, face) for each in nudges)
-    return [each for each in nudges if each.pk not in hidden]
+    scene = get_active_scene(bearer.location)
+    return [
+        each
+        for each in nudges
+        if each.pk not in hidden
+        or share_a_fight(scene, each.source_persona.character_sheet, bearer.sheet_data)
+    ]
 
 
 @transaction.atomic

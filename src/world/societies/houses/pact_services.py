@@ -64,9 +64,12 @@ def _reprice(orgs, *, cause: str) -> None:
 
 
 def _refuse_closed_leaders(proposer: Persona, org: Organization) -> None:
-    """A block or mute with anybody who leads ``org`` refuses the proposal (#5846)."""
+    """A block or mute with anybody who leads ``org`` refuses the proposal (#5846).
+
+    Judged by the face that holds the rank, so a refusal never says who wears a mask now.
+    """
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     leaders = OrganizationMembership.objects.filter(
@@ -75,12 +78,9 @@ def _refuse_closed_leaders(proposer: Persona, org: Organization) -> None:
         exiled_at__isnull=True,
         rank__can_manage_ranks=True,
     ).exclude(persona__character_sheet=proposer.character_sheet)
-    if closed_request_targets(
+    if closed_request_faces(
         sender_sheet=proposer.character_sheet,
-        target_sheets=[
-            row.persona.character_sheet
-            for row in leaders.select_related("persona__character_sheet__active_persona")
-        ],
+        faces=[row.persona for row in leaders.select_related("persona")],
         flag=True,
     ):
         msg = f"a block or mute closes a pact proposal to org {org.pk}"

@@ -129,7 +129,7 @@ def _feedable_encounter(scene: Scene) -> CombatEncounter | None:
     ).first()
 
 
-def share_a_fight(scene: Scene, first: CharacterSheet, second: CharacterSheet) -> bool:
+def share_a_fight(scene: Scene | None, first: CharacterSheet, second: CharacterSheet) -> bool:
     """True when both characters are in one unfinished fight of the scene (#5846).
 
     In it as a combatant or, as the character a hostile cast was aimed at, as an opponent.

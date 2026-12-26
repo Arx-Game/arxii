@@ -336,19 +336,18 @@ def _refuse_closed_honorees(
 ) -> None:
     """A block or mute with anybody the rite would ask refuses it, before any row (#5846)."""
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
 
     if ceremony_type.key not in _ASKS_ITS_HONOREES:
         return
-    closed = closed_request_targets(
+    closed = closed_request_faces(
         sender_sheet=officiant_sheet,
-        target_sheets=[f.character_sheet for f in faces if f.character_sheet != officiant_sheet],
+        faces=[f for f in faces if f.character_sheet_id != officiant_sheet.pk],
         flag=True,
         scene=scene,
     )
     if closed:
-        face = next(f for f in faces if f.character_sheet == closed[0])
-        raise CeremonyError(NOT_RECEPTIVE_REFUSAL.format(target=face.name))
+        raise CeremonyError(NOT_RECEPTIVE_REFUSAL.format(target=closed[0].name))
 
 
 def _shown_offers[OfferQS: QuerySet](offers: OfferQS) -> OfferQS:

@@ -82,25 +82,26 @@ def _shown_org_pacts(sheet: CharacterSheet | None, pacts: Any) -> list[OrgPact]:
     """The pacts a character is shown: one waiting on an org they lead is left out when a
     block or mute closes its proposer to them (#5846)."""
     from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     pacts = list(pacts)
     if sheet is None:
         return pacts
-    led = set(
+    # The face that holds the rank, as the proposal itself is judged (``propose_org_pact``).
+    leading = list(
         OrganizationMembership.objects.filter(
             persona__character_sheet=sheet,
             left_at__isnull=True,
             exiled_at__isnull=True,
             rank__can_manage_ranks=True,
-        ).values_list("organization_id", flat=True)
+        ).select_related("persona")
     )
-    face = active_persona_for_sheet(sheet)
     hidden = closed_waiting_ids(
-        (pact.pk, pact.proposed_by, face)
+        (pact.pk, pact.proposed_by, row.persona)
         for pact in pacts
-        if pact.ratified_at is None and pact.party_b_id in led
+        if pact.ratified_at is None
+        for row in leading
+        if row.organization_id == pact.party_b_id
     )
     return [pact for pact in pacts if pact.pk not in hidden]
 
