@@ -291,11 +291,10 @@ describe('StoryAuthorPage', () => {
     await user.click(screen.getByRole('button', { name: /create story/i }));
 
     await waitFor(() => {
-      expect(api.createStory).toHaveBeenCalledWith(expect.objectContaining({ title: 'New Story' }));
+      expect(api.createStory).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'New Story', owner: 'character' })
+      );
     });
-    // Regression for the GM night: a story made with an owner could never be given to a table.
-    // The owner is chosen once, on the story's page, with the table or the character it needs.
-    expect(vi.mocked(api.createStory).mock.calls[0][0]).not.toHaveProperty('owner');
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Story created');

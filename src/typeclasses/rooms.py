@@ -141,27 +141,9 @@ class Room(ObjectParent, DefaultRoom):
             **kwargs: Arbitrary keyword arguments.
         """
         super().at_object_receive(obj, source_location, **kwargs)
-        # Before the lists go out: each one says whether its reader runs the scene.
-        self._give_scene_to_table_gm(obj)
         self._broadcast_room_state(exclude=obj)
         self._echo_public_gossip(obj)
         self._echo_hub_tidings(obj)
-
-    def _give_scene_to_table_gm(self, obj) -> None:
-        """Make a table's GM a GM of the scene running here once a member is here with them.
-
-        Asked at every arrival, because either of the two may come second. A room with no
-        scene stops at the cached lookup.
-        """
-        if not obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
-            return
-        from world.player_submissions.services import run_safely
-        from world.scenes.interaction_services import get_active_scene
-        from world.scenes.scene_admin_services import enroll_present_table_gms
-
-        scene = get_active_scene(self)
-        if scene is not None:
-            run_safely("table_gm_on_enter", lambda: enroll_present_table_gms(scene, self))
 
     def _echo_public_gossip(self, obj) -> None:
         """Let a character arriving at a social hub overhear its public gossip (#1572).

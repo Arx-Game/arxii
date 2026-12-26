@@ -1681,14 +1681,9 @@ from world.scenes.scene_admin_services import enroll_present_table_gms
 enroll_present_table_gms(scene, room) -> None
 ```
 
-Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene),
-on the mid-scene join branch (existing scene), and by `Room.at_object_receive` for every
-character who arrives while a scene runs. So the GM runs the scene whoever was in the room first:
-a GM who starts a session from the event's page and walks in, or who begins the scene alone and
-waits for the players.
-
-A check such a GM calls is answered from `CheckCallPromptCard`, on the scene's page and on the
-game page, where the players are.
+Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene) and
+again on the mid-scene join branch (existing scene), so a table-owning GM arriving after scene
+start still gets flagged.
 
 **`GrantSceneGMAction`** (`key="grant_scene_gm"`, `src/actions/definitions/scenes.py`) is the
 fallback for cases auto-detection can't reach (pickup games, guest players, an Assistant GM the
