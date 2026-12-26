@@ -84,7 +84,7 @@ def get_soul_tether_config() -> SoulTetherConfig:
 
 _MSG_SINEATER_GATE = "The Sineater's strongest affinity must be Celestial or Primal."
 _MSG_SINNER_GATE = "A Sinner needs some Abyss in her aura or corruption on a resonance."
-_MSG_DUPLICATE_TETHER = "These two characters already have a Soul Tether."
+_MSG_DUPLICATE_TETHER = "A Soul Tether already exists between these two characters."
 _MSG_NO_ACTIVE_TETHER = "These two characters have no Soul Tether."
 _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters you play."
 _MSG_NOT_IN_SAME_SCENE = "Both characters must be in the same scene to perform Sineating."
@@ -1081,7 +1081,7 @@ def perform_soul_tether_rescue(
             sinner_sheet=sinner_sheet,
             scene=scene,
         ).exists():
-            msg = "A rescue ritual has already been performed for this Sinner in this scene."
+            msg = "A rescue ritual was already performed for this Sinner in this scene."
             raise RescueValidationError(msg)
 
         # 6. Compute costs for this stage.
@@ -1094,7 +1094,7 @@ def perform_soul_tether_rescue(
             resonance=resonance,
         )
         if sineater_resonance.balance < resonance_cost:
-            msg = "The Sineater does not have enough resonance to pay for the ritual."
+            msg = "Sineater has insufficient resonance for the ritual cost."
             raise RescueValidationError(msg)
 
         # 8. Roll Magical Endurance check.
@@ -1470,7 +1470,7 @@ _STRAIN_SEVERITY_PER_UNIT: int = 1
 STAGE_ADVANCE_OFFER_TTL: timedelta = timedelta(seconds=60)
 
 #: Safe error message constants for StageAdvanceBonusError (Task 1.7).
-_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "There is no request for your help waiting."
+_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "No pending stage-advance offer found."
 _MSG_STAGE_ADVANCE_OFFER_EXPIRED = "That request for help expired before you answered."
 _MSG_STAGE_ADVANCE_OFFER_STALE = (
     "That request for help expired because you are no longer in the same scene."

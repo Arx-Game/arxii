@@ -328,9 +328,9 @@ class CorruptionError(Exception):
 class ProtagonismLockedError(CorruptionError):
     """Raised when a service is invoked on a sheet that is mechanically locked from protagonism."""
 
-    user_message = "Corruption has overtaken this character, so they cannot do that."
+    user_message = "Corruption has locked this character, so they cannot do that."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"Corruption has overtaken this character, so they cannot do that."},
+        {"Corruption has locked this character, so they cannot do that."},
     )
 
 
@@ -399,7 +399,7 @@ class SoulTetherFormationError(SoulTetherError):
         {
             "Soul Tether formation failed.",
             "Both characters must consent to forming a Soul Tether.",
-            "These two characters already have a Soul Tether.",
+            "A Soul Tether already exists between these two characters.",
             "You cannot form a Soul Tether between two characters you play.",
             "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
             "Cancel this ritual and begin again with one that is.",
@@ -442,8 +442,8 @@ class RescueValidationError(SoulTetherError):
             "This Soul Tether is not complete yet.",
             "The Soul Tether is missing its resonance thread.",
             "Both characters must be in the same scene for the rescue ritual.",
-            "A rescue ritual has already been performed for this Sinner in this scene.",
-            "The Sineater does not have enough resonance to pay for the ritual.",
+            "A rescue ritual was already performed for this Sinner in this scene.",
+            "Sineater has insufficient resonance for the ritual cost.",
         },
     )
 
@@ -473,7 +473,7 @@ class StageAdvanceBonusError(SoulTetherError):
             "Your help was not added.",
             "There is no request for help with that ID.",
             "You cannot commit more Hollow units than you have available.",
-            "There is no request for your help waiting.",
+            "No pending stage-advance offer found.",
             "That request for help expired before you answered.",
             "That request for help expired because you are no longer in the same scene.",
         },
