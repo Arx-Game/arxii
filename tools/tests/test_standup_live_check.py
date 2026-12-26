@@ -50,7 +50,8 @@ STAND_INS = {
 [ "$last" = true ] && exit 0
 echo "check $last" >> "$CALLS"
 [ -n "$SSH_DOWN" ] && { echo "ssh: connect to host: Connection timed out" >&2; exit 255; }
-exec bash -c "$last\"""",
+bash -c "$last"; code=$?
+exit "${SSH_EXIT:-$code}\"""",
     "systemctl": "exit 0",
     "openssl": '[ "$1" = rand ] && { echo key; exit; }\necho "-----BEGIN CERTIFICATE-----"',
     # $CALLS counts the front page requests, so a site can come up late.
@@ -187,6 +188,15 @@ def test_a_server_that_cannot_be_reached_is_said_plainly(deploy):
     run = deploy.press(SSH_DOWN="1")
 
     assert run.returncode == 1
+    assert "but the live site could not be checked" in deploy.summary.read_text()
+
+
+def test_a_connection_lost_after_the_checks_still_ends_with_a_message(deploy):
+    """Every check passed, and then ssh itself reported an error."""
+    run = deploy.press(SSH_EXIT="255")
+
+    assert run.returncode == 1
+    assert "::error title=Live site check::" in run.stdout
     assert "but the live site could not be checked" in deploy.summary.read_text()
 
 

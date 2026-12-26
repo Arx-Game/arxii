@@ -213,7 +213,7 @@ chk   "gitleaks secret-scan job exists"       "grep -q 'gitleaks' .github/workfl
 assert_before "standup.sh checks the live site only after the converge" \
   '^  ansible-playbook -i' '^  check_live_site ' infra/scripts/standup.sh
 chkno "smoke.sh only reads (no request body, no other method, no sudo, no mail)" \
-  "nc infra/scripts/smoke.sh | grep -nE '(^|[ \"])(-X|--request|--data[a-z-]*|--form[a-z-]*|--json|--upload-file|sudo|sendmail|psql)([ =\"]|\$)'"
+  "nc infra/scripts/smoke.sh | sed 's/tr -d//g' | grep -nE '(^|[^A-Za-z0-9_-])(-[XdFT]|--(request|data|form|json|upload-file)|sudo|sendmail|psql)'"
 
 echo "== email / MTA =="
 chk   "django_hardening asserts NO on-box MTA" "grep -q 'forbidden MTA' infra/ansible/roles/django_hardening/tasks/main.yml"

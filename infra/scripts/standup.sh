@@ -226,7 +226,7 @@ check_live_site() {
 
   if [[ "${status}" -eq 0 ]]; then
     result="The deploy finished and the live site passed every check."
-  elif grep -q '^SMOKE: ' <<<"${report}"; then
+  elif grep -qE '^SMOKE: [0-9]+ FAILED' <<<"${report}"; then
     result="The deploy finished, but the live site failed $(grep -c '  FAIL  ' <<<"${report}") of its checks. The new version is live and nothing was undone."
   else
     result="The deploy finished, but the live site could not be checked. The new version is live and nothing was undone."

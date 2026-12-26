@@ -427,8 +427,8 @@ Bumping the version is deliberate work: change both `base_awscli_version` and
 live domain name (#2236). It asks whether the three services are active and the four
 timers are enabled, and whether the built front page, a static file, the admin
 sign-in redirect, the websocket and the TLS telnet port answer. It signs nobody up,
-sends no mail and leaves no file on the server. The two pages it opens leave one
-empty visitor session each, as any browser's first visit does.
+sends no mail and leaves no file on the server. Each try opens two pages, and each
+page leaves one empty visitor session, as any browser's first visit does.
 
 A failed check is tried three times, twenty seconds apart. If it still fails, the run
 turns red. **Nothing is undone: the new version is live.** The list of checks, passed
