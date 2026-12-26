@@ -20,7 +20,7 @@ import {
 } from '../queries';
 import type { Beginnings, StartingArea } from '@/character-creation/types';
 import type { CodexEntryListItem } from '@/codex/types';
-import type { Interaction, SceneListItem } from '@/scenes/types';
+import type { SceneListItem } from '@/scenes/types';
 
 vi.mock('../api', () => ({
   getPublicStartingAreas: vi.fn(),
@@ -36,6 +36,7 @@ vi.mock('@/codex/api', () => ({
 
 import * as api from '../api';
 import * as codexApi from '@/codex/api';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -96,33 +97,6 @@ function makeScene(overrides: Partial<SceneListItem> = {}): SceneListItem {
   };
 }
 
-function makePose(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 1, name: 'Someone' },
-    content: 'poses quietly.',
-    check_lines: [],
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: '2026-08-01T20:05:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-    ...overrides,
-  };
-}
-
 describe('home query hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -168,7 +142,7 @@ describe('home query hooks', () => {
     it('walks past a scene with zero visible poses to the next', async () => {
       const emptyScene = makeScene({ id: 1, name: 'Empty Scene' });
       const liveScene = makeScene({ id: 2, name: 'Live Scene' });
-      const pose = makePose({ id: 10, scene: 2 });
+      const pose = makeInteraction({ id: 10, scene: 2 });
 
       vi.mocked(api.getScenesSpotlight).mockResolvedValue({
         in_progress: [],

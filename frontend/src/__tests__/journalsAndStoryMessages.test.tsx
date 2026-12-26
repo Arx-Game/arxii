@@ -27,6 +27,7 @@ import { store } from '@/store/store';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { makeJournalEntry } from '@/test/utils/journalFixtures';
 import type { JournalEntrySummary } from '@/journals/api';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 type Handler = (url: URL, init?: RequestInit) => unknown;
 
@@ -54,14 +55,14 @@ function serve(answer: Handler) {
 const emptyPage = () => ({ count: 0, next: null, previous: null, results: [] });
 
 const character = (id: number, name: string, characterId: number) =>
-  ({
+  makeRosterEntry({
     id,
     name,
     character_id: characterId,
     primary_persona_id: id,
     active_persona_id: id,
     unread_narrative_count: 3,
-  }) as MyRosterEntry;
+  });
 
 const anna = character(1, 'Anna', 101);
 const bea = character(2, 'Bea', 102);
@@ -73,7 +74,7 @@ function play(entry: MyRosterEntry) {
 }
 
 beforeEach(() => {
-  store.dispatch(setAccount({ id: 1, is_staff: false } as never));
+  store.dispatch(setAccount(makeAccount()));
   store.dispatch(setBrowsingIdentity(anna.id));
 });
 

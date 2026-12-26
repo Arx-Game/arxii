@@ -8,25 +8,24 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AccountData } from '@/evennia_replacements/types';
 import { queryClient } from '@/queryClient';
-import type { MyRosterEntry } from '@/roster/types';
 import { setAccount } from '@/store/authSlice';
 import { resetGame } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { VoyagePanel } from './VoyagePanel';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const CHARACTER_ID = 38;
 const PERSONA_ID = 3;
 const OTHER_PERSONA_ID = 2;
 
-const MINE = {
+const MINE = makeRosterEntry({
   id: 9,
   name: 'Isaura',
   character_id: CHARACTER_ID,
   primary_persona_id: PERSONA_ID,
   active_persona_id: PERSONA_ID,
-} as MyRosterEntry;
+});
 
 let leaderId: number;
 let status: 'DRAFT' | 'IN_TRANSIT';
@@ -71,7 +70,7 @@ beforeEach(() => {
   leaderId = PERSONA_ID;
   queryClient.clear();
   store.dispatch(resetGame());
-  store.dispatch(setAccount({ id: 7, username: 'isaura' } as unknown as AccountData));
+  store.dispatch(setAccount(makeAccount({ id: 7, username: 'isaura' })));
   vi.stubGlobal('fetch', vi.fn(server));
 });
 

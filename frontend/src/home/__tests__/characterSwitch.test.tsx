@@ -28,33 +28,10 @@ import { setAccount } from '@/store/authSlice';
 import { resetGame } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { VoyagePanel } from '@/travel/components/VoyagePanel';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function entry(id: number, characterId: number, name: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    character_id: characterId,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: id,
-    active_persona_id: id,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
+  return makeRosterEntry({ id, name, character_id: characterId, primary_persona_id: id });
 }
 
 const ARIA = entry(1, 42, 'Aria');
@@ -90,21 +67,15 @@ let holdTraining: { release?: () => void } | null;
 let cutOff: boolean;
 
 function account(): AccountData {
-  return {
+  return makeAccount({
     id: 7,
     username: 'two-characters',
-    is_staff: false,
-    is_gm: false,
     available_characters: ROSTER.map((each) => ({
       roster_entry_id: each.id,
       name: each.name,
-    })),
-    selected_entry: saved && {
-      id: saved.id,
-      name: saved.name,
-      character_id: saved.character_id,
-    },
-  } as unknown as AccountData;
+    })) as AccountData['available_characters'],
+    selected_entry: saved,
+  });
 }
 
 function json(body: unknown, status = 200): Response {

@@ -22,7 +22,6 @@ vi.mock('./api', () => ({
 import { fetchAccount } from './api';
 import { useAccountQuery } from './queries';
 import type { AccountData, AvailableCharacter } from './types';
-import type { MyRosterEntry } from '@/roster/types';
 import { store } from '@/store/store';
 import {
   resetGame,
@@ -31,6 +30,7 @@ import {
   clearBrowsingIdentity,
 } from '@/store/gameSlice';
 import { clearTabIdentity, readTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 /** A character id is never the roster entry id; `rosterEntry` below uses the same pair. */
 function availableCharacter(entryId: number, name: string): AvailableCharacter {
@@ -47,34 +47,6 @@ function availableCharacter(entryId: number, name: string): AvailableCharacter {
   };
 }
 
-function rosterEntry(id: number, name: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    character_id: id * 10,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: 1,
-    active_persona_id: 1,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
-}
-
 function createWrapper() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -88,23 +60,7 @@ function createWrapper() {
   };
 }
 
-const BASE_ACCOUNT: AccountData = {
-  id: 1,
-  username: 'tester',
-  display_name: 'Tester',
-  last_login: null,
-  email: 't@example.com',
-  email_verified: true,
-  can_create_characters: true,
-  character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
-  is_staff: false,
-  is_gm: false,
-  is_guide: false,
-  available_characters: [],
-  pending_applications: [],
-  selected_entry_id: null,
-  selected_entry: null,
-};
+const BASE_ACCOUNT: AccountData = makeAccount();
 
 describe('useAccountQuery hydration (#3412)', () => {
   beforeEach(() => {
@@ -124,31 +80,7 @@ describe('useAccountQuery hydration (#3412)', () => {
     vi.mocked(fetchAccount).mockResolvedValue({
       ...BASE_ACCOUNT,
       selected_entry_id: 7,
-      selected_entry: {
-        id: 7,
-        name: 'Aria',
-        character_id: 42,
-        profile_picture_url: null,
-        loan: null,
-        npc_notes: null,
-        is_crowd_voice: false,
-        is_story_npc: false,
-        primary_persona_id: 1,
-        active_persona_id: 1,
-        unread_narrative_count: 0,
-        unread_direct: 0,
-        has_ambient_unread: false,
-        attention_as_of_id: 0,
-        lifecycle_state: 'ALIVE',
-        roster_type: 'Active',
-        character_type: 'PC',
-        activity_state: 'ACTIVE',
-        activity_requirement: 'NONE',
-        creation_provenance: 'player',
-        thaw_available_at: null,
-        session_count: 0,
-        room_name: null,
-      },
+      selected_entry: makeRosterEntry({ id: 7 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -204,31 +136,7 @@ describe('useAccountQuery hydration (#3412)', () => {
     vi.mocked(fetchAccount).mockResolvedValue({
       ...BASE_ACCOUNT,
       selected_entry_id: 7,
-      selected_entry: {
-        id: 7,
-        name: 'Aria',
-        character_id: 42,
-        profile_picture_url: null,
-        loan: null,
-        npc_notes: null,
-        is_crowd_voice: false,
-        is_story_npc: false,
-        primary_persona_id: 1,
-        active_persona_id: 1,
-        unread_narrative_count: 0,
-        unread_direct: 0,
-        has_ambient_unread: false,
-        attention_as_of_id: 0,
-        lifecycle_state: 'ALIVE',
-        roster_type: 'Active',
-        character_type: 'PC',
-        activity_state: 'ACTIVE',
-        activity_requirement: 'NONE',
-        creation_provenance: 'player',
-        thaw_available_at: null,
-        session_count: 0,
-        room_name: null,
-      },
+      selected_entry: makeRosterEntry({ id: 7 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -261,7 +169,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(7, 'Aria')],
       selected_entry_id: 7,
-      selected_entry: rosterEntry(7, 'Aria'),
+      selected_entry: makeRosterEntry({ id: 7, character_id: 70 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -278,7 +186,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(5, 'Aria'), availableCharacter(8, 'Zara')],
       selected_entry_id: 5,
-      selected_entry: rosterEntry(5, 'Aria'),
+      selected_entry: makeRosterEntry({ id: 5, character_id: 50 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -293,7 +201,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(5, 'Aria'), availableCharacter(8, 'Zara')],
       selected_entry_id: 8,
-      selected_entry: rosterEntry(8, 'Zara'),
+      selected_entry: makeRosterEntry({ id: 8, name: 'Zara', character_id: 80 }),
     });
     await result.current.refetch();
     await waitFor(() => expect(result.current.data?.selected_entry_id).toBe(8));
@@ -316,7 +224,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(7, 'Aria')],
       selected_entry_id: 7,
-      selected_entry: rosterEntry(7, 'Aria'),
+      selected_entry: makeRosterEntry({ id: 7, character_id: 70 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -360,7 +268,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(3, 'Nyx')],
       selected_entry_id: 3,
-      selected_entry: rosterEntry(3, 'Nyx'),
+      selected_entry: makeRosterEntry({ id: 3, name: 'Nyx', character_id: 30 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
@@ -390,7 +298,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
       // The account's durable default differs from the stored id -- the
       // stored id must win regardless.
       selected_entry_id: 8,
-      selected_entry: rosterEntry(8, 'Zara'),
+      selected_entry: makeRosterEntry({ id: 8, name: 'Zara', character_id: 80 }),
     });
 
     const { result } = renderHook(() => useAccountQuery(), { wrapper: createWrapper() });
