@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import transaction
 from django.test import override_settings, tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
@@ -66,7 +67,7 @@ from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest, SceneActionTarget
 from world.scenes.block_services import create_block
-from world.scenes.constants import PersonaType
+from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import Block, BlockContactFlag, Mute, Persona, Scene
 from world.scenes.services import create_mask
@@ -473,6 +474,34 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
         self.assertTrue(has_condition(self.tobin, self.warded))
         vitals = CharacterVitals.objects.get(character_sheet=self.tobin.sheet_data)
         self.assertGreater(vitals.health, 20)
+
+    def test_only_a_fight_that_holds_both_goes_on(self) -> None:
+        """He may be in it as the one a hostile cast was aimed at. A fight of hers without him,
+        or one that is over, leaves her cast refused."""
+        self.tobin_blocks_maren()
+        seats = {"pc_health": None, "scene": self.scene, "room": self.hall}
+        hers = [self.maren.sheet_data]
+        both = [*hers, self.tobin.sheet_data]
+        body = self.action_body(technique_id=self.ward.pk, target_persona=persona_of(self.tobin).pk)
+        for held, fight, status in (
+            ("she fights alone", {"pcs": hers, "opponents": 0}, 400),
+            (
+                "it is over",
+                {"pcs": both, "opponents": 0, "status": RoundStatus.COMPLETED},
+                400,
+            ),
+            (
+                "he is her opponent",
+                {"pcs": hers, "opponent_fields": {"persona": persona_of(self.tobin)}},
+                201,
+            ),
+        ):
+            with self.subTest(held), transaction.atomic():
+                make_fight(**fight, **seats)
+                pending_actions._LAST_ACTED.clear()
+                response = self.post(CAST, **body)
+                self.assertEqual(response.status_code, status, response.content)
+                transaction.set_rollback(True)
 
     def _mend_for(self, target: ObjectDB, *, health: int) -> Technique:
         """A healing technique Maren knows, and a wound on ``target`` for it to mend."""
