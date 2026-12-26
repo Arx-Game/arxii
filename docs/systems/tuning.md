@@ -650,6 +650,29 @@ authored content (ADR-0238). See
 alternatives (try/except guards at the lookups, a repo-side manifest, a Django
 system check, per-package declaration files).
 
+### Default rows staff create with one press - `src/world/seeds/default_rows/` (#5607, #5640)
+
+Some rows the code reads have a name, a key, a tier or settings that leave nothing to
+decide. Staff do not type them. The superuser page "Create the missing default rows"
+(`admin_default_rows`, `web/admin/default_rows_views.py`) lists what the database lacks and
+does the writes of the groups staff tick. The Required content row `default-rows` links to it.
+
+- `default_specs()` is the whole list in the order a press makes the writes.
+  `missing_default_rows()` reads what is left and `create_missing_default_rows(groups,
+  written_by=...)` does it in one transaction, validated, credited to the operator and logged.
+- There are four kinds of write (`specs.py`): create a missing row, fill a column that is null
+  or blank, add a many-to-many link the row lacks, and change a value that still holds the old
+  value the list names.
+- **Each write is done once** (ADR-5640). `DefaultRowRecord` keeps the list's key for a write
+  and the id of the row, so a row staff renamed is still found, and a row or value they
+  deleted, unlinked, blanked or set back is left alone.
+- The press never deletes and never removes a link. It never calls a helper that corrects a
+  drifted row, such as `ensure_canonical_check_outcome`, because production rows hold staff
+  edits.
+- A write whose row is missing is listed as blocked, and one that needs a row of a group that
+  is not ticked names that group.
+- A created row takes `PLACEHOLDER` text where text is required. The page writes no prose.
+
 ## Content-repo load surface — `/admin/_content_load/` (#1220)
 
 `src/web/admin/content_load_views.py` — a superuser-only upsert of the maintainers'
@@ -664,9 +687,10 @@ than create-if-missing:
   Game Setup hub.
 - `content_load_confirm` (GET, `admin_content_load`) — renders a confirm page.
 - `content_load_run` (POST, `admin_content_load_run`) — drives
-  `core_management.content_fixtures.build_all` then `load_entries` (the same path
+  `core_management.content_fixtures.load_world_content` (the same path
   `tools/build_content_fixtures.py --load` uses), flashes a created/updated/placeholder
-  count via `django.contrib.messages`, and redirects to the Game Setup hub.
+  count via `django.contrib.messages`, and redirects to the Game Setup hub. See
+  `content-authoring.md`, "How a load works".
 
 The Game Setup hub (`src/web/templates/admin/game_setup.html`) shows a "Load content
 repo" link when `CONTENT_REPO_PATH` is configured, else a hint to set it in `src/.env`
