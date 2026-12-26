@@ -136,8 +136,9 @@ NEVER reach the box; standing credentials — see "Credential hygiene"):**
   fails on `cloudflare_zone_settings_override` / `cloudflare_bot_management`.
   Since backup retention (#3152) it also needs **Workers R2 Storage: Edit**
   (account-level), which lets the button read and set the R2 bucket's
-  lifecycle rules. Without it every press logs a warning while R2 retention is
-  off, and refuses once it is on.
+  lifecycle rules. Without it the rule that expires the extra dumps under
+  `recent/` is not set: every press logs a warning while R2 retention is off,
+  and refuses once it is on.
 - `TF_STATE_S3_ACCESS_KEY`, `TF_STATE_S3_SECRET_KEY` — the Object Storage key
   for the remote-state bucket (created manually in bootstrap; scoped to that
   bucket only)
@@ -908,6 +909,12 @@ about six hours of play (#2236). Each backup bucket keeps:
 | `monthly/<YYYY-MM>/arxii-<ts>.sql.gz` | the first dump of each month | forever |
 | `arx1/`, `media/` | the Arx I archive, the media mirror | forever (no rule names them) |
 
+**The extra dumps never add up.** Every dump is the whole database. The rule for
+`recent/` is therefore always on in Linode and in R2. It can delete nothing that is meant
+to be kept, because `recent/` only holds later dumps of a day whose first dump is
+in `db/`. The ages for `db/` and `weekly/` count only once a person has switched
+them on (below). Until then both are kept forever.
+
 Before each upload the job asks `arxii-backup-retention place` where the dump
 goes. If the bucket cannot be listed, the dump goes to `db/`, where it is kept
 longer. The weekly and monthly copies are only ever made from `db/`, so they are
@@ -932,29 +939,36 @@ a verdict on whether expiry is safe. It reads one monthly copy back through
 `gzip -t` on any run that made copies, and a copy that fails is read again
 on every run until it passes. A lifecycle rule that deletes outside `db/`,
 `recent/` and `weekly/` fails the run, so the stamp goes stale and the heartbeat alerts.
+So does a dump under `recent/` that is older than 7 days: the rule that should
+have deleted it after 3 is missing or does not work, and the run's log says so.
 
 The bucket lifecycle rules are the only thing that deletes a dump:
 
-- **Linode:** Terraform (`modules/object_storage`) expires `db/` after 14
-  days, `recent/` after 3 and `weekly/` after 56. An expired or overwritten
+- **Linode:** Terraform (`modules/object_storage`) always expires `recent/`
+  after 3 days. With its switch on it also expires `db/` after 14 days and
+  `weekly/` after 56. An expired or overwritten
   dump stays as an old version for 30 more days (1 day for `recent/`). A rule
   may only name `db/`, `recent/` or `weekly/`, so it
   can never reach `monthly/`, `arx1/` or the rest of the bucket. Terraform
   owns this bucket's rules alone, so a rule added in Cloud Manager is removed
   by the next apply.
-- **R2:** `infra/r2/backup-lifecycle.json`, the same ages. R2 has no
+- **R2:** `infra/r2/backup-lifecycle.json`, the same prefixes and ages, and the
+  same rule for the switch: `recent/` always, `db/` and `weekly/` only with it on. R2 has no
   versioning, so **an R2 expiry cannot be undone**. The pinned Cloudflare
   provider cannot manage R2 lifecycle rules, so the button applies the file
   through Cloudflare's API (`infra/scripts/r2_backup_lifecycle.sh`) and reads
   it back. A PUT replaces every rule, which is why the file keeps R2's default
   multipart-abort rule. **Never edit R2 lifecycle rules in the dashboard**: the
   next press would replace them, and a mistyped prefix there could delete the
-  archive.
+  archive. The Cloudflare token needs `Workers R2 Storage: Edit` for this. When
+  Cloudflare refuses and the switch is off, the deploy goes on and its log has a
+  `WARNING` that names the permission. Nothing is lost then, but `recent/`
+  grows until the rule is set, and the offsite job reports it after 7 days.
 
 ### Switching expiry on
 
-Both switches are off in `infra/terraform/prod/variables.tf`, so today nothing
-expires. Turn them on in this order, each with a one-line PR that changes the
+Both switches are off in `infra/terraform/prod/variables.tf`, so today only
+`recent/` expires. They govern `db/` and `weekly/`. Turn them on in this order, each with a one-line PR that changes the
 variable's `default`:
 
 1. Merge, deploy, and let the backup jobs run for at least two days. The
@@ -980,7 +994,7 @@ variable's `default`:
    `backup_retention_expiry_enabled = true` and press the button. The button
    applies without a separate plan step, so read the apply in its log: it must
    change only `module.object_storage.linode_object_storage_bucket.backups`,
-   adding the three `lifecycle_rule` blocks. Then run `just
+   which goes from one `lifecycle_rule` block to three. Then run `just
    backup-retention-check linode` again; it reads the bucket's rules back when
    the key allows it, and refuses any rule outside `db/`, `recent/` and
    `weekly/`.
@@ -992,14 +1006,17 @@ variable's `default`:
 
 Set the switch back to `false` and press the button.
 
-- **Linode:** with no rules left, the provider deletes the bucket's whole
-  lifecycle configuration. Nothing expires after that, and old versions are
-  kept until a rule exists again.
-- **R2:** the button sees delete rules on a bucket whose switch is off and
-  replaces them with the file's rules minus every delete rule (only the
-  multipart-abort rule stays), then reads that back. If the button itself
-  cannot run, deleting the three delete rules in the Cloudflare dashboard is the
-  one dashboard edit that is safe: it can only keep more.
+- **Linode:** Terraform replaces the bucket's rules with the one for `recent/`.
+  Nothing under `db/` or `weekly/` expires after that, and their old versions
+  are kept until they have a rule again.
+- **R2:** the button replaces the bucket's rules with the one for `recent/` and
+  the multipart-abort rule, then reads that back. It fails if a delete rule for
+  anything else may still be there. If the button itself cannot run, deleting
+  the rules for `db/` and `weekly/` in the Cloudflare dashboard is the one
+  dashboard edit that is safe: it can only keep more.
+
+`recent/` keeps its own rule in both buckets. Its dumps are never the only copy
+of a day.
 
 ### Rehearsing the Linode rules
 
@@ -1056,6 +1073,8 @@ Delete the scratch bucket afterwards.
   `recent/` and takes the later one.
   It stops when that dump is smaller than half of the largest one there. It
   names both dumps with their sizes, and it has stopped and dropped nothing.
+- **Within three days:** after that the later dumps of the last day have expired
+  from `recent/`, and the newest dump left is the first one of that day in `db/`.
 - **After a server was built again:** the new server dumps its new, empty game
   into the same bucket within six hours. That dump is now the newest one, and
   it is what the size check above is there to refuse. Name the last dump from
@@ -1076,15 +1095,27 @@ Delete the scratch bucket afterwards.
 
 ### Size
 
-With expiry on, a year of retention holds about 45 dumps per bucket: 14 daily,
-9 to 12 under `recent/`, up to 8 weekly and 12 monthly. On Linode, up to 30 old
-versions of daily dumps and about 3 from `recent/` also count against the bill.
-**Until expiry is switched on nothing is deleted**, so the three extra dumps a
-day add up: at the 13 MB of a December 2026 dump, about 40 MB a day or 1.2 GB a
-month in each bucket.
-Each later year adds 12 monthly dumps. At a 50 GB compressed dump that is about
-2.3 TB on R2 (about $35 a month) and 3.9 TB on Linode in the first year, and
-600 GB more each year. **Revisit this design when a compressed dump passes
+How many dumps each bucket holds at most in the first year of 365 days. One dump
+is the whole database, so each number is also a multiple of the size of one dump:
+
+| | Linode, switches off | R2, switches off | Linode, both on | R2, both on |
+|---|---|---|---|---|
+| `db/` | 365 | 365 | 15 | 15 |
+| `recent/` | 12 | 12 | 12 | 12 |
+| `weekly/` | 53 | 53 | 9 | 9 |
+| `monthly/` | 13 | 13 | 13 | 13 |
+| old versions | 6 | none | 43 | none |
+| **together** | **449** | **443** | **92** | **49** |
+
+The numbers count a store that deletes at the midnight after the age has passed,
+which is why `recent/` can hold four days and not three. The old versions with
+both on are 31 from `db/`, 6 from `recent/` and 6 from `weekly/`. The Arx I
+archive and the media mirror come on top. After the first year each bucket gains
+12 monthly dumps a year with both switches on, and about 430 dumps a year with both off.
+
+There is no total in GB here, because a dump grows with the game. It went from
+0.5 MB in August to 16 MB in December 2026 with nobody playing yet.
+**Revisit this design when a compressed dump passes
 10 GB, or a dump takes longer than an hour.** At that size the
 answers are to thin old monthly dumps to one a year or move them to cheaper
 storage, and to replace `pg_dump` with WAL archiving (pgBackRest or

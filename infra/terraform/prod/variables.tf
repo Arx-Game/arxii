@@ -84,8 +84,11 @@ variable "resend_records" {
   default = []
 }
 
-# Backup retention switches (#3152). Both OFF. Switch each on with a one-line
-# PR that changes its default, and only in this order:
+# Backup retention switches (#3152). They govern db/ (the first dump of each day)
+# and weekly/. The extra dumps of a day, under recent/, expire after 3 days in
+# both buckets whatever these say (#2236), so they never add up.
+# Both OFF. Switch each on with a one-line PR that changes its default, and only
+# in this order:
 #   1. backup_retention_expiry_enabled: after `just backup-retention-check`
 #      passes against the Linode bucket.
 #   2. backup_retention_r2_enabled: at least 30 days after step 1, after the
@@ -95,11 +98,11 @@ variable "resend_records" {
 variable "backup_retention_expiry_enabled" {
   type        = bool
   default     = false
-  description = "Apply the db/, recent/ and weekly/ expiry rules to the Linode backups bucket."
+  description = "Also expire db/ and weekly/ in the Linode backups bucket. recent/ always expires."
 }
 
 variable "backup_retention_r2_enabled" {
   type        = bool
   default     = false
-  description = "Have standup.sh apply infra/r2/backup-lifecycle.json to the R2 bucket."
+  description = "Also expire db/ and weekly/ in the R2 bucket. recent/ always expires."
 }

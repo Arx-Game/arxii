@@ -54,6 +54,10 @@ WEEKLY_WINDOW_DAYS = 56
 # (offbox_backup_stamp_max_age_hours, pinned equal by acceptance.sh).
 MAX_NEWEST_AGE_HOURS = 9
 
+# The bucket's rule deletes a recent/ dump after 3 days, and a store may take a day
+# or two more. One this old means the rule is missing or does not work.
+RECENT_OVERDUE_DAYS = 7
+
 DUMP_NAME = re.compile(r"^arxii-(\d{8}T\d{6}Z)\.sql\.gz$")
 WEEK_FOLDER = re.compile(r"^\d{4}-W\d{2}$")
 # A monthly copy at least this old has outlived its db/ source and that
@@ -278,6 +282,25 @@ def freshness_problems(objects: Iterable[StoredObject], now: datetime) -> list[s
     return problems
 
 
+def overdue_recent_problems(objects: Iterable[StoredObject], now: datetime) -> list[str]:
+    """A problem when recent/ holds dumps its lifecycle rule should have deleted.
+
+    This script never deletes them. The rule is always on (#2236), so old dumps here
+    mean the deploy could not set it, and three full dumps a day are adding up.
+    """
+    limit = now - timedelta(days=RECENT_OVERDUE_DAYS)
+    overdue = [d for d in _dumps_under(objects, RECENT_PREFIX) if d.moment < limit]
+    if not overdue:
+        return []
+    oldest = min(overdue, key=lambda d: d.moment)
+    problem = (
+        f"{RECENT_PREFIX} holds {len(overdue)} dump(s) older than {RECENT_OVERDUE_DAYS} days "
+        f"(oldest {oldest.key}); the bucket's rule for {RECENT_PREFIX} is missing or not "
+        "working, see the deploy log"
+    )
+    return [problem]
+
+
 def missing_months(objects: Iterable[StoredObject], now: datetime) -> list[str]:
     """Months from the first kept dump to now that have no complete monthly copy."""
     objects = list(objects)
@@ -332,6 +355,7 @@ def switch_on_problems(objects: Iterable[StoredObject], now: datetime) -> list[s
     problems += [f"copy still to make: {c.destination}" for c in the_plan.copies]
     problems += [f"monthly/{m}/ holds no complete copy" for m in missing_months(objects, now)]
     problems += freshness_problems(objects, now)
+    problems += overdue_recent_problems(objects, now)
     problems += [
         f"{key} is not a dump the planner keeps; an expiry rule would delete it"
         for key in unrecognised_keys(objects)
@@ -618,6 +642,8 @@ def run_sync(args: argparse.Namespace) -> int:
         if sizes.get(item.destination) != item.size
     )
     problems += freshness_problems(after, now)
+    # Fails the run, so the retention stamp goes stale and the heartbeat alerts.
+    problems += overdue_recent_problems(after, now)
     # Read one monthly copy back on any run that made copies (so at least once
     # a week), and on every run while an earlier read-back is still failing.
     problems += _report_monthly_test(

@@ -6,12 +6,24 @@
 #
 #   r2_backup_lifecycle.sh --validate-only
 #       Check infra/r2/backup-lifecycle.json offline. No network. (acceptance.sh)
+#   r2_backup_lifecycle.sh --wanted <enabled:true|false>
+#       Print the rules a deploy wants on the bucket. No network. (acceptance.sh)
 #   r2_backup_lifecycle.sh <enabled:true|false> <account_id> <bucket>
-#       Always: validate the file, then READ the bucket's current rules and log
-#       them. When <enabled> is true: replace the bucket's rules with the file,
-#       read them back, and fail unless they match the file. When <enabled> is
-#       false and the bucket still has a delete rule: replace the rules with the
-#       file's rules minus every delete rule (the emergency stop), read back.
+#       Validate the file, read and log the bucket's current rules, and replace
+#       them when they are not the wanted ones. Then read them back.
+#
+# The wanted rules. <enabled> governs db/ and weekly/ only:
+#   true:  every rule in the file.
+#   false: the file without its delete rules for db/ and weekly/ (also the
+#          emergency stop). The rule for recent/ stays: it holds only later
+#          dumps of a day whose first dump is in db/ (#2236), and without a rule
+#          three full dumps a day would be kept forever.
+# A delete rule for any other prefix is not in the file, so it is removed.
+#
+# When Cloudflare refuses: with <enabled> true the deploy fails. With it false a
+# missing recent/ rule is a warning, because the bucket then only keeps too much
+# (the offsite job reports old recent/ dumps, so it is noticed). A delete rule
+# that may be left on any other prefix still fails the deploy.
 #
 # Why this is not in Terraform: the pinned Cloudflare provider (4.x) has no R2
 # lifecycle resource. Why it is not in the dashboard: one mistyped prefix there
@@ -40,7 +52,8 @@ fail() { printf '[r2-lifecycle] REFUSING: %s\n' "$*" >&2; exit 1; }
 #  - a delete rule names exactly db/, weekly/ or recent/ and its age is a NUMBER
 #    of at least 14 days, or 3 days for recent/ (jq orders strings and arrays above numbers, so the type
 #    test matters);
-#  - monthly/ and the empty prefix are never expired.
+#  - monthly/ and the empty prefix are never expired;
+#  - recent/ always has its delete rule.
 # The body sent is jq's re-encoding of the file, so a duplicate JSON key cannot
 # make R2 read a value other than the one validated here.
 validate_rules_file() {
@@ -70,6 +83,8 @@ validate_rules_file() {
            else (.abortMultipartUploadsTransition | age_ok(86400)) end)
       and ((.conditions.prefix | startswith("monthly")) | not))
     and ([.rules[].id] | length == (unique | length))
+    and ([.rules[] | select(has("deleteObjectsTransition") and .conditions.prefix == "recent/")]
+         | length == 1)
   ' "${RULES_FILE}" >/dev/null \
     || fail "${RULES_FILE} breaks the retention rules (see the comment above validate_rules_file)"
 }
@@ -77,7 +92,7 @@ validate_rules_file() {
 # Normalized form for comparing what we sent with what R2 reports back.
 normalize() {
   jq -S '[.[] | {
-      id, enabled, prefix: .conditions.prefix,
+      id, enabled, prefix: (.conditions.prefix // ""),
       delete: (.deleteObjectsTransition.condition // null),
       abort: (.abortMultipartUploadsTransition.condition // null)
     }] | sort_by(.id)'
@@ -98,12 +113,12 @@ read_rules() {
   local response status
   response="$(cf_api GET "$1")" || return 1
   status="$(tail -n1 <<<"${response}")"
-  [[ "${status}" == "200" ]] || { log "GET lifecycle answered HTTP ${status}"; return 1; }
+  [[ "${status}" == "200" ]] || { log "GET lifecycle answered HTTP ${status}" >&2; return 1; }
   sed '$d' <<<"${response}" | jq -e '.result.rules // []'
 }
 
 describe() {
-  jq -r '.[] | "  \(.id): prefix \"\(.conditions.prefix)\" "
+  jq -r '.[] | "  \(.id): prefix \"\(.conditions.prefix // "")\" "
     + (if .deleteObjectsTransition then
          (.deleteObjectsTransition.condition as $c
           | if ($c.maxAge | type) == "number" then "deletes after \($c.maxAge / 86400) days"
@@ -115,6 +130,33 @@ describe() {
        else "other: \(tojson)" end)'
 }
 
+# wanted_rules <enabled>
+wanted_rules() {
+  jq -c --argjson enabled "$1" '[.rules[] | select(
+      $enabled or (has("deleteObjectsTransition") | not) or .conditions.prefix == "recent/")]' "${RULES_FILE}"
+}
+
+# Prefixes other than recent/ that a rule deletes from, in the rules on stdin.
+other_delete_prefixes() {
+  jq -r '[.[] | select(has("deleteObjectsTransition")) | .conditions.prefix // ""
+          | select(. != "recent/") | "\"\(.)\""] | join(", ")'
+}
+
+# not_applied <enabled> <rules last read from the bucket> <what went wrong>
+# Fails the deploy, or warns and returns, by the rule in the header.
+not_applied() {
+  local enabled="$1" on_bucket="$2" reason="$3" left
+  local hint="CLOUDFLARE_API_TOKEN needs the permission 'Workers R2 Storage: Edit'"
+  [[ "${enabled}" == "false" ]] || fail "${reason}. ${hint}."
+  left="$(other_delete_prefixes <<<"${on_bucket}")"
+  [[ -z "${left}" ]] \
+    || fail "${reason}. R2 may still delete from ${left}, which must be kept. ${hint}."
+  local message="the R2 delete rule for recent/ is not confirmed, so extra dumps may add up there: ${reason}. ${hint}."
+  log "WARNING: ${message}" >&2
+  # An annotation on the run's own page, so that nobody has to read the log.
+  [[ "${GITHUB_ACTIONS:-}" != "true" ]] || printf '::warning title=R2 backup rule not set::%s\n' "${message}"
+}
+
 main() {
   command -v jq >/dev/null 2>&1 || fail "jq not found"
   if [[ "${1:-}" == "--validate-only" ]]; then
@@ -122,7 +164,13 @@ main() {
     log "${RULES_FILE} passes the retention rules"
     exit 0
   fi
-  [[ $# -eq 3 ]] || fail "usage: $0 --validate-only | <true|false> <account_id> <bucket>"
+  if [[ "${1:-}" == "--wanted" ]]; then
+    case "${2:-}" in true|false) ;; *) fail "--wanted needs true or false" ;; esac
+    validate_rules_file
+    wanted_rules "$2"
+    exit 0
+  fi
+  [[ $# -eq 3 ]] || fail "usage: $0 --validate-only | --wanted <true|false> | <true|false> <account_id> <bucket>"
   local enabled="$1" account_id="$2" bucket="$3"
   case "${enabled}" in true|false) ;; *) fail "enabled must be true or false (got: ${enabled})" ;; esac
   [[ -n "${account_id}" && -n "${bucket}" ]] || fail "account id and bucket must be non-empty"
@@ -132,30 +180,14 @@ main() {
   local url="${API}/accounts/${account_id}/r2/buckets/${bucket}/lifecycle"
   local current
   if ! current="$(read_rules "${url}")"; then
-    if [[ "${enabled}" == "true" ]]; then
-      fail "cannot read R2 lifecycle rules for ${bucket}; does CLOUDFLARE_API_TOKEN have Workers R2 Storage: Edit?"
-    fi
-    log "WARNING: cannot read R2 lifecycle rules for ${bucket} (the token may lack Workers R2 Storage: Edit)."
-    log "Retention on R2 is off, so nothing depends on this yet; fix it before switching R2 retention on."
+    not_applied "${enabled}" "[]" "cannot read the lifecycle rules of ${bucket}, so what R2 deletes is not known"
     return 0
   fi
   log "current R2 lifecycle rules on ${bucket}:"
   describe <<<"${current}"
 
   local wanted
-  if [[ "${enabled}" == "true" ]]; then
-    wanted="$(jq -c '.rules' "${RULES_FILE}")"
-  elif jq -e 'any(.[]; has("deleteObjectsTransition"))' <<<"${current}" >/dev/null; then
-    # Emergency stop, or the switch turned back off: never leave R2 deleting
-    # while the repo says retention is off. Removing a delete rule can only
-    # keep more, never lose anything.
-    log "backup_retention_r2_enabled is false but R2 still has delete rules: removing them."
-    wanted="$(jq -c '[.rules[] | select(has("deleteObjectsTransition") | not)]' "${RULES_FILE}")"
-  else
-    log "backup_retention_r2_enabled is false and R2 has no delete rule: not changing R2 rules."
-    return 0
-  fi
-
+  wanted="$(wanted_rules "${enabled}")"
   if [[ "$(normalize <<<"${current}")" == "$(normalize <<<"${wanted}")" ]]; then
     log "R2 rules already match; nothing to change."
     return 0
@@ -164,16 +196,24 @@ main() {
   log "replacing R2 lifecycle rules on ${bucket} with:"
   describe <<<"${wanted}"
   local response status
-  response="$(cf_api PUT "${url}" <(jq -c '{rules: .}' <<<"${wanted}"))"
+  response="$(cf_api PUT "${url}" <(jq -c '{rules: .}' <<<"${wanted}"))" || response="no answer"
   status="$(tail -n1 <<<"${response}")"
-  [[ "${status}" == "200" ]] || fail "PUT lifecycle answered HTTP ${status}: $(sed '$d' <<<"${response}" | jq -c '.errors // .' 2>/dev/null)"
+  if [[ "${status}" != "200" ]]; then
+    not_applied "${enabled}" "${current}" \
+      "PUT lifecycle answered HTTP ${status}: $(sed '$d' <<<"${response}" | jq -c '.errors // .' 2>/dev/null || true)"
+    return 0
+  fi
 
   local after
-  after="$(read_rules "${url}")" || fail "could not read the rules back after applying them"
+  if ! after="$(read_rules "${url}")"; then
+    not_applied "${enabled}" "${current}" "could not read the rules back after applying them"
+    return 0
+  fi
   if [[ "$(normalize <<<"${after}")" != "$(normalize <<<"${wanted}")" ]]; then
     log "R2 now reports:"
     describe <<<"${after}"
-    fail "R2 lifecycle rules read back do NOT match what was sent; check the bucket by hand now"
+    not_applied "${enabled}" "${after}" "the rules read back do NOT match what was sent"
+    return 0
   fi
   log "R2 lifecycle rules applied and read back: they match."
 }

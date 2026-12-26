@@ -31,8 +31,9 @@ touch "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-ok"
 
 # #3152: keep the first dump of each week and month inside R2 (server-side
 # copies), then check the newest R2 dump is fresh and kept. The planner only
-# ever adds objects; R2 has no versioning, so its expiry rules are applied by
-# the deploy button only after these copies are proven (infra/README.md). As in
+# ever adds objects; R2 has no versioning, so the deploy button applies the
+# expiry rules for db/ and weekly/ only after these copies are proven, and the one for
+# recent/ always (infra/README.md). A recent/ dump that outlived it fails this step. As in
 # arxii-backup, a planner failure leaves its own stamp stale instead of failing
 # this unit, and `timeout` bounds a hung aws call.
 if timeout 3h /usr/local/sbin/arxii-backup-retention sync \

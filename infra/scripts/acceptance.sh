@@ -644,7 +644,8 @@ chk   "offbox_alerting heartbeat watches arxii-media-mirror.service" \
 echo "== #3152 backup retention: nothing expires the only copy =="
 # The lifecycle rules are the ONLY thing that deletes a dump. These checks pin
 # the shape that keeps the monthly/ archive and the rest of the bucket out of
-# their reach, and keep both switches off until a person turns them on.
+# their reach. The switches govern db/ and weekly/. recent/ (#2236) always has its
+# rule, or the extra dumps of a day would be kept forever.
 RET_TF=infra/terraform/modules/object_storage
 RET_PLANNER=infra/ansible/roles/backups/files/arxii_backup_retention.py
 RET_R2=infra/r2/backup-lifecycle.json
@@ -660,10 +661,20 @@ chk   "old versions of an expired dump stay recoverable for at least 30 days" \
   "grep -qF 'var.retention_noncurrent_days >= 30' ${RET_TF}/variables.tf"
 # The switches themselves are flipped by a one-line PR, so their values are
 # not pinned here; what is pinned is that each one gates its rules.
-chk   "Linode expiry rules exist only while backup_retention_expiry_enabled is on" \
-  "grep -qF 'for_each = var.retention_expiry_enabled ? var.retention_rules : {}' ${RET_TF}/main.tf"
-chk   "with backup_retention_r2_enabled false, R2 is only ever sent the file minus its delete rules" \
-  "grep -qF 'select(has(\"deleteObjectsTransition\") | not)' infra/scripts/r2_backup_lifecycle.sh"
+# modules/object_storage/tests/retention.tftest.hcl evaluates the Linode rule in
+# CI's terraform job; tools/tests/test_r2_backup_lifecycle.py runs the R2 script.
+chk   "Linode: recent/ always has its expiry rule, db/ and weekly/ only with the switch on" \
+  "has_code 'if var.retention_expiry_enabled \|\| rule.prefix == \"recent/\"' ${RET_TF}/main.tf"
+r2_wanted_deletes() { # <switch>: the prefixes a deploy wants R2 to delete from
+  bash infra/scripts/r2_backup_lifecycle.sh --wanted "$1" \
+    | jq -r '[.[] | select(has("deleteObjectsTransition")) | .conditions.prefix] | sort | join(" ")'
+}
+chk   "R2: with the switch off (also the emergency stop) the one delete rule is for recent/" \
+  "[[ \"\$(r2_wanted_deletes false)\" == 'recent/' ]]"
+chk   "R2: with the switch on there are three delete rules, for db/, recent/ and weekly/" \
+  "[[ \"\$(r2_wanted_deletes true)\" == 'db/ recent/ weekly/' ]]"
+chk   "the offsite and backup jobs report recent/ dumps that outlived their rule" \
+  "[[ \$(nc ${RET_PLANNER} | grep -cE 'problems \+= overdue_recent_problems\(') -eq 2 ]]"
 chk   "R2 is sent jq's re-encoding of what was validated, never the raw file" \
   "has_code 'cf_api PUT \"\\\$\\{url\\}\" <\\(jq -c' infra/scripts/r2_backup_lifecycle.sh && \
    ! has_code 'cf_api PUT .*RULES_FILE' infra/scripts/r2_backup_lifecycle.sh"

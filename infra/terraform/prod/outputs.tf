@@ -34,7 +34,7 @@ output "r2_offsite_bucket" {
 output "r2_s3_endpoint" {
   value = module.r2_offsite.s3_endpoint
 }
-# Read by standup.sh: whether to apply infra/r2/backup-lifecycle.json (#3152).
+# Read by standup.sh: whether R2 also expires db/ and weekly/ (#3152).
 output "backup_retention_r2_enabled" {
   value = var.backup_retention_r2_enabled
 }

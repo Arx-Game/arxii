@@ -235,8 +235,12 @@ def expiry_ages() -> dict[str, timedelta]:
 
 
 def run_the_jobs(times: list[time], first_day: datetime, days: int, *, expire: bool) -> set[str]:
-    """The keys in a bucket late on the last of ``days`` days of dumps at ``times``."""
-    ages = expiry_ages() if expire else {}
+    """The keys in a bucket late on the last of ``days`` days of dumps at ``times``.
+
+    ``expire`` is the switch: it adds the rules for db/ and weekly/. The one for recent/
+    is always on.
+    """
+    ages = {p: age for p, age in expiry_ages().items() if expire or p == "recent/"}
     uploaded: dict[str, datetime] = {}
 
     def still_kept(now: datetime) -> dict[str, datetime]:
@@ -258,6 +262,7 @@ def run_the_jobs(times: list[time], first_day: datetime, days: int, *, expire: b
                 uploaded[copy.destination] = now
             after = [StoredObject(key, 1000) for key in uploaded]
             assert retention.freshness_problems(after, now) == []
+            assert retention.overdue_recent_problems(after, now) == []
             assert retention.unrecognised_keys(after) == []
     last_day = first_day + timedelta(days=days - 1)
     return set(still_kept(datetime.combine(last_day, time(22, 0), tzinfo=UTC)))
@@ -275,9 +280,10 @@ def test_a_month_of_four_dumps_a_day_keeps_what_one_a_day_kept():
         assert four - recent == once
         assert len([k for k in once if k.startswith("weekly/")]) == 5
         assert len([k for k in once if k.startswith("monthly/")]) == 1
-        # Nothing expires until the switches are on. Once they are, three extra
-        # dumps on each of three days are all that is added.
-        assert len(recent) == (9 if expire else 93)
+        assert len([k for k in once if k.startswith("db/")]) == (14 if expire else 31)
+        # Whatever the switches say, three extra dumps on each of three days are all
+        # that is added.
+        assert len(recent) == 9
 
 
 @settings(max_examples=300, deadline=None)
@@ -308,6 +314,72 @@ def test_a_fresh_dump_under_recent_counts_as_the_newest():
 
     assert any("older than" in p for p in retention.freshness_problems(objects, now))
     assert retention.freshness_problems([*objects, evening], now) == []
+
+
+def test_recent_dumps_that_outlived_their_rule_fail_the_run():
+    """The rule for recent/ was never set, or does not work: the dumps add up."""
+    kept_for = expiry_ages()["recent/"]
+    limit = timedelta(days=retention.RECENT_OVERDUE_DAYS)
+    # A store may round an expiry up to midnight and take a day to delete.
+    assert kept_for + timedelta(days=2) < limit <= kept_for * 3
+
+    def extra(age: timedelta) -> StoredObject:
+        return StoredObject(dump_key(NOW - age).replace("db/", "recent/"), 1000)
+
+    working = [extra(timedelta(hours=6)), extra(kept_for + timedelta(days=2))]
+    assert retention.overdue_recent_problems(working, NOW) == []
+
+    left = [extra(limit + timedelta(hours=1)), extra(limit + timedelta(days=20))]
+    (problem,) = retention.overdue_recent_problems([*working, *left], NOW)
+    assert "recent/ holds 2 dump(s) older than 7 days" in problem
+    assert left[1].key in problem
+    assert problem in retention.switch_on_problems([*working, *left], NOW)
+    # The same age under a prefix the switches govern is no such problem.
+    old_daily = StoredObject(dump_key(NOW - timedelta(days=60)), 1000)
+    assert retention.overdue_recent_problems([old_daily], NOW) == []
+
+
+class ListedStore:
+    """Stands in for the aws CLI: lists ``keys``, and records every S3 operation."""
+
+    def __init__(self, keys: list[str]) -> None:
+        self.keys = keys
+        self.operations: list[str] = []
+
+    def run(self, argv, **_kwargs):
+        args = list(argv)
+        operation = args[args.index("s3api") + 1]
+        self.operations.append(operation)
+        if operation == "list-objects-v2":
+            prefix = args[args.index("--prefix") + 1]
+            found = [{"Key": k, "Size": 1000} for k in self.keys if k.startswith(prefix)]
+            out = json.dumps({"Contents": found})
+        else:  # the lifecycle rules, which the on-box key may not read
+            return retention.subprocess.CompletedProcess([], 254, b"", b"AccessDenied")
+        return retention.subprocess.CompletedProcess([], 0, out.encode(), b"")
+
+
+def test_the_offsite_run_says_when_the_recent_rule_does_not_work(monkeypatch, capsys):
+    """Exit 1 keeps the retention stamp stale, which is what the heartbeat alerts on."""
+    now = datetime.now(UTC)
+    monkeypatch.setenv("R2_KEY", "stand-in")
+    monkeypatch.setattr(retention.shutil, "which", lambda _name: "/usr/local/bin/aws")
+    today = StoredObject(dump_key(now - timedelta(hours=1)), 1000)
+    fine = [o.key for o in apply([today], retention.plan([today], now))]
+    left = dump_key(now - timedelta(days=10)).replace("db/", "recent/")
+    argv = ["sync", "--endpoint", "https://r2.example", "--bucket", "offsite"]
+    argv += ["--access-key-env", "R2_KEY", "--secret-key-env", "R2_KEY"]
+
+    for keys, code in ((fine, 0), ([*fine, left], 1)):
+        store = ListedStore(keys)
+        monkeypatch.setattr(retention.subprocess, "run", store.run)
+
+        assert retention.main(argv) == code
+        out = capsys.readouterr().out
+        assert ("PROBLEM: recent/ holds 1 dump(s) older than 7 days" in out) == bool(code)
+        assert (retention.VERDICT_NOT_SAFE in out) == bool(code)
+        # It reports, and leaves the deleting to the bucket's rule.
+        assert set(store.operations) == {"list-objects-v2", "get-bucket-lifecycle-configuration"}
 
 
 def test_a_rule_that_deletes_outside_db_and_weekly_is_a_problem():

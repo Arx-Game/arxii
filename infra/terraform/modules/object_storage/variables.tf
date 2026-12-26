@@ -8,14 +8,15 @@ variable "label" {
   description = "Globally-unique backups bucket label."
 }
 
-# Backup retention (#3152). OFF by default: nothing expires until a person has
-# run `just backup-retention-check` against this bucket and it passed (every
-# month since the first dump has its monthly/ copy). Switched on by a one-line
-# PR in infra/terraform/prod/variables.tf, never by an env override.
+# Backup retention (#3152) for db/ and weekly/. OFF by default: neither expires
+# until a person has run `just backup-retention-check` against this bucket and it
+# passed (every month since the first dump has its monthly/ copy). Switched on by
+# a one-line PR in infra/terraform/prod/variables.tf, never by an env override.
+# recent/ does not wait for this switch: its rule is always there (#2236).
 variable "retention_expiry_enabled" {
   type        = bool
   default     = false
-  description = "Apply the db/, recent/ and weekly/ expiry rules to the backups bucket."
+  description = "Also expire db/ and weekly/ in the backups bucket. recent/ always expires."
 }
 
 # The ONLY prefixes an expiry rule may name. monthly/ is deliberately absent
