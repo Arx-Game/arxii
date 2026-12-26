@@ -848,8 +848,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
   - **What the fight's requests answer when refused (#5838):** every `CombatEncounterViewSet` request that
     dispatches an action returns the action's own sentence as `detail` (`_answer`); the view's fixed line is
-    used only for an action with no sentence, or one that only quotes a number (`'12' not found.`, the input
-    layer's line to a view that sends ids with no labels). Begin Round and Resolve Round answer with
+    used only for an action with no sentence. A request may send `labels` beside its ids, the names the
+    page showed, and a not-found line quotes them (`'Tomas' not found.`, never a name the server looked
+    up). The fight panel sends them for the ally or foe it names. Begin Round and Resolve Round answer with
     `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
     toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
     focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
@@ -3560,7 +3561,13 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `TARGET_INVALID_MESSAGE`, `TARGET_UNAVAILABLE_MESSAGE` plus a `RefusalReason`,
   `NOT_ABLE_MESSAGE`, `NOT_IN_ROOM_MESSAGE`; `cannot_now` in
   `actions/definitions/state_refusals.py`). Web keys: `kwarg_for_web`, `sent_as`, `text_keys`,
-  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. The `command-forms`
+  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. A shape that cannot be
+  read at this moment says why (`Shape.closed_to`), and `bind_inputs` refuses with that line before
+  looking anything up. The fight's ally and foe shapes use it: with no round taking declarations
+  the line is the maneuvers' own (`not_in_round_message`), never that the name was not found. An
+  optional input with no default that was left out is not asked, so `rally` outside a fight still
+  works, and `AnyFighter` (`taunt`, `use ... on`) says it only to somebody in a fight. The
+  `command-forms`
   hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
   [command-syntax.md](command-syntax.md).
 

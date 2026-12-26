@@ -78,6 +78,7 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
+from world.magic.models import Technique
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -420,15 +421,20 @@ class ARefusalSaysWhy(_AtTheWeir):
             "Cannot use item: you aren't holding it.",
         )
 
-    def test_a_refusal_that_only_quotes_a_number_keeps_the_fixed_line(self) -> None:
-        """A defeated foe is refused as "'<id>' not found.", which tells a player nothing."""
+    @tag("regression")
+    def test_a_defeated_foe_is_named_as_the_page_showed_it(self) -> None:
+        """Regression for #5843. The answer read "Failed to declare action."."""
         bandit = CombatOpponent.objects.get(pk=self.bandit_pk)
         bandit.status = OpponentStatus.DEFEATED
         bandit.save(update_fields=["status"])
 
         self.assertRefused(
-            self.post(self.mira(), "demoralize", {"opponent_id": self.bandit_pk}),
-            "Failed to declare action.",
+            self.post(
+                self.mira(),
+                "demoralize",
+                {"opponent_id": self.bandit_pk, "labels": {"opponent_id": "Bandit"}},
+            ),
+            "'Bandit' not found.",
         )
 
     @tag("regression")
@@ -443,3 +449,127 @@ class ARefusalSaysWhy(_AtTheWeir):
             self.gm().post(f"/api/combat/{self.encounter_pk}/resolve_round/"),
             "The fight is between rounds.",
         )
+
+
+class APageAMomentBehind(_AtTheWeir):
+    """The page still shows Tomas, the Bandit and an open round after the server has moved on.
+
+    The three requests are sent as the fight panel sends them: Cover, Rally and Parley, each
+    with the number and the name the page showed.
+    """
+
+    def post(self, verb: str, data: dict):
+        return self.api_as(self.mira()).post(
+            f"/api/combat/{self.encounter_pk}/{verb}/", data, format="json"
+        )
+
+    def gm_removes(self) -> None:
+        """The GM takes Tomas and the Bandit out while the round is open.
+
+        A second foe stays, so the round stays open with no Bandit in it.
+        """
+        CombatOpponentFactory(encounter=self.encounter(), name="Lookout")
+        gm = self.api(AccountDB.objects.get(pk=self.gm_pk))
+        for verb, data in (
+            ("remove_participant", {"participant_id": self.tomas_seat_pk}),
+            ("remove_opponent", {"opponent_id": self.bandit_pk}),
+        ):
+            response = gm.post(f"/api/combat/{self.encounter_pk}/{verb}/", data, format="json")
+            self.assertEqual(response.status_code, 200, response.content)
+
+    def requests(self):
+        """Each control's verb, registry key, request body and the name the page showed."""
+        ally = {
+            "ally_participant_id": self.tomas_seat_pk,
+            "labels": {"ally_participant_id": "Tomas"},
+        }
+        foe = {"opponent_id": self.bandit_pk, "labels": {"opponent_id": "Bandit"}}
+        return (
+            ("cover", "combat_cover", ally, "Tomas"),
+            ("rally", "rally", ally, "Tomas"),
+            ("parley", "combat_parley", foe, "Bandit"),
+        )
+
+    def assert_both_routes_say(self, sentence_for) -> None:
+        for verb, key, data, name in self.requests():
+            with self.subTest(verb=verb):
+                response = self.post(verb, data)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json()["detail"], sentence_for(name))
+                web = self.web(self.mira(), key, **data)
+                self.assertEqual(web.detail.message, sentence_for(name))
+
+    @tag("regression")
+    def test_somebody_who_left_is_named_as_the_page_showed_them(self) -> None:
+        """Regression for #5843. Cover read "Failed to declare action."."""
+        self.gm_removes()
+
+        self.assert_both_routes_say(lambda name: f"'{name}' not found.")
+        for line, typed in (
+            ("combat cover Tomas", "Tomas"),
+            ("combat rally Tomas", "Tomas"),
+            ("combat parley Bandit", "Bandit"),
+        ):
+            with self.subTest(line=line):
+                self.assertIn(f"'{typed}' not found.", self.telnet(self.mira(), line))
+
+    @tag("regression")
+    def test_a_closed_round_is_named_instead_of_the_target(self) -> None:
+        """Regression for #5843. Each request read that its target was not found."""
+        moments = (
+            (RoundStatus.RESOLVING, "The round is being resolved right now."),
+            (RoundStatus.BETWEEN_ROUNDS, "The fight is between rounds."),
+            (RoundStatus.COMPLETED, "You are not in an active combat round."),
+        )
+        for status, sentence in moments:
+            with self.subTest(status=status):
+                self.set_status(status)
+                self.assert_both_routes_say(lambda _name, said=sentence: said)
+                for line in (
+                    "combat cover Tomas",
+                    "combat rally Tomas",
+                    "combat parley Bandit",
+                    "clash Bandit with Still Water",
+                ):
+                    with self.subTest(line=line):
+                        self.assertIn(sentence, self.telnet(self.mira(), line))
+
+    @tag("regression")
+    def test_somebody_in_no_fight_is_told_they_are_in_no_round(self) -> None:
+        """Regression for #5843. The line said that the typed name was not found."""
+        sefa = self.make_player("Sefa", room=self.mira().location)
+
+        for line in ("combat cover Tomas", "combat parley Bandit"):
+            with self.subTest(line=line):
+                self.assertIn("You are not in an active combat round.", self.telnet(sefa, line))
+
+    @tag("regression")
+    def test_a_mistyped_taunt_outside_a_fight_names_the_name(self) -> None:
+        """Regression for #5843. The line said that she was in no combat round."""
+        self.set_status(RoundStatus.COMPLETED)
+
+        self.assertIn("'Tomsa' not found.", self.telnet(self.mira(), "taunt Tomsa"))
+        taunted = self.telnet(self.mira(), "taunt Tomas")
+        self.assertNotIn("active combat round", taunted)
+        self.assertNotIn("not found", taunted)
+
+    def test_a_request_without_a_name_reads_the_number_it_sent(self) -> None:
+        self.gm_removes()
+
+        response = self.post("cover", {"ally_participant_id": self.tomas_seat_pk})
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["detail"], f"'{self.tomas_seat_pk}' not found.")
+
+    def test_a_rally_and_a_cast_outside_a_fight_still_work(self) -> None:
+        self.set_status(RoundStatus.COMPLETED)
+        technique = Technique.objects.get(pk=self.passive_pk)
+        technique.name = "Still Water"
+        technique.save(update_fields=["name"])
+
+        rallied = self.telnet(self.mira(), "rally Tomas")
+        cast = self.telnet(self.mira(), "cast Still Water")
+
+        for told in (rallied, cast):
+            self.assertNotIn("active combat round", told)
+            self.assertNotIn("not found", told)

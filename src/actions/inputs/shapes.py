@@ -150,6 +150,18 @@ class Shape(ABC):
     # prints what ``offered`` returns. A shape opts in; the default prints nothing.
     lists_choices: bool = False
 
+    def closed_to(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> str | None:
+        """Why the actor cannot name anything of this shape now, or None when they can.
+
+        ``bind_inputs`` refuses with it before looking anything up, so a closed moment never
+        reads as a name not found. An optional input with no default that was left out is not
+        asked, so an action that also works without it is not refused.
+        """
+        return None
+
     @property
     def reads(self) -> tuple[str, ...]:
         """The names of the inputs this shape reads from ``bound``. An action declares each

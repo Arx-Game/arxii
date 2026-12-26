@@ -116,7 +116,7 @@ import {
   useRegistryDispatch,
   useUpgradeCombo,
 } from '../queries';
-import { isDispatchFailure } from '../types';
+import { isDispatchFailure, shownLabel } from '../types';
 import { hopDistance } from '../reach';
 import type {
   DispatchActionRequest,
@@ -2459,6 +2459,15 @@ export function YourTurn({
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
   const activeOpponents = (encounter?.opponents ?? []).filter((o) => o.status === 'active');
 
+  // The name on screen for a fighter whose id is about to be sent. The server quotes it back
+  // when they have left the fight by the time the request arrives.
+  function allyName(id: number): string | undefined {
+    return participantForId(participants, id)?.character_name;
+  }
+  function opponentName(id: number): string | undefined {
+    return encounter?.opponents?.find((o) => o.id === id)?.name;
+  }
+
   // The selected focused technique's action descriptor — one lookup shared by the volatile
   // objects it can be aimed at (#4154), the reach constraint (#532), the position-targeting
   // shape (#2206), and the soulfray/fury descriptor (#1543) below.
@@ -2834,11 +2843,14 @@ export function YourTurn({
       return;
     }
     setManeuverError(null);
-    declareCover(allyId, {
-      onError: (err) => {
-        setManeuverError(err instanceof Error ? err.message : 'Failed to declare cover');
-      },
-    });
+    declareCover(
+      { allyParticipantId: allyId, allyName: allyName(allyId) },
+      {
+        onError: (err) => {
+          setManeuverError(err instanceof Error ? err.message : 'Failed to declare cover');
+        },
+      }
+    );
   }
 
   // Pending-attacks strip prefills (#3572) - Guard the wind-up's target, or
@@ -2873,6 +2885,7 @@ export function YourTurn({
     declareGuard(
       {
         allyParticipantId,
+        allyName: allyParticipantId != null ? allyName(allyParticipantId) : undefined,
         techniqueId,
         redirectOpponentTargetId,
         redirectObjectTargetId,
@@ -2911,6 +2924,7 @@ export function YourTurn({
         registryKey: 'rally',
         kwargs: {
           ally_participant_id: allyId,
+          ...shownLabel('ally_participant_id', allyName(allyId)),
           ...(rallyResonanceId !== '' ? { resonance_id: parseInt(rallyResonanceId, 10) } : {}),
         },
       });
@@ -2933,7 +2947,10 @@ export function YourTurn({
     try {
       const result = await dispatchManeuver({
         registryKey: 'combat_succor',
-        kwargs: { ally_participant_id: allyId },
+        kwargs: {
+          ally_participant_id: allyId,
+          ...shownLabel('ally_participant_id', allyName(allyId)),
+        },
       });
       if (isDispatchFailure(result)) {
         setManeuverError(result.message ?? 'Failed to declare succor.');
@@ -2996,7 +3013,11 @@ export function YourTurn({
     try {
       const result = await dispatchManeuver({
         registryKey: 'combat_charge',
-        kwargs: { opponent_id: opponentId, technique_id: techniqueId },
+        kwargs: {
+          opponent_id: opponentId,
+          technique_id: techniqueId,
+          ...shownLabel('opponent_id', opponentName(opponentId)),
+        },
       });
       if (isDispatchFailure(result)) {
         setChargeError(result.message ?? 'Failed to charge.');
@@ -3017,7 +3038,10 @@ export function YourTurn({
       kwargs.confirm_soulfray_risk = choice.confirmSoulfrayRisk;
     }
     try {
-      const result = await dispatchManeuver({ registryKey: 'combat_strike', kwargs });
+      const result = await dispatchManeuver({
+        registryKey: 'combat_strike',
+        kwargs: { ...kwargs, ...shownLabel('opponent_id', opponentName(opponentId)) },
+      });
       if (isDispatchFailure(result)) {
         setStrikeError(result.message ?? 'Failed to strike.');
       }

@@ -199,3 +199,15 @@ export interface DispatchResult {
 export function isDispatchFailure(result: Pick<DispatchResult, 'success'>): boolean {
   return result.success === false;
 }
+
+/**
+ * The `labels` a fight request sends beside an id: the name the page showed for it. The
+ * server quotes it back when that fighter has left by the time the request arrives, and never
+ * looks a name up for that line itself (#5350).
+ */
+export function shownLabel(
+  key: 'ally_participant_id' | 'opponent_id',
+  name: string | undefined
+): { labels?: Record<string, string> } {
+  return name ? { labels: { [key]: name } } : {};
+}
