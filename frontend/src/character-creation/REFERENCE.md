@@ -670,8 +670,8 @@ again. An enemy's reason is saved when a field is left or the stage changes, so 
 show from then. The Gift stage's side
 panel (`glimpseRailRows` in `GiftStage.tsx`) lists one row for each part that gives a card
 (the card's name, "no card", the panel's "not yet chosen", or "not asked") and one for a
-marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; while that
-list is refetched the card printed on the answer stands in. No row carries a price.
+marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; for an
+answer picked since that list was read the card printed on the answer stands in. No row carries a price.
 
 ## A card click shows at once (#5134)
 

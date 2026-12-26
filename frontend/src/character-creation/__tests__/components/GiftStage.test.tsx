@@ -36,7 +36,6 @@ import { renderWithCharacterCreationProviders } from '../testUtils';
 let traditions = [mockTradition];
 let draftDistinctions: DraftDistinctionEntry[] = [];
 let glimpseOffers: OffersResponse = { offers: [], terms: [], glimpse_cards: [] };
-let glimpseOffersFetching = false;
 let glimpseTags: GlimpseTagOption[] = [];
 let cgExplanations = mockCGExplanations;
 // The Primal and outward cards the Resonance step offers: Flame is the only Primal one.
@@ -71,7 +70,8 @@ vi.mock('../../queries', async (importOriginal) => ({
   useDraftOffers: () => ({
     data: glimpseOffers,
     isLoading: false,
-    isFetching: glimpseOffersFetching,
+    dataUpdatedAt: 1,
+    isFetching: true,
   }),
   useCGPointBudget: () => ({ data: { starting_points: 100 } }),
 }));
@@ -85,7 +85,6 @@ beforeEach(() => {
   traditions = [mockTradition];
   draftDistinctions = [];
   glimpseOffers = { offers: [], terms: [], glimpse_cards: [] };
-  glimpseOffersFetching = false;
   glimpseTags = [];
   cgExplanations = mockCGExplanations;
   combatStyles = [];
@@ -734,11 +733,17 @@ describe('GiftStage (folio)', () => {
     const given = (axis: string, name: string) => ({ distinction_id: 1, name, axis });
     const noCards = (): OffersResponse => ({ offers: [], terms: [], glimpse_cards: [] });
 
-    function railRows(draftData: CharacterDraft['draft_data']) {
-      const draft = createMockDraft({ selected_path: mockPath, draft_data: draftData });
-      const { container } = renderWithCharacterCreationProviders(
-        <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
-      );
+    const stage = (draftData: CharacterDraft['draft_data']) => (
+      <GiftStage
+        draft={createMockDraft({ selected_path: mockPath, draft_data: draftData })}
+        onRegisterBeforeLeave={vi.fn()}
+      />
+    );
+
+    const railRows = (draftData: CharacterDraft['draft_data']) =>
+      rowsIn(renderWithCharacterCreationProviders(stage(draftData)).container);
+
+    function rowsIn(container: HTMLElement) {
       const rows: Record<string, string> = {};
       for (const row of container.querySelectorAll('.record-rail .row')) {
         rows[row.querySelector('dt')!.textContent!] = row.querySelector('dd')!.textContent!;
@@ -798,11 +803,16 @@ describe('GiftStage (folio)', () => {
       expect(rows).not.toHaveProperty('Glimpse Mystery');
     });
 
-    it('while the cards are fetched again, the card printed on the answer stands in', () => {
-      glimpseOffersFetching = true;
-      const rows = railRows({ glimpse_tag_ids: [2] });
+    // Regression for a card that the draft does not get, named for the length of every save.
+    it('the card printed on an answer stands in only until the list was read for it', () => {
+      const { container, rerender } = renderWithCharacterCreationProviders(
+        stage({ glimpse_tag_ids: [2] })
+      );
+      expect(rowsIn(container)['The Reflection']).toBe('no card');
 
-      expect(rows['The Reflection']).toBe('Glimmering');
+      rerender(stage({ glimpse_tag_ids: [2, 1] }));
+      expect(rowsIn(container)['Trigger']).toBe('Crisisborn');
+      expect(rowsIn(container)['The Reflection']).toBe('no card');
     });
   });
 });
