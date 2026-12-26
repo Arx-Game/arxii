@@ -27,7 +27,7 @@ from world.missions.models import (
     MissionNode,
     MissionParticipant,
 )
-from world.missions.services.resolution import enter_node, tell_party_the_ending
+from world.missions.services.resolution import enter_node, lock_run, tell_party_the_ending
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -378,6 +378,7 @@ def invite_to_mission(
     )
 
 
+@transaction.atomic
 def respond_to_mission_invite(
     invite: MissionInvite,
     decision: MissionInvite.Response,
@@ -394,9 +395,11 @@ def respond_to_mission_invite(
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
 
+    # The same answer sent twice at once: the second waits here, and then finds the first.
+    status, _node_id, _is_paused = lock_run(invite.instance)
     if invite.response != MissionInvite.Response.PENDING:
         raise InviteError(_ERR_ALREADY_RESPONDED)
-    if invite.instance.status != MissionStatus.ACTIVE:
+    if status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_RUN_NOT_ACTIVE)
     accepted = decision == MissionInvite.Response.ACCEPTED
     invitee_character = invite.target_persona.character_sheet.character

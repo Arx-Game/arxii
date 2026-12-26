@@ -353,13 +353,16 @@ def lock_run(instance: MissionInstance) -> tuple[str, int | None, bool]:
 def move_to_node(instance: MissionInstance, node: MissionNode) -> None:
     """Put the run on ``node``: every way a run reaches a node goes through here (#5780).
 
-    Writes the participants' snapshots, sets ``instance.current_node`` and starts a track
-    node at 0/0 (#3568: a re-entry is a fresh track).
+    Writes the participants' snapshots, drops the picks and votes of the node it leaves (an
+    act outside the mission can move a group that has not finished answering), sets
+    ``instance.current_node`` and starts a track node at 0/0 (#3568: a re-entry is a fresh
+    track).
 
     M1: operates on the ``node`` argument and only WRITES the FK; it never
     reads a possibly-stale cached ``instance.current_node``.
     """
     write_node_snapshots(instance, node, instance.participants.all())
+    instance.group_ballots.all().delete()
     instance.current_node = node
     instance.save()
 

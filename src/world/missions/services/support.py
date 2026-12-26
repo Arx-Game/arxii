@@ -463,8 +463,9 @@ def declare_support(
 ) -> MissionSupportDeclaration:
     """Declare a support move, roll the check, and bank easing or fire complication.
 
-    Guards (participant, node unresolved, no existing declaration, cap)
-    inside ``transaction.atomic``. Rolls ``perform_check`` at the move's
+    Guards participant, node unresolved, no existing declaration and cap. The caller holds the
+    run's lock (``play._answering``), which covers help sent at the same moment as another
+    change. Rolls ``perform_check`` at the move's
     difficulty. On success banks easing; on failure fires the complication
     consequence (if any) on the helper via the existing consequence pipeline.
     Mints the helper's ``MissionDeedRecord`` and emits per-actor STORY prose

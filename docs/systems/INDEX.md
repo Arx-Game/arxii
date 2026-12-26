@@ -6754,9 +6754,21 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
   (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
-  the board in the character's room and no running `MissionGiverCooldown`, #5034),
+  the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
+  giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
+  wait can be taken again, at once too),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
+- **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
+  an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
+  are written through `play._answering`, which holds that lock, refuses a run that has left the
+  beat or that a fight holds, and has the phase of the vote read inside it. `move_to_node` drops
+  the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
+  (help that was already on its way too) and
+  an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
+  the window runs out leaves the beat open: a read says nothing, and a pick, vote or help saved
+  after that is answered with the reason. The party is told a roll and a call on favor under
+  the name on the group's card (`play._party_name`).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
   call sites — `resolution.py`'s `_resolve_challenge_check` + `resolve_option`'s AUTHORED CHECK
   branch, `support.py`'s `_roll_and_bank`, `report.py`'s `_run_embellish_check` /

@@ -294,18 +294,20 @@ def _tell_party_the_rolls(instance: MissionInstance, picks: list[RolledPick]) ->
     A group option's roll writes no Interaction and has no single response to ride (the cron
     sweep resolves a timed-out node with nobody asking), so each rolled option's line goes to
     every participant as a story message, in the order rolled, naming the roller by the face
-    they present now. An option that rolled nothing has no line.
+    the group's card names them by, whatever they wear now. An option that rolled nothing has
+    no line.
     """
     from world.checks.serializers import rolled_check_line  # noqa: PLC0415
     from world.checks.text import check_line_text  # noqa: PLC0415
     from world.missions.services.invocation import option_rolls_check  # noqa: PLC0415
+    from world.missions.services.play import _party_name  # noqa: PLC0415
 
     lines: list[str] = []
     for pick in picks:
         if pick.report.check_result is None or not option_rolls_check(pick.entry):
             continue
         line = rolled_check_line(pick.report.check_result, pick.participant.character)
-        lines.append(check_line_text(line, who=line["roller_name"]))
+        lines.append(check_line_text(line, who=_party_name(instance, pick.participant)))
     if not lines:
         return
 

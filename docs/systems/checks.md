@@ -1257,8 +1257,8 @@ a scene action's result row, whose rolls are recorded on the row first and read 
 `tell_recorded_rolls_to_non_web`, so the line carries the outcome label and names the roller by
 the face the row records. A group mission option's rolls write no row, so
 `resolve_group_node` (`world/missions/services/multiplayer.py`) sends each rolled option's line
-to every participant on commit as a story message, naming the roller by the face they present
-now. A fight's rolls (a Strike's hit and damage rolls, an opponent's
+to every participant on commit as a story message, naming the roller as the group's card does
+(`play._party_name`). A fight's rolls (a Strike's hit and damage rolls, an opponent's
 blow's defence roll, a flee, a technique cast, a standoff verb, a fighter's aftermath roll) and a
 favor invocation are recorded on the row that prints them (a secret faith's invocation is
 recorded under the Devotion config's default invocation check, never the being's own, whose
