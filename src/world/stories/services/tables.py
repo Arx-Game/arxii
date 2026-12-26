@@ -17,6 +17,7 @@ from world.stories.exceptions import (
     StoryGMOfferWaitingError,
 )
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
+from world.stories.services.frontier import TERMINAL_PROGRESS_STATUSES
 from world.stories.services.progress import activate_running_story
 
 if TYPE_CHECKING:
@@ -32,6 +33,8 @@ _KIND_DECLINED = "declined"
 def assign_story_to_table(*, story: Story, table: GMTable) -> Story:
     """Assign a story to a GM's table. Sets primary_table; clears any prior assignment.
 
+    A Group story's run goes with it: it stops at the old table and is taken up at the new one.
+
     The one place a story that exists gets its GM. A story already under way starts to run
     here (``activate_running_story``); the GM it had loses it (``drop_former_gm``).
 
@@ -40,10 +43,45 @@ def assign_story_to_table(*, story: Story, table: GMTable) -> Story:
     """
     if story.primary_table_id is not None and story.primary_table.gm_id != table.gm_id:
         drop_former_gm(story=story, gm=story.primary_table.gm)
+    if story.primary_table_id is not None and story.primary_table_id != table.pk:
+        _stop_group_run(story=story, table=story.primary_table)
     story.primary_table = table
     story.save(update_fields=["primary_table", "updated_at"])
+    _take_up_group_run(story=story, table=table)
     activate_running_story(story)
     return story
+
+
+def _stop_group_run(*, story: Story, table: GMTable) -> None:
+    """Stop a Group story's run at ``table``. Its status stays: the run is not finished."""
+    for run in story.group_progress_records.filter(gm_table=table, is_active=True):
+        run.is_active = False
+        run.save(update_fields=["is_active"])
+
+
+def _take_up_group_run(*, story: Story, table: GMTable) -> None:
+    """Carry a stopped Group run on at ``table``, from the episode it had reached.
+
+    Nothing to do while the story runs somewhere, or when no run of it was left unfinished.
+    """
+    if story.owner != StoryOwner.GROUP or story.completed_at is not None:
+        return
+    runs = story.group_progress_records
+    if runs.filter(is_active=True).exists():
+        return
+    stopped = (
+        runs.exclude(status__in=TERMINAL_PROGRESS_STATUSES)
+        .order_by("-last_advanced_at", "-pk")
+        .first()
+    )
+    if stopped is None:
+        return
+    run, _ = GroupStoryProgress.objects.get_or_create(story=story, gm_table=table)
+    run.current_episode = stopped.current_episode
+    run.status = stopped.status
+    run.is_active = True
+    # A whole save, so that ``last_advanced_at`` says this is now the story's latest run.
+    run.save()
 
 
 def drop_former_gm(*, story: Story, gm: GMProfile) -> None:
@@ -67,6 +105,7 @@ def detach_story_from_table(*, story: Story) -> Story:
     end with it.
     """
     if story.primary_table is not None:
+        _stop_group_run(story=story, table=story.primary_table)
         drop_former_gm(story=story, gm=story.primary_table.gm)
     story.primary_table = None
     story.save(update_fields=["primary_table", "updated_at"])
