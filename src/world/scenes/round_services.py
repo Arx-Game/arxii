@@ -789,6 +789,7 @@ def _finish_scene_still_empty(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the wait was started for
     wait: EmptySceneWait,
 ) -> None:
+    from world.events.constants import EventStatus  # noqa: PLC0415
     from world.player_submissions.services import run_safely  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
@@ -796,6 +797,9 @@ def _finish_scene_still_empty(
     if scene is None or _wait_of(room, scene) is not wait:
         return
     room.ndb.empty_scene_wait = replace(wait, running=False)
+    # A running event cannot be started a second time, so its scene waits for its people.
+    if scene.event is not None and scene.event.status == EventStatus.ACTIVE:
+        return
     run_safely(
         "finish_empty_scene",
         lambda: maybe_finish_empty_scene(room, played_only=wait.after_server_start),
@@ -863,13 +867,9 @@ def wait_on_scenes_left_running() -> None:
     """At server start: give every running scene's room the wait, then end it if empty.
 
     A server that stops takes its timers with it, so without this a scene nobody comes back
-    to would run for ever. Players who do come back are in the room when the wait ends. The
-    scene of a running event is left to the event, which cannot be started a second time.
+    to would run for ever. Players who do come back are in the room when the wait ends.
     """
-    from world.events.constants import EventStatus  # noqa: PLC0415
-
-    left_running = Scene.objects.filter(is_active=True, location__isnull=False)
-    for scene in left_running.exclude(event__status=EventStatus.ACTIVE):
+    for scene in Scene.objects.filter(is_active=True, location__isnull=False):
         finish_empty_scene_after_wait(scene.room, None)
 
 

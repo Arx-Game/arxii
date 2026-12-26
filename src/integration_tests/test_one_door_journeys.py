@@ -16,7 +16,7 @@ from evennia.utils.idmapper.models import flush_cache
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.models import ExitProfile
 from evennia_extensions.seeds import ensure_room_size_tiers
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes, JourneyCase
 from integration_tests.test_keeping_a_house_journeys import exit_between
 from integration_tests.test_shaping_the_house_journeys import own_area, room_in_building
 from world.areas.constants import AreaLevel
@@ -37,6 +37,8 @@ from world.projects.constants import ProjectKind
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
 from world.room_features.models import ExitBarsDetails
+from world.scenes.factories import SceneFactory
+from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory, StatTraitFactory
 from world.traits.services import ensure_canonical_check_outcome
@@ -411,7 +413,7 @@ class TheTrusteeAndTheOwner(OneDoorCase):
         self.assertEqual(refused.status_code, 403)
 
 
-class TheHomeThatIsGone(OneDoorCase):
+class TheHomeThatIsGone(OneDoorCase, ComesAndGoes):
     def buy_the_house(self, buyer) -> None:
         listing = BuildingListingFactory(building=self.building, price_coppers=5)
         purse = get_or_create_purse(buyer.sheet_data)
@@ -437,6 +439,18 @@ class TheHomeThatIsGone(OneDoorCase):
         self.assertFalse(
             LocationTenancy.objects.filter(tenant_persona=self.persona(self.tenant)).exists()
         )
+
+    @tag("regression")
+    def test_dropping_the_room_ends_the_scene_in_it(self) -> None:
+        """Regression for the scene of a removed room that ran on for ever, because somebody
+        had lost the connection there a moment before."""
+        self.stand(self.owner, self.let)
+        self.arrive(self.owner)
+        self.arrive(self.tenant)
+        scene = SceneFactory(room=self.let)
+        self.leave(self.tenant)
+        self.assertIn("Room removed.", self.telnet(self.owner, "room/drop/confirm"))
+        self.assertFalse(Scene.objects.get(pk=scene.pk).is_active)
 
     @tag("regression")
     def test_an_owner_can_drop_the_room_they_call_home(self) -> None:

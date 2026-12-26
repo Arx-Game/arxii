@@ -501,8 +501,9 @@ class NewcomerFirstMission(ComesAndGoes):
 
     @tag("regression")
     def test_a_restart_leaves_a_running_event_its_scene(self) -> None:
-        """Regression for the scene of a running event ended by a server start. The event
-        cannot be started again, so it had no scene from then on."""
+        """Regression for the scene of a running event ended by a server start, or by the
+        first guest who came back and stepped out while the others were on their way. The
+        event cannot be started again, so it had no scene from then on."""
         self.yard.room_profile.is_public = False
         self.yard.room_profile.save()
         event = EventFactory(
@@ -514,7 +515,18 @@ class NewcomerFirstMission(ComesAndGoes):
         self.assertEqual(started.status_code, 200, started.content)
         scene_id = Scene.objects.get(event=event).pk
 
+        self.arrive(self.tamsin)
+        self.leave(self.tamsin)
         self.restart()
+        self.arrive(self.tamsin)
+        self.walk(self.tamsin, "alley")
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+        self.clock.advance(120)
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+
+        # Everybody loses the connection for longer than the wait.
+        self.walk(self.tamsin, "yard")
+        self.leave(self.tamsin)
         self.clock.advance(120)
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
 

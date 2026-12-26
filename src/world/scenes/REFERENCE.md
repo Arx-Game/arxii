@@ -382,8 +382,9 @@ Key service functions for scene round lifecycle:
   `finish_scene_walked_out_of(room, leaving)`, which ends an empty scene at once
   unless the wait below is running. A character who leaves the game (`Character.at_post_unpuppet`) starts
   `finish_empty_scene_after_wait(room, left)`, which asks after
-  `EMPTY_SCENE_WAIT_SECONDS`; `wait_on_scenes_left_running` starts the same wait
-  at server start for every running scene but an active event's.
+  `EMPTY_SCENE_WAIT_SECONDS` and leaves an active event's scene alone;
+  `wait_on_scenes_left_running` starts the same wait at server start for every
+  running scene.
   `end_scene_left_to_a_stranger(room, arriving)` ends a private scene that
   everybody has left when somebody comes in who was no part of it. **Skips** any scene with a live (`completed_at`/
   `concluded_at` is null) `CombatEncounter` or `Battle` attached — that

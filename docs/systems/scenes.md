@@ -1685,15 +1685,16 @@ from world.scenes.round_services import (
 # EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a mark on the room, so
 # only the latest departure's timer counts, and only for the scene it was started for. The
 # mark stays when the scene goes on, because it holds who left the game during that scene.
-# A server start forgets it. No table.
+# A server start forgets it. No table. The end of a wait leaves the scene of an ACTIVE event
+# alone: complete_event finishes it, and the event cannot start again. remove_room
+# (world/buildings) ends its room's scene itself, because nobody can come back there.
 finish_empty_scene_after_wait(room, left) -> None
 # Walking out ends an empty scene at once. While a wait runs, the wait decides instead:
 # somebody whose page is loading may be back in a moment.
 finish_scene_walked_out_of(room, leaving) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
 # gets the wait again, and only a character with a session holds it there (a killed server
-# leaves characters on the grid). A scene nobody comes back to then ends. The scene of an
-# ACTIVE event is left out: complete_event finishes it, and the event cannot start again.
+# leaves characters on the grid). A scene nobody comes back to then ends.
 wait_on_scenes_left_running() -> None
 # Called when somebody who plays a character walks in (Room.at_object_receive) or enters the
 # game (Character.at_post_puppet). A pose makes its writer a participant, who reads the whole
