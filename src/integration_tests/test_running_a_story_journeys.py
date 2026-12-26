@@ -22,7 +22,12 @@ from world.battles.models import Battle
 from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
-from world.combat.factories import CombatEncounterFactory
+from world.combat.factories import (
+    CombatEncounterFactory,
+    ThreatPoolFactory,
+    seed_scaling_defaults,
+)
+from world.combat.services.boss.boss_phase import check_and_advance_boss_phase
 from world.covenants.constants import BattleBinding
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -50,6 +55,7 @@ from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.models import Scene
 from world.societies.constants import ImpactTier, RenownRisk
 from world.societies.factories import SocietyFactory
 from world.societies.models import LegendEntry, SocietyReputation
@@ -607,6 +613,33 @@ class AGMTakesOnAStory(JourneyCase):
             self.assertEqual(self.write(client, "beats", self.beat_body(first)).status_code, 400)
             self.assertEqual(self.write(client, "stakes", stake_body).status_code, 400)
         self.assertEqual(Beat.objects.filter(episode=first).count(), 1)
+
+    @tag("regression")
+    def test_a_story_staff_give_to_a_table_is_its_gms_to_run(self) -> None:
+        """Regression for the GM night played before the first players. Staff make a story and
+        give it to Ravenna's table, and Ravenna, who is not staff, opens it and writes it."""
+        staff = self.api(self.staff)
+        self.written(
+            staff,
+            "stories",
+            {"title": "The Harrow Mill", "description": "Who woke it.", "privacy": "private"},
+        )
+        story = Story.objects.get(title="The Harrow Mill")
+        self.assertEqual(story.owner, StoryOwner.UNASSIGNED)
+        self.assertEqual(self.gm.get(f"/api/stories/{story.pk}/").status_code, 404)
+
+        given = staff.post(
+            f"/api/stories/{story.pk}/assign-to-owner/",
+            {"owner": StoryOwner.GROUP, "gm_table": self.table.pk},
+            format="json",
+        )
+        self.assertEqual(given.status_code, 200, given.content)
+
+        opened = self.gm.get(f"/api/stories/{story.pk}/")
+        self.assertEqual(opened.status_code, 200, opened.content)
+        self.assertEqual(opened.data["description"], "Who woke it.")
+        self.written(self.gm, "chapters", {"story": story.pk, "title": "The Wheel", "order": 1})
+        self.assertEqual(self.other_gm.get(f"/api/stories/{story.pk}/").status_code, 404)
 
     @tag("regression")
     def test_when_the_gm_changes_the_new_one_writes_and_the_old_one_does_not(self) -> None:
@@ -1300,6 +1333,40 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertEqual(started.status_code, 200, started.content)
 
     @tag("regression")
+    def test_the_gm_runs_a_scene_whoever_was_in_the_room_first(self) -> None:
+        """Regression for a session its GM could not run. A scene that began before the table's
+        GM and a member of it stood in the room together never made her its GM: she started the
+        event from its page and walked in, or she began the scene alone and they came to her."""
+        join_table(self.table, self.wick.sheet_data.primary_persona)
+        room = self.make_room("The Harrow Mill")
+
+        def viewer_can_gm(scene: Scene) -> tuple[bool, bool]:
+            row = scene.participations.filter(account=self.account_of(self.ravenna)).first()
+            page = self.gm.get(f"/api/scenes/{scene.pk}/")
+            return bool(row and row.is_gm), page.data["viewer_can_gm"]
+
+        with self.subTest("the scene is there when she walks in after them"):
+            scene = SceneFactory(location=room.room_profile, is_active=True)
+            self.wick.move_to(room)
+            self.assertEqual(viewer_can_gm(scene), (False, False))
+            self.ravenna.move_to(room)
+            self.assertEqual(viewer_can_gm(scene), (True, True))
+
+        scene.is_active = False
+        scene.save()
+        with self.subTest("she begins it alone and a member of the table comes to her"):
+            self.wick.move_to(self.lantern)
+            self.assertTrue(self.web(self.ravenna, "start_scene").detail.success)
+            scene = Scene.objects.active_for_room(room).get()
+            self.wick.move_to(room)
+            self.assertEqual(viewer_can_gm(scene), (True, True))
+            # A GM who runs no table of anybody here is a guest in the scene.
+            self.bram.move_to(room)
+            self.assertFalse(
+                scene.participations.filter(account=self.account_of(self.bram), is_gm=True).exists()
+            )
+
+    @tag("regression")
     def test_a_private_session_is_not_scheduled_in_a_listed_room(self) -> None:
         """Regression for a private session in a publicly listed room. It was scheduled, and
         the host was refused only when it was time to start."""
@@ -1942,6 +2009,32 @@ class OpeningASceneRoom(JourneyCase):
         self.hobb = self.make_player("Hobb", room=self.lantern)
         self.ravenna = self.make_player("Ravenna", room=self.lantern)
         self.gm_profile = GMProfileFactory(account=self.ravenna.db_account)
+
+    @tag("regression")
+    def test_a_boss_she_adds_keeps_its_first_phase_until_it_is_hurt(self) -> None:
+        """Regression for a boss that ran through all its phases untouched. The phases a new
+        boss gets change at two thirds and one third of its health, and a round that did it no
+        harm moved it on."""
+        seed_scaling_defaults()
+        scene = SceneFactory(location=self.lantern.room_profile, is_active=True)
+        SceneParticipationFactory(scene=scene, account=self.ravenna.db_account, is_gm=True)
+        encounter = CombatEncounterFactory(
+            scene=scene, room=self.lantern, status=RoundStatus.BETWEEN_ROUNDS
+        )
+        pool = ThreatPoolFactory()
+        added = self.telnet(
+            self.ravenna, f"encounter add tier=boss pool={pool.pk} level=1 The Miller"
+        )
+        self.assertIn("Opponent 'The Miller' added to the encounter.", added)
+        boss = encounter.opponents.get()
+        self.assertEqual(boss.phases.count(), 3)
+
+        # What the end of every round asks about each boss.
+        self.assertIsNone(check_and_advance_boss_phase(boss))
+        boss.health = boss.max_health * 6 // 10
+        boss.save(update_fields=["health"])
+        self.assertEqual(check_and_advance_boss_phase(boss).phase_number, 2)
+        self.assertIsNone(check_and_advance_boss_phase(boss))
 
     def test_a_room_is_spun_up_entered_left_and_closed(self) -> None:
         self.assertIn(

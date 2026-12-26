@@ -106,6 +106,22 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 
 ---
 
+### On a phone, and on a bad connection
+
+- **The stage list is folded on a narrow window** (up to 58rem, where `cg.css` puts it above
+  the stage), and folds again when a stage is chosen. Beside the stage it is always open
+  (`folio/ContentsRail.tsx`).
+- **A swatch previews its name for a mouse and for the keyboard, never for a touch**
+  (`folio/SwatchRow.tsx`). The name prints above the row, so a preview at the start of a tap
+  moves the row and the click lands beside the swatch.
+- **A draft save that fails says so in a toast**, in the server's own words when it gave any
+  (`useUpdateDraft`). The page goes back to what it showed before and reads the draft again.
+- **A read that fails is not an answer.** When the page cannot read the draft, or whether the
+  player may create a character, it shows the error page with Try again, and never the Begin
+  door or the refusal (`CharacterCreationPage.tsx`).
+- **A submit reads the application again even when it fails**, because the answer can be lost
+  after the server took the character in (`useSubmitDraft`).
+
 ## Key Methods
 
 ### CGPointBudget

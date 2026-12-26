@@ -563,7 +563,7 @@ class TakingAnotherShape(JourneyCase):
             name="Rage", category=ConditionCategoryFactory(name="Fury", alters_behavior=True)
         )
         apply_condition(self.ysmay, rage)
-        self.assertNotIn("You are compelled", self.telnet(self.ysmay, "form"))
+        self.assertNotIn("Something compels you", self.telnet(self.ysmay, "form"))
         self.assertIn("You revert to your true self.", self.telnet(self.ysmay, "form revert"))
         self.assertIsNone(self._active().alternate_self_id)
 

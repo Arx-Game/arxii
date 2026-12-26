@@ -49,7 +49,12 @@ from world.buildings.serializers import (
 )
 from world.locations.constants import LOCATION_ROLE_RANK, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import has_standing, is_owner, tenancies_for
+from world.locations.services import (
+    can_grant,
+    has_standing,
+    is_owner,
+    tenancies_for,
+)
 from world.projects.constants import ProjectKind
 
 _CHARACTER_NOT_FOUND = "Character not found."
@@ -141,6 +146,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "grid_y": p.grid_y,
                     "floor": p.floor,
                     "is_entry": p.pk == building.entry_room_id,
+                    "may_appoint_trustee": can_grant(persona, p.objectdb, LocationRole.TRUSTEE),
                     "tenancies": [
                         {
                             "id": t.pk,

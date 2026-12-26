@@ -24,15 +24,10 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 from world.societies.exceptions import (
     AlreadyOrganizationMemberError,
-    CannotDemoteError,
-    CannotPromoteError,
     InvalidOrganizationPersonaError,
     InviteeNotReceptiveError,
     NotAGenericOrganizationError,
     NotAuthorizedToInviteError,
-    NotAuthorizedToKickError,
-    NotAuthorizedToManageRanksError,
-    NotOrganizationMemberError,
     OrganizationMemberBlockError,
     OrganizationMembershipError,
     OrganizationOfferNotForYouError,
@@ -294,12 +289,11 @@ class OrgLeaveAction(Action):
         )
 
 
-def _run_membership_management(  # noqa: PLR0913
+def _run_membership_management(
     actor: ObjectDB,
     verb: str,
     preposition: str,
     service_fn: Callable[[OrganizationMembership, OrganizationMembership], Any],
-    errors: tuple[type[OrganizationMembershipError], ...],
     kwargs: dict[str, Any],
 ) -> ActionResult:
     """Execute a promote/demote/expel action after shared validation."""
@@ -319,7 +313,7 @@ def _run_membership_management(  # noqa: PLR0913
 
     try:
         service_fn(target_membership, actor_membership)
-    except errors as exc:
+    except OrganizationMembershipError as exc:
         return ActionResult(success=False, message=exc.user_message)
 
     return ActionResult(
@@ -355,11 +349,6 @@ class OrgPromoteAction(Action):
             verb="promote",
             preposition="in",
             service_fn=promote_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToManageRanksError,
-                CannotPromoteError,
-            ),
             kwargs=kwargs,
         )
 
@@ -391,11 +380,6 @@ class OrgDemoteAction(Action):
             verb="demote",
             preposition="in",
             service_fn=demote_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToManageRanksError,
-                CannotDemoteError,
-            ),
             kwargs=kwargs,
         )
 
@@ -427,10 +411,6 @@ class OrgExpelAction(Action):
             verb="expel",
             preposition="from",
             service_fn=expel_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToKickError,
-            ),
             kwargs=kwargs,
         )
 

@@ -3047,8 +3047,8 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
 - **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
   that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
-  so a reader's own cut (the author's muted responders) goes to the serializer as
-  `context["responses"]` and is never written on the entry. `create_journal_entry` stores one
+  so the author's own cut (without the responders they muted) is made by
+  `JournalEntryDetailSerializer.get_responses` and is never written on the entry. `create_journal_entry` stores one
   tag for spellings that differ in case or outer spaces and drops blank ones; a response is
   dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`
@@ -3963,7 +3963,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   roster-specific `tenure` arg). See [character_creation.md](character_creation.md#email-notifications-2162).
 - **Lineage stage: the beginning's route (#3617, #4395):** each beginning carries one
   `OriginTemplate` (its family route, formerly the "Upbringing" pick; since #4395
-  assigned with the beginning by `services.route_for_beginning`/`assign_route`, never
+  assigned with the beginning by `services.route_for_beginning`/`assign_route` (saving one on the
+  Upbringing Builder also gives it to the drafts that chose the beginning while it had none), never
   picked) with a CG point cost and a family path (claim a staff-authored family, name a
   new one, or none); a general write-in question never shows
   (`questionnaire.is_general_write_in`). Authoring recipes (a route, an orphan, a family with influence, a
@@ -7305,7 +7306,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
   - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
-    included, #5766) / `rename_exit`
+    included, #5766) / `rename_exit`. These two and `dig_room` refuse a name or alias that
+    another exit of the room already has
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7333,8 +7335,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
   at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
-  payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
-  queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
+  payload — rooms w/ sizes+grid+tenancies+`may_appoint_trustee`, exits, budget, floors;
+  pinned at 12 queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
   `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
   `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
@@ -8311,7 +8313,9 @@ Unified modifier system — categories, types, sources, and per-character modifi
   from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
   `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
   the door (`holding_halves`). `window open` / `window close` still ask about the room the window
-  is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
+  is in (`door=False`). When `link_rooms` makes a way round a held door, a lock or bars that would
+  turn to the other room move to the door's other exit, and the link is refused where neither exit
+  would still guard the same room (`guards_turned_by_a_new_way`, `move_guard`). An apartment door ignores a lock or bars on the way out. Where the two exits
   guard different rooms, the person has standing in both, and each room has another way out that is
   not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
   `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
@@ -10591,7 +10595,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. It waits for a player whom
-    the opening cast struck and who has not joined, except when everybody else flees. Every new
+    the opening cast struck and who has not joined, except when everybody else flees. That player's
+    page finds the new fight through the `combat_encounter_state` ping and offers Join Encounter
+    while the round is declared or between rounds (`CombatTurnPanel`). Every new
     declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
@@ -11007,6 +11013,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `Technique.hit_narration` / `miss_narration` (#3554, ADR-0272): authored OUTCOME
     head for a technique, `{actor}`/`{target}` required, spliced by
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
+    (a successful technique that deals no damage lands; it is not told as a miss)
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
     services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes
@@ -13105,6 +13112,10 @@ WebSocket-based game interface for MUD interaction.
   open), `CHARACTER_DIED`, `ESTATE_SETTLEMENT_OPENED` and `OOB`.
   `src/web/tests/test_message_type_parity.py` fails when a server type has no case in
   `frontend/src/hooks/types.ts`.
+- **A game Server stopped and started alone:** the Portal keeps the web sockets, but no
+  character is in the world on them. After a cold start `portal_sessions_sync`
+  (`server/conf/sessionhandler.py`) closes each signed-in web socket that holds no
+  character, with no reason, so the client connects again and takes its character up.
 - **Source:** `frontend/src/game/`
 
 ### Roster UI

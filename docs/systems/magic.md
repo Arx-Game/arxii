@@ -7117,7 +7117,8 @@ Cached accessors (never query directly):
 - `ResonanceAlignmentBoonTier.objects.boon_condition_templates()` — cached set of distinct
   boon `ConditionTemplate`s; used by the movement service's clear step.
 - `ConsequencePool.cached_consequences` — `cached_property` returning the resolved
-  `Consequence` list; the OPPOSED service reads this, never `pool.entries.filter(...)`.
+  `Consequence` list, in the order the rows were added (parent first); the OPPOSED service reads
+  this, never `pool.entries.filter(...)`.
 
 ### Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B) [BUILT & WIRED]
 
