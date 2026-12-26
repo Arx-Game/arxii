@@ -328,9 +328,6 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
       >
         {sectionBody('personalize_price_gloss', stanceList('price_id', options.prices))}
       </SummaryRow>
-      {updateDraft.isError && (
-        <p className="hint">{copy?.offers_sync_error ?? 'That pick did not save. Try again.'}</p>
-      )}
     </section>
   );
 }
