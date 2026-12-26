@@ -4458,6 +4458,7 @@
 - `get_or_create_treasury(organization: 'Organization') -> 'OrganizationTreasury'`
 - `improve_org_domain(*, organization: 'Organization', character) -> 'ImprovementResult' - One domain-investment attempt (#930): Scholarship/Economics against the ledgers.`
 - `invest_in_business(business: 'Business', *, amount: 'int') -> 'Business' - Sink owner money into a venture (#929); investment raises the level.`
+- `lock_holders(*holders: 'Holder') -> 'list[Holder]' - Lock every purse and treasury money moves between, and return them in the order given.`
 - `mint_favor_token(org: 'Organization', recipient_character: 'CharacterSheet', *, provenance_note: 'str') -> 'FavorTokenDetails' - Mint a Golden Hare: one deed done for ``org``, now a physical coin (#2428).`
 - `mint_instrument(*, denomination: 'str', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a physical coin (face value + mint fee).`
 - `mint_loose_cache(*, amount: 'int', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a loose-coin cache item (#1909).`

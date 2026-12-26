@@ -50,7 +50,8 @@ rather than discovered in production profiling.
   5. ItemInstance filter for holder inventory — 1 query (all matching items in one hit)
   6. get_trait_value → trait lookup — 1 query
   7. CraftingSkillCap.for_skill — 1 query (single ORDER BY + LIMIT, not per-cap-row)
-  8. consequence_rows.select_related — 1 query (all rows in one hit)
+  8. best_reachable_tier: thread COUNT + is there a rung above — 2 queries
+  9. consequence_rows.select_related — 1 query (all rows in one hit)
 
 N+1 invariants verified:
   - ``consequence_rows`` uses SELECT + ``select_related("consequence",
@@ -368,12 +369,13 @@ class BuildCraftingQuoteQueryCountTests(TestCase):
     def test_build_crafting_quote_query_count(self) -> None:
         """build_crafting_quote must not scale queries with consequence/cap/material row count.
 
-        Pinned at 11 queries (measured on SQLite, #1031 baseline):
+        Pinned at 13 queries (#1031 baseline, and 2 for the thread ceiling):
           recipe GET (1) + ActionPointConfig × 2 + ActionPointPool GET (3)
           + CharacterAnima filter.first (1) + material_requirements select_related (1)
           + ItemInstance IN-list (1) + trait-value lookup (1)
-          + CraftingSkillCap.for_skill (1) + consequence_rows select_related (1)
-          = 11 queries.
+          + CraftingSkillCap.for_skill (1) + thread count (1) + rung above the ceiling (1)
+          + consequence_rows select_related (1)
+          = 13 queries.
 
         The recipe's difficulty is level 0, which reads no baseline or tier row (#5093). The
         trait-to-modifier-target map is a process-wide cache that a test running alone finds
@@ -389,7 +391,7 @@ class BuildCraftingQuoteQueryCountTests(TestCase):
         from world.items.crafting.constants import CraftingRecipeKind
 
         ModifierTarget.get_for_trait(_enchanting_trait())
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(13):
             quote = build_crafting_quote(
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_character=self.character,

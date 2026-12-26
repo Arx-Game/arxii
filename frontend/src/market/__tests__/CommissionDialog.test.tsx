@@ -3,6 +3,7 @@
  * commissioner's own words and dedication with the offer.
  */
 
+import { useQuery } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,10 @@ import type { ItemInstance } from '@/inventory/types';
 import { CommissionDialog } from '../CommissionDialog';
 import type { ServiceOffer } from '../api';
 
-vi.mock('@/inventory/hooks/useInventory', () => ({ useInventory: vi.fn() }));
+vi.mock('@/inventory/hooks/useInventory', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/inventory/hooks/useInventory')>()),
+  useInventory: vi.fn(),
+}));
 vi.mock('@/character-creation/queries', () => ({
   useFacets: () => ({ data: [{ id: 7, name: 'Kestrel' }] }),
   useNearFacets: () => ({ data: [], isPending: false }),
@@ -29,7 +33,7 @@ vi.mock('../api', async (importOriginal) => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { useInventory } from '@/inventory/hooks/useInventory';
+import { inventoryKeys, useInventory } from '@/inventory/hooks/useInventory';
 import { dispatchMarketAction } from '../api';
 
 const offer: ServiceOffer = {
@@ -68,6 +72,16 @@ const user = userEvent.setup({ pointerEventsCheck: 0 });
 async function chooseCoat() {
   await user.click(screen.getByRole('combobox'));
   await user.click(await screen.findByText('riding coat'));
+}
+
+const readWorn = vi.fn();
+const readPurse = vi.fn();
+
+/** Another part of the page that shows what she wears and what is in her purse. */
+function WornAndPurse() {
+  useQuery({ queryKey: inventoryKeys.equipped(3), queryFn: readWorn, staleTime: Infinity });
+  useQuery({ queryKey: ['status', 'purse', 3], queryFn: readPurse, staleTime: Infinity });
+  return null;
 }
 
 function renderDialog() {
@@ -119,6 +133,34 @@ describe('CommissionDialog', () => {
     );
     expect(screen.getByLabelText(/^Name/)).toBeDisabled();
     expect(screen.getByLabelText(/^Description/)).not.toBeDisabled();
+  });
+
+  it('reads what she wears and her purse again once the work is done', async () => {
+    // Regression for a commissioned coat that kept its old name among the things she wears,
+    // and a fee that was not taken off the purse the page shows.
+    readWorn.mockResolvedValue([]);
+    readPurse.mockResolvedValue({ balance: 40 });
+    holding(coat());
+    renderWithProviders(
+      <>
+        <WornAndPurse />
+        <CommissionDialog
+          open
+          onOpenChange={vi.fn()}
+          offer={offer}
+          characterId={3}
+          myName="Linnet"
+        />
+      </>
+    );
+    await waitFor(() => expect(readPurse).toHaveBeenCalledTimes(1));
+    await chooseCoat();
+    await user.click(screen.getByRole('button', { name: /choose a facet/i }));
+    await user.click(await screen.findByText('Kestrel'));
+    await user.click(screen.getByRole('button', { name: 'Commission' }));
+
+    await waitFor(() => expect(readPurse).toHaveBeenCalledTimes(2));
+    expect(readWorn).toHaveBeenCalledTimes(2);
   });
 
   it('sends the name, description and dedication with the offer', async () => {

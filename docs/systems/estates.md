@@ -66,6 +66,9 @@ WIRED]** as of #1985.
   permit stays without a game object. An item that will not move keeps the deceased as its
   holder, is logged as an error with its id, and the rest settles;
   nothing tries it again, so staff hand it over.
+- **A house counts for its heir**: `handover_services.set_building_owner` moves
+  `Building.owner_persona` and counts the dwelling prestige of the dead owner and of the heir
+  again. Every lease of the dead ends, one that still had time to run included.
 - **Org heirs / escheat**: coin → treasury; buildings → `LocationOwnership` (org)
   with `Building.owner_persona` nulled; items → ownership CLEARED (free loot — the
   org "distributes as they want" through play); businesses wind down
