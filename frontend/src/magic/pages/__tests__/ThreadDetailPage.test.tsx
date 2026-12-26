@@ -84,7 +84,6 @@ const relationshipThread = (overrides: Partial<Thread> = {}): Thread =>
   makeThread({
     target_kind: 'RELATIONSHIP_TRACK',
     name: 'Ember Thread',
-    display_name: overrides.name ?? 'Ember Thread',
     description: 'A test description.',
     developed_points: 25,
     level_cap: 20,
