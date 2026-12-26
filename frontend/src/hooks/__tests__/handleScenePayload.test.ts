@@ -10,6 +10,7 @@ import { handleScenePayload } from '../handleScenePayload';
 import { setSessionScene, clearSceneInteractions } from '@/store/gameSlice';
 import type { ScenePayload, SceneSummary } from '../types';
 import type { AppDispatch } from '@/store/store';
+import { makeSceneSummary } from '@/test/utils/sceneFixtures';
 
 vi.mock('@/store/gameSlice', () => ({
   setSessionScene: vi.fn((payload) => ({ type: 'game/setSessionScene', payload })),
@@ -24,22 +25,13 @@ describe('handleScenePayload', () => {
     mockDispatch = vi.fn() as unknown as AppDispatch;
   });
 
-  const createSceneSummary = (
-    id: number,
-    name: string,
-    description: string = '',
-    has_unseen_observer: boolean = false
-  ): SceneSummary => ({
-    id,
-    name,
-    description,
-    has_unseen_observer,
-  });
-
   describe('scene start action', () => {
     it('dispatches scene data when action is start', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Starting Scene', 'A new adventure begins');
+      const scene = makeSceneSummary({
+        name: 'Starting Scene',
+        description: 'A new adventure begins',
+      });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -56,12 +48,11 @@ describe('handleScenePayload', () => {
 
     it('preserves scene summary correctly on start', () => {
       const character = 'Knight';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 42,
         name: 'The Quest Begins',
         description: 'Our heroes gather at the tavern',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -71,12 +62,11 @@ describe('handleScenePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Knight',
-        scene: {
+        scene: makeSceneSummary({
           id: 42,
           name: 'The Quest Begins',
           description: 'Our heroes gather at the tavern',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
   });
@@ -84,7 +74,7 @@ describe('handleScenePayload', () => {
   describe('scene update action', () => {
     it('dispatches scene data when action is update', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Updated Scene', 'The plot thickens');
+      const scene = makeSceneSummary({ name: 'Updated Scene', description: 'The plot thickens' });
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -101,12 +91,11 @@ describe('handleScenePayload', () => {
 
     it('passes updated scene fields through correctly', () => {
       const character = 'Mage';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 100,
         name: 'Battle Scene - Round 2',
         description: 'The battle intensifies as reinforcements arrive',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -116,18 +105,21 @@ describe('handleScenePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Mage',
-        scene: {
+        scene: makeSceneSummary({
           id: 100,
           name: 'Battle Scene - Round 2',
           description: 'The battle intensifies as reinforcements arrive',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
 
     it('handles owner change on update', () => {
       const character = 'Rogue';
-      const scene = createSceneSummary(50, 'Heist Scene', 'Taking over the operation');
+      const scene = makeSceneSummary({
+        id: 50,
+        name: 'Heist Scene',
+        description: 'Taking over the operation',
+      });
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -145,7 +137,10 @@ describe('handleScenePayload', () => {
   describe('scene end action', () => {
     it('dispatches null for scene when action is end', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Ending Scene', 'The adventure concludes');
+      const scene = makeSceneSummary({
+        name: 'Ending Scene',
+        description: 'The adventure concludes',
+      });
       const payload: ScenePayload = {
         action: 'end',
         scene,
@@ -165,12 +160,11 @@ describe('handleScenePayload', () => {
 
     it('dispatches null even when payload.scene has data', () => {
       const character = 'Warrior';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 999,
         name: 'Final Battle',
         description: 'The epic conclusion',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'end',
         scene,
@@ -188,12 +182,11 @@ describe('handleScenePayload', () => {
       const character = 'Archer';
       const payload: ScenePayload = {
         action: 'end',
-        scene: {
+        scene: makeSceneSummary({
           id: 12345,
           name: 'Should Be Ignored',
           description: 'This entire scene should be ignored',
-          has_unseen_observer: false,
-        },
+        }),
       };
 
       handleScenePayload(character, payload, mockDispatch);
@@ -208,7 +201,7 @@ describe('handleScenePayload', () => {
     it('passes character name correctly to setSessionScene', () => {
       const payload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleScenePayload('Sir Galahad', payload, mockDispatch);
@@ -223,7 +216,7 @@ describe('handleScenePayload', () => {
     it('handles character names with special characters', () => {
       const payload: ScenePayload = {
         action: 'update',
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleScenePayload("O'Brien the Third", payload, mockDispatch);
@@ -238,7 +231,7 @@ describe('handleScenePayload', () => {
     it('handles character names with spaces', () => {
       const payload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleScenePayload('Lady Morgana of the Lake', payload, mockDispatch);
@@ -253,7 +246,7 @@ describe('handleScenePayload', () => {
     it('handles empty character name', () => {
       const payload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleScenePayload('', payload, mockDispatch);
@@ -268,7 +261,7 @@ describe('handleScenePayload', () => {
     it('preserves character name on end action', () => {
       const payload: ScenePayload = {
         action: 'end',
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleScenePayload('Heroic Knight', payload, mockDispatch);
@@ -283,12 +276,11 @@ describe('handleScenePayload', () => {
   describe('scene summary preservation', () => {
     it('preserves all scene fields on start action', () => {
       const character = 'TestChar';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 777,
         name: 'Complete Scene',
         description: 'A scene with all fields populated',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -298,23 +290,21 @@ describe('handleScenePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'TestChar',
-        scene: {
+        scene: makeSceneSummary({
           id: 777,
           name: 'Complete Scene',
           description: 'A scene with all fields populated',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
 
     it('preserves all scene fields on update action', () => {
       const character = 'TestChar';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 888,
         name: 'Updated Complete Scene',
         description: 'An updated scene with all fields',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -324,23 +314,17 @@ describe('handleScenePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'TestChar',
-        scene: {
+        scene: makeSceneSummary({
           id: 888,
           name: 'Updated Complete Scene',
           description: 'An updated scene with all fields',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
 
     it('handles scene with empty description', () => {
       const character = 'TestChar';
-      const scene: SceneSummary = {
-        id: 50,
-        name: 'Minimal Scene',
-        description: '',
-        has_unseen_observer: false,
-      };
+      const scene: SceneSummary = makeSceneSummary({ id: 50, name: 'Minimal Scene' });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -358,12 +342,11 @@ describe('handleScenePayload', () => {
 
     it('handles scene with id of 0', () => {
       const character = 'TestChar';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 0,
         name: 'Zero ID Scene',
         description: 'A scene with id 0',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -381,12 +364,11 @@ describe('handleScenePayload', () => {
 
     it('handles scene with large id', () => {
       const character = 'TestChar';
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 2147483647,
         name: 'Large ID Scene',
         description: 'A scene with a very large id',
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -406,12 +388,11 @@ describe('handleScenePayload', () => {
       const character = 'TestChar';
       const longName = 'A'.repeat(200);
       const longDescription = 'B'.repeat(1000);
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 99,
         name: longName,
         description: longDescription,
-        has_unseen_observer: false,
-      };
+      });
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -433,7 +414,7 @@ describe('handleScenePayload', () => {
     it('calls dispatch exactly once for start action', () => {
       const payload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(1, 'Test'),
+        scene: makeSceneSummary({ name: 'Test' }),
       };
 
       handleScenePayload('Char', payload, mockDispatch);
@@ -444,7 +425,7 @@ describe('handleScenePayload', () => {
     it('calls dispatch exactly once for update action', () => {
       const payload: ScenePayload = {
         action: 'update',
-        scene: createSceneSummary(1, 'Test'),
+        scene: makeSceneSummary({ name: 'Test' }),
       };
 
       handleScenePayload('Char', payload, mockDispatch);
@@ -455,7 +436,7 @@ describe('handleScenePayload', () => {
     it('calls dispatch once for end action (setSessionScene owns the buffer clear)', () => {
       const payload: ScenePayload = {
         action: 'end',
-        scene: createSceneSummary(1, 'Test'),
+        scene: makeSceneSummary({ name: 'Test' }),
       };
 
       handleScenePayload('Char', payload, mockDispatch);
@@ -466,7 +447,7 @@ describe('handleScenePayload', () => {
     it('dispatches the correct action type', () => {
       const payload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(1, 'Test'),
+        scene: makeSceneSummary({ name: 'Test' }),
       };
 
       handleScenePayload('Char', payload, mockDispatch);
@@ -484,7 +465,7 @@ describe('handleScenePayload', () => {
       // Start scene
       const startPayload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(10, 'Chapter 1', 'The journey begins'),
+        scene: makeSceneSummary({ id: 10, name: 'Chapter 1', description: 'The journey begins' }),
       };
       handleScenePayload(character, startPayload, mockDispatch);
 
@@ -499,7 +480,11 @@ describe('handleScenePayload', () => {
       // Update scene
       const updatePayload: ScenePayload = {
         action: 'update',
-        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens'),
+        scene: makeSceneSummary({
+          id: 10,
+          name: 'Chapter 1 - Part 2',
+          description: 'The plot thickens',
+        }),
       };
       handleScenePayload(character, updatePayload, mockDispatch);
 
@@ -514,7 +499,11 @@ describe('handleScenePayload', () => {
       // End scene
       const endPayload: ScenePayload = {
         action: 'end',
-        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens'),
+        scene: makeSceneSummary({
+          id: 10,
+          name: 'Chapter 1 - Part 2',
+          description: 'The plot thickens',
+        }),
       };
       handleScenePayload(character, endPayload, mockDispatch);
 
@@ -530,24 +519,22 @@ describe('handleScenePayload', () => {
       const character = 'Scene Master';
       const payload: ScenePayload = {
         action: 'start',
-        scene: {
+        scene: makeSceneSummary({
           id: 500,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          has_unseen_observer: false,
-        },
+        }),
       };
 
       handleScenePayload(character, payload, mockDispatch);
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Scene Master',
-        scene: {
+        scene: makeSceneSummary({
           id: 500,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
 
@@ -555,24 +542,22 @@ describe('handleScenePayload', () => {
       const character = 'Scene Participant';
       const payload: ScenePayload = {
         action: 'start',
-        scene: {
+        scene: makeSceneSummary({
           id: 501,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          has_unseen_observer: false,
-        },
+        }),
       };
 
       handleScenePayload(character, payload, mockDispatch);
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Scene Participant',
-        scene: {
+        scene: makeSceneSummary({
           id: 501,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          has_unseen_observer: false,
-        },
+        }),
       });
     });
   });

@@ -5,13 +5,13 @@ import { GameTopBar } from '@/game/components/GameTopBar';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import { resetGame, setActiveSession, startSession } from '@/store/gameSlice';
-import type { MyRosterEntry } from '@/roster/types';
-import type { Interaction } from '@/scenes/types';
 
 import { NpcNotesCard } from '../NpcNotesCard';
 import { NpcOfferCard } from '../NpcOfferCard';
 import { NpcResponseCard } from '../NpcResponseCard';
 import { poseCarryingAction } from '../pendingNpcResponse';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const postDispatchAction = vi.fn();
 vi.mock('@/combat/api', async (importOriginal) => ({
@@ -20,31 +20,16 @@ vi.mock('@/combat/api', async (importOriginal) => ({
 }));
 vi.mock('@/home/hall/queries', () => ({ useClockQuery: () => ({ data: undefined }) }));
 
-const vael = {
+const vael = makeRosterEntry({
   id: 9,
   name: 'Captain Vael',
   character_id: 90,
-  profile_picture_url: null,
   loan: { id: 7, scene_title: 'The Siege at Low Gate', offered_by_name: 'Warden Osk' },
   npc_notes: 'He is right about almost everything.\n\nHe does not know about Rook.',
-  is_crowd_voice: false,
   primary_persona_id: 70,
-  active_persona_id: 70,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
   roster_type: 'NPC',
   is_story_npc: true,
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-} as unknown as MyRosterEntry;
+});
 
 afterEach(() => {
   // Components are still mounted here; reset inside act so they re-render cleanly.
@@ -100,14 +85,12 @@ describe('NPC play UI', () => {
 
   it('calls onPoseAs from the response card', () => {
     const onPoseAs = vi.fn();
-    const interaction = {
-      id: 1,
+    const interaction = makeInteraction({
       persona: { id: 5, name: 'Mirel' },
       content: 'Mirel attempts to persuade Vael: Solid success',
       mode: 'action',
       target_persona_ids: [70],
-      action_links: [],
-    } as unknown as Interaction;
+    });
     renderWithProviders(
       <NpcResponseCard interaction={interaction} npcName="Vael" onPoseAs={onPoseAs} />
     );
@@ -117,20 +100,17 @@ describe('NPC play UI', () => {
   });
 
   it('shows the attaching pose as a multi-paragraph excerpt under the outcome', () => {
-    const action = {
+    const action = makeInteraction({
       id: 7,
       persona: { id: 5, name: 'Mirel' },
       content: 'Mirel attempts to persuade Vael',
       mode: 'action',
       target_persona_ids: [70],
-      action_links: [],
-    } as unknown as Interaction;
-    const pose = {
+    });
+    const pose = makeInteraction({
       id: 9,
       persona: { id: 5, name: 'Mirel' },
       content: 'Mirel leans in.\n\nShe lowers her voice.',
-      mode: 'pose',
-      target_persona_ids: [],
       action_links: [
         {
           id: 1,
@@ -138,7 +118,7 @@ describe('NPC play UI', () => {
           action_interaction: { id: 7, content: '', mode: 'action', timestamp: '' },
         },
       ],
-    } as unknown as Interaction;
+    });
     expect(poseCarryingAction([action, pose], action)).toBe(pose);
     renderWithProviders(
       <NpcResponseCard interaction={action} excerpt={pose} npcName="Vael" onPoseAs={vi.fn()} />
@@ -149,14 +129,13 @@ describe('NPC play UI', () => {
   });
 
   it('shows no excerpt box when no pose carried the action', () => {
-    const action = {
+    const action = makeInteraction({
       id: 7,
       persona: { id: 5, name: 'Mirel' },
       content: 'Mirel attempts to persuade Vael',
       mode: 'action',
       target_persona_ids: [70],
-      action_links: [],
-    } as unknown as Interaction;
+    });
     expect(poseCarryingAction([action], action)).toBeNull();
     renderWithProviders(<NpcResponseCard interaction={action} npcName="Vael" onPoseAs={vi.fn()} />);
     expect(screen.queryByTestId('npc-response-excerpt')).not.toBeInTheDocument();

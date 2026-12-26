@@ -11,6 +11,7 @@ import {
 } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { RoomPanel } from './RoomPanel';
+import { makeSceneSummary } from '@/test/utils/sceneFixtures';
 
 const mockConnect = vi.fn(() => Promise.resolve());
 const mockRequestRoomState = vi.fn();
@@ -310,13 +311,11 @@ describe('RoomPanel scene (#5778)', () => {
   });
 
   it("shows the running scene's highlights, with the scene's own GM flag", () => {
-    const scene = {
+    const scene = makeSceneSummary({
       id: 5,
       name: 'Supper',
-      description: '',
       viewer_can_gm: true,
-      has_unseen_observer: false,
-    };
+    });
     renderWithProviders(<RoomPanel character="Aria" room={room} scene={scene} />);
     expect(screen.getByText('highlights of 5, gm true')).toBeInTheDocument();
   });
