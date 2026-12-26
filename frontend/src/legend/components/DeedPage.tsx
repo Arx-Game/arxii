@@ -120,7 +120,7 @@ export function DeedPage() {
   if (isNaN(deedId) || deedId <= 0) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <p className="text-muted-foreground">Deed not found.</p>
+        <p className="text-muted-foreground">Invalid deed ID.</p>
       </div>
     );
   }

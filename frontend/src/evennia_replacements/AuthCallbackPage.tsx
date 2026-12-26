@@ -53,11 +53,11 @@ export function AuthCallbackPage() {
         } else if (waiting?.kind === 'verify_email') {
           goTo('/register/verify-email');
         } else {
-          setError('Sign-in failed. Try again.');
+          setError('Authentication failed. Please try again.');
         }
       } catch (err) {
         console.error('Auth callback error:', err);
-        setError('Sign-in failed. Try again.');
+        setError('Failed to complete authentication. Please try again.');
       }
     }
 
