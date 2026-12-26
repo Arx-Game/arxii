@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPMethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Q, QuerySet
@@ -18,9 +18,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from actions.base import dead_gate_reason
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
+from actions.definitions.cast import CastTechniqueAction
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.registry import get_action
-from actions.target_resolution import persona_answers_for
+from actions.target_resolution import character_in_front_of
 from actions.types import TargetType
 from web.api.mixins import ActingPersonaMixin
 from world.conditions.constants import (
@@ -46,19 +49,23 @@ from world.scenes.action_serializers import (
     TechniqueCastCreateSerializer,
 )
 from world.scenes.action_services import (
-    ResistOnlyError,
     create_action_request,
+    request_refusal_text,
     respond_to_action_request,
     respond_to_action_target,
 )
+from world.scenes.block_services import closed_waiting_ids
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.interaction_services import running_scenes_open_to
 from world.scenes.models import Interaction, Persona, PoseSubmission, Scene
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+
     from world.magic.models import Technique
     from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
@@ -180,25 +187,8 @@ def _result_for_responder(result: EnhancedSceneActionResult) -> EnhancedSceneAct
     return result
 
 
-def _respond_error_detail(exc: ValueError) -> str:
-    """The 400 detail for a refused consent response: a resist-only refusal says so (#4418)."""
-    if isinstance(exc, ResistOnlyError):
-        return exc.user_message
-    return "Unable to process this action request."
-
-
 class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
-
-
-def _running_scenes(initiator_persona: Persona) -> QuerySet[Scene]:
-    """The running scenes a client may name for this persona's action or cast.
-
-    Only the scene in the character's room, or one with no room to stand in, as posing
-    treats it (#3771).
-    """
-    room_id = initiator_persona.character_sheet.character.db_location_id
-    return Scene.objects.filter(Q(location__isnull=True) | Q(location_id=room_id), is_active=True)
 
 
 def _scene_not_found() -> Response:
@@ -217,8 +207,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     http_method_names = ["get", "post"]
 
     def get_queryset(self) -> QuerySet[SceneActionRequest]:
-        from django.db.models import Q  # noqa: PLC0415
-
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionRequest.objects.none()
@@ -257,10 +245,22 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             interaction_id=OuterRef("result_interaction_id"),
             persona_id__in=persona_ids,
         )
+        hidden: set[int] = set()
+        if self.action == "list":
+            # Waiting requests from a sender the viewer has since blocked or muted (#5846).
+            hidden = closed_waiting_ids(
+                (row.pk, row.initiator_persona, row.target_persona)
+                for row in SceneActionRequest.objects.filter(
+                    target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
+                )
+                .exclude(initiator_persona_id__in=persona_ids)
+                .select_related("initiator_persona", "target_persona")
+            )
         return (
             SceneActionRequest.objects.filter(
                 Q(initiator_persona_id__in=persona_ids) | Q(target_persona_id__in=persona_ids)
             )
+            .exclude(pk__in=hidden)
             .annotate(viewer_perceived_result=Exists(viewer_perceived_result))
             .exclude(
                 Q(result_interaction__visibility=InteractionVisibility.PERCEIVED_ONLY)
@@ -299,7 +299,11 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @staticmethod
     def _validate_cardinality(action_key: str, target_ids: list[int]) -> None:
-        """Raise DRFValidationError if target_ids conflict with the action's target_type."""
+        """Raise DRFValidationError if target_ids conflict with the action's target_type.
+
+        An action for one person that names nobody is refused too: the request would wait
+        for an answer that nobody can give (#5777).
+        """
         registered_action = get_action(action_key)
         cardinality = (
             registered_action.target_type if registered_action is not None else TargetType.SINGLE
@@ -308,6 +312,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             raise DRFValidationError(
                 {"target_persona_ids": "This action targets a single persona."}
             )
+        if cardinality == TargetType.SINGLE and not target_ids:
+            raise DRFValidationError({"detail": TARGET_MISSING_MESSAGE})
         if cardinality in (TargetType.AREA, TargetType.FILTERED_GROUP) and not target_ids:
             raise DRFValidationError(
                 {"target_persona_ids": "This action requires at least one target."}
@@ -316,16 +322,29 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             raise DRFValidationError({"target_persona_ids": "This action targets the caster only."})
 
     @staticmethod
-    def _refuse_face_not_worn(initiator_persona: Persona, target_ids: list[int | None]) -> None:
-        """Raise the one 400 when a target names a face not worn now (#5403).
+    def _refuse_target_not_here(initiator_persona: Persona, target_ids: list[int | None]) -> None:
+        """Raise the one 400 for a target, or somebody who is to hear a whispered action, the
+        initiator cannot see here (#5403, #5431).
 
-        These endpoints never reach ``Action.run()``, so they ask the seam its availability
-        check asks. It runs before anything reads the character behind a target.
+        Someone in another room, someone hidden, a face the initiator may not name and an id
+        nobody has all get the same line, so the answer never says which it was. These
+        endpoints never reach the web dispatch, so they ask the seam it asks. It runs before
+        anything reads the character behind a target.
         """
         actor = initiator_persona.character_sheet.character
         for target_id in target_ids:
-            if target_id is not None and not persona_answers_for(actor, target_id):
+            if target_id is not None and character_in_front_of(actor, target_id) is None:
                 raise DRFValidationError({"detail": CANNOT_SEE_THEM_MESSAGE})
+
+    @staticmethod
+    def _refuse_dead_actor(initiator_persona: Persona, action_key: str) -> None:
+        """Raise the one 400 for a dead character, in the words telnet uses (#5777).
+
+        These endpoints never reach ``Action.run()``, which asks this for every action.
+        """
+        reason = dead_gate_reason(initiator_persona.character_sheet.character, action_key)
+        if reason:
+            raise DRFValidationError({"detail": reason})
 
     @staticmethod
     def _worn_ritual_partner(action_key: str, target_persona: Persona | None) -> Persona | None:
@@ -371,14 +390,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except DjangoValidationError as exc:
             raise DRFValidationError({"detail": exc.messages}) from exc
         return {"ritual_id": ritual.pk}
-
-    @staticmethod
-    def _resolve_delivery_receivers(receiver_ids: list[int]) -> tuple[list[Persona], bool]:
-        """Return (resolved_personas, all_found). ``all_found`` is False if any id is missing."""
-        if not receiver_ids:
-            return [], True
-        delivery_receivers = list(Persona.objects.filter(pk__in=receiver_ids))
-        return delivery_receivers, len(delivery_receivers) == len(set(receiver_ids))
 
     @staticmethod
     def _reject_treatment_fields_for_non_treat(
@@ -471,12 +482,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         treatment_id = serializer.validated_data.get("treatment_id")
         if treatment_id is None:
             raise DRFValidationError({"treatment_id": "treat_condition requires a treatment_id."})
-        # treat_condition is a heal-another flow: it always targets a single other persona.
-        # Cardinality allows 0 targets for SINGLE actions, so guard explicitly.
-        if target_persona is None:
-            raise DRFValidationError(
-                {"target_persona": "treat_condition requires a target persona."}
-            )
 
         target_effect, target_effect_type = self._resolve_treatment_target_effect(serializer)
 
@@ -619,11 +624,16 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 
-        self._refuse_face_not_worn(initiator_persona, target_ids)
+        receiver_ids: list[int] = serializer.validated_data.get("delivery_receiver_ids", [])
+        self._refuse_target_not_here(initiator_persona, [*target_ids, *receiver_ids])
+
+        self._refuse_dead_actor(initiator_persona, action_key)
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -639,13 +649,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             technique = get_object_or_404(Technique, pk=technique_id)
 
         delivery = serializer.validated_data.get("delivery", "")
-        receiver_ids = serializer.validated_data.get("delivery_receiver_ids", [])
-        delivery_receivers, all_found = self._resolve_delivery_receivers(receiver_ids)
-        if not all_found:
-            return Response(
-                {"detail": "One or more delivery receivers not found."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        delivery_receivers = list(Persona.objects.filter(pk__in=receiver_ids))
 
         _treatment, target_effect, target_effect_type, matched_candidate = self._resolve_treatment(
             serializer,
@@ -767,7 +771,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_200_OK,
             )
         except DjangoValidationError as exc:
-            messages = exc.messages if hasattr(exc, "messages") else ["Unable to create action."]
+            messages = (
+                exc.messages if hasattr(exc, "messages") else ["The action could not be created."]
+            )
             return Response(
                 {"detail": messages},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -806,6 +812,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         actor = acting_persona.character_sheet.character
 
         vd = serializer.validated_data
+        self._refuse_target_not_here(acting_persona, vd["target_ids"])
         result = EntranceAction().run(
             actor,
             technique_id=vd["technique_id"],
@@ -820,7 +827,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @extend_schema(request=ConsentResponseSerializer)
     @action(detail=True, methods=[HTTPMethod.POST], url_path="respond")
-    def respond(self, request: Request, pk: int | None = None) -> Response:  # noqa: C901
+    def respond(self, request: Request, pk: int | None = None) -> Response:
         """Respond to a pending action request (accept/deny).
 
         When ``target_persona_id`` is present in the payload the caller is
@@ -867,9 +874,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                     resist_effort=resist_effort,
                     blacklist_actor=blacklist_actor,
                 )
-            except ValueError as exc:
+            except (MagicError, ValueError) as exc:
                 return Response(
-                    {"detail": _respond_error_detail(exc)},
+                    {"detail": request_refusal_text(exc)},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             action_target.refresh_from_db()
@@ -909,15 +916,13 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
-        except ValueError as exc:
+        except (MagicError, ValueError, TreatmentError) as exc:
+            # A treatment the gates refuse at acceptance names its own reason, and the offer
+            # stays open (#5363). So does a cast that can no longer be made.
             return Response(
-                {"detail": _respond_error_detail(exc)},
+                {"detail": request_refusal_text(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except TreatmentError as exc:
-            # A treatment the gates refuse at acceptance names its own reason, and the offer
-            # stays open (#5363).
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
 
         action_request.refresh_from_db()
         response_data = SceneActionRequestSerializer(
@@ -996,13 +1001,17 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 
         # Resolve the FILTERED_GROUP picker list, if provided.
         raw_target_ids: list[int] | None = vd.get("target_persona_ids") or None
-        self._refuse_face_not_worn(initiator_persona, [target_persona_id, *(raw_target_ids or [])])
+        self._refuse_target_not_here(
+            initiator_persona, [target_persona_id, *(raw_target_ids or [])]
+        )
 
         target_persona: Persona | None = None
         if target_persona_id is not None:
@@ -1015,6 +1024,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        self._refuse_dead_actor(initiator_persona, CastTechniqueAction.key)
         technique = get_object_or_404(Technique, pk=technique_id)
 
         use_base_form: bool = vd.get("use_base_form", False)
@@ -1078,7 +1088,11 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 **cast_kwargs,
             )
         except DjangoValidationError as exc:
-            messages = exc.messages if hasattr(exc, "messages") else ["Unable to process cast."]
+            messages = (
+                exc.messages
+                if hasattr(exc, "messages")
+                else ["That cast could not be carried out."]
+            )
             return Response(
                 {"detail": messages},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1299,9 +1313,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        target = get_object_or_404(Persona, pk=target_id)
         initiator = get_object_or_404(Persona, pk=initiator_id)
-        self._refuse_face_not_worn(initiator, [target_id])
+        self._refuse_target_not_here(initiator, [target_id])
+        target = get_object_or_404(Persona, pk=target_id)
         values = boon_sum_values(target.character_sheet)
         sum_tiers = [
             {"tier": tier, "label": BoonSumTier(tier).label, "coppers": coppers}
@@ -1344,8 +1358,17 @@ class SceneActionTargetViewSet(viewsets.ReadOnlyModelViewSet):
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionTarget.objects.none()
+        hidden: set[int] = set()
+        if self.action == "list":
+            hidden = closed_waiting_ids(
+                (row.pk, row.action_request.initiator_persona, row.target_persona)
+                for row in SceneActionTarget.objects.filter(
+                    target_persona_id__in=persona_ids, status=ActionRequestStatus.PENDING
+                ).select_related("action_request__initiator_persona", "target_persona")
+            )
         return (
             SceneActionTarget.objects.filter(target_persona_id__in=persona_ids)
+            .exclude(pk__in=hidden)
             .select_related(
                 "action_request",
                 "action_request__initiator_persona",

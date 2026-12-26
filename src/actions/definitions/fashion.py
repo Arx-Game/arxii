@@ -17,6 +17,7 @@ from actions.errors import (
 from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.events.models import Event
@@ -177,16 +178,16 @@ class ShowcaseAction(Action):
             set_showcase_piece(sheet, item)
             return ActionResult(
                 success=True,
-                message=f"You begin showcasing {item.display_name} — your entrances "
-                "now stake cachet on it.",
+                message=f"You begin showcasing {item.display_name}. Each entrance "
+                "you make now stakes cachet on it.",
             )
         outfit = kwargs.get("outfit")
         if outfit is not None:
             set_showcase_ensemble(sheet, outfit)
             return ActionResult(
                 success=True,
-                message=f"You begin showcasing the {outfit.name} ensemble — your "
-                "entrances now stake cachet on it.",
+                message=f"You begin showcasing the {outfit.name} ensemble. Each "
+                "entrance you make now stakes cachet on it.",
             )
         return ActionResult(success=True, message=_showcase_status(sheet))
 
@@ -288,7 +289,7 @@ class RevealAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(part) $pron(your) clothing, baring {label or region_label}.",
+            f"$You() $conj(part) $pron(your) clothing, baring {as_written(label or region_label)}.",
         )
         return ActionResult(success=True, message=f"You bare {shown} for all to see.")
 
@@ -311,13 +312,13 @@ class RevealAction(Action):
         piece = mine[0].item_instance
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
+        shown = as_written(piece.display_name)
         message_location(
-            actor_state,
-            f"$You() $conj(part) $pron(your) outer layers, revealing {piece.display_name}.",
+            actor_state, f"$You() $conj(part) $pron(your) outer layers, revealing {shown}."
         )
         return ActionResult(
             success=True,
-            message=f"You show {piece.display_name} — it counts for all to see now.",
+            message=f"You show {piece.display_name}. Everyone can see it now and it counts.",
         )
 
 
@@ -385,7 +386,7 @@ class CoverUpAction(Action):
         if not covered:
             return ActionResult(
                 success=False,
-                message=f"Nothing you wear covers {target} — it shows regardless.",
+                message=f"Nothing you wear covers {target}. It still shows.",
             )
         if not opened:
             return ActionResult(success=False, message="That is already covered.")
@@ -417,13 +418,13 @@ class CoverUpAction(Action):
         if compute_worn_visibility(rows).is_visible(item_id):
             return ActionResult(
                 success=False,
-                message=(f"Nothing you wear covers {piece.display_name} — it shows regardless."),
+                message=(f"Nothing you wear covers {piece.display_name}. It still shows."),
             )
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(close) $pron(your) outer layers over {piece.display_name}.",
+            f"$You() $conj(close) $pron(your) outer layers over {as_written(piece.display_name)}.",
         )
         return ActionResult(success=True, message=f"You cover {piece.display_name} back up.")
 

@@ -12,6 +12,7 @@
  * Phase 7 of the unified-combat-ui plan.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -115,7 +116,7 @@ import {
   useRegistryDispatch,
   useUpgradeCombo,
 } from '../queries';
-import { isDispatchFailure } from '../types';
+import { isDispatchFailure, shownLabel } from '../types';
 import { hopDistance } from '../reach';
 import type {
   DispatchActionRequest,
@@ -692,8 +693,10 @@ function ComboSlotChip({ comboId, slot, participant, isSelf }: ComboSlotChipProp
           {isSelf ? ' (you)' : ''}
         </p>
         <p className="truncate text-muted-foreground">
-          {slotRequirementLabel(slot)}
-          {slot.technique_name ? ` · ${slot.technique_name}` : ''}
+          <LabelParts>
+            {slotRequirementLabel(slot)}
+            {slot.technique_name}
+          </LabelParts>
         </p>
       </div>
     </div>
@@ -925,12 +928,7 @@ function UseItemSection({
         className="space-y-1.5 rounded border border-border bg-card/60 p-2"
         data-testid="use-item-section"
       >
-        <p
-          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-          title="Use a held item as your round action, optionally against an ally or opponent."
-        >
-          Use Item
-        </p>
+        <p className="section-label">Use Item</p>
         <Select value={instanceId} onValueChange={onInstanceChange} disabled={disabled}>
           <SelectTrigger data-testid="use-item-select" className="h-8 text-xs">
             <SelectValue placeholder="Choose an item…" />
@@ -948,7 +946,7 @@ function UseItemSection({
             <SelectValue placeholder="Target" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={USE_ITEM_TARGET_SELF}>Self / no target</SelectItem>
+            <SelectItem value={USE_ITEM_TARGET_SELF}>Self or no target</SelectItem>
             {coverableAllies.map((ally) => (
               <SelectItem
                 key={`use-item-ally-${ally.id}`}
@@ -1044,12 +1042,7 @@ function MountedManeuvers({
       className="space-y-2 rounded border border-border bg-card/60 p-2"
       data-testid="mounted-maneuvers-section"
     >
-      <p
-        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-        title="Mounted-only declarations — close distance with a Charge, or Joust your duel opponent."
-      >
-        Mounted Maneuvers
-      </p>
+      <p className="section-label">Mounted Maneuvers</p>
 
       {/* Charge — close distance to an opponent, then attack with the chosen technique. */}
       <div className="space-y-1.5" data-testid="charge-control">
@@ -1178,8 +1171,8 @@ function GuardUnaffordableHint({
       className="rounded-md border border-amber-500/60 bg-amber-950/40 px-2 py-1.5 text-xs text-amber-200"
       data-testid="guard-unaffordable-hint"
     >
-      You cannot pay this technique's next fire (anima {animaCurrent}, fee {fee}). It will fizzle
-      unless you hold the line into Soulfray.
+      You cannot pay for this technique the next time it fires (anima {animaCurrent}, fee {fee}). It
+      will fizzle unless you hold the line into Soulfray.
     </p>
   );
 }
@@ -1242,7 +1235,7 @@ function DeclaredManeuverBadge({
         className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
         data-testid="flee-declared-badge"
       >
-        Fleeing: resolves at end of round
+        Fleeing at the end of the round
       </div>
     );
   }
@@ -1404,7 +1397,7 @@ function GuardControl({
           <SelectValue placeholder="Guard anyone…" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={GUARD_ANYONE_VALUE}>Anyone (guard whoever is hit)</SelectItem>
+          <SelectItem value={GUARD_ANYONE_VALUE}>Anyone</SelectItem>
           {coverableAllies.map((ally) => (
             <SelectItem key={ally.id} value={String(ally.id)}>
               {ally.character_name}
@@ -1612,12 +1605,7 @@ function ThreadPullSection({
         data-testid="thread-pull-row"
       >
         <div className="flex items-center justify-between">
-          <span
-            className="text-xs font-semibold text-primary/80"
-            title="Draw on a bonded Thread to empower this round's action."
-          >
-            ✦ Thread Pull
-          </span>
+          <span className="text-xs font-semibold text-primary/80">Thread Pull</span>
           <div className="flex gap-2">
             {selectedPull !== null && (
               <button
@@ -1740,12 +1728,7 @@ function ManeuverDeclarationSection({
 }: ManeuverDeclarationSectionProps) {
   return (
     <div className="space-y-2" data-testid="maneuver-declaration-section">
-      <p
-        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-        title="Flee the encounter, Cover an ally, or Guard an ally with your body or a protective technique, instead of declaring an offensive or defensive action."
-      >
-        Maneuvers
-      </p>
+      <p className="section-label">Maneuvers</p>
 
       <DeclaredManeuverBadge
         declaredManeuver={declaredManeuver}
@@ -2035,8 +2018,8 @@ function strikeTargetSummary(
   if (foe === undefined) return null;
   const hops = hopDistance(adjacency, actorPositionId, foe.current_position?.id ?? null);
   if (hops === null) return foe.name;
-  if (hops === 0) return `${foe.name} · beside you`;
-  return `${foe.name} · ${hops === 1 ? '1 position' : `${hops} positions`} away`;
+  if (hops === 0) return `${foe.name} (same position)`;
+  return `${foe.name} (${hops === 1 ? '1 position' : `${hops} positions`} away)`;
 }
 
 /** Strike as the focused card's first pick, or undefined when there is nothing to strike with. */
@@ -2476,6 +2459,15 @@ export function YourTurn({
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
   const activeOpponents = (encounter?.opponents ?? []).filter((o) => o.status === 'active');
 
+  // The name on screen for a fighter whose id is about to be sent. The server quotes it back
+  // when they have left the fight by the time the request arrives.
+  function allyName(id: number): string | undefined {
+    return participantForId(participants, id)?.character_name;
+  }
+  function opponentName(id: number): string | undefined {
+    return encounter?.opponents?.find((o) => o.id === id)?.name;
+  }
+
   // The selected focused technique's action descriptor — one lookup shared by the volatile
   // objects it can be aimed at (#4154), the reach constraint (#532), the position-targeting
   // shape (#2206), and the soulfray/fury descriptor (#1543) below.
@@ -2652,7 +2644,7 @@ export function YourTurn({
     heldTechniqueId === null
       ? null
       : (meleeTechniques.find((a) => a.ref.technique_id === heldTechniqueId)?.display_name ??
-        'your strike');
+        'strike');
 
   // The techniques a cast pull rides: the focused cast and any chosen clash contribution, so
   // the dialog offers the threads woven on them (#5066).
@@ -2851,11 +2843,14 @@ export function YourTurn({
       return;
     }
     setManeuverError(null);
-    declareCover(allyId, {
-      onError: (err) => {
-        setManeuverError(err instanceof Error ? err.message : 'Failed to declare cover');
-      },
-    });
+    declareCover(
+      { allyParticipantId: allyId, allyName: allyName(allyId) },
+      {
+        onError: (err) => {
+          setManeuverError(err instanceof Error ? err.message : 'Failed to declare cover');
+        },
+      }
+    );
   }
 
   // Pending-attacks strip prefills (#3572) - Guard the wind-up's target, or
@@ -2890,6 +2885,7 @@ export function YourTurn({
     declareGuard(
       {
         allyParticipantId,
+        allyName: allyParticipantId != null ? allyName(allyParticipantId) : undefined,
         techniqueId,
         redirectOpponentTargetId,
         redirectObjectTargetId,
@@ -2928,6 +2924,7 @@ export function YourTurn({
         registryKey: 'rally',
         kwargs: {
           ally_participant_id: allyId,
+          ...shownLabel('ally_participant_id', allyName(allyId)),
           ...(rallyResonanceId !== '' ? { resonance_id: parseInt(rallyResonanceId, 10) } : {}),
         },
       });
@@ -2950,7 +2947,10 @@ export function YourTurn({
     try {
       const result = await dispatchManeuver({
         registryKey: 'combat_succor',
-        kwargs: { ally_participant_id: allyId },
+        kwargs: {
+          ally_participant_id: allyId,
+          ...shownLabel('ally_participant_id', allyName(allyId)),
+        },
       });
       if (isDispatchFailure(result)) {
         setManeuverError(result.message ?? 'Failed to declare succor.');
@@ -3013,7 +3013,11 @@ export function YourTurn({
     try {
       const result = await dispatchManeuver({
         registryKey: 'combat_charge',
-        kwargs: { opponent_id: opponentId, technique_id: techniqueId },
+        kwargs: {
+          opponent_id: opponentId,
+          technique_id: techniqueId,
+          ...shownLabel('opponent_id', opponentName(opponentId)),
+        },
       });
       if (isDispatchFailure(result)) {
         setChargeError(result.message ?? 'Failed to charge.');
@@ -3034,7 +3038,10 @@ export function YourTurn({
       kwargs.confirm_soulfray_risk = choice.confirmSoulfrayRisk;
     }
     try {
-      const result = await dispatchManeuver({ registryKey: 'combat_strike', kwargs });
+      const result = await dispatchManeuver({
+        registryKey: 'combat_strike',
+        kwargs: { ...kwargs, ...shownLabel('opponent_id', opponentName(opponentId)) },
+      });
       if (isDispatchFailure(result)) {
         setStrikeError(result.message ?? 'Failed to strike.');
       }
@@ -3123,7 +3130,7 @@ export function YourTurn({
       return 'Submitting…';
     }
     if (encounter?.pace_mode === 'ready') {
-      return 'Submit declarations · mark ready';
+      return 'Submit and mark ready';
     }
     return 'Submit declarations';
   };
@@ -3162,12 +3169,7 @@ export function YourTurn({
 
       {/* Focused slot */}
       <div>
-        <p
-          className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-          title="Your primary declared action this round, the technique or maneuver you're committing to."
-        >
-          Focused Action
-        </p>
+        <p className="section-label mb-1.5">Focused Action</p>
         <CompulsionMark compulsion={compulsion} actionKey={focusedNoTargetKey}>
           <ActionDeclarationCard
             characterId={characterId}
@@ -3344,12 +3346,7 @@ export function YourTurn({
       {/* Clash contribution subsection — shown when clash actions are available */}
       {clashActions.length > 0 && (
         <div className="space-y-2" data-testid="clash-contributions-section">
-          <p
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            title="Add to an ongoing team Clash instead of acting alone this round."
-          >
-            Clash Contributions
-          </p>
+          <p className="section-label">Clash Contributions</p>
           {clashActions.map((action) => {
             const clashId = action.ref.clash_id;
             if (clashId == null) return null;
@@ -3446,12 +3443,7 @@ export function YourTurn({
       {/* Passive slots — only non-focused-category slots */}
       {visiblePassiveSlots.length > 0 && (
         <div className="space-y-3">
-          <p
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            title="Secondary declarations in categories your Focused Action doesn't use; they resolve alongside it."
-          >
-            Passive Actions
-          </p>
+          <p className="section-label">Passive Actions</p>
           {visiblePassiveSlots.map((slot) => (
             <ActionDeclarationCard
               key={slot}
@@ -3472,12 +3464,7 @@ export function YourTurn({
           button, partial fills of a known combo say what they still need (#3553). */}
       {availableCombos !== undefined && availableCombos.length > 0 && (
         <div className="space-y-2" data-testid="combo-upgrade-section">
-          <p
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            title="Upgrade your Focused Action into a known multi-slot combo, if you qualify this round. A combo with open slots shows what an ally still needs to declare."
-          >
-            Combo Upgrades
-          </p>
+          <p className="section-label">Combo Upgrades</p>
           {availableCombos.map((combo) => (
             <ComboRow
               key={combo.combo_id}

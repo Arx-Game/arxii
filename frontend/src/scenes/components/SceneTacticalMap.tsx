@@ -146,9 +146,7 @@ export function SceneTacticalMap({ sceneId }: Props) {
   // ---------------------------------------------------------------------------
   return (
     <div className="mt-2 space-y-2" data-testid="scene-tactical-map">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Positions
-      </p>
+      <p className="section-label">Positions</p>
       <GMPlacementControls
         gmPlaceActions={gmPlaceActions}
         targets={placeTargets}

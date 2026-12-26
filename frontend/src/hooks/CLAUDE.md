@@ -35,22 +35,25 @@ kind}))`), whose dict becomes the frame's kwargs; a sibling keyword would leave 
   and connects again. **The close code must be 1000 or 3000-4999**: a browser
   throws `InvalidAccessError` for anything else, and a socket that was already
   removed from `sockets` then stays open for good (the server's auto-ping keeps
-  it alive). That is what 1001 did, one leaked session per resume. The caller is
-  `game/hooks/useWakeResume.ts`, which resumes only on evidence of a freeze: the
+  it alive). That is what 1001 did, one leaked session per resume. It has two callers,
+  and each needs evidence. `game/hooks/useWakeResume.ts` needs evidence of a freeze: the
   Page Lifecycle `resume` event, or a heartbeat timer that went silent for
   `FROZEN_GAP_MS`. Time spent in another window is not evidence and must never
-  trigger it. The test mock rejects illegal close codes the way a browser does.
-- **A typed `quit` leaves the world.** Every close the server makes is reconnected
-  (#4007: a close code never says who meant it), with one exception: the server
-  closes a `quit` with the reason Evennia's `CmdQuit` gave the disconnect (`quit`,
-  or `quit/all`), and the close handler reads `event.reason` against
-  `SERVER_QUIT_CLOSE_REASONS` in `types.ts`. A match does what "Leave the world"
+  trigger it. `executeAction` needs an action with a request id that got no
+  `ACTION_RESULT` within `ANSWER_WAIT_MS` on the socket it was sent on. The test mock rejects illegal close codes the way a browser does.
+- **A session the server ends on purpose leaves the world.** Every close the server
+  makes is reconnected (#4007: a close code never says who meant it), with one
+  exception: the server gives a typed `quit` the reason `quit` or `quit/all`, and a
+  staff `boot`, `boot/sid` or `ban` (#5679) that word, and the close handler reads
+  `event.reason` against `SERVER_QUIT_CLOSE_REASONS` in `types.ts`. A reason outside
+  `ONE_SESSION_CLOSE_REASONS` ends the tab's other characters as well. A match does what "Leave the world"
   (#3818) does: no reconnect, `endSession`, the account refetch, and `/`. Before
   this the backoff reconnected a second later and re-puppeted, so `quit` printed its
-  farewell and nothing else happened. **The server side pins this:**
-  `src/web/tests/test_quit_close_reason_parity.py` runs the command and fails when
-  its reasons and the client's set differ, or when the Portal stops sending the
-  reason on the close frame.
+  farewell and nothing else happened. A `session_ended` frame carries the line staff's
+  close shows, and it goes in a toast because the game screen is about to close.
+  **The server side pins this:** `src/web/tests/test_quit_close_reason_parity.py`
+  fails when the server's reasons and the client's set differ, or when the Portal
+  stops sending the reason on the close frame.
 - **Three tags drop a `text` frame** (#3933, ADR-0306). `dispatchLegacyText` adds no
   note when the frame's kwargs carry `interaction_echo: true` (the structured
   Interaction pushed alongside it is the render), `type: 'lifecycle'` (a puppet

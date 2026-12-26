@@ -16,7 +16,6 @@ import {
   Marginalia,
   RecordRail,
   StatRow,
-  stageEyebrow,
 } from '../folio';
 import { useCGExplanations, useStatDefinitions, useUpdateDraft } from '../queries';
 import { getDefaultStats, Stage } from '../types';
@@ -36,8 +35,8 @@ const STAT_STEP = 10;
 
 /** Why the raise button is disabled, if it is; `undefined` when it isn't. */
 function increaseTitleFor(atCap: boolean, out: boolean): string | undefined {
-  if (atCap) return `At ${STAT_MAX}, the most it can be`;
-  if (out) return 'No points remain; lower another to raise this one';
+  if (atCap) return `Already at ${STAT_MAX}`;
+  if (out) return 'No points remain';
   return undefined;
 }
 
@@ -109,17 +108,12 @@ export function AttributesStage({ draft }: AttributesStageProps) {
             : []),
           record.points,
         ]}
-        ledger={stageEyebrow(draft.current_stage)}
       />
       <Marginalia id="note-why">
-        <span className="note" id="why-note" role="status">
-          {why ? (
+        <span className={why ? 'note' : undefined} id="why-note" role="status">
+          {why && (
             <>
               <b className="capitalize">On {why}.</b> {descriptions[why] ?? ''}
-            </>
-          ) : (
-            <>
-              <b>Statistics.</b> Select a statistic’s name to read what it governs.
             </>
           )}
         </span>

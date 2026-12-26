@@ -3,23 +3,32 @@ Email service for roster application notifications.
 Handles sending approval/rejection emails and password resets.
 """
 
+import html
 import logging
-from typing import TYPE_CHECKING
+import re
 
 from django.conf import settings
-from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
-from django.utils.encoding import force_bytes
 from django.utils.html import strip_tags
-from django.utils.http import urlsafe_base64_encode
 
 from world.roster.models import RosterApplication, RosterTenure
 
-if TYPE_CHECKING:
-    from django.contrib.auth.models import AbstractUser
-
 logger = logging.getLogger(__name__)
+
+#: Parts of an HTML mail that are not the message: the head (title and style rules)
+#: and any style or script block in the body.
+_NOT_MESSAGE = re.compile(r"<(head|style|script)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def mail_text(html_message: str) -> str:
+    """The text part of a mail: the words of its HTML part, one line or blank line apart.
+
+    Every mail rendered from an HTML template takes its text part from here (#5751).
+    """
+    text = html.unescape(strip_tags(_NOT_MESSAGE.sub("", html_message)))
+    lines = "\n".join(" ".join(line.split()) for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", lines).strip()
 
 
 class EmailServiceBase:
@@ -75,28 +84,9 @@ class EmailServiceBase:
             return False
 
     @classmethod
-    def _get_staff_emails(cls) -> list:
-        """
-        Get list of staff email addresses for notifications.
-
-        Returns:
-            list: List of staff email addresses
-        """
-        # TODO: This could be made configurable or pulled from a staff group
-        try:
-            staff_emails = settings.STAFF_NOTIFICATION_EMAILS
-        except AttributeError:
-            staff_emails = []
-
-        if not staff_emails:
-            # Fallback to admin emails
-            try:
-                admins = settings.ADMINS
-            except AttributeError:
-                admins = []
-            return [admin[1] for admin in admins]
-
-        return staff_emails
+    def _get_staff_emails(cls) -> list[str]:
+        """The addresses that get staff mail; empty when the operator set none."""
+        return settings.STAFF_NOTIFICATION_EMAILS
 
 
 class RosterEmailService(EmailServiceBase):
@@ -128,7 +118,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_confirmation.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -178,7 +168,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_approved.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -220,7 +210,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_denied.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -260,18 +250,15 @@ class RosterEmailService(EmailServiceBase):
                 "application_id": application.id,
                 "application_date": application.applied_date,
                 "policy_info": policy_info,
-                "review_url": (
-                    f"{settings.SITE_URL}/admin/roster/rosterapplication/{application.id}/"
-                ),
+                "review_url": f"{settings.SITE_URL}/staff/roster-applications/{application.id}",
             }
 
             html_message = render_to_string(
                 "roster/email/staff_notification.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
-            # Get staff email list (could be configurable)
             staff_emails = cls._get_staff_emails()
 
             if staff_emails:
@@ -288,54 +275,6 @@ class RosterEmailService(EmailServiceBase):
             logger.exception(
                 f"Failed to send staff notification for app {application.id}: {e}",
             )
-            return False
-
-    @classmethod
-    def send_password_reset_email(
-        cls,
-        user: "AbstractUser",
-        domain: str | None = None,
-    ) -> bool:
-        """
-        Send password reset email using Django's built-in token system.
-
-        Args:
-            user: The User account to send reset email to
-            domain: Domain for the reset URL (optional)
-
-        Returns:
-            bool: True if email was sent successfully
-        """
-        try:
-            if not domain:
-                domain = settings.SITE_URL.replace("https://", "").replace("http://", "")
-
-            token = default_token_generator.make_token(user)
-            uid = urlsafe_base64_encode(force_bytes(user.pk))
-
-            subject = "[Arx II] Password Reset Request"
-
-            context = {
-                "user": user,
-                "domain": domain,
-                "uid": uid,
-                "token": token,
-                "protocol": "https",
-                "reset_url": f"https://{domain}/account/password/reset/key/{uid}-{token}/",
-            }
-
-            html_message = render_to_string("roster/email/password_reset.html", context)
-            plain_message = strip_tags(html_message)
-
-            return cls._send_email(
-                subject=subject,
-                message=plain_message,
-                html_message=html_message,
-                recipient_list=[user.email],
-            )
-
-        except Exception as e:
-            logger.exception(f"Failed to send password reset email to {user.email}: {e}")
             return False
 
     @classmethod

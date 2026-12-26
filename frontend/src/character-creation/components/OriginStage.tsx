@@ -23,8 +23,8 @@ import {
   PageTurn,
   Paragraphs,
   RecordRail,
-  stageEyebrow,
 } from '../folio';
+import { useReadOnlyStage } from '../folio/readOnlyStage';
 import { useCGExplanations, useStartingAreas, useUpdateDraft } from '../queries';
 import { Stage, STAGE_LABELS } from '../types';
 import type { CharacterDraft, StartingArea } from '../types';
@@ -40,6 +40,8 @@ interface OriginStageProps {
 }
 
 export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
+  // Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input.
+  const readOnly = useReadOnlyStage();
   const { data: areas, isLoading, error } = useStartingAreas();
   const { data: copy } = useCGExplanations();
   const updateDraft = useUpdateDraft();
@@ -107,10 +109,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
         aside={
           // No marginal note about changing realm: the confirm dialog already says it,
           // and the player is never warned twice.
-          <RecordRail
-            rows={[...record.head, record.points]}
-            ledger={stageEyebrow(draft.current_stage)}
-          />
+          <RecordRail rows={[...record.head, record.points]} />
         }
       >
         <Field
@@ -152,7 +151,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 {area.realm_slug && (
                   <p className="ledger-line">
                     <Link to={`/realms/${area.realm_slug}`}>
-                      About {area.realm_name ?? realmName} <span aria-hidden="true">→</span>
+                      About {area.realm_name ?? realmName}
                     </Link>
                   </p>
                 )}
@@ -166,14 +165,16 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
             );
           })}
         </EntryList>
-        <PageTurn
-          next={{
-            label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
-            onClick: () => onStageSelect(Stage.HERITAGE),
-            disabled: !chosen,
-            reason: 'Choose a starting realm to continue.',
-          }}
-        />
+        {!readOnly && (
+          <PageTurn
+            next={{
+              label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
+              onClick: () => onStageSelect(Stage.HERITAGE),
+              disabled: !chosen,
+              reason: 'Choose a starting realm to continue.',
+            }}
+          />
+        )}
       </ChapterLeaf>
       <ConfirmDialog
         open={pending !== null}
@@ -186,8 +187,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
         }}
         onCancel={() => setPending(null)}
       >
-        Changing your starting realm clears the stages that depended on it (Heritage, Lineage and
-        Species choices).
+        This clears your Heritage, Lineage, and Species choices.
       </ConfirmDialog>
     </>
   );

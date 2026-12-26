@@ -243,10 +243,7 @@ def collect_harvest(post: ListenerPost, collector: Persona) -> Clue | None:
             target_secret=harvest.secret,
             defaults={
                 "name": "An Agent's Whisper",
-                "description": (
-                    "PLACEHOLDER Your listener leans close: something happened here, "
-                    "and they caught the shape of it."
-                ),
+                "description": ("Your listener heard about something that happened here."),
                 "resolution_mode": ClueResolution.AUTOMATIC,
             },
         )

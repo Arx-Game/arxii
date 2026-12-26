@@ -105,8 +105,9 @@ _testdb-url:
 # via psql against the host's `postgres` maintenance DB, then runs
 # tools/build_schema.py against it (syncdb + partition/matview SQL + seeds).
 # `test-parity`/`regression` call this automatically when the test DB is
-# missing, but re-run it by hand (or pass `--rebuild`) after a model change —
-# --keepdb reuses whatever schema is already there, it does not detect drift.
+# missing, but re-run it by hand (or pass `--rebuild`) after a model change or a
+# changed number in world/seeds/modifier_values.py — --keepdb reuses whatever schema
+# and seeded rows are already there, it does not detect drift.
 #   just build-test-schema
 build-test-schema:
     #!/usr/bin/env bash
@@ -127,7 +128,9 @@ build-test-schema:
 # with --keepdb that broken schema persists. So probe the same signal
 # build_schema.py itself uses for its idempotency guard (arxii_interaction
 # being partitioned, relkind='p') against the actual test DB, not just
-# pg_database existence, and rebuild if it's missing or wrong.
+# pg_database existence, and rebuild if it's missing or wrong. A run that held a
+# TransactionTestCase leaves every table empty, so a DB without its level rows
+# (`core.testing.seed_test_database`) is rebuilt too.
 _ensure-testdb rebuild="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -136,7 +139,8 @@ _ensure-testdb rebuild="":
     SCHEMA_OK=""
     if [ "$EXISTS" = "1" ]; then
         SCHEMA_OK=$(psql "$TESTDB_URL" -tAc \
-            "SELECT 1 FROM pg_class WHERE relname='arxii_interaction' AND relkind='p'" \
+            "SELECT 1 FROM pg_class WHERE relname='arxii_interaction' AND relkind='p'
+             AND EXISTS (SELECT 1 FROM arxii_modifierlevelbaseline)" \
             2>/dev/null || echo "")
     fi
     if [ -n "{{rebuild}}" ] || [ "$EXISTS" != "1" ] || [ "$SCHEMA_OK" != "1" ]; then
@@ -146,7 +150,7 @@ _ensure-testdb rebuild="":
 # CI-parity tier — runs the same Postgres path CI runs, against a pre-built
 # test DB (schema from current model state, no migration replay). Builds the
 # test DB automatically the first time; pass `--rebuild` to force a rebuild
-# after a model change. Always uses --keepdb — the test DB's schema comes
+# after a model change or a changed seed number. Always uses --keepdb — the test DB's schema comes
 # from `build-test-schema`, not Django's migration-driven create_test_db.
 # Serial by default — this tier is expensive enough that going parallel
 # should be a deliberate choice, not automatic; pass --parallel yourself if
@@ -540,21 +544,15 @@ fe-e2e-frontend *args:
 fe-e2e-install:
     cd frontend && npx playwright install chromium
 
-# Screenshots of this worktree's code running for real (#5310). Own server, own
+# Screenshots of this worktree's code running for real, to look at here (#5310); a PR's
+# pictures come from CI (ADR-5745). Own server, own
 # rt_<issue> database, own build; waits for the container-wide heavy-work lock.
 # Run from a worktree, by the coordinator or PR shepherd, never by an implementer.
 #   just shot /characters/1/sheet /roster
 #   just shot --anon /
-#   just shot --spec e2e/evidence/foo-1234.spec.ts
+#   just shot --spec e2e/foo.spec.ts
 shot *args:
     bash tools/shot.sh {{args}}
-
-# Put screenshots on a PR (or an issue) without touching any branch (#5310): pushes
-# them to refs/evidence/<n>/<stamp>, comments, and on a PR writes the images into the
-# body under "## Screenshots" (adds the section or replaces it).
-#   just shot-post 1234 frontend/test-results/shots/<stamp>/*.png
-shot-post *args:
-    bash tools/shot_post.sh {{args}}
 
 # Seed a pre-verified test account for e2e / integration testing.
 # Creates username 'e2e_test_account' with verified email — idempotent.

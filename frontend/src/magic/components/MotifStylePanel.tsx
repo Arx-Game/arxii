@@ -95,7 +95,7 @@ export function MotifStylePanel({ characterSheetId }: Props) {
     if (resonances.length === 0) {
       return (
         <p className="text-sm text-muted-foreground" data-testid="motif-style-no-resonances">
-          Claim a resonance first to bind a style to it.
+          Claim a resonance first.
         </p>
       );
     }

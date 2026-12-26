@@ -5,7 +5,8 @@
  * browse the roster, or create a character. When the slots are full both stay
  * visible but disabled, and the tile lists what holds a slot with the action
  * that frees it: Freeze for an original character, Give up for a roster
- * character, a link back into the draft, or the pending application by name.
+ * character, a link back into the draft, or a link to the character page that
+ * withdraws the pending application.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -34,7 +35,7 @@ function HolderRow({
   if (holder.kind === 'draft') {
     return (
       <li className="flex items-center justify-between gap-2">
-        <span>Your draft</span>
+        <span>Draft</span>
         <Link to="/characters/create" className="text-xs underline">
           Finish or discard
         </Link>
@@ -45,9 +46,14 @@ function HolderRow({
     return (
       <li className="flex items-center justify-between gap-2">
         <span>{holder.name}</span>
-        <span className="text-xs text-muted-foreground">
-          {holder.kind === 'application' ? 'Application pending' : ''}
-        </span>
+        {holder.kind === 'application' && holder.roster_entry_id != null && (
+          <Link to={`/characters/${holder.roster_entry_id}`} className="text-xs underline">
+            Application pending
+          </Link>
+        )}
+        {holder.kind === 'application' && holder.roster_entry_id == null && (
+          <span className="text-xs text-muted-foreground">Application pending</span>
+        )}
       </li>
     );
   }
@@ -78,7 +84,7 @@ export function NewCharacterTile({ slots, characters }: NewCharacterTileProps) {
   return (
     <Plate className="flex flex-col gap-3 p-3" data-testid="new-character-tile">
       {!exempt && (
-        <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
+        <span className="theme-heading text-sm font-semibold">
           {slots.used} of {slots.total}
         </span>
       )}
@@ -104,7 +110,7 @@ export function NewCharacterTile({ slots, characters }: NewCharacterTileProps) {
         )}
       </div>
       {full && (
-        <ul className="flex flex-col gap-1 font-body text-sm" aria-label="Holding your slots">
+        <ul className="flex flex-col gap-1 font-serif text-sm" aria-label="Slots in use">
           {occupants.map((holder) => (
             <HolderRow
               key={`${holder.kind}-${holder.roster_entry_id ?? holder.name}`}

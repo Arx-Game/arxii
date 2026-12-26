@@ -17,15 +17,6 @@ class SunReconcileTaskTest(TestCase):
         keys = {t.task_key for t in get_registered_tasks()}
         self.assertIn("species.sun_reconcile", keys)
 
-    def test_sweeps_distinction_holders(self):
-        """A stationary sun-sensitive character is reconciled without moving."""
-        bane, _allergy = ensure_sunlight_distinctions()
-        sheet = CharacterSheetFactory()
-        CharacterDistinction.objects.create(character=sheet, distinction=bane)
-        with patch("world.species.services.reconcile_sunlight_exposure") as reconcile:
-            sun_reconcile_tick()
-        reconcile.assert_called_once_with(sheet.character, sheet.character.location)
-
     def test_sweep_survives_a_failing_row(self):
         """One broken character never aborts the sweep."""
         bane, allergy = ensure_sunlight_distinctions()

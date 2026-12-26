@@ -52,7 +52,6 @@ from world.covenants.factories import (
     CovenantFactory,
     MentorBondFactory,
 )
-from world.covenants.models import MentorBond
 from world.distinctions.factories import (
     CharacterDistinctionFactory,
     DistinctionEffectFactory,
@@ -145,7 +144,7 @@ class TestCharacterSheetViewSet(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         """Create shared test data for all tests in the class."""
-        # Original creator: player_number=1
+        # The first player, who gave the character up: player_number=1
         cls.original_player = PlayerDataFactory()
         cls.roster_entry = RosterEntryFactory()
         # RosterEntryFactory auto-creates a CharacterSheet for the character.
@@ -153,6 +152,7 @@ class TestCharacterSheetViewSet(TestCase):
             player_data=cls.original_player,
             roster_entry=cls.roster_entry,
             player_number=1,
+            end_date=timezone.now(),
         )
 
         # Second player who picked up the character: player_number=2
@@ -218,23 +218,25 @@ class TestCharacterSheetViewSet(TestCase):
             with self.subTest(viewer="staff", page=page):
                 assert self.client.get(url + page).status_code < 500
 
-    def test_can_edit_true_for_original_account(self) -> None:
-        """Original creator (player_number=1) gets can_edit=true."""
+    @tag("regression")
+    def test_can_edit_false_for_the_player_who_left(self) -> None:
+        """Regression for #5766. The first player kept can_edit after giving the character up."""
         self.client.force_authenticate(user=self.original_player.account)
         url = f"/api/character-sheets/{self.roster_entry.character_sheet.character.pk}/"
         response = self.client.get(url)
 
         assert response.status_code == 200
-        assert response.data["can_edit"] is True
+        assert response.data["can_edit"] is False
 
-    def test_can_edit_false_for_second_player(self) -> None:
-        """Second player (player_number=2) gets can_edit=false."""
+    @tag("regression")
+    def test_can_edit_true_for_the_present_player(self) -> None:
+        """Regression for #5766. The player who took the character up got can_edit=false."""
         self.client.force_authenticate(user=self.second_player.account)
         url = f"/api/character-sheets/{self.roster_entry.character_sheet.character.pk}/"
         response = self.client.get(url)
 
         assert response.status_code == 200
-        assert response.data["can_edit"] is False
+        assert response.data["can_edit"] is True
 
     def test_can_edit_true_for_staff(self) -> None:
         """Staff users get can_edit=true regardless of tenure."""
@@ -2450,19 +2452,6 @@ class TestMentorsSection(TestCase):
         assert rows["Maelis"]["role"] == "Mentor"
         assert rows["Corwin"]["role"] == "Student"
         assert rows["Maelis"]["covenant"] == "The Lantern Vigil"
-
-    def test_a_dissolved_vow_is_not_a_bond(self) -> None:
-        MentorBond.objects.filter(sidekick_sheet=self.student).update_with_reason(
-            reason="test fixture: simulate stale row",
-            dissolved_at=timezone.now(),
-        )
-        try:
-            assert [row["name"] for row in self._mentors(self.player)] == ["Maelis"]
-        finally:
-            MentorBond.objects.filter(sidekick_sheet=self.student).update_with_reason(
-                reason="test fixture: simulate stale row",
-                dissolved_at=None,
-            )
 
     def test_a_stranger_is_told_nothing_of_their_vows(self) -> None:
         assert self._mentors(self.stranger) == []

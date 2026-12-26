@@ -33,6 +33,7 @@ import {
 } from './queries';
 import { DuelYieldControls, DuelAcknowledgeRiskBanner } from './duels/DuelChallengeControls';
 import { YourTurn } from './sections/YourTurn';
+import { PauseNotice } from './components/PauseNotice';
 import { PendingAttacks } from './components/PendingAttacks';
 import { ResonanceBudget } from './sections/ResonanceBudget';
 import { VitalPools, findOwnParticipant } from './sections/VitalPools';
@@ -128,7 +129,7 @@ function AudereActiveStrip({ active, state }: { active: boolean; state: string |
   if (!active) return null;
   return (
     <div
-      className="rounded-md border border-fuchsia-500/60 bg-fuchsia-500/10 px-3 py-1.5 text-center text-xs font-bold uppercase tracking-[0.3em] text-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300"
+      className="rounded-md border border-fuchsia-500/60 bg-fuchsia-500/10 px-3 py-1.5 text-center text-xs font-bold text-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300"
       data-testid="audere-active-strip"
     >
       {state === 'audere_majora' ? 'Audere Majora' : 'Audere'}
@@ -253,6 +254,7 @@ export function CombatTurnPanel({
 
   const isOpenEncounter = encounter.encounter_type === 'open_encounter';
   const isBetweenRounds = encounter.status === 'between_rounds';
+  const mayJoinAfterAttack = encounter.may_join_after_attack;
 
   // Duel-specific flags — derived from encounter fields added in Task 13 (#568).
   // Note: the `encounter.status === 'completed'` case is handled by the early return
@@ -280,16 +282,16 @@ export function CombatTurnPanel({
       {/* Panel header — round number + observer badge */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-foreground">
-          {encounter.standoff || encounter.standoff_summary
-            ? 'Standoff'
-            : `Your Turn: Round ${roundNumber}`}
+          {encounter.standoff || encounter.standoff_summary ? 'Standoff' : `Round ${roundNumber}`}
         </h2>
         {!isParticipant && (
-          <span className="rounded border border-border bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             Observer
           </span>
         )}
       </div>
+
+      {encounter.is_paused && <PauseNotice what="fight" waitingFor={encounter.waiting_for ?? []} />}
 
       {encounter.objective && (
         <div
@@ -350,11 +352,20 @@ export function CombatTurnPanel({
           we show the banner whenever is_lethal is true and let the server gate actions. */}
       <DuelAcknowledgeRiskBanner characterId={characterId} showBanner={showAcknowledgeRisk} />
 
-      {/* Duel: yield button — shown for active-duel participants; hides after yielding. */}
-      <DuelYieldControls characterId={characterId} isActiveDuel={isActiveDuel} />
+      {/* Duel: yield button, or "End the duel" while the other duelist is away (#5840).
+          The fight is read again every 10 seconds and on each pause or resume, which is how
+          the button changes. */}
+      <DuelYieldControls
+        characterId={characterId}
+        isActiveDuel={isActiveDuel}
+        encounterId={encounterId}
+        otherDuelistAway={encounter.other_duelist_away ?? false}
+      />
 
-      {/* Open Encounter join/leave — only between rounds */}
-      {isOpenEncounter && isBetweenRounds && !isParticipant && (
+      {mayJoinAfterAttack && <p className="text-sm">You were attacked.</p>}
+      {/* Open Encounter join/leave — only between rounds. Whom a cast struck may also join
+          while the round is being declared. */}
+      {((isOpenEncounter && isBetweenRounds && !isParticipant) || mayJoinAfterAttack) && (
         <button
           type="button"
           data-testid="open-encounter-join-btn"
@@ -418,7 +429,6 @@ export function CombatTurnPanel({
                 attacks={encounter.pending_attacks ?? []}
                 viewerParticipantId={null}
               />
-              <p className="text-xs text-muted-foreground">You are observing this encounter.</p>
             </>
           )}
 
@@ -502,9 +512,7 @@ export function CombatTurnPanel({
             aria-expanded={!collapsed.outcomeRoulette}
             data-testid="outcome-roulette-toggle"
           >
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Last Outcome
-            </span>
+            <span className="section-label">Last Outcome</span>
             <span
               className={cn(
                 'text-muted-foreground transition-transform',

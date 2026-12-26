@@ -20,6 +20,7 @@ from world.societies.exceptions import (
     CrossOrganizationRankError,
     InvalidOrganizationPersonaError,
     InvalidOrganizationRankError,
+    InviteeNotReceptiveError,
     NotAGenericOrganizationError,
     NotAuthorizedToInviteError,
     NotAuthorizedToKickError,
@@ -103,12 +104,8 @@ def active_membership_for_persona(
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     return (
-        OrganizationMembership.objects.filter(
-            organization=organization,
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-        )
+        OrganizationMembership.objects.active()
+        .filter(organization=organization, persona=persona)
         .select_related("rank")
         .first()
     )
@@ -144,11 +141,9 @@ def join_organization(
     joining_sheet = persona.character_sheet
     member_sheets = [
         m.persona.character_sheet
-        for m in OrganizationMembership.objects.filter(
-            organization=organization,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-        ).select_related("persona__character_sheet")
+        for m in OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .select_related("persona__character_sheet")
     ]
     if org_join_blocked(joining_sheet=joining_sheet, member_sheets=member_sheets):
         raise OrganizationMemberBlockError
@@ -186,10 +181,10 @@ def covert_membership_secret_words(
     Shared by ``sync_covert_membership_secret`` and the character-creation waiting sheet,
     which lists the secret before it exists (#5206)."""
     return (
-        f"PLACEHOLDER {persona_name} is secretly a member of {organization.name}.",
+        f"{persona_name} is secretly a member of {organization.name}.",
         (
-            "PLACEHOLDER Exposure ties them to the organization's deeds — and "
-            "marks them for its enemies."
+            "If this comes out they would be linked to the organization's deeds. "
+            "Its enemies would target them."
         ),
     )
 
@@ -244,13 +239,21 @@ def leave_organization(membership: OrganizationMembership) -> None:
     membership.save(update_fields=["left_at"])
 
 
-@transaction.atomic
 def invite_to_organization(
     organization: Organization,
     from_persona: Persona,
     to_persona: Persona,
 ) -> OrganizationMembershipOffer:
-    """Create an INVITE offer from one member to another persona."""
+    """Create an INVITE offer from one member to another persona.
+
+    Not atomic as a whole: the staff flag of a refusal across a block has to stay (#5846).
+    A waiting invitation that a block or mute keeps out of the invitee's lists gives way to
+    this one, since nobody but its sender knows of it.
+    """
+    from world.scenes.block_services import (  # noqa: PLC0415
+        closed_request_faces,
+        closed_waiting_ids,
+    )
     from world.societies.models import OrganizationMembershipOffer  # noqa: PLC0415
 
     _assert_generic_organization(organization)
@@ -265,20 +268,37 @@ def invite_to_organization(
     if active_membership_for_persona(organization, to_persona) is not None:
         raise AlreadyOrganizationMemberError
 
-    if OrganizationMembershipOffer.objects.filter(
-        organization=organization,
-        to_persona=to_persona,
-        kind=OrganizationMembershipOffer.Kind.INVITE,
-        status=OrganizationMembershipOffer.Status.PENDING,
-    ).exists():
+    if closed_request_faces(
+        sender_sheet=from_persona.character_sheet, faces=[to_persona], flag=True
+    ):
+        raise InviteeNotReceptiveError(to_persona.name)
+
+    waiting = (
+        OrganizationMembershipOffer.objects.filter(
+            organization=organization,
+            to_persona=to_persona,
+            kind=OrganizationMembershipOffer.Kind.INVITE,
+            status=OrganizationMembershipOffer.Status.PENDING,
+        )
+        .select_related("from_persona")
+        .first()
+    )
+    if waiting is not None and not closed_waiting_ids(
+        [(waiting.pk, waiting.from_persona, to_persona)]
+    ):
         raise OrganizationOfferPendingError
 
-    return OrganizationMembershipOffer.objects.create(
-        organization=organization,
-        from_persona=from_persona,
-        to_persona=to_persona,
-        kind=OrganizationMembershipOffer.Kind.INVITE,
-    )
+    with transaction.atomic():
+        if waiting is not None:
+            waiting.status = OrganizationMembershipOffer.Status.CANCELLED
+            waiting.resolved_at = timezone.now()
+            waiting.save(update_fields=["status", "resolved_at"])
+        return OrganizationMembershipOffer.objects.create(
+            organization=organization,
+            from_persona=from_persona,
+            to_persona=to_persona,
+            kind=OrganizationMembershipOffer.Kind.INVITE,
+        )
 
 
 @transaction.atomic

@@ -72,7 +72,16 @@ from commands.currency import CmdDeposit, CmdSecure, CmdSteal
 from commands.deeds import CmdDeed
 from commands.defenses import CmdDefense
 from commands.domains import CmdDomain
-from commands.door import CmdBreak, CmdLock, CmdPick, CmdUnlock
+from commands.door import (
+    CmdAllowForcing,
+    CmdBreak,
+    CmdForbidForcing,
+    CmdKnock,
+    CmdLock,
+    CmdPick,
+    CmdUnlock,
+    CmdVisit,
+)
 from commands.doorman import CmdDoorman  # #2989
 from commands.dramatic_moments import CmdMoment
 from commands.dreams import CmdSleep  # #2290
@@ -91,6 +100,7 @@ from commands.evennia_overrides.builder import (
     CmdSetHome,
     CmdUnlink,
 )
+from commands.evennia_overrides.client_settings import CmdNick, CmdOption
 from commands.evennia_overrides.communication import (
     CmdEmit,
     CmdMutter,
@@ -102,7 +112,7 @@ from commands.evennia_overrides.communication import (
     CmdTabletalk,
     CmdWhisper,
 )
-from commands.evennia_overrides.help import CmdSetHelp
+from commands.evennia_overrides.help import CmdHelp, CmdSetHelp
 from commands.evennia_overrides.items import (
     CmdPut,
     CmdRemove,
@@ -111,6 +121,7 @@ from commands.evennia_overrides.items import (
     CmdWear,
     CmdWithdraw,
 )
+from commands.evennia_overrides.moderation import CmdBan, CmdBoot, CmdUnban
 from commands.evennia_overrides.movement import CmdDrop, CmdGet, CmdGive, CmdHome
 from commands.evennia_overrides.perception import CmdGlance, CmdInventory, CmdLook
 from commands.evennia_overrides.system import CmdAccounts, CmdNoMatch
@@ -277,6 +288,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # swallowed the player's `account` (account cmdset, lower priority).
             # CmdAccounts below is the same listing without the alias.
             "@accounts",
+            # #5699: the account's `nick` serves a character too; this copy outranked it.
+            "nick",
         ):
             self.remove(cmdname)
 
@@ -292,8 +305,13 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # Evennia's own fallback, suggestions included.
             CmdNoMatch,
             CmdAccounts,
+            # #5679: Evennia's, taught to reach the web client.
+            CmdBan,
+            CmdUnban,
+            CmdBoot,
             # #5346: Evennia's sethelp, staff-only and able to add an entry only.
             CmdSetHelp,
+            CmdHelp,
             CmdGet,
             CmdDrop,
             CmdGive,
@@ -322,6 +340,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnlock,
             CmdPick,
             CmdBreak,
+            CmdAllowForcing,
+            CmdForbidForcing,
+            CmdKnock,
+            CmdVisit,
             CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,
@@ -422,8 +444,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdFriends,
             # #1463 — public presence/navigation: who's about, in coloured area paths.
             CmdWhere,
-            # #1463 — online roster: who's online, by active persona, coarse idle.
-            CmdWho,
             # #1463 — self-presence toggles: transient away + persistent quiet/hidden mode.
             CmdAfk,
             CmdHide,
@@ -694,6 +714,12 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
             "rss2chan",
             "grapevine2chan",
             "discord2chan",
+            # #5699: Evennia's who (alias doing) lists accounts. CmdWho below lists
+            # characters, for a player with one in play and for a player with none.
+            "who",
+            # #5699: the overrides below hold a nick and a screen size to a limit.
+            "nick",
+            "option",
         ):
             self.remove(cmdname)
 
@@ -712,6 +738,11 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
         self.add(CmdAccount())
         self.add(CmdSheet())
         self.add(CmdPage())
+        # #1463 — online roster: who's online, by active persona, coarse idle.
+        self.add(CmdWho())
+        self.add(CmdNick())
+        self.add(CmdHelp())
+        self.add(CmdOption())
         self.add(CmdPromptReply())
         # #2122 — own-status-only roster check (browsing stays web-first).
         self.add(CmdRoster())

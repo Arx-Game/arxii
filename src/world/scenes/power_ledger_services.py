@@ -114,10 +114,12 @@ def purge_scene_power_ledger(scene: Scene) -> None:
 
 
 def viewer_can_see_ledger(interaction: Interaction, user: object) -> bool:
-    """True iff the user is staff or plays the character behind interaction.persona."""
+    """True for staff, and for whoever reads as the character behind ``interaction.persona``.
+
+    That is the account that plays it, or the borrower of a lent NPC (``readable_sheet_ids``).
+    """
+    from web.api.permissions import readable_sheet_ids  # noqa: PLC0415
+
     if not user.is_authenticated:
         return False
-    if user.is_staff:
-        return True
-    played = user.played_character_sheet_ids
-    return interaction.persona.character_sheet_id in played
+    return user.is_staff or interaction.persona.character_sheet_id in readable_sheet_ids(user)

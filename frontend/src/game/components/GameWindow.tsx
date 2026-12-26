@@ -22,9 +22,8 @@ import {
   restoreFeedItem,
   restoreDismissedFeed,
   setActiveSession,
-  setBrowsingIdentity,
 } from '@/store/gameSlice';
-import { writeTabIdentity } from '@/store/browsingIdentity';
+import { saveBeforeSocket, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { Link } from 'react-router-dom';
@@ -195,6 +194,8 @@ interface GameWindowStatusProps {
   reference?: GameWindowProps['reference'];
   onReturnToLive?: () => void;
   awaitingRoom: boolean;
+  /** A scene is on screen. A quiet room's reader has its own retry button; a scene's has none. */
+  showsScene: boolean;
   effectiveLifecycle?: GameLifecycleState;
   session: Session;
   visibleDiagnostics: string[];
@@ -212,6 +213,7 @@ function GameWindowStatus({
   reference,
   onReturnToLive,
   awaitingRoom,
+  showsScene,
   effectiveLifecycle,
   session,
   visibleDiagnostics,
@@ -223,9 +225,17 @@ function GameWindowStatus({
   onRetryLocation,
   attentionOptionsFor,
 }: GameWindowStatusProps) {
-  const entryCopy = session.isConnected
-    ? 'Connected, but your location has not been confirmed yet.'
-    : 'Connection lost. Your draft is safe while we reconnect.';
+  // The page stopped trying by itself, so it says so and offers the button.
+  const gaveUp = !awaitingRoom && showsScene && effectiveLifecycle === 'entry-error';
+  let entryCopy = 'Connection lost. Reconnecting…';
+  if (gaveUp) {
+    // A refusal is the server's own sentence, and its connection is not lost.
+    entryCopy = session.isConnected
+      ? 'Connection error.'
+      : (session.entryError ?? 'Connection lost.');
+  } else if (session.isConnected) {
+    entryCopy = 'Waiting for a location.';
+  }
   let retryLabel = 'Reconnect';
   if (session.roomStateResyncStatus === 'pending') {
     retryLabel = 'Refreshing…';
@@ -239,8 +249,9 @@ function GameWindowStatus({
         <div
           className="flex shrink-0 items-center justify-between gap-3 border-b bg-amber-500/10 px-4 py-2 text-sm"
           role="status"
+          data-testid="history-banner"
         >
-          <span>Reading history · {reference.title} · read-only</span>
+          <span>{reference.title ? `History: ${reference.title}` : 'History'}</span>
           <button
             type="button"
             className="rounded border px-3 py-1 text-xs font-medium"
@@ -250,7 +261,7 @@ function GameWindowStatus({
           </button>
         </div>
       )}
-      {awaitingRoom && (
+      {(awaitingRoom || gaveUp) && (
         <div
           className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground"
           role="status"
@@ -277,8 +288,8 @@ function GameWindowStatus({
             role="status"
           >
             {effectiveLifecycle === 'entering'
-              ? 'Refreshing your confirmed location before play resumes…'
-              : 'Connection lost. Your confirmed story remains available while we reconnect.'}
+              ? 'Refreshing location…'
+              : 'Connection lost. Reconnecting…'}
           </div>
         )}
       {visibleDiagnostics.length > 0 && (
@@ -421,7 +432,7 @@ function GameWindowFeed({
           className="play-feed-body min-h-0 shrink grow basis-40 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
           data-testid="feed-all-off"
         >
-          Everything is switched off.
+          All filters are off.
         </div>
       </>
     );
@@ -436,7 +447,7 @@ function GameWindowFeed({
           data-testid="feed-find-empty"
           role="status"
         >
-          Nothing in this session says that.
+          No matches.
         </div>
       </>
     );
@@ -468,9 +479,6 @@ function GameWindowFeed({
                 role="alert"
               >
                 <h2 className="font-serif text-xl">This pose is no longer available</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  The requested history cannot be shown with your current access.
-                </p>
                 <button
                   type="button"
                   className="mt-4 rounded border px-3 py-2 text-sm"
@@ -486,9 +494,6 @@ function GameWindowFeed({
                 role="alert"
               >
                 <h2 className="font-serif text-xl">Couldn&apos;t load that history</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  This may be a temporary connection problem.
-                </p>
                 <button
                   type="button"
                   className="mt-4 rounded border px-3 py-2 text-sm"
@@ -612,7 +617,7 @@ export function GameWindow({
   // conversation tab is its own audience and is identified by its own key.
   const draftConversation = selectedConversation ?? ROOM_ANCHOR_CONVERSATION;
   const dispatch = useAppDispatch();
-  const { connect, requestRoomState } = useGameSocket();
+  const { reconnect, requestRoomState } = useGameSocket();
   const selectCharacter = useSelectCharacterMutation();
   const { sessions, active } = useAppSelector((state) => state.game);
 
@@ -820,11 +825,10 @@ export function GameWindow({
     return (
       <div className="flex flex-1 items-center justify-center p-4">
         <p className="text-sm">
-          You have no active characters. Visit the{' '}
+          No active characters.{' '}
           <Link to="/roster" className="underline">
-            roster
-          </Link>{' '}
-          to apply for one.
+            Browse the roster
+          </Link>
         </p>
       </div>
     );
@@ -841,8 +845,7 @@ export function GameWindow({
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="max-w-md rounded-lg border border-dashed p-8 text-center">
-          <h1 className="font-serif text-2xl">Enter the world</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Choose a character above to begin.</p>
+          <p className="text-sm">Choose a character to enter the world.</p>
         </div>
       </div>
     );
@@ -854,31 +857,14 @@ export function GameWindow({
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
 
   const handleTabClick = async (name: MyRosterEntry['name']) => {
-    // #3479 decision 4: a puppet-tab switch is tab-local. It writes THIS
-    // tab's browsing identity (sessionStorage + the gameSlice mirror) and
-    // touches no other tab. The durable account selection is written only
-    // when the switch opens a socket, and before it: login puppets the
-    // server's durable selection as the socket authenticates (#3812,
-    // ADR-0294), and puppeting records the selection anyway, so this is the
-    // same fact landed a moment earlier. GameTopBar.handleSelectCharacter
-    // carries the long form of this rule.
     const entry = characters.find((c) => c.name === name);
-    const entryId = entry?.id;
-    if (entry !== undefined && entryId !== undefined) {
-      writeTabIdentity(entry);
-      dispatch(setBrowsingIdentity(entryId));
+    // A session whose character the roster no longer lists under that name.
+    if (!entry) {
+      dispatch(setActiveSession(name));
+      if (!sessions[name].isConnected) reconnect(name);
+      return;
     }
-    dispatch(setActiveSession(name));
-    if (!sessions[name].isConnected) {
-      if (entryId !== undefined) {
-        try {
-          await selectCharacter.mutateAsync(entryId);
-        } catch {
-          // onError already toasted; the connect below still carries the intent.
-        }
-      }
-      connect(name);
-    }
+    await dispatch(switchTabCharacter(entry, reconnect, selectCharacter.mutateAsync));
   };
 
   return (
@@ -891,6 +877,7 @@ export function GameWindow({
             reference={reference}
             onReturnToLive={onReturnToLive}
             awaitingRoom={awaitingRoom}
+            showsScene={Boolean(sceneFeed)}
             effectiveLifecycle={effectiveLifecycle}
             session={session}
             visibleDiagnostics={visibleDiagnostics}
@@ -898,13 +885,14 @@ export function GameWindow({
             characters={characters}
             active={active}
             sessions={sessions}
-            onTabClick={handleTabClick}
+            onTabClick={(name) => void handleTabClick(name)}
             onRetryLocation={() => {
               if (!active) return;
               if (session.isConnected) {
                 requestRoomState(active);
               } else {
-                connect(active).catch(() => {});
+                // Takes the tab up again: the saved choice goes before the socket (#5844).
+                void handleTabClick(active);
               }
             }}
             attentionOptionsFor={attentionOptionsFor}
@@ -938,7 +926,7 @@ export function GameWindow({
                       allChipRef.current?.focus();
                     }}
                   >
-                    <span aria-hidden="true">↶</span> Show hidden
+                    Show hidden
                   </button>
                 </div>
               )
@@ -961,7 +949,13 @@ export function GameWindow({
             notes={visibleNoteList}
             effectiveLifecycle={effectiveLifecycle}
             active={active}
-            connect={connect}
+            connect={async (name) => {
+              if (!sessions[name]?.isConnected) return handleTabClick(name);
+              // "Try again" after entering: a tab switch would leave this socket alone.
+              const entry = characters.find((c) => c.name === name);
+              if (entry) await saveBeforeSocket(entry.id);
+              await reconnect(name);
+            }}
             onAvatarClick={onAvatarClick}
             onAddTarget={onAddTarget}
             onAttachAction={onAttachAction}
@@ -975,12 +969,10 @@ export function GameWindow({
           {tavernGameWidget}
           {speakerQueueBar}
           {pendingAttachments}
-          {reference ? (
-            <div className="shrink-0 border-t bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-              Draft preserved for your live conversation
-            </div>
-          ) : (
+          {!reference && (
             <CommandInput
+              // What one character picked (a companion, a feeling) is not the next one's.
+              key={active}
               character={active}
               characterSheetId={viewerSheetId}
               sceneId={sceneFeed?.sceneId}

@@ -23,6 +23,12 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
+from world.apartments.services import (
+    discarding_rooms_on_failure,
+    forget_objects,
+    grant_for_beginnings,
+)
+from world.character_creation.claimed_rows import keep_claimed_rows
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -33,6 +39,7 @@ from world.character_creation.constants import (
     FALLBACK_STARTING_ROOM_TYPECLASS,
     FAMILY_PATRON_BEING_ID,
     LINE_PARENT_FATE_KEY,
+    ORIENTATION_MISSION_NAME,
     OTHER_PARENT_FATE_KEY,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     ApplicationStatus,
@@ -101,10 +108,11 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet, Gender, Profile
     from world.distinctions.types import DraftDistinctionEntry
     from world.forms.types import TraitColoring
+    from world.missions.models import MissionTemplate
     from world.roster.models import Kinsperson
     from world.roster.services.heredity import ParentLine
     from world.scenes.models import Persona
-    from world.societies.houses.models import Domain
+    from world.societies.houses.models import Domain, HouseTemplate
     from world.societies.models import Organization
     from world.species.models import Species
     from world.stories.models import Story
@@ -177,8 +185,106 @@ class DraftIncompleteError(CharacterCreationError):
     """Raised when attempting to finalize an incomplete draft."""
 
 
-class DraftExpiredError(CharacterCreationError):
-    """Raised when attempting to use an expired draft."""
+class HouseNotBuiltError(CharacterCreationError):
+    """Raised when the approved house a draft defines cannot be built (#5773)."""
+
+
+class HouseClaimPendingError(CharacterCreationError):
+    """Raised when a character is finalized before staff have answered its house claim."""
+
+
+def _require_house_ready(draft: CharacterDraft) -> None:
+    """Refuse to finalize while the house the draft defines cannot be built (#5773).
+
+    It waits for its own review, or something it needs is missing or taken.
+    Only an approved claim is built and the claim dies with the draft, so finalizing now
+    would lose the house the player wrote. Asked before the first write
+    (django_notes.md, "Idmapper Rollback Staleness").
+    """
+    from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
+    from world.societies.houses.creator import validate_claim_can_be_built  # noqa: PLC0415
+    from world.societies.houses.services import HousesServiceError  # noqa: PLC0415
+
+    house = draft.defined_house()
+    if house is None:
+        return
+    if house.status == HouseClaimStatus.PENDING:
+        msg = f"House {house.house_name} is still pending. Approve or refuse it in the admin first."
+        raise HouseClaimPendingError(msg)
+    try:
+        validate_claim_can_be_built(house)
+    except HousesServiceError as exc:
+        msg = f"House {house.house_name} cannot be built. {exc.user_message}"
+        raise HouseNotBuiltError(msg) from exc
+
+
+class BeginningNotReadyError(CharacterCreationError):
+    """Raised when the draft's Beginning cannot give a new character a start they can play."""
+
+
+def _require_grantable_mission(mission: MissionTemplate, source: str, other_way: str = "") -> None:
+    """Refuse a mission that ``staff_assign_mission`` cannot give a new character.
+
+    ``source`` says where the mission comes from, and ``other_way`` what staff can do about
+    it besides repairing the mission.
+    """
+    from world.missions.models import MissionNode  # noqa: PLC0415
+    from world.missions.services.run import template_has_project_lines  # noqa: PLC0415
+
+    if not MissionNode.objects.filter(template=mission, is_entry=True).exists():
+        msg = (
+            f'{source}, "{mission.name}", has no first step. '
+            f"Add one in the Mission Studio{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+    if template_has_project_lines(mission):
+        msg = (
+            f'{source}, "{mission.name}", has a reward that pays into a project, and a new '
+            f"character has none. Take that reward out{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+
+
+def _require_playable_start(draft: CharacterDraft) -> None:
+    """Refuse to make a character nobody could enter the game with.
+
+    Without a starting room the player is told "Could not enter the world" for good, and a
+    mission the grant refuses (the Beginning's first, or the Academy orientation) stopped the
+    approval with a server error. All are gaps staff can close, so the reason names the row.
+    Asked before the first write (django_notes.md, "Idmapper Rollback Staleness").
+    """
+    from world.missions.models import MissionTemplate  # noqa: PLC0415
+
+    beginnings = draft.selected_beginnings
+    if beginnings is None:
+        return  # finalize refuses the unfinished draft itself
+    if draft.get_starting_room() is None:
+        msg = (
+            f"{beginnings} has no starting room, so the character could not "
+            "enter the game. Give the Beginning or its starting area a room first."
+        )
+        raise BeginningNotReadyError(msg)
+    if beginnings.prelude_mission is not None:
+        _require_grantable_mission(
+            beginnings.prelude_mission,
+            f"The first mission of {beginnings}",
+            ", or take the mission off the Beginning",
+        )
+    # Only looked up: the grant writes the mission when it is missing or has no steps yet.
+    orientation = MissionTemplate.objects.filter(name=ORIENTATION_MISSION_NAME).first()
+    if orientation is not None and orientation.nodes.exists():
+        _require_grantable_mission(orientation, "The Academy orientation mission")
+
+
+def _wait_off_the_grid(character: ObjectDB) -> None:
+    """Take a character nobody has played yet out of the starting room.
+
+    It keeps the room as the place it enters the game, the way a character that logged out
+    does (``Character._leave_the_grid``). Left standing there, it was listed to everyone in
+    the room as present before its player had ever come.
+    """
+    character.db.prelogout_location = character.location
+    character.location = None
 
 
 def require_draft_complete(draft: CharacterDraft) -> None:
@@ -218,6 +324,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,
@@ -241,14 +348,10 @@ def finalize_character(
 
     Raises:
         DraftIncompleteError: If required stages are not complete
-        DraftExpiredError: If the draft has expired
+        HouseClaimPendingError: If the house the draft defines waits for approval
+        HouseNotBuiltError: If the approved house cannot be built
     """
     from typeclasses.characters import Character  # noqa: F401, PLC0415
-
-    # Validate draft state
-    if draft.is_expired:
-        msg = "This character draft has expired due to inactivity."
-        raise DraftExpiredError(msg)
 
     # Reconcile offer picks (and the enemy-worst-degree fold) BEFORE the
     # completeness check, so a carried refund from a SELF_TAUGHT tradition's
@@ -257,6 +360,9 @@ def finalize_character(
     _prepare_draft_entries(draft)
 
     require_draft_complete(draft)
+    _require_house_ready(draft)
+    # ``approve_application`` inherits this step for the writes it makes afterwards.
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -277,7 +383,6 @@ def finalize_character(
     if starting_room is not None:
         character.location = starting_room
         character.home = starting_room
-        _grant_cg_residence_tenancy(draft, starting_room, primary_persona)
         _grant_prelude_mission(draft, character, primary_persona)
         _grant_orientation_mission(draft, character, primary_persona)
 
@@ -292,11 +397,14 @@ def finalize_character(
     # Create stat trait values, skills, goals, distinctions, path history, post-CG bonuses
     _apply_character_mechanics(character, draft)
 
-    # The residence comfort modifier (#1514) was never computed at creation: the home is
-    # assigned directly above, so the tenancy grant's residence default sees a chosen
-    # residence and skips set_residence. Computed once here, after the distinctions, so a
-    # comfort lever picked at creation (#4394) is read along with the room itself.
-    if starting_room is not None:
+    # A bedroom in the Beginning's apartment building (#5819), where it has one. The
+    # character still arrives in the starting room; the bedroom becomes home, and nobody
+    # is made a tenant of the starting room.
+    apartment = grant_for_beginnings(sheet, draft.selected_beginnings)
+
+    # The residence comfort modifier (#1514). Computed once here, after the distinctions,
+    # so a comfort lever picked at creation (#4394) is read along with the room itself.
+    if starting_room is not None or apartment is not None:
         from world.locations.comfort_effect import recompute_comfort_regen_modifier  # noqa: PLC0415
 
         recompute_comfort_regen_modifier(cast("DefaultObject", character))
@@ -342,7 +450,7 @@ def finalize_character(
     # house builds its full package now, BEFORE the kinship bind (the definer
     # node must land in the new family). Runs before draft deletion (the
     # claim rides the draft).
-    _bind_house_claim(draft, sheet)
+    _found_defined_house(draft, sheet)
 
     # Vacancy binding (#3648): take the chosen opening's kin claim and org
     # membership before the kinship bind below, so a kin vacancy's node exists
@@ -415,38 +523,25 @@ def _sync_finalized_name_aliases(sheet: CharacterSheet) -> None:
     sync_name_aliases(person)
 
 
-def _bind_house_claim(draft: CharacterDraft, sheet: CharacterSheet) -> None:
-    """Materialize an approved CG house claim (#1884 Phase D), best-effort.
+def _found_defined_house(draft: CharacterDraft, sheet: CharacterSheet) -> None:
+    """Build the house the draft defines, or stop the finalize and say why (#5773).
 
-    Pending or rejected claims materialize nothing: the character enters play
-    houseless (the claim dies with the draft). A refusal from the build (#3983) must
-    not hand the definer a 500 at the last step of character creation, so it is
-    logged and finalize continues houseless; ``bind_house_claim`` restores the
-    identity-mapped sheet's family on the way out.
+    A house the player left for another family is not built. One that cannot be built
+    stops the finalize: the character already carries its name, and the claim, with all
+    the player wrote in it, would go with the draft.
     """
     from world.character_creation.estate_writer import bind_house_claim  # noqa: PLC0415
-    from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
-    from world.societies.houses.models import HouseClaim  # noqa: PLC0415
 
-    claim = HouseClaim.objects.filter(draft=draft).first()
-    if claim is None:
-        return
-    if claim.status != HouseClaimStatus.APPROVED:
-        logger.warning(
-            "Draft %s finalized with un-approved house claim %s (%s); skipping.",
-            draft.pk,
-            claim.pk,
-            claim.status,
-        )
+    house = draft.defined_house()
+    if house is None:
         return
     try:
-        bind_house_claim(sheet, claim)
-    except SheetWriteError:
-        logger.exception(
-            "House claim %s materialization failed for draft %s; continuing houseless.",
-            claim.pk,
-            draft.pk,
-        )
+        bind_house_claim(sheet, house)
+    except SheetWriteError as exc:
+        msg = f"House {house.house_name} cannot be built. {exc.user_message}"
+        raise HouseNotBuiltError(msg) from exc
+    # The answers about the character's own family were written before the house stood.
+    _finalize_origin_slots(sheet, draft, draft.visible_origin_slot_ids())
 
 
 def _grant_property_house_if_eligible(draft: CharacterDraft, persona: Persona) -> None:
@@ -1184,10 +1279,10 @@ def _bind_invented_parents(draft: CharacterDraft, child_node: Kinsperson) -> Non
         # No known parents (#4024): any names left in the draft from an earlier
         # Upbringing are not parents of this character.
         return
-    if draft.resolve_family_path() == FamilyPath.CLAIMED:
-        # An established family is joined through a seat (#5130), and a seat's
-        # parents are the ones staff wrote: names left in the draft from another
-        # path never add parents to a staff family's tree.
+    if draft.resolve_family_path() in (FamilyPath.CLAIMED, FamilyPath.NONE):
+        # Names the player typed on another path stay on the draft (#5773) and are not this
+        # character's parents: an established family is joined through a seat (#5130), whose
+        # parents staff wrote, and "No family" asks for none.
         return
     line_name = str(draft.draft_data.get("line_parent_name", "")).strip()
     other_name = str(draft.draft_data.get("other_parent_name", "")).strip()
@@ -1333,14 +1428,13 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     """
     Build the character's full name from draft data.
 
-    Uses the family name if a family is set, otherwise tries to derive a
-    surname from the selected tarot card (for familyless characters).
+    Uses the family name if a family is set, or the name of the house the draft
+    defines, which ``_found_defined_house`` builds later (#5773). Otherwise tries to derive
+    a surname from the selected tarot card (for familyless characters).
     """
     first_name = draft.draft_data.get("first_name", "")
-    family_name = ""
-    if draft.family:
-        family_name = draft.family.name
-    else:
+    family_name = draft.family.name if draft.family else draft.defined_family_name()
+    if not family_name:
         # Try tarot surname for familyless characters (best-effort)
         tarot_card_name = draft.draft_data.get("tarot_card_name")
         if tarot_card_name:
@@ -1359,40 +1453,6 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     if family_name:
         return f"{first_name} {family_name}"
     return first_name
-
-
-def _grant_cg_residence_tenancy(
-    draft: CharacterDraft,
-    starting_room: ObjectDB,
-    primary_persona: Persona,
-) -> None:
-    """Grant a residence tenancy at CG finalization when the area authors it (#2036).
-
-    Design item 4: closes the "Academy auto-residence" story with zero manual player
-    step. Guarded on ``StartingArea.grants_residence_tenancy`` (an authored per-area
-    toggle — not every starting area need be residence-backed) and on the starting
-    room actually resolving a ``RoomProfile`` (rooms may lack one during early
-    testing, per ``StartingArea``'s own docstring — a graceful no-op, matching
-    today's behavior for those rooms).
-
-    ``grant_tenancy`` auto-defaults both Evennia ``home`` (redundant with the direct
-    assignment the caller already made, but idempotent/harmless) and
-    ``CharacterSheet.current_residence`` via ``maybe_default_residence`` — the one
-    call that makes the daily residence-trickle gate reachable.
-    """
-    starting_area = draft.selected_area
-    if starting_area is None or not starting_area.grants_residence_tenancy:
-        return
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.character_creation.estate_writer import grant_residence  # noqa: PLC0415
-
-    try:
-        room_profile = starting_room.room_profile
-    except RoomProfile.DoesNotExist:
-        return
-    # A starting residence is a TENANT grant, not a key: the character lives there.
-    # granted_by stays None because the world granted it, not a persona (#3902).
-    grant_residence(primary_persona.character_sheet, room_profile, notes="Academy enrollment")
 
 
 def _grant_prelude_mission(draft: CharacterDraft, character: ObjectDB, persona: Persona) -> None:
@@ -1803,6 +1863,8 @@ def _create_playable_character(full_name: str) -> tuple[ObjectDB, CharacterSheet
         character_key=full_name,
         primary_persona_name=full_name,
     )
+    # A rollback does not reach the room's kept contents: everybody there would see them.
+    forget_objects(character)
     ensure_playable_lock(character)
     return character, sheet, persona
 
@@ -3197,7 +3259,7 @@ def unsubmit_draft(application: DraftApplication) -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.SUBMITTED:
-        msg = "Can only un-submit applications that are in Submitted status."
+        msg = "You can only un-submit an application while it is submitted."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.REVISIONS_REQUESTED
@@ -3228,7 +3290,7 @@ def resubmit_draft(application: DraftApplication, *, comment: str = "") -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.REVISIONS_REQUESTED:
-        msg = "Can only resubmit applications that are in Revisions Requested status."
+        msg = "You can only resubmit an application after revisions are requested."
         raise CharacterCreationError(msg)
 
     # Same gate as submit_draft_for_review: a revision can leave a stage failing
@@ -3259,8 +3321,8 @@ def withdraw_draft(application: DraftApplication) -> None:
     """
     Withdraw a draft application.
 
-    Sets the application to WITHDRAWN status and schedules soft-delete
-    expiry after SOFT_DELETE_DAYS.
+    Sets the application to WITHDRAWN status and stamps ``expires_at``. Nothing is
+    deleted on that date.
 
     Args:
         application: The DraftApplication to withdraw.
@@ -3274,7 +3336,7 @@ def withdraw_draft(application: DraftApplication) -> None:
     )
 
     if application.is_terminal:
-        msg = "Cannot withdraw an application that is already in a terminal state."
+        msg = "This application is already closed, so you can't withdraw it."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.WITHDRAWN
@@ -3340,6 +3402,7 @@ def claim_application(
     )
 
 
+@discarding_rooms_on_failure()  # a failed approval leaves nothing in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""
@@ -3358,12 +3421,15 @@ def approve_application(
 
     Raises:
         ValueError: If the application is not in IN_REVIEW status.
+        BeginningNotReadyError: If there is no starting room, or a mission cannot be given.
     """
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.IN_REVIEW:
         msg = "Can only approve applications that are in In Review status."
         raise CharacterCreationError(msg)
+
+    _require_playable_start(application.draft)
 
     if comment:
         DraftApplicationComment.objects.create(
@@ -3424,6 +3490,7 @@ def approve_application(
         from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
 
         wake_houses_for(player_account)
+        _wait_off_the_grid(character)
         all_writes_done = True
     finally:
         if not all_writes_done:
@@ -3433,7 +3500,7 @@ def approve_application(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_application_approved(application)
+        CGEmailService.send_application_approved(application, comment=comment)
     except Exception:
         logger.exception("Failed to send CG approval email for application %s", application.pk)
 
@@ -3486,7 +3553,7 @@ def request_revisions(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_revisions_requested(application)
+        CGEmailService.send_revisions_requested(application, comment=comment)
     except Exception:
         logger.exception(
             "Failed to send CG revisions-requested email for application %s", application.pk
@@ -3500,7 +3567,8 @@ def deny_application(
     Deny an application.
 
     Creates a staff message comment with the denial reason, then sets status
-    to DENIED with reviewer, timestamp, and a 14-day soft-delete expiry.
+    to DENIED with reviewer, timestamp, and an ``expires_at`` on which
+    nothing is deleted.
 
     Args:
         application: The DraftApplication to deny.
@@ -3582,6 +3650,7 @@ def add_application_comment(
     )
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory
 @transaction.atomic
 def finalize_gm_character(
     draft: CharacterDraft, *, claim_as_npc: bool = False
@@ -3634,6 +3703,10 @@ def finalize_gm_character(
     if not draft.story_title:
         msg = "GM drafts require a story_title at finalize."
         raise ValidationError(msg)
+    if draft.defined_house() is not None:
+        # Staff review the house with the character, and this path has no review (#5773).
+        msg = "A house of its own needs staff approval. Submit the character for review."
+        raise ValidationError(msg)
     if claim_as_npc:
         try:
             check_story_npc_cap(draft.account)
@@ -3641,6 +3714,7 @@ def finalize_gm_character(
             raise ValidationError(exc.user_message) from exc
 
     _prepare_draft_entries(draft)
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -3794,7 +3868,7 @@ def set_origin_slot(  # noqa: PLR0913 - one write path for every question kind (
     value: str,
     choice: OriginTemplateSlotChoice | None = None,
     *,
-    organization: Organization | None | _Keep = _KEEP,
+    organization: Organization | _Keep | None = _KEEP,
     figure_name: str | _Keep = _KEEP,
 ) -> None:
     """Upsert a character's answer (text, picked choice, anchor, person), then refresh state.
@@ -3904,14 +3978,96 @@ def _origin_beat_lines(beats: list[CharacterOriginSlot]) -> list[str]:
 # Upbringing / family-path selection services (#3617)
 # =============================================================================
 
-_UPBRINGING_DRAFT_KEYS = (
-    "origin_slots",
-    "origin_choices",
-    "new_family_name",
+_TAROT_DRAFT_KEYS = ("tarot_card_name", "tarot_reversed")
+#: Picked on the page of a family of the player's own, and nowhere else. What the player typed
+#: there, the family's name and its parents, is not listed: only the player deletes it.
+_NAMED_FAMILY_DRAFT_KEYS = (
     "family_template_id",
     "family_facet_picks",
     FAMILY_PATRON_BEING_ID,
+    "crew_slot_id",
 )
+_UPBRINGING_DRAFT_KEYS = ("origin_slots", "origin_choices", *_NAMED_FAMILY_DRAFT_KEYS)
+
+
+def _unfitting_template_keys(draft: CharacterDraft, template: HouseTemplate | None) -> list[str]:
+    """Trim ``family_facet_picks`` to the template's questions; name the keys to drop whole."""
+    from world.societies.houses.creator import patron_choices, patron_question  # noqa: PLC0415
+
+    questions = template.charter_questions.all() if template is not None else ()
+    asked = {str(question.pk) for question in questions if not question.sets_patron}
+    keys: list[str] = []
+    picks = draft.draft_data.get("family_facet_picks")
+    if picks and not (isinstance(picks, dict) and asked.issuperset(picks)):
+        kept = {k: v for k, v in picks.items() if k in asked} if isinstance(picks, dict) else {}
+        if kept:
+            draft.draft_data["family_facet_picks"] = kept
+        else:
+            keys.append("family_facet_picks")
+    patron = patron_question(template) if template is not None else None
+    gods = {being.pk for being in patron_choices(patron)} if patron is not None else set()
+    if draft.draft_data.get(FAMILY_PATRON_BEING_ID) not in gods:
+        keys.append(FAMILY_PATRON_BEING_ID)
+    if template is None or not template.founds_a_crew:
+        keys.append("crew_slot_id")
+    return keys
+
+
+def _unfitting_family_keys(
+    draft: CharacterDraft,
+    template: OriginTemplate,
+    family_template: HouseTemplate | None,
+    *,
+    named: bool,
+) -> list[str]:
+    """The ``draft_data`` keys the draft's family path does not ask for."""
+    keys = (
+        _unfitting_template_keys(draft, family_template)
+        if named
+        else list(_NAMED_FAMILY_DRAFT_KEYS)
+    )
+    if draft.resolve_family_path() != FamilyPath.NONE and template.parentage != Parentage.UNKNOWN:
+        keys.extend(_TAROT_DRAFT_KEYS)
+    return keys
+
+
+def drop_unfitting_family_answers(draft: CharacterDraft) -> list[str]:
+    """Drop every family pick the draft's path and Family Template do not ask for (#5773).
+
+    The one rule for it: ``set_family_path``, ``clear_family_selection`` and every draft
+    save run it, so the page has none of its own, and a draft that held such answers from
+    before is put right by its next save. It reads what the draft holds now, not what
+    changed. A question two templates share keeps its answer. The family's name and the
+    parents' names, genders and fates always stay, for the player to come back to; the
+    surname and ``_bind_invented_parents`` read them only on the path that asks for them.
+
+    Changes the draft in memory and returns the fields to save.
+    """
+    template = draft.selected_origin_template
+    if template is None:
+        return []
+    named = draft.resolve_family_path() == FamilyPath.NAMED
+    family_template = draft.resolve_family_template() if named else None
+    data_before = dict(draft.draft_data)
+    for key in _unfitting_family_keys(draft, template, family_template, named=named):
+        draft.draft_data.pop(key, None)
+    changed = ["draft_data"] if draft.draft_data != data_before else []
+
+    fields: list[str] = []
+    served = draft.served_house_id
+    if (
+        family_template is None
+        or not family_template.served_house_choices.filter(pk=served).exists()
+    ):
+        fields.append("served_house")
+    # The page asks the other parent's species of known parents only.
+    if not named or template.parentage != Parentage.KNOWN:
+        fields.extend(("second_parent_species", "second_parent_base_species"))
+    for field in fields:
+        if getattr(draft, field) is not None:
+            setattr(draft, field, None)
+            changed.append(field)
+    return changed
 
 
 def clear_family_selection(draft: CharacterDraft) -> None:
@@ -3924,7 +4080,8 @@ def clear_family_selection(draft: CharacterDraft) -> None:
     ``selected_vacancy``/``served_house``, leaving a stale Vacancy priced into
     ``calculate_upbringing_cost()`` with no Upbringing left to justify it. Does
     not touch ``selected_origin_template`` itself or save - the caller sets the
-    template field (to the new pick, or to ``None``) and persists.
+    template field first (to the new pick, or to ``None``), since
+    ``drop_unfitting_family_answers`` reads it, and persists.
     """
     draft.family_path = ""
     draft.family = None
@@ -3934,6 +4091,7 @@ def clear_family_selection(draft: CharacterDraft) -> None:
     draft.served_house = None
     for key in _UPBRINGING_DRAFT_KEYS:
         draft.draft_data.pop(key, None)
+    drop_unfitting_family_answers(draft)
 
 
 def route_for_beginning(beginning: Beginnings | None) -> OriginTemplate | None:
@@ -3994,8 +4152,8 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
     are valid on the new path. Prompts (``origin_slots``/``origin_choices``)
     survive the switch: a slot whose ``applies_to`` is ANY still applies,
     and ``_finalize_origin_slots``/``calculate_upbringing_cost`` filter the
-    rest by the resolved path's visible slots. A PATCH to the already-active
-    path is a no-op.
+    rest by the resolved path's visible slots. ``drop_unfitting_family_answers``
+    drops the rest. A PATCH to the already-active path is a no-op.
     """
     template = draft.selected_origin_template
     if template is None or path not in template.allowed_family_paths():
@@ -4009,9 +4167,9 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
     draft.claimed_kin_pool = None
     draft.selected_vacancy = None
     draft.served_house = None
-    draft.draft_data.pop("new_family_name", None)
+    changed = drop_unfitting_family_answers(draft)
     draft.save(
-        update_fields=[
+        update_fields={
             "family_path",
             "family",
             "claimed_kin_slot",
@@ -4019,7 +4177,8 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
             "selected_vacancy",
             "served_house",
             "draft_data",
-        ]
+            *changed,
+        }
     )
 
 

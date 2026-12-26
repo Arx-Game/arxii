@@ -21,6 +21,31 @@ export function getRealmTheme(area: StartingArea): RealmTheme {
 // Application Status Utilities
 // =============================================================================
 
+/**
+ * Where an application stands, in one line with the character's name.
+ *
+ * Short by ruling (#5206, owner 2026-11-25: "the brevity is stylistic"). The submitted
+ * line no longer reads the `review_banner_submitted` copy key: a staff-authored sentence
+ * cannot carry the character's name.
+ * No date (#5773): `expires_at` is set on a denial or withdrawal, and nothing is deleted on it.
+ */
+export function applicationStatusLine(status: ApplicationStatus, name: string): string {
+  switch (status) {
+    case 'submitted':
+      return `${name} submitted and awaiting review.`;
+    case 'in_review':
+      return `${name} in review.`;
+    case 'revisions_requested':
+      return `${name} sent back for revisions.`;
+    case 'approved':
+      return `${name} approved.`;
+    case 'denied':
+      return `${name} denied.`;
+    case 'withdrawn':
+      return `${name} withdrawn.`;
+  }
+}
+
 /** Map application status to a human-readable label. */
 export function statusLabel(status: ApplicationStatus): string {
   const labels: Record<ApplicationStatus, string> = {

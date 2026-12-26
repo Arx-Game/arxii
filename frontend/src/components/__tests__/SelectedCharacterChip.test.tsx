@@ -7,7 +7,7 @@
  * world" + "Disconnect Character" with one), and the sub-line states presence as a
  * fact the store can back. The chip deliberately has NO clear-selection
  * control (Apostate ruling 2026-08-28 — "step away" read as logout; "Clear
- * Active Character" lands in the Hall's "Your Characters" band in slice 2).
+ * Active Character" lands in the Hall's "Characters" band in slice 2).
  *
  * `PersonaSwitcher`'s OWN underlying queries (`@/game/personaQueries`) are
  * mocked here — same technique as `PersonaSwitcher.test.tsx` — so this test
@@ -199,7 +199,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    await user.click(screen.getByTitle('Switch which identity you are presenting as'));
+    await user.click(screen.getByTitle('Switch identity'));
     await user.click(screen.getByText('The Veiled Lady'));
 
     expect(setActiveMutate).toHaveBeenCalledWith(8);
@@ -259,7 +259,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    expect(screen.getByText(/· In the world$/)).toBeInTheDocument();
+    expect(screen.getByText(/In the world$/)).toBeInTheDocument();
   });
 
   it('"Disconnect Character" with one session closes that character\'s socket and nothing else', async () => {
@@ -354,7 +354,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    expect(screen.getByText(/· Dead/)).toBeInTheDocument();
+    expect(screen.getByText(/Dead/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /enter the world/i })).toHaveAttribute('href', '/game');
   });
 

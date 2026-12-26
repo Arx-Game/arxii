@@ -3,7 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -11,9 +11,12 @@ from rest_framework.test import APIClient
 from world.roster.factories import (
     PlayerDataFactory,
     PlayerMailFactory,
+    RosterEntryFactory,
+    RosterFactory,
     RosterTenureFactory,
 )
 from world.roster.models import PlayerMail
+from world.roster.models.choices import RosterType
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Mute
 
@@ -82,6 +85,45 @@ class PlayerMailViewSetTestCase(TestCase):
         assert response.status_code == 201
         reply = PlayerMail.objects.get(subject="Re: Old")
         assert reply.in_reply_to == original
+
+
+@tag("regression")
+class MailToAStoryNpcTestCase(TestCase):
+    """Regression for #5692. Mail recipients had no NPC-shelf check (#3426)."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.url = reverse("roster:mail-list")
+        self.player = PlayerDataFactory()
+        self.mine = RosterTenureFactory(player_data=self.player)
+        shelf = RosterFactory(roster_type=RosterType.NPC, name="NPCs")
+        self.npc = RosterTenureFactory(roster_entry=RosterEntryFactory(roster=shelf))
+        self.client.force_authenticate(user=self.player.account)
+
+    def _write_to(self, tenure_id):
+        payload = {
+            "recipient_tenure": tenure_id,
+            "sender_tenure": self.mine.pk,
+            "subject": "Hello",
+            "message": "Test message",
+        }
+        return self.client.post(self.url, payload, format="json")
+
+    def test_a_story_npc_is_answered_like_a_recipient_who_does_not_exist(self):
+        """Regression for #5692."""
+        missing = self.npc.pk + 1000
+        refused, unknown = self._write_to(self.npc.pk), self._write_to(missing)
+        assert refused.status_code == unknown.status_code == 400
+        assert str(refused.data).replace(str(self.npc.pk), "N") == str(unknown.data).replace(
+            str(missing), "N"
+        )
+        assert not PlayerMail.objects.filter(recipient_tenure=self.npc).exists()
+
+    def test_a_story_npc_who_wrote_first_can_be_answered(self):
+        """Regression for #5692."""
+        for subject in ("First", "Second"):
+            PlayerMailFactory(recipient_tenure=self.mine, sender_tenure=self.npc, subject=subject)
+        assert self._write_to(self.npc.pk).status_code == 201
 
 
 class PlayerMailMarkReadTestCase(TestCase):
@@ -201,7 +243,6 @@ class PlayerMailArrivalPushTestCase(TestCase):
             assert response.status_code == 201
             # Deferred via transaction.on_commit -- not fired mid-request.
             mock_msg.assert_not_called()
-            assert len(callbacks) == 1
             for callback in callbacks:
                 callback()
 

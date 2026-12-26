@@ -74,16 +74,12 @@ class PointConversionRangeFactory(factory_django.DjangoModelFactory):
     points_per_level = 1
 
 
-def ensure_check_rank(rank: int, min_points: int, name: str) -> CheckRank:
-    """A ``CheckRank`` whose ladder threshold is ``min_points`` (#5093).
+def ensure_check_rank(rank: int, name: str) -> CheckRank:
+    """The ``CheckRank`` row that names ``rank``, created if it is missing.
 
-    A rank's threshold is the CHECK lane's level-``rank`` baseline, so this writes that
-    baseline row too (rank 0 starts at 0 and needs none). Create-if-missing on both rows.
+    Where the rank starts is the CHECK lane's level-``rank`` baseline (#5093), which every test
+    database holds: rank 0 at 0 points, rank 1 at 18, and 8 more for each rank above.
     """
-    if rank > 0:
-        ModifierLevelBaseline.objects.get_or_create(
-            lane=ModifierLane.CHECK, level=rank, defaults={"baseline": min_points}
-        )
     return CheckRank.objects.get_or_create(rank=rank, defaults={"name": name})[0]
 
 

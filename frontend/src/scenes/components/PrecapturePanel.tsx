@@ -44,7 +44,7 @@ export function PrecapturePanel({ sceneId }: Props) {
       data-testid="precapture-panel"
     >
       <p className="text-xs font-semibold text-muted-foreground">
-        Captured from before this scene started — pick where it should really begin:
+        Captured before this scene started
       </p>
       <ul className="space-y-1">
         {captured.map((interaction) => (

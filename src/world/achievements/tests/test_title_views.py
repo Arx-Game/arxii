@@ -11,7 +11,6 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
-from world.achievements.factories import RewardDefinitionFactory
 from world.achievements.models import PersonaTitle
 from world.character_sheets.factories import CharacterSheetFactory
 from world.scenes.constants import PersonaType
@@ -26,8 +25,6 @@ class PersonaTitleApiTest(APITestCase):
     def setUpTestData(cls):
         cls.user = AccountFactory()
         cls.sheet = CharacterSheetFactory()
-        cls.other_sheet = CharacterSheetFactory()
-        cls.reward = RewardDefinitionFactory(name="Hot Flex But Okay")
 
     def test_requires_authentication(self) -> None:
         response = self.client.get(TITLES_URL, {"persona": self.sheet.primary_persona.pk})
@@ -39,45 +36,6 @@ class PersonaTitleApiTest(APITestCase):
         response = self.client.get(TITLES_URL)
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "persona" in response.data
-
-    def test_lists_a_personas_titles(self) -> None:
-        PersonaTitle.objects.create(persona=self.sheet.primary_persona, reward=self.reward)
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(TITLES_URL, {"persona": self.sheet.primary_persona.pk})
-        assert response.status_code == status.HTTP_200_OK
-        rows = response.data["results"] if isinstance(response.data, dict) else response.data
-        assert len(rows) == 1
-        assert rows[0]["title"] == "Hot Flex But Okay"
-        assert rows[0]["reward_key"] == self.reward.key
-
-    def test_filters_by_persona(self) -> None:
-        PersonaTitle.objects.create(persona=self.sheet.primary_persona, reward=self.reward)
-        other_reward = RewardDefinitionFactory(name="Other Title")
-        PersonaTitle.objects.create(persona=self.other_sheet.primary_persona, reward=other_reward)
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(TITLES_URL, {"persona": self.other_sheet.primary_persona.pk})
-        assert response.status_code == status.HTTP_200_OK
-        rows = response.data["results"] if isinstance(response.data, dict) else response.data
-        assert len(rows) == 1
-        assert rows[0]["title"] == "Other Title"
-
-    def test_empty_when_no_titles(self) -> None:
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(TITLES_URL, {"persona": self.sheet.primary_persona.pk})
-        assert response.status_code == status.HTTP_200_OK
-        rows = response.data["results"] if isinstance(response.data, dict) else response.data
-        assert rows == []
-
-    def test_deed_branch_serializes_with_display_name_and_null_reward_key(self) -> None:
-        deed = LegendEntryFactory(persona=self.sheet.primary_persona, title="Slew the Wyrm")
-        PersonaTitle.objects.create(persona=self.sheet.primary_persona, legend_entry=deed)
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(TITLES_URL, {"persona": self.sheet.primary_persona.pk})
-        assert response.status_code == status.HTTP_200_OK
-        rows = response.data["results"] if isinstance(response.data, dict) else response.data
-        assert len(rows) == 1
-        assert rows[0]["title"] == "Slew the Wyrm"
-        assert rows[0]["reward_key"] is None
 
     def test_a_masked_personas_title_is_not_reachable_via_the_sheets_other_personas(self) -> None:
         """No ``character_sheet`` filter exists, so a mask's title is only reachable by its

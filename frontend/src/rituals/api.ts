@@ -229,15 +229,16 @@ export async function answerAnimaRitualEndorsement(
 // Ritual reads
 // ---------------------------------------------------------------------------
 
+/** Every ritual in one read: the page shows no second one, and the game has more than 20. */
 export async function getRituals(): Promise<PaginatedRitualList> {
-  const res = await apiFetch(`${RITUALS_URL}/`);
+  const res = await apiFetch(`${RITUALS_URL}/?page_size=100`);
   if (!res.ok) throw new Error('Failed to load rituals');
   return res.json() as Promise<PaginatedRitualList>;
 }
 
 export async function getRitual(id: number): Promise<Ritual> {
   const res = await apiFetch(`${RITUALS_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load ritual ${id}`);
+  if (!res.ok) throw new Error(`Failed to load the ritual`);
   return res.json() as Promise<Ritual>;
 }
 
@@ -297,7 +298,7 @@ export async function fetchRitualSessionOutbox(): Promise<RitualSessionList[]> {
  */
 export async function fetchRitualSessionDetail(id: number): Promise<RitualSessionDetail> {
   const res = await apiFetch(`${SESSIONS_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load ritual session ${id}`);
+  if (!res.ok) throw new Error(`Failed to load the ritual session`);
   return res.json() as Promise<RitualSessionDetail>;
 }
 
@@ -341,7 +342,7 @@ export async function draftRitualSession(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) await readErrorDetail(res, 'Failed to draft ritual session');
+  if (!res.ok) await readErrorDetail(res, 'Failed to start the ritual session');
   return res.json() as Promise<RitualSessionDraft>;
 }
 
@@ -389,7 +390,7 @@ export async function fireRitualSession(id: number): Promise<RitualSessionList> 
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) await readErrorDetail(res, 'Failed to fire ritual session');
+  if (!res.ok) await readErrorDetail(res, 'Failed to perform the ritual');
   return res.json() as Promise<RitualSessionList>;
 }
 

@@ -69,39 +69,43 @@ _STRIKE_THING_PATTERN = "<thing> [with <weapon>]"
 
 
 class CmdCombat(_CombatCommandMixin, DispatchCommand):
-    """Take a combat action other than casting or clashing.
+    """Guard an ally, strike, dodge or take another combat action. To cast a technique, use 'cast'.
 
-    Bare ``combat`` shows your combat status and what you have declared this round.
+    'combat' by itself shows your combat status and what you have declared this round.
 
-    ``interpose`` guards an ally, or any ally when none is named, optionally carrying a known
-    protective technique; a REDIRECT technique's saved damage destination (an enemy's name, an
-    object's name, or ``away``, the default) is declared with ``into``. The ``/soulfray``
-    switch keeps the guard up past zero anima at the cost of Soulfray, and on ``await`` and
-    ``strike ... using`` it accepts the Soulfray risk of the cast.
+    'interpose' guards an ally, or any ally if you name none. You can add a protective technique
+    you know. If the technique redirects damage, say where it goes with 'into': an enemy's name,
+    an object's name or 'away', which is the default. The '/soulfray' switch keeps the guard up
+    after your anima runs out, at the cost of Soulfray. On 'await' and 'strike ... using', the
+    same switch accepts the Soulfray risk of the cast.
 
-    ``rally`` inspires an ally, bolstering their next action; naming one of their resonances
-    after ``=`` kindles it for the fight. ``digdeep`` rolls resolve to raise your intensity
-    (fatigue, or a free dig deep from an ally's rally), once a round; a kindled resonance you
-    name makes the surge larger. ``taunt`` mocks or provokes someone: in a fight it draws a
+    'rally' inspires an ally and improves their next action. Name one of their resonances after
+    '=' to kindle it for the fight. 'digdeep' raises your intensity once a round if your resolve
+    holds. It costs fatigue unless an ally's rally made it free. If you name a kindled
+    resonance, the surge is larger. 'taunt' mocks or provokes someone. In a fight it draws a
     foe's attention to you or rattles another fighter's nerve.
 
-    ``dodge`` sets where you land if you dodge this round (``here`` dodges in place, ``off``
-    turns magic off in defense). ``dodgewith`` picks the technique that answers your dodges
-    this fight (``default`` is your saved one), ``dodgedefault`` saves one for every fight, and
-    ``autopull`` pulls threads for defense when attacked (answer the Soulfray check-in:
-    accept/decline dodgesoulfray). ``pull`` pulls threads (of any resonances; name the payer
-    after a colon) for the round on their own; they boost every use they relate to until your
-    next turn.
+    'dodge' sets where you land if you dodge this round. 'dodge here' stays in place, and 'dodge
+    off' turns off magic in your defense. 'dodgewith' picks the technique you dodge with in this
+    fight, where 'default' means your saved one. 'dodgedefault' saves one for every fight.
+    'autopull' pulls threads for your defense when you are attacked. When it asks about
+    Soulfray, answer 'accept dodgesoulfray' or 'decline dodgesoulfray'.
 
-    ``strike`` attacks with an equipped weapon, or bare hands when no weapon is named; the
-    ``/thrown`` switch throws a throwable weapon, and ``using`` casts a weapon technique into
-    the blow. ``await`` waits for an opening: strike first at the first enemy to come within
-    reach or attack you. ``joust`` is a mounted, lance-armed opposed pass (duels only).
-    ``engage`` challenges an opponent to a foil duel (an engagement lock) and ``disengage``
-    breaks it. ``join`` joins the fight in your room, ``leave`` leaves an open encounter
-    between rounds, ``ready`` toggles your declared action as ready, ``combos`` lists the
-    combos taking shape this round slot by slot, ``combo`` chains your declared action into
-    one, ``revert`` undoes a combo upgrade, and ``yield`` concedes a duel.
+    'pull' pulls threads for the round without another action. They may have different
+    resonances, and you can name the one that pays after a colon. They boost everything they
+    relate to until your next turn.
+
+    'strike' attacks with a weapon you have equipped, or with your bare hands if you name none.
+    The '/thrown' switch throws a weapon that can be thrown, and 'using' casts a weapon
+    technique with the blow. 'await' waits, then strikes the first enemy that comes within reach
+    or attacks you. 'joust' is a mounted attack with a lance, in duels only. 'engage' locks an
+    opponent into a foil duel with you, and 'disengage' breaks it off.
+
+    'join' joins the fight in your room. 'leave' leaves an open fight between rounds. 'ready'
+    marks your declared action as ready, or takes the mark off. 'combos' lists the combos
+    forming this round and which parts are filled. 'combo' adds your declared action to one, and
+    'revert' undoes that. 'yield' concedes a duel. If the other player is away, it ends the duel
+    with no winner.
     """
 
     key = "combat"
@@ -157,13 +161,14 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
 
 
 class CmdStrike(CmdCombat):
-    """Strike an opponent with no technique (#4858).
+    """Strike an opponent without using a technique.
 
-    The same action as ``combat strike``: a hit roll on the strike skill for the weapon's
-    kind, then a damage roll if it lands. It is your action for the round. Name no weapon to
-    attack with your bare hands, ``with <weapon>`` for one of your equipped weapons, and the
-    ``/thrown`` switch throws a weapon made for throwing. ``using <technique>`` casts a weapon
-    technique into the blow; it costs its anima on this attack, hit or miss.
+    This is the same as 'combat strike'. You roll to hit with the skill for your weapon's kind,
+    then roll damage if the blow lands. It is your action for the round.
+
+    To attack with your bare hands, name no weapon. To use one of your equipped weapons, add
+    'with <weapon>'. 'strike/thrown' throws a weapon made for throwing. 'using <technique>'
+    casts a weapon technique with the blow, and you pay its anima cost whether you hit or miss.
     """
 
     key = "strike"

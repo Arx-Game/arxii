@@ -250,7 +250,7 @@ describe('WeaveThreadWizard', () => {
       });
       const btn = screen.getByTestId('kind-button-FACET');
       // Disabled because no unlock — tooltip text should be visible
-      expect(btn.textContent).toContain('Acquire a Thread Weaving Unlock');
+      expect(btn.textContent).toContain('Needs a Thread Weaving Unlock');
     });
 
     it('enables TRAIT, TECHNIQUE, SANCTUM, RELATIONSHIP_TRACK when eligibility is true', () => {

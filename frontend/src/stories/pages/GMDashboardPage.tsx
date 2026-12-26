@@ -1,7 +1,7 @@
 /**
  * GMDashboardPage — the GM's story-shaped dashboard (#2004).
  *
- * Opens on the "Waiting on you" strip (#4188, `WaitingOnYouStrip` over
+ * Opens on the "Needs attention" strip (#4188, `WaitingOnYouStrip` over
  * GET /api/gm/attention/: offers, invites, requests, claims, sessions, each
  * row a door), then the GM's profile summary, tables, Story NPCs with the
  * new-NPC form (#3426, #4418 `NpcForm`), the remaining stat tiles and the open group requests, from
@@ -155,7 +155,7 @@ function GMDashboardContent() {
     },
   });
 
-  // "My NPCs" (#3426) — the account's own Story NPC tenures, split out of the
+  // "NPCs" (#3426) — the account's own Story NPC tenures, split out of the
   // general character list client-side (no dedicated backend endpoint needed).
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
   // The GM's own GM or Staff character sits on the NPC shelf too but is no story NPC.
@@ -193,17 +193,22 @@ function GMDashboardContent() {
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">GM Dashboard</h1>
-        <Button asChild size="sm" variant="outline">
-          <Link to="/gm/story-builder">Story Builder</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link to="/gm/story-builder">Story Builder</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/stories/author">Story Author</Link>
+          </Button>
+        </div>
       </div>
 
-      {/* Waiting on you (#4188): the strip the page opens on. */}
+      {/* Needs attention (#4188): the strip the page opens on. */}
       {attention ? <WaitingOnYouStrip attention={attention} /> : null}
 
       {/* Evidence summary */}
       <section className="rounded-lg border p-4">
-        <h2 className="mb-2 text-lg font-semibold">Your GM Profile</h2>
+        <h2 className="mb-2 text-lg font-semibold">GM Profile</h2>
         <dl className="grid grid-cols-2 gap-2 text-sm">
           <dt className="text-muted-foreground">Level</dt>
           <dd>{data.evidence_summary.level}</dd>
@@ -223,7 +228,7 @@ function GMDashboardContent() {
 
       {/* My tables */}
       <section className="rounded-lg border p-4">
-        <h2 className="mb-2 text-lg font-semibold">My Tables ({data.my_tables.length})</h2>
+        <h2 className="mb-2 text-lg font-semibold">Tables ({data.my_tables.length})</h2>
         {data.my_tables.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active tables.</p>
         ) : (
@@ -238,12 +243,12 @@ function GMDashboardContent() {
         )}
       </section>
 
-      {/* My NPCs (#3426) — Story NPCs minted directly by this GM, tenure-bound
+      {/* NPCs (#3426) — Story NPCs minted directly by this GM, tenure-bound
           to their own account. Playing one needs no new UI: the persona
           picker already lists it once minted. */}
       <section className="rounded-lg border p-4">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">My NPCs ({myNpcs.length})</h2>
+          <h2 className="text-lg font-semibold">NPCs ({myNpcs.length})</h2>
           <Button asChild size="sm" variant="outline">
             <Link to="/gm/npcs">NPC roster</Link>
           </Button>
@@ -289,7 +294,7 @@ function GMDashboardContent() {
           <p className="text-2xl font-bold">{data.episodes_ready_to_run.length}</p>
         </div>
         <div className="rounded-lg border p-4">
-          <p className="text-sm text-muted-foreground">Stories waiting on you</p>
+          <p className="text-sm text-muted-foreground">Stories awaiting GM action</p>
           <p className="text-2xl font-bold">{data.waiting_for_gm.length}</p>
         </div>
         {/* Pending applications + open invites (#3268) — GM-owned roster creation

@@ -50,7 +50,7 @@ export function ModeSelector({
   if (locked) {
     return (
       <span
-        title="Audience is locked to this conversation tab"
+        title="Locked to this tab"
         className="flex items-center gap-0.5 whitespace-nowrap rounded-sm px-2 py-0.5 text-xs font-medium text-muted-foreground"
       >
         <Lock className="h-3 w-3" />

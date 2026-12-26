@@ -113,6 +113,10 @@ FALLBACK_STARTING_ROOM_FIXTURE_KEY = "arx/fallback-starting-room"
 # ``Organization`` (#2426 ruling), not a Tradition itself.
 SHROUDWATCH_ACADEMY_NAME = "Shroudwatch Academy"
 
+# The mission every new character is given (#2479): named by the seed that writes it and by
+# the approval guard, which must find the row without writing it.
+ORIENTATION_MISSION_NAME = "Orientation at Shroudwatch Academy"
+
 # Tradition identifying the tradition-agnostic default CG pick (#2426). Runtime
 # code never matches a tradition by name as of #3675 (read ``BeginningTradition
 # .state`` / ``world.character_creation.offers.tradition_is_self_taught`` instead).
@@ -643,6 +647,11 @@ TIES_KEY = "ties"
 # the beginning whose default life was last loaded into the draft, so the leaf loads it once per
 # beginning and never over a life the player has edited or cleared.
 LIFE_LOADED_FOR_KEY = "life_loaded_for"
+# The ``draft_data`` keys only the server writes (#5034). A draft PATCH drops them and does not
+# refuse the save, because the Appearance page sends the whole blob back with its picks. The
+# cards change through the distinctions endpoints (which check the offer and set the price),
+# the stamp through ``load-default-life``, and no page sets the bonus statistics.
+SERVER_OWNED_DRAFT_KEYS = frozenset({"distinctions", LIFE_LOADED_FOR_KEY, "stats_post_cg_bonuses"})
 TIE_ORGANIZATION_ID = "organization_id"
 TIE_KIND = "kind"
 
@@ -741,9 +750,10 @@ WHISPERS_FRAME = (
 #: CGExplanation keys the Gift stage's "make it yours" panel reads (#4099). Every
 #: sentence on that panel is one of these rows, authored in admin; none is a string
 #: in the component. A key missing from the database is filled at read time by
-#: `CGExplanationsSerializer.to_dict()` with a visible PLACEHOLDER marker (controller
-#: ruling: no seed-data migration - authored content lives in the database, and the
-#: repo's `check_migration_seed_data` hook forbids seeding it from a migration).
+#: `CGExplanationsSerializer.to_dict()` with its entry in `PERSONALIZATION_COPY_DEFAULTS`,
+#: or with an empty string (controller ruling: no seed-data migration - authored content
+#: lives in the database, and the repo's `check_migration_seed_data` hook forbids seeding
+#: it from a migration).
 PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     "personalize_heading",
     "personalize_name_title",
@@ -764,6 +774,20 @@ PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
     #: Screen 1's funnel-door rows) — one generic key shared by all four rows.
     "personalize_summary_none",
 )
+
+#: What the make-it-yours panel reads for a key staff have not written yet (#5858).
+#: A key left out here reads as nothing and the panel hides that line.
+PERSONALIZATION_COPY_DEFAULTS: dict[str, str] = {
+    "personalize_heading": "Personalize",
+    "personalize_name_title": "Name and description",
+    "personalize_flourish_title": "Perk",
+    "personalize_form_title": "Specialized form",
+    "personalize_price_title": "Price",
+    "personalize_name_label": "Name",
+    "personalize_description_label": "Description",
+    "personalize_needs_resonance": "Choose a Gift resonance first.",
+    "personalize_summary_none": "None",
+}
 
 #: ``draft_data`` key for creation-time technique personalization picks (#4099).
 #: Maps a technique id (string key, JSON has no int keys) to its picks — name,

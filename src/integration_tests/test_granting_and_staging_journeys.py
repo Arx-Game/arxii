@@ -7,7 +7,7 @@ rows now hold."""
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
@@ -21,8 +21,8 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.distinctions.factories import DistinctionFactory
-from world.distinctions.models import CharacterDistinction
-from world.distinctions.types import DistinctionOrigin
+from world.distinctions.models import CharacterDistinction, SheetUpdateRequest
+from world.distinctions.types import DistinctionOrigin, SheetUpdateRequestStatus
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
@@ -292,7 +292,7 @@ class AwardingADistinction(JourneyCase):
 
         # XP is the character's to pay: a character with none is refused.
         self.assertIn(
-            "Need 10 XP, have 0.",
+            "You need 10 XP and have 0.",
             self.telnet(self.marrow, "gm grant distinction Hobb=silver-tongue"),
         )
         self.assertIsNone(self.held(self.hobb, self.silver_tongue))
@@ -321,6 +321,134 @@ class AwardingADistinction(JourneyCase):
             "Requires Junior GM or higher.",
             self.telnet(self.hobb, "gm grant distinction/remove Ysmay=cursed"),
         )
+
+    @tag("regression")
+    def test_a_player_types_both_requests_as_the_help_writes_them(self) -> None:
+        """Regression for ``sheet/request remove`` always asking for an id, and ``add``
+        reading "slug justification" as the slug."""
+        told = self.telnet(
+            self.ysmay,
+            "sheet/request add silver-tongue justification=She talked the siege down",
+        )
+        added = SheetUpdateRequest.objects.latest("pk")
+        self.assertIn(f"Request #{added.pk} submitted", told)
+        self.assertEqual(
+            (added.target_distinction, added.justification),
+            (self.silver_tongue, "She talked the siege down"),
+        )
+
+        self.assertIn(
+            "You have no distinction 'cursed'.",
+            self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted"),
+        )
+        self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
+        told = self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted")
+        removal = SheetUpdateRequest.objects.latest("pk")
+        self.assertIn(f"Request #{removal.pk} submitted", told)
+        self.assertEqual(
+            (removal.target_character_distinction, removal.justification),
+            (self.held(self.ysmay, self.cursed), "It lifted"),
+        )
+
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request add silver-tongue").strip(),
+            "Usage: sheet/request add <slug> justification=<text>",
+        )
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request add silver-tongue,3 justification=More").strip(),
+            "No distinction 'silver-tongue,3' was found.",
+        )
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request remove cursed").strip(),
+            "Usage: sheet/request remove <slug> justification=<text>",
+        )
+
+    def test_a_player_asks_for_a_change_and_staff_answer_it(self) -> None:
+        """A request costs nothing until it is approved, and is answered once (#2628)."""
+
+        def asked(by) -> int:
+            self.web(
+                by,
+                "submit_sheet_update",
+                request_type="distinction_add",
+                distinction_slug="silver-tongue",
+                justification="She talked the siege down",
+            )
+            made = SheetUpdateRequest.objects.latest("pk")
+            self.assertEqual((made.xp_cost, made.character_sheet), (10, by.sheet_data))
+            return made.pk
+
+        denied = asked(self.ysmay)
+        self.telnet(self.marrow, f"sheet/request deny {denied}")
+        self.assertIn(f"#{denied} [Denied]", self.telnet(self.ysmay, "sheet/request"))
+        self.assertEqual(
+            SheetUpdateRequest.objects.get(pk=denied).reviewed_by, self.account_of(self.marrow)
+        )
+        self.assertIsNone(self.held(self.ysmay, self.silver_tongue))
+        self.assertEqual(xp_spent(self, self.ysmay), 0)
+        self.assertIn(
+            f"Request #{denied} has already been processed.",
+            self.telnet(self.marrow, f"sheet/request approve {denied}"),
+        )
+
+        cancelled = asked(self.ysmay)
+        self.assertIn(
+            f"Cancelled request #{cancelled}.",
+            self.telnet(self.ysmay, f"sheet/request cancel {cancelled}"),
+        )
+        self.assertFalse(SheetUpdateRequest.objects.filter(pk=cancelled).exists())
+
+        # Hobb has no XP: approval is refused and his request keeps waiting.
+        waiting = SheetUpdateRequest.objects.get(pk=asked(self.hobb))
+        self.assertIn(
+            "You need 10 XP and have 0.",
+            self.telnet(self.marrow, f"sheet/request approve {waiting.pk}"),
+        )
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.status, SheetUpdateRequestStatus.PENDING)
+        self.assertIsNone(self.held(self.hobb, self.silver_tongue))
+
+        approved = asked(self.ysmay)
+        self.telnet(self.marrow, f"sheet/request approve {approved}")
+        held = self.held(self.ysmay, self.silver_tongue)
+        self.assertEqual((held.rank, held.origin), (1, DistinctionOrigin.UNLOCK_PURCHASE))
+        self.assertEqual(xp_spent(self, self.ysmay), 10)
+        answered = SheetUpdateRequest.objects.get(pk=approved)
+        self.assertEqual(answered.reviewed_by, self.account_of(self.marrow))
+        self.assertIsNotNone(answered.reviewed_at)
+        for again in ("approve", "deny"):
+            self.assertIn(
+                f"Request #{approved} has already been processed.",
+                self.telnet(self.marrow, f"sheet/request {again} {approved}"),
+            )
+        self.assertIn(
+            "Cannot cancel a request that has already been processed.",
+            self.telnet(self.ysmay, f"sheet/request cancel {approved}"),
+        )
+        self.assertEqual(xp_spent(self, self.ysmay), 10)
+
+    @tag("regression")
+    def test_a_request_ruled_out_while_it_waited_costs_nothing(self) -> None:
+        """Regression for #5828. The approval used to take the XP and then fail."""
+        self.web(
+            self.ysmay,
+            "submit_sheet_update",
+            request_type="distinction_add",
+            distinction_slug="silver-tongue",
+            justification="She talked the siege down",
+        )
+        waiting = SheetUpdateRequest.objects.latest("pk")
+        self.silver_tongue.mutually_exclusive_with.add(self.cursed)
+        self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
+
+        told = self.telnet(self.marrow, f"sheet/request approve {waiting.pk}")
+
+        self.assertIn("Unavailable because mutually exclusive with Cursed.", told)
+        # Read as the game reads it, from the row it holds, and not refreshed from the table.
+        held_row = ExperiencePointsData.objects.get(account=self.account_of(self.ysmay))
+        self.assertEqual(held_row.total_spent, 0)
+        self.assertIsNone(self.held(self.ysmay, self.silver_tongue))
+        self.assertIn(f"#{waiting.pk} [Pending]", self.telnet(self.ysmay, "sheet/request"))
 
 
 class InvitingToAMission(JourneyCase):
@@ -487,6 +615,12 @@ class AnsweringAWrong(JourneyCase):
         self.assertIn("You answer the grievance:", told)
         self.assertIn("Furious Revelation", told)
         self.assertEqual(self.conflict(), 50)
+        # The grievance is hers alone: his side of the tie is not touched.
+        self.assertFalse(
+            CharacterRelationship.objects.filter(
+                source=self.hobb.sheet_data, target=self.ysmay.sheet_data
+            ).exists()
+        )
 
         # Answered once: it leaves the menu and cannot be answered again.
         self.assertIn(
@@ -623,7 +757,7 @@ class RunningADomain(JourneyCase):
         )
 
         self.assertIn(
-            "The domain-steward office is vacated.", self.telnet(self.ysmay, "domain vacate")
+            "The office of domain steward is now empty.", self.telnet(self.ysmay, "domain vacate")
         )
         self.assertIsNone(OrganizationOffice.objects.get(pk=office.pk).holder)
         self.assertIn(
@@ -681,7 +815,7 @@ class RunningADomain(JourneyCase):
 
         # The stature panel, before and after the house is reckoned.
         self.assertIn(
-            "House Westrock has no reckoned stature yet.", self.telnet(self.ysmay, "domain stature")
+            "House Westrock has no stature yet.", self.telnet(self.ysmay, "domain stature")
         )
         band = StatureBand.objects.create(
             name="Formidable",

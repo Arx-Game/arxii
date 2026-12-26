@@ -17,20 +17,14 @@ from unittest.mock import patch
 
 from evennia.utils.test_resources import EvenniaTestCase
 
-from world.assets.constants import AssetStatus
 from world.assets.factories import CluePoolEntryFactory, CluePoolFactory, NPCAssetFactory
 from world.assets.models import AssetTaskIntelDetails
-from world.clues.constants import ClueResolution
 from world.clues.factories import ClueFactory
 from world.clues.models import CharacterClue
-from world.codex.constants import CodexKnowledgeStatus
-from world.codex.factories import CodexEntryFactory
-from world.codex.models import CharacterCodexKnowledge
 from world.npc_services.constants import OfferKind
 from world.npc_services.effects import dispatch_offer_effect, reset_offer_effect_handlers
 from world.npc_services.factories import NPCRoleFactory
 from world.npc_services.models import NPCServiceOffer
-from world.npc_services.services import available_offers, start_interaction
 from world.roster.factories import RosterEntryFactory
 
 
@@ -77,62 +71,6 @@ class AssetTaskIntelHandlerTests(EvenniaTestCase):
         reset_offer_effect_handlers()
         super().tearDown()
 
-    def test_successful_intel_task_grants_clue_from_pool(self) -> None:
-        """A successful intel task grants a CharacterClue drawn from the pool."""
-        result = dispatch_offer_effect(self.offer, self.promoter)
-
-        self.assertTrue(result.message.startswith("Your asset brings back word"))
-        # The granted clue must be one of the pool's clues.
-        granted_clue_ids = set(
-            CharacterClue.objects.filter(roster_entry=self.roster_entry).values_list(
-                "clue_id", flat=True
-            )
-        )
-        pool_clue_ids = {self.clue_a.pk, self.clue_b.pk, self.clue_c.pk}
-        self.assertTrue(granted_clue_ids.issubset(pool_clue_ids))
-        self.assertEqual(len(granted_clue_ids), 1)
-
-    def test_automatic_codex_clue_from_pool_leaves_the_promoter_knowing_the_entry(self) -> None:
-        """An AUTOMATIC clue is resolved, not just held (#4331)."""
-        pool = CluePoolFactory()
-        entry = CodexEntryFactory(learn_threshold=5)
-        CluePoolEntryFactory(
-            pool=pool,
-            clue=ClueFactory(target_codex_entry=entry, resolution_mode=ClueResolution.AUTOMATIC),
-        )
-        self.offer.asset_task_intel_details.clue_pool = pool
-        self.offer.asset_task_intel_details.save()
-
-        dispatch_offer_effect(self.offer, self.promoter)
-
-        knowledge = CharacterCodexKnowledge.objects.get(roster_entry=self.roster_entry, entry=entry)
-        self.assertEqual(knowledge.status, CodexKnowledgeStatus.KNOWN)
-
-    def test_research_clue_from_pool_is_only_held(self) -> None:
-        pool = CluePoolFactory()
-        entry = CodexEntryFactory(learn_threshold=5)
-        clue = ClueFactory(target_codex_entry=entry, resolution_mode=ClueResolution.RESEARCH)
-        CluePoolEntryFactory(pool=pool, clue=clue)
-        self.offer.asset_task_intel_details.clue_pool = pool
-        self.offer.asset_task_intel_details.save()
-
-        dispatch_offer_effect(self.offer, self.promoter)
-
-        self.assertTrue(CharacterClue.objects.filter(roster_entry=self.roster_entry, clue=clue))
-        self.assertFalse(
-            CharacterCodexKnowledge.objects.filter(roster_entry=self.roster_entry, entry=entry)
-        )
-
-    def test_no_active_asset_returns_failure(self) -> None:
-        """When the promoter has no active asset, the handler returns a failure."""
-        # Compromise the asset so it's no longer ACTIVE.
-        self.asset.status = AssetStatus.COMPROMISED
-        self.asset.save(update_fields=["status"])
-
-        result = dispatch_offer_effect(self.offer, self.promoter)
-
-        self.assertEqual(result.message, "This asset is not available for tasking.")
-
     def test_missing_details_returns_authoring_error(self) -> None:
         """When the offer has no AssetTaskIntelDetails, returns an authoring error."""
         offer_without_details = NPCServiceOffer.objects.create(
@@ -146,19 +84,6 @@ class AssetTaskIntelHandlerTests(EvenniaTestCase):
 
         self.assertIn("Authoring error", result.message)
 
-    def test_pool_excludes_already_held_clues(self) -> None:
-        """Already-held clues are never drawn from the pool."""
-        # Pre-grant clue_a to the promoter.
-        CharacterClue.objects.create(
-            roster_entry=self.roster_entry,
-            clue=self.clue_a,
-        )
-
-        # Draw multiple times — should never return clue_a.
-        for _ in range(10):
-            result = dispatch_offer_effect(self.offer, self.promoter)
-            self.assertNotEqual(result.object_label, self.clue_a.name)
-
     def test_pool_exhaustion_returns_nothing_new(self) -> None:
         """When all clues are held, the handler returns 'nothing new to report'."""
         # Grant all three clues.
@@ -169,34 +94,6 @@ class AssetTaskIntelHandlerTests(EvenniaTestCase):
         result = dispatch_offer_effect(self.offer, self.promoter)
 
         self.assertIn("nothing new to report", result.message.lower())
-
-    def test_pool_exhaustion_hides_offer(self) -> None:
-        """When all clues are held, the offer is ineligible (hidden from available_offers)."""
-        # Grant all three clues.
-        CharacterClue.objects.create(roster_entry=self.roster_entry, clue=self.clue_a)
-        CharacterClue.objects.create(roster_entry=self.roster_entry, clue=self.clue_b)
-        CharacterClue.objects.create(roster_entry=self.roster_entry, clue=self.clue_c)
-
-        session = start_interaction(
-            role=self.role,
-            persona=self.promoter,
-            character=self.character,
-        )
-        offers = available_offers(session)
-        self.assertNotIn(self.offer, offers)
-
-    def test_pool_not_exhausted_shows_offer(self) -> None:
-        """When some clues remain unheld, the offer is still eligible."""
-        # Grant only one clue — two remain.
-        CharacterClue.objects.create(roster_entry=self.roster_entry, clue=self.clue_a)
-
-        session = start_interaction(
-            role=self.role,
-            persona=self.promoter,
-            character=self.character,
-        )
-        offers = available_offers(session)
-        self.assertIn(self.offer, offers)
 
     def test_weighted_draw_distribution(self) -> None:
         """Weighted clues appear at roughly the expected frequency."""

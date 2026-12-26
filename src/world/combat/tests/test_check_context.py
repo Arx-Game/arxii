@@ -32,6 +32,7 @@ from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from evennia_extensions.factories import AccountFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_every_check_outcome
@@ -75,6 +76,7 @@ from world.quirks.models import StoredCheckContext, TaggedCheck
 from world.quirks.services import reveries_held
 from world.quirks.tests.roll_setup import hold, make_player, make_room, outcome_tiers
 from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.factories import CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
@@ -114,6 +116,8 @@ class CombatCheckContextCase(TestCase):
             risk_level=RiskLevel.MODERATE,
             room=self.room,
         )
+        # A GM runs the scene, so each test opens the next round itself (#5753).
+        SceneParticipationFactory(scene=self.encounter.scene, account=AccountFactory(), is_gm=True)
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(

@@ -96,7 +96,7 @@ describe('AgreementsPanel', () => {
     });
     renderWithProviders(<AgreementsPanel characterSheetId={7} />);
     expect(screen.getByText('Elara')).toBeInTheDocument();
-    expect(screen.getByText(/Estates Awaiting You/)).toBeInTheDocument();
+    expect(screen.getByText(/Estates Awaiting Settlement/)).toBeInTheDocument();
     expect(screen.getByText('Fred')).toBeInTheDocument();
   });
 });

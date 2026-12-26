@@ -57,6 +57,17 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+let isStaff = true;
+
+vi.mock('@/store/hooks', () => ({
+  useAccount: vi.fn(() => ({
+    id: 1,
+    username: 'testuser',
+    is_staff: isStaff,
+    available_characters: [],
+  })),
+}));
+
 import * as api from '../api';
 import { toast } from 'sonner';
 
@@ -124,6 +135,7 @@ const storyDetail: Story = {
   updated_at: '2026-01-01T00:00:00Z',
   completed_at: null,
   primary_table: null,
+  progress: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -156,6 +168,7 @@ function make403Error(): Error & { status: number } {
 describe('StoryAuthorPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isStaff = true;
     vi.mocked(api.listChapters).mockResolvedValue({
       count: 0,
       results: [],
@@ -278,10 +291,11 @@ describe('StoryAuthorPage', () => {
     await user.click(screen.getByRole('button', { name: /create story/i }));
 
     await waitFor(() => {
-      expect(api.createStory).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'New Story', owner: 'character' })
-      );
+      expect(api.createStory).toHaveBeenCalledWith(expect.objectContaining({ title: 'New Story' }));
     });
+    // Regression for the GM night: a story made with an owner could never be given to a table.
+    // The owner is chosen once, on the story's page, with the table or the character it needs.
+    expect(vi.mocked(api.createStory).mock.calls[0][0]).not.toHaveProperty('owner');
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Story created');
@@ -349,6 +363,22 @@ describe('StoryAuthorPage', () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Story deleted');
     });
+  });
+
+  it('gives a GM no button for the row only staff write (#5764)', async () => {
+    isStaff = false;
+    const user = userEvent.setup();
+    mockStoryListSuccess(storyList);
+    vi.mocked(api.getStory).mockResolvedValue(storyDetail);
+
+    render(<StoryAuthorPage />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText('Select a story from the sidebar.')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-story-btn')).not.toBeInTheDocument();
+    await user.click(screen.getAllByTestId('story-sidebar-item')[0]);
+    expect(await screen.findByTestId('story-author-tree')).toBeInTheDocument();
+    expect(screen.queryByTestId('edit-story-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-story-btn')).not.toBeInTheDocument();
   });
 
   it('shows Tree tab by default and DAG tab when toggled', async () => {

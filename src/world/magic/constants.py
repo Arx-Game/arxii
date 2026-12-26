@@ -967,6 +967,7 @@ def anima_band_for(current: int, maximum: int) -> str:
 # old frontend filtered on a field the serializer never sent, making web
 # imbuing unreachable on every server).
 IMBUING_RITUAL_NAME = "Rite of Imbuing"
+WEAVING_RITUAL_NAME = "Rite of Weaving"
 IMBUING_SERVICE_PATH = "world.magic.services.spend_resonance_for_imbuing"
 
 
@@ -978,16 +979,6 @@ def is_imbuing_ritual(*, name: str, service_function_path: str) -> bool:
 
 
 GHOST_TUTOR_SERVICE_PATH = "world.magic.services.ghost_tutor.summon_ghost_tutor"
-
-
-def is_ghost_tutor_ritual(*, name: str, service_function_path: str) -> bool:  # noqa: ARG001
-    """Whether a Ritual is the ghost-tutor summoning ritual (#2460).
-
-    Matches on the service function path, not the name (which is
-    content-authorable). Mirrors ``is_imbuing_ritual``. The ``name``
-    parameter is kept for signature parity with ``is_imbuing_ritual``.
-    """
-    return service_function_path == GHOST_TUTOR_SERVICE_PATH
 
 
 # Unbound magic-learning AP surcharge (#2442). Shared contract between the seed
@@ -1355,10 +1346,10 @@ STARTER_PRIMUM_STEPS: tuple[tuple[int, str, int, int], ...] = (
 #: blank, which means off. Placeholders: staff own the real rows;
 #: ``seed_resonance_charge_tuning`` writes these where none exist.
 STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int], ...] = (
-    (1, "<Charge Step 1>", 1),
-    (2, "<Charge Step 2>", 25),
-    (3, "<Charge Step 3>", 60),
-    (4, "<Charge Step 4>", 100),
+    (1, "[PLACEHOLDER] charge step 1", 1),
+    (2, "[PLACEHOLDER] charge step 2", 25),
+    (3, "[PLACEHOLDER] charge step 3", 60),
+    (4, "[PLACEHOLDER] charge step 4", 100),
 )
 
 

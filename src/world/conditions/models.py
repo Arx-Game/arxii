@@ -25,6 +25,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.prefetched_lists import KeepsPrefetchedLists
 from evennia_extensions.cached_property import (
     PopsParentRowsMixin,
     PrunedCachedProperty,
@@ -1251,7 +1252,7 @@ class OwnerCachedEffectManager(NaturalKeyManager):
     _queryset_class = OwnerCachedQuerySet
 
 
-class ConditionOrStageEffect(models.Model):
+class ConditionOrStageEffect(KeepsPrefetchedLists, models.Model):
     """
     Abstract base class for effects that can apply to a condition or a stage.
 
@@ -1987,6 +1988,17 @@ class ConditionConditionInteraction(NaturalKeyMixin, SharedMemoryModel):
     class Meta:
         unique_together = ["condition", "other_condition", "trigger"]
 
+    def clean(self) -> None:
+        super().clean()
+        if (
+            self.outcome
+            in (ConditionInteractionOutcome.MERGE, ConditionInteractionOutcome.TRANSFORM_SELF)
+            and self.result_condition_id is None
+        ):
+            raise ValidationError(
+                {"result_condition": "Choose a result condition, or pick a different outcome."}
+            )
+
     def __str__(self) -> str:
         return (
             f"{self.condition.name} + {self.other_condition.name} "
@@ -2432,9 +2444,9 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).
 
-        Every removal path (healing, expiry, decay, waking, a bulk clear, combat upkeep)
-        ends in this call, so the requests are settled in one place: an open one is
-        expired because its wound is gone, and each keeps a snapshot of what it treated.
+        An open request is expired because its wound is gone, and each keeps a snapshot
+        of what it treated. ``services.end_conditions`` deletes by queryset, so it
+        settles the requests itself.
         The target's condition handler drops its rows too (#5403).
         """
         from world.scenes.action_services import (  # noqa: PLC0415

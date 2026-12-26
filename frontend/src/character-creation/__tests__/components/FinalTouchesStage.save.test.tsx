@@ -12,7 +12,9 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useRef } from 'react';
+import { Toaster } from 'sonner';
 import { vi } from 'vitest';
+import { ApiError } from '@/lib/errors';
 import { FinalTouchesStage } from '../../components/FinalTouchesStage';
 import { characterCreationKeys } from '../../queries';
 import type { BeforeLeave, CharacterDraft, CharacterDraftUpdate } from '../../types';
@@ -34,7 +36,8 @@ vi.mock('../../queries', async (importOriginal) => ({
     isLoading: false,
   }),
 }));
-vi.mock('@/hooks/useDistinctions', () => ({
+vi.mock('@/hooks/useDistinctions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useDistinctions')>()),
   useDraftDistinctions: () => ({ data: [] }),
   useSyncDistinctions: () => ({ mutate: vi.fn() }),
   usePendingSync: () => null,
@@ -140,6 +143,31 @@ describe('FinalTouchesStage saves every edit when a field is left (#5381)', () =
     );
   });
   afterEach(() => updateDraftApi.mockReset());
+
+  // Regression for a refused save told twice: on the page and in a toast.
+  it("says the server's refusal once, and still says that a cut line lost the save", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    const refusal = 'Total goal points exceed the maximum of 30.';
+    updateDraftApi.mockRejectedValueOnce(
+      new ApiError(refusal, { status: 400, fieldErrors: { draft_data: [refusal] } })
+    );
+    renderWithCharacterCreationProviders(
+      <>
+        <PageHarness />
+        <Toaster />
+      </>
+    );
+    await typePoints(user, 0, '20');
+    expect(await screen.findByRole('alert')).toHaveTextContent(refusal);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getAllByText(refusal)).toHaveLength(1);
+
+    updateDraftApi.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await typePoints(user, 0, '25');
+    expect(await screen.findByText('That did not save. Try again.')).toBeInTheDocument();
+    vi.mocked(console.error).mockRestore();
+  });
 
   it('sends the value just typed, and the last edit, though a save is in flight', async () => {
     const user = userEvent.setup();

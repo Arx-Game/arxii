@@ -169,6 +169,7 @@ function makeEncounter(
     scene: 1,
     round_number: 1,
     is_participant: true,
+    may_join_after_attack: false,
     is_gm: false,
     objective: null,
     standoff: null,
@@ -582,7 +583,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey,
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
       void label;
     });
@@ -653,7 +654,7 @@ describe('CombatantsList', () => {
       expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'taunt',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
     });
 
@@ -694,7 +695,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'combat_engage',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
     });
 
@@ -755,7 +756,7 @@ describe('CombatantsList', () => {
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
         registryKey: 'combat_disengage',
-        kwargs: { opponent_id: 10 },
+        kwargs: { opponent_id: 10, labels: { opponent_id: 'Bog Knight' } },
       });
       expect(screen.queryByTestId('opponent-combat_engage-10')).not.toBeInTheDocument();
     });
@@ -1047,7 +1048,7 @@ describe('ally taunt menu', () => {
     expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'taunt',
-      kwargs: { ally_participant_id: 2 },
+      kwargs: { ally_participant_id: 2, labels: { ally_participant_id: 'Kira' } },
     });
   });
 
@@ -1117,7 +1118,7 @@ describe('ally taunt menu', () => {
     const row = within(screen.getByTestId('opponent-row-10'));
     expect(row.getByText('You sense fire Primum in its remains.')).toBeInTheDocument();
     expect(row.getByText('Check: Harvesting')).toBeInTheDocument();
-    expect(row.getByText('Costs 2 AP')).toBeInTheDocument();
+    expect(row.getByText('Cost: 2 AP')).toBeInTheDocument();
     expect(within(screen.getByTestId('opponent-row-11')).queryByText('Harvest')).toBeNull();
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     await user.click(row.getByText('Harvest'));

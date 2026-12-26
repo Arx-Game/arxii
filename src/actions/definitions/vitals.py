@@ -65,10 +65,12 @@ class RetireCharacterAction(Action):
         try:
             retire_character(sheet)
         except ValueError:
-            return ActionResult(success=False, message="Only the dead may shuffle off.")
+            return ActionResult(
+                success=False, message="You can only retire a character who has died."
+            )
         return ActionResult(
             success=True,
-            message="You let go. This character is at rest; thank you for their story.",
+            message="You let go. This character is at rest. Thank you for their story.",
         )
 
     @staticmethod
@@ -186,9 +188,6 @@ class WakeAction(Action):
             # Check for escape lever — the dreamwalk presence row, if any, whose
             # host's current location is the escape destination (#3003).
             from world.dreams.services import end_dreamwalk  # noqa: PLC0415
-            from world.magic.services.resonance_environment import (  # noqa: PLC0415
-                refresh_resonance_alignment,
-            )
 
             destination = end_dreamwalk(sheet)
 
@@ -196,11 +195,7 @@ class WakeAction(Action):
 
             # Escape lever: move to the dreamwalk destination if one was stored
             if destination is not None:
-                actor.location = destination
-                actor.save(update_fields=["db_location"])
-                # A direct write runs no ``at_post_move``, so reconcile the place's
-                # resonance condition here (the old room's stays otherwise) (#3771).
-                refresh_resonance_alignment(character_sheet=sheet)
+                actor.place_directly_in(destination)
                 return ActionResult(
                     success=True,
                     message=(

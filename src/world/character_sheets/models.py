@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from world.achievements.handlers import StatHandler
     from world.achievements.models import Achievement
     from world.classes.models import CharacterClassLevel
-    from world.conditions.models import CapabilityType, ConditionTemplate
+    from world.conditions.models import CapabilityType
     from world.items.handlers import CharacterSheetOutfitsHandler
     from world.journals.models import JournalEntry
     from world.magic.models.affinity import Resonance
@@ -1153,6 +1153,17 @@ class CharacterSheet(SharedMemoryModel):
         return list(CarriedBody.objects.filter(carrier=self).select_related("carried"))
 
     @PrunedCachedProperty
+    def cached_place_seats(self) -> list:
+        """Where this character sits, under any of its faces, each with its place joined in
+        (#5774). Every move reads it, to give up a seat in a room she is no longer in.
+        Cleared by any ``PlacePresence`` save or delete."""
+        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+
+        return list(
+            PlacePresence.objects.filter(persona__character_sheet=self).select_related("place")
+        )
+
+    @PrunedCachedProperty
     def cached_primum_conjurings(self) -> list:
         """The Primum this character has conjured, loaded once (#5557). Cleared by any
         ``PrimumConjuring`` save, delete or bulk create (``PopsParentRowsMixin``)."""
@@ -1467,17 +1478,16 @@ class CharacterSheet(SharedMemoryModel):
             CharacterClassLevel.objects.filter(character=self).select_related("character_class")
         )
 
-    @cached_property
+    @property
     def current_level(self) -> int:
         """Character's current level — the highest level across all class assignments.
 
         Returns 0 if the character has no class assignments (freshly created test
         characters, NPCs without classes).
 
-        Derived from ``cached_character_class_levels``. A class level's save or delete
-        clears it; invalidate after a write that calls neither::
-
-            sheet.invalidate_class_level_cache()
+        Read off ``cached_character_class_levels``, which costs no query once it is kept.
+        The number itself is not kept: one worked out from rows read before a level was
+        gained would outlive them (#5370).
         """
         levels = [ccl.level for ccl in self.cached_character_class_levels]
         return max(levels) if levels else 0
@@ -1490,8 +1500,7 @@ class CharacterSheet(SharedMemoryModel):
         queryset or bulk write), so subsequent reads of ``current_level`` and
         ``cached_character_class_levels`` reflect it.
         """
-        self.__dict__.pop("cached_character_class_levels", None)
-        self.__dict__.pop("current_level", None)
+        del self.cached_character_class_levels
 
     @cached_property
     def cached_achievements_held(self) -> set[Achievement]:
@@ -1529,53 +1538,6 @@ class CharacterSheet(SharedMemoryModel):
             sheet.invalidate_achievement_cache()
         """
         self.__dict__.pop("cached_achievements_held", None)
-
-    @cached_property
-    def cached_active_condition_templates(self) -> set[ConditionTemplate]:
-        """Set of ConditionTemplate instances currently active on this character.
-
-        Queries ConditionInstance rows where target == self.character (ObjectDB).
-        Only non-suppressed instances are included.
-
-        Serves as the ``to_attr`` target for::
-
-            Prefetch(
-                "character__condition_instances",
-                queryset=ConditionInstance.objects.filter(
-                    is_suppressed=False
-                ).select_related("condition"),
-                to_attr="cached_active_condition_templates",
-            )
-
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate after applying or removing a condition::
-
-            sheet.invalidate_condition_cache()
-        """
-        from world.conditions.models import ConditionInstance  # noqa: PLC0415
-
-        return {
-            ci.condition
-            for ci in ConditionInstance.objects.filter(
-                target=self.character,
-                is_suppressed=False,
-            ).select_related("condition")
-        }
-
-    def invalidate_condition_cache(self) -> None:
-        """Clear the cached active-condition data.
-
-        Call this after any code path that applies, removes, or suppresses
-        a ``ConditionInstance`` for this character.
-
-        Example::
-
-            ConditionInstance.objects.filter(target=sheet.character, ...).delete()
-            sheet.invalidate_condition_cache()
-        """
-        self.__dict__.pop("cached_active_condition_templates", None)
 
     # ==========================================================================
     # Corruption helpers (Scope #7)

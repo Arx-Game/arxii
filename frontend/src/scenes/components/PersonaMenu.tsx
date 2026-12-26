@@ -18,7 +18,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -42,10 +42,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  AtSign,
   Award,
   Ban,
   DoorOpen,
   Eye,
+  Handshake,
   Heart,
   HeartPulse,
   IdCard,
@@ -101,17 +103,23 @@ import {
 } from '@/game/persona-menu/lookData';
 import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
-import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
+import {
+  ANIMA_RITUAL_ACTION_KEY,
+  createActionRequest,
+  fetchPeopleHere,
+  peopleHereKeys,
+} from '../actionQueries';
+import { actionListKey, actionRoute } from '../actionRoute';
 import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
-import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
-import { showActionResultNotes } from './showActionResultNotes';
+import { showActionResponse } from './showActionResultNotes';
 import { useRally } from './useRally';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
+import { useProposeTrade } from '@/trade/queries';
 
 /** The whisper action awaiting a recipient choice (#907). */
 interface PendingWhisper {
@@ -223,6 +231,8 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   // SendAwayAction.icon="door-open", charm_asset.py CharmAssetAction.icon="heart").
   send_away: DoorOpen,
   charm_asset: Heart,
+  // #5758: opens the game page's TradeWindow for both.
+  propose_trade: Handshake,
   mute: VolumeX,
   block: Ban,
   // #5534: a hider lets this person see them.
@@ -243,7 +253,13 @@ export interface PersonaMenuProps {
    */
   contextMenu?: boolean;
   /** This pose's own actions (#4128), listed first when the menu opens from a pose. */
-  poseActions?: { onReply?: () => void; onKudos?: () => void; kudosDisabled?: boolean };
+  poseActions?: {
+    onReply?: () => void;
+    onKudos?: () => void;
+    kudosDisabled?: boolean;
+    /** Puts `@Name` in the composer, as typing it does (#4793). */
+    onAddTarget?: () => void;
+  };
   onAttachAction?: (action: ActionAttachmentInfo) => void;
 }
 
@@ -285,13 +301,20 @@ export function PersonaMenu({
   // #4030: the server is the only source of scene identity now — no sceneId
   // prop, and the scene cache is read only when the server says one exists.
   const sceneId = data?.scene_id != null ? String(data.scene_id) : null;
-  const sceneCache =
-    sceneId !== null ? queryClient.getQueryData<SceneDetail>(['scene', sceneId]) : undefined;
 
-  // #907: present scene personas (excluding the target) are the extra-listener pool.
+  // #907, #5431: the people here now, as the server lists them, are the extra listeners. The
+  // target always hears it, and the player's own character is the one who speaks.
+  const { data: peopleHere } = useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: open && sceneId !== null && characterId !== null,
+  });
   const whisperCandidates = useMemo(
-    () => (sceneCache?.personas ?? []).filter((p) => p.id !== personaId),
-    [sceneCache, personaId]
+    () =>
+      (peopleHere ?? [])
+        .filter((p) => p.persona_id !== personaId && p.persona_id !== initiatorPersonaId)
+        .map((p) => ({ id: p.persona_id, name: p.name })),
+    [peopleHere, personaId, initiatorPersonaId]
   );
 
   // The server's scene_actions carry the generated PlayerAction shape, which
@@ -300,7 +323,11 @@ export function PersonaMenu({
   // pre-#4030 component) was written against — e.g. position_target_shape is a
   // narrow string union there vs a bare `string` here. Typing scene_actions
   // with the hand-written PlayerAction keeps that code working as-is.
-  const sceneActions = (data?.scene_actions ?? []) as unknown as PlayerAction[];
+  // What goes out from here is a request to this persona: a fight's technique is declared on
+  // the turn panel, and a capability is used from the Actions panel (#5777).
+  const sceneActions = ((data?.scene_actions ?? []) as unknown as PlayerAction[]).filter(
+    (action) => actionRoute(action) === 'ask'
+  );
 
   const [pendingWhisper, setPendingWhisper] = useState<PendingWhisper | null>(null);
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
@@ -356,6 +383,8 @@ export function PersonaMenu({
     characterId ?? 0
   );
 
+  const proposeTrade = useProposeTrade(characterId ?? 0);
+
   const performAction = useMutation({
     mutationFn: (params: {
       action_key: string;
@@ -370,7 +399,7 @@ export function PersonaMenu({
       }),
     onError: (error: Error) => toast.error(error.message),
     onSuccess: (data) => {
-      showActionResultNotes(data.result);
+      showActionResponse(data);
       refreshActionOutcome(queryClient, sceneId, characterId);
     },
   });
@@ -641,6 +670,18 @@ export function PersonaMenu({
         return () => setRallyOpen(true);
       case 'give_mission':
         return () => setGiveMissionOpen(true);
+      case 'propose_trade':
+        return () =>
+          proposeTrade.mutate(personaId, {
+            // The game page shows the trade itself; the scene page, which has this menu too,
+            // does not.
+            onSuccess: () => {
+              if (window.location.pathname !== '/game') {
+                toast.success(`Trade offered to ${personaName}`);
+              }
+            },
+            onError: (error: Error) => toast.error(error.message),
+          });
       case 'mute':
         return handleMute;
       case 'block':
@@ -659,6 +700,7 @@ export function PersonaMenu({
     charm_asset: isCharmAssetPending,
     reveal_to: isRevealPending,
     rally: isRallyPending,
+    propose_trade: proposeTrade.isPending,
     mute: createMute.isPending,
   };
 
@@ -724,7 +766,7 @@ export function PersonaMenu({
   // the single fallback authority.
   function renderSceneActionSubmenus(kit: MenuKit) {
     return sceneActions.map((action) => {
-      const stableKey = `${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}`;
+      const stableKey = actionListKey(action);
       if (!action.prerequisite_met) {
         return disabledActionItem(action, stableKey);
       }
@@ -766,7 +808,7 @@ export function PersonaMenu({
               </kit.Item>
             )}
             <kit.Item disabled={performAction.isPending} onClick={() => fire('table_talk')}>
-              At your table
+              At the table
             </kit.Item>
           </kit.SubContent>
         </kit.Sub>
@@ -805,7 +847,7 @@ export function PersonaMenu({
         <kit.Separator />
         <kit.Label className="text-xs">Attach to Pose</kit.Label>
         {sceneActions.map((action) => {
-          const stableKey = `attach-${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}`;
+          const stableKey = `attach-${actionListKey(action)}`;
           if (!action.prerequisite_met) {
             return disabledActionItem(action, stableKey);
           }
@@ -870,6 +912,12 @@ export function PersonaMenu({
                 Kudos
               </kit.Item>
             )}
+            {poseActions.onAddTarget && (
+              <kit.Item key="add-target" onClick={poseActions.onAddTarget}>
+                <AtSign className="mr-2 h-4 w-4 shrink-0" />
+                Add @{personaName}
+              </kit.Item>
+            )}
             <kit.Separator />
           </>
         )}
@@ -881,14 +929,8 @@ export function PersonaMenu({
         >
           <Eye className="mr-2 h-4 w-4 shrink-0" />
           <span className="flex-1">{lookItem?.label ?? 'Look'}</span>
-          {!lookAvailable && lookReason ? (
+          {!lookAvailable && lookReason && (
             <span className="ml-2 text-xs text-muted-foreground">{lookReason}</span>
-          ) : (
-            // Self menu (demo Screen 1b): a muted reminder that Look, here,
-            // previews what everyone else already sees of you.
-            data?.is_self && (
-              <span className="ml-2 text-xs text-muted-foreground">how others see you</span>
-            )
           )}
         </kit.Item>
         <kit.Item
@@ -1016,15 +1058,14 @@ export function PersonaMenu({
           <DialogHeader>
             <DialogTitle>Block {personaName}?</DialogTitle>
             <DialogDescription>
-              This blocks their whole account: every character they play, not just this one. You
-              won't see or be targeted by them. Unblocking takes one to two hours to clear, so block
-              only when you mean it. A reason is required and goes to staff.
+              This blocks their account and every character on it. You won't see or be targeted by
+              them. Unblocking takes one to two hours. A reason is required and goes to staff.
             </DialogDescription>
           </DialogHeader>
           <Textarea
             value={blockReason}
             onChange={(e) => setBlockReason(e.target.value)}
-            placeholder="Why are you blocking them?"
+            placeholder="Reason"
             data-testid="block-reason-input"
           />
           <DialogFooter>

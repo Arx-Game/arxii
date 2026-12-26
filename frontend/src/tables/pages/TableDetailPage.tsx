@@ -15,22 +15,24 @@
  * GM/staff viewers see all content + admin actions.
  * Member/guest viewers see scoped content and no admin actions.
  *
- * Dialogs mounted here: Edit, Invite, Remove member, Leave, Archive.
+ * Dialogs mounted here: Edit, Invite, Remove member, Remove story, Leave, Archive (staff only).
  */
 
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import { useAccount } from '@/store/hooks';
 import { useTable } from '../queries';
 import { TableStoryRoster } from '../components/TableStoryRoster';
 import { TableMemberRoster } from '../components/TableMemberRoster';
 import { TableFormDialog } from '../components/TableFormDialog';
 import { InviteToTableDialog } from '../components/InviteToTableDialog';
 import { RemoveFromTableDialog } from '../components/RemoveFromTableDialog';
+import { RemoveStoryDialog } from '../components/RemoveStoryDialog';
 import { LeaveTableDialog } from '../components/LeaveTableDialog';
 import { ArchiveTableDialog } from '../components/ArchiveTableDialog';
 import { TableBulletin } from '../components/TableBulletin';
@@ -45,6 +47,9 @@ import { TableBeings } from '../components/TableBeings';
 function TableDetailInner({ tableId }: { tableId: number }) {
   const { data: table, isLoading } = useTable(tableId);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  // Only staff archive a table; a staff member who is its GM reads as `gm` in viewer_role.
+  const isStaff = useAccount()?.is_staff ?? false;
 
   // Dialog state
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -52,6 +57,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
     id: number;
     name: string;
   } | null>(null);
+  const [removeStory, setRemoveStory] = useState<{ id: number; title: string } | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
 
@@ -74,12 +80,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
   }
 
   const isGMOrStaff = table.viewer_role === 'gm' || table.viewer_role === 'staff';
-
-  // My membership ID is needed for "leave" — we can only derive it if the
-  // viewer is a member. The membership list will surface it when rendered.
-  // For simplicity, the Leave button is shown but delegates the ID lookup
-  // to TableMemberRoster's onRemove callback (which we repurpose as "leave").
-  // TODO: pass viewer_membership_id from the backend for cleaner UX.
+  const ownSeats = table.viewer_memberships ?? [];
 
   function handleRemoveMember(membershipId: number, personaName: string) {
     setRemoveMembership({ id: membershipId, name: personaName });
@@ -118,7 +119,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
                 Invite
               </Button>
             </InviteToTableDialog>
-            {table.status === 'active' && (
+            {isStaff && table.status === 'active' && (
               <Button
                 variant="outline"
                 size="sm"
@@ -131,8 +132,8 @@ function TableDetailInner({ tableId }: { tableId: number }) {
           </div>
         )}
 
-        {/* Leave button (member/guest only) */}
-        {(table.viewer_role === 'member' || table.viewer_role === 'guest') && (
+        {/* Leave button: a guest has a story here but no seat to give up */}
+        {!isGMOrStaff && ownSeats.length > 0 && (
           <Button
             variant="outline"
             size="sm"
@@ -178,10 +179,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
             table={table}
             onRemove={
               isGMOrStaff
-                ? (_storyId, _storyTitle) => {
-                    // Detach-from-table action — deferred to Wave 5 backend wiring.
-                    // TODO: implement detach-from-table story removal dialog
-                  }
+                ? (storyId, storyTitle) => setRemoveStory({ id: storyId, title: storyTitle })
                 : undefined
             }
           />
@@ -234,12 +232,22 @@ function TableDetailInner({ tableId }: { tableId: number }) {
         />
       )}
 
+      {removeStory && (
+        <RemoveStoryDialog
+          storyId={removeStory.id}
+          storyTitle={removeStory.title}
+          tableName={table.name}
+          onClose={() => setRemoveStory(null)}
+        />
+      )}
+
       <LeaveTableDialog
         tableId={table.id}
         tableName={table.name}
-        membershipId={0} /* TODO: derive from viewer's active membership */
+        memberships={ownSeats}
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
+        onLeft={() => navigate('/tables')}
       />
 
       <ArchiveTableDialog

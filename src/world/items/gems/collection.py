@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from world.items.gems.models import PendingRareFind
 from world.items.materials_models import OrgMaterialStock, StreamMaterialPool
-from world.items.services.holding import set_item_holder
+from world.items.services.holding import hand_item_over
 from world.items.services.usage import destroy_consumed_item_instance
 
 if TYPE_CHECKING:
@@ -156,7 +156,8 @@ def collect_org_materials(
 
         vault = get_or_create_org_vault(organization)
         for stone in survivors:
-            set_item_holder(stone, collector_sheet)
+            # The mine kept only the row; the stone gets its game object here (#5775).
+            hand_item_over(stone, collector_sheet, event=None)
             VaultTransit.objects.create(
                 vault=vault, item_instance=stone, carrier_character_sheet=collector_sheet
             )

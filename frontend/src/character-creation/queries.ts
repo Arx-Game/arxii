@@ -3,8 +3,11 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
+import { ApiError } from '@/lib/errors';
 import {
+  DRAFT_NOT_SAVED,
   loadDefaultLife,
   clearLife,
   getDraftBeats,
@@ -313,34 +316,20 @@ function optimisticPicks(data: CharacterDraftUpdate): Partial<CharacterDraft> {
   return picks;
 }
 
-/** The draft_data keys whose save can give or take a Glimpse card (#5292). */
-const GLIMPSE_CARD_KEYS = ['glimpse_tag_ids', 'glimpse_memory'] as const;
+const heldCardsKey = (draftId: number) => distinctionKeys.draftDistinctions(draftId);
+/** Every chapter's cached offers for one draft. */
+const draftOffersPrefix = (draftId: number) =>
+  [...characterCreationKeys.all, 'draft-offers', draftId] as const;
 
-/**
- * The draft's own picks that can do the same from another stage (#5292): a beginning can
- * have no memory of the Glimpse, a route can close a card, a species can bring one
- * innately, and an answer can belong to one path. A card that comes with an answer on any
- * stage follows these too, so the held cards and the offers are refreshed with them.
- */
-const CARD_MOVING_PICKS = [
-  'selected_beginnings_id',
-  'selected_origin_template_id',
-  'selected_species_id',
-  'selected_path_id',
-] as const;
-
-/** Whether a draft save can have given or taken a card that came with an answer. */
-function movesBundledCards(sent: CharacterDraftUpdate): boolean {
-  return (
-    GLIMPSE_CARD_KEYS.some((key) => sent.draft_data?.[key] !== undefined) ||
-    CARD_MOVING_PICKS.some((key) => sent[key] !== undefined)
-  );
-}
-
-export function useUpdateDraft() {
+/** Saves the draft. ``refusalOnPage``: the caller shows the server's refusal itself. */
+export function useUpdateDraft({ refusalOnPage = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: DRAFT_UPDATE_MUTATION_KEY,
+    // One save at a time, in the order the player made them. Each statistics save holds the
+    // whole spread, so two on their way at once could land in the other order and take back
+    // the last click. The optimistic merge below still shows every change at once.
+    scope: { id: 'cg-draft-update' },
     mutationFn: ({ draftId, data }: { draftId: number; data: CharacterDraftUpdate }) =>
       updateDraft(draftId, data),
     // Optimistic merge (2026-07 audit): stat +/- clicks and slider drags used
@@ -360,12 +349,22 @@ export function useUpdateDraft() {
       }
       return { previous };
     },
-    onError: (_err, _vars, context) => {
+    onError: (error, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
       }
+      // The page goes back to what it showed before, so it says why. One line, however many
+      // saves fail together. A cut connection has no sentence of the server's to show.
+      const refused = error instanceof ApiError;
+      if (!(refused && refusalOnPage)) {
+        toast.error(refused ? error.message : DRAFT_NOT_SAVED, { id: 'cg-draft-save' });
+      }
+      // What it showed before may hold another change that failed too: read the draft again.
+      if (queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) <= 1) {
+        void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
+      }
     },
-    onSuccess: (data, { data: sent }) => {
+    onSuccess: (data) => {
       // Apply the server echo only when this is the LAST in-flight draft
       // mutation — an out-of-order response otherwise snaps newer optimistic
       // values back to older server state.
@@ -373,22 +372,16 @@ export function useUpdateDraft() {
       if (isLast) {
         queryClient.setQueryData(characterCreationKeys.draft(), data);
       }
-      // A Glimpse answer or memory state gives and takes cards with the save (#5292),
-      // and so can a change of beginning, route, species or path. The held cards are
-      // in the answer, so they are written as they stand; the draft's offers (the
-      // Glimpse's own list of what it gave among them) are asked for again. Without
-      // this a card showed only after a reload.
-      if (movesBundledCards(sent)) {
-        if (isLast && data.draft_data.distinctions) {
-          queryClient.setQueryData(
-            distinctionKeys.draftDistinctions(data.id),
-            data.draft_data.distinctions
-          );
-        }
-        void queryClient.invalidateQueries({
-          queryKey: [...characterCreationKeys.all, 'draft-offers', data.id],
-        });
+      // The server opens and closes cards with every draft save (#5292), and the draft lets
+      // go of a card whose answer is gone. Which answers do that is the server's rule, so
+      // both lists are read again after every save: a card kept here after the draft let
+      // it go would ride along with the next pick, and that save is refused. The held cards
+      // are asked for, never copied from this answer: the draft's stored picks lack fields
+      // the list carries. A save of the cards that is out brings the list itself.
+      if (!queryClient.isMutating({ mutationKey: distinctionKeys.sync(data.id) })) {
+        void queryClient.invalidateQueries({ queryKey: heldCardsKey(data.id) });
       }
+      void queryClient.invalidateQueries({ queryKey: draftOffersPrefix(data.id) });
       // Spends recorded in draft_data (species/beginnings/etc.) move the CG
       // point budget — keep the Review page's numbers honest.
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draftCGPoints(data.id) });
@@ -414,7 +407,9 @@ export function useSubmitDraft() {
   return useMutation({
     mutationFn: ({ draftId, submissionNotes }: { draftId: number; submissionNotes: string }) =>
       submitDraftForReview(draftId, submissionNotes),
-    onSuccess: (_data, { draftId }) => {
+    // Refused or not: the answer can be lost after the server took the character in, and only
+    // reading again shows that it is with staff.
+    onSettled: (_data, _error, { draftId }) => {
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.application(draftId) });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.canCreate() });
@@ -495,9 +490,8 @@ function useLifeMutation(draftId: number, call: (draftId: number) => Promise<Cha
       if (draft) queryClient.setQueryData(characterCreationKeys.draft(), draft);
       void queryClient.invalidateQueries({ queryKey: distinctionKeys.draftDistinctions(draftId) });
       void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draftBeats(draftId) });
-      void queryClient.invalidateQueries({
-        queryKey: characterCreationKeys.draftOffers(draftId, 'backgrounds'),
-      });
+      // A card in the life can open a line on another stage, so every chapter is read again.
+      void queryClient.invalidateQueries({ queryKey: draftOffersPrefix(draftId) });
       void queryClient.invalidateQueries({
         queryKey: characterCreationKeys.draftCGPoints(draftId),
       });
@@ -911,6 +905,10 @@ export function useSelectTradition() {
       // Selecting a tradition may auto-add a required distinction, affecting CG points
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draftCGPoints(draftId) });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.waitingSheet(draftId) });
+      // The Tradition opens its own schooling and carries its own drawback; the draft let go
+      // of the last one's.
+      queryClient.invalidateQueries({ queryKey: heldCardsKey(draftId) });
+      queryClient.invalidateQueries({ queryKey: draftOffersPrefix(draftId) });
       // The gift (and downstream technique) catalog is scoped per-tradition — refetch
       // immediately so GiftSelector's stale-pick reset (and the funnel UI generally)
       // sees the new tradition's options right away instead of on the next unrelated
@@ -933,6 +931,9 @@ export function useDraftApplication(draftId: number | undefined) {
     queryKey: characterCreationKeys.application(draftId!),
     queryFn: () => getDraftApplication(draftId!),
     enabled: !!draftId,
+    // Staff answer from their own browser, and the stages stay read-only until this says so
+    // (#5773): asked again whenever the player comes back to the page.
+    staleTime: 0,
   });
 }
 

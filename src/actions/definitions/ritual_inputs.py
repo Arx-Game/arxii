@@ -56,7 +56,16 @@ def _session_rituals(
 
 
 @dataclass(frozen=True)
-class PerformableRitual(NamedRow):
+class RitualRow(NamedRow):
+    """A ritual, by the name players are shown or the name on its row. The shown name comes
+    first, so a numbered pick list prints it."""
+
+    def _names(self, row: Any) -> list[str]:
+        return list(dict.fromkeys([row.player_name, row.name]))
+
+
+@dataclass(frozen=True)
+class PerformableRitual(RitualRow):
     """A ritual the actor may perform alone, by name. Her own anima ritual also answers to
     ``anima``, whatever its authored name is."""
 
@@ -71,7 +80,7 @@ class PerformableRitual(NamedRow):
 
 
 PERFORMABLE_RITUAL = PerformableRitual(Ritual, _performable)
-SESSION_RITUAL = NamedRow(Ritual, _session_rituals)
+SESSION_RITUAL = RitualRow(Ritual, _session_rituals)
 TRADITION = NamedRow(Tradition, lambda _actor: Tradition.objects.filter(is_active=True))
 AFFINITY = NamedRow(Affinity, lambda _actor: Affinity.objects.all())
 ANY_RESONANCE = NamedRow(Resonance, lambda _actor: Resonance.objects.all())

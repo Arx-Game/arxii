@@ -18,7 +18,7 @@ from world.stories.models import (
     Story,
     StoryProgress,
 )
-from world.stories.services.frontier import set_progress_status
+from world.stories.services.frontier import TERMINAL_PROGRESS_STATUSES, set_progress_status
 from world.stories.types import AnyStoryProgress, StoryStatus
 
 if TYPE_CHECKING:
@@ -33,27 +33,39 @@ _PROGRESS_MODELS = (
 )
 
 
+def _unfinished_runs(
+    model: type[StoryProgress | GroupStoryProgress | GlobalStoryProgress], story: Story
+) -> list[AnyStoryProgress]:
+    """The runs of ``story`` in ``model`` that concluding it has to foreclose.
+
+    The running ones: ``is_active`` is False for every COMPLETED or FORECLOSED run. When none
+    is running, the latest one stopped by taking the story off its table (``services.tables``).
+    A run stopped before the story moved on is not this ending's.
+    """
+    running = list(model.objects.filter(story=story, is_active=True))
+    if running:
+        return running
+    stopped = model.objects.filter(story=story).exclude(status__in=TERMINAL_PROGRESS_STATUSES)
+    return list(stopped.order_by("-last_advanced_at", "-pk")[:1])
+
+
 @transaction.atomic
 def complete_story(*, story: Story) -> Story:
     """Conclude a story. Idempotent: a no-op if it is already COMPLETED.
 
-    Sets status + completed_at, then forecloses every still-active progress
-    record (any owner model) that has not genuinely COMPLETED — the honest
-    record that those threads ended unresolved when the story closed.
+    Sets status + completed_at, then forecloses every run of it that is left unfinished
+    (``_unfinished_runs``) — the honest record that those threads ended unresolved when the
+    story closed.
     """
     if story.status == StoryStatus.COMPLETED:
         return story
     story.status = StoryStatus.COMPLETED
     story.completed_at = timezone.now()
     story.save(update_fields=["status", "completed_at"])
-    # is_active=True is the operational form of "active and not yet terminal":
-    # set_progress_status keeps is_active False ⟺ COMPLETED/FORECLOSED, so this
-    # filter already excludes genuinely-completed runs (preserved truthfully) and
-    # already-foreclosed ones. Do NOT add a separate .exclude(status=COMPLETED).
     from world.stories.services.beats import settle_story_end_for_run  # noqa: PLC0415
 
     for model, owner in _PROGRESS_MODELS:
-        for progress in model.objects.filter(story=story, is_active=True):
+        for progress in _unfinished_runs(model, story):
             # Ending the story by hand pays each table's bulk Legend through the same one
             # function the final beat of an ending episode uses (#4599).
             settle_story_end_for_run(story=story, progress=progress, owner=owner)
@@ -84,6 +96,7 @@ def _credit_story_completion_reward(story: Story) -> None:
         owner=story.owner,
         character_sheet=story.character_sheet,
         gm_table=story.primary_table,
+        story=story,
         per_player_xp=config.story_completion_xp_per_player,
         event_cap=config.story_completion_xp_cap,
         label=f"story '{story.title}' completed",

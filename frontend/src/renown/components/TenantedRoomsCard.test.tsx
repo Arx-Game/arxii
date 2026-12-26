@@ -14,7 +14,7 @@ function makeRoom(overrides: Partial<TenantedRoom> = {}): TenantedRoom {
 describe('TenantedRoomsCard', () => {
   it('shows empty state when persona tenants no rooms', () => {
     render(<TenantedRoomsCard rooms={[]} />);
-    expect(screen.getByText(/tenants no rooms/i)).toBeInTheDocument();
+    expect(screen.getByText('No rooms.')).toBeInTheDocument();
   });
 
   it('renders one room with name', () => {

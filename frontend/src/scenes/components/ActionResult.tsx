@@ -77,7 +77,7 @@ export function ActionResult({ content, result }: Props) {
 
           {expanded && (
             <div className="mt-2 rounded border bg-background p-2 text-xs text-muted-foreground">
-              <p className="font-mono">{content}</p>
+              <p>{content}</p>
             </div>
           )}
         </div>

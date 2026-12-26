@@ -51,13 +51,10 @@ ACTIVE_GAME = NamedRow(TavernGame, _active_games)
 
 def _place_of(actor: ObjectDB) -> Place | None:
     """The place the actor's active persona sits at, or None."""
-    from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+    from world.scenes.place_services import current_place_for  # noqa: PLC0415
 
     persona = _active_persona(actor)
-    if persona is None:
-        return None
-    presence = PlacePresence.objects.filter(persona=persona).select_related("place").first()
-    return None if presence is None else presence.place
+    return None if persona is None else current_place_for(persona)
 
 
 def _open_session_at(place: Place) -> GameSession | None:
@@ -201,7 +198,10 @@ class RollGameAction(_TavernGameAction):
 
 @dataclass
 class LeaveGameAction(_TavernGameAction):
-    """Leave the table; refunds the seat's ante. Kwarg ``session``, left out on telnet."""
+    """Leave the table; the ante comes back unless the actor has rolled this hand.
+
+    Kwarg ``session``, left out on telnet.
+    """
 
     key: str = "tavern_game_leave"
     name: str = "Leave Tavern Game"
@@ -219,10 +219,15 @@ class LeaveGameAction(_TavernGameAction):
         if refusal is not None:
             return refusal
         try:
-            leave_session(session=session, persona=persona)
+            refunded = leave_session(session=session, persona=persona)
         except TavernGameError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, message="You leave the table and take back your ante.")
+        message = (
+            "You leave the table and take back your ante."
+            if refunded
+            else "You leave the table. Your ante stays in the pot."
+        )
+        return ActionResult(success=True, message=message)
 
 
 @dataclass

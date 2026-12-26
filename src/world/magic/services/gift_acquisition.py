@@ -103,8 +103,12 @@ def spend_xp_on_gift_unlock(
 
     Raises:
         XPInsufficient: If the learner doesn't have enough XP.
+        ValueError: The learner already holds this unlock. Asked before the payment (#5828).
     """
     enforce_advancement_gate(learner)
+    if CharacterGiftUnlock.objects.filter(character=learner, unlock=unlock).exists():
+        msg = f"You have already unlocked {unlock.gift.name}."
+        raise ValueError(msg)
 
     xp_cost = compute_gift_unlock_xp_cost(unlock, learner)
 
@@ -162,8 +166,14 @@ def resolve_owned_gift(sheet: CharacterSheet, gift: Gift) -> Gift | None:
     return next((candidate for candidate in held if gift.pk in candidate.lineage_ids), None)
 
 
-def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
-    """Count CharacterTechnique + in-progress TechniqueProgress rows for ``gift``.
+def count_techniques_for_gift(
+    sheet: CharacterSheet,
+    gift: Gift,
+    *,
+    finishing: Technique | None = None,
+    learned_only: bool = False,
+) -> int:
+    """Count the techniques of ``gift`` the character knows or has in training.
 
     Counts every technique drawing on ``gift``'s thread — its own and its
     ancestors' (#2891). One thread means one cap: an inherited Khati technique
@@ -177,7 +187,14 @@ def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
 
     In-progress TechniqueProgress meters also count against the cap (#2711) —
     a character training toward a technique has committed a slot even though
-    the CharacterTechnique row doesn't exist yet.
+    the CharacterTechnique row doesn't exist yet. A technique both known and still
+    in training (it arrived by another road) counts once.
+
+    ``finishing`` is the technique about to be learned: it holds its own place, so it
+    is left out of the count (#5765). Leave it unset when training is being started.
+
+    ``learned_only`` leaves out what is still in training: a gate that asks what the
+    character knows (the step to level 2) sets it, a limit on slots does not (#5828).
     """
     from world.magic.models import (  # noqa: PLC0415
         CharacterTechnique,
@@ -185,15 +202,20 @@ def count_techniques_for_gift(sheet: CharacterSheet, gift: Gift) -> int:
     )
 
     lineage_ids = gift.lineage_ids
-    learned = CharacterTechnique.objects.filter(
-        character=sheet,
-        technique__gift_id__in=lineage_ids,
-    ).count()
-    in_progress = TechniqueProgress.objects.filter(
-        character_sheet=sheet,
-        technique__gift_id__in=lineage_ids,
-    ).count()
-    return learned + in_progress
+    taken = set(
+        CharacterTechnique.objects.filter(
+            character=sheet, technique__gift_id__in=lineage_ids
+        ).values_list("technique_id", flat=True)
+    )
+    if not learned_only:
+        taken.update(
+            TechniqueProgress.objects.filter(
+                character_sheet=sheet, technique__gift_id__in=lineage_ids
+            ).values_list("technique_id", flat=True)
+        )
+    if finishing is not None:
+        taken.discard(finishing.pk)
+    return len(taken)
 
 
 def _gift_thread_depth(sheet: CharacterSheet, gift: Gift) -> int:
@@ -314,6 +336,28 @@ def enforce_technique_prerequisites(sheet: CharacterSheet, technique: Technique)
         raise TechniqueRequirementsNotMet(failed)
 
 
+def enforce_not_known(sheet: CharacterSheet, technique: Technique) -> None:
+    """Refuse a technique the character already knows."""
+    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+
+    if CharacterTechnique.objects.filter(character=sheet, technique=technique).exists():
+        msg = f"{sheet} already knows {technique.name}."
+        raise ValueError(msg)
+
+
+def enforce_not_known_or_in_training(sheet: CharacterSheet, technique: Technique) -> None:
+    """Refuse a technique the character knows, or one whose training is open (#5828).
+
+    One meter per technique: a second offer used to charge and then fail on the database.
+    """
+    from world.magic.exceptions import TechniqueAlreadyInTraining  # noqa: PLC0415
+    from world.magic.models import TechniqueProgress  # noqa: PLC0415
+
+    enforce_not_known(sheet, technique)
+    if TechniqueProgress.objects.filter(character_sheet=sheet, technique=technique).exists():
+        raise TechniqueAlreadyInTraining(technique.name)
+
+
 def enforce_can_afford_training(sheet: CharacterSheet, gold_cost: int) -> None:
     """Raise ``TrainingFundsInsufficient`` unless ``sheet``'s purse covers ``gold_cost`` (#4523).
 
@@ -407,6 +451,7 @@ def charge_and_learn(  # noqa: PLR0913 - shared core for two front doors; params
             technique (Path, gift, technique, skill, ...) is not met.
         TrainingFundsInsufficient: ``gold_cost`` exceeds the learner's purse
             (checked before anything is charged, #4523).
+        TechniqueAlreadyInTraining: A meter for this technique is already open.
         ValueError: Learner already knows this technique.
     """
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
@@ -414,10 +459,7 @@ def charge_and_learn(  # noqa: PLR0913 - shared core for two front doors; params
         GiftUnlockMissing,
         TechniqueCapExceeded,
     )
-    from world.magic.models import (  # noqa: PLC0415
-        CharacterTechnique,
-        TechniqueProgress,
-    )
+    from world.magic.models import TechniqueProgress  # noqa: PLC0415
     from world.magic.services.technique_progress import (  # noqa: PLC0415
         is_cross_path_learning,
     )
@@ -433,10 +475,8 @@ def charge_and_learn(  # noqa: PLR0913 - shared core for two front doors; params
     # 0. An ultimate is never learned through teaching or Academy TRAIN (#4098).
     enforce_not_ultimate(technique)
 
-    # 1. Check learner doesn't already know this technique.
-    if CharacterTechnique.objects.filter(character=sheet, technique=technique).exists():
-        msg = f"{sheet} already knows {technique.name}."
-        raise ValueError(msg)
+    # 1. Refuse a technique already known or in training, before anything is charged.
+    enforce_not_known_or_in_training(sheet, technique)
 
     # 1a. Coin (#4523): refuse a short purse by its cause before anything is charged, so
     # the Academy TRAIN handler never reads transfer()'s "Insufficient funds"

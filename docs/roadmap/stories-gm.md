@@ -158,7 +158,7 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 
 **Wave 3 — New beat predicate types:**
 - `ACHIEVEMENT_HELD` — evaluates against `CharacterSheet.cached_achievements_held`; config field: `required_achievement` FK (achievements.Achievement)
-- `CONDITION_HELD` — evaluates against active `ConditionInstance` via `CharacterSheet.cached_active_condition_templates`; config: `required_condition_template` FK (conditions.ConditionTemplate)
+- `CONDITION_HELD` — evaluates against the character's active conditions (`character.conditions.has_template`); config: `required_condition_template` FK (conditions.ConditionTemplate)
 - `CODEX_ENTRY_UNLOCKED` — evaluates `CharacterCodexKnowledge.status == KNOWN` per RosterEntry; config: `required_codex_entry` FK (codex.CodexEntry)
 - `STORY_AT_MILESTONE` — cross-story dependency with `referenced_story`, `referenced_milestone_type` (STORY_RESOLVED / CHAPTER_REACHED / EPISODE_REACHED), `referenced_chapter`, `referenced_episode`; evaluated without a CharacterSheet so usable in GROUP/GLOBAL owner
 - Beat config fields are nullable on the model; `clean()` enforces exactly the right fields for each predicate type
@@ -256,7 +256,7 @@ Real-time reactivity: six mutation-time hooks flip beats when gameplay state cha
 - New `stories.services.narrative` module composes and fans out `NarrativeMessage` deliveries after BeatCompletion and EpisodeResolution rows are committed
 - All three BeatCompletion creation sites (auto-eval, GM-mark, aggregate-threshold crossing) and `resolve_episode` call the notifier
 - Beat bodies default to `player_resolution_text`; episode resolution bodies use `transition.connection_summary` with fallback to `episode.summary`
-- Recipients resolve per scope: CHARACTER → owning sheet; GROUP → active GMTableMembership personas' sheets; GLOBAL → active StoryParticipation members' sheets
+- Recipients resolve per scope: CHARACTER → owning sheet; GROUP → `characters_seated_for` the story at its table; GLOBAL → active StoryParticipation members' sheets
 
 **Wave 7 — Login catch-up:**
 - `stories.services.login.catch_up_character_stories(character)` re-evaluates active stories and delivers queued narrative messages
@@ -319,9 +319,11 @@ The full React UI for the stories + narrative backend is implemented in
 - **GMing nav group (#4188):** a header dropdown for story design and tracking
   (Dashboard, Story Builder, Tables, Lead GM Queue; a Staff section with Story
   Workload), gated on `account.is_gm || is_staff`, with one count on the trigger
-  from `GET /api/gm/attention/`; the GM Dashboard opens on a "Waiting on you"
+  from `GET /api/gm/attention/`; the GM Dashboard opens on a "Needs attention"
   strip of the same counts, each a door (`WaitingOnYouStrip`); World holds only
-  lore; the loose top-bar Story Workload link is gone (ADR-4188)
+  lore; the loose top-bar Story Workload link is gone (ADR-4188). A player and staff
+  without a GM profile find Tables in the Story menu, and the Dashboard links to Story
+  Author beside Story Builder (#5788)
 - Lazy routing: all page-level imports use `React.lazy()` for route-level code
   splitting
 - Error boundaries at the page level for graceful fallbacks

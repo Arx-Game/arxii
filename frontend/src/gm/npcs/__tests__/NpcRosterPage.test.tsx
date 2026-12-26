@@ -83,7 +83,7 @@ describe('NpcRosterPage', () => {
   it('filters to lendable NPCs and posts the copy with the chosen name', async () => {
     renderPage();
     await screen.findByText('Captain Vael');
-    await userEvent.click(screen.getByRole('button', { name: 'Lendable to me' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Borrowable' }));
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith('/api/roster/npcs/?lendable_to_me=true', undefined)
     );
@@ -108,7 +108,7 @@ describe('NpcRosterPage', () => {
     expect(
       await screen.findByText('You must be a GM or Guide to view this page.')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Lendable to me' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Borrowable' })).not.toBeInTheDocument();
   });
 
   it('loads the next page of the roster', async () => {

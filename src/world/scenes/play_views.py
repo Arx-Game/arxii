@@ -40,7 +40,13 @@ from world.scenes.interaction_filters import InteractionFilter
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.interaction_serializers import InteractionListSerializer
 from world.scenes.interaction_views import InteractionViewSet
-from world.scenes.models import Interaction, PoseSubmission
+from world.scenes.models import (
+    Interaction,
+    InteractionTargetPersona,
+    PoseSubmission,
+    SceneParticipation,
+)
+from world.scenes.place_models import InteractionReceiver
 from world.scenes.play_titles import ConversationNames, excerpt_of, participants_of
 from world.scenes.thread_services import thread_roots
 
@@ -111,7 +117,7 @@ class PlayCursorError(ValueError):
     code = "invalid_cursor"
 
     def __init__(
-        self, detail: str = "This history cursor is invalid. Reload and try again."
+        self, detail: str = "This page of history can't be loaded. Reload and try again."
     ) -> None:
         super().__init__(detail)
         self.detail = detail
@@ -225,9 +231,7 @@ def _decode_cursor(
         or payload.get("context") != _cursor_context(request, query_params)
         or payload.get("direction") not in {"before", "after"}
     ):
-        raise PlayCursorError(
-            "This history cursor no longer matches the current view. Reload and try again."
-        )
+        raise PlayCursorError("The history you are viewing has changed. Reload and try again.")
     try:
         key = [str(payload["key"][0]), int(payload["key"][1])]
         snapshot = [str(payload["snapshot"][0]), int(payload["snapshot"][1])]
@@ -295,12 +299,17 @@ def _queryset(
         # every line of a scene she is part of, so a scene reads whole and its unread
         # count is not cut down to the lines aimed at her.
         relevant_ids = get_account_personas(request)
+        # Each table is looked up by id. Joined to the line instead, they made Postgres spend
+        # far longer planning this query than running it.
+        named_in = InteractionTargetPersona.objects.filter(persona_id__in=relevant_ids)
+        told = InteractionReceiver.objects.filter(persona_id__in=relevant_ids)
+        her_scenes = SceneParticipation.objects.filter(account_id=request.user.pk)
         queryset = queryset.filter(
             Q(persona_id__in=relevant_ids)
-            | Q(target_personas__id__in=relevant_ids)
-            | Q(receivers__persona_id__in=relevant_ids)
-            | Q(scene__participations__account_id=request.user.pk)
-        ).distinct()
+            | Q(pk__in=named_in.values("interaction_id"))
+            | Q(pk__in=told.values("interaction_id"))
+            | Q(scene_id__in=her_scenes.values("scene_id"))
+        )
     search_text = query_params.get("q")
     if search_text:
         # Candidate narrowing is DB bounded; the final match still uses the
@@ -316,9 +325,7 @@ def _snapshot_page(
     if decoded and not decoded.get("legacy"):
         expected_direction = "before" if request.query_params.get("before") else "after"
         if decoded.get("direction") != expected_direction:
-            raise PlayCursorError(
-                "This history cursor points in a different direction. Reload and try again."
-            )
+            raise PlayCursorError("This page of history can't be loaded. Reload and try again.")
         raw_snapshot = decoded["snapshot"]
         snapshot = (str(raw_snapshot[0]), int(raw_snapshot[1]))
         snap_dt = _datetime_param(snapshot[0], "snapshot")
@@ -356,7 +363,7 @@ def _apply_page_cursor(
         raise PlayCursorError
     boundary_id = int(key[1])
     if not queryset.filter(pk=boundary_id, timestamp=boundary_dt).exists():
-        raise PlayCursorError("This history cursor is stale. Reload and try again.")
+        raise PlayCursorError("This page of history is out of date. Reload and try again.")
     after = bool(request.query_params.get("after"))
     if after:
         queryset = queryset.filter(
@@ -699,7 +706,7 @@ def _context_from_cursor(
         raise PlayCursorError
     boundary_id = int(boundary[1])
     if not queryset.filter(pk=boundary_id, timestamp=boundary_dt).exists():
-        raise PlayCursorError("This context cursor is stale. Reload and try again.")
+        raise PlayCursorError("The lines around this pose are out of date. Reload and try again.")
     raw_snapshot = decoded.get("snapshot")
     snapshot = (
         (str(raw_snapshot[0]), int(raw_snapshot[1]))

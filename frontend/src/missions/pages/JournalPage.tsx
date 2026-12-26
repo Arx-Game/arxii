@@ -51,7 +51,7 @@ export function JournalPage() {
             Active stories
           </h2>
           {active.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing in motion.</p>
+            <p className="text-sm text-muted-foreground">No active stories.</p>
           ) : (
             active.map((entry) => <JournalEntryCard key={entry.instance_id} entry={entry} />)
           )}
@@ -128,7 +128,7 @@ function JournalEntryCard({ entry }: { entry: JournalEntry }) {
         {entry.deeds.length > 0 ? (
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Your deeds
+              Deeds
             </div>
             <ul className="mt-1 space-y-0.5 text-sm">
               {entry.deeds.map((deed, idx) => (
@@ -155,7 +155,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
     return (
       <div data-testid={`tale-${entry.instance_id}`}>
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Your tale
+          Tale
         </div>
         <p className="mt-1 whitespace-pre-wrap text-sm italic">{entry.tale}</p>
         <Button
@@ -180,7 +180,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
   return (
     <div data-testid={`tale-editor-${entry.instance_id}`}>
       <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {entry.tale ? 'Edit your tale' : 'Tell the tale'}
+        {entry.tale ? 'Edit the tale' : 'Tell the tale'}
       </div>
       <Textarea
         value={text}
@@ -190,8 +190,8 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
         maxLength={5000}
       />
       <p className="mt-1 text-xs text-muted-foreground">
-        Your narration is canon by default. Impossible elaborations are braggadocio; handled
-        in-world, never moderated.
+        What you write counts as what happened. Impossible claims count as bragging in the story and
+        are not moderated.
       </p>
       <Button
         size="sm"
@@ -222,7 +222,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
 
 function Compass({ entry }: { entry: JournalEntry }) {
   if (entry.compass_anywhere) {
-    return <p className="text-xs text-muted-foreground">This story follows you.</p>;
+    return <p className="text-xs text-muted-foreground">You can continue this anywhere.</p>;
   }
   if (entry.compass_rooms.length === 0) {
     return null;

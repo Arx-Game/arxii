@@ -117,7 +117,6 @@ describe('TargetMenuInputs', () => {
     );
 
     expect(await screen.findByRole('dialog', { name: 'Use silver cup' })).toBeInTheDocument();
-    expect(await screen.findByText('Choose a target for this item.')).toBeInTheDocument();
   });
 
   it('keeps the selected item visible in the Put in chooser', async () => {

@@ -203,6 +203,9 @@ class FeatureJourneys(TestCase):
 
 FULL_HEALTH = 100
 FALL = 7
+#: What the fall takes from Kit: any amount below 12.5 reads as damage level 1, and level 1 against
+#: a level 1 character's toughness (0.5) loses 32.5 percent, so 7 x 0.675 is 4.7.
+FALL_LANDS = 5
 EXTRA_MOVEMENT = 26  # level 1 plus 26 points reaches level 3: three hops a round
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 STUNT_ENTRY = "Chandelier to {place}"
@@ -471,7 +474,7 @@ class MakingAStunt(_TheHall):
         self.assertEqual(result.detail.message, MISSED)
         self.assertEqual(position_of(kit), self.floor)
         self.assertEqual(self.participant(kit).hops_used, 1)
-        self.assertEqual(self.health(kit), FULL_HEALTH - FALL)
+        self.assertEqual(self.health(kit), FULL_HEALTH - FALL_LANDS)
         self.assertTold(wren, ROOM_MISSED.format(name="Kit"))
         self.assertFalse(ChallengeInstance.objects.get(template=self.swing).is_active)
 

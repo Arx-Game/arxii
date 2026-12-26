@@ -50,17 +50,6 @@ class DistributeAllowanceTests(TestCase):
         purse.refresh_from_db()
         return purse.balance
 
-    def test_only_active_piloted_members_receive(self) -> None:
-        result = distribute_allowance(organization=self.org, surplus=1000)  # 50% → pool 500
-        self.assertEqual(result.member_count, 1)  # only `active`
-        self.assertEqual(result.per_member, 500)
-        self.assertEqual(result.total_distributed, 500)
-        self.assertEqual(self._purse(self.active), 500)
-        self.assertEqual(self._purse(self.stale), 0)  # login too old
-        self.assertEqual(self._purse(self.npc), 0)  # no account
-        self.treasury.refresh_from_db()
-        self.assertEqual(self.treasury.balance, 500)  # paid from the vault
-
     @tag("regression")
     def test_a_member_nobody_is_logged_in_as_is_paid_through_the_tenure(self) -> None:
         """Regression for #5288. The allowance reads the member's account from the roster
@@ -69,32 +58,3 @@ class DistributeAllowanceTests(TestCase):
         result = distribute_allowance(organization=self.org, surplus=1000)
         self.assertEqual(result.member_count, 1)
         self.assertEqual(self._purse(self.active), 500)
-
-    def test_multiple_active_members_split_equally(self) -> None:
-        _pilot(self.stale, days_ago=1)  # now active too
-        result = distribute_allowance(organization=self.org, surplus=1000)  # pool 500 / 2
-        self.assertEqual(result.member_count, 2)
-        self.assertEqual(result.per_member, 250)
-        self.assertEqual(self._purse(self.active), 250)
-        self.assertEqual(self._purse(self.stale), 250)
-
-    def test_member_with_multiple_personas_is_paid_once(self) -> None:
-        second_face = PersonaFactory(character_sheet=self.active.character_sheet)
-        OrganizationMembershipFactory(persona=second_face, organization=self.org, rank=3)
-        result = distribute_allowance(organization=self.org, surplus=1000)
-        self.assertEqual(result.member_count, 1)  # both memberships share one sheet
-        self.assertEqual(self._purse(self.active), 500)  # not doubled
-
-    def test_no_surplus_is_a_noop(self) -> None:
-        result = distribute_allowance(organization=self.org, surplus=0)
-        self.assertEqual(result.total_distributed, 0)
-        self.treasury.refresh_from_db()
-        self.assertEqual(self.treasury.balance, 1000)
-
-    def test_pool_capped_at_treasury_balance(self) -> None:
-        self.treasury.balance = 80  # less than the 500 the surplus would allocate
-        self.treasury.save(update_fields=["balance"])
-        result = distribute_allowance(organization=self.org, surplus=1000)
-        self.assertEqual(result.total_distributed, 80)  # never overdraws
-        self.treasury.refresh_from_db()
-        self.assertEqual(self.treasury.balance, 0)

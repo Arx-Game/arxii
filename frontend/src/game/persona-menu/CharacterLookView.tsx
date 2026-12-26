@@ -176,7 +176,7 @@ export function CharacterLookView({ look, wearing }: { look: CharacterLook; wear
       {look.description && (
         <section>
           {look.description_written && (
-            <SectionHeading className="mb-1">Description, written by the player</SectionHeading>
+            <SectionHeading className="mb-1">Player's description</SectionHeading>
           )}
           <Line content={look.description} />
         </section>

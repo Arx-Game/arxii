@@ -44,6 +44,11 @@ in the picker to the body of the dispatch request (#3771, PR #5342).
 7. **Read the comments.** "Wired in a later phase", "TODO: lift" or "caller will add"
    beside a control means someone must show the wiring exists now.
 
+8. **A slot of one kind offers only that kind.** When the slot a picker fills has a kind (a
+   passive slot's `action_category`), the list shows only choices of that kind and the server
+   asks the same rule once. Each of the three passive slots listed every technique and the
+   server stored whichever arrived (#5848).
+
 ## What not to flag
 
 - State that only changes the view: a filter box, "show inapplicable", an open panel.

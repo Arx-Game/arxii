@@ -97,7 +97,7 @@ function LogProgressDialog({
   // Inline refusal rendering (#3412 T4) — a gate refusal (4xx `{detail}`, parsed into
   // `ApiError.message` by `readErrorDetail`/`createGoalJournalEntry`) needs to stay
   // readable after the toast dismisses; the reason text IS the message, never rewritten
-  // here. Mirrors `PromoteRoleDialog`'s established inline-error convention.
+  // here.
   const errorMessage =
     logProgress.isError && logProgress.error instanceof Error ? logProgress.error.message : null;
 
@@ -123,8 +123,8 @@ function LogProgressDialog({
           // (`create_goal_journal`), and records one past it with no XP.
           toast.success(
             entry.xp_awarded > 0
-              ? `Logged — earned ${entry.xp_awarded} XP.`
-              : 'Logged — no XP awarded (weekly cap reached).'
+              ? `Logged. Earned ${entry.xp_awarded} XP.`
+              : 'Logged. No XP (weekly cap reached).'
           );
           handleOpenChange(false);
         },

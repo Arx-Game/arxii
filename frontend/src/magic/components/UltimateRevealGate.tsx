@@ -116,10 +116,7 @@ export function UltimateRevealGate({
           }}
           isPending={choose.isPending}
           errorMessage={
-            choose.isError
-              ? choose.error?.message ||
-                'The choice did not land: your selection failed. Try again.'
-              : null
+            choose.isError ? choose.error?.message || 'Your choice was not saved. Try again.' : null
           }
         />
       ) : null}

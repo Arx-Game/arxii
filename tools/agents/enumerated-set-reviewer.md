@@ -1,6 +1,6 @@
 ---
 name: enumerated-set-reviewer
-description: Catches a diff that adds a member to a set the code also enumerates BY HAND somewhere else — a new visibility tier, choices member, permission flag, section key or payload field — and leaves the hand-written copy stale. Use when reviewing any diff that adds a field or enum member matching an existing family. The stale copy usually fails OPEN and raises nothing, so no test goes red.
+description: Catches a diff that adds a member to a set the code also enumerates BY HAND somewhere else — a new visibility tier, choices member, permission flag, section key or payload field — and leaves the hand-written copy stale. Also catches a kind or rank added to rows that all meant one thing, while a reader still only asks whether a row exists. Use when reviewing any diff that adds a field or enum member matching an existing family. The stale copy usually fails OPEN and raises nothing, so no test goes red.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -51,16 +51,34 @@ default configuration, for every character in the game. Shipped green (#3923).
    `grep -n "stats_visibility" src/` finds the stale tuple; grepping the new field never
    will, because the whole defect is that the new name is absent. Search each existing
    member's name and read every hit.
+   A `create(...)` that names each flag by keyword, a function signature and a row of
+   checkboxes are such lists too. `CovenantRank.can_request_gm` was added to the model and
+   to the serializers, and not to the default ladder, the two services, the view or the
+   page. The serializer accepted the flag and the view dropped it without a word, so no
+   covenant could ever ask for a GM (#5794).
 3. **For each literal enumeration found, decide whether it must grow.** Some legitimately
    should not — a list of legacy fields, a migration's frozen copy. Say which and why.
-4. **Ask which direction a stale copy fails.** If omission grants more access, shows more
+4. **Find the readers that never look at the member.** When rows that all meant one thing
+   gain a kind or a rank, every reader that only asks whether a row exists now counts the
+   new kind as the old one. Grep the model's name, not the kind's, and read what each
+   reader does with a row of the new kind. #3902 added a guest key to `LocationTenancy`,
+   where every row had been a tenancy. `grant_tenancy`, `set_primary_home` and
+   `end_tenancy` went on treating any row as a tenancy, so a key to the front door made
+   its holder a resident of the house (#5677).
+   A page may also copy by hand which saves change something the server decides. Creation
+   kept a list of the draft answers that open or close cards. Each new opener on the
+   server needed a new name on the page, and a missing name left the page holding a card
+   the server had dropped, so every later pick was refused (#5884). Where the server
+   already answers with the settled result, or the page can read it again, recommend that
+   over a longer list.
+5. **Ask which direction a stale copy fails.** If omission grants more access, shows more
    data, skips a check or widens a queryset, escalate: that one will not announce itself
    and no test will go red. Say so explicitly in the finding.
-5. **Check the middle of the range has a test.** A new tier, state or level between two
+6. **Check the middle of the range has a test.** A new tier, state or level between two
    existing ones needs a test AT that value, exercising the real resolver end to end —
    not a unit test of the new field's default, and not a fixture handed straight to a
    renderer.
-6. **Prefer deriving over listing.** Where the family lives on a model or an enum, the
+7. **Prefer deriving over listing.** Where the family lives on a model or an enum, the
    fix is usually to ask the model (`CharacterSheet.visibility_field_names()` is the one
    this defect produced) rather than to add one more hand-written entry that the next
    feature will forget too. Recommend the derivation, and a test pinning the derivation

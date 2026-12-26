@@ -29,7 +29,7 @@ export function ComfortSection({ roomId, characterId, runAction }: ComfortSectio
   const [pendingKind, setPendingKind] = useState('');
 
   if (comfort.isLoading) {
-    return <p className="text-xs text-muted-foreground">Reading the room's comfort…</p>;
+    return <p className="text-xs text-muted-foreground">Loading…</p>;
   }
   if (comfort.isError || !comfort.data) {
     return null;
@@ -49,7 +49,7 @@ export function ComfortSection({ roomId, characterId, runAction }: ComfortSectio
         Enclosure: {data.enclosure.replace('_', ' ')} · Amenity +{data.amenity}
       </p>
       {bitingAxes.length === 0 && (
-        <p className="text-xs text-muted-foreground">Nothing bites here.</p>
+        <p className="text-xs text-muted-foreground">No discomfort here.</p>
       )}
       {bitingAxes.map((axis) => (
         <div key={axis.key} className="flex items-center justify-between text-xs">
@@ -58,7 +58,7 @@ export function ComfortSection({ roomId, characterId, runAction }: ComfortSectio
             +{axis.pressure} − {axis.mitigation}
             {axis.sheltered ? ' (sheltered)' : ''} ={' '}
             <span className={axis.net > 0 ? 'font-semibold text-destructive' : ''}>
-              {axis.net} residual
+              {axis.net} left
             </span>
           </span>
         </div>

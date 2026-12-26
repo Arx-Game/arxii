@@ -1,3 +1,43 @@
 # Specs that need a live server but are run by hand, never by CI: each needs a seed the
 # real-test workflow does not write. The fixture job skips them too (#5156).
 e2e/charged-rooms.spec.ts
+e2e/new-player-walk.spec.ts
+# Evidence specs written for a seeded server (#5745). CI's picture step leaves them out.
+e2e/evidence/abyss-burn-5347.spec.ts
+e2e/evidence/acting-character-5593.spec.ts
+e2e/evidence/action-panel-fits-5373.spec.ts
+e2e/evidence/anima-blocks-lethal-5664.spec.ts
+e2e/evidence/anima-ritual-create-5210.spec.ts
+e2e/evidence/anima-ritual-teacher-5603.spec.ts
+e2e/evidence/attested-resonance-5327.spec.ts
+e2e/evidence/card-words-5654.spec.ts
+e2e/evidence/check-display-fix-c-5373.spec.ts
+e2e/evidence/check-display-fix-f-5373.spec.ts
+e2e/evidence/check-levels-5405.spec.ts
+e2e/evidence/color-customize-5611.spec.ts
+e2e/evidence/combat-levels-5424.spec.ts
+e2e/evidence/consent-binds-5412.spec.ts
+e2e/evidence/default-rows-5640.spec.ts
+e2e/evidence/feeling-5614.spec.ts
+e2e/evidence/fight-healing-5436.spec.ts
+e2e/evidence/grid-paste-5866.spec.ts
+e2e/evidence/help-entries-5346.spec.ts
+e2e/evidence/legend-scope-4599.spec.ts
+e2e/evidence/new-player-road-5746.spec.ts
+e2e/evidence/placeholder-marks.spec.ts
+e2e/evidence/presence-5535.spec.ts
+e2e/evidence/review-whole-character-5203.spec.ts
+e2e/evidence/soulfray-shortfall-5397.spec.ts
+e2e/evidence/staff-held-npc-5439.spec.ts
+e2e/evidence/standoff-causes-4415.spec.ts
+e2e/evidence/standoff-causes-4415b.spec.ts
+e2e/evidence/standoff-gm-4354.spec.ts
+e2e/evidence/standoff-named-npc-4373.spec.ts
+e2e/evidence/standoff-placement-4361.spec.ts
+e2e/evidence/standoff-round1-4354.spec.ts
+e2e/evidence/standoff-round2-4354.spec.ts
+e2e/evidence/story-owner-scope-5525.spec.ts
+e2e/evidence/study-5423-live.spec.ts
+e2e/evidence/technique-builder-gifts-4669.spec.ts
+e2e/evidence/thread-perks-4458.spec.ts
+e2e/evidence/tradition-teaching-5326.spec.ts

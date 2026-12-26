@@ -35,12 +35,8 @@ if TYPE_CHECKING:
     from world.missions.models import MissionTemplate
     from world.societies.models import Organization
 
-# PLACEHOLDER cell flavor — rewrite in the project voice before launch.
 _DEFAULT_CELL_NAME = "A Holding Cell"
-_DEFAULT_CELL_DESCRIPTION = (
-    "PLACEHOLDER. Cold stone, a barred door, and the particular quiet of a"
-    " room built to keep someone in it."
-)
+_DEFAULT_CELL_DESCRIPTION = "A cold stone cell with a barred door."
 
 
 def capture_character(  # noqa: PLR0913 — keyword-only; each arg is a distinct capture fact

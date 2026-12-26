@@ -171,6 +171,32 @@ def _validate_seat_gates(*, title: Title, draft: CharacterDraft) -> None:
         raise HousesServiceError(msg, user_message="Your upbringing does not reach that seat.")
 
 
+def validate_claim_fits_draft(
+    *, draft: CharacterDraft, title: Title, template: HouseTemplate
+) -> None:
+    """Refuse a house the draft's own choices do not allow: a taken seat, a rank above the
+    route, another realm, or a kind of family the route does not offer.
+
+    Asked when the claim is filed and again by the Lineage stage, because the player may
+    change the beginning and staff may seat the title in between (#5773).
+    """
+    if not (title.is_claimable and title.house is None and title.holder is None):
+        msg = f"title {title.pk} is not claimable"
+        raise HousesServiceError(
+            msg, user_message="That title cannot be claimed. Pick another one."
+        )
+    _validate_seat_gates(title=title, draft=draft)
+    area_realm_id = draft.selected_area.realm_id if draft.selected_area is not None else None
+    if area_realm_id is not None and title.realm_id != area_realm_id:
+        msg = f"title {title.pk} outside the draft's realm {area_realm_id}"
+        raise HousesServiceError(msg, user_message="That family is not from your starting area")
+    route = draft.selected_origin_template
+    kinds = list(route.claimable_kinds.all()) if route is not None else []
+    if kinds and template.kind not in kinds:
+        msg = f"kind {template.kind_id} not offered by route {route.pk}"
+        raise HousesServiceError(msg, user_message="That family is not open to this upbringing")
+
+
 def family_name_is_taken(name: str) -> bool:
     """A family or house org already wears this name (case-insensitive) (#3617)."""
     return (
@@ -234,10 +260,7 @@ def _validate_claim(  # noqa: PLR0913 — keyword-only; one arg per gate input
     if HouseClaim.objects.filter(draft=draft).exists():
         msg = f"draft {draft.pk} already has a house claim"
         raise HousesServiceError(msg, user_message="This application already defines a house.")
-    if not (title.is_claimable and title.house is None and title.holder is None):
-        msg = f"title {title.pk} is not claimable"
-        raise HousesServiceError(msg, user_message="That title is not open to definition.")
-    _validate_seat_gates(title=title, draft=draft)
+    validate_claim_fits_draft(draft=draft, title=title, template=template)
     if template.realm_id != title.realm_id:
         msg = f"template {template.pk} realm mismatch for title {title.pk}"
         raise HousesServiceError(msg, user_message="That template belongs to another realm.")
@@ -1055,6 +1078,34 @@ def _seat_claim_lands(
         _apply_claim_domain_setup(claim, template, seat_domain)
 
 
+def validate_claim_can_be_built(claim: HouseClaim) -> UnionKind | None:
+    """Refuse a claim whose build would fail part way; return the marriage kind it uses.
+
+    Reads only, so ``materialize_house_claim`` and character creation's finalize both ask
+    before their first write (#5773): a head of house for a definer who is not one, the
+    marriage vocabulary for a spouse, and a free name for every land the definer named.
+    """
+    if (
+        claim.founder_relation != ClaimKinRelation.HEAD
+        and not claim.kin.filter(relation=ClaimKinRelation.HEAD).exists()
+    ):
+        msg = f"claim {claim.pk} has no head-of-house row for a non-head definer"
+        raise HousesServiceError(msg, user_message="The house needs a head of house.")
+    marriage_kind = UnionKind.objects.filter(name=MARRIAGE_KIND_NAME).first()
+    needs_marriage = (
+        claim.founder_relation == ClaimKinRelation.SPOUSE
+        or claim.kin.filter(relation=ClaimKinRelation.SPOUSE).exists()
+    )
+    if needs_marriage and marriage_kind is None:
+        msg = f"claim {claim.pk} places a spouse with no marriage UnionKind"
+        raise HousesServiceError(msg, user_message="Staff have not set up marriage yet.")
+    named: set[str] = set()
+    for land in claim.lands.select_related("title"):
+        if land.land_name and not land.title.name:
+            _refuse_taken_land_name(land.land_name, already_named=named)
+    return marriage_kind
+
+
 @transaction.atomic
 def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Organization:
     """Build the full package at CG finalization (approved claims only).
@@ -1079,12 +1130,7 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
     # mid-function would leave already-mutated, identity-mapped instances
     # (org/sheet/top) poisoned in the cache if the transaction rolls back
     # (IDMAPPER_MUTATE_ORDER; ADR-0008's addendum).
-    if (
-        claim.founder_relation != ClaimKinRelation.HEAD
-        and not claim.kin.filter(relation=ClaimKinRelation.HEAD).exists()
-    ):
-        msg = f"claim {claim.pk} has no head-of-house row for a non-head definer"
-        raise HousesServiceError(msg, user_message="The house needs a head of house.")
+    marriage_kind = validate_claim_can_be_built(claim)
     template = claim.template
     top = claim.title
     # The liege the new house swears to is the holder of the nearest HELD
@@ -1095,17 +1141,6 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
     # write, because ``assign_holder`` below seats this house on the chain
     # and would then answer "itself".
     served_liege = liege_for_title(top) if top.seat_domain_id is not None else None
-    # Marriage vocabulary, resolved before the first write for the same
-    # reason: ``record_union`` refuses a null kind, and a raise mid-way
-    # would leave identity-mapped rows poisoned behind the rollback.
-    marriage_kind = UnionKind.objects.filter(name=MARRIAGE_KIND_NAME).first()
-    needs_marriage = (
-        claim.founder_relation == ClaimKinRelation.SPOUSE
-        or claim.kin.filter(relation=ClaimKinRelation.SPOUSE).exists()
-    )
-    if needs_marriage and marriage_kind is None:
-        msg = f"claim {claim.pk} places a spouse with no marriage UnionKind"
-        raise HousesServiceError(msg, user_message="Marriage is not configured for this realm.")
     family, org = build_family_org(
         template,
         claim.house_name,

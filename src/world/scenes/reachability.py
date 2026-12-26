@@ -25,8 +25,9 @@ shape:
   so this branch is visibility-independent - the audience was already this
   narrow.
 - a ``Place`` -> reachable only if the persona is currently present at that
-  Place (and, when the Place-scoped row also names explicit receivers, only if
-  the persona is one of them too - a private aside at a table). Also
+  Place, seated there and standing in its room (``Place.listeners``), and, when
+  the Place-scoped row also names explicit receivers, only if the persona is
+  one of them too (a private aside at a table). Also
   visibility-independent for the same reason: a Place is never ``room_heard``
   in ``visible_to`` either way, so escalating it changes only who may read the
   log afterward, not who was ever the live audience.
@@ -71,7 +72,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from world.scenes.constants import InteractionMode, InteractionVisibility
-from world.scenes.place_models import Place, PlacePresence
+from world.scenes.place_models import Place
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -159,11 +160,10 @@ def persona_can_receive(  # noqa: PLR0913 - one arg per Interaction shape field 
     who counts as room-heard on its own -- ``visibility`` still gates it first.
 
     ``place_presence_persona_ids``, if given, is a prefetched set of persona ids
-    present at ``place`` (e.g. ``PlacePresence.objects.filter(place=place,
-    persona_id__in=[...]).values_list("persona_id", flat=True)``) -- a caller
-    checking several personas against the same place batches one query instead
-    of this function issuing its own per call. Omitted, this function queries
-    ``PlacePresence`` itself (unchanged single-check behavior).
+    present at ``place`` (the pks of ``place_services.faces_seated_at``) -- a caller
+    checking several personas against the same place reads them once instead
+    of this function reading them per call. Omitted, this function reads
+    ``faces_seated_at`` itself.
     """
     receiver_ids = _receiver_ids(receivers)
 
@@ -175,9 +175,9 @@ def persona_can_receive(  # noqa: PLR0913 - one arg per Interaction shape field 
         if place_presence_persona_ids is not None:
             present_at_place = persona.pk in place_presence_persona_ids
         else:
-            present_at_place = PlacePresence.objects.filter(
-                place_id=place.pk, persona_id=persona.pk
-            ).exists()
+            from world.scenes.place_services import faces_seated_at  # noqa: PLC0415
+
+            present_at_place = any(face.pk == persona.pk for face in faces_seated_at(place))
         if not present_at_place:
             return False
         # A Place row may ALSO narrow to explicit receivers (a private aside at

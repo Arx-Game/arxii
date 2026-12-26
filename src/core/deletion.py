@@ -43,6 +43,7 @@ from django.db.models import SET_NULL, Model
 from django.db.models.deletion import Collector
 from evennia.utils.idmapper.models import SharedMemoryModel
 
+from core.prefetched_lists import rows_going
 from evennia_extensions.cached_property import PopsParentRowsMixin
 
 
@@ -125,6 +126,13 @@ class IdentityMapCollector(Collector):
         result = super().delete()
         for model, pks in deleted.items():
             clear_set_null_referrers(model, pks, using=self.using)
+        # An automatic join table sends no signal, so its rows are told of here (#5789).
+        rows_going(
+            row
+            for model, rows in self.data.items()
+            if model._meta.auto_created  # noqa: SLF001
+            for row in rows
+        )
         for obj, ids in listed:
             obj._pop_parent_rows(ids)  # noqa: SLF001 - the mixin's own pair
         return result

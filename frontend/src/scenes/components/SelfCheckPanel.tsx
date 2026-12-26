@@ -105,14 +105,14 @@ function ProposeCheckForm({
         data-testid="propose-check-name"
       />
       <Textarea
-        placeholder="What is this check meant to cover?"
+        placeholder="Purpose"
         value={intent}
         onChange={(e) => setIntent(e.target.value)}
         rows={2}
         data-testid="propose-check-intent"
       />
       <Textarea
-        placeholder="The situation it would serve"
+        placeholder="Situation"
         value={situationText}
         onChange={(e) => setSituationText(e.target.value)}
         rows={2}

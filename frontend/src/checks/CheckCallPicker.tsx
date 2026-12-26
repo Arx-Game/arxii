@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { DifficultyWord } from './DifficultyWord';
 import { DifficultyWordPicker } from './DifficultyWordPicker';
 import { useCheckCallPreview } from './queries';
@@ -48,7 +49,10 @@ export function CheckCallPicker({
                 data-testid="check-call-roller"
               >
                 <span>
-                  {roller.name} · level {roller.level}
+                  <LabelParts>
+                    {roller.name}
+                    {`level ${roller.level}`}
+                  </LabelParts>
                 </span>
                 {roller.difficulty_word !== null ? (
                   <DifficultyWord word={roller.difficulty_word} gap={roller.rank_gap} />

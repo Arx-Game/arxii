@@ -143,11 +143,9 @@ export function BoonAskForm({
 
         {kind === 'money' && (
           <div className="mb-3 flex flex-col gap-1">
-            {isLoading && <p className="text-xs text-muted-foreground">Weighing their purse…</p>}
+            {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
             {!isLoading && !moneyAvailable && (
-              <p className="text-xs text-muted-foreground">
-                They have nothing worth asking for; ask for something else instead.
-              </p>
+              <p className="text-xs text-muted-foreground">They have no money to ask for.</p>
             )}
             {sumOptions.map((option) => (
               <Button
@@ -166,7 +164,7 @@ export function BoonAskForm({
 
         {kind === 'material' && (
           <div className="mb-3 flex flex-col gap-2">
-            {isLoading && <p className="text-xs text-muted-foreground">Weighing their stores…</p>}
+            {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
             <Select
               value={materialCategoryId !== null ? String(materialCategoryId) : undefined}
               onValueChange={(value) => setMaterialCategoryId(Number(value))}
@@ -199,11 +197,9 @@ export function BoonAskForm({
 
         {kind === 'held_item' && (
           <div className="mb-3 flex flex-col gap-1">
-            {isLoading && <p className="text-xs text-muted-foreground">Recalling what you know…</p>}
+            {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
             {!isLoading && heldItems.length === 0 && (
-              <Button size="sm" variant="outline" disabled>
-                PLACEHOLDER: you know of nothing they hold.
-              </Button>
+              <p className="text-xs text-muted-foreground">No known items.</p>
             )}
             {heldItems.map((item) => (
               <Button
@@ -220,11 +216,9 @@ export function BoonAskForm({
 
         {kind === 'vault_item' && (
           <div className="mb-3 flex flex-col gap-1">
-            {isLoading && <p className="text-xs text-muted-foreground">Recalling what you know…</p>}
+            {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
             {!isLoading && vaultItems.length === 0 && (
-              <Button size="sm" variant="outline" disabled>
-                PLACEHOLDER: you know of nothing they hold.
-              </Button>
+              <p className="text-xs text-muted-foreground">No known items.</p>
             )}
             {vaultItems.map((item) => (
               <Button
@@ -242,7 +236,7 @@ export function BoonAskForm({
         {kind === 'deed' && (
           <Textarea
             className="mb-3"
-            placeholder="The deed you ask of them…"
+            placeholder="Deed"
             value={deedText}
             onChange={(event) => setDeedText(event.target.value)}
             rows={3}
@@ -254,7 +248,7 @@ export function BoonAskForm({
             Cancel
           </Button>
           <Button size="sm" disabled={!canConfirm} onClick={handleConfirm}>
-            Make the ask
+            Ask
           </Button>
         </div>
       </div>

@@ -29,10 +29,10 @@ logger = logging.getLogger(__name__)
 def is_moon_bound(sheet: CharacterSheet) -> bool:
     """Whether *sheet* carries a condition with a MOON_PULL control-loss trigger."""
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     return ConditionInstance.objects.filter(
-        _not_suppressed_q(),
+        in_force_q(),
         target_id=sheet.pk,
         condition__control_loss_triggers__fires_on=ControlLossFiresOn.MOON_PULL,
     ).exists()

@@ -21,7 +21,7 @@ describe('DisplaySettings line length', () => {
 
     expect(readingMeasure()).toBe('none');
     expect(screen.getByLabelText('Line length')).toHaveValue('full');
-    expect(screen.queryByLabelText('Reading measure')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Line width')).not.toBeInTheDocument();
   });
 
   it('caps the column at the measure once the player limits it', async () => {
@@ -33,7 +33,7 @@ describe('DisplaySettings line length', () => {
     expect(readingMeasure()).toBe('90ch');
     expect(loadPlayPreferences(1).limitMeasure).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('Reading measure'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Line width'), { target: { value: '100' } });
     expect(readingMeasure()).toBe('100ch');
   });
 

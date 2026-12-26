@@ -25,7 +25,6 @@ from evennia.utils.idmapper.models import flush_cache
 from actions.errors import NOT_ABLE_MESSAGE
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
@@ -192,12 +191,12 @@ class ADeathInAScene(JourneyCase):
 
     def test_she_lets_go_and_the_window_closes(self) -> None:
         ysmay = self.body("Ysmay")
-        self.assertIn("Only the dead may shuffle off.", self.telnet(ysmay, "retire"))
+        self.assertIn("You can only retire a character who has died.", self.telnet(ysmay, "retire"))
         self.dies()
 
         told = self.telnet(ysmay, "retire")
 
-        self.assertIn("You let go. This character is at rest; thank you for their story.", told)
+        self.assertIn("You let go. This character is at rest. Thank you for their story.", told)
         self.assertEqual(self.may_play("Ysmay"), (False, AT_REST))
         self.assertIn(
             "That character has been laid to rest; the window has closed.", self.honor("Hobb")
@@ -260,7 +259,6 @@ class KnockedOutAndWaking(JourneyCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()
         seed_survivability_content()
         config = get_vitals_consequence_config()
         config.wake_guaranteed_rounds = cls.GUARANTEED_ROUNDS
@@ -320,11 +318,11 @@ class KnockedOutAndWaking(JourneyCase):
 
         first_try = down + timedelta(seconds=SECONDS_PER_ROUND)
         told, rolls = self.wake_at(first_try, "Failure")
-        self.assertIn("Consciousness slips away from your grasp.", told)
+        self.assertIn("You try to wake and fail.", told)
         self.assertEqual(rolls, 1)
         # Straight away again: no second roll, however lucky it would have been.
         told, rolls = self.wake_at(first_try + timedelta(seconds=1), "Success")
-        self.assertIn("You are still sunk too deep to try again.", told)
+        self.assertIn("It is too soon to try to wake again.", told)
         self.assertEqual(rolls, 0)
 
         told, rolls = self.wake_at(first_try + timedelta(minutes=2), "Success")
@@ -340,7 +338,7 @@ class KnockedOutAndWaking(JourneyCase):
             self.blow()
 
         told, rolls = self.wake_at(deadline - timedelta(seconds=2), "Failure")
-        self.assertIn("Consciousness slips away from your grasp.", told)
+        self.assertIn("You try to wake and fail.", told)
         self.assertEqual(rolls, 1)
 
         told, rolls = self.wake_at(deadline + timedelta(seconds=2), "Failure")
@@ -422,5 +420,5 @@ class KnockedOutAndWaking(JourneyCase):
 
         told, rolls = self.wake_at(down + timedelta(seconds=SECONDS_PER_ROUND), "Success")
 
-        self.assertIn("You are dying; your body cannot find its way back yet.", told)
+        self.assertIn("You are dying. You cannot wake yet.", told)
         self.assertEqual(rolls, 0)

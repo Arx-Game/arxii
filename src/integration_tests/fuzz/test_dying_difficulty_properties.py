@@ -25,6 +25,7 @@ from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
+from world.checks.modifier_models import LevelTier
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
 from world.vitals.services import (
     calculate_death_difficulty,
@@ -57,6 +58,8 @@ class HowHardTheCheckIs(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         seed_doubling_ladder()
+        # The bonus points of a tier are another rule's: here a level is its own row and no more.
+        LevelTier.objects.all().delete()
 
     def _tune(self, **knobs: int) -> None:
         flush_cache()

@@ -96,16 +96,13 @@ describe('PledgeCard', () => {
   it('shows the labelled parts, the progress and each credit with its calculation', () => {
     render(<PledgeCard card={card()} characterId={3} />, { wrapper });
 
-    expect(screen.getByText('Pledge text · staff-authored')).toBeInTheDocument();
     expect(screen.getByText('Ready to close')).toBeInTheDocument();
-    expect(screen.getByText('Favor target · staff-authored')).toBeInTheDocument();
+    expect(screen.getByText('Favor target')).toBeInTheDocument();
     expect(screen.getByText('4 days left')).toBeInTheDocument();
     expect(screen.getByTestId('pledge-progress')).toHaveTextContent(
       '20 of 20 favor earned with Ombrin since pledging'
     );
-    expect(
-      screen.getByText('What earns favor with Ombrin for you · system-generated')
-    ).toBeInTheDocument();
+    expect(screen.getByText('What earns favor with Ombrin')).toBeInTheDocument();
     expect(screen.getByText('200% · Chosen')).toBeInTheDocument();
     expect(screen.getByTestId('pledge-credits')).toHaveTextContent(
       'carried 1 (held 30 days), own work 1 (made by the holder) = 2, x2 Silk = 4 points, eased 40. Success: 4 base, at 200% = +8'
@@ -194,9 +191,7 @@ describe('PledgeCard', () => {
     expect(rows[0]).toHaveTextContent('0 of 1');
     expect(rows[1]).toHaveTextContent('at the closing rite');
     expect(rows[1]).toHaveTextContent('1 of 2');
-    expect(screen.getByTestId('pledge-requests')).toHaveTextContent(
-      'cannot come out as a Critical Failure'
-    );
+    expect(screen.getByTestId('pledge-requests')).toHaveTextContent('cannot be a Critical Failure');
   });
 
   it('shows no requests table when the pledge asks for nothing', () => {
@@ -218,7 +213,7 @@ describe('PledgeCard', () => {
     render(<PledgeCard card={card({ retry_available: true, close_attempts: 1 })} />, {
       wrapper,
     });
-    expect(screen.getByText(/one more try is left within the span/)).toBeInTheDocument();
+    expect(screen.getByText(/You can try once more before the time runs out/)).toBeInTheDocument();
   });
 
   it('counts time left in days, then hours', () => {

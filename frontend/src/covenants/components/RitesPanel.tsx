@@ -49,7 +49,7 @@ interface RiteCardProps {
 }
 
 function RiteCard({ rite, ritual, isActiveMember, characterSheetId, onPerform }: RiteCardProps) {
-  const label = ritual?.name ?? `Rite #${rite.id}`;
+  const label = ritual?.name ?? 'Unknown rite';
 
   // Gate evaluation. Order the blocking reasons most-fundamental first.
   let blockedReason: string | null = null;
@@ -175,6 +175,7 @@ export function RitesPanel({ covenantId, isActiveMember, characterSheetId }: Rit
         <RitualSessionDraftDialog
           ritual={openRitual}
           characterSheetId={characterSheetId}
+          sessionReferences={[{ kind: 'COVENANT', ref_covenant_id: covenantId }]}
           open={true}
           onOpenChange={(next) => {
             if (!next) setOpenRiteId(null);

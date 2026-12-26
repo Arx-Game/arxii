@@ -195,8 +195,7 @@ A WIN `ITEM` line's item is a trophy of the deed the completion settles (#4530):
 `_deliver_reward_line` returns the item it minted, `resolve_stakes_for_completion` collects
 them in `granted_items`, and once `_settle_completion_legend` has minted its deeds the
 completion tail links each item to the deeds credited to its holder
-(`world.items.services.trophies.link_trophy`, which also makes the row-only reward a physical
-object). A WIN needs a Success outcome, so there is no separate outcome gate; a settlement
+(`world.items.services.trophies.link_trophy`). A WIN needs a Success outcome, so there is no separate outcome gate; a settlement
 that mints nothing (below the peril floor) links nothing. See `docs/systems/items.md`.
 
 ### `StakeOutcome` (PR2)
@@ -759,6 +758,7 @@ model/service/API/clearance-lifecycle detail: `docs/systems/custody.md`.
 | Lethal duel entry | `combat.duels.create_lethal_duel` → same | the PC's sheet |
 | Hostile cast seed/feed | `combat.cast_seed.seed_or_feed_encounter_from_cast` → same | caster + target sheets |
 | Mission acceptance | `missions.services.offer_handler.issue_mission` → `missions.services.beat.activate_stakes_for_instance` | accepting persona's sheet (no-op for a free run or an offer whose `MissionOfferDetails.source_beat` is null; live for a staked linked beat since #1780 — see ADR-0085) |
+| First act on a mission a GM assigned or a scene started (ADR-0104) | `missions.services.beat.activate_stakes_for_party`, called by `play.resolve_beat_option`, `submit_group_pick`, `cast_group_vote`, `support.declare_support` and `external_acts.satisfy_external_act` once the act is allowed and before it has a result (#5780) | every participant of the run, whoever acts first; one who joins later is added at the next act and the price stays |
 | Freeform scene | `declare_stakes` GM action (`actions/definitions/gm_stories.py`) | the scene's active participants' sheets |
 | Battle round 1 opening | `battles.services.begin_battle_round` → `battles.beat_wiring.activate_stakes_for_battle` | all enlisted ACTIVE participants' sheets, `scale_by_party_level=False` (see [Effective Risk](#effective-risk)) |
 
@@ -879,7 +879,7 @@ all enforce, in `validate()`
 isn't enough on POST):
 
 - the two-sided lock check (both old and new beat/stake on a re-point);
-- the ownership gate (`user_owns_beat_story`, staff bypass) — again both sides on
+- the gate on who runs the story (`user_owns_or_leads_story`, staff bypass) — again both sides on
   a re-point;
 - the completed-beat refusal (PR3; `StakeResolutionSerializer` and
   `StakeRewardLineSerializer`): no writes once `beat.outcome != UNSATISFIED`;
@@ -1068,7 +1068,7 @@ issues:
   `ResolveStakeInputSerializer` are removed (#3561)
 - `permissions.py` — `IsStaffOrReadOnly`, `IsStakeBeatStoryOwnerOrStaff`,
   `IsStakeResolutionBeatStoryOwnerOrStaff`,
-  `IsStakeRewardLineBeatStoryOwnerOrStaff`, `user_owns_beat_story`.
+  `IsStakeRewardLineBeatStoryOwnerOrStaff`, `user_owns_or_leads_story`.
   `CanResolveStake` is removed (#3561)
 - `migrations/0211_retire_stake_outcome_gm_pick.py` (#3561) - restructure:
   rewrites every `StakeOutcome.method="gm_pick"` row to `"machine"`, then

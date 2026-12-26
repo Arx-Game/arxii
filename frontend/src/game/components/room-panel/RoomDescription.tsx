@@ -12,7 +12,7 @@ export function RoomDescription({ description }: RoomDescriptionProps) {
     <div className="border-b px-3 py-2">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center gap-1 text-xs font-semibold uppercase text-muted-foreground"
+        className="section-label flex w-full items-center gap-1"
       >
         {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
         Description

@@ -24,7 +24,7 @@ describe('blendSummary', () => {
   it('formats multiple nonzero axes, ordered Sword→Shield→Crown, separated by ·', () => {
     expect(
       blendSummary({ sword_weight: '0.600', shield_weight: '0.000', crown_weight: '0.400' })
-    ).toBe('Sword 60% · Crown 40%');
+    ).toBe('Sword 60%, Crown 40%');
   });
 
   it('returns "Unaligned" when all weights are zero', () => {
@@ -41,7 +41,7 @@ describe('blendSummaryForMembership', () => {
         covenant_role: { sword_weight: '0.600', shield_weight: '0.400', crown_weight: '0.000' },
         anchor_role: { sword_weight: '1.000', shield_weight: '0.000', crown_weight: '0.000' },
       })
-    ).toBe('Sword 60% · Shield 40%');
+    ).toBe('Sword 60%, Shield 40%');
   });
 
   it('falls back to anchor_role weights when the resolved role is all-zero', () => {
@@ -50,7 +50,7 @@ describe('blendSummaryForMembership', () => {
         covenant_role: { sword_weight: '0.000', shield_weight: '0.000', crown_weight: '0.000' },
         anchor_role: { sword_weight: '0.600', shield_weight: '0.000', crown_weight: '0.400' },
       })
-    ).toBe('Sword 60% · Crown 40%');
+    ).toBe('Sword 60%, Crown 40%');
   });
 
   it('returns "Unaligned" when the resolved role is all-zero and anchor_role is missing', () => {

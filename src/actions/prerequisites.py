@@ -633,14 +633,8 @@ class IsRoomOwnerPrerequisite(Prerequisite):
 
 
 @dataclass
-class IsExitRoomOwnerPrerequisite(Prerequisite):
-    """The actor's active persona must own or tenant the exit's source room.
-
-    Mirrors IsRoomOwnerPrerequisite, but resolves the room from the ``exit``
-    kwarg's ``location`` (the room the exit sits in) rather than a
-    ``room_id`` kwarg or the actor's own location — door-lock commands name
-    an exit, not necessarily the room the actor currently stands in.
-    """
+class IsRoomTrusteePrerequisite(Prerequisite):
+    """The actor's active persona must own the anchor room or be its trustee (#5829)."""
 
     def is_met(
         self,
@@ -654,20 +648,59 @@ class IsExitRoomOwnerPrerequisite(Prerequisite):
         from world.locations.services import has_standing  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
+        room, error = _resolve_room_from_kwarg_or_location(actor, context)
+        if room is None:
+            return False, error
+        try:
+            sheet = actor.sheet_data
+        except (AttributeError, ObjectDoesNotExist):
+            return False, "Only characters can edit rooms."
+        persona = active_persona_for_sheet(sheet)
+        if has_standing(persona, room, at_least=LocationRole.TRUSTEE):
+            return True, ""
+        return False, "You don't own this room."
+
+
+@dataclass
+class IsExitRoomOwnerPrerequisite(Prerequisite):
+    """The actor's active persona must own or tenant a room the exit's door guards.
+
+    The room comes from the door (``room_the_lock_guards``), asked of the ``exit``
+    kwarg and its way back, so it does not matter which side the actor stands on.
+    A window's shutter is not a lock: ``door=False`` asks about the room it is in.
+    """
+
+    door: bool = True
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+        from world.apartments.doors import rooms_the_door_opens_to  # noqa: PLC0415
+        from world.locations.constants import LocationRole  # noqa: PLC0415
+        from world.locations.services import has_standing  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
         exit_obj = (context or {}).get("kwargs", {}).get("exit")
         if exit_obj is None:
             return False, "Lock/unlock which exit?"
-        room = exit_obj.location
-        if room is None:
-            return False, "That exit has no source room."
         try:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             return False, ONLY_CHARACTERS_MESSAGE
         persona = active_persona_for_sheet(sheet)
-        # TENANT (#3902): locking and unlocking a door is access control, which the
-        # ruling gives to a tenant and withholds from a guest.
-        if has_standing(persona, room, at_least=LocationRole.TENANT):
+        if self.door:
+            met = bool(rooms_the_door_opens_to(exit_obj, persona))
+        else:
+            # TENANT (#3902): access control, which a guest key is not.
+            met = exit_obj.location is not None and has_standing(
+                persona, exit_obj.location, at_least=LocationRole.TENANT
+            )
+        if met:
             return True, ""
         return False, "You don't have standing in that room."
 
@@ -1283,16 +1316,14 @@ def _same_ic_day_as_now(died_at: Any) -> bool:
         return False
     from django.utils import timezone  # noqa: PLC0415
 
-    from world.game_clock.services import (  # noqa: PLC0415
-        get_ic_date_for_real_time,
-        get_ic_now,
-    )
+    from world.game_clock.services import get_ic_elapsed, get_ic_now  # noqa: PLC0415
 
-    ic_now = get_ic_now()
-    died_ic = get_ic_date_for_real_time(died_at)
-    if ic_now is not None and died_ic is not None:
-        return died_ic.date() == ic_now.date()
-    return died_at.date() == timezone.now().date()
+    now = timezone.now()
+    ic_now = get_ic_now(real_now=now)
+    elapsed = get_ic_elapsed(died_at, now)
+    if ic_now is not None and elapsed is not None:
+        return (ic_now - elapsed).date() == ic_now.date()
+    return died_at.date() == now.date()
 
 
 def _seance_container_open(actor: Any, sheet: Any) -> bool:

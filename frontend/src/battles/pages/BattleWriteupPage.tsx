@@ -9,6 +9,7 @@
  * endpoint) per docs/systems/battles.md's guidance to not author a second
  * aggregate.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { Link, useParams } from 'react-router-dom';
 
 import { useBattleDetailQuery } from '../queries';
@@ -119,7 +120,10 @@ export function BattleWriteupPage() {
                 )}
               </div>
               <div className="text-xs text-muted-foreground">
-                VP: {side.victory_points}/{side.victory_threshold} · {side.posture}
+                <LabelParts>
+                  {`VP: ${side.victory_points}/${side.victory_threshold}`}
+                  {side.posture}
+                </LabelParts>
               </div>
             </div>
           ))}
@@ -200,7 +204,7 @@ export function BattleWriteupPage() {
           </div>
         ) : (
           <p className="text-sm text-muted-foreground" data-testid="battle-writeup-deeds-empty">
-            No legendary deeds have been recorded for this battle yet.
+            No legendary deeds.
           </p>
         )}
       </section>

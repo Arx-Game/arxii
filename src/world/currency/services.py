@@ -148,6 +148,51 @@ def can_spend_treasury(treasury: OrganizationTreasury, persona: Persona) -> bool
     ).exists()
 
 
+def _require_positive(amount: int) -> None:
+    if amount <= 0:
+        msg = "Transfers move a positive number of coppers."
+        raise ValidationError(msg)
+
+
+def lock_holders[Holder: (CharacterPurse, OrganizationTreasury)](
+    *holders: Holder,
+) -> list[Holder]:
+    """Lock every purse and treasury money moves between, and return them in the order given.
+
+    The locks are always taken in the same order, whoever pays: two people who pay each other
+    at the same moment would otherwise each hold one purse and wait for the other's. A caller
+    that makes several payments in one transaction locks all their holders first.
+    """
+    in_order = sorted(holders, key=lambda holder: (type(holder).__name__, holder.pk))
+    locked = {
+        holder: type(holder).objects.select_for_update().get(pk=holder.pk)
+        for holder in dict.fromkeys(in_order)
+    }
+    return [locked[holder] for holder in holders]
+
+
+def _require_balance(locked: CharacterPurse | OrganizationTreasury, amount: int) -> None:
+    if locked.balance < amount:
+        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
+        raise ValidationError(msg)
+
+
+def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
+    source: Holder, amount: int
+) -> Holder:
+    """Lock ``source`` and return it, or raise ValidationError when it holds too little.
+
+    ``transfer`` makes the same check for each payment. A caller that pays in several parts
+    asks this for the whole amount first, inside its own transaction and after
+    ``lock_holders`` for everybody it pays, so that no part can be refused after another was
+    paid: a rollback does not restore the purse in memory (ADR-0008).
+    """
+    _require_positive(amount)
+    (locked,) = lock_holders(source)
+    _require_balance(locked, amount)
+    return locked
+
+
 def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
     *,
     amount: int,
@@ -159,13 +204,11 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
 ) -> CurrencyTransfer:
     """Move ``amount`` coppers; null source = mint (faucet), null dest = sink.
 
-    Atomic with row locks; raises ValidationError on a non-positive amount,
+    Atomic with row locks (``lock_holders``); raises ValidationError on a non-positive amount,
     a void transfer (no source AND no destination), double sources or
     destinations, or insufficient funds.
     """
-    if amount <= 0:
-        msg = "Transfers move a positive number of coppers."
-        raise ValidationError(msg)
+    _require_positive(amount)
     if from_purse is not None and from_treasury is not None:
         msg = "A transfer has at most one source."
         raise ValidationError(msg)
@@ -179,15 +222,14 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
         raise ValidationError(msg)
 
     with transaction.atomic():
+        locked = lock_holders(*(row for row in (source, destination) if row is not None))
         if source is not None:
-            source = type(source).objects.select_for_update().get(pk=source.pk)
-            if source.balance < amount:
-                msg = f"Insufficient funds: {format_coppers(source.balance)} on hand."
-                raise ValidationError(msg)
+            source = locked[0]
+            _require_balance(source, amount)
             source.balance -= amount
             source.save(update_fields=["balance"])
         if destination is not None:
-            destination = type(destination).objects.select_for_update().get(pk=destination.pk)
+            destination = locked[-1]
             destination.balance += amount
             destination.save(update_fields=["balance"])
         return CurrencyTransfer.objects.create(
@@ -220,18 +262,14 @@ def withdraw_from_treasury(
         raise ValidationError(msg)
     return transfer(
         amount=amount,
-        reason=reason or f"treasury withdrawal by {persona}",
+        reason=reason or f"treasury withdrawal by {persona.name}",
         from_treasury=treasury,
         to_purse=get_or_create_purse(persona.character_sheet),
     )
 
 
 def _instrument_template(denomination: str):
-    """Lazy ItemTemplate per denomination (repo bans seed migrations).
-
-    PLACEHOLDER descriptions — instrument flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate per denomination (repo bans seed migrations)."""
     from world.currency.constants import Denomination  # noqa: PLC0415
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
@@ -240,8 +278,7 @@ def _instrument_template(denomination: str):
         name=f"{label} (coin)",
         defaults={
             "description": (
-                f"PLACEHOLDER A minted {label}, worth "
-                f"{format_coppers(DENOMINATION_VALUES[denomination])}."
+                f"A minted {label} worth {format_coppers(DENOMINATION_VALUES[denomination])}."
             ),
         },
     )
@@ -260,8 +297,7 @@ def mint_instrument(
     The fee is a sink (#923); the face value is *conserved* — it leaves the
     ledger and lives inside the instrument until redemption.
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     face_value = DENOMINATION_VALUES[denomination]
     fee = int(face_value * MINT_FEE_PCT)
@@ -279,18 +315,12 @@ def mint_instrument(
                 from_purse=from_purse,
                 from_treasury=from_treasury,
             )
-        instance = ItemInstance.objects.create(
-            template=_instrument_template(denomination),
-            holder_character_sheet=holder_sheet,
-        )
+        instance = create_item_for_character(_instrument_template(denomination), holder_sheet)
         CurrencyInstrumentDetails.objects.create(
             item_instance=instance,
             denomination=denomination,
             face_value=face_value,
         )
-        # Coin is physical money (#1909): born as a real object in the
-        # minter's inventory so it can be dropped/given/stowed/stolen.
-        materialize_item_game_object(instance, holder_sheet)
     return instance
 
 
@@ -300,7 +330,7 @@ def _loose_cache_template():
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Loose coins",
-        defaults={"description": "PLACEHOLDER A handful of mixed coins."},
+        defaults={"description": "A handful of mixed coins."},
     )
     return template
 
@@ -320,8 +350,7 @@ def mint_loose_cache(
     (``redeem_instrument`` handles deposit unchanged — it is face_value-driven).
     """
     from world.currency.constants import Denomination  # noqa: PLC0415
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     with transaction.atomic():
         transfer(
@@ -330,18 +359,12 @@ def mint_loose_cache(
             from_purse=from_purse,
             from_treasury=from_treasury,
         )
-        instance = ItemInstance.objects.create(
-            template=_loose_cache_template(),
-            holder_character_sheet=holder_sheet,
-        )
+        instance = create_item_for_character(_loose_cache_template(), holder_sheet)
         CurrencyInstrumentDetails.objects.create(
             item_instance=instance,
             denomination=Denomination.LOOSE,
             face_value=amount,
         )
-        # Coin is physical money (#1909): born as a real object in the
-        # minter's inventory so it can be dropped/given/stowed/stolen.
-        materialize_item_game_object(instance, holder_sheet)
     return instance
 
 
@@ -380,19 +403,16 @@ def redeem_instrument(
 
 
 def _favor_token_template():
-    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``).
-
-    PLACEHOLDER description — Golden Hare flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``)."""
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Golden Hare",
         defaults={
             "description": (
-                "PLACEHOLDER A gold coin stamped with a hare whose eyes are two "
-                "flecks of emerald. One deed done, waiting to be called in."
+                "A gold coin stamped with a hare whose eyes are two "
+                "flecks of emerald. It stands for one deed done "
+                "that can be called in."
             ),
         },
     )
@@ -412,23 +432,15 @@ def mint_favor_token(
     Hare is deed-backed, not money-backed; ordinary item give/trade already
     moves it once minted (no market machinery).
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     with transaction.atomic():
-        instance = ItemInstance.objects.create(
-            template=_favor_token_template(),
-            holder_character_sheet=recipient_character,
-        )
-        token = FavorTokenDetails.objects.create(
+        instance = create_item_for_character(_favor_token_template(), recipient_character)
+        return FavorTokenDetails.objects.create(
             item_instance=instance,
             issuing_organization=org,
             provenance_note=provenance_note,
         )
-        # Coin is physical (#1909 precedent): born as a real object in the
-        # recipient's inventory so it can be dropped/given/stowed/stolen/traded.
-        materialize_item_game_object(instance, recipient_character)
-    return token
 
 
 def redeem_favor_token(token: FavorTokenDetails, *, redeemer_org: Organization) -> None:

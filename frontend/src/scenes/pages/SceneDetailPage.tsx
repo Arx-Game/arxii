@@ -1,11 +1,11 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
-import { createActionRequest, fetchPlaces } from '../actionQueries';
-import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
+import { fetchPlaces } from '../actionQueries';
+import { useAttachedAction } from '../attachedActionRequest';
 import { useDetachedActionIds } from '../useDetachedActionIds';
 import { SceneHeader } from '../components/SceneHeader';
 import { SceneInteractionPanel } from '../components/SceneInteractionPanel';
@@ -31,7 +31,6 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 import { CharacterCardDrawer } from '@/game/components/CharacterCardDrawer';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 import type { PoseUnitAvatarClickPersona } from '../components/PoseUnit';
-import type { ActionAttachmentInfo, AttachedActionFields } from '../actionTypes';
 import { useAccount, useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -61,7 +60,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { UnseenPresenceRow } from '@/game/components/room-panel/UnseenPresenceRow';
 
 function EncounterChooser({
@@ -89,7 +87,10 @@ function EncounterChooser({
           )}
           aria-pressed={entry.id === encounterId}
         >
-          #{entry.id} · {(entry.encounter_type ?? 'encounter').replace(/_/g, ' ')}
+          <LabelParts>
+            {`#${entry.id}`}
+            {(entry.encounter_type ?? 'encounter').replace(/_/g, ' ')}
+          </LabelParts>
         </button>
       ))}
     </div>
@@ -294,10 +295,10 @@ export function SceneDetailPage() {
   );
   const personaId = actingPersonaId(activeEntry);
   const liveRoom = session?.room;
-  const hasUnseenPresence =
-    liveRoom != null && liveRoom.id === scene?.location?.id
-      ? Boolean(liveRoom.has_unseen_presence)
-      : Boolean(scene?.has_unseen_presence);
+  const isInSceneRoom = liveRoom != null && liveRoom.id === scene?.location?.id;
+  const hasUnseenPresence = isInSceneRoom
+    ? Boolean(liveRoom.has_unseen_presence)
+    : Boolean(scene?.has_unseen_presence);
   const characterSheetId = activeEntry?.character_id ?? 0;
   // The active character's own RosterEntry id (#2156 Task 7) — the FriendButton's
   // `viewerEntryId` inside the character-card drawer.
@@ -314,75 +315,15 @@ export function SceneDetailPage() {
   const [composerMode, setComposerMode] = useState<ComposerMode>({
     command: 'pose',
     targets: [],
-    label: `Pose → Room`,
+    label: 'Pose in Room',
   });
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
-  const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
-  const queryClient = useQueryClient();
-
-  const submitAction = useMutation({
-    mutationFn: ({
-      action,
-      context,
-      interactionRequestId,
-    }: {
-      action: ActionAttachmentInfo;
-      clientRequestId: string;
-      context?: AttachedActionFields;
-      /** The send the action goes with (#5381); absent for a line that went as raw text. */
-      interactionRequestId?: string;
-    }) =>
-      createActionRequest(id, {
-        action_key: action.actionKey,
-        target_persona_id: action.targetPersonaId,
-        technique_id: action.techniqueId,
-        // What the roll is about, the reverie spent on it, and the action's set-up:
-        // effort, thread pull and aim (#5381).
-        ...context,
-        // The server stores the action with this send, so its readers read that the
-        // action is being tried until the target answers.
-        interaction_request_id: interactionRequestId,
-      }),
-    onSuccess: (_result, variables) => {
-      attachedActionGuard.current.succeed(variables.clientRequestId);
-      setActionAttachment(null);
-      refreshActionOutcome(queryClient, id, activeEntry?.character_id ?? null);
-    },
-    onError: (error: Error, variables) => {
-      attachedActionGuard.current.fail(variables.clientRequestId);
-      toast.error(error.message);
-      // Keep the attachment so user can retry
-    },
-  });
-
-  const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
-
-  const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
-      const correlationId =
-        clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
-      if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({
-        action,
-        clientRequestId: correlationId,
-        context,
-        interactionRequestId: clientRequestId,
-      });
-    },
-    [submitAction]
-  );
+  const { actionAttachment, handleSubmitAction, handleActionAttach, handleActionDetach } =
+    useAttachedAction(id, personaId, activeEntry?.character_id ?? null);
 
   const handleTargetConsumed = useCallback(() => {
     setPendingTarget(null);
-  }, []);
-
-  const handleActionAttach = useCallback((action: ActionAttachmentInfo) => {
-    setActionAttachment(action);
-  }, []);
-
-  const handleActionDetach = useCallback(() => {
-    setActionAttachment(null);
   }, []);
 
   // Update the default label when scene name loads
@@ -399,8 +340,13 @@ export function SceneDetailPage() {
   // drawer instead of silently no-oping — mirrors GamePage.tsx's provider.
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
   const handleWhisper = useCallback(
-    (name: string) => {
-      handleComposerModeChange({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+    ({ id, name }: PoseUnitAvatarClickPersona) => {
+      handleComposerModeChange({
+        command: 'whisper',
+        targets: [name],
+        targetPersonaId: id,
+        label: `Whisper to ${name}`,
+      });
       setCardPersona(null);
     },
     [handleComposerModeChange]
@@ -419,11 +365,16 @@ export function SceneDetailPage() {
     queryFn: () => fetchPlaces(placesRoomId!),
     enabled: !!placesRoomId,
   });
-  // #3760 Task 10 fix — `currentPlace` (not just the boolean) is threaded down to
+  // #3760 Task 10 fix — `currentPlaceId` (not just the boolean) is threaded down to
   // CommandInput so tt (tabletalk) can dispatch via executeAction with a real
   // place kwarg, mirroring GamePage.tsx's identical fix.
-  const currentPlace = placesData?.results?.find((place) => place.viewer_is_present);
-  const isAtPlace = !!currentPlace;
+  // While the character stands in the scene's room the live room state has the seat, so one
+  // taken by a typed command or in another client counts at once (#5778). The list of places
+  // is read again only when the seat is changed on this page.
+  const listedPlaceId = placesData?.results?.find((place) => place.viewer_is_present)?.id ?? null;
+  const currentPlaceId =
+    isInSceneRoom && isConnected ? (liveRoom.viewer_place_id ?? null) : listedPlaceId;
+  const isAtPlace = currentPlaceId !== null;
 
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.
@@ -557,14 +508,14 @@ export function SceneDetailPage() {
               )}
               {/* #3565 - the mission scenario a scene's beats run on; self-hides
               for non-participants, so it's mounted for every viewer. */}
-              {scene && <ScenarioCard scene={scene} />}
+              {scene && <ScenarioCard key={scene.id} scene={scene} />}
 
               {/* Main interaction area with threading */}
               <SceneInteractionPanel
                 sceneId={id}
                 roomName={roomName}
                 onComposerModeChange={handleComposerModeChange}
-                onAddTarget={setPendingTarget}
+                onAddTarget={isActive && activeCharacter ? setPendingTarget : undefined}
                 onAttachAction={handleActionAttach}
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}
@@ -588,6 +539,7 @@ export function SceneDetailPage() {
                         onUndoDetach={handleUndoDetach}
                       />
                       <CommandInput
+                        key={activeCharacter}
                         character={activeCharacter}
                         characterSheetId={characterSheetId > 0 ? characterSheetId : null}
                         composerMode={composerMode}
@@ -604,7 +556,7 @@ export function SceneDetailPage() {
                         detachedActionIds={detachedActionIds}
                         onPoseSubmitted={handlePoseSubmitted}
                         isAtPlace={isAtPlace}
-                        currentPlaceId={currentPlace?.id ?? null}
+                        currentPlaceId={currentPlaceId}
                         speakingAs={
                           activeEntry
                             ? {

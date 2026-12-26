@@ -22,6 +22,12 @@ read it when working on a specific command. The traps that apply to every comman
   frame the web client could not place, so it was silent there; this reproduces
   Evennia's wording (near-miss suggestions via `string_suggestions`, double-quoted,
   joined with "or") and sends it typed `error`. Telnet output is byte-identical. Also
+- **`evennia_overrides/moderation.py`**: `CmdBan`, `CmdUnban` and `CmdBoot` (#5679). `ban`
+  is our own `func`: it splits the line at its first colon, takes an address only with `/ip`, asks
+  first when no account has the name, and ends the sessions the ban covers. `unban` takes one ban off
+  the list as it is when staff answer its question. `boot` is our own `func`: it ends each
+  session through `ServerSessionHandler.end_session` so that the web client stays out. The whole
+  picture is in `docs/systems/registration.md`, "Bans and boot".
 - **`CmdOOC`** (`ooc <message>`, `evennia_overrides/communication.py`, #4337): out-of-character
   speech to the room through `OOCSayAction` (key `ooc`): `<OOC> Name says: text`, typed `ooc`
   for the web feed, sent to the `say` audience (the broadcast-exclusion seam) minus anyone who
@@ -99,7 +105,7 @@ read it when working on a specific command. The traps that apply to every comman
   plain sword (Common quality).", "The work fails; Glow does not take.", "You craft Fang
   (Common quality).", "You strip Glow from plain sword."): they had returned data alone,
   so telnet said nothing either way. A failed `craft create` still makes the item, at
-  the floor tier (#2886). `craft quote` still prints the cost dataclass's repr.
+  the floor tier (#2886).
 - **`investigation.py`**: `CmdSearch` (`search`, alias `investigate`, #1866) — a bare
   telnet delegate to the pre-existing `SearchAction` (`actions/definitions/
   investigation.py`), which had zero telnet command before. Mirrors `CmdRest`'s
@@ -111,7 +117,7 @@ read it when working on a specific command. The traps that apply to every comman
   opened at a real Lab are typed in
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SearchingTheRoom`,
   #3657 tranche 18; the hand-built `tests/test_investigation.py`, which mocked the
-  action, is gone). The actions' lines still carry their PLACEHOLDER marker.
+  action, is gone).
 - **`outfit.py`**: `CmdOutfit` (`outfit`, #1866) — the outfit CRUD + wear/present
   namespace. One `ArxCommand` routes a leading subverb (`save`/`rename`/`delete`/
   `addslot`/`removeslot`/`wear`/`undress`/`present`) to `SaveOutfitAction`/
@@ -196,6 +202,9 @@ read it when working on a specific command. The traps that apply to every comman
   13: a guest kept out and let through, the Lockpicking check rolled for real, the room
   lines and the deeds); the hand-built `tests/test_door.py`, which mocked every action's
   `run`, is gone.
+  `CmdKnock` (`knock <exit>`), `CmdVisit` (`visit`, `visit <name>`) and
+  `CmdAllowForcing`/`CmdForbidForcing` (`door allow`/`door forbid`) are the apartment acts
+  (#5819, `docs/systems/apartments.md`); `sheet/homes` is in `commands/account/sheet_sections.py`.
 - **`offer_registry.py`**: `OfferHandler` protocol, `_REGISTRY`, `register_offer_handler`,
   `get_all_pending`, `find_handler` — pure-Python in-process registry; no DB model.
 - **`offer_response.py`** is gone (#5406): `decline` and its alias `deny` are `CmdDecline` in `consent.py`,
@@ -249,7 +258,7 @@ read it when working on a specific command. The traps that apply to every comman
   found only for the one who runs the fight: anyone else is told `'<typed>' not found.`, so a
   typed name tells them nothing about who is in it. Typed in
   `integration_tests/test_running_an_encounter_journeys.py`.
-- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `invoke=` option or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. A telnet request is sent with no pose, so the room reads nothing until its result. `CmdAccept` (extended to check offer registry first; consent
+- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `invoke=` option or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. An NPC nobody plays has answered already, so the actor reads the result instead (#5777). A telnet request is sent with no pose, so the room reads nothing until its result; the target reads one line with the words to type (`world.scenes.request_prompts`). `CmdAccept` (extended to check offer registry first; consent
   fall-through unchanged), `CmdDecline` (`decline`, alias `deny`) — target responses. All call `create_action_request` / `respond_to_action_request` — the same service the web viewset calls.
   Every player path (the verb in and out of a scene, no target, an absent name, `accept`,
   `deny`, `accept/<band> <id>`, `deny/blacklist`, nothing pending) is typed through the
@@ -360,7 +369,7 @@ read it when working on a specific command. The traps that apply to every comman
     - organization induction: `organization=<name>` (the non-Covenant organization to induct into)
   - `ritual join <id> [<extra k=v ...>]` — accept your invitation; adapter-specific join
     kwargs:
-    - soul-tether: `role=sinner|sineater`
+    - soul-tether: `role=sinner|sineater`, and `resonance=<name>` for the Sinner's own half
     - covenant induction: `role=<covenant role name>` (inductee picks their role)
     - banner-call: no extra tokens (members simply accept)
     - Durance: `testament=<oration>` (inductee's oration) + `path=<name>` (optional
@@ -585,8 +594,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`battle.py`**: `CmdBattle` (`battle`, #1592/#1710/#1712/#1713/#1715/#2010/#2007) — the
   large-scale-battle namespace. One `ArxCommand` routes a leading subverb (`battle declare
   strike/support/rescue/rout/rally/repel/hold/breach/fortify/set_environment/move/reposition
-  ... with <technique>` / `battle duel <front> vs <boss name>` / `round` / `resolve` /
-  `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
+  ... with <technique>` / `battle duel <front> vs <boss name> pool=<threat pool>` / `round` /
+  `resolve` / `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
   all via `Action().run()` directly. GM staging subverbs (#2010 — turn a catalog pick into a live
   Battle): `battle create <name> [risk=<level>] [map=<blueprint>]` → `CreateBattleAction`;
   `battle stage <blueprint> [replace]` → `StageBattleMapAction`; `battle spawn <template>
@@ -1050,7 +1059,16 @@ read it when working on a specific command. The traps that apply to every comman
   purse are typed through the handler in `integration_tests/test_keeping_a_house_journeys.py`
   (`OpeningAPortal`, #3657 tranche 13; the hand-built `tests/test_portals_command.py` is
   gone): a tenant installs, only the owner dissolves.
-- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. Thin read over
+- **`evennia_overrides/client_settings.py`**: `CmdNick` and `CmdOption` (#5699), Evennia's
+  commands with a check on what is typed. `evennia_extensions/nicks.py` holds a nick's limits
+  (80 characters and 10 wildcards in the text it matches, 1,000 characters and 10 `$`-markers in
+  its replacement, 100 nicks) and matches it in bounded time; a nick saved past a limit is not
+  used. `server/conf/screen_size.py` keeps a width in 20 to 500 and a height in 5 to 500 for
+  `option`, for what a client reports and for the sizes an account saved. `nick` sits
+  in the `AccountCmdSet` alone and serves a character too.
+- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. An account command since #5699, so a
+  player with no character in play reads it too; Evennia's `who`, which lists accounts, and its
+  alias `doing` are removed. Thin read over
   `world.scenes.presence.who_listing`: online characters by **active** persona with a **coarse**
   idle marker (active / idle / away — never exact, so identical idle times can't out an account's
   alts). The web game-view "Who" tab + the `/api/areas/presence/` endpoint share the same service.
@@ -1130,8 +1148,9 @@ read it when working on a specific command. The traps that apply to every comman
   for a companion, archetype, gift, target or ally, and the generated usage lines. The hub, a
   real Bind Attempt forced each way, emote, mount/dismount, release, the fighting verbs'
   refusals outside any fight and the promotion of a summon are typed in
-  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); the fight,
-  deploy and order inside a fight stay with `world/companions/tests` and `world/combat/tests`.
+  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); fight,
+  deploy, order and the promotion of a charmed enemy inside a fight are in
+  `integration_tests/test_a_companion_in_the_fight_journeys.py`.
 - **`crafting_station.py`**: `CmdLabStation` (`lab`, #1234) — the Lab
   crafting-station namespace. One `DispatchCommand` routes a leading subverb
   (`lab install [level=<n>]` / `lab upgrade level=<n>` / `lab repair

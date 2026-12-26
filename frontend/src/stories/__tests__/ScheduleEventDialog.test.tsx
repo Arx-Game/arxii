@@ -13,6 +13,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
+import { ApiError } from '@/lib/errors';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { ScheduleEventDialog } from '../components/ScheduleEventDialog';
 import type { GMQueueAssignedRequest } from '../types';
@@ -261,15 +262,14 @@ describe('ScheduleEventDialog', () => {
     const user = userEvent.setup();
     const mutateMock = makeCreateMock();
 
-    const mockErrorResponse = {
-      json: () =>
-        Promise.resolve({
-          non_field_errors: ['Only OPEN session requests can be scheduled.'],
-        }),
-    };
+    const refusal = 'A private event cannot be held in a publicly-listed room.';
 
     mutateMock.mockImplementation((_vars, callbacks) => {
-      callbacks?.onError?.({ response: mockErrorResponse }, _vars, undefined);
+      callbacks?.onError?.(
+        new ApiError(refusal, { status: 400, fieldErrors: { non_field_errors: [refusal] } }),
+        _vars,
+        undefined
+      );
     });
 
     renderWithProviders(<ScheduleEventDialog request={openRequest} />);
@@ -293,7 +293,7 @@ describe('ScheduleEventDialog', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Only OPEN session requests can be scheduled/i)).toBeInTheDocument();
+      expect(screen.getByText(refusal)).toBeInTheDocument();
     });
   });
 

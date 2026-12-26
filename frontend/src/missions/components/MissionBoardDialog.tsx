@@ -115,7 +115,7 @@ export function MissionBoardDialog({
           <p className="text-sm" data-testid="board-take-journal-link">
             Taken —{' '}
             <Link to="/missions/journal" className="underline">
-              open your journal
+              open the journal
             </Link>{' '}
             to begin.
           </p>

@@ -31,6 +31,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
+from world.apartments.doors import without_apartments
 from world.areas.constants import UNFINISHED_ROOM_DESC
 from world.areas.filters import AreaFilter
 from world.areas.grid_services import exits_from_rooms, one_way_exit_ids
@@ -534,8 +535,10 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
         term = (request.query_params.get("search") or "").strip()  # noqa: USE_FILTERSET
         if not term:
             return Response([])
-        hit_qs = RoomProfile.objects.filter(
-            Q(objectdb__db_key__icontains=term) | Q(fixture_key__icontains=term)
+        hit_qs = without_apartments(
+            RoomProfile.objects.filter(
+                Q(objectdb__db_key__icontains=term) | Q(fixture_key__icontains=term)
+            )
         )
         covered = _covered_area_ids(request)
         if covered is not None:

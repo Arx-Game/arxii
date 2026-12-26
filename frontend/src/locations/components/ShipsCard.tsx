@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { AlertTriangle } from 'lucide-react';
@@ -36,8 +37,11 @@ export function ShipsCard({ ships }: Props) {
                   )}
                 </div>
                 <p className="text-muted-foreground">
-                  Hull {ship.effective_hull} · Handling {ship.effective_handling} · Armament{' '}
-                  {ship.effective_armament}
+                  <LabelParts>
+                    {`Hull ${ship.effective_hull}`}
+                    {`Handling ${ship.effective_handling}`}
+                    {`Armament ${ship.effective_armament}`}
+                  </LabelParts>
                 </p>
                 {(ship.owner_covenant_name ?? ship.owner_persona_name) && (
                   <p className="text-xs text-muted-foreground">

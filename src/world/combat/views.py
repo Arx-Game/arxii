@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from evennia.accounts.models import AccountDB
@@ -17,17 +16,20 @@ from evennia.objects.models import ObjectDB
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
+from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer, Serializer
-from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
+from actions.target_resolution import LABELS_KWARG
 from actions.types import ActionRef, ActionResult, DispatchResult
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import readable_sheet_ids
 from world.areas.positioning.models import Position
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import (
@@ -78,6 +80,7 @@ from world.combat.serializers import (
     CreatureTemplateSerializer,
     DigDeepSerializer,
     DuelChallengeSerializer,
+    EncounterCreateSerializer,
     EncounterDetailSerializer,
     EncounterListSerializer,
     EncounterSettingsSerializer,
@@ -106,12 +109,16 @@ from world.combat.services import (
     remove_opponent,
     remove_participant,
     resolve_opponent_level,
-    resolve_round,
     scan_round_combos,
     update_encounter_settings,
 )
+from world.combat.services.declarations.declaration_validation import RoundStepRefusedError
 from world.combat.services.declarations.rally import rally_resonance_choices
+from world.combat.services.encounter.participant import SeatRefusedError
+from world.combat.services.encounter.pause import FightPausedError, toggle_pause
+from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
+from world.conditions.services import in_force_q
 from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
 from world.items.models import ItemInstance
@@ -136,15 +143,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Fixed error messages for API responses (never expose raw exception strings).
-_ERR_NOT_PARTICIPANT = "Not a participant in this encounter."
-_ERR_NO_ACTION = "No action declared for this round."
+_ERR_NOT_PARTICIPANT = "You are not in this fight."
+_ERR_NO_ACTION = "You have not declared an action this round."
 _ERR_ALREADY_JOINED = "Already in this encounter."
 _ERR_CHARACTER_NOT_YOURS = "You do not currently play that character."
 _ERR_ADD_PARTICIPANT = "Failed to add participant."
-_ERR_DECLARE_FAILED = "Failed to declare action."
-_ERR_INVALID_STATUS = "Encounter is not in a valid status for this action."
+_ERR_DECLARE_FAILED = "Your action was not declared."
+_ERR_INVALID_STATUS = "You cannot do that at this stage of the fight."
 _ERR_ALREADY_COMPLETED = "Encounter is already completed."
-_ERR_COMBO_UPGRADE = "Cannot upgrade to the requested combo."
+_ERR_COMBO_UPGRADE = "You cannot upgrade to that combo."
 _ERR_REMOVE_OPPONENT = "Opponent is not active in this encounter."
 
 
@@ -228,9 +235,17 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
         """
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
+
+        problem = lethal_duel_problem(cast(AccountDB, request.user))
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = ProposeLethalDuelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -243,7 +258,7 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         room = scene.room or challenged_sheet.character.db_location
         if room is None:
             return Response(
-                {"detail": "No room resolvable for this duel."},
+                {"detail": "This duel has no room."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -380,7 +395,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
     """Named NPCs a GM may stand as an opponent (#4373), by name.
 
     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-    ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+    ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
     on one of the story's beats, for its scene GMs) scopes it to the personas that story
     already uses (``story_npc_personas``). Staff see every persona when they name no story.
     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -397,6 +412,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
         from world.standoffs.services.character_profile import (  # noqa: PLC0415
             opted_in_personas,
         )
+        from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
         from world.stories.services.cast import story_npc_personas  # noqa: PLC0415
 
         user = self.request.user
@@ -417,7 +433,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
             return Persona.objects.none()
         allowed = (
             user.is_staff
-            or story.owners.filter(id=user.id).exists()
+            or user_owns_or_leads_story(user, story)
             or (
                 encounter is not None
                 and encounter.scene is not None
@@ -477,8 +493,13 @@ class EscalationCurveViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
+class CombatEncounterViewSet(
+    ActingPersonaMixin, CreateModelMixin, RetrieveModelMixin, ListModelMixin, GenericViewSet
+):
     """ViewSet for combat encounter lifecycle and player actions."""
+
+    # No raw update or delete (#5034): an encounter changes only through its own actions,
+    # which check the GM's risk cap and keep the fight's state whole.
 
     filter_backends = [DjangoFilterBackend]
     filterset_class = CombatEncounterFilter
@@ -487,17 +508,17 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def perform_create(self, serializer: BaseSerializer[CombatEncounter]) -> None:
         """Create the encounter, then apply the shared post-creation defaults (#3388).
 
-        The web GM-start-encounter flow (#3067) only supplies ``scene`` — the room
-        defaulting and escalation-curve assignment now live in
-        ``world.combat.services.finalize_new_encounter``, shared with telnet's
-        ``CreateEncounterAction`` so both callers get byte-identical behavior. An
-        explicit ``room`` sent by the client always wins (unchanged).
+        The room is always the scene's. The room defaulting and escalation-curve
+        assignment live in ``world.combat.services.finalize_new_encounter``, shared
+        with telnet's ``CreateEncounterAction`` so both callers get byte-identical
+        behavior.
         """
         from world.combat.services import finalize_new_encounter  # noqa: PLC0415
 
         encounter = serializer.save()
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=cast(AccountDB, self.request.user))
 
+    @extend_schema(request=EncounterCreateSerializer, responses={201: EncounterDetailSerializer})
     def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Create, then re-serialize through the prefetch-primed queryset (#3067).
 
@@ -523,6 +544,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         # request's active conditions in context.
         encounter = self.get_object()
         context = self.get_serializer_context()
+        context["viewer_character_ids"] = self._viewer_character_ids(request)
         self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
         return Response(self.get_serializer_class()(encounter, context=context).data)
@@ -554,12 +576,14 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             return [IsAuthenticated(), IsEncounterParticipant()]
         if self.action == "join":
             return [IsAuthenticated(), IsInEncounterRoom()]
-        # GM actions: create, update, destroy, begin_round, resolve_round, etc.
+        # GM actions: create, begin_round, resolve_round, etc.
         return [IsAuthenticated(), IsEncounterGMOrStaff()]
 
     def get_serializer_class(self) -> type[Serializer]:
         if self.action == "list":
             return EncounterListSerializer
+        if self.action == "create":
+            return EncounterCreateSerializer
         return EncounterDetailSerializer
 
     def _active_conditions_by_object_id(
@@ -570,7 +594,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
 
         Keyed by the ObjectDB pk of each participant's character and each
         opponent's objectdb. The filter mirrors ``get_active_conditions``
-        (suppression, select_related); visibility filtering and display-priority
+        (suppression, fading, select_related); visibility filtering and display-priority
         ordering run in the serializer. Loaded per request and passed through
         serializer context (ADR-0260), never left on the idmapper-shared ObjectDB
         (ADR-0263).
@@ -579,12 +603,8 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         object_ids |= {
             o.objectdb_id for o in encounter.opponents_cached if o.objectdb_id is not None
         }
-        not_suppressed = Q(is_suppressed=False) | Q(
-            suppressed_until__isnull=False,
-            suppressed_until__lt=timezone.now(),
-        )
         rows = ConditionInstance.objects.filter(
-            not_suppressed, target_id__in=object_ids
+            in_force_q(), target_id__in=object_ids
         ).select_related(
             "condition", "condition__category", "current_stage", "source_item__template"
         )
@@ -689,7 +709,11 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         """Begin a new declaration phase."""
         encounter = self.get_object()
         try:
-            began = begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
+            began = begin_round_or_break_standoff(
+                encounter, initiated_by_pc_side=None, opened_by_a_person=True
+            )
+        except RoundStepRefusedError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError:
             return Response(
                 {"detail": _ERR_INVALID_STATUS},
@@ -712,8 +736,8 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         """
         encounter = self.get_object()
         try:
-            resolve_round(encounter)
-        except ActionDispatchError as exc:
+            resolve_or_put_back(encounter)
+        except (ActionDispatchError, FightPausedError, RoundStepRefusedError) as exc:
             return Response(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -744,6 +768,11 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 encounter,
                 sheet,
                 covenant_role=covenant_role,
+            )
+        except SeatRefusedError as exc:
+            return Response(
+                {"detail": exc.user_message},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         except Exception:
             logger.exception(
@@ -920,8 +949,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def pause(self, request: Request, pk: int | None = None) -> Response:
         """Pause or unpause the encounter timer."""
         encounter = self.get_object()
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        toggle_pause(encounter)
         # save() updates the identity map — no re-fetch needed
         return self._serialize_encounter(request, encounter)
 
@@ -1028,8 +1056,8 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 {"detail": _ERR_NO_ACTION},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self._dispatch_combat_action(participant.character_sheet.character, "combat_ready")
-        return self._serialize_encounter(request, encounter)
+        result = self._dispatch_combat_action(participant.character_sheet.character, "combat_ready")
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def my_action(self, request: Request, pk: int | None = None) -> Response:
@@ -1088,12 +1116,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_combo",
             {"combo_id": combo_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_COMBO_UPGRADE},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_COMBO_UPGRADE)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def revert_combo(self, request: Request, pk: int | None = None) -> Response:
@@ -1111,8 +1134,10 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 {"detail": _ERR_NO_ACTION},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self._dispatch_combat_action(participant.character_sheet.character, "combat_revert")
-        return self._serialize_encounter(request, encounter)
+        result = self._dispatch_combat_action(
+            participant.character_sheet.character, "combat_revert"
+        )
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     # --- Participation ---
 
@@ -1142,12 +1167,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_join",
             {"encounter_id": encounter.pk, "character_sheet_id": sheet.pk},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_ALREADY_JOINED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_ALREADY_JOINED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def flee(self, request: Request, pk: int | None = None) -> Response:
@@ -1164,12 +1184,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         result = self._dispatch_combat_action(participant.character_sheet.character, "combat_flee")
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def leave(self, request: Request, pk: int | None = None) -> Response:
@@ -1186,12 +1201,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         result = self._dispatch_combat_action(participant.character_sheet.character, "combat_leave")
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_INVALID_STATUS},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_INVALID_STATUS)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def cover(self, request: Request, pk: int | None = None) -> Response:
@@ -1218,12 +1228,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_cover",
             {"ally_participant_id": ally.pk},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def use_item(self, request: Request, pk: int | None = None) -> Response:
@@ -1261,12 +1266,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_use",
             action_kwargs,
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def interpose(self, request: Request, pk: int | None = None) -> Response:
@@ -1297,12 +1297,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_interpose",
             {"ally_participant_id": ally.pk if ally is not None else None},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(request=RallySerializer, responses=EncounterDetailSerializer)
     @action(detail=True, methods=[HTTPMethod.POST])
@@ -1327,12 +1322,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "rally",
             {"ally_participant_id": ally.pk, **_resonance_kwargs(serializer)},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(
         parameters=[
@@ -1397,13 +1387,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_dig_deep",
             _resonance_kwargs(serializer),
         )
-        if not self._action_succeeded(result):
-            detail = result.detail.message if isinstance(result.detail, ActionResult) else ""
-            return Response(
-                {"detail": detail or _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def demoralize(self, request: Request, pk: int | None = None) -> Response:
@@ -1427,12 +1411,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_demoralize",
             {"opponent_id": opponent_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @extend_schema(request=TauntTargetSerializer, responses=EncounterDetailSerializer)
     @action(detail=True, methods=[HTTPMethod.POST])
@@ -1466,13 +1445,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "taunt",
             action_kwargs,
         )
-        if not self._action_succeeded(result):
-            detail = result.detail.message if isinstance(result.detail, ActionResult) else ""
-            return Response(
-                {"detail": detail or _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def parley(self, request: Request, pk: int | None = None) -> Response:
@@ -1496,12 +1469,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             "combat_parley",
             {"opponent_id": opponent_id},
         )
-        if not self._action_succeeded(result):
-            return Response(
-                {"detail": _ERR_DECLARE_FAILED},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._serialize_encounter(request, encounter)
+        return self._answer(request, encounter, result, _ERR_DECLARE_FAILED)
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="resolve-selection")
     def resolve_selection(self, request: Request, pk: int | None = None) -> Response:
@@ -1574,16 +1542,8 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     # --- Helpers ---
 
     def _viewer_character_ids(self, request: Request) -> frozenset[int]:
-        """Return character_sheet ids the request user currently plays.
-
-        Reads the cached property on ``request.user`` (the ``Account``
-        typeclass exposes ``played_character_sheet_ids``); falls back to
-        an empty set for anonymous / non-Account users.
-        """
-        try:
-            return request.user.played_character_sheet_ids
-        except AttributeError:
-            return frozenset()
+        """The character_sheet ids whose side of a fight the user may read."""
+        return readable_sheet_ids(request.user)
 
     def _serialize_encounter(
         self,
@@ -1682,21 +1642,14 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         request: Request,
         encounter: CombatEncounter,
     ) -> CombatParticipant | None:
-        """Get the requesting user's active participant from cached data.
+        """The seat of the character the request acts as, or None.
 
-        Walks ``participants_cached`` (prefetched on the encounter) and
-        reads ``viewer_character_ids`` from the per-request cache — no
-        new DB queries when the encounter is warm.
+        ``acting_persona``, never another of the account's characters (#5593).
+        ``CombatEncounter.seat_of`` reads the prefetched participants, so there are no new
+        DB queries when the encounter is warm.
         """
-        character_ids = self._viewer_character_ids(request)
-        return next(
-            (
-                p
-                for p in encounter.participants_cached
-                if p.character_sheet.character_id in character_ids
-            ),
-            None,
-        )
+        persona = self.acting_persona
+        return None if persona is None else encounter.seat_of(persona.character_sheet_id)
 
     def _dispatch_combat_action(
         self,
@@ -1710,9 +1663,28 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         request-scoped ownership/participant checks and serialized-encounter contract.
         """
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=registry_key)
-        return dispatch_player_action(actor, ref, action_kwargs or {})
+        kwargs = dict(action_kwargs or {})
+        # The names the page showed for its ids, which a not-found line quotes (#5350).
+        body = self.request.data
+        if isinstance(body, dict) and LABELS_KWARG in body:
+            kwargs[LABELS_KWARG] = body[LABELS_KWARG]
+        return dispatch_player_action(actor, ref, kwargs)
 
-    @staticmethod
-    def _action_succeeded(result: DispatchResult) -> bool:
-        """True when a REGISTRY dispatch ran its action and it reported success."""
-        return isinstance(result.detail, ActionResult) and result.detail.success
+    def _answer(
+        self,
+        request: Request,
+        encounter: CombatEncounter,
+        result: DispatchResult,
+        fallback: str,
+    ) -> Response:
+        """The encounter when the dispatched action succeeded, else a 400 with its sentence.
+
+        ``fallback`` is for an action that gave no sentence fit for the web.
+        """
+        detail = result.detail if isinstance(result.detail, ActionResult) else None
+        if detail is not None and detail.success:
+            return self._serialize_encounter(request, encounter)
+        sentence = detail.message if detail is not None else None
+        if not sentence:
+            sentence = fallback
+        return Response({"detail": sentence}, status=status.HTTP_400_BAD_REQUEST)

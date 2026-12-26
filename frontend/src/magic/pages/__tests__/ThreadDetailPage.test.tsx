@@ -36,6 +36,7 @@ vi.mock('@/magic/queries', () => ({
 
 vi.mock('@/progression/queries', () => ({
   useAccountProgressionQuery: vi.fn(),
+  useCharacterXpLedgerQuery: vi.fn(() => ({ data: undefined })),
 }));
 
 // previewPull is a plain async helper, not a hook
@@ -423,5 +424,32 @@ describe('ThreadDetailPage', () => {
     expect(screen.getByTestId('thread-stat-resonance')).toHaveTextContent('mostly Bene, some Gale');
     expect(screen.getByTestId('imbue-payer-1')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('imbue-payer-2')).toHaveTextContent('Gale 7');
+  });
+});
+
+describe('ThreadDetailPage — experience locked to the character (#5828)', () => {
+  it('counts it toward an XP lock', () => {
+    vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
+      makeQueryResult(
+        makeSummary({
+          near_xp_lock_thread_ids: [
+            { thread_id: 1, boundary_level: 20, xp_cost: 25, dev_points_to_boundary: 0 },
+          ],
+        })
+      ) as ReturnType<typeof magicQueries.useThreadHubSummary>
+    );
+    vi.mocked(progressionQueries.useAccountProgressionQuery).mockReturnValue({
+      data: { xp: { total_earned: 10, total_spent: 0, current_available: 10 } },
+    } as unknown as ReturnType<typeof progressionQueries.useAccountProgressionQuery>);
+    vi.mocked(progressionQueries.useCharacterXpLedgerQuery).mockReturnValue({
+      data: { earned: 0, spent: 0, locked: 20 },
+    } as unknown as ReturnType<typeof progressionQueries.useCharacterXpLedgerQuery>);
+
+    render(<ThreadDetailPage />, { wrapper: createWrapper() });
+
+    expect(screen.getByTestId('xp-available')).toHaveTextContent('30');
+    expect(screen.getByTestId('xp-lock-pay-button')).toBeEnabled();
+    // The thread's owner is the character whose locked experience counts.
+    expect(progressionQueries.useCharacterXpLedgerQuery).toHaveBeenCalledWith(100);
   });
 });

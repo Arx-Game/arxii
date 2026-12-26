@@ -11,7 +11,7 @@ const KIND_LABELS: Record<string, string> = {
   all_coin: 'All remaining coin',
   building: 'A building',
   business: 'A business',
-  residuary: 'Everything else (residuary)',
+  residuary: 'Everything else',
 };
 
 // Items and businesses are held by characters; organizations cannot receive them.

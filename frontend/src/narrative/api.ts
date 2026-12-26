@@ -7,6 +7,7 @@
  * Uses apiFetch from @/evennia_replacements/api and BASE_URL = '/api/narrative'.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch, withQuery } from '@/evennia_replacements/api';
 import type {
   BroadcastGemitBody,
@@ -26,7 +27,10 @@ import type {
 
 const BASE_URL = '/api/narrative';
 
-export async function getMyMessages(params?: MyMessagesQueryParams): Promise<PaginatedDeliveries> {
+export async function getMyMessages(
+  characterId: number,
+  params?: MyMessagesQueryParams
+): Promise<PaginatedDeliveries> {
   const search = new URLSearchParams();
   if (params?.category) search.set('category', params.category);
   if (params?.acknowledged !== undefined) {
@@ -34,7 +38,7 @@ export async function getMyMessages(params?: MyMessagesQueryParams): Promise<Pag
   }
   if (params?.page) search.set('page', String(params.page));
   const qs = search.toString();
-  const res = await apiFetch(withQuery(`${BASE_URL}/my-messages/`, qs));
+  const res = await apiFetch(aboutSheet(withQuery(`${BASE_URL}/my-messages/`, qs), characterId));
   if (!res.ok) {
     throw new Error('Failed to load narrative messages');
   }

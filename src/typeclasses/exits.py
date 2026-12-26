@@ -11,7 +11,7 @@ from django.utils.functional import cached_property
 from evennia.objects.objects import DefaultExit
 
 from commands.evennia_overrides.exit_command import CmdExit
-from flows.object_states.exit_state import ExitState
+from flows.object_states.exit_state import ExitState, preload_exits
 from typeclasses.mixins import ObjectParent
 
 
@@ -39,6 +39,16 @@ class Exit(ObjectParent, DefaultExit):
 
     state_class = ExitState
     exit_command = CmdExit
+
+    def at_cmdset_get(self, **kwargs) -> None:
+        """Load the room's exits together before Evennia builds each one's command.
+
+        The command handler calls this on every exit where the caller stands, so the
+        first call loads them all and the others find nothing left to read.
+        """
+        if self.location is not None:
+            preload_exits(self.location.contents_get(content_type="exit"))
+        super().at_cmdset_get(**kwargs)
 
     @cached_property
     def item_data(self):

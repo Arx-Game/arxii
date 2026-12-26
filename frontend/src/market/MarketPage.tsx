@@ -8,20 +8,28 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
+import { readSwapAgain } from '@/trade/queries';
 import {
   dispatchMarketAction,
+  finishingPassesQuery,
   getMarketSquares,
   getServiceOffers,
+  runMarketAction,
   type MarketSquare,
   type ServiceOffer,
+  type StockListing,
+  type UnnamedPiece,
   type WareListing,
 } from './api';
 import { CommissionDialog } from './CommissionDialog';
@@ -30,6 +38,7 @@ export function MarketPage() {
   const { entry: activeEntry, name: myName } = useBrowsingIdentity();
   const characterId = activeEntry?.character_id ?? undefined;
   const [commissioning, setCommissioning] = useState<ServiceOffer | null>(null);
+  const [naming, setNaming] = useState<UnnamedPiece | null>(null);
 
   const { data: squares = [], isLoading } = useQuery({
     queryKey: ['market-squares'],
@@ -44,15 +53,19 @@ export function MarketPage() {
     <div className="mx-auto max-w-5xl space-y-8 p-6">
       <div>
         <h1 className="theme-heading text-3xl font-bold">The Markets</h1>
-        <p className="mt-2 text-muted-foreground">
-          Materials and ready wares trade in the squares. Unfinished pieces are yours to name and
-          describe. For custom work, commission a crafter at their shop.
-        </p>
       </div>
 
       {isLoading && <div className="h-24 animate-pulse rounded bg-muted" />}
+      {characterId != null && (
+        <UnnamedPieces characterId={characterId} naming={naming} onNaming={setNaming} />
+      )}
       {squares.map((square) => (
-        <SquareSection key={square.id} square={square} characterId={characterId} />
+        <SquareSection
+          key={square.id}
+          square={square}
+          characterId={characterId}
+          onNaming={setNaming}
+        />
       ))}
 
       <Card>
@@ -61,15 +74,15 @@ export function MarketPage() {
         </CardHeader>
         <CardContent>
           {offers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No standing service offers yet.</p>
+            <p className="text-sm text-muted-foreground">No offers yet.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {offers.map((offer) => (
                 <li key={offer.id} className="flex items-baseline justify-between">
-                  <span>
-                    <span className="font-medium">{offer.crafter_name}</span> -{' '}
+                  <LabelParts>
+                    <span className="font-medium">{offer.crafter_name}</span>
                     {offer.recipe_kind.replace('_', ' ')}
-                  </span>
+                  </LabelParts>
                   <span className="flex items-center gap-2 text-muted-foreground">
                     {offer.fee}c
                     <Button
@@ -85,9 +98,6 @@ export function MarketPage() {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
-            A commission runs in the crafter&apos;s shop: you must be standing there to commission.
-          </p>
         </CardContent>
       </Card>
 
@@ -104,24 +114,29 @@ export function MarketPage() {
   );
 }
 
+type Purchase =
+  | { key: 'market_buy_stock'; listing: StockListing }
+  | { key: 'market_buy_ware'; listing: WareListing };
+
 interface SquareSectionProps {
   square: MarketSquare;
   characterId: number | undefined;
+  /** Opens the form that names a piece just bought. */
+  onNaming: (piece: UnnamedPiece) => void;
 }
 
-function SquareSection({ square, characterId }: SquareSectionProps) {
+function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
   const queryClient = useQueryClient();
   const buy = useMutation({
-    mutationFn: ({
-      key,
-      kwargs,
-    }: {
-      key: 'market_buy_stock' | 'market_buy_ware';
-      kwargs: Record<string, unknown>;
-    }) => dispatchMarketAction(characterId!, key, kwargs),
-    onSuccess: (message) => {
-      toast.success(message);
+    mutationFn: ({ key, listing }: Purchase) =>
+      runMarketAction(characterId!, key, { listing_id: listing.id }),
+    onSuccess: ({ message, data }, purchase) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
+      readSwapAgain(queryClient);
+      if (purchase.key === 'market_buy_stock') return toast.success(message);
+      void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
+      // The form that opens is the answer; the message gives the telnet line for it.
+      onNaming({ id: data?.finishing_pass_id as number, item_name: purchase.listing.item_name });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -152,9 +167,7 @@ function SquareSection({ square, characterId }: SquareSectionProps) {
                       size="sm"
                       variant="outline"
                       disabled={!characterId || buy.isPending}
-                      onClick={() =>
-                        buy.mutate({ key: 'market_buy_stock', kwargs: { listing_id: stock.id } })
-                      }
+                      onClick={() => buy.mutate({ key: 'market_buy_stock', listing: stock })}
                     >
                       Buy
                     </Button>
@@ -166,13 +179,11 @@ function SquareSection({ square, characterId }: SquareSectionProps) {
                   key={`w${ware.id}`}
                   ware={ware}
                   disabled={!characterId || buy.isPending}
-                  onBuy={() =>
-                    buy.mutate({ key: 'market_buy_ware', kwargs: { listing_id: ware.id } })
-                  }
+                  onBuy={() => buy.mutate({ key: 'market_buy_ware', listing: ware })}
                 />
               ))}
               {stall.stock_listings.length === 0 && stall.ware_listings.length === 0 && (
-                <li className="text-muted-foreground">Nothing on the shelves.</li>
+                <li className="text-muted-foreground">Nothing for sale.</li>
               )}
             </ul>
           </div>
@@ -194,7 +205,7 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
       <span>
         {ware.item_name}
         <Badge variant="outline" className="ml-2">
-          unfinished: you describe it
+          unfinished: buyer describes it
         </Badge>
         <span className="ml-2 text-xs text-muted-foreground">by {ware.seller_name}</span>
       </span>
@@ -208,17 +219,71 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
   );
 }
 
+interface UnnamedPiecesProps {
+  characterId: number;
+  /** The piece whose form is open. */
+  naming: UnnamedPiece | null;
+  onNaming: (piece: UnnamedPiece | null) => void;
+}
+
+/** The pieces the player has bought and not named, and the form that names one (#5757). */
+function UnnamedPieces({ characterId, naming, onNaming }: UnnamedPiecesProps) {
+  const { data: pieces = [] } = useQuery(finishingPassesQuery(characterId));
+
+  return (
+    <>
+      {pieces.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Waiting for a name</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2 text-sm">
+              {pieces.map((piece) => (
+                <li key={piece.id} className="flex items-center justify-between">
+                  <span>{piece.item_name}</span>
+                  <Button size="sm" variant="outline" onClick={() => onNaming(piece)}>
+                    Name it
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+      <Dialog open={naming !== null} onOpenChange={(open) => !open && onNaming(null)}>
+        {naming && (
+          <DialogContent aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>{naming.item_name}</DialogTitle>
+            </DialogHeader>
+            <FinishWareForm
+              key={naming.id}
+              characterId={characterId}
+              finishingPassId={naming.id}
+              onFinished={() => onNaming(null)}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
 /**
  * FinishWareForm — name and describe a purchased ware (the prose is yours).
- * Rendered from the toast follow-up / inventory flows; exported for reuse.
+ * Opened by the purchase, and from the pieces that wait for a name (#5757).
  */
-export function FinishWareForm({
+function FinishWareForm({
   characterId,
   finishingPassId,
+  onFinished,
 }: {
   characterId: number;
   finishingPassId: number;
+  onFinished: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const finish = useMutation({
@@ -228,25 +293,34 @@ export function FinishWareForm({
         name,
         description,
       }),
-    onSuccess: (message) => toast.success(message),
+    onSuccess: (message) => {
+      toast.success(message);
+      void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
+      readSwapAgain(queryClient);
+      onFinished();
+    },
     onError: (error: Error) => toast.error(error.message),
   });
 
   return (
     <div className="space-y-2">
+      <Label htmlFor="finish-name">Name</Label>
       <Input
-        placeholder="Name the piece"
+        id="finish-name"
+        maxLength={255}
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
+      <Label htmlFor="finish-description">Description</Label>
       <Textarea
-        placeholder="Describe it in your own words; this prose is yours."
+        placeholder="Describe the piece"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
+        id="finish-description"
       />
       <Button
         size="sm"
-        disabled={finish.isPending || (!name && !description)}
+        disabled={finish.isPending || (!name.trim() && !description.trim())}
         onClick={() => finish.mutate()}
       >
         Finish

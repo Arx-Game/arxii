@@ -1,7 +1,8 @@
 # ADR-5310: Screenshots live on refs/evidence, and a change to a screen needs one
 
-**Status:** Accepted (2026-11-24, approved by the maintainer in conversation after a
-review of the plan)
+**Status:** Superseded by ADR-5745 (2026-12-24): CI takes the pictures and git stores
+none. The existing `refs/evidence` refs stay. Accepted 2026-11-24, approved by the
+maintainer in conversation after a review of the plan.
 **Issue:** #5310
 **Related:** ADR-4246 (prove a change by operating it), ADR-4247 (the CI real-test
 job)

@@ -20,6 +20,7 @@ import {
   usePersonalizationOptions,
   useUpdateDraft,
 } from '../../queries';
+import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import type { CGTechniqueOption, CharacterDraft, DraftData } from '../../types';
 import { countNoun } from '../../utils';
 import { PersonalizationPanel } from './PersonalizationPanel';
@@ -75,8 +76,9 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
   const traditionName = draft.selected_tradition?.name ?? 'Tradition';
 
   // Clear stale picks when the option set changes (gift swap, tradition swap, etc.)
+  const readOnly = useReadOnlyStage();
   useEffect(() => {
-    if (!options) return;
+    if (readOnly || !options) return;
     const availableIds = new Set(options.map((t) => t.id));
     const filtered = selectedIds.filter((id) => availableIds.has(id));
     if (filtered.length !== selectedIds.length) {
@@ -101,7 +103,7 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
   }
 
   if (!options || options.length === 0) {
-    return <p className="ledger-line">No techniques are available for this gift.</p>;
+    return <p className="ledger-line">No techniques for this gift.</p>;
   }
 
   const atBudget = selectedIds.length >= picks;

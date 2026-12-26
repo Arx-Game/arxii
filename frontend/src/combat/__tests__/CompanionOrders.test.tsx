@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/errors';
 import type { EncounterDetail } from '../types';
 import { CompanionOrders } from '../sections/CompanionOrders';
 
@@ -74,5 +75,24 @@ describe('CompanionOrders', () => {
       registryKey: 'order_companion',
       kwargs: { companion_id: 7, order_kind: 'hold' },
     });
+  });
+
+  it.each([
+    [
+      new ApiError('The dead cannot do that.', {
+        status: 400,
+        detail: 'The dead cannot do that.',
+      }),
+      'The dead cannot do that.',
+    ],
+    [new TypeError('Failed to fetch'), 'The companion order could not be sent.'],
+  ])('shows the sentence for a request that fails with %s', async (failure, sentence) => {
+    mutateAsync.mockRejectedValue(failure);
+    const user = userEvent.setup();
+    render(<CompanionOrders encounter={encounter} encounterId={3} characterId={9} />);
+
+    await user.click(screen.getByTestId('companion-hold-7'));
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
   });
 });

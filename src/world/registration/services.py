@@ -84,6 +84,15 @@ def revoke_invite(invite: AccountInvite, by: AccountDB) -> AccountInvite:  # noq
     return invite
 
 
+def _is_possible_token(token: str) -> bool:
+    """Whether ``token`` is made of characters an invite token can hold.
+
+    Issued tokens are URL-safe text. PostgreSQL refuses to look up some of the others,
+    a NUL or a lone surrogate, with an error instead of "no such row" (#5751).
+    """
+    return bool(token) and token.isascii() and token.isprintable()
+
+
 def signup_allowed(email: str, token: str) -> bool:
     """True when ``token`` is a currently-redeemable invite bound to ``email``.
 
@@ -92,7 +101,7 @@ def signup_allowed(email: str, token: str) -> bool:
     rejection for all of them (leak-analysis: no oracle for probing which
     emails hold invites).
     """
-    if not email or not token:
+    if not email or not _is_possible_token(token):
         return False
     normalized_email = email.strip().lower()
     try:
@@ -113,7 +122,7 @@ def redeem_invite(token: str, email: str, account: AccountDB) -> AccountInvite |
     ``None`` here just means no invite gets stamped (the signup itself
     already happened, gated separately by ``is_open_for_signup``).
     """
-    if not token:
+    if not _is_possible_token(token):
         return None
     normalized_email = (email or "").strip().lower()
     try:

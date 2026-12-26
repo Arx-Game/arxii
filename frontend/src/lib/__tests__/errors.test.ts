@@ -35,7 +35,28 @@ describe('throwApiError', () => {
       (e: unknown) => e
     )) as ApiError;
     expect(err.fieldErrors).toEqual(body);
-    expect(err.message).toBe('name: This field may not be blank.; tier: Must be positive.');
+    expect(err.message).toBe('This field may not be blank. Must be positive.');
+  });
+
+  it('Regression for a refused field read as "name: ...": prints the sentence alone', async () => {
+    const body = { reporter_persona: ['Reporter persona is missing.'] };
+    await expect(throwApiError(jsonResponse(body), 'fb')).rejects.toHaveProperty(
+      'message',
+      'Reporter persona is missing.'
+    );
+  });
+
+  it('Regression for a refused draft save that only said it failed: reads a nested body', async () => {
+    const body = { draft_data: { enemy: 'Pick how serious the quarrel is.' } };
+    await expect(
+      throwApiError(jsonResponse(body), 'Failed to update draft')
+    ).rejects.toHaveProperty('message', 'Pick how serious the quarrel is.');
+  });
+
+  it('Regression for a refusal filed as one string: prints it', async () => {
+    await expect(
+      throwApiError(jsonResponse({ template: 'Template is missing.' }), 'fb')
+    ).rejects.toHaveProperty('message', 'Template is missing.');
   });
 
   it('strips the "non_field_errors: " prefix (#4101 Task 10 fix round 1)', async () => {

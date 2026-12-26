@@ -1,8 +1,12 @@
 """Reject prefetch_related() calls with bare string arguments.
 
-A bare string returns a queryset rather than a list and goes stale on an
-identity-mapped parent through ``instance._prefetched_objects_cache``: the same
-instance answers the next request with the previous one's rows.
+A bare string returns a queryset rather than a list. It also used to go stale on
+an identity-mapped parent through ``instance._prefetched_objects_cache``: the same
+instance answered the next request with the previous one's rows. Since ADR-5771 the
+base model drops that list on every write to a row in it
+(``src/core/prefetched_lists.py``), so a marked line is safe for a list that is
+simply a parent's rows. What the mark still asks for is a look at the queryset: a
+``Prefetch`` that narrows it leaves the narrowed list for every later reader.
 
 A bare ``to_attr`` is NOT the general fix either, whatever this module used to
 say - Django skips a prefetch whose target already looks set, so a plain
@@ -13,8 +17,8 @@ attribute or ordinary ``@property``/``cached_property`` goes stale silently
 reaches, and everywhere else a new one still fails the
 ``pattern:PREFETCH_TO_ATTR`` ratchet.
 
-Rows a parent owns belong behind a ``PrunedCachedProperty``. A derived view
-should filter that prefetched raw list in Python; do not introduce a parallel
+A list the code works out itself belongs behind a ``PrunedCachedProperty``. A
+derived view should filter the prefetched raw list in Python; do not introduce a parallel
 ``CachedRowsHandler`` abstraction merely for a predicate. The former handler
 and its final ``CompanionOrderHandler`` consumer were removed in #3835.
 

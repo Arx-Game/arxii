@@ -77,6 +77,19 @@ class CompletionMode(models.TextChoices):
     TIERED_PERIOD = "TIERED_PERIOD", "Tiered Period"
 
 
+#: The kinds graded once at their time limit; every other kind is SINGLE_THRESHOLD.
+#: ``open_project`` reads the completion mode from here (#5685).
+TIERED_PERIOD_KINDS = frozenset(
+    {
+        ProjectKind.CITY_DEFENSE,
+        ProjectKind.CLEANUP,
+        ProjectKind.GANG_TURF,
+        ProjectKind.PACT_PERIOD,
+        ProjectKind.WAR_FUNDING,
+    }
+)
+
+
 class ContributionKind(models.TextChoices):
     """Discriminator for Contribution rows.
 

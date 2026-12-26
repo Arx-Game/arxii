@@ -248,7 +248,7 @@ class PerformSanctificationCovenantLeaderGateTests(TestCase):
             perform_sanctification(
                 room_profile, leader, resonance, owner_mode=SanctumOwnerMode.COVENANT
             )
-        self.assertIn("ritual-leadership authority", ctx.exception.user_message)
+        self.assertIn("does not let you lead this ritual", ctx.exception.user_message)
 
     def test_member_with_can_lead_rituals_rank_succeeds(self) -> None:
         room_profile, leader, _covenant, resonance = _setup_covenant_sanctification_room(

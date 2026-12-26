@@ -78,16 +78,24 @@ def apply_all_effects(
     context: "ResolutionContext",
     *,
     skip_effect_types: frozenset[str] = frozenset(),
+    spare_roller: bool = False,
 ) -> list[AppliedEffect]:
     """Apply all effects on a consequence. Returns empty list for unsaved consequences.
 
     ``skip_effect_types``: effect types to leave unfired (an expiry completion
     passes ``{EffectType.LEGEND_AWARD}``: expiry earns no legend, ADR-0066).
+    ``spare_roller`` leaves out every effect that lands on the one who rolled.
     """
     if consequence.pk is None:
         return []
     effects = consequence.effects.all().order_by("execution_order", "pk")
-    return [apply_effect(e, context) for e in effects if e.effect_type not in skip_effect_types]
+    has_target = context.target is not None
+    return [
+        apply_effect(e, context)
+        for e in effects
+        if e.effect_type not in skip_effect_types
+        and not (spare_roller and lands_on_roller(e.target, has_target=has_target))
+    ]
 
 
 def _shown(obj: "ObjectDB") -> str:  # noqa: OBJECTDB_PARAM - an effect may land on any object
@@ -967,6 +975,16 @@ def _settle_authored_legend(
     if encounter is not None:
         from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
 
+        if context.encounter is None:
+            # A fight found through one earner prices only those enlisted in it.
+            sheets = [
+                sheet
+                for sheet in sheets
+                if any(
+                    row.encounter_id == encounter.pk for row in sheet.cached_combat_participations
+                )
+            ]
+
         participants, units, fight_size = encounter_claim_parts(encounter, sheets)
         return settle_legend_for(
             LegendClaim(
@@ -990,7 +1008,8 @@ def _fight_of(
     """The fight an effect fired in: the context's, else the one its earners are fighting in.
 
     Mid-round triggers (a volatile object, a clash) carry no encounter on their context, but
-    the characters the deed credits are enlisted in one that has not completed.
+    the characters the deed credits are enlisted in one that has not completed. A fight found
+    this way pays only the credited characters enlisted in it.
     """
     if context.encounter is not None:
         return context.encounter

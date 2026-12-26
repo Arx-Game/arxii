@@ -8,7 +8,8 @@ import type { ApplicationComment, DraftApplicationDetail } from '../types';
 
 interface ApplicationThreadProps {
   application: DraftApplicationDetail;
-  onAddComment: (text: string) => void;
+  /** Not needed when the thread is read-only. */
+  onAddComment?: (text: string) => void;
   isAddingComment?: boolean;
   readOnly?: boolean;
 }
@@ -52,7 +53,7 @@ export function ApplicationThread({
 
   const handleSubmit = () => {
     if (!commentText.trim()) return;
-    onAddComment(commentText);
+    onAddComment?.(commentText);
     setCommentText('');
   };
 
@@ -88,7 +89,7 @@ export function ApplicationThread({
             disabled={!commentText.trim() || isAddingComment}
             className="self-end"
           >
-            {isAddingComment ? 'Sending...' : 'Send'}
+            {isAddingComment ? 'Sending…' : 'Send'}
           </Button>
         </div>
       )}

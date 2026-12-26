@@ -2,14 +2,18 @@
  * GroupBeatCard — the multiplayer group-decision beat (#1036/#2049).
  *
  * Mirrors BeatCard's shape (framing prose → options → result → continue) but
- * for GROUP_VOTE/JOINT nodes: shows the phase (pick/vote), who has spoken
- * (ballots with character_name), the expiry countdown, and my own options.
+ * for GROUP_VOTE/JOINT nodes: shows the phase (pick/vote), everybody on the
+ * mission with what each has done, the expiry countdown, and my own options.
  * "Expired" is a client-derived state — the server resolves lazily on next
  * fetch, so when the countdown hits zero we show a "waiting" message and
  * let the next refetch (or the cron backstop) resolve it.
  *
  * In the pick phase a rolled option takes a Call on favor choice (#4333), stored with the
  * pick; the invocation rolls when the node resolves, and only if this pick's check rolls.
+ *
+ * Below the options are the ways to help (#5786), each with its roll. Help stands for the
+ * helper's pick and vote, so whoever has helped sees what help was given and no options; the
+ * server says whether the reader is still asked, and which ways are still open.
  */
 import { useEffect, useState } from 'react';
 
@@ -22,8 +26,14 @@ import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
-import { useCastGroupVote, useGroupBeat, useSubmitGroupPick } from '../queries';
-import type { GroupBeatView, ResolvedBeat } from '../types';
+import {
+  useCastGroupVote,
+  useDeclareSupport,
+  useEndedMissions,
+  useGroupBeat,
+  useSubmitGroupPick,
+} from '../queries';
+import type { GroupBeatView, GroupMemberState, ResolvedBeat, SupportMove } from '../types';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
 import { OptionButtonLabel } from './OptionButtonLabel';
@@ -50,11 +60,16 @@ export function GroupBeatCard({
 }: GroupBeatCardProps) {
   const { data: result, isLoading } = useGroupBeat(instanceId, roomKey);
   const [resolved, setResolved] = useState<ResolvedBeat | null>(null);
+  const { dismiss } = useEndedMissions();
 
   // If the server resolved the beat (or we captured a resolution), show it.
   const resolvedBeat = resolved ?? result?.resolved ?? null;
   if (resolvedBeat) {
-    return <ResolvedView resolved={resolvedBeat} onContinue={() => setResolved(null)} />;
+    const onContinue = () => {
+      dismiss(instanceId);
+      setResolved(null);
+    };
+    return <ResolvedView resolved={resolvedBeat} onContinue={onContinue} />;
   }
 
   if (isLoading) {
@@ -126,6 +141,65 @@ function GroupBeatView({
 
   const phaseLabel = beatPhaseLabel(expired, beat.phase);
 
+  const renderOptions = () => {
+    if (!beat.asks_reader) return null;
+    if (beat.options.length === 0) {
+      return (
+        <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
+          {beat.waits_for_act
+            ? 'This step ends when your character does what it asks.'
+            : 'There is nothing to do here. This mission goes on in another place.'}
+        </p>
+      );
+    }
+    return (
+      <div className="space-y-1" data-testid="group-beat-options">
+        {beat.options.map((option) => {
+          const key = `${option.option_id}-${option.approach_id ?? 'authored'}`;
+          const invocation = invocations[key] ?? null;
+          return (
+            <div key={key} className="space-y-1">
+              <GroupOptionButton
+                option={option}
+                phase={beat.phase}
+                pickPending={submitPick.isPending}
+                votePending={castVote.isPending}
+                onPick={() =>
+                  submitPick.mutate(
+                    {
+                      instanceId,
+                      option_id: option.option_id,
+                      approach_id: option.approach_id,
+                      ...(invocation
+                        ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line }
+                        : {}),
+                    },
+                    { onSuccess: (data) => data.resolved && onResolved(data.resolved) }
+                  )
+                }
+                onVote={() =>
+                  castVote.mutate(
+                    { instanceId, option_id: option.option_id },
+                    { onSuccess: (data) => data.resolved && onResolved(data.resolved) }
+                  )
+                }
+              />
+              {beat.phase !== 'vote' && option.rolls_check ? (
+                <div className="flex justify-end">
+                  <CallOnFavor
+                    value={invocation}
+                    onChange={(choice) => setInvocations((prev) => ({ ...prev, [key]: choice }))}
+                    disabled={submitPick.isPending}
+                  />
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-2 rounded border bg-card p-3" data-testid="group-beat-card">
       <div className="flex items-center justify-between gap-2">
@@ -145,75 +219,21 @@ function GroupBeatView({
 
       <ParticipantRow beat={beat} />
 
-      {beat.options.length === 0 ? (
-        <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
-          Nothing presents itself here: this story waits somewhere else.
-        </p>
-      ) : (
-        <div className="space-y-1" data-testid="group-beat-options">
-          {beat.options.map((option) => {
-            const key = `${option.option_id}-${option.approach_id ?? 'authored'}`;
-            const invocation = invocations[key] ?? null;
-            return (
-              <div key={key} className="space-y-1">
-                <GroupOptionButton
-                  option={option}
-                  phase={beat.phase}
-                  pickPending={submitPick.isPending}
-                  votePending={castVote.isPending}
-                  onPick={() =>
-                    submitPick.mutate(
-                      {
-                        instanceId,
-                        option_id: option.option_id,
-                        approach_id: option.approach_id,
-                        ...(invocation
-                          ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line }
-                          : {}),
-                      },
-                      { onSuccess: (data) => data.resolved && onResolved(data.resolved) }
-                    )
-                  }
-                  onVote={() =>
-                    castVote.mutate(
-                      { instanceId, option_id: option.option_id },
-                      { onSuccess: (data) => data.resolved && onResolved(data.resolved) }
-                    )
-                  }
-                />
-                {beat.phase !== 'vote' && option.rolls_check ? (
-                  <div className="flex justify-end">
-                    <CallOnFavor
-                      value={invocation}
-                      onChange={(choice) => setInvocations((prev) => ({ ...prev, [key]: choice }))}
-                      disabled={submitPick.isPending}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {renderOptions()}
 
-      {submitPick.error ? (
-        <p className="text-xs text-destructive" data-testid="group-beat-error">
-          {submitPick.error instanceof ApiValidationError
-            ? flattenErrorMessage(submitPick.error.fieldErrors)
-            : submitPick.error.message}
-        </p>
-      ) : null}
-      {castVote.error ? (
-        <p className="text-xs text-destructive" data-testid="group-beat-error">
-          {castVote.error instanceof ApiValidationError
-            ? flattenErrorMessage(castVote.error.fieldErrors)
-            : castVote.error.message}
-        </p>
-      ) : null}
+      <SupportSection
+        instanceId={instanceId}
+        moves={beat.support_moves}
+        given={beat.declared_supports}
+        onResolved={onResolved}
+      />
+
+      <RequestError error={submitPick.error} />
+      <RequestError error={castVote.error} />
 
       {expired ? (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-expired">
-          The window closed: waiting for the server to resolve.
+          Time is up. Waiting for the result.
         </p>
       ) : null}
 
@@ -255,25 +275,129 @@ function GroupOptionButton({
   );
 }
 
+function RequestError({ error }: { error: Error | null }) {
+  if (!error) return null;
+  return (
+    <p className="text-xs text-destructive" data-testid="group-beat-error">
+      {error instanceof ApiValidationError ? flattenErrorMessage(error.fieldErrors) : error.message}
+    </p>
+  );
+}
+
+/** The help given at this beat, the ways the reader can still help, and what is only rumored. */
+function SupportSection({
+  instanceId,
+  moves,
+  given,
+  onResolved,
+}: {
+  instanceId: number;
+  moves: SupportMove[];
+  given: GroupBeatView['declared_supports'];
+  onResolved: (beat: ResolvedBeat) => void;
+}) {
+  const declare = useDeclareSupport();
+  return (
+    <>
+      {given.length > 0 ? (
+        <ul className="space-y-1 text-xs" data-testid="group-beat-help-given">
+          {given.map((help) => (
+            <li key={help.participant_id} className="flex flex-wrap items-center gap-2">
+              <span>
+                Help from {help.character_name}: {help.label}
+              </span>
+              {help.outcome_name ? <Badge variant="outline">{help.outcome_name}</Badge> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {moves.length > 0 ? (
+        <div className="space-y-1" data-testid="group-beat-support">
+          <div className="text-xs font-medium text-muted-foreground">Help instead</div>
+          {moves.map((move) => (
+            <SupportMoveRow
+              key={move.source_id ? `${move.source_kind}-${move.source_id}` : move.rumor_text}
+              move={move}
+              pending={declare.isPending}
+              onHelp={(source_kind, source_id) =>
+                declare.mutate(
+                  { instanceId, source_kind, source_id },
+                  { onSuccess: (data) => data.resolved && onResolved(data.resolved) }
+                )
+              }
+            />
+          ))}
+        </div>
+      ) : null}
+      <RequestError error={declare.error} />
+    </>
+  );
+}
+
+function SupportMoveRow({
+  move,
+  pending,
+  onHelp,
+}: {
+  move: SupportMove;
+  pending: boolean;
+  onHelp: (sourceKind: string, sourceId: number) => void;
+}) {
+  const { source_kind, source_id, label, flavor, check_card, casts } = move;
+  if (!source_kind || !source_id || !label) {
+    return <p className="text-xs italic text-muted-foreground">{move.rumor_text}</p>;
+  }
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
+        disabled={pending}
+        onClick={() => onHelp(source_kind, source_id)}
+        data-testid={`group-support-${source_kind}-${source_id}`}
+      >
+        <OptionButtonLabel
+          option={{
+            label,
+            reasons: [],
+            feeds: [],
+            check_type_name: check_card?.check_name ?? null,
+            base_risk: 0,
+          }}
+        />
+      </Button>
+      {flavor && flavor !== label ? (
+        <p className="text-xs text-muted-foreground">{flavor}</p>
+      ) : null}
+      {casts ? <p className="text-xs text-muted-foreground">Casts {casts}</p> : null}
+      {check_card ? <CheckCard card={check_card} /> : null}
+    </>
+  );
+}
+
+/** What a member has done at this beat, and whether the group still waits for them. */
+function memberStatus(member: GroupMemberState, phase: string): { text: string; waits: boolean } {
+  if (member.answer === 'none') return { text: 'no pick yet', waits: true };
+  if (member.answer === 'picked' && phase === 'vote') return { text: 'no vote yet', waits: true };
+  return { text: member.answer, waits: false };
+}
+
 function ParticipantRow({ beat }: { beat: GroupBeatView }) {
   return (
-    <div className="flex flex-wrap gap-2" data-testid="group-beat-participants">
-      {beat.ballots.map((ballot) => {
-        const hasSpoken =
-          beat.phase === 'vote'
-            ? ballot.voted_option_id !== null
-            : ballot.picked_option_id !== null;
+    <ul className="flex flex-wrap gap-x-3 gap-y-1" data-testid="group-beat-participants">
+      {beat.members.map((member) => {
+        const { text, waits } = memberStatus(member, beat.phase);
         return (
-          <span
-            key={ballot.participant_id}
-            className={`text-xs ${hasSpoken ? 'text-muted-foreground' : 'font-medium text-foreground'}`}
+          <li
+            key={member.participant_id}
+            className={`text-xs ${waits ? 'font-medium text-foreground' : 'text-muted-foreground'}`}
           >
-            {ballot.character_name}
-            {hasSpoken ? ' ✓' : ' …'}
-          </span>
+            {member.character_name}: {text}
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 

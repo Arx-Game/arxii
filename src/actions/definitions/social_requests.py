@@ -44,7 +44,7 @@ _DEFAULT_AMOUNT = FeedAmount.DRINK
 # The one pull input a social verb never takes: the emergency draw is a combat mechanic.
 _COMBAT_ONLY_PULL_INPUT = "beseech"
 _NOT_IN_A_SCENE = "You are not in an active scene."
-_NO_IDENTITY = "You have no character identity."
+_NO_IDENTITY = "You have no character."
 
 
 @dataclass
@@ -99,11 +99,21 @@ class _SocialRequestAction(Action):
         except ValidationError as error:
             return ActionResult(success=False, message="; ".join(error.messages))
         return ActionResult(
-            success=True,
-            message=f"{self._opening_line(request)} Awaiting their response "
-            f"(request #{request.pk}).",
-            data={"request_id": request.pk},
+            success=True, message=self._message(request), data={"request_id": request.pk}
         )
+
+    def _message(self, request: SceneActionRequest) -> str:
+        """What the actor reads: that the request waits, or what an NPC's answer changed.
+
+        An NPC nobody plays has answered already, and the result line goes out by itself, so
+        what is left to say is the change in their regard, as the web says it (#5777).
+        """
+        from world.scenes.request_prompts import awaiting_note  # noqa: PLC0415
+
+        result = request._auto_resolve_result  # noqa: SLF001
+        regard = result.disposition_message if result is not None else None
+        after = awaiting_note(request) or regard
+        return f"{self._opening_line(request)} {after}" if after else self._opening_line(request)
 
     @staticmethod
     def _initiator_persona(actor: ObjectDB) -> Any:
@@ -280,7 +290,7 @@ class _FeedingRequestAction(_SocialRequestAction):
         result = super().execute(actor, context, **kwargs)
         if result.success and mode != _DEFAULT_AMOUNT:
             result.message += (
-                "\n|x(Feeding depth on a player character resolves through the scene.)|n"
+                "\n|x(For a player character, how deeply you feed is decided in the scene.)|n"
             )
         return result
 

@@ -95,6 +95,26 @@ def _active_combat_participant(
     )
 
 
+def not_in_round_message(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> str:
+    """A declaring gate's refusal: what the actor's fight is doing, else that they are in none.
+
+    For a fighter whose round is resolving or between rounds the fight says so (#5848).
+    """
+    from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+        fight_moment_sentence,
+    )
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    fighting = _active_combat_participant(
+        actor, {RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
+    )
+    if fighting is None:
+        return NOT_IN_ACTIVE_ROUND_MESSAGE
+    return fight_moment_sentence(fighting.encounter.status)
+
+
 def _resolve_ally(
     participant: CombatParticipant,
     ally_participant_id: int | None,
@@ -200,7 +220,7 @@ class FleeAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         try:
             declare_flee(participant)
         except ValueError as err:
@@ -237,7 +257,7 @@ class CoverAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         if ally_participant_id is None:
             return ActionResult(success=False, message="Cover requires an ally to protect.")
         ally = _resolve_ally(participant, ally_participant_id)
@@ -294,7 +314,7 @@ class InterposeAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         ally = _resolve_ally(participant, ally_participant_id)
         if ally_participant_id is not None and ally is None:
             return ActionResult(success=False, message=_NO_SUCH_ALLY_MSG)
@@ -358,7 +378,7 @@ class ChargeAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         opponent = _resolve_opponent(participant, opponent_id)
         if opponent is None:
             return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
@@ -466,7 +486,7 @@ class StrikeAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         opponent = _resolve_opponent(participant, opponent_id)
         if opponent is None:
             return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
@@ -529,7 +549,7 @@ class StrikeThingAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         thing = _resolve_object(id_kwarg(thing_id))
         if thing is None:
             return ActionResult(success=False, message="There is nothing like that to strike.")
@@ -582,7 +602,7 @@ class AwaitOpeningAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         technique = _resolve_technique(technique_id)
         if technique is None:
             return ActionResult(success=False, message="Wait with which technique?")
@@ -633,7 +653,7 @@ class JoustAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         technique = _resolve_technique(technique_id)
         if technique is None:
             return ActionResult(success=False, message="Joust with which technique?")
@@ -673,7 +693,7 @@ class SuccorAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         if ally_participant_id is None:
             return ActionResult(success=False, message="Succor requires an ally to shelter.")
         ally = _resolve_ally(participant, ally_participant_id)
@@ -754,7 +774,7 @@ class UseItemManeuverAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
 
         item_instance = _resolve_held_item_instance(actor, item_name, item_instance_id)
         if item_instance is None:
@@ -793,24 +813,24 @@ class ReadyAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.combat.services import (  # noqa: PLC0415
-            maybe_resolve_on_ready,
-            toggle_action_ready,
-        )
+        from world.combat.services import toggle_action_ready  # noqa: PLC0415
         from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+            has_joined_a_clash,
             object_action_participant_ids,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         action = _current_round_action(participant)
+        round_number = participant.encounter.round_number
+        if action is None and has_joined_a_clash(participant, round_number):
+            # A clash has no ready flag; an empty round row holds it (#5753).
+            action = participant.round_actions.create(round_number=round_number)
         # A declared object action (a set-off) is the round's action and counts as ready
         # (#4154); a rider row beside it (a Rally) is marked ready with it.
-        declared_object_action = bool(
-            object_action_participant_ids([participant.pk], participant.encounter.round_number)
-        )
+        declared_object_action = bool(object_action_participant_ids([participant.pk], round_number))
         if action is None and not declared_object_action:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
         if declared_object_action:
@@ -820,10 +840,7 @@ class ReadyAction(Action):
             toggle_action_ready(action)
             if not action.is_ready:
                 return ActionResult(success=True, message="You are no longer ready.")
-        # #2120: in PaceMode.READY, this may be the last participant to ready
-        # — check whether the round should resolve now rather than wait out
-        # the TIMED sweep. Un-readying (handled above) never triggers this.
-        maybe_resolve_on_ready(participant.encounter)
+        # The dispatcher asks whether this was the last fighter the round waited for (#5753).
         return ActionResult(success=True, message="You are ready.")
 
 
@@ -854,7 +871,7 @@ class UpgradeComboAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         action = _current_round_action(participant)
         if action is None:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
@@ -892,7 +909,7 @@ class RevertComboAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         action = _current_round_action(participant)
         if action is None:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
@@ -987,14 +1004,17 @@ class LeaveEncounterAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.combat.services import leave_encounter  # noqa: PLC0415
+        from world.combat.services.encounter.participant import (  # noqa: PLC0415
+            NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE,
+            leave_refusal,
+        )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
         participant = _active_combat_participant(actor, {RoundStatus.BETWEEN_ROUNDS})
         if participant is None:
-            return ActionResult(
-                success=False,
-                message="You are not in an encounter you can leave right now.",
-            )
+            sheet = _sheet(actor)
+            message = NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE if sheet is None else leave_refusal(sheet)
+            return ActionResult(success=False, message=message)
         try:
             leave_encounter(participant)
         except ValueError as err:
@@ -1046,11 +1066,11 @@ class EngageAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
 
         opponent_id = kwargs.get("opponent_id")
         if opponent_id is None:
-            return ActionResult(success=False, message="You must specify an opponent to engage.")
+            return ActionResult(success=False, message="Name an opponent to engage.")
 
         try:
             create_engagement_lock_for_challenge(participant, opponent_id)
@@ -1086,7 +1106,7 @@ class DisengageAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
 
         active_lock = EngagementLock.objects.filter(
             participant=participant,
@@ -1145,7 +1165,7 @@ class DigDeepAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         resonance = _resolve_resonance(resonance_id)
         if resonance_id is not None and resonance is None:
             return ActionResult(success=False, message=_NO_SUCH_RESONANCE_MSG)
@@ -1203,7 +1223,7 @@ class DemoralizeAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         opponent = _resolve_opponent(participant, opponent_id)
         if opponent is None:
             return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
@@ -1243,7 +1263,7 @@ class ParleyAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         opponent = _resolve_opponent(participant, opponent_id)
         if opponent is None:
             return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
@@ -1287,7 +1307,7 @@ class MarkAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         opponent = _resolve_opponent(participant, opponent_id)
         if opponent is None:
             return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
@@ -1347,7 +1367,7 @@ class DodgePlanAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         typed_place = (kwargs.get("place") or "").strip().lower()
         if typed_place == _DODGE_OFF_WORD:
             kwargs = {**kwargs, _DODGE_KWARG: False}

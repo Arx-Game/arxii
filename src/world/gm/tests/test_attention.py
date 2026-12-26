@@ -21,9 +21,11 @@ from world.stories.constants import (
 )
 from world.stories.factories import (
     AssistantGMClaimFactory,
+    EpisodeFactory,
     SessionRequestFactory,
     StoryFactory,
     StoryGMOfferFactory,
+    StoryProgressFactory,
 )
 from world.stories.models import CrossoverInvite
 from world.stories.tests.played_by import play_as
@@ -105,14 +107,18 @@ class GMAttentionCountsTest(APITestCase):
         self.assertEqual(gm_attention(self.account).sheet_update_requests, 1)
 
     def test_claims_and_session_requests_read_the_lead_gm_queue(self) -> None:
-        story = StoryFactory(primary_table=self.table)
+        story = StoryFactory(primary_table=self.table, character_sheet=CharacterSheetFactory())
         AssistantGMClaimFactory(beat__episode__chapter__story=story)
         AssistantGMClaimFactory(
             beat__episode__chapter__story=story, status=AssistantClaimStatus.REJECTED
         )
-        SessionRequestFactory(episode__chapter__story=story, assigned_gm=self.gm)
+        episode = EpisodeFactory(chapter__story=story)
+        StoryProgressFactory(
+            story=story, character_sheet=story.character_sheet, current_episode=episode
+        )
+        SessionRequestFactory(episode=episode, assigned_gm=self.gm)
         SessionRequestFactory(
-            episode__chapter__story=story,
+            episode=episode,
             assigned_gm=self.gm,
             status=SessionRequestStatus.CANCELLED,
         )

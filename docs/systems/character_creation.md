@@ -95,16 +95,32 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 |---|-------|-------------------|
 | 1 | Origin | `selected_area` is set |
 | 2 | Heritage | Beginnings, species, gender selected; family/tarot complete; CG points >= 0; species allowed by beginnings |
-| 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
+| 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; or a house the draft defines, while staff have not refused it, #5773; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
 | 5 | Path | Path selected (`get_path_errors`). Each Path card names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`, #5394). The stat has no minimum, so nothing about it can fail the stage |
-| 6 | Gift | Tradition, gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
+| 6 | Gift | Tradition (one the beginning offers, #5773), gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
-| 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
+| 8 | Appearance | Age (from `career_minimum_age` to `draft_max_age`, below; an age a later choice put out of range is reported with the range and never changed, #5773), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
 | 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and struggles, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
 
 ---
+
+### On a phone, and on a bad connection
+
+- **The stage list is folded on a narrow window** (up to 58rem, where `cg.css` puts it above
+  the stage), and folds again when a stage is chosen. Beside the stage it is always open
+  (`folio/ContentsRail.tsx`).
+- **A swatch previews its name for a mouse and for the keyboard, never for a touch**
+  (`folio/SwatchRow.tsx`). The name prints above the row, so a preview at the start of a tap
+  moves the row and the click lands beside the swatch.
+- **A draft save that fails says so in a toast**, in the server's own words when it gave any
+  (`useUpdateDraft`). The page goes back to what it showed before and reads the draft again.
+- **A read that fails is not an answer.** When the page cannot read the draft, or whether the
+  player may create a character, it shows the error page with Try again, and never the Begin
+  door or the refusal (`CharacterCreationPage.tsx`).
+- **A submit reads the application again even when it fails**, because the answer can be lost
+  after the server took the character in (`useSubmitDraft`).
 
 ## Key Methods
 
@@ -122,7 +138,6 @@ CGPointBudget.get_active_conversion_rate() # Returns int (default 2 XP per CG po
 ```python
 from world.character_creation.models import CharacterDraft
 
-draft.is_expired                        # True if > 60 days inactive (staff exempt)
 draft.get_starting_room()               # Beginnings override -> area default -> canonical
                                          # fallback room (logged loudly) -> None (#2121);
                                          # the fallback is services.
@@ -183,7 +198,8 @@ draft.magic_training_pool               # MagicTrainingPool (property, #4659): b
 ```python
 from world.character_creation.models import DraftApplication
 
-application.is_locked     # True when submitted or in_review
+application.is_locked     # True when submitted or in_review; permissions.DraftNotUnderReview
+                          # then refuses every draft edit but a turn of the page (#5034)
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
 ```
@@ -228,8 +244,9 @@ its own savepoint and puts the identity-mapped `sheet.family` back on a refusal;
 `bind_vacancy(sheet, vacancy, *, created_by)` takes an opening (kin position, then
 membership); `set_organization_reputation(sheet, organization, value)` sets an opinion
 within the clamp through `bump_organization_reputation`. Refusals are `SheetWriteError`.
-Finalize's `_grant_cg_residence_tenancy`, `_grant_property_house_if_eligible`,
-`_bind_house_claim` and `_bind_vacancy` delegate and keep their best-effort logging; the
+Finalize's apartment grant (`world.apartments.services.grant_for_beginnings`, #5819, see
+[apartments.md](apartments.md)), `_grant_property_house_if_eligible`,
+`_found_defined_house` stops the finalize when the house is refused (#5773), and `_bind_vacancy` keeps its best-effort logging; the
 draft-bound kin claim (pools, adoption, invented parents) and the questionnaire reputation
 seed stay in finalize.
 
@@ -245,15 +262,23 @@ from world.character_creation.services import (
     submit_draft_for_review,      # Create DraftApplication in SUBMITTED
     unsubmit_draft,               # Return to REVISIONS_REQUESTED
     resubmit_draft,               # Re-submit after revisions
-    withdraw_draft,               # Withdraw with soft-delete expiry
+    withdraw_draft,               # Withdraw; stamps expires_at, on which nothing is deleted
     claim_application,            # Staff: claim for IN_REVIEW
-    approve_application,          # Staff: approve and finalize (atomic)
+    approve_application,          # Staff: approve and finalize (atomic). Refuses, naming the row,
+                                  #   a Beginning that leads to no room, and a first mission or
+                                  #   Academy orientation mission with no entry node or one
+                                  #   that pays into a project
+                                  #   (_require_playable_start). The character
+                                  #   waits off the grid until it is first played
+                                  #   (_wait_off_the_grid): prelogout_location holds the room
     request_revisions,            # Staff: send back with feedback
-    deny_application,             # Staff: deny with 14-day soft-delete
+    deny_application,             # Staff: deny; stamps expires_at, on which nothing is deleted
     add_application_comment,      # Add message to thread
     finalize_magic_data,          # Link the draft's chosen catalog Gift/Techniques to the character
     age_bounds,                   # AgeBounds(minimum, maximum, heritage_first_year) for a
                                   #   (species, beginnings, ic_now); the one place the CG age rule lives
+    drop_unfitting_family_answers, # Drops the family picks the draft's path and template do not ask for
+                                  #   (#5773); returns the fields to save. See the Lineage step
     first_journal_offered,        # Whether a draft is offered the First Journal (an Arx start, #3621)
 )
 from world.character_creation.enemies import (
@@ -821,6 +846,24 @@ stage clamps to the payload and, when the year is present, adds the sentence "Th
 Misbegotten were born in 980 AS." after the range; nothing else is said at the cap. Existing
 characters keep their recorded age; only the CG ceiling moves.
 
+**A changed answer leaves nothing behind that no longer fits (#5773).** After every draft
+save the serializer's `update` runs `drop_unfitting_family_answers`, and when the starting
+realm, the beginning or the species changed it runs `magic_training.drop_unoffered_tradition`:
+a Tradition the beginning does not offer goes, with its combat style, its skills' points and
+the card it carried. Nothing in the code ties a Tradition to a species, so a change of
+species alone drops none. The validators check the same things, so a draft saved before the
+rule existed is reported on its own stage and cannot be submitted or approved: "This
+tradition is not available for the selected beginning." on Magic, "Age must be between 18 and
+20 years" on Appearance.
+
+**A submitted draft is read-only (#5773).** `CharacterDraft.is_under_review` is true while
+its application is submitted or in review. Every endpoint that writes the draft, its rows or
+its distinctions then answers 403 (`permissions.DraftNotUnderReview`), `finalize-gm`
+included. A PATCH of `current_stage` alone passes, so the player still reads the stages, and
+that save changes nothing else. The page draws each stage inside a disabled `fieldset` under
+one line that says why. Un-submit, withdraw, restart and comments stay open, and the admin is
+not affected.
+
 **Finalize records where play began (#3775, ADR-0303).** Alongside `_set_heritage`
 and `_set_origin_realm`, `_set_beginnings` writes a `ProfileBeginnings` row
 (`source=ProfileBeginningsSource.CHARACTER_CREATION`) linking the sheet's
@@ -953,6 +996,12 @@ key, because a staff-authored sentence cannot carry the character's name. The su
 links "Review Sheet" (the waiting sheet) and then "View Application" (the thread), and the
 revisions view puts "Review Sheet" beside Resubmit.
 
+Once an application exists, the Review stage (which is what `/characters/create/application`
+shows) lists its thread: the submission notes, every comment and every status change
+(`ApplicationThread`, read-only for the player, who answers in "Notes for staff" when
+resubmitting). The list is `DraftApplication.cached_comments`, cleared on a comment's save or
+delete through `DraftApplicationComment.related_cache_fields`.
+
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the
 same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
 (the `review` action on `CharacterDraftViewSet`, `WaitingSheetSerializer`, the draft's own
@@ -994,9 +1043,13 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
-- `send_application_denied` — called from `deny_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's
+  comment if there is one, because approval deletes the draft and the player reaches the
+  thread only through the draft (#5687)
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
+- `send_application_denied` — called from `deny_application`; names the application page, which
+  still lists the reviewer's comment because a denial keeps the draft
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`
 itself) — `EmailServiceBase` was split out of `RosterEmailService` in the same change so sibling
@@ -1017,7 +1070,7 @@ new character a gift on the Path; `?beginning_id=` tests that Beginning's Tradit
 never narrows the list), `GET /api/character-creation/traditions/` (true when the Tradition
 offers no gift on the Path named by `?path_id=`, or on any Path when none is named), and
 `GET /api/character-creation/beginnings/` (true when the Beginnings has no active
-`OriginTemplate`). A marked row is still served and still selectable. The first two read
+`OriginTemplate` or allows no species). A marked row is still served and still selectable. The first two read
 `cg_catalog.cg_gift_offerings()` once per list; see `docs/systems/magic.md`.
 
 ### Lookup Data
@@ -1045,7 +1098,11 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   SAME_AS/SERVED_HOUSE/OWN_FAMILY, which the frontend resolves from the draft instead, #3660
   ruling D). Each choice (`OriginTemplateSlotChoiceSerializer`) carries `offers` (list of
   `DistinctionOffer` rows this answer opens, #3675, built per-request in
-  `CGOriginTemplateViewSet.list()`); `reputation_seed` stays server-side, never serialized to
+  `CGOriginTemplateViewSet.list()`; the draft's own `selected_origin_template`, which the
+  Lineage page draws an answer's cards from, reads them in
+  `CGOriginTemplateSerializer.get_slots`, both through `offers.offers_by_choice`; the draft's
+  copy leaves out a card the route closes or the species already has, as `visible_offers` does);
+  `reputation_seed` stays server-side, never serialized to
   the player (#3660 ruling E)
 - `GET /api/character-creation/genders/` - Gender options
 - `GET /api/character-creation/pronouns/` - Pronoun sets
@@ -1056,6 +1113,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/form-options/{species_id}/` - Form traits for a species; each
   option carries `color_hex`, the colour the page draws for a colour option (#5241)
 - `GET /api/character-creation/can-create/` - Eligibility check
+- `codex_entry_ids` (beginnings, traditions, paths) and `codex_entry_id` (species, gifts,
+  technique options, naming ritual, and the resonances of `/api/magic/`), here and nested in a draft, hold only entries the
+  reader may open through `/api/codex/` (#5689; the rule is in `codex.md`, Visibility Rules)
 - `GET /api/character-creation/beginnings/{id}/perspectives/` - That beginning's
   `is_perspective=True` codex grants, ungated by codex knowledge (CG shop window,
   ADR-0224, #3281)
@@ -1095,7 +1155,10 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   strength, and at most one Celestial or Abyssal pick, what she does to others, each with at least
   one point, checked by `resonance_weights_error` with "Pick the feeling that gives you strength.",
   "Pick one feeling." and "Pick one resonance for what you do to others, or none."; a draft saved
-  under the old rule reads the Gift stage incomplete),
+  under the old rule reads the Gift stage incomplete. A side pressed with no resonance picked for
+  it is not in the list: `GiftStage` says "Pick a resonance for ..." under that side, reads the
+  step unfinished and keeps the player on the stage until a card or "Neither" is picked, #5746;
+  a reload still reads the saved list),
   `magic_skills` (skill id to the training points spent),
   `glimpse_story`) are stored in `draft_data` JSON via draft PATCH — see `GiftStage` (frontend)
   and `compute_magic_errors` (validation). The three Anima Check keys (`anima_check_stat_id`,
@@ -1140,9 +1203,13 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 
 ### Staff Review
 - `GET /api/character-creation/applications/` - List all applications (filterable by status)
-- `GET /api/character-creation/applications/{id}/` - Application detail with thread
+- `GET /api/character-creation/applications/{id}/` - Application detail with thread and
+  `draft_summary`, which names the Path, tradition, gift, techniques, stats, skills and cards as
+  `build_waiting_sheet` builds them (#5746)
 - `POST /api/character-creation/applications/{id}/claim/` - Claim for review
-- `POST /api/character-creation/applications/{id}/approve/` - Approve
+- `POST /api/character-creation/applications/{id}/approve/` - Approve; 400 with the reason in
+  `detail`, which the staff page prints, while a stage is unfinished or the house the draft
+  defines is still pending (#5773)
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions
 - `POST /api/character-creation/applications/{id}/deny/` - Deny
 - `POST /api/character-creation/applications/{id}/comments/` - Staff comment
@@ -1197,6 +1264,17 @@ free-form lore question; path-scoped prompts and pick-lists on every path stay. 
 [family-authoring-recipes.md](family-authoring-recipes.md), ADR-0268 (family standing
 uses existing organisation mechanisms), ADR-0269 (Upbringings price standing as
 family influence x position), and ADR-0273 (family entry is a Vacancy).
+
+**The family's answers follow its path (#5773).** `drop_unfitting_family_answers` is the one
+rule: `set_family_path`, `clear_family_selection` and every draft save run it. It reads what
+the draft holds now, so a draft that held old answers is put right by its next save, the turn
+to Lineage included. A new Family Template drops the picks, the patron god, the served house
+and the crew's corner that the new one does not ask for; a path other than the player's own
+family drops all of these and the second parent's species; a path that draws no tarot card
+drops the card. The answer to a question two templates share stays. What the player typed is
+never dropped: the family's name (`new_family_name`) and the parents' names, genders and fates
+wait on the draft through a change of path, template or beginning. The surname and
+`_bind_invented_parents` read them only on the path that asks for them.
 
 **Page order (#4124, #4395):** the family block (path picker when the route allows more
 than one path, then the path body: the house and the parents come first), the
@@ -1472,7 +1550,7 @@ labelled from one read of the house's kin (`kinship.load_kin_record`), never one
 then the seat's description when staff wrote one. "(name set)" is gone; a named seat whose
 name the player may change shows it with an asterisk. No parents are asked for on the
 claim path, and `_bind_invented_parents` skips it: a seat's parents are the ones staff
-wrote, and a player who wants their own picks "Your own family". Whether a picked seat is
+wrote, and a player who wants their own picks "A new family". Whether a picked seat is
 still open is finalize's question, as for a Vacancy. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
@@ -1503,6 +1581,14 @@ extended to a second consumer).
 named, then `_bind_vacancy` (takes the Vacancy, claims/mints its kin link, joins the
 org) before `_bind_kinship_node`, so a kin Vacancy's node exists when the self-serve
 kinship fallback looks. `finalize_gm_character` mirrors both calls for GM drafts.
+
+**A creation or approval that fails leaves nothing behind.** A rollback restores the tables,
+not the copies in memory or a room's contents. The new character and each new door are taken
+out with `forget_objects` (`world.apartments.services`). The rows that were there before are
+put back by `claimed_rows.keep_claimed_rows`: the draft, the opening, the chosen place or
+pool of places with its parents, the crew corner, and the titles, areas and domains of a house
+of the player's own. A new write to such a row is added there. A game master's character is
+made in no room, so there only the rows matter.
 
 ### Question kinds and connections (#3660)
 
@@ -1563,7 +1649,7 @@ builder's answers table ("New family starts at").
 
 **A crew (#4061 slice 3).** A Family Template with `founds_a_crew` names a crew that claims
 an authored `CrewSlot`, a corner under a gang: the template payload lists the open slots in
-its realm (`crew_slots`), the Lineage page offers them as "Your corner" (`crew_slot_heading`
+its realm (`crew_slots`), the Lineage page offers them as "Corner" (`crew_slot_heading`
 copy key), the draft stores `crew_slot_id`, `_get_named_path_errors` requires one, and
 finalize's `build_family_org(crew_slot=)` claims it (Turf on the rooms, fealty to the slot's
 gang; the template's liege and served house do not apply). See societies.md.

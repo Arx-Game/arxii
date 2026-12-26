@@ -201,7 +201,7 @@ describe('ThreadPullPicker — applicable list renders', () => {
     await waitFor(() => {
       expect(screen.getByText('Kindling')).toBeInTheDocument();
     });
-    expect(screen.queryByText('Thread #1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unknown thread')).not.toBeInTheDocument();
   });
 
   it("finds an unnamed Gift thread by typing its Gift's name in the filter", async () => {
@@ -398,7 +398,8 @@ describe('ThreadPullPicker — a refused tier', () => {
       <ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />,
       { wrapper: createWrapper() }
     );
-    expect(await screen.findByText('−4 resonance · −2 anima')).toBeInTheDocument();
+    expect(await screen.findByText('−4 resonance')).toBeInTheDocument();
+    expect(screen.getByText('−2 anima')).toBeInTheDocument();
 
     const detail = 'That pull tier is not available yet.';
     mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
@@ -407,7 +408,7 @@ describe('ThreadPullPicker — a refused tier', () => {
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(detail);
-    expect(screen.queryByText('−4 resonance · −2 anima')).not.toBeInTheDocument();
+    expect(screen.queryByText('−4 resonance')).not.toBeInTheDocument();
   });
 });
 
@@ -476,9 +477,9 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
       expect(tierBtn).toHaveClass('opacity-60');
     });
 
-    // Tooltip shows "Need X resonanceName; have Y"
+    // Tooltip shows "Needs X resonanceName. You have Y."
     const tierBtn = screen.getByTestId('tier-btn-8-1');
-    expect(tierBtn).toHaveAttribute('title', 'Need 5 Sworn; have 4');
+    expect(tierBtn).toHaveAttribute('title', 'Needs 5 Sworn. You have 4.');
   });
 
   it('leaves unresolved tiers tentatively enabled (null preview = not disabled)', async () => {
@@ -714,12 +715,12 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     });
     expect(await screen.findByTestId('payer-options-1')).toBeInTheDocument();
     expect(screen.getByTestId('payer-1-1')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury · you have 22');
+    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury (22 available)');
     expect(screen.getByTestId('payer-perks-1-1')).toHaveTextContent('Bonus to this cast+4');
     expect(screen.getByTestId('payer-perks-1-2')).toHaveTextContent('Intensity+2');
     expect(screen.getByTestId('payer-no-perks-1')).toBeInTheDocument();
     expect(screen.getByTestId('thread-makeup-1')).toHaveTextContent(
-      'Level 10 · mostly Fury, some Domination'
+      'Level 10 mostly Fury, some Domination'
     );
   });
 

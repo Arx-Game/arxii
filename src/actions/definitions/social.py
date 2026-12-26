@@ -307,8 +307,8 @@ class TauntAction(_SocialTemplateAction):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
-            NOT_IN_ACTIVE_ROUND_MESSAGE,
             _active_combat_participant,
+            not_in_round_message,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
@@ -317,13 +317,13 @@ class TauntAction(_SocialTemplateAction):
         )
         if fighting is not None:
             if fighting.encounter.status != RoundStatus.DECLARING:
-                return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+                return ActionResult(success=False, message=not_in_round_message(actor))
             return _declare_taunt_in_fight(fighting, kwargs)
         joined = _taunt_a_fighter(actor, kwargs)
         if joined is not None:
             return joined
         if kwargs.get("opponent_id") is not None or kwargs.get("ally_participant_id") is not None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         _template, result = self._resolve_template(actor, context, **kwargs)
         _lay_taunted_after_roll(actor, kwargs, result)
         return result
@@ -567,7 +567,7 @@ class SeduceAction(_SocialTemplateAction):
     icon: str = "flame"
     template_name: str = "Seduce"
     description: str = (
-        "Press an attraction further: a harder roll than a flirt, with a deeper hold."
+        "Push an attraction further. The roll is harder than a flirt and the hold is deeper."
     )
 
 
@@ -577,7 +577,7 @@ class BlackmailAction(_SocialTemplateAction):
     name: str = "Blackmail"
     icon: str = "lock"
     template_name: str = "Blackmail"
-    description: str = "Press a secret you hold over them: comply, or see it exposed."
+    description: str = "Use a secret you hold over them. They comply or you expose it."
 
     def get_prerequisites(self) -> list[Prerequisite]:
         from actions.prerequisites import BlackmailAmmoPrerequisite  # noqa: PLC0415
@@ -768,7 +768,9 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
     scene = loc.active_scene if loc is not None and hasattr(loc, "active_scene") else None
     showing = record_showcase_showing(sheet, scene=scene, roll_success=result.success)
     if showing is not None:
-        note = f"(Showcase staked: {showing.stake} cachet — settles at the week's end.)"
+        note = (
+            f"(You staked {showing.stake} cachet on a showcase. It settles at the end of the week.)"
+        )
         result.message = f"{result.message}\n{note}" if result.message else note
 
 
@@ -932,6 +934,7 @@ class EntranceAction(_SocialTemplateAction):
         """
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.magic.exceptions import MagicError  # noqa: PLC0415
+        from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
         from world.scenes.models import Interaction  # noqa: PLC0415
 
@@ -947,9 +950,11 @@ class EntranceAction(_SocialTemplateAction):
                 soulfray_consented=False,
                 originated_as_entrance=True,
             )
-        except MagicError as exc:
+        except (MagicError, InvalidCastTarget) as exc:
             # user_message, never str(exc) — exception detail must not reach players.
             return _ActionResult(success=False, message=exc.user_message)
+        except ValidationError as exc:
+            return _ActionResult(success=False, message="; ".join(exc.messages))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             return self._register_entrance_soulfray_pending(
@@ -968,7 +973,10 @@ class EntranceAction(_SocialTemplateAction):
         if cast.result is None and cast.encounter is None:
             # PENDING — a hostile cast risk-gated (#777). The deferred hooks fire
             # when the request resolves on accept.
-            return _ActionResult(success=True, message="Your entrance hangs on their consent.")
+            return _ActionResult(
+                success=True,
+                message="You are waiting for their consent before you make your entrance.",
+            )
 
         if cast.encounter is not None:
             self._maybe_bind_battle_encounter(cast.encounter, battle_context)
@@ -1019,7 +1027,7 @@ class EntranceAction(_SocialTemplateAction):
             success=False,
             message=(
                 f"{warning.summary_text} "  # type: ignore[attr-defined]
-                "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
+                "Type |waccept soulfray|n to go ahead or |wdecline soulfray|n to stop."
             ).lstrip(),
         )
 
@@ -1092,7 +1100,7 @@ class EntranceAction(_SocialTemplateAction):
             )
 
         if success_level <= 0:
-            return _ActionResult(success=False, message="Your entrance fails to draw notice.")
+            return _ActionResult(success=False, message="Your entrance goes unnoticed.")
 
         prompt = run_entrance_success_hooks(
             actor,
@@ -1260,7 +1268,7 @@ class SettleAction(_SocialTemplateAction):
     key: str = "settle"
     name: str = "Settle"
     icon: str = "handshake"
-    description: str = "Talk an NPC out of a charm or a turn, and see how it lands."
+    description: str = "Try to talk an NPC out of a charm or a turn."
 
     def resolve_action_template(self) -> ActionTemplate | None:
         from actions.models import ActionTemplate  # noqa: PLC0415

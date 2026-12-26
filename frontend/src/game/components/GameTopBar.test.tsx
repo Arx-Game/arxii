@@ -310,7 +310,7 @@ describe('GameTopBar', () => {
       store.dispatch(startSession('Aria'));
       renderWithProviders(<GameTopBar characters={[rosterEntry]} />);
 
-      const link = screen.getByRole('link', { name: 'Your character sheet' });
+      const link = screen.getByRole('link', { name: 'Character sheet' });
       expect(link).toHaveAttribute('href', '/characters/1');
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener');
@@ -319,7 +319,7 @@ describe('GameTopBar', () => {
     it('omits the sheet link when there is no active entry', () => {
       renderWithProviders(<GameTopBar characters={[rosterEntry]} />);
 
-      expect(screen.queryByRole('link', { name: 'Your character sheet' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Character sheet' })).not.toBeInTheDocument();
     });
   });
 
@@ -348,7 +348,7 @@ describe('GameTopBar', () => {
       expect(readout).not.toHaveTextContent('14:05');
       expect(readout).toHaveAttribute(
         'title',
-        'the 12th of the Month of Thawing, Year 1247, 14:05 — Day'
+        'the 12th of the Month of Thawing, Year 1247, 14:05 (Day)'
       );
       expect(screen.queryByText('(Paused)')).not.toBeInTheDocument();
     });

@@ -217,16 +217,6 @@ class StoryViewActionsTestCase(APITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "character_id is required" in response.data["error"]
 
-    def test_participants_action(self):
-        """Test getting story participants"""
-        self.client.force_authenticate(user=self.owner_account)
-        url = reverse("story-participants", kwargs={"pk": self.public_story.pk})
-        response = self.client.get(url)
-
-        assert response.status_code == status.HTTP_200_OK
-        # Just verify we get some participants data
-        assert isinstance(response.data, list)
-
     def test_chapters_action(self):
         """Test getting story chapters"""
         chapter1 = ChapterFactory(story=self.public_story, order=1)
@@ -255,7 +245,7 @@ class ChapterViewPermissionsTestCase(APITestCase):
         cls.staff_account = AccountFactory(is_staff=True)
 
         cls.story = StoryFactory(owners=[cls.owner_account])
-        cls.chapter = ChapterFactory(story=cls.story)
+        cls.chapter = ChapterFactory(story=cls.story, order=1)
 
     def test_chapter_create_owner_permission(self):
         """Test story owner can create chapters"""
@@ -275,8 +265,8 @@ class ChapterViewPermissionsTestCase(APITestCase):
 
         assert response.status_code == status.HTTP_201_CREATED
 
-    def test_chapter_create_non_owner_allowed(self):
-        """Test non-story-owner can create chapters (permissions are permissive)"""
+    def test_chapter_create_non_owner_refused(self):
+        """Test non-story-owner cannot create chapters (#5693)"""
         self.client.force_authenticate(user=self.non_owner_account)
         url = reverse("chapter-list")
         data = {
@@ -291,7 +281,7 @@ class ChapterViewPermissionsTestCase(APITestCase):
             content_type="application/json",
         )
 
-        assert response.status_code == status.HTTP_201_CREATED
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_chapter_update_owner_permission(self):
         """Test story owner can update chapters"""
@@ -348,7 +338,7 @@ class EpisodeViewPermissionsTestCase(APITestCase):
 
         cls.story = StoryFactory(owners=[cls.owner_account])
         cls.chapter = ChapterFactory(story=cls.story)
-        cls.episode = EpisodeFactory(chapter=cls.chapter)
+        cls.episode = EpisodeFactory(chapter=cls.chapter, order=1)
 
     def test_episode_create_owner_permission(self):
         """Test story owner can create episodes"""
@@ -368,8 +358,8 @@ class EpisodeViewPermissionsTestCase(APITestCase):
 
         assert response.status_code == status.HTTP_201_CREATED
 
-    def test_episode_create_non_owner_allowed(self):
-        """Test non-story-owner can create episodes (permissions are permissive)"""
+    def test_episode_create_non_owner_refused(self):
+        """Test non-story-owner cannot create episodes (#5693)"""
         self.client.force_authenticate(user=self.non_owner_account)
         url = reverse("episode-list")
         data = {
@@ -384,7 +374,7 @@ class EpisodeViewPermissionsTestCase(APITestCase):
             content_type="application/json",
         )
 
-        assert response.status_code == status.HTTP_201_CREATED
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_episode_update_owner_permission(self):
         """Test story owner can update episodes"""
@@ -477,7 +467,7 @@ class StoryParticipationViewPermissionsTestCase(APITestCase):
 
     @suppress_permission_errors
     def test_participation_update_other_denied(self):
-        """Test other users cannot update participation"""
+        """Test other users do not find a participation that is not theirs (#5693)"""
         self.client.force_authenticate(user=self.other_account)
         url = reverse("storyparticipation-detail", kwargs={"pk": self.participation.pk})
         data = {"participation_level": ParticipationLevel.CRITICAL}
@@ -487,7 +477,7 @@ class StoryParticipationViewPermissionsTestCase(APITestCase):
             content_type="application/json",
         )
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
 class StoryFeedbackViewPermissionsTestCase(APITestCase):

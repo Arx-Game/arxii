@@ -21,7 +21,6 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 from django.test import TestCase
-from django.utils import timezone
 
 from commands.durance import CmdDurance
 from commands.ritual import CmdRitual
@@ -36,7 +35,6 @@ from world.classes.models import PathStage
 from world.magic.constants import ParticipationRule, TargetKind
 from world.magic.factories import (
     CharacterAuraFactory,
-    CharacterTraditionFactory,
     GiftFactory,
     ResonanceFactory,
     RitualFactory,
@@ -381,8 +379,7 @@ def _heard(character) -> str:
 class DuranceRegistrationTelnetTests(TestCase):
     """Intake rite through CmdRitual: draft -> join with NO testament -> fire (#4743).
 
-    An empty testament makes the rite compose one from the Glimpse story, and the
-    enrollment antiphon is read off the inductee's active tradition. A friend in the
+    An empty testament makes the rite compose one from the Glimpse story. A friend in the
     room hears what the room is told.
     """
 
@@ -426,43 +423,25 @@ class DuranceRegistrationTelnetTests(TestCase):
             scene=self.scene, persona=self.inductee_sheet.primary_persona
         ).content
 
-    def test_aura_and_active_tradition(self) -> None:
-        """The posted testament carries the Glimpse story; the room hears the sponsored key."""
+    def test_the_testament_carries_the_glimpse_story(self) -> None:
+        """The posted testament carries the Glimpse story; the room is sent no code word."""
         CharacterAuraFactory(
             character=self.inductee_sheet, glimpse_story="A lamp lit itself in my hands."
         )
-        CharacterTraditionFactory(character=self.inductee_sheet)
 
         self._register_with_empty_testament()
 
         self.assertEqual(
             self._testament(), "I am IntakeInductee.\n\nA lamp lit itself in my hands."
         )
-        self.assertIn("[durance_antiphon_sponsored]", _heard(self.friend))
+        self.assertNotIn("durance_antiphon", _heard(self.friend))
 
-    def test_no_aura_and_no_tradition(self) -> None:
-        """The testament is the name line alone; the room hears the unsponsored key."""
+    def test_no_aura(self) -> None:
+        """The testament is the name line alone."""
         self._register_with_empty_testament()
 
         self.assertEqual(self._testament(), "I am IntakeInductee.")
-        self.assertIn("[durance_antiphon_unsponsored]", _heard(self.friend))
-
-    def test_ended_and_active_tradition_rows(self) -> None:
-        """An ended membership beside the active one neither raises nor decides the key."""
-        CharacterTraditionFactory(character=self.inductee_sheet, left_at=timezone.now())
-        CharacterTraditionFactory(character=self.inductee_sheet)
-
-        self._register_with_empty_testament()
-
-        self.assertIn("[durance_antiphon_sponsored]", _heard(self.friend))
-
-    def test_only_an_ended_tradition_row(self) -> None:
-        """A character whose only membership has ended is unsponsored."""
-        CharacterTraditionFactory(character=self.inductee_sheet, left_at=timezone.now())
-
-        self._register_with_empty_testament()
-
-        self.assertIn("[durance_antiphon_unsponsored]", _heard(self.friend))
+        self.assertNotIn("durance_antiphon", _heard(self.friend))
 
 
 # ---------------------------------------------------------------------------

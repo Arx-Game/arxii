@@ -104,7 +104,7 @@ export function RandomScenePanel() {
                 <span className="text-sm font-medium">{target.target_persona_name}</span>
                 {target.first_time && (
                   <Badge variant="secondary" className="text-xs">
-                    First time!
+                    First time
                   </Badge>
                 )}
               </div>
@@ -115,7 +115,7 @@ export function RandomScenePanel() {
                     size="sm"
                     disabled={anyRerolled || rerollMutation.isPending}
                     onClick={() => handleReroll(target.id)}
-                    title="Reroll this target"
+                    title="Reroll"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                   </Button>
@@ -125,7 +125,7 @@ export function RandomScenePanel() {
                   size="sm"
                   disabled={target.claimed || isClaimingThis}
                   onClick={() => handleClaim(target.id)}
-                  title={target.claimed ? 'Already claimed' : 'Claim this target'}
+                  title={target.claimed ? 'Claimed' : 'Claim'}
                 >
                   {claimButtonFace(target.claimed, isClaimingThis)}
                 </Button>

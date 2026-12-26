@@ -5,7 +5,7 @@
  * member does not), empty states, loading state.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -39,6 +39,7 @@ vi.mock('../queries', () => ({
 
 // Mock stories queries used by TableStoryRoster and TableBulletin
 vi.mock('@/stories/queries', () => ({
+  useDetachStoryFromTable: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useStoryList: vi.fn(() => ({
     data: { count: 0, next: null, previous: null, results: [] },
     isLoading: false,
@@ -46,6 +47,9 @@ vi.mock('@/stories/queries', () => ({
 }));
 
 import * as queries from '../queries';
+import * as storyQueries from '@/stories/queries';
+import { authSlice } from '@/store/authSlice';
+import { mockAccount } from '@/test/mocks/account';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -85,6 +89,7 @@ function makeTable(overrides: Partial<GMTable> = {}): GMTable {
     member_count: 3,
     story_count: 2,
     viewer_role: 'none',
+    viewer_memberships: [],
     ...overrides,
   };
 }
@@ -94,6 +99,34 @@ function makeTable(overrides: Partial<GMTable> = {}): GMTable {
 // ---------------------------------------------------------------------------
 
 describe('TableDetailPage', () => {
+  it('leaves with the membership the server gave the viewer (#5764)', async () => {
+    const mutate = vi.fn();
+    vi.mocked(queries.useLeaveTable).mockReturnValue({
+      mutate,
+      isPending: false,
+    } as unknown as ReturnType<typeof queries.useLeaveTable>);
+    vi.mocked(queries.useTableMembers).mockReturnValue({
+      data: { count: 0, next: null, previous: null, results: [] },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useTableMembers>);
+    vi.mocked(queries.useTable).mockReturnValue({
+      data: makeTable({
+        viewer_role: 'member',
+        viewer_memberships: [{ id: 31, persona_name: 'Ysmay' }],
+      }),
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useTable>);
+
+    const user = userEvent.setup();
+    render(<TableDetailPage />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button', { name: 'Leave Table' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave Table' })
+    );
+
+    expect(mutate).toHaveBeenCalledWith({ membershipId: 31, tableId: 1 }, expect.any(Object));
+  });
+
   it('shows loading state', () => {
     vi.mocked(queries.useTable).mockReturnValue({
       data: undefined,
@@ -152,7 +185,7 @@ describe('TableDetailPage', () => {
     expect(screen.getAllByText('Stories').length).toBeGreaterThan(0);
   });
 
-  it('shows Edit / Invite / Archive buttons for GM role', () => {
+  it('shows Edit and Invite but no Archive to a GM who is not staff (#5837)', () => {
     const table = makeTable({ viewer_role: 'gm' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
@@ -167,7 +200,57 @@ describe('TableDetailPage', () => {
 
     expect(screen.getByRole('button', { name: /edit/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /invite/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /archive/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /archive/i })).not.toBeInTheDocument();
+  });
+
+  it.each(['gm', 'staff'] as const)(
+    'shows Archive to a staff member whose role at the table is %s (#5837)',
+    (viewerRole) => {
+      store.dispatch(authSlice.actions.setAccount({ ...mockAccount, is_staff: true }));
+      vi.mocked(queries.useTable).mockReturnValue({
+        data: makeTable({ viewer_role: viewerRole }),
+        isLoading: false,
+      } as unknown as ReturnType<typeof queries.useTable>);
+
+      const { unmount } = render(<TableDetailPage />, { wrapper: createWrapper() });
+
+      expect(screen.getByRole('button', { name: /archive/i })).toBeInTheDocument();
+      unmount();
+      store.dispatch(authSlice.actions.setAccount(null));
+    }
+  );
+
+  it('asks before Remove takes a story off the table (#5837)', async () => {
+    const mutate = vi.fn();
+    vi.mocked(storyQueries.useDetachStoryFromTable).mockReturnValue({
+      mutate,
+      isPending: false,
+    } as unknown as ReturnType<typeof storyQueries.useDetachStoryFromTable>);
+    vi.mocked(storyQueries.useStoryList).mockReturnValue({
+      data: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ id: 7, title: 'The Ashfall Gate', owner: 'group', status: 'active' }],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof storyQueries.useStoryList>);
+    vi.mocked(queries.useTable).mockReturnValue({
+      data: makeTable({ viewer_role: 'gm' }),
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useTable>);
+
+    const user = userEvent.setup();
+    render(<TableDetailPage />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = screen.getByRole('dialog');
+
+    expect(dialog).toHaveTextContent(
+      'Remove The Ashfall Gate from Test Table? The story will have no GM.'
+    );
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(mutate).toHaveBeenCalledWith(7, expect.any(Object));
   });
 
   it('does not show admin buttons for member role', () => {
@@ -188,8 +271,11 @@ describe('TableDetailPage', () => {
     expect(screen.queryByRole('button', { name: /archive/i })).not.toBeInTheDocument();
   });
 
-  it('shows Leave Table button for member/guest', () => {
-    const table = makeTable({ viewer_role: 'member' });
+  it('shows Leave Table button for a member and not for a guest, who has no seat', () => {
+    const table = makeTable({
+      viewer_role: 'member',
+      viewer_memberships: [{ id: 31, persona_name: 'Ysmay' }],
+    });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -199,9 +285,17 @@ describe('TableDetailPage', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useTableMembers>);
 
-    render(<TableDetailPage />, { wrapper: createWrapper() });
+    const { unmount } = render(<TableDetailPage />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('button', { name: /leave table/i })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(queries.useTable).mockReturnValue({
+      data: makeTable({ viewer_role: 'guest' }),
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useTable>);
+    render(<TableDetailPage />, { wrapper: createWrapper() });
+    expect(screen.queryByRole('button', { name: /leave table/i })).not.toBeInTheDocument();
   });
 
   it('switches to Members tab', async () => {

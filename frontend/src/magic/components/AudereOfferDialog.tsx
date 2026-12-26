@@ -61,7 +61,7 @@ export function AudereOfferDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="border-fuchsia-500/60 shadow-[0_0_60px_-12px] shadow-fuchsia-500/50">
         <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-wide text-fuchsia-400">
+          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold text-fuchsia-400">
             <Flame className="h-7 w-7" />
             {offer.offer_title || <span className="sr-only">{AUDERE_OFFER_FALLBACK_NAME}</span>}
           </AlertDialogTitle>

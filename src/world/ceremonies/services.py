@@ -156,7 +156,7 @@ def _validate_honorees_for_type(
             # so no rite for it opens, runs a will or calls the dead.
             if face.persona_type != PersonaType.PRIMARY or not is_dead(face.character_sheet):
                 # The face's name (#5403): ``str(sheet)`` reads "Sheet for Hobb" (#3657).
-                msg = f"{face.name} still lives; the rite of passing is not theirs."
+                msg = f"{face.name} is still alive, so you can't hold a rite of passing for them."
                 raise CeremonyError(msg)
     if ceremony_type.key == CeremonyTypeKey.CONVERSION and len(faces) != 1:
         msg = "A conversion rite has exactly one convert."
@@ -190,7 +190,7 @@ def _validate_rite_for_type(ceremony_type: CeremonyType, worship_rite, true_bein
         msg = "That rite is not one of this being's."
         raise CeremonyError(msg)
     if worship_rite.kind.tier != RiteTier.PERILOUS:
-        msg = "That rite is a scene act, not a ceremony; perform it where you stand."
+        msg = "That rite is not held as a ceremony. Perform it where you stand."
         raise CeremonyError(msg)
 
 
@@ -230,7 +230,7 @@ def _validate_coronation_open(
     honoree_name = faces[0].name
     known = identity_revealed_to_viewer(faces[0], viewer_sheet=officiant_sheet)
     if not known and not is_staff_fiat:
-        msg = f"{honoree_name} does not hold {title} — there is nothing to solemnize."
+        msg = f"{honoree_name} does not hold {title}. There is nothing to solemnize."
         raise CeremonyError(msg)
     if Coronation.objects.filter(honoree_sheet=honoree_sheet, title=title).exists():
         msg = f"{honoree_name} has already been crowned for {title}."
@@ -239,7 +239,7 @@ def _validate_coronation_open(
         return
     holder_kin = Kinsperson.objects.filter(sheet=honoree_sheet).first()
     if holder_kin is None or title.holder_id != holder_kin.pk:
-        msg = f"{honoree_name} does not hold {title} — there is nothing to solemnize."
+        msg = f"{honoree_name} does not hold {title}. There is nothing to solemnize."
         raise CeremonyError(msg)
 
 
@@ -283,6 +283,7 @@ def open_ceremony(  # noqa: PLR0913
     )
 
     officiant_sheet = officiant_persona.character_sheet
+    _refuse_closed_honorees(ceremony_type, officiant_sheet, honoree_faces, scene)
     true_being, presented = _resolve_beings(officiant_sheet, being)
     _validate_rite_for_type(ceremony_type, worship_rite, true_being)
 
@@ -318,6 +319,55 @@ def open_ceremony(  # noqa: PLR0913
 
         run_twisted_rite_leak(ceremony=ceremony, officiant_sheet=officiant_sheet)
     return ceremony
+
+
+_ASKS_ITS_HONOREES = (
+    CeremonyTypeKey.SEANCE,
+    CeremonyTypeKey.CONVERSION,
+    CeremonyTypeKey.WEDDING,
+)
+
+
+def _refuse_closed_honorees(
+    ceremony_type: "CeremonyType",
+    officiant_sheet: "CharacterSheet",
+    faces: "list[Persona]",
+    scene: object,
+) -> None:
+    """A block or mute with anybody the rite would ask refuses it, before any row (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
+
+    if ceremony_type.key not in _ASKS_ITS_HONOREES:
+        return
+    closed = closed_request_faces(
+        sender_sheet=officiant_sheet,
+        faces=[f for f in faces if f.character_sheet_id != officiant_sheet.pk],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        raise CeremonyError(NOT_RECEPTIVE_REFUSAL.format(target=closed[0].name))
+
+
+def _shown_offers[OfferQS: QuerySet](offers: OfferQS) -> OfferQS:
+    """The waiting offers their honoree is shown: none across a block or mute (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    hidden = closed_waiting_ids(
+        (
+            offer.pk,
+            offer.ceremony_honoree.ceremony.officiant,
+            offer.ceremony_honoree.honoree_persona
+            or offer.ceremony_honoree.honoree_sheet.primary_persona,
+        )
+        for offer in offers.select_related(
+            "ceremony_honoree__ceremony__officiant",
+            "ceremony_honoree__honoree_persona",
+            "ceremony_honoree__honoree_sheet",
+        )
+    )
+    return offers.exclude(pk__in=hidden)
 
 
 def _once_per_character(honorees: "Iterable[CeremonyHonoree]") -> "list[CeremonyHonoree]":
@@ -631,7 +681,7 @@ def _require_wedding_consent(ceremony: Ceremony) -> None:
         status=SeanceOfferStatus.ACCEPTED
     )
     if outstanding.exists():
-        msg = "Not every spouse has consented — the rite cannot be completed."
+        msg = "Not every spouse has consented, so the rite cannot be completed."
         raise CeremonyError(msg)
 
 
@@ -661,6 +711,10 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     _require_open(ceremony)
     if ceremony.ceremony_type.key == CeremonyTypeKey.WEDDING:
         _require_wedding_consent(ceremony)
+    honorees = _once_per_character(ceremony.honorees.select_related("honoree_sheet"))
+    # What the rite binds comes first (#5710): a refusal must leave no roll, deed or favor
+    # behind, because the rite stays open and can be finished again.
+    _bind_honorees(ceremony, honorees)
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
@@ -693,7 +747,6 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     )  # percent; floor keeps a botched rite from zeroing the honors (PLACEHOLDER)
 
     offering_legend_total = sum(o.item_legend_value for o in ceremony.offerings.all())
-    honorees = _once_per_character(ceremony.honorees.select_related("honoree_sheet"))
     speeches = list(ceremony.speeches.all())
     honoree_base = config.base_honoree_prestige + offering_legend_total
     total_awarded = 0
@@ -719,13 +772,15 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
         if officiant_cut > 0:
             _mint_ceremony_deed(
                 officiant_sheet,
-                f"Officiated a {ceremony.ceremony_type.name.lower()} PLACEHOLDER",
+                f"Officiated a {ceremony.ceremony_type.name.lower()}",
                 persona=ceremony.officiant,
             )
     officiant_bump = _pay_officiant_favor(officiant_sheet, ceremony.being, rites_outcome)
     _pay_rite_award(ceremony, officiant_sheet, rites_outcome, rite_award, check_type)
 
-    _run_type_specific_finish(ceremony, honorees)
+    if ceremony.ceremony_type.key == CeremonyTypeKey.FUNERAL:
+        for honoree in honorees:
+            execute_will(honoree.honoree_sheet)
 
     ceremony.quality_level = quality_level
     ceremony.status = CeremonyStatus.COMPLETED
@@ -806,12 +861,12 @@ def _pay_rite_award(
     )
 
 
-def _run_type_specific_finish(ceremony: Ceremony, honorees: list[CeremonyHonoree]) -> None:
-    """The per-type finish payload, after the shared renown pass above."""
-    if ceremony.ceremony_type.key == CeremonyTypeKey.FUNERAL:
-        for honoree in honorees:
-            execute_will(honoree.honoree_sheet)
+def _bind_honorees(ceremony: Ceremony, honorees: list[CeremonyHonoree]) -> None:
+    """Record what the rite makes of its honorees: a marriage or a crowning.
 
+    Either may be refused with a ``CeremonyError``. ``finish_ceremony`` calls this before
+    it pays anything, so a refused rite pays nothing (#5710).
+    """
     if ceremony.ceremony_type.key == CeremonyTypeKey.WEDDING:
         _solemnize_wedding_honorees(honorees)
 
@@ -927,6 +982,8 @@ def _record_coronation(ceremony: Ceremony, honoree: CeremonyHonoree) -> None:
     """
     from world.ceremonies.models import Coronation  # noqa: PLC0415
 
+    if Coronation.objects.filter(ceremony=ceremony).exists():
+        return  # an earlier try at this rite crowned them and then failed (#5710)
     try:
         Coronation.objects.create(
             ceremony=ceremony,
@@ -1012,7 +1069,7 @@ def pending_seance_offers_for_account(account: object) -> "QuerySet[SeanceManife
     """
     from world.ceremonies.models import SeanceManifestationOffer  # noqa: PLC0415
 
-    return (
+    return _shown_offers(
         SeanceManifestationOffer.objects.filter(
             played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,
@@ -1073,11 +1130,13 @@ def pending_conversion_offers_for_account(
         player_data__account=account, end_date__isnull=True
     ).values("roster_entry__character_sheet_id")
 
-    return WorshipConversionOffer.objects.filter(
-        status=ConversionOfferStatus.PENDING,
-        ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
-        ceremony_honoree__honoree_sheet_id__in=active_sheet_ids,
-    ).select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
+    return _shown_offers(
+        WorshipConversionOffer.objects.filter(
+            status=ConversionOfferStatus.PENDING,
+            ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
+            ceremony_honoree__honoree_sheet_id__in=active_sheet_ids,
+        ).select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
+    )
 
 
 def respond_to_wedding_consent_offer(
@@ -1121,7 +1180,7 @@ def pending_wedding_consent_offers_for_account(
     """PENDING wedding consent offers addressed to any character this account holds (#2358)."""
     from world.ceremonies.models import WeddingConsentOffer  # noqa: PLC0415
 
-    return (
+    return _shown_offers(
         WeddingConsentOffer.objects.filter(
             played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,
@@ -1178,7 +1237,7 @@ def _award_honoree(  # noqa: PLR0913 — keyword-only; each arg is a distinct ta
     conversion wasn't confirmed (declined/still-pending offer) — the caller skips
     them entirely, no deed minted, no worship repoint.
     """
-    title = f"Honored at a {ceremony.ceremony_type.name.lower()} PLACEHOLDER"
+    title = f"Honored at a {ceremony.ceremony_type.name.lower()}"
     archetypes = None
     deed_scene = None
     if ceremony.ceremony_type.key == CeremonyTypeKey.CONVERSION:
@@ -1224,7 +1283,7 @@ def _convert_honoree_if_confirmed(
     convert_public_worship(
         honoree.honoree_sheet, ceremony.presented_being, is_sincere=honoree_is_sincere
     )
-    title = f"Converted to {ceremony.presented_being.name} PLACEHOLDER"
+    title = f"Converted to {ceremony.presented_being.name}"
     return title, archetypes, ceremony.scene
 
 
@@ -1306,7 +1365,7 @@ def _mint_ceremony_deed(
         title,
         source_type,
         0,
-        description="PLACEHOLDER — ceremony deed prose pending Apostate rewrite.",
+        description="A deed from a ceremony.",
         archetypes=archetypes,
         scene=scene,
     )
@@ -1352,7 +1411,7 @@ def _sacrifice_site(
         )
         raise SacrificeRefused(msg)
     if len({site.being.pk for site in sites}) > 1:
-        msg = "This place is holy to more than one being; name the one you sacrifice to."
+        msg = "This place is holy to more than one being. Name the one you sacrifice to."
         raise SacrificeRefused(msg)
     return sites[0].being, sites[0].site
 

@@ -23,7 +23,6 @@ from world.character_creation.constants import (
     MAGIC_TRAINING_POINTS_TARGET,
     TraditionState,
 )
-from world.character_creation.factories import BeginningTraditionFactory
 from world.character_creation.models import CharacterDraft
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.covenants.constants import DefenseStyle
@@ -55,9 +54,10 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
         # ``cls.tradition`` (from the base) teaches two styles; ``cls.plain`` teaches none.
         cls.plain = TraditionFactory()
         TraditionGiftGrantFactory(tradition=cls.plain, gift=cls.gift)
+        # The base offers ``cls.tradition`` already; both have living masters.
         for tradition in (cls.tradition, cls.plain):
-            BeginningTraditionFactory(
-                beginning=cls.beginnings, tradition=tradition, state=TraditionState.LIVING_MASTERS
+            cls.beginnings.beginning_traditions.update_or_create(
+                tradition=tradition, defaults={"state": TraditionState.LIVING_MASTERS}
             )
 
         cls.training = DistinctionFactory(name="Style CG Training", cost_per_rank=1)

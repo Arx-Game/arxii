@@ -17,6 +17,7 @@ from world.magic.constants import TargetKind
 from world.magic.factories import (
     AffinityFactory,
     CharacterAuraFactory,
+    CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
     ResonanceFactory,
     ThreadFactory,
@@ -142,7 +143,8 @@ class MaskedTieJourneyTests(_StagCase):
     @override_settings(SEED_SAMPLE_CONTENT=True)
     def test_a_tether_does_not_form_with_a_face_whose_owner_is_unknown(self) -> None:
         wire_soul_tether_content()
-        ResonanceFactory(name="Ruin", affinity=AffinityFactory(name="Abyssal"))
+        ruin = ResonanceFactory(name="Ruin", affinity=AffinityFactory(name="Abyssal"))
+        CharacterResonanceFactory(character_sheet=self.rook_sheet, resonance=ruin)
         set_aura_split(
             CharacterAuraFactory(character=self.rook_sheet),
             celestial="0",
@@ -170,7 +172,7 @@ class MaskedTieJourneyTests(_StagCase):
         self.told("tether bear Rook resonance=Ruin")
         pk = RitualSession.objects.latest("pk").pk
         self.telnet(self.rook, f"ritual join {pk} role=sinner")
-        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
+        self.assertIn("is complete.", self.told(f"ritual fire {pk}"))
 
     def test_the_weekly_scene_list_does_not_learn_rook_from_a_tie_with_the_stag(self) -> None:
         self.told("relationship declare Stag=Friend")

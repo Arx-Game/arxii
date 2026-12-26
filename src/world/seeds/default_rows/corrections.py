@@ -17,6 +17,7 @@ from world.magic.constants import (
     AFFINITY_CELESTIAL,
     AFFINITY_PRIMAL,
     SOULFRAY_SEED_TEMPLATE_NAME,
+    STARTER_RESONANCE_CHARGE_STEPS,
 )
 from world.magic.models import (
     Affinity,
@@ -113,6 +114,7 @@ _CHARGE_STEPS = (
     (3, 3, 2, 10, 2, 3),
     (4, 4, 3, 20, 3, 4),
 )
+_CHARGE_STEP_NAMES = {rank: name for rank, name, _ in STARTER_RESONANCE_CHARGE_STEPS}
 
 
 def _magic_values(facts: Facts) -> list[DefaultSpec]:
@@ -155,6 +157,14 @@ def _charge_steps() -> list[DefaultSpec]:
     specs: list[DefaultSpec] = []
     for rank, difficulty, strength, share, failure, botch in _CHARGE_STEPS:
         lookup = {"rank": rank}
+        # A sensing player reads the name on the room (#5746). One staff wrote is left alone.
+        specs += change_values(
+            group,
+            ResonanceChargeStep,
+            lookup,
+            f"Step {rank}",
+            {"name": (f"<Charge Step {rank}>", _CHARGE_STEP_NAMES[rank])},
+        )
         blanks = {
             "resist_difficulty_level": difficulty,
             "failure_harm": failure,

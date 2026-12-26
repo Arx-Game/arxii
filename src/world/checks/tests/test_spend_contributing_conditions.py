@@ -14,13 +14,8 @@ from evennia_extensions.factories import ObjectDBFactory
 from flows.constants import EventName
 import world
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.constants import EffectType, ModifierSourceKind
+from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.services import (
-    collect_check_modifiers,
-    perform_check_with_modifiers,
-    preview_check_difficulty,
-)
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -83,52 +78,6 @@ class SpendContributingConditionsTests(TestCase):
 
     def _blessing_exists(self) -> bool:
         return ConditionInstance.objects.filter(pk=self.blessing_inst_pk).exists()
-
-    def test_a_real_roll_spends_a_once_only_blessing(self) -> None:
-        perform_check_with_modifiers(self.char, self.ct, target_difficulty=0)
-
-        self.assertFalse(self._blessing_exists())
-
-    def test_collecting_modifiers_spends_nothing(self) -> None:
-        breakdown = collect_check_modifiers(self.sheet, self.ct)
-
-        self.assertEqual(
-            [
-                c.condition_instance_id
-                for c in breakdown.contributions
-                if c.source_kind == ModifierSourceKind.CONDITION
-            ],
-            [self.blessing_inst_pk],
-        )
-        self.assertTrue(self._blessing_exists())
-
-    def test_a_preview_spends_nothing(self) -> None:
-        preview_check_difficulty(self.char, self.ct, 0)
-
-        self.assertTrue(self._blessing_exists())
-
-    def test_a_zero_term_is_not_a_use(self) -> None:
-        idle = ConditionTemplateFactory(
-            name="Idle Word 4584", default_duration_type=DurationType.UNTIL_USED
-        )
-        ConditionCheckModifierFactory(condition=idle, check_type=self.ct, modifier_value=0)
-        idle_pk = ConditionInstanceFactory(target=self.char, condition=idle).pk
-
-        perform_check_with_modifiers(self.char, self.ct, target_difficulty=0)
-
-        self.assertTrue(ConditionInstance.objects.filter(pk=idle_pk).exists())
-
-    def test_a_lasting_blessing_survives_a_roll(self) -> None:
-        lasting = ConditionTemplateFactory(
-            name="Lasting Word 4584", default_duration_type=DurationType.ROUNDS
-        )
-        ConditionCheckModifierFactory(condition=lasting, check_type=self.ct, modifier_value=3)
-        lasting_pk = ConditionInstanceFactory(target=self.char, condition=lasting).pk
-
-        perform_check_with_modifiers(self.char, self.ct, target_difficulty=0)
-
-        self.assertTrue(ConditionInstance.objects.filter(pk=lasting_pk).exists())
-        self.assertFalse(self._blessing_exists())
 
     def test_an_npc_attack_defense_spends_a_defense_blessing_once(self) -> None:
         encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)

@@ -15,8 +15,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from django.utils import timezone
-
 from world.justice.constants import EvidenceState
 from world.justice.evidence import EvidenceError, _destroy_evidence_item, _holds_evidence
 from world.justice.models import CrimeEvidence, DeedCrimeTag, FrameJobDetails
@@ -39,12 +37,10 @@ FRAME_JOB_THRESHOLD = 15
 _NOT_HELD = "You are not holding that evidence."
 _NOT_GATHERED = "That evidence isn't in a state to doctor."
 _WRONG_CRIME = "The evidence doesn't speak to that crime."
-_NO_SELF_FRAME = "Pinning your own crime on yourself is just a confession."
-_NOT_A_FRAME = "They actually did it — that's not a frame, that's evidence."
+_NO_SELF_FRAME = "You can't frame yourself for your own crime."
+_NOT_A_FRAME = "They really did commit that crime, so you can't frame them for it."
 _NO_WORKSHOP = "Doctoring evidence takes a Workshop of Iniquity."
-_CONSENT_BLOCKED = (
-    "They have not opened themselves to being antagonised. You can't pin a crime on them."
-)
+_CONSENT_BLOCKED = "They have not agreed to be antagonised. You can't pin a crime on them."
 
 
 def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct frame field
@@ -69,8 +65,8 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     """
     from datetime import timedelta as _timedelta  # noqa: PLC0415
 
-    from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.constants import ProjectKind  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet, same_face_for  # noqa: PLC0415
     from world.secrets.services import accusation_permitted  # noqa: PLC0415
 
@@ -93,14 +89,10 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     if not _workshop_in_room(character):
         raise EvidenceError(_NO_WORKSHOP)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.FRAME_JOB,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=active_persona_for_sheet(framer_sheet),
-        started_at=now,
-        time_limit=now + (duration or _timedelta(days=30)),
+        lasts=duration or _timedelta(days=30),
         threshold_target=FRAME_JOB_THRESHOLD,
     )
     FrameJobDetails.objects.create(

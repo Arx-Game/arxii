@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { setActiveSession, startSession } from '@/store/gameSlice';
 import type { IncomingConsentRequest } from '../actionTypes';
 
 const {
@@ -11,7 +10,6 @@ const {
   mockNavigate,
   mockFetchIncomingConsentRequests,
   toastMock,
-  sessionsRef,
   rosterEntriesRef,
 } = vi.hoisted(() => ({
   mockDispatch: vi.fn(),
@@ -19,18 +17,15 @@ const {
   mockNavigate: vi.fn(),
   mockFetchIncomingConsentRequests: vi.fn(),
   toastMock: vi.fn(),
-  sessionsRef: { current: {} as Record<string, { isConnected: boolean }> },
   rosterEntriesRef: { current: [] as unknown[] },
 }));
 
 vi.mock('@/store/hooks', () => ({
   useAppDispatch: () => mockDispatch,
-  useAppSelector: (selector: (state: unknown) => unknown) =>
-    selector({ game: { sessions: sessionsRef.current } }),
 }));
 
 vi.mock('@/hooks/useGameSocket', () => ({
-  useGameSocket: () => ({ connect: mockConnect }),
+  useGameSocket: () => ({ reconnect: mockConnect }),
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -78,7 +73,6 @@ function request(overrides: Partial<IncomingConsentRequest> = {}): IncomingConse
 describe('ConsentAttentionNotifier', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    sessionsRef.current = {};
     rosterEntriesRef.current = [
       { id: 1, name: 'CharA', character_id: 1, primary_persona_id: 11, active_persona_id: 11 },
       { id: 2, name: 'CharB', character_id: 2, primary_persona_id: 22, active_persona_id: 22 },
@@ -160,34 +154,5 @@ describe('ConsentAttentionNotifier', () => {
 
     rerender(<ConsentAttentionNotifier />);
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
-  });
-
-  it('clicking the toast action starts a session for a not-yet-live character and navigates to /game', async () => {
-    mockFetchIncomingConsentRequests.mockResolvedValue({ results: [request({ id: 4 })] });
-
-    render(<ConsentAttentionNotifier />, { wrapper: createWrapper() });
-    await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
-
-    const [, options] = toastMock.mock.calls[0] as [string, { action: { onClick: () => void } }];
-    options.action.onClick();
-
-    expect(mockDispatch).toHaveBeenCalledWith(startSession('CharB'));
-    expect(mockConnect).toHaveBeenCalledWith('CharB');
-    expect(mockNavigate).toHaveBeenCalledWith('/game');
-  });
-
-  it('clicking the toast action switches an already-live character without restarting it', async () => {
-    sessionsRef.current = { CharB: { isConnected: true } };
-    mockFetchIncomingConsentRequests.mockResolvedValue({ results: [request({ id: 5 })] });
-
-    render(<ConsentAttentionNotifier />, { wrapper: createWrapper() });
-    await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
-
-    const [, options] = toastMock.mock.calls[0] as [string, { action: { onClick: () => void } }];
-    options.action.onClick();
-
-    expect(mockDispatch).toHaveBeenCalledWith(setActiveSession('CharB'));
-    expect(mockDispatch).not.toHaveBeenCalledWith(startSession('CharB'));
-    expect(mockConnect).not.toHaveBeenCalled();
   });
 });

@@ -16,26 +16,33 @@ Evennia's search matches a typed name against a character's key and aliases, whi
 real name, so ``ObjectParent.get_search_result`` calls ``narrow_to_worn_names`` on every
 result. That is the one seam every typed lookup (look, glance, and any command that resolves a
 typed name through ``caller.search``) passes. ``matches_typed_name`` and ``rows_named`` apply
-the rule to a command's own rows, and ``face_reaches`` applies it to a persona id.
+the rule to a command's own rows, and ``face_reaches`` applies it to a persona id. A line that
+opens with ``@`` reads its names from ``people_here`` and ``names_here`` (#5703).
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from core_management.permissions import is_staff_observer
 from typeclasses.characters import Character
+from typeclasses.mixins import perceived_by
+from world.conditions.services import can_perceive
 from world.scenes.models import Persona
-from world.scenes.persona_display import identity_revealed_to_viewer
+from world.scenes.persona_display import identity_revealed_to_viewer, resolve_display_for_viewer
 from world.scenes.real_person import gm_tool_asking
 from world.scenes.services import active_persona_for_sheet, same_face_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+
+# One word of a name, as an ``@`` target reads one (``commands.parsing``).
+_NAME_WORD = re.compile(r"[\w-]+")
 
 
 def worn_persona_of_sheet(sheet: CharacterSheet) -> Persona | None:
@@ -75,6 +82,20 @@ def finds_by_real_name(viewer: ObjectDB) -> bool:
     if gm_tool_asking() or is_staff_observer(viewer):
         return True
     return isinstance(viewer, Character) and viewer.is_story_runner
+
+
+def perceives(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
+) -> bool:
+    """``can_perceive``, with the exemption today's room search gives (``perceived_by``).
+
+    Staff, and a GM acting as one, find a concealed character as they find one by real name,
+    so their tools can name a hidden character. Where the target is is still checked.
+    """
+    if finds_by_real_name(actor):
+        return target.location in (actor.location, actor)
+    return can_perceive(actor, target)
 
 
 def face_reaches(viewer: ObjectDB, persona: Persona) -> bool:
@@ -135,22 +156,76 @@ def _globally_worn(searchdata: str) -> list[ObjectDB]:
     ]
 
 
+def names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
+    """Every name that reaches ``character`` when ``viewer`` types it whole.
+
+    The name of the face worn now, the real name where the viewer may know it, and, for an
+    anonymous face, what the viewer sees it called ("a man wearing a stag mask", "Stag Mask
+    (Rook)"): the room list and the composer's suggestions show that one (#5703).
+    """
+    persona = worn_persona(character)
+    if persona is not None:
+        yield persona.name
+    if _knows_real_name(viewer, character):
+        yield character.key
+    if persona is not None and persona.is_fake_name:
+        shown, _is_discovered = resolve_display_for_viewer(
+            persona, viewer_sheet=viewer.character_sheet, is_staff=is_staff_observer(viewer)
+        )
+        yield shown
+
+
+def people_here(viewer: ObjectDB, location: ObjectDB) -> list[ObjectDB]:
+    """The characters in ``location`` that ``viewer`` perceives, the viewer among them.
+
+    Someone concealed is left out, as a search near the viewer leaves them out
+    (``perceived_by``, which also says who is exempt).
+    """
+    return perceived_by(viewer, [obj for obj in location.contents if isinstance(obj, Character)])
+
+
+def names_here(viewer: ObjectDB, location: ObjectDB) -> list[str]:
+    """Every name ``viewer`` can type whole to reach one of the ``people_here`` (#5703)."""
+    return [
+        name
+        for character in people_here(viewer, location)
+        for name in names_reaching(viewer, character)
+    ]
+
+
 def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> bool:
     """Whether ``typed`` names ``character`` exactly (any case) for ``viewer`` (#5403).
 
-    The same rule ``narrow_to_worn_names`` applies to a search, for a command that matches a
-    typed name against its own rows (a combat ally, a round participant): the name of the face
-    worn now always matches, and the real name matches only where the viewer may know it
-    (their own character, staff or a GM acting as a GM, a face seen through, or a face that
-    hides nothing).
+    For a command that matches a typed name against its own rows (a combat ally, a round
+    participant): the name of the face worn now always matches, and the real name matches only
+    where the viewer may know it (their own character, staff or a GM acting as a GM, a face
+    seen through, or a face that hides nothing). ``narrow_to_worn_names`` applies the same two
+    rules to a search. Here a mask also matches by the words the viewer sees in place of a
+    name, which a search does not match (#5703).
     """
     wanted = typed.strip().lower()
     if not wanted:
         return False
-    persona = worn_persona(character)
-    if persona is not None and persona.name.lower() == wanted:
-        return True
-    return _knows_real_name(viewer, character) and character.key.lower() == wanted
+    return any(name.lower() == wanted for name in names_reaching(viewer, character))
+
+
+def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> ObjectDB | None:
+    """The one of ``people`` that ``typed`` names for ``viewer``, or None.
+
+    A whole name wins. Failing that, one word of a name does ("Bram" for Bram Holloway) when
+    it is a word of one person's name only. The web composer takes any such word for somebody
+    here (``personWords`` in ``frontend/src/game/composerLine.ts``).
+    """
+    whole = next((each for each in people if matches_typed_name(viewer, each, typed)), None)
+    if whole is not None:
+        return whole
+    word = typed.strip().lower()
+    called = [
+        each
+        for each in people
+        if any(word in _NAME_WORD.findall(name.lower()) for name in names_reaching(viewer, each))
+    ]
+    return called[0] if len(called) == 1 else None
 
 
 def face_called(viewer: ObjectDB, character: ObjectDB, typed: str) -> Persona:

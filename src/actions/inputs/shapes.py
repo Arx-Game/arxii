@@ -27,7 +27,6 @@ from actions.kwarg_parsing import id_kwarg, wire_item_id
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
 from world.character_sheets.models import CharacterSheet
-from world.conditions.services import can_perceive
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.known_faces import known_persona
@@ -37,6 +36,8 @@ from world.scenes.name_search import (
     face_reaches,
     finds_by_real_name,
     matches_typed_name,
+    people_here,
+    perceives,
     shown_name,
     worn_name,
     worn_persona,
@@ -67,20 +68,6 @@ def _game_object_item(
     """
     found = _web_ref(actor, raw_id)
     return found if found is None else item_of(found) or found
-
-
-def perceives(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
-) -> bool:
-    """``can_perceive``, with the exemption today's room search gives (``_perceived_by``).
-
-    Staff, and a GM acting as one, find a concealed character as they find one by real name,
-    so their tools can name a hidden character. Where the target is is still checked.
-    """
-    if finds_by_real_name(actor):
-        return target.location in (actor.location, actor)
-    return can_perceive(actor, target)
 
 
 def _face_of_row(row: Any) -> str | None:
@@ -162,6 +149,18 @@ class Shape(ABC):
     # (owner ruling 2026-12-21, #5614). Only for a short list every player may read: the line
     # prints what ``offered`` returns. A shape opts in; the default prints nothing.
     lists_choices: bool = False
+
+    def closed_to(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> str | None:
+        """Why the actor cannot name anything of this shape now, or None when they can.
+
+        ``bind_inputs`` refuses with it before looking anything up, so a closed moment never
+        reads as a name not found. An optional input with no default that was left out is not
+        asked, so an action that also works without it is not refused.
+        """
+        return None
 
     @property
     def reads(self) -> tuple[str, ...]:
@@ -308,15 +307,14 @@ def _person_admitted(
 
 
 def _characters_in_view(actor: ObjectDB) -> list[ObjectDB]:
-    """Characters in the actor's room the actor perceives, themself included."""
+    """The ``people_here`` who wear a face, the actor included.
+
+    A companion animal is a character with no sheet, so it has no face to be named by.
+    """
     room = actor.location
     if room is None:
         return []
-    return [
-        each
-        for each in room.contents
-        if worn_persona(each) is not None and (each.pk == actor.pk or perceives(actor, each))
-    ]
+    return [each for each in people_here(actor, room) if worn_persona(each) is not None]
 
 
 def _called(actor: ObjectDB, typed: str, character: ObjectDB) -> bool:
@@ -408,10 +406,16 @@ class Present(Shape):
         return person or raw
 
     def _things(self, actor: ObjectDB, where: Iterable[ObjectDB]) -> list[ObjectDB]:
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(actor.location, actor)
         return [
             each
             for each in where
-            if each.character_sheet is None and self._thing_admitted(actor, each)
+            if each.character_sheet is None
+            and each.pk not in doors
+            and self._thing_admitted(actor, each)
         ]
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
@@ -438,9 +442,12 @@ class Present(Shape):
         room = actor.location
         if room is None:
             return []
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
         rows: list[Any] = []
+        doors = hidden_door_ids(room, actor)
         for each in room.contents:
-            if each.pk == actor.pk:
+            if each.pk == actor.pk or each.pk in doors:
                 continue
             person = _as_person(each) if each.character_sheet is not None else None
             if person is not None:
@@ -1041,12 +1048,17 @@ class NamedRow(Shape):
             value = getattr(value, part)
         return [str(value)]
 
-    def label(self, value: object) -> str:
-        return self._names(value)[0] if isinstance(value, self.model) else label_of(value)
+    def _is_row(self, value: Any) -> bool:
+        """Whether ``value`` is a row of the model's table. A row of a proxy model may be held
+        in memory as its base class (a ``Skill`` as its ``Trait``), so that class is asked for."""
+        return isinstance(value, self.model._meta.concrete_model)  # noqa: SLF001
 
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+    def label(self, value: object) -> str:
+        return self._names(value)[0] if self._is_row(value) else label_of(value)
+
+    def admits(self, actor: ObjectDB, value: Any, bound: dict[str, Any]) -> bool:
         return (
-            isinstance(value, self.model)
+            self._is_row(value)
             and value.pk is not None
             and self.scope(actor).filter(pk=value.pk).exists()
         )

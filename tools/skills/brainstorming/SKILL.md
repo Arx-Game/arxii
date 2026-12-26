@@ -112,7 +112,8 @@ You MUST work through these items in order:
 - Before asking detailed questions, assess scope: if the request describes
   multiple independent subsystems, flag this immediately. Don't spend questions
   refining details of a project that needs decomposition.
-- If the project is too large for a single spec, help decompose into
+- If the project is too large for a single spec, first look for what it can do
+  without and what the game already has (ADR-5804). Only then help decompose into
   sub-projects: what are the independent pieces, how do they relate, what order
   should they be built? Then brainstorm the first sub-project through the normal
   design flow. Each sub-project gets its own spec → plan → implementation cycle.

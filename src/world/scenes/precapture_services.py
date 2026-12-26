@@ -19,14 +19,10 @@ Three public surfaces:
     (``PrecaptureConsentOfferHandler``).
   - ``list_precaptured`` / ``truncate_precaptured`` — the starter's cutoff control.
 
-Design note — no ``room`` field on ``Interaction``: organic (no-scene, no-place) grid
-RP carries no location reference at all, so "prior interactions in this room" can't be
-queried directly. This module approximates it as "prior interactions by someone
-CURRENTLY present in this room" (present-account membership at scene-start time),
-bounded by ``PRECAPTURE_WINDOW`` so a long-departed account's old poses are never
-candidates. This is a deliberate approximation, not a precision guarantee — the
-starter's truncate control is the real correctness backstop for anything captured
-that shouldn't have been.
+Only lines written in the scene's own room are candidates (#5774). A line outside a scene
+holds its room (``Interaction.room``, #5482), or the place it was spoken at, which is in a
+room; ``_lines_before`` asks for both. A line that holds neither joins no scene: a whisper,
+which records no room, or a line written before the column existed.
 """
 
 from __future__ import annotations
@@ -36,14 +32,20 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Q
 from django.utils import timezone
 
 from world.scenes.action_constants import ActionRequestStatus
+from world.scenes.block_services import closed_request_faces
+from world.scenes.managers import room_heard_q
 from world.scenes.models import Interaction, PrecaptureConsentRequest, Scene
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
+
+    from world.scenes.managers import InteractionQuerySet
+    from world.scenes.models import Persona
 
 # How far back a candidate pre-scene interaction may date from scene start. An
 # implementation constant, not a tuning knob — it only keeps the candidate list
@@ -58,6 +60,19 @@ class PrecaptureResult:
 
     attached_count: int
     pending_consent_count: int
+
+
+def _lines_before(scene: Scene) -> QuerySet[Interaction]:
+    """The lines of the window before ``scene`` that belong to no scene and were written in
+    its room, at a place in it or not (#5774)."""
+    if scene.location_id is None:
+        return Interaction.objects.none()
+    return Interaction.objects.filter(
+        Q(room_id=scene.location_id) | Q(place__room_id=scene.location_id),
+        scene__isnull=True,
+        timestamp__gte=scene.date_started - PRECAPTURE_WINDOW,
+        timestamp__lt=scene.date_started,
+    )
 
 
 def _present_account_ids(room: ObjectDB) -> set[int]:
@@ -80,7 +95,11 @@ def _present_account_ids(room: ObjectDB) -> set[int]:
     return ids
 
 
-def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureResult:
+def capture_prescene_interactions(
+    scene: Scene,
+    room: ObjectDB,
+    starter: ObjectDB,  # noqa: OBJECTDB_PARAM - the character starting the scene
+) -> PrecaptureResult:
     """Fold prior unattached RP into a just-started scene (#3069 sub-item 4).
 
     Called once, immediately after ``Scene`` creation, from the new-scene branch of
@@ -88,7 +107,8 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
     start-of-scene event only, so a room's first scene of the "session" is the only one
     that ever sweeps for lead-in RP.
 
-    Candidates: ``Interaction`` rows with ``scene=None``, timestamped in
+    Candidates: ``Interaction`` rows with ``scene=None`` written in the scene's room
+    (``_lines_before``), timestamped in
     ``[scene.date_started - PRECAPTURE_WINDOW, scene.date_started)``. A candidate whose
     pinned ``writer_account`` (#1219) controls a character present in ``room`` right now
     attaches immediately (the ruling's ease-of-use default); everyone else gets a
@@ -99,18 +119,16 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
     account-less NPC-only persona) can't be attributed to any player for a consent ask,
     so it is skipped outright — left unattached forever rather than guessed into either
     bucket.
+
+    An author across a block or mute from ``starter``, by the face that wrote the lines, is
+    not asked, and their lines stay unattached (#5846).
     """
     present_account_ids = _present_account_ids(room)
 
-    window_start = scene.date_started - PRECAPTURE_WINDOW
-    candidates = Interaction.objects.filter(
-        scene__isnull=True,
-        timestamp__gte=window_start,
-        timestamp__lt=scene.date_started,
-    ).select_related("writer_account")
+    candidates = _lines_before(scene).select_related("writer_account", "persona")
 
     attached_count = 0
-    pending_account_ids: set[int] = set()
+    pending: dict[int, set[Persona]] = {}
     for interaction in candidates:
         account_id = interaction.writer_account_id
         if account_id is None:
@@ -120,8 +138,24 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
             interaction.save(update_fields=["scene"])
             attached_count += 1
         else:
-            pending_account_ids.add(account_id)
+            pending.setdefault(account_id, set()).add(interaction.persona)
 
+    closed: list[Persona] = []
+    try:
+        starter_sheet = starter.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        pass  # A starter with no sheet wears no face a block or mute could name.
+    else:
+        closed = closed_request_faces(
+            sender_sheet=starter_sheet,
+            faces=[face for faces in pending.values() for face in faces],
+            flag=True,
+            scene=scene,
+        )
+    # Accepting attaches every line of the player's, so one closed face of theirs is enough.
+    pending_account_ids = [
+        account for account, faces in pending.items() if faces.isdisjoint(closed)
+    ]
     for account_id in pending_account_ids:
         PrecaptureConsentRequest.objects.get_or_create(scene=scene, account_id=account_id)
 
@@ -134,19 +168,17 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
 def precapture_candidates_for(request: PrecaptureConsentRequest) -> QuerySet[Interaction]:
     """The exact candidate interactions ``request`` would attach if accepted.
 
-    Reproduces ``capture_prescene_interactions``'s window against the SAME
+    Asks ``_lines_before``, as ``capture_prescene_interactions`` did, against the SAME
     ``scene.date_started`` anchor, so this always matches what was actually swept up at
     scene-start time — no separate window needs to be stored on the request row. Used
     both for the accept-time attach query and for previewing "what would be captured"
     to the requester (their own content only, per the #3069 privacy invariant).
     """
-    window_start = request.scene.date_started - PRECAPTURE_WINDOW
-    return Interaction.objects.filter(
-        scene__isnull=True,
-        writer_account_id=request.account_id,
-        timestamp__gte=window_start,
-        timestamp__lt=request.scene.date_started,
-    ).order_by("timestamp")
+    return (
+        _lines_before(request.scene)
+        .filter(writer_account_id=request.account_id)
+        .order_by("timestamp")
+    )
 
 
 def respond_to_precapture_consent(request: PrecaptureConsentRequest, *, accept: bool) -> int:
@@ -172,8 +204,8 @@ def respond_to_precapture_consent(request: PrecaptureConsentRequest, *, accept: 
     return attached
 
 
-def list_precaptured(scene: Scene) -> QuerySet[Interaction]:
-    """Pre-scene-captured interactions on ``scene``, oldest first.
+def _captured_lines(scene: Scene) -> InteractionQuerySet:
+    """Every line pre-scene capture attached to ``scene``, oldest first.
 
     "Pre-scene-captured" == attached to this scene but authored before it started
     (``timestamp < scene.date_started``). No separate "was captured" flag is needed:
@@ -185,6 +217,16 @@ def list_precaptured(scene: Scene) -> QuerySet[Interaction]:
     ever touch pre-scene-captured rows, never a live in-scene pose.
     """
     return scene.interactions.filter(timestamp__lt=scene.date_started).order_by("timestamp", "pk")
+
+
+def list_precaptured(scene: Scene) -> InteractionQuerySet:
+    """The captured lines a starter chooses a cutoff from, oldest first.
+
+    Capture attaches everything its writers said in the window, asides included. The list
+    holds only what everybody in the scene reads (``room_heard_q``), so running a scene
+    never shows somebody else's table talk or private line (#5695).
+    """
+    return _captured_lines(scene).filter(room_heard_q())
 
 
 def truncate_precaptured(
@@ -199,7 +241,9 @@ def truncate_precaptured(
     ``position`` (telnet: 1-indexed into the same oldest-first ordering ``scene capture``
     just printed) must be given. Detaching sets ``scene=None`` — the interaction reverts
     to plain unattached RP, exactly the state it was in before capture; it is never
-    deleted. Returns the count detached (0 if there was nothing to drop).
+    deleted. A line the list leaves out detaches with the rest but is not in the returned
+    count, so the count never tells of an aside. Returns the count of listed lines detached
+    (0 if there was nothing to drop).
 
     Raises ``ValueError`` if there's nothing captured, ``interaction_id`` doesn't belong
     to this scene's captured set, or ``position`` is out of range.
@@ -222,8 +266,8 @@ def truncate_precaptured(
         msg = "Specify interaction_id or position."
         raise ValueError(msg)
 
-    to_detach = captured[:keep_index]
-    for interaction in to_detach:
+    every_line = list(_captured_lines(scene))
+    for interaction in every_line[: every_line.index(captured[keep_index])]:
         interaction.scene = None
         interaction.save(update_fields=["scene"])
-    return len(to_detach)
+    return keep_index

@@ -16,6 +16,7 @@ from rest_framework.test import APITestCase
 from actions.registry import get_action
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.models import CharacterSheet
@@ -41,7 +42,7 @@ KNOWN_URL = "/api/secrets/known/"
 
 
 @tag("regression")
-class AccusingTheGreyFoxTests(APITestCase):
+class AccusingTheGreyFoxTests(ApiClientMixin, APITestCase):
     """Bob, a played character, aims the four actions at Alice's faces."""
 
     @classmethod
@@ -81,17 +82,13 @@ class AccusingTheGreyFoxTests(APITestCase):
         cls.evidence.state = EvidenceState.GATHERED
         cls.evidence.save(update_fields=["item_instance", "state"])
 
-    def setUp(self) -> None:
-        self.client.force_authenticate(user=self.bob_account)
-
     def _wear(self, persona) -> None:
         sheet = CharacterSheet.objects.get(pk=self.alice_sheet.pk)
         sheet.active_persona = persona
         sheet.save(update_fields=["active_persona"])
 
     def _known(self, **params) -> list[dict]:
-        header = {"HTTP_X_CHARACTER_ID": str(self.bob_entry.character_sheet_id)}
-        return self.client.get(KNOWN_URL, params, **header).data["results"]
+        return self.api_as(self.bob).get(KNOWN_URL, params).data["results"]
 
     def _accuse(self, persona):
         return get_action("accuse_of_crime").run(
@@ -166,12 +163,14 @@ class AccusingTheGreyFoxTests(APITestCase):
         self._wear(self.alice_face)
         self.assertEqual(
             self._frame(self.fox).message,
-            "They actually did it — that's not a frame, that's evidence.",
+            "They really did commit that crime, so you can't frame them for it.",
         )
 
         framed = self._frame(self.alice_face)
         self.assertTrue(framed.success, framed.message)
-        self.assertIn(f"work on {self.alice_face.name}'s ruin.", framed.message)
+        self.assertIn(
+            f"You start to frame {self.alice_face.name} with the evidence.", framed.message
+        )
         details = FrameJobDetails.objects.get(project_id=framed.data["project_id"])
         self.assertEqual(details.subject_persona, self.alice_face)
 
@@ -181,5 +180,5 @@ class AccusingTheGreyFoxTests(APITestCase):
         record_persona_discovery(self.fox, self.alice_face, self.bob_sheet)
         self.assertEqual(
             self._frame(self.alice_face).message,
-            "They actually did it — that's not a frame, that's evidence.",
+            "They really did commit that crime, so you can't frame them for it.",
         )

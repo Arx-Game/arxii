@@ -13,6 +13,7 @@ export type PaginatedRitualList = components['schemas']['PaginatedRitualList'];
 
 export type RitualFieldType =
   | 'text'
+  | 'textarea'
   | 'int'
   | 'select'
   | 'character_search'
@@ -40,10 +41,11 @@ export interface RitualField {
   depends_on?: string;
   /** Hint for server-side filtering when fetching options (e.g. "initiator_active_memberships"). */
   filter?: string;
+  /** Ask only while each named field of the same form holds the given value. */
+  show_if?: Record<string, string | number>;
   /**
-   * When set, this field's value is emitted as a typed RitualSessionReference
-   * on accept (instead of staying in participant_kwargs). Value is a
-   * ReferenceKind, e.g. "COVENANT_ROLE".
+   * When set, this field's value is sent as a typed RitualSessionReference instead of a
+   * plain value. Value is a ReferenceKind, e.g. "COVENANT_ROLE".
    */
   emits_reference?: string;
   /** Audience gate — e.g. "candidate_only" renders only to non-initiator participants. */
@@ -71,6 +73,8 @@ export interface FieldProps {
 
 export interface RitualInputSchema {
   fields: RitualField[];
+  /** What each participant chooses for themselves, the player who begins included. */
+  participant_fields?: RitualField[];
 }
 
 /** Ritual with a typed `input_schema` overlay (generated type uses `unknown`). */
@@ -89,9 +93,8 @@ export interface PerformRitualResponse {
   ritual_id: number;
   execution_kind: string;
   /**
-   * The performer's own line, sent for every SERVICE ritual that returns a result (e.g. the
-   * thread retune's move line). The personal anima ritual is not performed through this
-   * endpoint (#5280).
+   * The performer's own line, the one telnet prints. The personal anima ritual is not
+   * performed through this endpoint (#5280).
    */
   message?: string;
   result?: Record<string, unknown>;

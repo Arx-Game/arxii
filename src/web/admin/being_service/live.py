@@ -121,6 +121,7 @@ def favor_modifier_rows(being: WorshippedBeing) -> list[ModifierRow]:
     patron ones (#4341; those reach only the being's Chosen, listed under their own
     "Your patron" target names, never as any-being)."""
     from world.conditions.models import ConditionInstance, ConditionModifierEffect  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.covenants.models import CovenantRoleBonus  # noqa: PLC0415
     from world.distinctions.models import CharacterDistinction, DistinctionEffect  # noqa: PLC0415
     from world.items.crafting.models import CraftingRecipeModifier  # noqa: PLC0415
@@ -153,7 +154,7 @@ def favor_modifier_rows(being: WorshippedBeing) -> list[ModifierRow]:
             "condition", "stage__condition"
         ):
             condition = effect.condition or effect.stage.condition
-            active = ConditionInstance.objects.filter(condition=condition).count()
+            active = ConditionInstance.objects.filter(in_force_q(), condition=condition).count()
             rows.append(
                 ModifierRow(
                     target=target.name,

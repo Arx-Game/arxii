@@ -26,8 +26,7 @@ from world.items.org_vault_models import (
     VaultHolding,
     VaultTransit,
 )
-from world.items.services.holding import set_item_holder
-from world.items.services.materialize import materialize_item_game_object
+from world.items.services.holding import hand_item_over
 from world.items.services.natural_weapons import is_natural_weapon
 from world.items.services.usage import dematerialize_item_instance, release_item_for_custody
 
@@ -225,7 +224,7 @@ def _resolve_one_transit(
     if VaultHolding.objects.filter(vault=vault, item_instance=item).exists():
         return VaultTransitResolution.DEPOSITED
     if item.holder_character_sheet_id != carrier_persona.character_sheet_id:
-        msg = "PLACEHOLDER: you no longer carry all of the take."
+        msg = "You must still be carrying all of the take to deliver it."
         raise ValidationError(msg)
     _take_into_custody(item)
     VaultHolding.objects.create(vault=vault, item_instance=item, deposited_by=carrier_persona)
@@ -280,7 +279,7 @@ def resolve_vault_transit(
     )
     open_item_ids = {transit.item_instance_id for transit in transits}
     if keep_ids - open_item_ids:
-        msg = "PLACEHOLDER: you cannot keep what you are not carrying for this house."
+        msg = "You can keep only items that you carry for this house."
         raise ValidationError(msg)
     if keep_ids and not can_embezzle_from(organization, carrier_persona):
         msg = "Skimming this house's collection is not on the table."
@@ -331,10 +330,8 @@ def withdraw_item_from_vault(
 
     recipient = to_persona or persona
     holding.delete()
-    set_item_holder(item, recipient.character_sheet)
-    if item.game_object is None:
-        # The vault kept the row only; the recipient's inventory is object-based.
-        materialize_item_game_object(item, recipient.character_sheet)
+    # The vault kept the row only; the item gets its game object here.
+    hand_item_over(item, recipient.character_sheet, event=None)
     OrgVaultEvent.objects.create(
         vault=vault,
         item_instance=item,

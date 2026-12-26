@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { PlayerActionsResponse } from '../actionTypes';
+import type { PlayerActionsResponse, SoulfrayWarningData } from '../actionTypes';
 import type { CastResonanceOption, TechniqueEffectSummary, TechniqueForm } from '@/magic/types';
 
 vi.mock('../actionQueries', async (importOriginal) => {
@@ -19,12 +19,12 @@ vi.mock('../actionQueries', async (importOriginal) => {
     castTechnique: vi.fn(),
     fetchCastableTechniques: vi.fn(),
     // The scene picker's list is the server's: who she sees here, never the scene's roster.
-    fetchPeopleHere: vi.fn(() =>
-      Promise.resolve([
+    usePeopleHereQuery: vi.fn(() => ({
+      data: [
         { persona_id: 100, name: 'Alice' },
         { persona_id: 101, name: 'Bob' },
-      ])
-    ),
+      ],
+    })),
     // BoonAskForm's own useQuery call — kept a bare mock (never the real
     // fetchBoonOptions, which hits apiFetch) so a boon-dispatch test can render
     // the ask form without a network call.
@@ -253,6 +253,9 @@ const CASTABLE_BASE_FORM: TechniqueForm = {
   effect_summary: CASTABLE_EFFECT_SUMMARY,
 };
 
+/** What the server sends with every social action: it is done to one person. */
+const AT_ONE_PERSON = { kind: 'persona', cardinality: 'single' };
+
 const MOCK_ACTIONS: PlayerActionsResponse = {
   count: 3,
   next: null,
@@ -260,6 +263,7 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
   results: [
     makeAction({
       display_name: 'Perform',
+      target_spec: AT_ONE_PERSON,
       ref: {
         backend: 'registry',
         challenge_instance_id: null,
@@ -270,6 +274,7 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
     }),
     makeAction({
       display_name: 'Entrance',
+      target_spec: AT_ONE_PERSON,
       ref: {
         backend: 'registry',
         challenge_instance_id: null,
@@ -280,6 +285,7 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
     }),
     makeAction({
       display_name: 'Intimidate',
+      target_spec: AT_ONE_PERSON,
       ref: {
         backend: 'registry',
         challenge_instance_id: null,
@@ -290,6 +296,14 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
     }),
   ],
 };
+
+/** Pick `name` in the open panel, choose Alice, and send it from the action's own card. */
+async function sendAtAlice(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByText(name));
+  await user.click(await screen.findByText('Alice'));
+  const setUp = await screen.findByTestId('action-set-up');
+  await user.click(within(setUp).getByRole('button', { name }));
+}
 
 describe('ActionPanel', () => {
   beforeEach(() => {
@@ -599,7 +613,7 @@ describe('ActionPanel', () => {
     await openCastDialogWithResonanceOptions(user, undefined, resonances);
 
     await screen.findByTestId('cast-resonance-picker');
-    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('your usual');
+    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('usual');
     for (const testId of picks) await user.click(screen.getByTestId(testId));
     if (pressed) expect(screen.getByTestId(pressed)).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
@@ -753,7 +767,7 @@ describe('ActionPanel', () => {
     expect(screen.queryByText('(hard)')).not.toBeInTheDocument();
   });
 
-  it('leaves out moves, stunts and the GM Add feature entry (#4675)', async () => {
+  it('leaves out moves, stunts and the GM entries with forms of their own (#4675, #5777)', async () => {
     const ref = (registry_key: string, extra: Record<string, number> = {}) => ({
       backend: 'registry' as const,
       challenge_instance_id: null,
@@ -779,6 +793,13 @@ describe('ActionPanel', () => {
           ref: ref('gm_place_in_position', { position_id: 2 }),
         }),
         makeAction({ display_name: 'Add feature', ref: ref('gm_attach_feature') }),
+        makeAction({ display_name: 'Create Battle', ref: ref('create_battle') }),
+        makeAction({ display_name: 'Stage Battle Map', ref: ref('stage_battle_map') }),
+        makeAction({ display_name: 'Spawn Battle Units', ref: ref('spawn_battle_units') }),
+        makeAction({
+          display_name: 'Enlist Battle Participant',
+          ref: ref('enlist_battle_participant'),
+        }),
       ],
     });
     const user = userEvent.setup();
@@ -794,6 +815,11 @@ describe('ActionPanel', () => {
       'Chandelier to Stage',
       'Place Ash in Stage',
       'Add feature',
+      // Regression for #5777: only the battle page's own forms can fill these in.
+      'Create Battle',
+      'Stage Battle Map',
+      'Spawn Battle Units',
+      'Enlist Battle Participant',
     ]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
     }
@@ -872,17 +898,14 @@ describe('ActionPanel', () => {
     const trigger = screen.getByRole('button');
     await user.click(trigger);
 
-    await waitFor(() => {
-      expect(screen.getByText('Perform')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText('Perform'));
+    await sendAtAlice(user, 'Perform');
 
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith(
         '42',
         expect.objectContaining({
           action_key: 'perform',
+          target_persona_id: 100,
         })
       );
     });
@@ -903,10 +926,7 @@ describe('ActionPanel', () => {
     render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
 
     await user.click(screen.getByRole('button'));
-    await waitFor(() => {
-      expect(screen.getByText('Perform')).toBeInTheDocument();
-    });
-    await user.click(screen.getByText('Perform'));
+    await sendAtAlice(user, 'Perform');
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith('Kess is not receptive.');
@@ -1074,11 +1094,7 @@ describe('ActionPanel', () => {
     const trigger = screen.getByRole('button');
     await user.click(trigger);
 
-    await waitFor(() => {
-      expect(screen.getByText('Perform')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText('Perform'));
+    await sendAtAlice(user, 'Perform');
 
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledWith("Mara's regard for you cools.");
@@ -1097,6 +1113,7 @@ describe('ActionPanel', () => {
       results: [
         makeAction({
           display_name: 'Grand Entry',
+          target_spec: AT_ONE_PERSON,
           ref: {
             backend: 'registry',
             challenge_instance_id: null,
@@ -1116,15 +1133,12 @@ describe('ActionPanel', () => {
     const trigger = screen.getByRole('button');
     await user.click(trigger);
 
-    await waitFor(() => {
-      expect(screen.getByText('Grand Entry')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText('Grand Entry'));
+    await sendAtAlice(user, 'Grand Entry');
 
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith('42', {
         action_key: 'grand_entry',
+        target_persona_id: 100,
         technique_id: techniqueId,
         // The acting character's persona selects the initiator (#4353 fix: the view
         // refuses a social action without it).
@@ -1223,6 +1237,7 @@ describe('ActionPanel', () => {
       results: [
         makeAction({
           display_name: 'Cast Light',
+          target_spec: AT_ONE_PERSON,
           enhancements: [
             {
               technique_id: 9,
@@ -1413,7 +1428,7 @@ describe('ActionPanel', () => {
     await user.click(screen.getByText('Aegis Field'));
 
     const toggle = await screen.findByTestId('cast-ward-soulfray-toggle');
-    expect(toggle.closest('label')).toHaveTextContent(/fee 3/i);
+    expect(toggle.closest('label')).toHaveTextContent(/cost: 3 anima/i);
     await user.click(toggle);
 
     await waitFor(() => {
@@ -2055,6 +2070,222 @@ describe('ActionPanel', () => {
   });
 
   // -------------------------------------------------------------------------
+  // Every action reaches somebody, or something (#5777)
+  // -------------------------------------------------------------------------
+
+  const SILVER_TONGUE = {
+    technique_id: 9,
+    technique_name: 'Silver Tongue',
+    effective_cost: 2,
+    soulfray_warning: null as SoulfrayWarningData | null,
+  };
+  const LAST_ANIMA_WARNING: SoulfrayWarningData = {
+    stage_name: 'Fraying',
+    stage_description: 'Her soul frays.',
+    has_death_risk: false,
+  };
+
+  async function openBoosts(
+    user: ReturnType<typeof userEvent.setup>,
+    warning: SoulfrayWarningData | null
+  ) {
+    const boosted = intimidateActions();
+    boosted.results[0].enhancements = [{ ...SILVER_TONGUE, soulfray_warning: warning }];
+    vi.mocked(fetchAvailableActions).mockResolvedValue(boosted);
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: 'Context' }));
+    screen.getByRole('combobox', { name: 'Effort level' }).focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('option', { name: 'High' }));
+    await user.click(screen.getByRole('button', { name: /show enhancements/i }));
+    await user.click(await screen.findByText('Silver Tongue'));
+  }
+
+  async function sendBoostedAtAlice(user: ReturnType<typeof userEvent.setup>) {
+    // The boost names nobody yet, so nothing has been sent.
+    expect(createActionRequest).not.toHaveBeenCalled();
+    await user.click(await screen.findByText('Alice'));
+    const setUp = await screen.findByTestId('action-set-up');
+    expect(within(setUp).getByText('Technique: Silver Tongue')).toBeInTheDocument();
+    await user.click(within(setUp).getByRole('button', { name: 'Intimidate' }));
+    await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
+    expect(createActionRequest).toHaveBeenCalledWith(
+      '42',
+      expect.objectContaining({
+        action_key: 'intimidate',
+        technique_id: 9,
+        target_persona_id: 100,
+        effort_level: 'high',
+      })
+    );
+  }
+
+  // Regression for #5777.
+  it('asks who a boosted action is done to, and sends the boost, the effort and the target together', async () => {
+    const user = userEvent.setup();
+    await openBoosts(user, null);
+    await sendBoostedAtAlice(user);
+  });
+
+  // Regression for #5777.
+  it('asks for the target after the Soulfray warning is accepted', async () => {
+    const user = userEvent.setup();
+    await openBoosts(user, LAST_ANIMA_WARNING);
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('button', { name: /proceed|continue|accept|confirm/i })
+    );
+    await sendBoostedAtAlice(user);
+  });
+
+  function shutterRef(objectId: number) {
+    return {
+      backend: 'world_interaction',
+      challenge_instance_id: null,
+      approach_id: null,
+      technique_id: null,
+      registry_key: null,
+      application_id: 5,
+      target_object_id: objectId,
+    };
+  }
+
+  // Regression for #5777.
+  it('uses a capability on the object picked, of two that offer the same one', async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 2,
+      next: null,
+      previous: null,
+      results: [61, 62].map((id) =>
+        makeAction({
+          backend: 'world_interaction',
+          display_name: 'Force it open',
+          ref: shutterRef(id),
+        })
+      ),
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'world_interaction',
+      deferred: false,
+      message: 'Barred shutter',
+      success: null,
+      data: {},
+    });
+    const user = userEvent.setup();
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    const uses = await screen.findAllByText('Force it open');
+    expect(uses).toHaveLength(2);
+    await user.click(uses[1]);
+
+    await waitFor(() =>
+      expect(postDispatchAction).toHaveBeenCalledWith(42, { ref: shutterRef(62), kwargs: {} })
+    );
+    expect(createActionRequest).not.toHaveBeenCalled();
+    const sameKey = consoleError.mock.calls.filter(([line]) =>
+      String(line).includes('two children with the same key')
+    );
+    consoleError.mockRestore();
+    expect(sameKey).toEqual([]);
+  });
+
+  // Regression for #5777.
+  it('says that a capability used in a fight is declared for the round', async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          backend: 'world_interaction',
+          display_name: 'Force it open',
+          ref: shutterRef(61),
+        }),
+      ],
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'world_interaction',
+      deferred: true,
+      message: 'Action declared for round resolution.',
+      success: null,
+      data: null,
+    });
+    const user = userEvent.setup();
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByText('Force it open'));
+
+    await waitFor(() =>
+      expect(toastSuccessMock).toHaveBeenCalledWith('Action declared for round resolution.')
+    );
+  });
+
+  // Regression for #5777.
+  it("runs a GM's action on the room at once, and shows what it says", async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    const ref = {
+      backend: 'registry',
+      challenge_instance_id: null,
+      approach_id: null,
+      technique_id: null,
+      registry_key: 'set_the_stage',
+      blueprint_id: 3,
+    };
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [makeAction({ display_name: 'Set the stage: Tavern', ref })],
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'registry',
+      deferred: false,
+      message: 'The stage is set.',
+      success: true,
+      data: {},
+    });
+    const user = userEvent.setup();
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByText('Set the stage: Tavern'));
+
+    await waitFor(() => expect(toastSuccessMock).toHaveBeenCalledWith('The stage is set.'));
+    expect(postDispatchAction).toHaveBeenCalledWith(42, { ref, kwargs: {} });
+    expect(createActionRequest).not.toHaveBeenCalled();
+  });
+
+  // Regression for #5777.
+  it("leaves a fight's techniques to the turn panel", async () => {
+    const actions = intimidateActions();
+    actions.results.push(
+      makeAction({
+        backend: 'combat',
+        display_name: 'Cinder Lash',
+        target_spec: AT_ONE_PERSON,
+        ref: {
+          backend: 'combat',
+          challenge_instance_id: null,
+          approach_id: null,
+          technique_id: 12,
+          registry_key: null,
+        },
+      })
+    );
+    vi.mocked(fetchAvailableActions).mockResolvedValue(actions);
+    const user = userEvent.setup();
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+
+    expect(await screen.findByText('Intimidate')).toBeInTheDocument();
+    expect(screen.queryByText('Cinder Lash')).not.toBeInTheDocument();
+  });
+
+  // -------------------------------------------------------------------------
   // The Context of a targeted action, with its thread pull (#5381)
   // -------------------------------------------------------------------------
 
@@ -2265,7 +2496,7 @@ describe('ActionPanel', () => {
     vi.mocked(createActionRequest).mockResolvedValue({
       status: 'resolved',
       boon_refused: true,
-      detail: 'PLACEHOLDER: they do not have that to give.',
+      detail: 'They do not have that to give.',
     });
     await mockRosterWithPersona();
     const user = userEvent.setup();
@@ -2291,15 +2522,15 @@ describe('ActionPanel', () => {
       expect(screen.getByRole('button', { name: 'A deed' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: 'A deed' }));
-    await user.type(screen.getByPlaceholderText('The deed you ask of them…'), 'Guard the gate');
-    await user.click(screen.getByRole('button', { name: /make the ask/i }));
+    await user.type(screen.getByPlaceholderText('Deed'), 'Guard the gate');
+    await user.click(screen.getByRole('button', { name: /^ask$/i }));
 
     // The ask is specified: the boon's own card sends it (#5381).
     const setUp = await screen.findByTestId('action-set-up');
     await user.click(within(setUp).getByRole('button', { name: 'Boon' }));
 
     await waitFor(() => {
-      expect(toastMock).toHaveBeenCalledWith('PLACEHOLDER: they do not have that to give.');
+      expect(toastMock).toHaveBeenCalledWith('They do not have that to give.');
     });
     // No success-path toast fired — the honest refusal is not a dispatched-
     // successfully outcome (disposition messages ride toast.success).
@@ -2414,7 +2645,7 @@ describe('ActionPanel', () => {
       fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '9' } });
       expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
       expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-        'A strain roll decides how much of what you burn takes hold.'
+        'A strain roll decides how much of the burn takes hold.'
       );
       await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
 
@@ -2548,7 +2779,7 @@ describe('ActionPanel', () => {
 
     // Should show area affordance text, not a picker button
     await waitFor(() => {
-      expect(screen.getByText(/area cast/i)).toBeInTheDocument();
+      expect(screen.getByText('Targets: everyone eligible')).toBeInTheDocument();
     });
     expect(screen.queryByText(/choose persona/i)).not.toBeInTheDocument();
 
@@ -2638,10 +2869,9 @@ describe('ActionPanel', () => {
     expect(screen.getByRole('button', { name: /confirm/i })).toBeInTheDocument();
   });
 
-  it('FILTERED_GROUP picker confirm dispatches target_persona_ids on re-opened panel', async () => {
-    // Note: In JSDOM + Radix, the main Popover closes when TargetPicker opens (focus
-    // management). After picker confirms and castPickingTarget resets, the panel must be
-    // re-opened to access the Cast button. This test covers the full round-trip.
+  it('FILTERED_GROUP picker confirm dispatches target_persona_ids, with the panel still open (#5777)', async () => {
+    // Regression for #5777: picking a target closed the panel before the cast was sent, and
+    // the player had to open it again.
     vi.mocked(castTechnique).mockResolvedValue({ id: 99, status: 'pending' });
     vi.mocked(useCastableTechniques).mockReturnValue({
       data: [
@@ -2684,18 +2914,7 @@ describe('ActionPanel', () => {
     await user.click(screen.getByRole('checkbox', { name: /bob/i }));
     await user.click(screen.getByRole('button', { name: /confirm/i }));
 
-    // Picker confirmed → castPickingTarget=false, castTargetPersonaIds=[100,101].
-    // In JSDOM + Radix, the main Popover closes when the picker opens; re-open it to
-    // reach the Cast button (component state is preserved across open/close).
-    await waitFor(() => {
-      expect(screen.queryByText('Alice')).not.toBeInTheDocument();
-    });
-    // Re-open the panel by clicking the trigger button
-    const trigger = screen.getByRole('button', { name: '' });
-    await user.click(trigger);
-
-    // Cast section and technique selection are preserved — Cast button is now enabled
-    // (castTargetPersonaIds=[100,101] is set)
+    // Nobody opened the panel again: the Cast button is there, with both targets chosen.
     await waitFor(() => {
       const castBtn = screen.getByRole('button', { name: /cast group shield/i });
       expect(castBtn).not.toBeDisabled();
@@ -2768,7 +2987,7 @@ describe('ActionPanel', () => {
     expect(screen.getByText(/choose persona/i)).toBeInTheDocument();
     // Must NOT show area affordance or filtered_group UI
     expect(screen.queryByText(/choose targets/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/area cast/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Targets: everyone eligible')).not.toBeInTheDocument();
 
     // Open single-select picker — candidates show as clickable rows, not checkboxes
     await user.click(screen.getByText(/choose persona/i));
@@ -2822,7 +3041,7 @@ describe('ActionPanel', () => {
 
     // Should show self (auto) affordance
     await waitFor(() => {
-      expect(screen.getByText(/targets: self \(auto\)/i)).toBeInTheDocument();
+      expect(screen.getByText('Targets: self')).toBeInTheDocument();
     });
     // No picker buttons
     expect(screen.queryByText(/choose persona/i)).not.toBeInTheDocument();
@@ -3009,7 +3228,7 @@ describe('ActionPanel', () => {
       expect(screen.queryByRole('combobox', { name: 'Quirk' })).not.toBeInTheDocument();
       expect(screen.getByRole('checkbox', { name: 'Reverie' })).toBeDisabled();
 
-      await user.click(await screen.findByText('Perform'));
+      await sendAtAlice(user, 'Perform');
       await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
       const sent = vi.mocked(createActionRequest).mock.calls[0][1];
       expect(sent).not.toHaveProperty('tag_goal_id');
@@ -3035,7 +3254,7 @@ describe('ActionPanel', () => {
       expect(fetchMyQuirks).toHaveBeenCalledWith(42);
       expect(fetchReveries).toHaveBeenCalledWith(42);
 
-      await user.click(screen.getByText('Intimidate'));
+      await sendAtAlice(user, 'Intimidate');
       await waitFor(() =>
         expect(createActionRequest).toHaveBeenCalledWith(
           '42',

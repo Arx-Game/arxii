@@ -852,7 +852,7 @@ class ResolveStageAdvanceFromDbNoPendingOfferTests(TestCase):
                 sineater_sheet=self.sineater_sheet,
                 units_committed=3,
             )
-        self.assertIn("No pending", ctx.exception.user_message)
+        self.assertIn("no request for your help", ctx.exception.user_message)
         self.assertIn(ctx.exception.user_message, StageAdvanceBonusError.SAFE_MESSAGES)
 
 

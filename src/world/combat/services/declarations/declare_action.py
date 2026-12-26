@@ -13,13 +13,14 @@ from world.combat.models import (
     EncounterRiskAcknowledgement,
 )
 from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
     DeclarationRefusedError,
     _validate_focused_wound,
-    _validate_no_pending_sustained,
     _validate_passive_slot,
     _validate_target_kind_alignment,
     _validate_technique_reach,
     _validate_volatile_target,
+    fight_moment_sentence,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.sustained_declaration import (
@@ -127,15 +128,12 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     # Agency check — not dead and not incapacitated. A dying-but-conscious
     # character keeps awareness and passes naturally (no dying_final_round concept).
     if not can_act(participant.character_sheet):
-        msg = "Cannot declare action: character is dead or incapacitated."
+        msg = CANNOT_ACT_SENTENCE
         raise DeclarationRefusedError(msg, code=ActionDispatchError.CANNOT_ACT)
 
     # Encounter status check
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot declare action: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     # Lethal-duel risk-acknowledgement gate (#568 Task 12b). A PC placed into a
@@ -153,12 +151,12 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
             msg = "You must acknowledge the lethal risk of this duel before acting."
             raise DeclarationRefusedError(msg, code=ActionDispatchError.LETHAL_RISK_UNACKNOWLEDGED)
 
-    # Sustaining occupies your action (#2705, D2) — see _validate_no_pending_sustained.
-    _validate_no_pending_sustained(participant, encounter)
-
-    # Passive slot validation (only when a focused category is declared)
+    # Passive slot validation: the slot's own category, and the focused slot left empty.
     _validate_passive_slot(
         focused_category,
+        held=CombatRoundAction.objects.filter(
+            participant=participant, round_number=encounter.round_number
+        ).first(),
         physical_passive=physical_passive,
         social_passive=social_passive,
         mental_passive=mental_passive,

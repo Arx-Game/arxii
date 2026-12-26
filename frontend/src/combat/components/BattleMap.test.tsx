@@ -170,7 +170,7 @@ describe('BattleMap', () => {
       ],
     });
     const landing = screen.getByTestId('tactical-map-node-8');
-    expect(within(landing).getByText('Lamp oil · volatile')).toBeInTheDocument();
+    expect(within(landing).getByText('Lamp oil (volatile)')).toBeInTheDocument();
     expect(within(landing).queryByText('Slick and pooled.')).not.toBeInTheDocument();
     expect(landing.querySelector('title')?.textContent).toContain('Slick and pooled.');
     expect(
@@ -194,7 +194,7 @@ describe('BattleMap', () => {
     });
     const landing = screen.getByTestId('tactical-map-node-8');
     // The Hunter's square is x 40-80, y 40-80; no chip band may meet it.
-    for (const text of ['Lamp oil · volatile', 'Lamp oil 2 · volatile']) {
+    for (const text of ['Lamp oil (volatile)', 'Lamp oil 2 (volatile)']) {
       const y = Number(within(landing).getByText(text).getAttribute('y'));
       expect(y + 4 <= 40 || y - 11 >= 80).toBe(true);
     }

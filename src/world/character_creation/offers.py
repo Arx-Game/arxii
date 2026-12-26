@@ -44,6 +44,7 @@ from world.character_creation.models import (
     LifeBeat,
     LifeBeatExclusion,
     OfferFirstLook,
+    OriginTemplate,
     SchoolingLine,
     TraditionStateLine,
 )
@@ -843,8 +844,16 @@ def _entries_outside_the_life(draft: CharacterDraft) -> list[DraftDistinctionEnt
     return [e for e in entries if not (set(e.get("offer_ids", [])) & life_offer_ids)]
 
 
+def _hidden_ids(draft: CharacterDraft) -> set[int]:
+    """Ids no chapter shows this draft: closed by its route or innate to its species.
+
+    Called by ``visible_offers`` and ``offers_by_choice``.
+    """
+    return _closed_ids(draft) | _innate_ids(draft)
+
+
 def _closed_ids(draft: CharacterDraft) -> set[int]:
-    """Ids the draft's route has closed. Called by ``visible_offers``."""
+    """Ids the draft's route has closed. Called by ``_hidden_ids``."""
     route = draft.selected_origin_template
     if route is None:
         return set()
@@ -852,7 +861,7 @@ def _closed_ids(draft: CharacterDraft) -> set[int]:
 
 
 def _innate_ids(draft: CharacterDraft) -> set[int]:
-    """Ids granted automatically by the draft's species. Called by ``visible_offers``."""
+    """Ids granted automatically by the draft's species. Called by ``_hidden_ids``."""
     if draft.selected_species_id is None:
         return set()
     from world.species.services import species_innate_distinction_ids  # noqa: PLC0415
@@ -866,7 +875,7 @@ def visible_offers(draft: CharacterDraft) -> dict[int, DistinctionOffer]:
     Called by ``offers_for`` and ``reconcile_offer_picks``.
     """
     ctx = _context(draft)
-    hidden = _closed_ids(draft) | _innate_ids(draft)
+    hidden = _hidden_ids(draft)
     rows = DistinctionOffer.objects.filter(is_active=True).select_related(
         "distinction__category",
         "glimpse_tag",
@@ -1092,6 +1101,30 @@ def personality_group_order(cost_per_rank: int) -> int:
     if cost_per_rank > 0:
         return 0
     return 1 if cost_per_rank == 0 else 2
+
+
+def offers_by_choice(
+    templates: list[OriginTemplate], *, draft: CharacterDraft | None = None
+) -> dict[int, list[DistinctionOffer]]:
+    """One flat query for every Lineage ``DistinctionOffer`` across ``templates`` (#3675).
+
+    Grouped by ``OriginTemplateSlotChoice`` id. Read by ``CGOriginTemplateViewSet.list()``
+    for every template it lists, and by ``CGOriginTemplateSerializer.get_slots`` for the
+    one template a draft carries, which the Lineage page draws its answers' cards from.
+    The second passes ``draft``, which leaves out what no chapter shows that draft.
+    """
+    grouping: dict[int, list[DistinctionOffer]] = defaultdict(list)
+    if not templates:
+        return grouping
+    rows = DistinctionOffer.objects.filter(
+        origin_choice__slot__template__in=[t.pk for t in templates],
+        is_active=True,
+    ).select_related("distinction")
+    if draft is not None:
+        rows = rows.exclude(distinction_id__in=_hidden_ids(draft))
+    for offer in rows:
+        grouping[offer.origin_choice_id].append(offer)
+    return grouping
 
 
 def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffer]:

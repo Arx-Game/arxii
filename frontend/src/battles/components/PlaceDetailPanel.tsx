@@ -75,7 +75,7 @@ export function PlaceDetailPanel({
         className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground"
         data-testid="battle-place-detail-empty"
       >
-        Select a place on the map to see its units and participants.
+        No place selected.
       </div>
     );
   }
@@ -113,7 +113,7 @@ export function PlaceDetailPanel({
 
       {place.fortifications.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase text-muted-foreground">Fortifications</h4>
+          <h4 className="section-label">Fortifications</h4>
           {place.fortifications.map((fort) => (
             <div
               key={fort.id}
@@ -139,7 +139,7 @@ export function PlaceDetailPanel({
       )}
 
       <div className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase text-muted-foreground">Units</h4>
+        <h4 className="section-label">Units</h4>
         {placeUnits.length === 0 ? (
           <p className="text-xs text-muted-foreground">No units at this front.</p>
         ) : (
@@ -177,7 +177,7 @@ export function PlaceDetailPanel({
       </div>
 
       <div className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase text-muted-foreground">Participants</h4>
+        <h4 className="section-label">Participants</h4>
         {placeParticipants.length === 0 ? (
           <p className="text-xs text-muted-foreground">No player characters at this front.</p>
         ) : (
@@ -236,7 +236,9 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   const { data: pools = [] } = useThreatPools();
 
   const [name, setName] = useState('');
-  const [threatPoolId, setThreatPoolId] = useState<number | ''>('');
+  // The first pool until the player picks one: an enemy with none would never strike (#5729).
+  const [pickedPoolId, setPickedPoolId] = useState<number | null>(null);
+  const threatPoolId = pickedPoolId ?? pools[0]?.id;
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   // Set on a successful dispatch; the effect below navigates once the
   // invalidated battleKeys.detail refetch populates place.encounter_scene_id
@@ -252,7 +254,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   }, [awaitingEncounter, place.encounter_scene_id, navigate]);
 
   const showSection = Boolean(
-    place.encounter_scene_id == null && myParticipant?.is_champion && characterId !== null
+    !place.has_encounter && myParticipant?.is_champion && characterId !== null
   );
 
   if (!showSection) return null;
@@ -264,11 +266,8 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
     dispatchAction(
       registryRef('challenge_champion_duel', {
         battle_place_id: place.id,
-        opponent_kwargs: {
-          name: trimmedName,
-          max_health: 300,
-          threat_pool: threatPoolId === '' ? null : threatPoolId,
-        },
+        boss: trimmedName,
+        threat_pool_id: threatPoolId,
       })
     )
       .then((result) => {
@@ -276,9 +275,9 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
           setFeedback({ text: result.message ?? 'Could not open the duel.', error: true });
           return;
         }
-        setFeedback({ text: result.message ?? 'The duel is joined!', error: false });
+        setFeedback({ text: result.message ?? 'Duel started.', error: false });
         setName('');
-        setThreatPoolId('');
+        setPickedPoolId(null);
         queryClient.invalidateQueries({ queryKey: battleKeys.detail(battleId) });
         queryClient.invalidateQueries({ queryKey: battleKeys.forScene(sceneId) });
         setAwaitingEncounter(true);
@@ -316,12 +315,11 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
       />
       <select
         className={SELECT_CLASS}
-        value={threatPoolId}
-        onChange={(e) => setThreatPoolId(e.target.value === '' ? '' : Number(e.target.value))}
-        aria-label="Threat pool (optional)"
+        value={threatPoolId ?? ''}
+        onChange={(e) => setPickedPoolId(Number(e.target.value))}
+        aria-label="Threat pool"
         data-testid="champion-duel-threat-pool"
       >
-        <option value="">No threat pool</option>
         {pools.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

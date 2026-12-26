@@ -60,7 +60,7 @@
   --cg-night-cloud: 46, 62, 92;
   background: var(--cg-bg);
   color: var(--cg-text);
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1875rem;
   line-height: 1.62;
   min-height: 100dvh;
@@ -164,11 +164,9 @@
   display: none;
   cursor: pointer;
   list-style: none;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-accent);
   padding: 0.85rem 0;
 }
@@ -176,11 +174,9 @@
   display: none;
 }
 .interview .toc-title {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
   margin: 0 0 1.25rem;
 }
@@ -225,25 +221,22 @@
 }
 .interview .toc-done .toc-mark {
   color: var(--cg-label);
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
 }
 .interview .toc-current .toc-mark {
   color: var(--cg-accent);
   font-weight: 600;
 }
 .interview .toc-num {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.08em;
+  font-size: 0.875rem;
   color: var(--cg-muted);
 }
 .interview .toc-label {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-muted);
 }
 .interview .toc-done .toc-label,
@@ -257,8 +250,6 @@
 .interview .toc-note {
   grid-column: 3;
   font-size: 0.875rem;
-  letter-spacing: normal;
-  text-transform: none;
   color: var(--cg-muted);
   line-height: 1.35;
   padding-bottom: 0.15rem;
@@ -306,10 +297,8 @@
     display: block;
   }
   .interview .toc-fold > summary .toc-summary-note {
-    font-family: 'EB Garamond', Georgia, serif;
+    font-family: theme('fontFamily.serif');
     font-style: italic;
-    text-transform: none;
-    letter-spacing: normal;
     font-weight: 400;
     color: var(--cg-muted);
     font-size: 0.9375rem;
@@ -404,11 +393,9 @@
 }
 .interview .rail-label {
   display: block;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
   margin: 0 0 0.7rem;
 }
@@ -451,20 +438,17 @@
 }
 
 .interview .chapter-no {
-  font-family: 'Cinzel', serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
   color: var(--cg-label);
-  text-transform: uppercase;
   display: block;
   margin-bottom: 1rem;
 }
 .interview .chapter h1 {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: clamp(1.5rem, 2.6vw, 1.9rem);
-  letter-spacing: 0.1em;
   color: var(--cg-accent);
   margin: 0 0 0.4rem;
   text-wrap: balance;
@@ -474,10 +458,9 @@
   text-wrap: pretty;
 }
 .interview .section-h {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.05rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
   color: var(--cg-accent);
   margin: 2.75rem 0 0.35rem;
 }
@@ -490,6 +473,10 @@
   margin: 1.5rem 0 0;
   color: var(--cg-muted);
   font-size: 0.9375rem;
+}
+/* Why a stage takes no input (#5773), over the stage's own number. */
+.interview .ledger-line.read-only-line {
+  margin: 0 0 1.25rem;
 }
 .interview .ledger-line a {
   text-decoration: underline;
@@ -550,10 +537,9 @@
   height: 1.1em;
 }
 .interview .entry-name {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.05rem;
-  letter-spacing: 0.04em;
   color: var(--cg-accent);
 }
 .interview .entry > summary:hover .entry-name {
@@ -571,11 +557,9 @@
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
 }
 /* Lines a closed entry still reads (#4921): a style's attacks and defends, as the
@@ -589,10 +573,8 @@
   font-size: 0.95rem;
 }
 .interview .entry-profile .profile-key {
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-label);
   padding-top: 0.2rem;
 }
@@ -667,11 +649,9 @@
   flex-wrap: wrap;
 }
 .interview .btn-small {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   background: transparent;
   color: var(--cg-accent);
   border: 1px solid var(--cg-accent);
@@ -707,7 +687,7 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   font-style: italic;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 0.9375rem;
   background: none;
   border: none;
@@ -727,11 +707,9 @@
   margin: 1rem 0 0.6rem;
 }
 .interview .choice-row button {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   background: transparent;
   color: var(--cg-muted);
   border: 1px solid var(--cg-hairline-strong);
@@ -756,11 +734,7 @@
   border: 1px solid var(--cg-rule);
   padding: 1.9rem 1.5rem 1.4rem;
   margin: 1.75rem 0 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.9375rem;
 }
 .interview .instruments .plate-label {
@@ -769,11 +743,9 @@
   left: 1.1rem;
   background: var(--cg-bg);
   padding: 0 0.65rem;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
 }
 .interview .instr-ledger {
@@ -831,25 +803,17 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 1rem;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-accent);
   margin: 0 0 0.25rem;
   padding-bottom: 0.35rem;
   border-bottom: 1px solid var(--cg-rule);
 }
 .interview .instr-group-h span {
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  font-family: theme('fontFamily.sans');
   font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
   color: var(--cg-muted);
   font-size: 0.8125rem;
 }
@@ -876,9 +840,8 @@
 }
 .interview .goal-row .stat-name {
   grid-area: 1 / 1;
-  font-family: 'Cinzel', serif;
-  font-size: 0.8125rem;
-  letter-spacing: 0.1em;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-muted);
   padding-bottom: 0.45rem;
 }
@@ -911,7 +874,7 @@
 .interview .personal-entry .personal-text {
   display: block;
   width: 100%;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   line-height: 1.55;
   color: var(--cg-text);
   background: transparent;
@@ -962,7 +925,7 @@
   flex-wrap: nowrap;
 }
 .interview div.entry-vis .choice-row button {
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   padding: 0.35rem 0.8rem;
 }
 .interview div.entry-vis .choice-row button + button {
@@ -974,12 +937,12 @@
   color: var(--cg-bg);
 }
 .interview .entry-vis .entry-mark {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.05rem;
 }
 .interview .entry-vis select {
   max-width: 100%;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
   color: var(--cg-text);
   background: var(--cg-bg);
@@ -1010,11 +973,9 @@
   color: var(--cg-text-soft);
 }
 .interview .price-grid th {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-muted);
 }
 .interview .price-grid th[scope='row'] {
@@ -1038,10 +999,8 @@
   margin: 0;
 }
 .interview .introduction .section-h small {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 0.95rem;
-  letter-spacing: 0;
-  text-transform: none;
   color: var(--cg-muted);
   font-weight: 400;
 }
@@ -1054,7 +1013,6 @@
 .interview .stat-name {
   font-weight: 500;
   color: var(--cg-text);
-  letter-spacing: 0.01em;
   text-transform: capitalize;
 }
 .interview .stat-name small {
@@ -1085,7 +1043,7 @@
   margin: 0;
   padding: 0.2rem 0 0.4rem;
   color: var(--cg-muted);
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
 }
 .interview .stat-val {
@@ -1167,11 +1125,9 @@
 .interview .field label,
 .interview .field > .label {
   display: block;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
   margin-bottom: 0.45rem;
 }
@@ -1180,7 +1136,7 @@
 .interview .field select,
 .interview .field textarea {
   width: 100%;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
   line-height: 1.55;
   color: var(--cg-text);
@@ -1229,10 +1185,8 @@
   vertical-align: middle;
 }
 .interview .tag {
-  font-family: 'Cinzel', serif;
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-accent);
   border: 1px solid var(--cg-rule);
   padding: 0.12rem 0.5rem;
@@ -1262,7 +1216,6 @@
 }
 .interview .field.part > .label {
   font-size: 1.35rem;
-  letter-spacing: 0.1em;
   line-height: 1.2;
   color: var(--cg-accent);
   margin-bottom: 0.55rem;
@@ -1285,11 +1238,9 @@
 }
 .interview .stance .bonus .card-name {
   display: block;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-muted);
 }
 .interview .stance[aria-pressed='true'] .bonus {
@@ -1313,7 +1264,6 @@
   padding-top: 1rem;
   border-top: 1px solid var(--cg-rule);
   font-size: 1.35rem;
-  letter-spacing: 0.1em;
   line-height: 1.2;
 }
 /* The line that stands in for the parts when none is asked (no memory, or later). */
@@ -1344,10 +1294,8 @@
 }
 /* The note after a chapter heading over offer sections ("offered here", #3709). */
 .interview .section-h small {
-  font-family: 'EB Garamond', Garamond, Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 0.9rem;
-  letter-spacing: 0;
-  text-transform: none;
   color: var(--cg-muted);
   font-weight: 400;
   margin-left: 0.8rem;
@@ -1407,7 +1355,6 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
   text-transform: inherit;
   text-align: inherit;
   overflow-wrap: anywhere;
@@ -1505,7 +1452,7 @@
   flex-wrap: wrap;
 }
 .interview .life-stage .stage-h .pick {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: var(--cg-text-soft);
 }
 .interview .life-beat + .life-beat {
@@ -1741,10 +1688,8 @@
   margin: 0;
 }
 .interview .stage-acc .stage-sum .prog {
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-muted);
   white-space: nowrap;
 }
@@ -1780,10 +1725,9 @@
   align-items: baseline;
 }
 .interview .sec > .sec-sum .nm {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.86rem;
-  letter-spacing: 0.05em;
+  font-size: 0.875rem;
   color: var(--cg-accent);
 }
 .interview .sec > .sec-sum .nm::before {
@@ -1810,10 +1754,8 @@
 .interview .sec > .sec-sum .pts {
   grid-column: 2;
   grid-row: 1 / span 2;
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-muted);
   white-space: nowrap;
   align-self: start;
@@ -1833,14 +1775,12 @@
 .interview .sec-body > .pick {
   display: block;
   margin-top: 0.3rem;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: var(--cg-text-soft);
 }
 .interview .group-h {
-  font-family: 'Cinzel', serif;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-muted);
   margin: 1rem 0 0.2rem;
 }
@@ -1858,10 +1798,8 @@
 }
 .interview .stance .secret {
   display: block;
-  font-family: 'Cinzel', serif;
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-orn);
   margin-top: 0.25rem;
 }
@@ -1881,7 +1819,6 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
   text-transform: inherit;
   text-align: inherit;
   cursor: pointer;
@@ -1913,16 +1850,14 @@
   color: var(--cg-text);
   border: 1px solid var(--cg-hairline);
   padding: 0.7rem 0.9rem;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 0.95rem;
   line-height: 1.45;
   box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
 }
 .interview.popover b {
-  font-family: 'Cinzel', serif;
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-accent);
   display: block;
   margin-bottom: 0.25rem;
@@ -1933,10 +1868,8 @@
   color: var(--cg-text);
 }
 .interview .ledger .st {
-  font-family: 'Cinzel', serif;
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: var(--cg-muted);
   margin: 0.7rem 0 0.15rem;
 }
@@ -1950,9 +1883,8 @@
   border-bottom: 1px solid var(--cg-hairline);
 }
 .interview .ledger .row span:last-child {
-  font-family: 'Cinzel', serif;
-  font-size: 0.74rem;
-  letter-spacing: 0.1em;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1970,11 +1902,9 @@
 .interview .stance b {
   display: block;
   overflow-wrap: anywhere;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  letter-spacing: 0.12em;
-  font-size: 0.8rem;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-accent);
 }
 .interview .stance[aria-pressed='false'] b,
@@ -1991,11 +1921,9 @@
 }
 .interview .stance .price {
   text-align: right;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.74rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-muted);
   white-space: nowrap;
   display: flex;
@@ -2063,9 +1991,8 @@
 .interview .stance .g + .fx,
 .interview .stance .fx {
   display: block;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 0.78rem;
-  letter-spacing: 0.03em;
+  font-family: theme('fontFamily.mono');
+  font-size: 0.8125rem;
   color: var(--cg-muted);
   margin-top: 0.15rem;
 }
@@ -2074,11 +2001,9 @@
 .interview .panel-label {
   display: block;
   margin: 1.2rem 0 0.5rem;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.78rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
 }
 /* A short mechanics aside under a field, e.g. "make it yours"'s name/description
@@ -2095,11 +2020,9 @@
 .interview details.more > summary {
   cursor: pointer;
   list-style: none;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.74rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-orn);
   padding: 0.7rem 0.25rem 0.5rem 1.7rem;
   position: relative;
@@ -2160,11 +2083,9 @@
 /* doors */
 .interview .btn {
   display: inline-block;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.9375rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
   background: var(--cg-btn-bg);
   color: var(--cg-btn-fg);
   border: 1px solid var(--cg-btn-border);
@@ -2241,17 +2162,16 @@
   color: var(--cg-text);
   max-width: 28rem;
   padding: 1.6rem 1.8rem;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
 }
 .interview dialog.confirm::backdrop {
   background: rgba(14, 17, 22, 0.55);
 }
 .interview dialog.confirm h2 {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.05rem;
-  letter-spacing: 0.08em;
   color: var(--cg-accent);
   margin: 0 0 0.7rem;
 }
@@ -2286,10 +2206,9 @@
   color: var(--cg-muted);
 }
 .interview .plate-name {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.45rem;
-  letter-spacing: 0.07em;
   color: var(--cg-text);
   margin: 2.6rem 0 0.2rem;
 }
@@ -2322,11 +2241,9 @@
   padding: 1.4rem 1.6rem 1.5rem;
 }
 .interview .record-frame h2 {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.875rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
   color: var(--cg-label);
   margin: 0 0 1rem;
 }
@@ -2386,7 +2303,6 @@
   border: none;
   padding: 0;
   font: inherit;
-  letter-spacing: inherit;
   text-transform: inherit;
   color: inherit;
   cursor: pointer;
@@ -2428,13 +2344,11 @@
   flex-wrap: wrap;
 }
 .interview .plate-imprint {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   color: var(--cg-accent);
   font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.22em;
   margin: 3.2rem -0.22em 0 0;
-  text-transform: uppercase;
 }
 
 /* night plates: arrival + post-submission only */
@@ -2463,20 +2377,17 @@
   margin: 0 auto;
 }
 .interview .plate-night .plate-no {
-  font-family: 'Cinzel', serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
   color: rgb(var(--cg-night-glow));
   display: block;
   margin-bottom: 1.1rem;
 }
 .interview .plate-night .plate-title {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(2rem, 5vw, 3.4rem);
-  letter-spacing: 0.1em;
   line-height: 1.05;
   margin: 0 0 1.1rem -0.04em;
   color: var(--cg-night-text);
@@ -2563,7 +2474,7 @@
   width: 4.5rem;
 }
 .interview .birthday .birthday-words {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
   color: var(--cg-text);
 }
@@ -2596,16 +2507,14 @@
 }
 /* The feature's name, set like a field's label. */
 .interview .trait-h {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
 }
 /* The chosen color's name, under the feature's name in the body face. */
 .interview .trait-chosen {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
   line-height: 1.3;
   color: var(--cg-text);
@@ -2616,7 +2525,7 @@
 .interview .trait-control select {
   width: 100%;
   max-width: 16rem;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
   line-height: 1.55;
   color: var(--cg-text);
@@ -2634,11 +2543,9 @@
 /* Markings and Striking features: parts of Physical features, so a smaller heading than
    the page's sections (owner ruling 2026-12-07). */
 .interview .sub-h {
-  font-family: 'Cinzel', serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--cg-accent);
   margin: 2rem 0 0.35rem;
 }
@@ -2693,11 +2600,9 @@
 }
 /* "Customize" and "Done": a quiet link at the end of the swatches. */
 .interview .customize-link {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
   background: transparent;
   border: none;
@@ -2716,10 +2621,9 @@
 /* A color the species does not normally have. */
 .interview .uncanny-tag {
   align-self: flex-start;
-  font-family: 'Inter', sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.6875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
   line-height: 1.5;
   color: var(--cg-uncanny);
   border: 1px dashed var(--cg-uncanny);
@@ -2744,11 +2648,9 @@
 }
 /* The small labels inside the panel: Shade, Pattern, and the place of each color. */
 .interview .color-lab {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.6875rem;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-label);
 }
 /* The second color's words, after its place, in the body face. */
@@ -2759,11 +2661,9 @@
 }
 .interview .color-lab .color-words {
   margin-left: 0.6rem;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 400;
   font-size: 1rem;
-  letter-spacing: 0;
-  text-transform: none;
   color: var(--cg-text);
 }
 .interview .shade-row {
@@ -2811,7 +2711,7 @@
 }
 .interview .color-describe input {
   width: 100%;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.05rem;
   color: var(--cg-text);
   background: transparent;
@@ -2873,7 +2773,7 @@
 .interview .striking-row input[type='text'] {
   width: 100%;
   min-width: 0;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1rem;
   line-height: 1.55;
   color: var(--cg-text);
@@ -2955,7 +2855,7 @@
   max-width: min(22rem, 80vw);
   background: var(--cg-text);
   color: var(--cg-bg);
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
   line-height: 1.35;
   padding: 0.4rem 0.65rem;
@@ -2978,11 +2878,9 @@
   line-height: 1.6;
 }
 .interview .strength-heading {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.15rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--cg-accent);
   margin: 0 0 0.4rem;
   text-wrap: balance;
@@ -2996,11 +2894,9 @@
   color: var(--cg-text-soft);
 }
 .interview .strength-step .strength-ask {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.82rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-text-soft);
   margin: 1.5rem 0 0.2rem;
 }
@@ -3023,17 +2919,15 @@
   border: 1px solid var(--cg-hairline-strong);
   padding: 0.55rem 0.7rem 0.6rem;
   cursor: pointer;
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
   line-height: 1.3;
 }
 .interview .strength-opt b {
   display: block;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.86rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
 }
 .interview .strength-opt span {
   font-style: italic;
@@ -3066,11 +2960,9 @@
   margin: 0.7rem 0 0;
 }
 .interview .strength-row button {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.8rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   background: transparent;
   color: var(--cg-text-soft);
   border: 1px solid var(--cg-hairline-strong);
@@ -3107,10 +2999,8 @@
 /* Written under .strength-plate so they outrank `.entry-prose p`, which the step sits inside
    and which would otherwise color both lines the grey of body prose on the night plate. */
 .interview .strength-plate .strength-named {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   font-size: 0.9rem;
   text-align: center;
   color: var(--cg-night-text);
@@ -3127,11 +3017,9 @@
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.74rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--cg-text-soft);
 }
 .interview .strength-slide input[type='range'] {
@@ -3145,6 +3033,7 @@
   color: var(--cg-text-soft);
 }
 .interview .strength-step .strength-skipped {
+  display: block;
   margin: 0.6rem 0 0;
   font-style: italic;
   color: var(--cg-text-soft);

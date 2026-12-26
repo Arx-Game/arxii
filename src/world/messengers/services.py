@@ -25,13 +25,11 @@ from django.utils import timezone
 
 from world.conditions.services import get_effective_capability_value
 from world.currency.services import get_or_create_purse, transfer
-from world.game_clock.services import get_ic_now, get_real_time_for_ic_date
-from world.game_clock.types import ClockError
+from world.game_clock.services import get_ic_now, get_real_time_after_ic_delay
 from world.items.constants import OwnershipEventType
 from world.items.exceptions import NaturalWeaponNotRemovable
 from world.items.models import ItemInstance, OwnershipEvent
-from world.items.services.holding import set_item_holder
-from world.items.services.materialize import materialize_item_game_object
+from world.items.services.holding import hand_item_over, set_item_holder
 from world.items.services.natural_weapons import is_natural_weapon
 from world.items.services.usage import dematerialize_item_instance, release_item_for_custody
 from world.messengers.constants import AttachmentResolution
@@ -145,23 +143,6 @@ def _blocked(a: Persona, b: Persona) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _arrival_time(ic_sent_at: datetime | None, delay_minutes: int) -> datetime:
-    """Real time the letter arrives: the IC delay through the clock, else real minutes."""
-    if delay_minutes == 0:
-        # No clock round trip: a method with no delay is due the moment it is sent.
-        return timezone.now()
-    delay = timedelta(minutes=delay_minutes)
-    if ic_sent_at is not None:
-        try:
-            arrival = get_real_time_for_ic_date(ic_sent_at + delay)
-        except ClockError:
-            # Paused or zero-ratio clock: IC time cannot be converted, so fall back.
-            arrival = None
-        if arrival is not None:
-            return arrival
-    return timezone.now() + delay
-
-
 def _lock_items_for_sending(
     items: Sequence[ItemInstance], sender_sheet: CharacterSheet
 ) -> list[ItemInstance]:
@@ -253,14 +234,13 @@ def send_missive(  # noqa: PLR0913 - every argument is a distinct part of the le
     if purse is not None and purse.balance < coin_amount:
         raise MissiveError(NOT_ENOUGH_COIN)
 
-    ic_sent_at = get_ic_now()
     missive = Missive.objects.create(
         sender_persona=sender_persona,
         recipient_persona=recipient_persona,
         method=method,
         body=text,
-        ic_sent_at=ic_sent_at,
-        available_at=_arrival_time(ic_sent_at, method.ic_delay_minutes),
+        ic_sent_at=get_ic_now(),
+        available_at=get_real_time_after_ic_delay(timedelta(minutes=method.ic_delay_minutes)),
         undeliverable=_blocked(sender_persona, recipient_persona),
         in_reply_to=in_reply_to,
     )
@@ -464,8 +444,7 @@ def _hand_over(
             to_persona_display=missive.recipient_persona,
             notes=f"missive #{missive.pk}",
         )
-    set_item_holder(item, to_sheet, event=event)
-    materialize_item_game_object(item, to_sheet)
+    hand_item_over(item, to_sheet, event=event)
 
 
 def _notify_sender(missive: Missive, text: str) -> None:

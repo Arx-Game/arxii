@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
 
 _VALIDATOR_SPEC = importlib.util.spec_from_file_location(
     "validate_review_evidence", Path(__file__).resolve().parents[1] / "validate_review_evidence.py"
@@ -56,21 +57,40 @@ class FrontendScreenshotTests(unittest.TestCase):
 
     def test_screen_change_without_a_screenshot_is_refused(self) -> None:
         """Regression for #5310. A bot's badge image is not a screenshot of the change."""
-        errors = _VALIDATOR.frontend_screenshot_errors(f"Closes #1\n{SONAR_BADGE}\n", SCREEN, REPO)
+        errors = _VALIDATOR.frontend_screenshot_errors(
+            f"Closes #1\n{SONAR_BADGE}\n", SCREEN, REPO, []
+        )
         self.assertEqual(len(errors), 1)
-        self.assertIn("just shot-post", errors[0])
+        self.assertIn("frontend/e2e/evidence/", errors[0])
+        self.assertIn("No visual change:", errors[0])
+
+    def test_an_evidence_spec_in_the_diff_needs_no_image_in_the_body(self) -> None:
+        """#5745: CI takes the pictures of the specs that the PR adds or changes."""
+        specs = ["frontend/e2e/evidence/sheet-1.spec.ts"]
+        self.assertEqual(
+            _VALIDATOR.frontend_screenshot_errors("Closes #1\n", SCREEN, REPO, specs), []
+        )
+
+    def test_an_image_dropped_into_the_body_still_passes(self) -> None:
+        """#5745: a person can still show the screen by hand, if the image loads."""
+        body = "Closes #1\n![sheet](https://github.com/user-attachments/assets/abc)\n"
+        with mock.patch.object(_VALIDATOR, "unreachable_images", return_value=[]) as check:
+            self.assertEqual(_VALIDATOR.frontend_screenshot_errors(body, SCREEN, REPO, []), [])
+        check.assert_called_once_with(["https://github.com/user-attachments/assets/abc"])
 
     def test_stated_reason_or_test_only_change_needs_no_screenshot(self) -> None:
         """Regression for #5310. Test files and a stated reason are not screen changes."""
         body = "Closes #1\nNo visual change: renames a prop; the page renders the same.\n"
-        self.assertEqual(_VALIDATOR.frontend_screenshot_errors(body, SCREEN, REPO), [])
+        self.assertEqual(_VALIDATOR.frontend_screenshot_errors(body, SCREEN, REPO, []), [])
         tests_only = ["frontend/src/roster/__tests__/Sheet.test.tsx", "frontend/src/test/x.tsx"]
-        self.assertEqual(_VALIDATOR.frontend_screenshot_errors("Closes #1\n", tests_only, REPO), [])
+        self.assertEqual(
+            _VALIDATOR.frontend_screenshot_errors("Closes #1\n", tests_only, REPO, []), []
+        )
 
     def test_placeholder_reason_does_not_count(self) -> None:
         """Regression for #5310. `No visual change: <reason>` copied verbatim is no reason."""
         body = "Closes #1\nNo visual change: <reason>\n"
-        self.assertEqual(len(_VALIDATOR.frontend_screenshot_errors(body, SCREEN, REPO)), 1)
+        self.assertEqual(len(_VALIDATOR.frontend_screenshot_errors(body, SCREEN, REPO, [])), 1)
 
     def test_only_images_this_repository_hosts_count(self) -> None:
         """Regression for #5310. Raw links into another repository are not this PR's evidence."""

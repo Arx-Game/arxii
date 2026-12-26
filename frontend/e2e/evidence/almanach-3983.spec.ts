@@ -88,6 +88,16 @@ async function assertRailHeadings(page: Page, headings: string[]): Promise<void>
   }
 }
 
+/**
+ * The staff house leaves' record rail, whole: its headings and where its links
+ * go. #5090 renamed "doors" to "links", gave every link somewhere to go, and
+ * stopped drawing a section with nothing in it.
+ */
+async function assertRail(page: Page, headings: string[], links: string[]): Promise<void> {
+  await expect(page.locator('aside.record h4')).toHaveText(headings);
+  await expect(page.locator('aside.record ul.doors li')).toHaveText(links);
+}
+
 async function assertSavebarNote(page: Page, note: string): Promise<void> {
   await expect(page.locator('.savebar .note').first()).toContainText(note);
 }
@@ -358,7 +368,7 @@ test.describe('Almanach de Catenys — staff', () => {
     await expect(page.locator('main.chapter h3').first()).toContainText('House Piropa');
     // #4549 took the "draft kept as you type" note off these chapters' savebars.
     await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
-    await assertRailHeadings(page, ['on record', 'doors']);
+    await assertRail(page, ['on record', 'links'], ['Piropa org page', 'Piropa family page']);
 
     await page.screenshot({ path: evidencePath('s3-built.png'), fullPage: true });
     expect(errors, errors.join('\n')).toEqual([]);
@@ -373,7 +383,7 @@ test.describe('Almanach de Catenys — staff', () => {
     await expect(page.locator('main.chapter h3').first()).toContainText('The Family');
     await page.getByRole('button', { name: 'Marisol', exact: true }).click();
     await expect(page.getByText('hidden truth', { exact: true })).toBeVisible();
-    await assertRailHeadings(page, ['on record', 'linked houses', 'doors']);
+    await assertRail(page, ['links'], ['Piropa family page']);
 
     await page.screenshot({ path: evidencePath('s4-built.png'), fullPage: true });
     expect(errors, errors.join('\n')).toEqual([]);
@@ -384,12 +394,12 @@ test.describe('Almanach de Catenys — staff', () => {
     await installStaffRoutes(page, buildPiropaDocument(false));
     await page.goto(`/staff/almanach/houses/${PIROPA_HOUSE_ID}`);
 
-    await page.getByRole('button', { name: 'Realm', exact: true }).click();
-    await expect(page.locator('main.chapter h3').first()).toContainText('Realm');
+    await page.getByRole('button', { name: 'Titles', exact: true }).click();
+    await expect(page.locator('main.chapter h3').first()).toContainText('Titles');
     await assertTableHeaders(page, ['vassal', 'held by', 'demesne', 'vassals']);
     // #4549 took the "draft kept as you type" note off these chapters' savebars.
     await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
-    await assertRailHeadings(page, ['on record', 'doors']);
+    await assertRail(page, ['links'], ['the ladder']);
 
     await page.screenshot({ path: evidencePath('s5-built.png'), fullPage: true });
     expect(errors, errors.join('\n')).toEqual([]);
@@ -400,14 +410,14 @@ test.describe('Almanach de Catenys — staff', () => {
     await installStaffRoutes(page, buildPiropaDocument(false));
     await page.goto(`/staff/almanach/houses/${PIROPA_HOUSE_ID}`);
 
-    await page.getByRole('button', { name: 'Lands', exact: false }).first().click();
+    await page.getByRole('button', { name: /^Domains/ }).click();
     await expect(page.locator('main.chapter h3').first()).toContainText('Lands of Piropa');
     await assertTableHeaders(page, ['barony', 'in', 'hall', 'population']);
     await page.getByRole('button', { name: 'Expand Perdition' }).click();
     await expect(page.getByRole('heading', { name: /^Perdition/, level: 4 })).toBeVisible();
     // #4549 took the "draft kept as you type" note off these chapters' savebars.
     await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
-    await assertRailHeadings(page, ['on record', 'doors']);
+    await assertRail(page, ['on record', 'links'], ['open on the Atlas']);
 
     await page.screenshot({ path: evidencePath('s6-built.png'), fullPage: true });
     expect(errors, errors.join('\n')).toEqual([]);
@@ -421,7 +431,7 @@ test.describe('Almanach de Catenys — staff', () => {
     await page.getByRole('button', { name: 'Estate', exact: true }).click();
     await expect(page.locator('main.chapter h3').first()).toContainText('Estate');
     await expect(page.getByText('Casa Piropa')).toBeVisible();
-    await assertRailHeadings(page, ['on record', 'doors']);
+    await assertRail(page, [], []);
 
     await page.screenshot({ path: evidencePath('s7-built.png'), fullPage: true });
     expect(errors, errors.join('\n')).toEqual([]);
@@ -529,7 +539,9 @@ test.describe('Almanach de Catenys — definer', () => {
 
     await page.getByRole('button', { name: 'Select Fervor' }).click();
     await expect(page.getByRole('button', { name: 'Change tier' })).toHaveText('Duchies');
-    await expect(page.getByRole('button', { name: 'Change realm' })).toHaveText('Inferna');
+    // #5773: a starting area with a realm fixes it, so the heading names it with no switcher.
+    await expect(page.locator('main.chapter h3').first()).toContainText('of Inferna');
+    await expect(page.getByRole('button', { name: 'Change realm' })).toHaveCount(0);
     await assertTableHeaders(page, ['title', 'held by', 'sworn to', 'demesne', 'vassals']);
     await assertSavebarNote(page, REVIEW_NOTE);
     await assertRailHeadings(page, ['House Piropa', 'Inferna']);
@@ -584,7 +596,7 @@ test.describe('Almanach de Catenys — definer', () => {
     await addConsortBornIntoSolano(page);
     await safeClick(page.getByRole('button', { name: 'Given name', exact: true }));
 
-    await expect(page.getByRole('group', { name: 'Your place in the house' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Place in the house' })).toBeVisible();
     await expect(page.getByText('born Solano')).toBeVisible();
     // #4549 took the "draft kept as you type" note off these chapters' savebars.
     await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
@@ -644,30 +656,3 @@ test.describe('Almanach de Catenys — definer', () => {
 // ---------------------------------------------------------------------------
 // Plates (the approved design) — screenshot each `.mock` reference image
 // ---------------------------------------------------------------------------
-
-/**
- * The plate source files (`staff.html`/`founder.html`, evidence-harness
- * brief) live in this session's scratchpad, not the repo — overridable via
- * `ALMANACH_PLATES_DIR` for a later run whose scratchpad path differs.
- */
-const PLATES_DIR =
-  process.env.ALMANACH_PLATES_DIR ??
-  '/tmp/claude-1000/-workspaces-arxii/b0d08125-bc5b-4f2e-85c0-44faba4d866b/scratchpad/almanac';
-
-test.describe('Almanach de Catenys — plates (reference)', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-
-  test('staff plates s1-s8', async ({ page }) => {
-    await page.goto(`file://${path.join(PLATES_DIR, 'staff.html')}`);
-    for (const id of ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8']) {
-      await page.locator(`#${id} .mock`).screenshot({ path: evidencePath(`${id}-plate.png`) });
-    }
-  });
-
-  test('definer plates f1-f6', async ({ page }) => {
-    await page.goto(`file://${path.join(PLATES_DIR, 'founder.html')}`);
-    for (const id of ['f1', 'f1b', 'f2', 'f3', 'f4', 'f5', 'f6']) {
-      await page.locator(`#${id} .mock`).screenshot({ path: evidencePath(`${id}-plate.png`) });
-    }
-  });
-});

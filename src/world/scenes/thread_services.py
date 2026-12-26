@@ -32,7 +32,7 @@ class InteractionThreadError(ValueError):
 
     def __init__(
         self,
-        message: str = "Cannot reply to that interaction.",
+        message: str = "You cannot reply to that.",
         *,
         venue_hint: str | None = None,
     ) -> None:
@@ -102,7 +102,7 @@ class HolderSignature:
 
 
 def _unavailable(
-    message: str = "Cannot reply to that interaction.",
+    message: str = "You cannot reply to that.",
     *,
     venue_hint: str | None = None,
 ) -> InteractionThreadError:
@@ -157,9 +157,24 @@ def _account_party(interaction: Interaction) -> tuple[int, ...]:
     return tuple(sorted((interaction.writer_account_id, *receiver_account_ids)))
 
 
+def _is_private_party(interaction: Interaction) -> bool:
+    """Whether only the people an interaction names could read it (#5778): a whisper, the full
+    words of a mutter, a GM's private emit. Table talk is held by its table instead, and a line
+    the game wrote about what happened holds nobody's words."""
+    if interaction.mode == InteractionMode.WHISPER:
+        return True
+    return (
+        interaction.place_id is None
+        and interaction.mode not in (InteractionMode.ACTION, InteractionMode.OUTCOME)
+        and InteractionReceiver.objects.filter(
+            interaction_id=interaction.pk, timestamp=interaction.timestamp
+        ).exists()
+    )
+
+
 def holder_signature(interaction: Interaction) -> HolderSignature:
     """Return the holder identity that can safely contain an interaction."""
-    if interaction.mode == InteractionMode.WHISPER:
+    if _is_private_party(interaction):
         party = _account_party(interaction)
         return HolderSignature(
             kind=InteractionThread.HolderKind.WHISPER, party_key=",".join(map(str, party))
@@ -187,18 +202,6 @@ def holder_signature(interaction: Interaction) -> HolderSignature:
         )
 
     raise _unavailable()
-
-
-def _receiver_accounts(interaction: Interaction) -> tuple[int, ...]:
-    """Return the pinned receiver-account set for audience-preserving replies."""
-    rows = InteractionReceiver.objects.filter(
-        interaction_id=interaction.pk,
-        timestamp=interaction.timestamp,
-    )
-    account_ids = tuple(sorted(rows.values_list("account_id", flat=True)))
-    if any(account_id is None for account_id in account_ids):
-        raise _unavailable()
-    return account_ids
 
 
 def _same_holder(thread: InteractionThread, signature: HolderSignature) -> bool:
@@ -323,6 +326,7 @@ def thread_root_id(thread_id: object) -> object | None:
 def _thread_for_target(
     target: Interaction,
     signature: HolderSignature,
+    answer_signature: HolderSignature,
 ) -> InteractionThread:
     """Return the thread *target* should be answered in, moving it when it must.
 
@@ -338,9 +342,10 @@ def _thread_for_target(
       came from, and MOVE the target into it. Its old membership is replaced by
       the parent link, so provenance survives.
 
-    The holder kwargs always derive from the target's own signature, so a moved
+    The holder kwargs derive from the target's own signature, so a moved
     row keeps the venue it was written in; a pre-existing thread still has to
-    match that signature before anything is written to it.
+    match that signature before anything is written to it. The one exception is a
+    private line whose old thread its scene holds: see the comment there.
 
     No lock of its own is needed: the caller already holds ``select_for_update``
     on ``target``, and every reply to that row contends on it.
@@ -371,11 +376,22 @@ def _thread_for_target(
         target.save(update_fields=["thread"])
         return thread
 
-    if not _same_holder(existing, signature):
-        raise _unavailable()
-
     if thread_anchor_id(existing.pk) == target.pk:
-        return existing
+        if _same_holder(existing, signature):
+            return existing
+        if not _is_private_party(target):
+            raise _unavailable()
+        # Until #5778 an answered mutter or private emit was held by its scene, and rows from
+        # then still are, together with the answers the room heard. What a row answers is read
+        # from its thread's first line, so none of them moves: the new answer opens a child
+        # thread of its own party, and answers the first line of the old one.
+        return InteractionThread.objects.create(
+            parent=existing, **answer_signature.as_thread_kwargs()
+        )
+
+    # The target may be held by fewer people than the thread it answers in: a line said at a
+    # table about the room's pose, or a whisper back to one of the people who heard a mutter
+    # (#5778). The child thread takes the target's own holder, so it never widens.
 
     thread = InteractionThread.objects.create(
         parent_id=existing.pk,
@@ -428,21 +444,23 @@ def assign_interaction_thread(
 
     target_signature = holder_signature(target)
     interaction_signature = holder_signature(interaction)
-    if target_signature != interaction_signature and not _reachable_from_place(
-        interaction_signature, target_signature
+    private = target_signature.kind != InteractionThread.HolderKind.SCENE
+    same_kind = target_signature.kind == interaction_signature.kind
+    both_parties = same_kind and target_signature.kind == InteractionThread.HolderKind.WHISPER
+    if (
+        target_signature != interaction_signature
+        and not both_parties
+        and not _reachable_from_place(interaction_signature, target_signature)
     ):
         raise _unavailable()
 
-    if target.place_id is not None and _receiver_accounts(target) != _receiver_accounts(
-        interaction
-    ):
-        raise _unavailable()
-    if target.mode == InteractionMode.WHISPER and _account_party(target) != _account_party(
-        interaction
-    ):
+    # Private words are answered among the people who could read them (#5778). A row's receivers
+    # leave out its writer, so the two rows are compared with their writers in. Fewer people may
+    # hear the answer (somebody left the table, a mutter had two listeners); nobody new may.
+    if private and not set(_account_party(interaction)) <= set(_account_party(target)):
         raise _unavailable()
 
-    thread = _thread_for_target(target, target_signature)
+    thread = _thread_for_target(target, target_signature, interaction_signature)
     interaction.thread = thread
     interaction.save(update_fields=["thread"])
     return thread

@@ -313,7 +313,12 @@ def apply_spectacle(  # noqa: PLR0913 - keyword-only public contract
                 status=OpponentStatus.ACTIVE, allegiance=CombatAllegiance.ENEMY
             )
         )
-    witnesses = [w for w in witnesses if w.status == OpponentStatus.ACTIVE]
+    # A duel's mirror is a player character, and only the player says what that one feels.
+    witnesses = [
+        w
+        for w in witnesses
+        if w.status == OpponentStatus.ACTIVE and w.mirrors_participant_id is None
+    ]
     already = _already_shaken_ids(caster_sheet, kind, technique, [w.pk for w in witnesses])
     has_morale = tier_morale_map()
     shifts: list[SpectacleShift] = []

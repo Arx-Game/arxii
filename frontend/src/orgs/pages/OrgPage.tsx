@@ -5,8 +5,9 @@
  * (a realm hub's houses, a sheet's origin groups; the sheet's House row no longer
  * links here, since a Family pk is not an Organization pk, #4210). Family-rooted orgs render
  * the house block on top of the base metadata: fealty, titles, domains, and
- * the house feed (the Arx 1 informs replacement). Anyone who isn't an active
- * member (or an org that doesn't exist) sees a placeholder.
+ * the house feed (the Arx 1 informs replacement). The server answers anyone who
+ * isn't an active member the same way as for an org that doesn't exist, so both
+ * see one sentence.
  *
  * Route: /orgs/:id
  */
@@ -48,16 +49,15 @@ function OrgSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
-// Not-yet-public placeholder — covers both non-member (query error) and
-// missing/empty organization results.
+// Members only: covers both non-member (query error) and missing/empty
+// organization results. It must not say which of the two it is.
 // ---------------------------------------------------------------------------
 
-function NotYetPublicCard() {
+function MembersOnlyCard() {
   return (
     <Card>
       <CardContent className="py-8 text-center text-muted-foreground">
-        This organization&apos;s page is not yet public; full house and organization pages are
-        coming (#1884).
+        Only members can open an organization&apos;s page.
       </CardContent>
     </Card>
   );
@@ -135,7 +135,7 @@ const STATURE_ROWS: Array<{ key: keyof HouseStature; label: string; hint: string
   { key: 'renown_strength', label: 'Renown', hint: 'The Gifted who stand with the house' },
   { key: 'military_strength', label: 'Military', hint: 'Banners and soldiery' },
   { key: 'economic_strength', label: 'Economy', hint: 'Coffers and income' },
-  { key: 'allied_strength', label: 'Allies', hint: 'Strength sworn to your defense' },
+  { key: 'allied_strength', label: 'Allies', hint: 'Strength sworn to defend the house' },
 ];
 
 /** The house's standing in the world (#3091): headline first, numbers below. */
@@ -164,16 +164,13 @@ function StatureCard({ stature }: { stature: HouseStature }) {
               <span>
                 {label} <span className="text-xs text-muted-foreground">{hint}</span>
               </span>
-              <span className="font-mono">{stature[key] as number}</span>
+              <span className="tabular-nums">{stature[key] as number}</span>
             </li>
           ))}
           {stature.crisis_penalty > 0 && (
             <li className="flex items-baseline justify-between">
-              <span>
-                Threat drag{' '}
-                <span className="text-xs text-muted-foreground">Open troubles weigh on you</span>
-              </span>
-              <span className="font-mono text-destructive">-{stature.crisis_penalty}</span>
+              <span>Open troubles</span>
+              <span className="tabular-nums text-destructive">-{stature.crisis_penalty}</span>
             </li>
           )}
         </ul>
@@ -336,13 +333,13 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
         </CardHeader>
         <CardContent>
           {feed.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing stirring.</p>
+            <p className="text-sm text-muted-foreground">No news yet.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {feed.map((item) => (
                 <li key={`${item.kind}-${item.subject}-${item.headline}`}>
                   <Badge variant={item.kind === 'scandal' ? 'destructive' : 'secondary'}>
-                    {item.kind}
+                    {item.category}
                   </Badge>{' '}
                   <span className="font-medium">{item.subject}</span>: {item.headline}
                 </li>
@@ -461,7 +458,7 @@ export function OrgPageInner({
   if (isLoading) return <OrgSkeleton />;
 
   if (isError || !org) {
-    return <NotYetPublicCard />;
+    return <MembersOnlyCard />;
   }
 
   return (
@@ -527,7 +524,7 @@ export function OrgPage() {
   if (isNaN(orgId) || orgId <= 0) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <NotYetPublicCard />
+        <MembersOnlyCard />
       </div>
     );
   }

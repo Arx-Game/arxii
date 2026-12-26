@@ -26,7 +26,11 @@ character-creation/
 ├── queries.ts               # React Query hooks
 ├── cg.css                   # Scoped under `.interview`; realm is an ink, paper
 │                              #   pinned to Arx (#3540)
-├── CharacterCreationPage.tsx # Main page component
+├── CharacterCreationPage.tsx # Main page component. While the application is submitted or
+│                              #   in review (#5773) it draws the stage inside a disabled
+│                              #   `fieldset` under one line that says why, saves nothing on
+│                              #   a blur or a turn of the page, and draws the doors itself,
+│                              #   outside the fieldset
 ├── WaitingSheetPage.tsx     # The waiting sheet (#5206), `/characters/create/sheet`: a
 │                              #   submitted draft's sheet in the in-game plate, section row
 │                              #   and panels, read from `useWaitingSheet` (`GET
@@ -69,9 +73,11 @@ character-creation/
 │   │                        #   Help (#5346): the `<h1>` is a `HelpWord` (`titleKey`, `introKey`
 │   │                        #   name its `CGExplanation` rows), the panel opens at the top of the
 │   │                        #   side panel (`HelpPanelSlot`), and staff get `HelpEditSwitch`
+│   ├── readOnlyStage.ts     # `useReadOnlyStage()`: staff are reviewing the character, so
+│   │                        #   the saves a stage makes when it opens stay out (#5773)
 │   ├── chapterRail.ts       # `useChapterRail()`: the slot at the foot of the right-hand
 │   │                        #   panel that a stage's own list portals into (#5148)
-│   ├── RecordRail.tsx       # Marginalia: the "CG selections" rows + a Note aside. The rows
+│   ├── RecordRail.tsx       # Marginalia: the "Selections" rows + a Note aside. The rows
 │   │                        #   come from `../cgRecord.ts` (#5199): `cgRecord(draft)` gives
 │   │                        #   `head` (Name, Origin, Beginning, Species, Gender, Family or
 │   │                        #   Surname, Path, Tradition) and `points`, and a stage writes
@@ -156,7 +162,7 @@ character-creation/
     │                        #   lists each skill's rating, `base + value` from
     │                        #   `draft.magic_training.skills`, once any is above 0: the
     │                        #   Path's skill starts at 10 (#5394), so it is listed with
-    │                        #   no training spent. The "From your Tradition training"
+    │                        #   no training spent. The "From Tradition training"
     │                        #   gloss shows only once training is spent
     ├── AttributesStage.tsx  # Stage 7: Attributes & Skills (mounts SkillsSection). A draft
     │                        #   with no saved statistics has the spread on screen saved when
@@ -192,7 +198,8 @@ character-creation/
     │                        #   the magic check rolls the Path's stat and skill and the
     │                        #   anima ritual is defined after creation (#5210)
     ├── AppearanceStage.tsx  # Stage 8: Appearance, in compact controls (#5241, owner
-    │                        #   rulings 2026-11-21). Age and the birthday share a line: the
+    │                        #   rulings 2026-11-21). A pick sends its own `draft_data` key
+    │                        #   and no other (#5773). Age and the birthday share a line: the
     │                        #   birthday is two numbers, month then day, saved once both are
     │                        #   typed and read back as "Day 14 of <the game's month name>".
     │                        #   Height band and build are dropdowns on one line with the
@@ -381,8 +388,11 @@ character-creation/
     │                        #   carry the first name (#5206, owner ruling 2026-11-25):
     │                        #   "<name> submitted and awaiting review.", "<name> in
     │                        #   review.", "<name> sent back for revisions.", "<name>
-    │                        #   approved.", "<name> denied." / "<name> withdrawn." (plus
-    │                        #   "Draft expires on <date>." when set). The submitted plate's
+    │                        #   approved.", "<name> denied." / "<name> withdrawn.", with
+    │                        #   no date (#5773: nothing is deleted on one). Submit and
+    │                        #   Resubmit are one `SubmitDoor`, closed with the first
+    │                        #   unfinished stage named beside it. A refused request
+    │                        #   prints the server's reason. The submitted plate's
     │                        #   links are "Review Sheet" (the waiting sheet) then "View
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
     │                        #   The `review_banner_submitted` copy key is no longer read.
@@ -415,7 +425,7 @@ character-creation/
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
     │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
     │   │                        #   list of one arrives open (#5204)
-    │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "What <Tradition> taught you"
+    │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "Training from <Tradition>"
     │   │                        #   funnel step (#4659), after the Resonance step, gated on
     │   │                        #   a Gift and a resonance (its bonuses read both), open
     │   │                        #   until the pool is spent exactly: the breakdown
@@ -513,7 +523,7 @@ character-creation/
         │                         #   Recent History box are removed, and their copy keys
         │                         #   are not read; the Background is one box on Final
         │                         #   Touches); the list of choices,
-        │                         #   sent to the slot under the chapter's "CG selections"
+        │                         #   sent to the slot under the chapter's "Selections"
         │                         #   (#5148). The life ends on its last stage: no count
         │                         #   line and no paragraph of the picks (#5201).
         │                         #   Earlier shape, still true underneath: grids by stage
@@ -579,7 +589,7 @@ character-creation/
         │                         #   either (#5331: production words it "Select a
         │                         #   Family:", which stood over the ritual alone); `adoptive`
         │                         #   heads the section `adoptive_family_heading` and
-        │                         #   titles the parents card "Your adoptive parents".
+        │                         #   titles the parents card "Adoptive parents".
         │                         #   Path labels are "An established family" / "Your
         │                         #   own family" / "No family"; with the first two
         │                         #   offered and none chosen, your own is open by default.
@@ -645,17 +655,23 @@ the page's offers, the Review stage's sheet and the draft's picks after a save. 
 line's own name and line (what a list-layout card shows under its name) are not in it.
 Details: `docs/systems/help.md`.
 
-## The Glimpse's cards follow a save (#5292)
+## The cards follow the answers that open them (#5292)
 
-A Glimpse answer or memory state gives and takes cards on the server with the draft
-save, not through a card pick. `useUpdateDraft` therefore, when a save carries
-`glimpse_tag_ids` or `glimpse_memory`, writes the answer's `draft_data.distinctions` into
-the held-cards query (`distinctionKeys.draftDistinctions`) and invalidates every chapter's
-offers for the draft; before, the card showed only after a reload. The Gift stage's side
+An answer opens and closes cards on the server with the draft save, not through a card
+pick, and the draft lets go of a card whose answer is gone. Which answers do that is the
+server's rule (`offers.py`), so the page keeps no list of them: `useUpdateDraft` reads the
+held cards (`distinctionKeys.draftDistinctions`, from their own endpoint: the draft's stored
+picks lack `max_rank` and, when old, the lists the page iterates) and every chapter's offers
+again after every draft save. `useSelectTradition` does the
+same, and restarting the life or loading the suggested one reads every chapter's offers
+again too. A card kept on the page after the draft let it go is sent along with the next
+pick, and the server refuses that whole save. A refused save of the picks reads both lists
+again. An enemy's reason is saved when a field is left or the stage changes, so its cards
+show from then. The Gift stage's side
 panel (`glimpseRailRows` in `GiftStage.tsx`) lists one row for each part that gives a card
 (the card's name, "no card", the panel's "not yet chosen", or "not asked") and one for a
-marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; while that
-list is refetched the card printed on the answer stands in. No row carries a price.
+marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; for an
+answer picked since that list was read the card printed on the answer stands in. No row carries a price.
 
 ## A card click shows at once (#5134)
 
@@ -698,7 +714,7 @@ lines are gone.
 column on every stage, and the chapter's own rail is the last column of `.chapter`, so the
 two rails stand at the same two edges whatever the stage holds.
 
-- A stage's rail is its `aside`: the "CG selections" record (`RecordRail`) and the
+- A stage's rail is its `aside`: the "Selections" record (`RecordRail`) and the
   stage's notes. Every stage shows the same record (owner ruling 2026-11-16, #5148:
   stage 3 "should appear identical to the other stages, and then just have the choices
   under it"). A stage that needs a list of its own in the panel does not replace the
@@ -786,7 +802,7 @@ Anima Check step, which did the same for its ritual name, is gone (#5394).
   realm/codex prose and the player's own words; the game never speaks for the player (#3540)
 - **Staff-only features**: "Add to Roster" button visible only to staff
 - **Player-GM direct-to-roster (#3268)**: a non-staff account that owns at least one active
-  GM-role table sees a "Finalize for My Table" button beside Submit, gated by the same
+  GM-role table sees a "Finalize for a Table" button beside Submit, gated by the same
   completeness condition. Opens `FinalizeForTableDialog` — picks the target table, names a
   story, and finalizes onto that table's Available roster (`POST .../finalize-gm/`) without
   going through staff review.

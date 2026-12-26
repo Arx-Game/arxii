@@ -54,7 +54,7 @@ export function StoryAreaListPanel({
       data-testid="story-area-list-panel"
     >
       <div className="flex items-center justify-between px-1">
-        <h3 className="text-sm font-semibold">My Story Areas</h3>
+        <h3 className="text-sm font-semibold">Story Areas</h3>
         <Button
           type="button"
           variant="ghost"

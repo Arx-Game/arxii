@@ -124,6 +124,7 @@ export function BattleActionPanel({ sceneId, battle, detail }: Props) {
       )}
       {showDeclaration && battle && detail && myParticipant && characterId !== null && (
         <BattleDeclarationSection
+          key={characterId}
           sceneId={sceneId}
           battleId={battle.id}
           characterId={characterId}
@@ -188,9 +189,7 @@ function BattleLifecycleSection({
       className="space-y-2 rounded border border-border p-3"
       data-testid="battle-lifecycle-section"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Round Lifecycle (GM)
-      </p>
+      <p className="section-label">Round Lifecycle (GM)</p>
       {feedback && (
         <p
           className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
@@ -223,9 +222,7 @@ function BattleLifecycleSection({
 
       {confirmingConclude ? (
         <div className="space-y-1">
-          <p className="text-xs text-destructive">
-            This force-ends the war. This cannot be undone.
-          </p>
+          <p className="text-xs text-destructive">This ends the war. It cannot be undone.</p>
           <div className="flex gap-1">
             <button
               type="button"
@@ -439,15 +436,13 @@ function BattleDeclarationSection({
       className="space-y-2 rounded border border-border p-3"
       data-testid="battle-declaration-section"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Declare Round Action
-      </p>
+      <p className="section-label">Declare Round Action</p>
       {myParticipant.declared_this_round && (
         <p
           className="text-xs text-muted-foreground"
           data-testid="battle-declaration-already-declared"
         >
-          You have already declared this round — submitting again replaces it.
+          Submitting again replaces this round&apos;s action.
         </p>
       )}
       {feedback && (
@@ -547,7 +542,7 @@ function BattleDeclarationSection({
               const allyPersona = p.persona as BattlePersonaSummary | null;
               return (
                 <option key={p.id} value={p.id}>
-                  {allyPersona?.name ?? `Participant ${p.id}`}
+                  {allyPersona?.name ?? 'Unnamed ally'}
                 </option>
               );
             })}
@@ -593,19 +588,19 @@ function BattleDeclarationSection({
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="dx"
+              placeholder="Change in x"
               value={repositionDx}
               onChange={(e) => setRepositionDx(e.target.value)}
-              aria-label="Reposition dx"
+              aria-label="Change in x"
               data-testid="battle-declaration-reposition-dx"
             />
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="dy"
+              placeholder="Change in y"
               value={repositionDy}
               onChange={(e) => setRepositionDy(e.target.value)}
-              aria-label="Reposition dy"
+              aria-label="Change in y"
               data-testid="battle-declaration-reposition-dy"
             />
           </div>

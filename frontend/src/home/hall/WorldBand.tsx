@@ -136,7 +136,7 @@ function TidingsDigestPlate({ viewerId }: { viewerId: number }) {
   return (
     <Plate className="p-4">
       <PlateHead as="h2" className="mb-2">
-        Your Circles
+        Circles
       </PlateHead>
       <TidingsFeed viewerId={viewerId} />
     </Plate>

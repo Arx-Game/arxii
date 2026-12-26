@@ -27,9 +27,9 @@ describe('NaturalWeapons', () => {
     expect(screen.getByText('Talons')).toBeInTheDocument();
     expect(screen.getByText('Unarmed')).toBeInTheDocument();
     expect(screen.getByText('From the species gift Blood of the Hunt.')).toBeInTheDocument();
-    expect(
-      screen.getByText('6 slashing damage · Keenness, Wolf, 2 of 3 · cannot be taken from you')
-    ).toBeInTheDocument();
+    expect(screen.getByText('6 slashing damage').parentElement).toHaveTextContent(
+      '6 slashing damage Keenness, Wolf, 2 of 3 cannot be taken away'
+    );
   });
 
   it('names a gift that came another way, and leaves out facets it has none of', () => {
@@ -40,7 +40,9 @@ describe('NaturalWeapons', () => {
     );
 
     expect(screen.getByText('From the gift Blood of the Hunt.')).toBeInTheDocument();
-    expect(screen.getByText('6 damage · cannot be taken from you')).toBeInTheDocument();
+    expect(screen.getByText('6 damage').parentElement).toHaveTextContent(
+      '6 damage cannot be taken away'
+    );
   });
 
   it('renders nothing for a character with no natural weapons', () => {

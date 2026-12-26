@@ -54,11 +54,10 @@ from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
-from world.character_creation.factories import BeginningsFactory, StartingAreaFactory
+from world.character_creation.factories import BeginningsFactory
 from world.character_creation.models import (
     Beginnings,
     SchoolingLine,
-    StartingArea,
     TraditionStateLine,
 )
 from world.character_creation.offers import schooling_training_points
@@ -67,10 +66,21 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
 from world.checks.models import CheckType, Consequence
-from world.checks.modifier_models import ModifierLevelBaseline, ModifierTaper
+from world.checks.modifier_models import (
+    LevelTier,
+    ModifierLevelBaseline,
+    ModifierSizeFraction,
+    ModifierTaper,
+)
 from world.classes.factories import PathFactory
 from world.classes.models import Path
-from world.combat.models import FleeConfig, OpponentTierTemplate, SurgeTuning
+from world.combat.models import (
+    FleeConfig,
+    ImpactGradeShare,
+    MitigationByGap,
+    OpponentTierTemplate,
+    SurgeTuning,
+)
 from world.companions.factories_combat import COMPANION_DEFEAT_POOL_NAME
 from world.conditions.constants import CompulsionWant, ControlLossFiresOn, DurationType
 from world.conditions.factories import (
@@ -118,6 +128,7 @@ from world.distinctions.models import Distinction, DistinctionEffect, Distinctio
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
 from world.dreams.models import DreamPerilConfig
+from world.fatigue.models import FatigueConfig
 from world.items.constants import GearArchetype
 from world.items.exceptions import NaturalWeaponNotRemovable
 from world.items.models import ItemInstance, ItemTemplate
@@ -177,7 +188,9 @@ from world.magic.models import (
     TechniqueStyle,
     Tradition,
 )
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.models.appetites import AppetiteUpkeep
+from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
@@ -266,7 +279,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 598
+ROWS_MADE = 600
 COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -354,6 +367,22 @@ class BeforeAnyPress(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # The button is about rows a database lacks, and the issue's counts start from these
+        # tables empty, so take out the rows every test database starts with.
+        for model in (
+            AnimaCostMultiplier,
+            CastOutcomeLevelShift,
+            CastPowerLevel,
+            FatigueConfig,
+            ImpactGradeShare,
+            LevelTier,
+            MitigationByGap,
+            ModifierLevelBaseline,
+            ModifierSizeFraction,
+            ModifierTaper,
+            OpponentTierTemplate,
+        ):
+            model.objects.all().delete()
         abyssal = AffinityFactory(name=AFFINITY_ABYSSAL)
         cls.abyssal_pk = abyssal.pk
         celestial = AffinityFactory(name=AFFINITY_CELESTIAL)
@@ -620,8 +649,8 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
         SpeciesFactory(name="Elf")
         KindledStrengthTierFactory(rank=1)
         KindledStrengthTierFactory(rank=2, pull_levels=7)
-        for rank in (1, 2):
-            ResonanceChargeStepFactory(rank=rank)
+        ResonanceChargeStepFactory(rank=1, name="<Charge Step 1>")
+        ResonanceChargeStepFactory(rank=2, name="Staff named this")
         # #5664's anima numbers as the game made them, one of each kind changed by staff.
         for level, pool in ((1, 100), (2, 200), (6, 600), (11, 999)):
             ModifierLevelBaseline.objects.create(
@@ -705,9 +734,13 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
                     "added_share",
                     "failure_harm",
                     "botch_harm",
+                    "name",
                 )
             ),
-            [(1, None, 0, 0, 1), (2, 1, 5, 1, 2)],
+            [
+                (1, None, 0, 0, 1, "[PLACEHOLDER] charge step 1"),
+                (2, 1, 5, 1, 2, "Staff named this"),
+            ],
         )
 
 
@@ -1304,7 +1337,6 @@ class BeforeTheSettingsStaffTypedIn(BeforeAnyPress):
         )
         DistinctionCategoryFactory(slug="physical", name="Physical")
         SpeciesFactory(name="Vampire")
-        StartingAreaFactory(name="Perdition", grants_residence_tenancy=True)
         CheckTypeFactory(name="Ceremony Rites", category=CheckCategoryFactory(name="Social"))
         VitalsConsequenceConfig.objects.create(
             pk=1,
@@ -1513,7 +1545,6 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
             ),
             (0, 1, 0, 0, 0, 0),
         )
-        self.assertFalse(StartingArea.objects.get(name="Perdition").grants_residence_tenancy)
         self.assertEqual(CheckType.objects.get(name="Ceremony Rites").category.name, "Faith")
         self.assertEqual(TechniqueStyle.objects.get(name="Susurration").cast_concealment, 2)
         self.assertEqual(

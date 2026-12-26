@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import F, Q, QuerySet, Sum
 from django.utils import timezone
 
+from evennia_extensions.cached_property import fill_cold_lists
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import (
@@ -36,6 +37,7 @@ from flows.events.payloads import (
     ConditionStageChangedPayload,
 )
 from flows.models.triggers import Trigger
+from flows.trigger_handler import fill_trigger_rows
 from world.achievements.constants import ConditionEventType
 from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.levels import levels_to_points, points_to_level, value_at_level
@@ -65,6 +67,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
     TENTHS_PER_LEVEL,
+    UNCONSCIOUS_CONDITION_NAME,
     BreakFreeMode,
     BreakFreeOutcome,
     ConditionInteractionOutcome,
@@ -118,6 +121,7 @@ from world.conditions.types import (
     DamageInteractionResult,
     DecayTickSummary,
     InteractionResult,
+    PendingInteractionResult,
     PlaceCastScope,
     ResistanceModifierResult,
     RoundTickResult,
@@ -136,7 +140,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.levers import scale_by_percent
-from world.mechanics.meters import keys as meter_keys
+from world.mechanics.meters import keys as meter_keys, start_over
 from world.mechanics.models import ModifierTarget
 
 if TYPE_CHECKING:
@@ -336,6 +340,16 @@ def _not_suppressed_q() -> Q:
     )
 
 
+def in_force_q() -> Q:
+    """Filter for condition instances that act on their bearer: not suppressed, not faded.
+
+    A condition that faded to nothing (``resolved_at``) is over everywhere (#5888). Its row
+    stays for the next application to reuse. The Python form is
+    ``world.conditions.handlers.is_active_at``.
+    """
+    return Q(resolved_at__isnull=True) & _not_suppressed_q()
+
+
 def _lazily_expired(instances: "Sequence[ConditionInstance]") -> list[ConditionInstance]:
     """The in-game-time instances among ``instances`` whose expiry has passed (#2537)."""
     now = timezone.now()
@@ -354,6 +368,7 @@ def get_active_conditions(
     category: "ConditionCategory | None" = None,
     condition: ConditionTemplate | None = None,
     include_suppressed: bool = False,
+    include_faded: bool = False,
 ) -> QuerySet[ConditionInstance]:
     """
     Get active condition instances on a target.
@@ -363,6 +378,8 @@ def get_active_conditions(
         category: Filter to specific category instance
         condition: Filter to specific condition template instance
         include_suppressed: Include suppressed conditions
+        include_faded: Include rows that faded to nothing, for a caller that reuses or
+            clears one. A faded condition is otherwise over.
 
     Returns:
         QuerySet of active ConditionInstance objects
@@ -374,8 +391,11 @@ def get_active_conditions(
         "source_item__template",
     )
 
+    # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
+    if not include_faded:
+        qs = qs.filter(resolved_at__isnull=True)
+
     if not include_suppressed:
-        # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
         qs = qs.filter(_not_suppressed_q())
 
     if category:
@@ -385,14 +405,8 @@ def get_active_conditions(
         qs = qs.filter(condition=condition)
 
     # #2537: lazy IC-time expiry. Remove any instances whose expires_at has
-    # passed before returning them as "active." Removal is always safe
-    # (CONDITION_REMOVED event + deferred-death resolution fire via the
-    # teardown helper). Uses _teardown_removed_condition_instance directly
-    # (not remove_condition) to avoid re-entrancy: remove_condition calls
-    # get_condition_instance → get_active_conditions, which would re-enter
-    # this function. The instance is already in hand, so the direct teardown
-    # (the same path remove_conditions_by_category and clear_all_conditions
-    # use) is correct and avoids the loop.
+    # passed before returning them as "active", through ``end_conditions`` (not
+    # remove_condition, which calls back into this function).
     #
     # Only sweep conditions whose template duration_type is INGAME_TIME.
     # The ``expires_at`` field is also used by the wake-arc system
@@ -404,8 +418,7 @@ def get_active_conditions(
     if instances:
         expired = _lazily_expired(instances)
         if expired:
-            for inst in expired:
-                _teardown_removed_condition_instance(inst.target, inst)
+            end_conditions(expired)
             # Re-query to exclude removed instances. pk__in is already filtered
             # (derived from the post-filter instances list above), so the
             # category/condition/suppressed filters don't need re-applying.
@@ -456,6 +469,7 @@ def get_condition_instance(
     condition: ConditionTemplate,
     *,
     include_suppressed: bool = False,
+    include_faded: bool = False,
 ) -> ConditionInstance | None:
     """
     Get a specific condition instance on a target.
@@ -464,12 +478,16 @@ def get_condition_instance(
         target: The ObjectDB instance
         condition: ConditionTemplate instance
         include_suppressed: Include suppressed conditions in search
+        include_faded: Include a row that faded to nothing (see ``get_active_conditions``)
 
     Returns:
         ConditionInstance or None
     """
     return get_active_conditions(
-        target, condition=condition, include_suppressed=include_suppressed
+        target,
+        condition=condition,
+        include_suppressed=include_suppressed,
+        include_faded=include_faded,
     ).first()
 
 
@@ -482,9 +500,7 @@ def is_intangible(target: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     longer gates targeting (#4742); incorporeal protection is resistance.
     """
     return target.condition_instances.filter(
-        condition__category__grants_intangibility=True,
-        is_suppressed=False,
-        resolved_at__isnull=True,
+        in_force_q(), condition__category__grants_intangibility=True
     ).exists()
 
 
@@ -555,13 +571,14 @@ def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -
     ``detected_by`` (#5403). Rows not read since their last change are filled together in
     one query, so a repeat look reads nothing.
     """
-    cold = [row for row in rows if "cached_detections" not in row.__dict__]  # noqa: STRING_LITERAL - the cached property's own name
-    if cold:
-        found: dict[int, list[ConditionInstanceDetection]] = {row.pk: [] for row in cold}
-        for detection in ConditionInstanceDetection.objects.filter(conditioninstance__in=cold):
-            found[detection.conditioninstance_id].append(detection)
-        for row in cold:
-            row.cached_detections = found[row.pk]
+    fill_cold_lists(
+        rows,
+        "cached_detections",
+        lambda pks: (
+            (detection.conditioninstance_id, detection)
+            for detection in ConditionInstanceDetection.objects.filter(conditioninstance_id__in=pks)
+        ),
+    )
     return {
         row.pk
         for row in rows
@@ -578,13 +595,13 @@ def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noq
 
 def _concealing_rows(handler: "ConditionHandler") -> list[ConditionInstance]:
     """The handler's active perception-concealing rows: the ``_concealing`` filter in Python."""
+    from world.conditions.handlers import is_active_at  # noqa: PLC0415
+
+    now = timezone.now()
     return [
         row
         for row in handler._rows  # noqa: SLF001 - the rows, unfiltered by suppression
-        if row.pk
-        and row.condition.category.conceals_from_perception
-        and not row.is_suppressed
-        and row.resolved_at is None
+        if row.pk and row.condition.category.conceals_from_perception and is_active_at(row, now)
     ]
 
 
@@ -618,6 +635,8 @@ def reveal_concealment_to(
 def has_unseen_presence(
     room: "ObjectDB",  # noqa: OBJECTDB_PARAM - a room has no narrower model here
     viewer: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever is looking, if anyone
+    *,
+    leaving: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - a person, an item or a companion
 ) -> bool:
     """Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).
 
@@ -626,10 +645,15 @@ def has_unseen_presence(
     read it. It means "someone here is hidden from you", never who, by the same
     ``concealed_from`` rule that decides who is listed: the hider is never hidden from
     himself, and a person he has let see him (``reveal_concealment_to``) is not told of him.
-    A viewer of ``None`` (an account with no character here) has detected nobody.
+    A viewer of ``None`` (an account with no character here) has detected nobody. ``leaving``
+    is somebody on the way out, still among the contents while the move runs (#5774).
     """
     sheet = viewer.character_sheet if viewer is not None else None
-    others = [occupant.pk for occupant in room.contents if occupant.pk and occupant != viewer]
+    others = [
+        occupant.pk
+        for occupant in room.contents
+        if occupant.pk and occupant != viewer and occupant is not leaving
+    ]
     return bool(others) and bool(concealed_from(sheet, others))
 
 
@@ -656,11 +680,7 @@ def _refresh_room_if_concealing(
 def _concealing(instances: QuerySet[ConditionInstance]) -> QuerySet[ConditionInstance]:
     """The active perception-concealing instances among ``instances``: the one filter that
     ``active_concealments`` and ``concealed_from`` share."""
-    return instances.filter(
-        condition__category__conceals_from_perception=True,
-        is_suppressed=False,
-        resolved_at__isnull=True,
-    )
+    return instances.filter(in_force_q(), condition__category__conceals_from_perception=True)
 
 
 def active_concealments(target: "ObjectDB") -> QuerySet[ConditionInstance]:  # noqa: OBJECTDB_PARAM
@@ -770,6 +790,14 @@ class _ApplyConditionParams:
     # #5403: this cast already applied this condition to this target, so this is a later row
     # of the same cast.
     rides_cast: bool = False
+    # Interaction rows already fired for this application and what it led to (#5854).
+    fired_rows: set[int] = field(default_factory=set)
+    laid_by_place: bool = False
+
+    @property
+    def giver_ends_it(self) -> bool:
+        """See ``_giver_ends_it``."""
+        return self.laid_by_place or self.source_item is not None
 
 
 @dataclass
@@ -787,6 +815,13 @@ class _BulkConditionContext:
     prevention_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
     # All application interactions for the template set
     application_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
+    # What the context was built from, so it can be built again
+    targets: list["ObjectDB"] = field(default_factory=list)  # noqa: OBJECTDB_PARAM
+    templates: list[ConditionTemplate] = field(default_factory=list)
+
+    def reload(self) -> None:
+        """Read everything again, after a result condition was applied outside this context."""
+        vars(self).update(vars(_build_bulk_context(self.targets, self.templates)))
 
     def get_existing_instance(
         self,
@@ -795,8 +830,13 @@ class _BulkConditionContext:
     ) -> ConditionInstance | None:
         return self.existing_pairs.get((target_id, condition_id))
 
-    def get_active_condition_ids(self, target_id: int) -> set[int]:
-        return {i.condition_id for i in self.active_instances_by_target.get(target_id, [])}
+    def present_instances(self, target_id: int) -> list[ConditionInstance]:
+        """What is on the target now: nothing timed past its end or faded to nothing (#5854)."""
+        active = [
+            i for i in self.active_instances_by_target.get(target_id, []) if i.resolved_at is None
+        ]
+        expired = _lazily_expired(active)
+        return [i for i in active if i not in expired]
 
     def forget_spent_instances(self, target_id: int) -> None:
         """Drop instances deleted since the batch was fetched (#4584).
@@ -831,28 +871,30 @@ def _build_bulk_context(
     target_ids = [t.pk for t in targets]
     template_ids = [t.pk for t in templates]
 
-    # Suppression filter matching get_active_conditions() default behavior
-    not_suppressed = Q(is_suppressed=False) | Q(
-        suppressed_until__isnull=False,
-        suppressed_until__lt=timezone.now(),
+    # 1. Every condition row on every target (1 query). A suppressed one takes no part
+    # in any rule, but it is still the bearer's one row for its condition, so another
+    # application lands on it and it stays suppressed.
+    rows = list(
+        ConditionInstance.objects.filter(target_id__in=target_ids).select_related(
+            "condition", "condition__category", "current_stage"
+        )
     )
-
-    # 1. All active (non-suppressed) condition instances for all targets (1 query)
-    all_instances = list(
-        ConditionInstance.objects.filter(
-            not_suppressed,
-            target_id__in=target_ids,
-        ).select_related("condition", "condition__category", "current_stage")
-    )
+    now = timezone.now()
+    all_instances = [
+        row
+        for row in rows
+        if not row.is_suppressed
+        or (row.suppressed_until is not None and row.suppressed_until < now)
+    ]
 
     active_by_target: dict[int, list[ConditionInstance]] = {}
     for inst in all_instances:
         active_by_target.setdefault(inst.target_id, []).append(inst)
 
-    # 2. Build existing pairs from all_instances (no extra query — m3 fix)
+    # 2. Build existing pairs from every row (no extra query — m3 fix)
     existing_pairs: dict[tuple[int, int], ConditionInstance] = {
         (inst.target_id, inst.condition_id): inst
-        for inst in all_instances
+        for inst in rows
         if inst.condition_id in template_ids
     }
 
@@ -873,9 +915,21 @@ def _build_bulk_context(
                 trigger=ConditionInteractionTrigger.ON_SELF_APPLIED,
                 outcome=ConditionInteractionOutcome.PREVENT_SELF,
             )
+            | Q(
+                condition_id__in=all_condition_ids,
+                other_condition_id__in=template_ids,
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+                outcome=ConditionInteractionOutcome.PREVENT_OTHER,
+            )
+            | Q(
+                condition_id__in=template_ids,
+                other_condition_id__in=all_condition_ids,
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+                outcome=ConditionInteractionOutcome.PREVENT_SELF,
+            )
         )
         .select_related("condition", "other_condition")
-        .order_by("-priority")
+        .order_by("-priority", "pk")
     )
 
     # 4. All application interactions involving these templates (1 query)
@@ -891,9 +945,14 @@ def _build_bulk_context(
                 other_condition_id__in=template_ids,
                 trigger=ConditionInteractionTrigger.ON_OTHER_APPLIED,
             )
+            | Q(
+                Q(condition_id__in=template_ids, other_condition_id__in=all_condition_ids)
+                | Q(condition_id__in=all_condition_ids, other_condition_id__in=template_ids),
+                trigger=ConditionInteractionTrigger.WHILE_BOTH_PRESENT,
+            )
         )
-        .select_related("condition", "other_condition")
-        .order_by("-priority")
+        .select_related("condition", "other_condition", "result_condition__category")
+        .order_by("-priority", "pk")
     )
 
     return _BulkConditionContext(
@@ -901,7 +960,31 @@ def _build_bulk_context(
         existing_pairs=existing_pairs,
         prevention_interactions=prevention_interactions,
         application_interactions=application_interactions,
+        targets=targets,
+        templates=templates,
     )
+
+
+def _interaction_fires(
+    interaction: ConditionConditionInteraction, incoming_id: int, present_ids: set[int]
+) -> bool:
+    """Whether ``interaction`` fires as ``incoming_id`` arrives on a bearer of ``present_ids``.
+
+    The row belongs to ``condition`` and names ``other_condition``. "When this condition is
+    applied" is the first arriving on a bearer of the second, "When other condition is
+    applied" is the reverse, and "While both are present" is either (#5854).
+    """
+    owner_arrives = (
+        interaction.condition_id == incoming_id and interaction.other_condition_id in present_ids
+    )
+    other_arrives = (
+        interaction.other_condition_id == incoming_id and interaction.condition_id in present_ids
+    )
+    if interaction.trigger == ConditionInteractionTrigger.ON_SELF_APPLIED:
+        return owner_arrives
+    if interaction.trigger == ConditionInteractionTrigger.ON_OTHER_APPLIED:
+        return other_arrives
+    return owner_arrives or other_arrives
 
 
 def _check_prevention_from_context(
@@ -910,22 +993,20 @@ def _check_prevention_from_context(
     ctx: _BulkConditionContext,
 ) -> ConditionTemplate | None:
     """Check prevention using pre-fetched interactions."""
-    active_condition_ids = ctx.get_active_condition_ids(target_id)
+    active_condition_ids = {i.condition_id for i in ctx.present_instances(target_id)}
     for interaction in ctx.prevention_interactions:
-        # Check "existing prevents incoming"
+        if not _interaction_fires(interaction, incoming_condition.pk, active_condition_ids):
+            continue
+        # "Existing prevents incoming"
         if (
-            interaction.other_condition_id == incoming_condition.pk
-            and interaction.condition_id in active_condition_ids
-            and interaction.trigger == ConditionInteractionTrigger.ON_OTHER_APPLIED
-            and interaction.outcome == ConditionInteractionOutcome.PREVENT_OTHER
+            interaction.outcome == ConditionInteractionOutcome.PREVENT_OTHER
+            and interaction.other_condition_id == incoming_condition.pk
         ):
             return interaction.condition
-        # Check "incoming self-prevents"
+        # "Incoming self-prevents"
         if (
-            interaction.condition_id == incoming_condition.pk
-            and interaction.other_condition_id in active_condition_ids
-            and interaction.trigger == ConditionInteractionTrigger.ON_SELF_APPLIED
-            and interaction.outcome == ConditionInteractionOutcome.PREVENT_SELF
+            interaction.outcome == ConditionInteractionOutcome.PREVENT_SELF
+            and interaction.condition_id == incoming_condition.pk
         ):
             return interaction.other_condition
     return None
@@ -1010,74 +1091,229 @@ def _landed_severity(severity: int, percent: int) -> int:
     return math.ceil(severity * percent / 100)
 
 
-def _interaction_match_id(interaction, incoming_id: int, active_ids: set[int]) -> int | None:
-    """Return the active condition paired with an incoming-condition interaction."""
-    if interaction.condition_id == incoming_id:
-        match_id = interaction.other_condition_id
-    elif interaction.other_condition_id == incoming_id:
-        match_id = interaction.condition_id
-    else:
-        return None
-    return match_id if match_id in active_ids else None
+#: The outcomes that put ``result_condition`` on the bearer.
+_RESULT_OUTCOMES = (
+    ConditionInteractionOutcome.MERGE,
+    ConditionInteractionOutcome.TRANSFORM_SELF,
+)
 
 
-def _remove_interaction_instance(  # noqa: PLR0913 - all args are mutation state for this operation
-    target,
-    instance,
-    match_id,
-    active_instances,
-    active_condition_ids,
-    ctx,
-    result,
+def _interaction_takes(interaction: ConditionConditionInteraction) -> set[int]:
+    """The conditions ``interaction`` takes off the bearer when it fires."""
+    owner, other = interaction.condition_id, interaction.other_condition_id
+    outcome = interaction.outcome
+    if outcome == ConditionInteractionOutcome.REMOVE_SELF:
+        return {owner}
+    if outcome == ConditionInteractionOutcome.REMOVE_OTHER:
+        return {other}
+    if outcome == ConditionInteractionOutcome.REMOVE_BOTH:
+        return {owner, other}
+    if interaction.result_condition_id is None:
+        # A transform or merge row with nothing to become does nothing.
+        return set()
+    if outcome == ConditionInteractionOutcome.MERGE:
+        return {owner, other}
+    if outcome == ConditionInteractionOutcome.TRANSFORM_SELF:
+        return {owner}
+    return set()
+
+
+def _remove_interaction_instance(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    ctx: _BulkConditionContext,
+    result: InteractionResult,
 ) -> None:
-    """Remove an existing condition and update the bulk context consistently."""
-    result.removed.append(instance.condition)
+    """Remove an existing condition and update the bulk context consistently.
+
+    What a removal sets off waits in ``taken_off`` until the arrival is finished.
+    """
     removed_condition = instance.condition
     removed_target_id = instance.target_id
+    result.removed.append(removed_condition)
+    result.taken_off.append((instance.pk, instance))
+    had_triggers = bool(removed_condition.reactive_handler.reactive_trigger_definitions)
     instance.delete()
-    _refresh_room_if_concealing(target, removed_condition)
-    active_instances.remove(instance)
-    active_condition_ids.discard(match_id)
+    # Its Trigger rows went with it; the cached handler must not fire them again.
+    if had_triggers and target.trigger_handler is not None:
+        target.trigger_handler.refresh()
+    ctx.active_instances_by_target[removed_target_id].remove(instance)
     # Clean existing_pairs so later batch entries don't resurrect it.
-    ctx.existing_pairs.pop((removed_target_id, match_id), None)
+    ctx.existing_pairs.pop((removed_target_id, removed_condition.pk), None)
+
+
+def _giver_ends_it(instance: ConditionInstance) -> bool:
+    """Whether worn gear or a place gave this condition and takes it off again.
+
+    No row turns such a condition into another one (#5854): the giver would never find the
+    result to end it.
+    """
+    return instance.source_item_id is not None or instance.place_room_id is not None
+
+
+def _pending_result(
+    interaction: ConditionConditionInteraction,
+    replaced: list[ConditionInstance],
+    arriving: _ApplyConditionParams | None,
+) -> PendingInteractionResult:
+    """The result condition of a merge or transform, at what it replaces (#5854).
+
+    It takes the highest severity of what it replaces and the source of the row that had
+    it; on a tie the arriving application's, when the arriving one is replaced.
+    """
+    rows: list[_ApplyConditionParams | ConditionInstance] = [*replaced]
+    if arriving is not None:
+        rows.insert(0, arriving)
+    strongest = max(rows, key=attrgetter("severity"))
+    return PendingInteractionResult(
+        template=interaction.result_condition,
+        severity=strongest.severity,
+        source_character=strongest.source_character,
+        source_technique=strongest.source_technique,
+        source_persona=strongest.source_persona,
+        source_description=strongest.source_description,
+    )
+
+
+def _consumed_because(
+    interaction: ConditionConditionInteraction, incoming_condition: ConditionTemplate
+) -> str:
+    """Why the arriving condition is not on the bearer, in words for whoever applied it."""
+    partner = (
+        interaction.other_condition
+        if interaction.condition_id == incoming_condition.pk
+        else interaction.condition
+    )
+    if interaction.outcome == ConditionInteractionOutcome.REMOVE_BOTH:
+        return (
+            f"{interaction.condition.name} and {interaction.other_condition.name} "
+            "cancelled each other out"
+        )
+    if interaction.outcome == ConditionInteractionOutcome.MERGE:
+        return f"it became part of {interaction.result_condition.name}"
+    if interaction.outcome == ConditionInteractionOutcome.TRANSFORM_SELF:
+        return f"it became {interaction.result_condition.name}"
+    return f"it cannot last beside {partner.name}"
 
 
 def _process_interactions_from_context(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     incoming_condition: ConditionTemplate,
+    params: _ApplyConditionParams,
     ctx: _BulkConditionContext,
 ) -> InteractionResult:
-    """Process application interactions using pre-fetched data.
+    """Fire the rows this arrival meets, highest priority first.
+
+    One place for a single application and a batch. A row removes conditions already on
+    the bearer, and may take the arriving one too (``consumed_because``), which ends the
+    pass. "Remove this" and "Remove other" under the two "applied" triggers only ever take
+    the one already there. A result condition is not applied here: it is returned in
+    ``pending`` for ``_apply_pending_results``.
 
     Mutates ctx.active_instances_by_target in-place so subsequent
     iterations in bulk_apply_conditions see removals from earlier iterations.
     """
     result = InteractionResult()
-    active_instances = ctx.active_instances_by_target.get(target.pk, [])
-    active_condition_ids = {i.condition_id for i in active_instances}
-
     for interaction in ctx.application_interactions:
-        match_id = _interaction_match_id(interaction, incoming_condition.pk, active_condition_ids)
-        if match_id is None:
+        if interaction.pk in params.fired_rows:
             continue
-        existing_instance = next(
-            (i for i in active_instances if i.condition_id == match_id),
-            None,
-        )
-        if existing_instance is None:
+        present = ctx.present_instances(target.pk)
+        if not _interaction_fires(
+            interaction, incoming_condition.pk, {i.condition_id for i in present}
+        ):
             continue
-        if _should_remove_existing(interaction, incoming_condition):
-            _remove_interaction_instance(
-                target,
-                existing_instance,
-                match_id,
-                active_instances,
-                active_condition_ids,
-                ctx,
-                result,
+        takes = _interaction_takes(interaction)
+        only_the_one_there = (
+            interaction.outcome
+            in (
+                ConditionInteractionOutcome.REMOVE_SELF,
+                ConditionInteractionOutcome.REMOVE_OTHER,
             )
-
+            and interaction.trigger != ConditionInteractionTrigger.WHILE_BOTH_PRESENT
+        )
+        consumed = incoming_condition.pk in takes and not only_the_one_there
+        if only_the_one_there:
+            takes = takes - {incoming_condition.pk}
+        instances = [i for i in present if i.condition_id in takes]
+        if not instances and not consumed:
+            continue
+        if interaction.outcome in _RESULT_OUTCOMES and (
+            any(map(_giver_ends_it, instances)) or (consumed and params.giver_ends_it)
+        ):
+            continue
+        params.fired_rows.add(interaction.pk)
+        if interaction.outcome in _RESULT_OUTCOMES:
+            result.pending.append(
+                _pending_result(interaction, instances, params if consumed else None)
+            )
+        for instance in instances:
+            _remove_interaction_instance(target, instance, ctx, result)
+        if consumed:
+            result.consumed_because = _consumed_because(interaction, incoming_condition)
+            break
     return result
+
+
+def _finish_interactions(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    result: ApplyConditionResult,
+    interaction_results: InteractionResult,
+    fired_rows: set[int],
+) -> bool:
+    """Land the results the rows gave, then run what each removal sets off.
+
+    In that order, so that a result which also holds a death back still does. Returns
+    whether there was anything to do.
+    """
+    if interaction_results.pending:
+        _apply_pending_results(target, result, interaction_results, fired_rows)
+    for instance_pk, instance in interaction_results.taken_off:
+        _after_removal(target, instance, instance_pk)
+    return bool(interaction_results.pending or interaction_results.taken_off)
+
+
+def _apply_pending_results(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    result: ApplyConditionResult,
+    interaction_results: InteractionResult,
+    fired_rows: set[int],
+) -> None:
+    """Apply each merge or transform result like any other condition, and report it.
+
+    Runs after the arrival is finished. ``fired_rows`` goes down the chain, so each row
+    fires at most once for one application and no chain runs forever. The severity is the
+    replaced one's, so the build rate is not applied to it again; a rate that takes the
+    result to nothing still keeps it off.
+    """
+    for pending in interaction_results.pending:
+        landed = None
+        if _built_severity(target, pending.template, pending.severity) > 0 or not pending.severity:
+            landed = apply_condition(
+                target,
+                pending.template,
+                severity=pending.severity,
+                source_character=pending.source_character,
+                source_technique=pending.source_technique,
+                source_persona=pending.source_persona,
+                source_description=pending.source_description,
+                apply_build_rate=False,
+                fired_rows=fired_rows,
+            )
+            result.removed_conditions.extend(landed.removed_conditions)
+            result.applied_conditions.extend(landed.applied_conditions)
+            if landed.instance is not None:
+                result.applied_conditions.append(landed.instance)
+        # Nothing in the game may claim a result that did not take hold.
+        # A result that merged on again did take hold, as what it then became.
+        if interaction_results.consumed_because and (
+            landed is None or not (landed.success or landed.applied_conditions)
+        ):
+            result.message = f"{pending.template.name} did not take hold in its place"
+    result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
+    if result.instance is not None and result.instance.pk is None:
+        # What it set off removed it again.
+        result.success, result.instance = False, None
+        result.message = "removed again by what it set off"
 
 
 def _compute_ingame_time_expires(template: ConditionTemplate) -> datetime | None:
@@ -1199,15 +1435,8 @@ def tell_stage_reached(
     _tell_bearer(instance, stage.description)
 
 
-def _create_instance(
-    template: ConditionTemplate,
-    params: _ApplyConditionParams,
-    interaction_results: InteractionResult,
-) -> ApplyConditionResult:
-    """Create a new condition instance, at the template's first stage when it has stages.
-
-    It starts with the stacks the application gives, up to the template's maximum (#5647).
-    """
+def _fresh_fields(template: ConditionTemplate, params: _ApplyConditionParams) -> dict[str, Any]:
+    """What an application writes on a condition that starts with it."""
     rounds = _rounds_for_application(template, params)
     rounds_remaining = rounds if template.default_duration_type == DurationType.ROUNDS else None
 
@@ -1226,24 +1455,69 @@ def _create_instance(
         else None
     )
 
-    stacks = min(params.stack_count, template.max_stacks)
+    return {
+        "severity": params.severity,
+        "stacks": min(params.stack_count, template.max_stacks),
+        "rounds_remaining": rounds_remaining,
+        "expires_at": expires_at,
+        "current_stage": first_stage,
+        "stage_rounds_remaining": stage_rounds,
+        "source_character": params.source_character,
+        "source_technique": params.source_technique,
+        "source_persona": params.source_persona,
+        "source_description": params.source_description,
+        "source_vow": params.source_vow,
+        "source_item": params.source_item,
+        "soulfray_consented": params.soulfray_consented,
+        "cast_success_level": params.cast_success_level,
+    }
+
+
+def _start_again(
+    existing: ConditionInstance,
+    template: ConditionTemplate,
+    params: _ApplyConditionParams,
+    interaction_results: InteractionResult,
+) -> ApplyConditionResult:
+    """A condition that had faded to nothing and is applied again starts like a new one.
+
+    Its row is reused, since a bearer has one row for each condition. Every column goes back to
+    what a new row holds and its meter opens again, so nothing from the last time stays on it.
+    """
+    start_over(existing)
+    for column in ConditionInstance._meta.concrete_fields:  # noqa: SLF001
+        if not column.primary_key and column.name not in ("target", "condition"):
+            setattr(existing, column.attname, column.get_default())
+    existing.applied_at = timezone.now()
+    for name, value in _fresh_fields(template, params).items():
+        setattr(existing, name, value)
+    existing.source_persona = params.source_persona or existing.face_of_source()
+    if template.is_clash_lock:
+        existing.severity, existing.current_stage = severity_meters.move(existing, "apply")
+    existing.save()
+    existing.detected_by.clear()  # a concealment that starts again is pierced by nobody yet
+    tell_condition_landed(existing)
+    return ApplyConditionResult(
+        success=True,
+        instance=existing,
+        stacks_added=existing.stacks,
+        message=f"{template.name} applied",
+        removed_conditions=interaction_results.removed,
+        applied_conditions=interaction_results.applied,
+    )
+
+
+def _create_instance(
+    template: ConditionTemplate,
+    params: _ApplyConditionParams,
+    interaction_results: InteractionResult,
+) -> ApplyConditionResult:
+    """Create a new condition instance, at the template's first stage when it has stages.
+
+    It starts with the stacks the application gives, up to the template's maximum (#5647).
+    """
     instance = ConditionInstance.objects.create(
-        target=params.target,
-        condition=template,
-        severity=params.severity,
-        stacks=stacks,
-        rounds_remaining=rounds_remaining,
-        expires_at=expires_at,
-        current_stage=first_stage,
-        stage_rounds_remaining=stage_rounds,
-        source_character=params.source_character,
-        source_technique=params.source_technique,
-        source_persona=params.source_persona,
-        source_description=params.source_description,
-        source_vow=params.source_vow,
-        source_item=params.source_item,
-        soulfray_consented=params.soulfray_consented,
-        cast_success_level=params.cast_success_level,
+        target=params.target, condition=template, **_fresh_fields(template, params)
     )
 
     if template.is_clash_lock:
@@ -1253,7 +1527,7 @@ def _create_instance(
     return ApplyConditionResult(
         success=True,
         instance=instance,
-        stacks_added=stacks,
+        stacks_added=instance.stacks,
         message=f"{template.name} applied",
         removed_conditions=interaction_results.removed,
         applied_conditions=interaction_results.applied,
@@ -1265,43 +1539,57 @@ def _apply_single(
     template: ConditionTemplate,
     params: _ApplyConditionParams,
     ctx: _BulkConditionContext,
-) -> ApplyConditionResult:
+) -> tuple[ApplyConditionResult, InteractionResult]:
     """Apply a single condition using pre-fetched context data.
 
     Core logic extracted from apply_condition. All DB reads come from ctx;
-    only writes (create/save/delete) hit the database.
+    only writes (create/save/delete) hit the database. The second value holds any result
+    condition the caller still has to apply (``_apply_pending_results``).
     """
     prevention = _check_prevention_from_context(target.pk, template, ctx)
     if prevention:
-        return ApplyConditionResult(
-            success=False,
-            was_prevented=True,
-            prevented_by=prevention,
-            message=f"{template.name} was prevented by {prevention.name}",
+        return (
+            ApplyConditionResult(
+                success=False,
+                was_prevented=True,
+                prevented_by=prevention,
+                message=f"{template.name} was prevented by {prevention.name}",
+            ),
+            InteractionResult(),
         )
 
-    interaction_results = _process_interactions_from_context(target, template, ctx)
+    interaction_results = _process_interactions_from_context(target, template, params, ctx)
+    if interaction_results.consumed_because:
+        return (
+            ApplyConditionResult(
+                success=False,
+                message=interaction_results.consumed_because,
+                removed_conditions=interaction_results.removed,
+            ),
+            interaction_results,
+        )
 
     existing = ctx.get_existing_instance(target.pk, template.pk)
     if template.is_clash_lock:
+        # A target has one row for each grip, whoever holds it and also once it has faded.
         existing = (
             ConditionInstance.objects.select_for_update()
-            .filter(
-                target=target,
-                condition=template,
-                source_character=params.source_character,
-                resolved_at__isnull=True,
-            )
+            .filter(target=target, condition=template)
             .first()
         )
-        if existing:
+        if existing and existing.resolved_at is None:
             # Reapplication preserves the ongoing struggle and its attempt clocks.
             params = replace(params, severity=existing.severity)
 
+    if existing and existing.severity == 0 and existing.resolved_at is not None:
+        return _start_again(existing, template, params, interaction_results), interaction_results
+
     if existing:
         if existing.stacks < template.max_stacks and not _is_sight_recast(template, params):
-            return _handle_stacking(existing, template, params, interaction_results)
-        return _handle_refresh(existing, template, params, interaction_results)
+            stacked = _handle_stacking(existing, template, params, interaction_results)
+            return stacked, interaction_results
+        refreshed = _handle_refresh(existing, template, params, interaction_results)
+        return refreshed, interaction_results
 
     apply_result = _create_instance(template, params, interaction_results)
 
@@ -1313,7 +1601,7 @@ def _apply_single(
             new_inst,
         )
 
-    return apply_result
+    return apply_result, interaction_results
 
 
 def _is_converted(instance: ConditionInstance, template: ConditionTemplate) -> bool:
@@ -1513,6 +1801,8 @@ def apply_condition(  # noqa: PLR0913
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     apply_build_rate: bool = True,
     source_persona: "Persona | None" = None,
+    laid_by_place: bool = False,
+    fired_rows: set[int] | None = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
@@ -1527,11 +1817,17 @@ def apply_condition(  # noqa: PLR0913
     wears now. A condition that inherits its cause passes the earlier row's (#5664).
 
     ``source_item`` is the worn item that gives the condition (#5074); only
-    ``reconcile_worn_conditions`` passes it.
+    ``reconcile_worn_conditions`` passes it. ``laid_by_place`` says that a place lays it and
+    takes it off again (``world.magic.services.place_conditions``).
 
     ``discovery_fallback`` is the character who receives a discoverable condition's
     discovery when the target cannot earn achievements; it defaults to
     ``source_character``.
+
+    A row may take this condition away as it arrives; the result then has no instance and
+    ``message`` says why. A result condition from a merge or transform row is applied
+    before this returns and listed in ``applied_conditions``. ``fired_rows`` is that
+    chain's own record; no other caller passes it.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1590,8 +1886,10 @@ def apply_condition(  # noqa: PLR0913
         source_description=source_description,
         source_vow=_resolve_source_vow_anchor(source_character),
         source_item=source_item,
+        fired_rows=fired_rows if fired_rows is not None else set(),
+        laid_by_place=laid_by_place,
     )
-    result = _apply_single(target, condition, params, ctx)
+    result, interaction_results = _apply_single(target, condition, params, ctx)
 
     _invalidate_condition_handler(target)
 
@@ -1614,6 +1912,8 @@ def apply_condition(  # noqa: PLR0913
             ),
             location=target_location,
         )
+
+    _finish_interactions(target, result, interaction_results, params.fired_rows)
 
     return result
 
@@ -1710,7 +2010,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         cast_success_level=app.cast_success_level,
         rides_cast=(app.target.pk, app.template.pk) in cast_applied,
     )
-    result = _apply_single(app.target, app.template, params, ctx)
+    result, interaction_results = _apply_single(app.target, app.template, params, ctx)
 
     # Invalidate immediately after the mutation and BEFORE emitting
     # CONDITION_APPLIED, mirroring the single-target apply_condition ordering.
@@ -1750,6 +2050,9 @@ def _bulk_apply_one(  # noqa: PLR0913
         # true at the end of every item, so nothing read between items stacks onto,
         # or re-inserts, a spent marker.
         ctx.forget_spent_instances(app.target.pk)
+
+    if _finish_interactions(app.target, result, interaction_results, params.fired_rows):
+        ctx.reload()
 
     return result
 
@@ -1898,11 +2201,14 @@ def _end_earlier_cast_sights(
     cast_instances = ConditionInstance.objects.filter(
         target_id=target.pk, cast_success_level__isnull=False, resolved_at__isnull=True
     ).select_related("condition")
-    for instance in cast_instances:
-        if (target.pk, instance.condition_id) in cast_applied:
-            continue
-        if is_sight(instance.condition):
-            _teardown_removed_condition_instance(target, instance)
+    end_conditions(
+        [
+            instance
+            for instance in cast_instances
+            if (target.pk, instance.condition_id) not in cast_applied
+            and is_sight(instance.condition)
+        ]
+    )
 
 
 @transaction.atomic
@@ -1945,7 +2251,7 @@ def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
     if cast_applied is None:
         cast_applied = set()
 
-    return [
+    results = [
         _bulk_apply_one(
             app,
             ctx,
@@ -1958,6 +2264,31 @@ def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
         )
         for app in applications
     ]
+    _disown_taken_later(applications, results)
+    return results
+
+
+def _disown_taken_later(
+    applications: list[BulkConditionApplication], results: list[ApplyConditionResult]
+) -> None:
+    """Hand back no instance for one a later item of the same batch removed (#5854).
+
+    It did land, so ``success`` stays; a caller must not read or save the deleted row.
+    """
+    removed = {
+        (app.target.pk, template.pk)
+        for app, result in zip(applications, results, strict=True)
+        for template in result.removed_conditions
+    }
+    for app, result in zip(applications, results, strict=True):
+        result.applied_conditions = [i for i in result.applied_conditions if i.pk is not None]
+        if (
+            result.instance is not None
+            and result.instance.pk is None
+            and (app.target.pk, app.template.pk) in removed
+        ):
+            result.instance = None
+            result.message = "removed again by a later one"
 
 
 def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionApplication) -> None:
@@ -2062,9 +2393,13 @@ def _install_reactive_side_effects(
     """
     handler = condition.reactive_handler
 
-    # Auto-install reactive triggers via the cached handler.
+    # Auto-install reactive triggers via the cached handler. A row that was applied before,
+    # and one that starts again after it had faded, keeps the triggers it has.
     trigger_defs = handler.reactive_trigger_definitions
     if trigger_defs:
+        kept = instance.triggers.filter(source_stage__isnull=True)
+        has = set(kept.values_list("trigger_definition_id", flat=True))
+        trigger_defs = [td for td in trigger_defs if td.pk not in has]
         created_triggers = Trigger.objects.bulk_create(
             [
                 Trigger(
@@ -2172,25 +2507,94 @@ def _notify_stories_condition_expired(
     on_condition_expired(sheet, condition)
 
 
-def _teardown_removed_condition_instance(
+@transaction.atomic
+def end_conditions(instances: "Iterable[ConditionInstance]") -> None:
+    """End these conditions for good. Every way a whole condition ends goes through here.
+
+    Removal by name or in bulk, a spent ward, rounds or time running out, unpaid upkeep, a
+    used-up barrier and a dissolved bond all call this. Every row is deleted first and only
+    then does anything follow from the removals, so a death that one of them held back is
+    never resolved while another is still being taken off. A caller that finds them one at a
+    time in a loop collects them and calls this once, after the loop. A row already deleted
+    (``pk`` None) is skipped, so nothing follows twice.
+
+    A row that takes a condition off as another arrives (``_finish_interactions``,
+    ``process_damage_interactions``) is the one caller of ``_after_removal`` besides this:
+    what follows there waits for the result of the row to land.
+
+    When nothing follows, the queries do not grow with the number of conditions.
+    """
+    from world.scenes.action_services import (  # noqa: PLC0415
+        settle_treatment_requests_for_condition,
+    )
+    from world.scenes.models import SceneActionRequest  # noqa: PLC0415
+    from world.stories.services.reactivity import on_conditions_expired  # noqa: PLC0415
+
+    ending = {instance.pk: instance for instance in instances if instance.pk is not None}
+    if not ending:
+        return
+    # A queryset delete calls no row's ``delete()``, so what that does is done here: one
+    # query finds which of these a treatment request points at.
+    pointed_at = SceneActionRequest.objects.filter(
+        target_condition_instance_id__in=list(ending)
+    ).values_list("target_condition_instance_id", flat=True)
+    for pk in set(pointed_at):
+        settle_treatment_requests_for_condition(ending[pk])
+    ConditionInstance.objects.filter(pk__in=ending).delete()
+
+    holding_death_back = set(
+        ConditionTemplate.objects.filter(
+            pk__in={instance.condition_id for instance in ending.values()},
+            properties__name="death_deferred",
+        ).values_list("pk", flat=True)
+    )
+    bearers = {instance.target_id: instance.target for instance in ending.values()}
+    if len(ending) > 1:
+        _load_listeners(bearers.values())
+    sheets = [_sheet_or_none(target) for target in bearers.values()]
+    on_conditions_expired([sheet for sheet in sheets if sheet is not None])
+    for instance_pk, instance in ending.items():
+        instance.pk = None
+        _after_removal(
+            instance.target,
+            instance,
+            instance_pk,
+            notify_stories=False,
+            # One that had already faded settled its death then, so it settles none now.
+            may_hold_death_back=instance.condition_id in holding_death_back
+            and instance.resolved_at is None,
+        )
+
+
+def _load_listeners(bearers: "Iterable[ObjectDB]") -> None:
+    """Load in one query the triggers of everything that will hear these removals."""
+    owners = {}
+    for target in bearers:
+        location = target.location
+        if location is not None:
+            owners.update({obj.pk: obj for obj in (location, *location.contents)})
+    fill_trigger_rows(
+        [obj.trigger_handler for obj in owners.values() if obj.trigger_handler is not None]
+    )
+
+
+def _after_removal(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     instance: ConditionInstance,
-) -> ConditionTemplate:
-    """Fully delete ``instance`` and run every side effect a removal must trigger.
+    instance_pk: int,
+    *,
+    notify_stories: bool = True,
+    may_hold_death_back: bool = True,
+) -> None:
+    """What every removal sets off once ``instance``, which had ``instance_pk``, is deleted.
 
-    Shared by ``remove_condition`` (full-stack removal branch), ``remove_conditions_by_category``,
-    and ``clear_all_conditions`` so bulk-clear paths never bypass the CONDITION_REMOVED event,
-    stories re-evaluation, the OOC unseen-observer clear hook (#1225), or deferred-death
-    resolution the way a raw queryset ``.delete()`` would. Always removes the instance outright —
-    callers needing partial-stack reduction (``remove_condition``'s ``remove_all_stacks=False``
-    branch) do not go through this helper.
+    ``end_conditions`` tells stories once for all it ends, and reads in one query which of
+    them can hold a death back.
     """
-    instance_pk = instance.pk
     condition = instance.condition
     source = instance.source_character or instance.source_technique
     target_location = target.location
 
-    instance.delete()
     _invalidate_condition_handler(target)
     if target_location is not None:
         emit_event(
@@ -2203,10 +2607,11 @@ def _teardown_removed_condition_instance(
             ),
             location=target_location,
         )
-    _notify_stories_condition_expired(target, condition)
+    if notify_stories:
+        _notify_stories_condition_expired(target, condition)
     _refresh_room_if_concealing(target, condition)
-    _resolve_deferred_death_on_expiry(target, condition)
-    return condition
+    if may_hold_death_back:
+        _resolve_deferred_death_on_expiry(target, condition)
 
 
 def spend_condition_use(
@@ -2219,8 +2624,8 @@ def spend_condition_use(
     The one primitive every "once then spent" effect calls: a blessing whose term helped
     a real roll (``spend_contributing_conditions``), and the reactive wards and markers
     that fire once. Spending is a full removal through
-    ``_teardown_removed_condition_instance``, so CONDITION_REMOVED, the stories hook and
-    every other removal side effect run exactly as for any other removal.
+    ``end_conditions``, so CONDITION_REMOVED, the stories hook and every other removal side
+    effect run exactly as for any other removal.
 
     The bearer's trigger cache is then refreshed synchronously. The instance's reactive
     Trigger rows cascade away with it, but ``TriggerHandler.invalidate`` defers its reset
@@ -2252,7 +2657,7 @@ def spend_condition_use(
         # Decided before the teardown: a once-only concealing condition no longer conceals
         # once it is deleted, and its spent line must not then go to the room.
         hidden = reactive_moment_hidden(instance)
-    _teardown_removed_condition_instance(target, instance)
+    end_conditions([instance])
     if hasattr(target, "trigger_handler"):
         target.trigger_handler.refresh()
     if told:
@@ -2289,7 +2694,9 @@ def remove_condition(
     Emits reactive events:
     - CONDITION_REMOVED (post-delete, frozen)
     """
-    instance = get_condition_instance(target, condition, include_suppressed=include_suppressed)
+    instance = get_condition_instance(
+        target, condition, include_suppressed=include_suppressed, include_faded=True
+    )
     if not instance:
         return False
 
@@ -2316,7 +2723,7 @@ def remove_condition(
         # stories re-evaluation needed until the condition is gone.
         return True
 
-    _teardown_removed_condition_instance(target, instance)
+    end_conditions([instance])
     return True
 
 
@@ -2381,14 +2788,10 @@ def remove_conditions_by_category(
 
     Returns:
         List of removed ConditionTemplates
-
-    Reuses ``_teardown_removed_condition_instance`` per instance (the same helper
-    ``remove_condition`` uses) rather than a raw queryset ``.delete()``, so the OOC
-    unseen-observer clear hook (#1225) and every other per-instance teardown side
-    effect fires for a bulk category clear too.
     """
-    instances = list(get_active_conditions(target, category=category))
-    return [_teardown_removed_condition_instance(target, instance) for instance in instances]
+    instances = list(get_active_conditions(target, category=category, include_faded=True))
+    end_conditions(instances)
+    return [instance.condition for instance in instances]
 
 
 @transaction.atomic
@@ -2465,6 +2868,21 @@ def _settle_into_wall_clock(
     instance.last_settled_tick_at = now
     instance.rounds_remaining = None
     instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+
+
+def last_for_rounds(instance: ConditionInstance, rounds: int, *, until: datetime | None) -> None:
+    """Let ``instance`` last this many more rounds, counted by whoever ticks them, and no
+    longer than ``until``."""
+    instance.rounds_remaining = max(0, rounds)
+    instance.expires_at = until
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
+
+
+def last_for_seconds(instance: ConditionInstance, seconds: int) -> None:
+    """Let ``instance`` last this many more seconds of real time."""
+    instance.rounds_remaining = None
+    instance.expires_at = timezone.now() + timedelta(seconds=seconds)
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
 
 
 def _start_sight_clock(instance: ConditionInstance) -> None:
@@ -2577,32 +2995,6 @@ def expire_scene_scoped_conditions(
 # =============================================================================
 
 
-def _should_remove_existing(
-    interaction: ConditionConditionInteraction,
-    incoming_condition: ConditionTemplate,
-) -> bool:
-    """Determine if an interaction should remove the existing condition."""
-    outcome = interaction.outcome
-    is_existing_owner = interaction.condition != incoming_condition
-
-    if outcome == ConditionInteractionOutcome.REMOVE_SELF:
-        # Remove self = existing condition removes itself when it reacts
-        return is_existing_owner
-
-    if outcome == ConditionInteractionOutcome.REMOVE_OTHER:
-        # Remove other = incoming's interaction removes the existing
-        return not is_existing_owner
-
-    if outcome in (
-        ConditionInteractionOutcome.REMOVE_BOTH,
-        ConditionInteractionOutcome.MERGE,
-    ):
-        # These always remove the existing condition
-        return True
-
-    return False
-
-
 def _tally_damage_interaction(
     result: DamageInteractionResult, interaction: ConditionDamageInteraction
 ) -> None:
@@ -2658,9 +3050,13 @@ def process_damage_interactions(
     ).select_related("condition", "applies_condition")
 
     instance_map = {i.condition_id: i for i in active_instances}
+    taken_off: list[tuple[int, ConditionInstance]] = []
 
     for interaction in interactions:
         instance = instance_map.get(interaction.condition_id)
+        # A condition an earlier row applied may have taken this one off (#5854).
+        if instance is not None and instance.pk is None:
+            continue
         if not instance:
             continue
 
@@ -2669,9 +3065,8 @@ def process_damage_interactions(
         # Handle condition removal
         if interaction.removes_condition:
             result.removed_conditions.append(instance)
-            removed_condition = instance.condition
+            taken_off.append((instance.pk, instance))
             instance.delete()
-            _refresh_room_if_concealing(target, removed_condition)
             del instance_map[interaction.condition_id]
 
         # Handle applying new condition
@@ -2687,11 +3082,12 @@ def process_damage_interactions(
         )
         if apply_result.success and apply_result.instance:
             result.applied_conditions.append(apply_result.instance)
+        result.applied_conditions.extend(apply_result.applied_conditions)
 
-    # Invalidate once after all interactions — covers removed conditions.
-    # apply_condition (above) also invalidates, but if only removals occurred
-    # (no applies), the cache must still be cleared.
-    _invalidate_condition_handler(target)
+    # apply_condition and _after_removal each clear the bearer's cached conditions. The
+    # removals wait for every row, so one that lands and also holds a death back counts.
+    for instance_pk, instance in taken_off:
+        _after_removal(target, instance, instance_pk)
 
     return result
 
@@ -3136,7 +3532,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
     return list(
         ConditionInstance.objects.filter(
-            Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now),
+            in_force_q(),
             target_id__in=ids,
         )
         .filter(
@@ -4482,30 +4878,35 @@ def _process_duration_and_progression(
     entered: list[ConditionInstance] = []
 
     for instance in active_instances:
-        # Duration countdown
-        if instance.rounds_remaining is not None:
+        # Duration countdown. The rounds of a knockout are counted by the wake rule
+        # (``world.vitals.services.attempt_wake``, #5770), which skips the round of the blow.
+        if instance.rounds_remaining is not None and not _wake_rule_counts(instance):
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
                 if _lock_stays_after_expiry(instance):
                     continue
                 result.expired_conditions.append(instance)
-                expired_condition = instance.condition
-                instance.delete()
-                # Drop the cached active list now, so what runs later in this tick (the
-                # stage triggers below read it) never counts a condition that just ran out.
-                _invalidate_condition_handler(target)
-                _refresh_room_if_concealing(target, expired_condition)
-                _breath_ran_out(target, instance)
                 continue
 
         if not instance.condition.is_clash_lock and _advance_stage(instance, result):
             entered.append(instance)
         instance.save()
 
+    # Ended after the loop, and before the stage triggers so they never count one that ran out.
+    end_conditions(result.expired_conditions)
+    for instance in result.expired_conditions:
+        _breath_ran_out(target, instance)
     # Triggers fire once every instance is saved, so a rage they apply joins a settled list.
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _wake_rule_counts(instance: ConditionInstance) -> bool:
+    return (
+        instance.condition.name == UNCONSCIOUS_CONDITION_NAME
+        and instance.condition.default_duration_type != DurationType.ROUNDS
+    )
 
 
 def _lock_stays_after_expiry(instance: ConditionInstance) -> bool:
@@ -4562,10 +4963,11 @@ def suppress_condition(
         return False
 
     instance.is_suppressed = True
-    if duration_rounds:
-        instance.suppressed_until = timezone.now() + timedelta(
-            seconds=duration_rounds * SECONDS_PER_ROUND
-        )
+    instance.suppressed_until = (
+        timezone.now() + timedelta(seconds=duration_rounds * SECONDS_PER_ROUND)
+        if duration_rounds
+        else None
+    )
     instance.save()
     _invalidate_condition_handler(target)
     _refresh_room_if_concealing(target, condition)
@@ -4616,11 +5018,7 @@ def clear_all_conditions(
     Returns:
         Number of conditions removed
 
-    Reuses ``_teardown_removed_condition_instance`` per instance (the same helper
-    ``remove_condition`` uses) rather than a raw queryset ``.delete()``, so the OOC
-    unseen-observer clear hook (#1225) and every other per-instance teardown side
-    effect fires for a full clear too. Includes suppressed instances, matching the
-    original unfiltered queryset.
+    Includes suppressed instances.
     """
     qs = ConditionInstance.objects.filter(target=target)
 
@@ -4631,8 +5029,7 @@ def clear_all_conditions(
         qs = qs.filter(condition__category=only_category)
 
     instances = list(qs)
-    for instance in instances:
-        _teardown_removed_condition_instance(target, instance)
+    end_conditions(instances)
     return len(instances)
 
 
@@ -4650,7 +5047,7 @@ def _active_matching_instances(
     now = timezone.now()
     return (
         ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             template_q,
             target_id__in=target_ids,
         )
@@ -4882,10 +5279,7 @@ def has_death_deferred(character: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     ``world.combat.services``, which now delegates here.
     """
     return ConditionInstance.objects.filter(
-        target=character,
-        is_suppressed=False,
-        resolved_at__isnull=True,
-        condition__properties__name="death_deferred",
+        in_force_q(), target=character, condition__properties__name="death_deferred"
     ).exists()
 
 
@@ -5157,9 +5551,11 @@ def _persist_advanced_severity(instance: ConditionInstance, was_resolved: bool) 
     instance.save(update_fields=update_fields)
     _invalidate_condition_handler(instance.target)
     if was_resolved and instance.resolved_at is None:
+        instance.detected_by.clear()  # a concealment that starts again is pierced by nobody yet
         _refresh_room_if_concealing(instance.target, instance.condition)
         # A condition that had faded to nothing and is gained again has landed again (#5560).
         _tell_bearer(instance, instance.condition.player_description)
+        _notify_stories_condition_applied(instance.target, instance)
 
 
 def _try_hold_stage_overflow(
@@ -5561,6 +5957,10 @@ def decay_condition_severity(
                 _from_decay=True,
             )
 
+    if resolved and not previously_resolved:
+        # A condition that faded to nothing holds no death back any more (ADR-4098).
+        _resolve_deferred_death_on_expiry(instance.target, instance.condition)
+
     return SeverityDecayResult(
         previous_stage=previous_stage,
         new_stage=new_stage,
@@ -5712,7 +6112,7 @@ def _resolve_break_free_outcome(
                 message=_severity_line(instance),
             )
         remember_shaken_off(instance)
-        _teardown_removed_condition_instance(instance.target, instance)
+        end_conditions([instance])
         return BreakFreeResult(
             attempted=True,
             broke_free=True,
@@ -5971,10 +6371,9 @@ def available_rally_holds(holds, context):
     selected = (
         ConditionInstance.objects.select_for_update()
         .filter(
+            in_force_q(),
             pk__in=[hold.pk for hold in holds],
-            resolved_at__isnull=True,
             awaiting_consent=False,
-            is_suppressed=False,
             is_aware=True,
         )
         .order_by("pk")
@@ -6105,9 +6504,7 @@ def attempt_break_free(  # noqa: PLR0913 - one keyword per thing a caller may br
 
     active = (
         ConditionInstance.objects.select_for_update()
-        .filter(
-            pk=instance.pk, resolved_at__isnull=True, is_suppressed=False, awaiting_consent=False
-        )
+        .filter(in_force_q(), pk=instance.pk, awaiting_consent=False)
         .first()
     )
     if active is None:

@@ -211,7 +211,66 @@ describe('Header', () => {
 
     expect(screen.getByRole('link', { name: /scenes/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /events/i })).toBeInTheDocument();
-    // My Stories and Books are auth-only — not logged in, so absent
+    // Stories and Books are auth-only — not logged in, so absent
+  });
+
+  // Regression for #5788. A player had no link to the tables, and a GM has it under GMing.
+  it.each([
+    ['a player', makeAccount(), 'Story'],
+    ['staff without a GM profile', makeAccount({ is_staff: true }), 'Story'],
+    ['a GM', makeAccount({ is_gm: true }), 'GMing'],
+    ['a GM on staff', makeAccount({ is_gm: true, is_staff: true }), 'GMing'],
+    ['a signed-out visitor', null, null],
+  ])('gives %s one link to the tables', async (_who, account, home) => {
+    const found: string[] = [];
+    for (const menu of ['Story', 'GMing']) {
+      const { user } = setupUser();
+      const { unmount } = render(
+        <Wrapper store={storeFor(account)}>
+          <Header />
+        </Wrapper>
+      );
+      const trigger = screen.queryByRole('button', { name: new RegExp(`^${menu}`) });
+      if (trigger) await user.click(trigger);
+      for (const link of screen.queryAllByRole('link', { name: 'Tables' })) {
+        found.push(`${menu}: ${link.getAttribute('href')}`);
+      }
+      unmount();
+    }
+    expect(found).toEqual(home ? [`${home}: /tables`] : []);
+  });
+
+  // Regression for #5788. No page linked to the list of stories.
+  it.each([
+    ['a player', makeAccount(), ['/stories/browse']],
+    ['a GM', makeAccount({ is_gm: true }), ['/stories/browse']],
+    ['a signed-out visitor', null, []],
+  ])('gives %s the link to the list of stories', async (_who, account, found) => {
+    const { user } = setupUser();
+    render(
+      <Wrapper store={storeFor(account)}>
+        <Header />
+      </Wrapper>
+    );
+    await user.click(screen.getByRole('button', { name: /^Story/ }));
+    const links = screen.queryAllByRole('link', { name: 'Browse Stories' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(found);
+  });
+
+  // Nothing linked to the Market, so a player had to know its address (regression).
+  it.each([
+    ['a player', makeAccount(), ['/market']],
+    ['a signed-out visitor', null, []],
+  ])('lists the Market under World for %s', async (_who, account, found) => {
+    const { user } = setupUser();
+    render(
+      <Wrapper store={storeFor(account)}>
+        <Header />
+      </Wrapper>
+    );
+    await user.click(screen.getByRole('button', { name: /world/i }));
+    const links = screen.queryAllByRole('link', { name: 'Market' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(found);
   });
 
   it('renders World dropdown links when opened', async () => {
@@ -440,7 +499,7 @@ describe('Header', () => {
       expect(enterLink).toHaveAttribute('href', '/game');
       // No clear-selection control in the chip (Apostate ruling 2026-08-28 —
       // "step away" read as logout; "Clear Active Character" lands in the
-      // Hall's "Your Characters" band in slice 2).
+      // Hall's "Characters" band in slice 2).
       expect(screen.queryByTitle('Step away')).not.toBeInTheDocument();
       expect(mockSelectMutate).not.toHaveBeenCalled();
     });

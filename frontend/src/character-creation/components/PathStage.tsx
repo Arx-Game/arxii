@@ -7,6 +7,7 @@
  * lists the choices made so far; it explains nothing (Decision 8).
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import {
   BookOpen,
   Crown,
@@ -34,7 +35,6 @@ import {
   Note,
   Paragraphs,
   RecordRail,
-  stageEyebrow,
 } from '../folio';
 import { useCGExplanations, usePathSkillSuggestions, usePaths, useUpdateDraft } from '../queries';
 import type { CharacterDraft, Path } from '../types';
@@ -118,19 +118,12 @@ export function PathStage({ draft }: PathStageProps) {
 
   const rail = (
     <>
-      <RecordRail
-        rows={[...record.head, record.points]}
-        ledger={stageEyebrow(draft.current_stage)}
-      />
+      <RecordRail rows={[...record.head, record.points]} />
       {hasSuggestions && (
         <Marginalia id="note-path">
-          {/* PLACEHOLDER: Apostate rewrite */}
           {/* The stage is named, not "the stage that follows": the magic stage follows Path,
               and skills are two stages on (#5331). */}
-          <Note lead="Paths">
-            set starting skill suggestions; you freely allocate skills on{' '}
-            {STAGE_LABELS[Stage.ATTRIBUTES]}.
-          </Note>
+          <Note lead="Suggested skills">can be changed on {STAGE_LABELS[Stage.ATTRIBUTES]}.</Note>
         </Marginalia>
       )}
     </>
@@ -140,7 +133,7 @@ export function PathStage({ draft }: PathStageProps) {
     <ChapterLeaf
       stage={Stage.PATH}
       titleKey="path_heading"
-      title={copy?.path_heading ?? 'Choose Your Path'}
+      title={copy?.path_heading ?? 'Choose a Path'}
       intro={copy?.path_intro}
       introKey="path_intro"
       aside={rail}
@@ -159,7 +152,7 @@ export function PathStage({ draft }: PathStageProps) {
               key={p.id}
               name={p.name}
               lead={<Icon />}
-              tag={p.aspects.join(' · ') || 'Path'}
+              tag={<LabelParts>{p.aspects}</LabelParts>}
               tags={p.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
               chosen={isChosen}
               open={isChosen || paths?.length === 1}

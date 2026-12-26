@@ -46,7 +46,8 @@ Design invariants honored here:
     the mission's level (``mission_level``, #5405), or the fulfilled OrgTask's own
     number; for a CHALLENGE CHECK it is the challenge's ``severity`` (design §8.4
     Q4). ``base_risk`` is the surfaced "Risk" axis, never the DC.
-  * a route's authored ``consequence`` is applied when set; otherwise a
+  * a route's authored ``consequence`` is applied when set, with or without dice
+    (``_apply_route_consequence``); otherwise a
     synthetic UNSAVED fallback ``Consequence`` is built so
     ``apply_all_effects`` is still called uniformly (and returns [] for the
     unsaved row — mirrors ``challenge_resolution._select_consequence``).
@@ -91,7 +92,7 @@ from world.missions.models import (
     MissionTrackProgress,
 )
 from world.missions.services._situation import mission_situation_ctx
-from world.missions.services.beat import on_mission_complete_for_beat
+from world.missions.services.beat import beat_outcome_for_route, on_mission_complete_for_beat
 from world.missions.services.challenge_options import (
     challenge_options_for_character,
     technique_to_cast,
@@ -99,6 +100,7 @@ from world.missions.services.challenge_options import (
 from world.missions.services.renown_emission import emit_terminal_renown_awards
 from world.missions.services.rewards import emit_candidate_rewards, emit_terminal_rewards
 from world.missions.types import PresentedOption
+from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
 from world.predicates.describe import describe_leaf
 from world.predicates.predicates import CharacterPredicateContext, matched_leaves
@@ -174,9 +176,7 @@ def build_option_list(
     deterministic: option ``order``, then approach pk for fanned-out
     CHALLENGE entries.
 
-    Phase 3 is single-participant; Phase 4's group path
-    (``build_group_option_list``) applies this same conjunct per participant
-    (#887).
+    A group's beat shows each participant this same list while they pick (#887, #5780).
     """
     # select_related("challenge") so the CHALLENGE-branch FK walk in
     # present_options_for_character doesn't fire one query per option.
@@ -190,7 +190,8 @@ def build_option_list(
         .order_by("order", "pk")
     )
     here = _current_room_profile(viewer.character.character)
-    local = [opt for opt in options if option_is_locally_live(opt, node, instance, here)]
+    home_id = viewer.character.current_residence_id
+    local = [opt for opt in options if option_is_locally_live(opt, node, instance, here, home_id)]
     return present_options_for_character(viewer.character.character, local)
 
 
@@ -210,6 +211,7 @@ def option_is_locally_live(
     node: MissionNode,
     instance: MissionInstance,
     current_room_profile: RoomProfile | None,
+    home_id: int | None = None,
 ) -> bool:
     """The location conjunct of option eligibility (#885, #888).
 
@@ -220,7 +222,8 @@ def option_is_locally_live(
     ANCHOR options); ROOMS → live in the node's authored ``locations``;
     AREA → live in any room whose area is the node's ``target_area`` or a
     descendant of it; INSTANCE → live only inside the room this run
-    spawned; nowhere before.
+    spawned; nowhere before. HOME → live in the acting character's home
+    (``home_id``), or in the node's ``locations`` when they have none.
     """
     override_ids = [room.pk for room in option.locations.all()]
     if override_ids:
@@ -240,7 +243,9 @@ def option_is_locally_live(
             and current_room_profile is not None
             and current_room_profile.area_id in area_subtree_pks(node.target_area)
         )
-    # NodeLocationMode.ROOMS
+    if node.location_mode == NodeLocationMode.HOME and home_id is not None:
+        return profile_pk == home_id
+    # NodeLocationMode.ROOMS, and HOME for a character with no home
     return profile_pk is not None and any(room.pk == profile_pk for room in node.locations.all())
 
 
@@ -250,12 +255,10 @@ def present_options_for_character(
 ) -> list[PresentedOption]:
     """Present an already-ordered ``options`` iterable for one character.
 
-    The single-participant body of :func:`build_option_list`, extracted so
-    Phase-4 ``build_group_option_list`` can fetch the node's options ONCE and
-    reuse them across every participant. ``options`` MUST already be ordered
-    by the caller (``order``, then ``pk``) — this preserves
-    :func:`build_option_list`'s exact behavior; it just no longer owns the
-    queryset construction. A CHALLENGE-sourced option fans out per qualifying
+    The body of :func:`build_option_list` without the location conjunct, which
+    ``multiplayer._presented_pick`` also reads: a pick stands wherever its player has
+    gone. ``options`` MUST already be ordered by the caller (``order``, then ``pk``).
+    A CHALLENGE-sourced option fans out per qualifying
     ``ChallengeApproach`` via
     :func:`~world.missions.services.challenge_options.challenge_options_for_character`.
     """
@@ -265,8 +268,8 @@ def present_options_for_character(
             # EXTERNAL_ACT resolves when the player performs a real non-mission
             # act (satisfy_external_act calls resolve_option directly) — it is
             # never player-pickable, so it never enters the presented list.
-            # This is the single shared seam: both build_option_list (solo) and
-            # build_group_option_list (Phase 4) call present_options_for_character,
+            # This is the single shared seam: build_option_list calls
+            # present_options_for_character for one player and for each of a group,
             # so excluding here covers every presentation surface and — because
             # resolve_beat_option/submit_group_pick validate the chosen id against
             # this same presented list — every pick entrypoint too (an
@@ -314,41 +317,70 @@ def _because_reasons(leaves: list[dict]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(line for line in lines if line))
 
 
-def enter_node(instance: MissionInstance, node: MissionNode) -> None:
-    """Record entry into ``node`` and advance the run's position.
+def write_node_snapshots(
+    instance: MissionInstance,
+    node: MissionNode,
+    participants: Iterable[MissionParticipant],
+) -> list[MissionNodeSnapshot]:
+    """Record that ``participants`` are at ``node``: one row each, the only writer of them.
 
-    Writes one :class:`MissionNodeSnapshot` per participant (Phase 3:
-    typically one) — the snapshot rows ARE the once-per-entry evaluation
-    record (the instance carries no mutable state blob). Then sets
-    ``instance.current_node = node`` and saves.
+    A snapshot is one participant's place in one visit of a node. It is what a support
+    declaration hangs on (one per snapshot, #2046), so a new visit asks everybody again.
+    """
+    return [
+        MissionNodeSnapshot.objects.create(instance=instance, node=node, participant=participant)
+        for participant in participants
+    ]
+
+
+def lock_run(instance: MissionInstance) -> tuple[str, int | None, bool]:
+    """Lock the run's row until the transaction ends (#5780).
+
+    Returns its status, its current node id and whether it is paused, as they are now.
+
+    Two requests can act on one run at the same moment. The second waits here for the first
+    to commit, and then has to go by what this returns: ``instance`` may hold older values.
+    """
+    return (
+        type(instance)
+        .objects.select_for_update()
+        .filter(pk=instance.pk)
+        .values_list("status", "current_node_id", "is_paused")
+        .get()
+    )
+
+
+def move_to_node(instance: MissionInstance, node: MissionNode) -> None:
+    """Put the run on ``node``: every way a run reaches a node goes through here (#5780).
+
+    Writes the participants' snapshots, drops the picks and votes of the node it leaves (an
+    act outside the mission can move a group that has not finished answering), sets
+    ``instance.current_node`` and starts a track node at 0/0 (#3568: a re-entry is a fresh
+    track).
 
     M1: operates on the ``node`` argument and only WRITES the FK; it never
     reads a possibly-stale cached ``instance.current_node``.
-
-    Finally fast-forwards any durable EXTERNAL_ACT option authored on *node*
-    (#1035) — a durable-act beat the contract holder's sheet
-    already satisfies auto-resolves with no player action. Local import: this
-    module is the one ``resolve_option``/``enter_node`` live in, and
-    ``external_acts`` imports both of those at module scope, so importing it
-    back at module scope here would cycle — deferred to call time instead,
-    mirroring the existing ``activate_stakes_for_instance`` import in
-    ``services/play.py``.
     """
-    for participant in instance.participants.all():
-        MissionNodeSnapshot.objects.create(
-            instance=instance,
-            node=node,
-            participant=participant,
-        )
+    write_node_snapshots(instance, node, instance.participants.all())
+    instance.group_ballots.all().delete()
     instance.current_node = node
     instance.save()
 
     if node.is_track:
-        # #3568: a re-entry is a fresh track (0/0), matching MissionNodeSnapshot's
-        # per-visit semantics; a first entry creates the row.
         MissionTrackProgress.objects.update_or_create(
             instance=instance, node=node, defaults={"successes": 0, "failures": 0}
         )
+
+
+def enter_node(instance: MissionInstance, node: MissionNode) -> None:
+    """Move the run to ``node`` and fast-forward a beat that is already done.
+
+    ``move_to_node`` records the arrival. Then any durable EXTERNAL_ACT option authored on *node*
+    is taken (#1035) — a durable-act beat the contract holder's sheet
+    already satisfies auto-resolves with no player action. ``external_acts`` imports this
+    module, so it is imported at call time.
+    """
+    move_to_node(instance, node)
 
     from world.missions.services.external_acts import fast_forward_external_acts  # noqa: PLC0415
 
@@ -561,7 +593,7 @@ def _emit_candidate_roulette(
     )
 
 
-def _spawn_mission_instance_room(
+def spawn_mission_instance_room(
     instance: MissionInstance, option: MissionOption, character: ObjectDB
 ) -> None:
     """Spawn (once per run) the instanced room and move the actor in (#886).
@@ -654,13 +686,24 @@ def option_check_difficulty(option: MissionOption, instance: MissionInstance) ->
     return _authored_check_difficulty(instance, option)
 
 
-def _teardown_spawned_room(instance: MissionInstance) -> None:
-    """Complete the run's instanced room, if one was spawned (#886)."""
+def teardown_spawned_room(instance: MissionInstance) -> None:
+    """Complete the run's instanced room, if one was spawned (#886).
+
+    A room that held a fight is kept, and nobody can walk out of it. A member whom nobody is
+    playing goes home, as they do when the room is deleted (#5780).
+    """
     from world.instances.services import complete_instanced_room  # noqa: PLC0415
 
     if instance.spawned_room_id is None:
         return
-    complete_instanced_room(instance.spawned_room.objectdb)
+    room = instance.spawned_room.objectdb
+    complete_instanced_room(room)
+    for member in instance.participants.select_related("character"):
+        character = member.character.character
+        if character.db.prelogout_location == room:
+            character.db.prelogout_location = None
+        if character.location == room:
+            character.move_to(character.home, quiet=True)
 
 
 def _finish_terminal(
@@ -705,8 +748,16 @@ def _finish_terminal(
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
-    _teardown_spawned_room(instance)
+    teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
+    # Apartment seam (#5819): a mission a site names gives each member a bedroom there.
+    from world.apartments.services import grant_for_mission  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome  # noqa: PLC0415
+
+    # A run that ended in failure earns none. The rooms are made once the ending is saved, so
+    # an ending that rolls back leaves none behind in memory.
+    if (beat_outcome or beat_outcome_for_route(route)[0]) != BeatOutcome.FAILURE:
+        transaction.on_commit(lambda: grant_for_mission(instance))
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.
     from world.societies.houses.crisis_services import (  # noqa: PLC0415
@@ -720,6 +771,61 @@ def _finish_terminal(
     from world.tasking.services import resolve_task_for_mission  # noqa: PLC0415
 
     resolve_task_for_mission(instance, route=route)
+
+
+def finish_run(
+    instance: MissionInstance,
+    *,
+    route: MissionOptionRoute | None,
+    option: MissionOption,
+    deed: MissionDeedRecord,
+) -> None:
+    """End the run on ``route`` and give everything staff wrote for that ending (#5780).
+
+    The one function for an ending a choice reaches: one player's, a vote's, a beat that
+    everybody plays, and an option without dice. ``_finish_terminal`` closes the run and
+    settles the linked beat with its stakes; then the route's reward lines (Phase 5b.0) and
+    its renown awards (#735) are given on ``deed``. The renown reads the reward lines, so the
+    lines come first. ``route`` is None for an option that ends the run with no route written:
+    there is nothing on it to give.
+    """
+    _finish_terminal(instance, route=route, option=option)
+    if route is None:
+        return
+    emit_terminal_rewards(instance, route, deed)
+    emit_terminal_renown_awards(instance, route, deed)
+
+
+def tell_party_the_ending(instance: MissionInstance, *, reader: ObjectDB | None = None) -> None:
+    """Send everybody on a run that just ended its closing text (#5686); nothing if it has none.
+
+    ``reader`` is the character whose own request ended the run and whose answer shows them
+    the closing text: they are left out, so nobody reads it twice.
+
+    Whoever starts what ends the run calls this once, after the last step's text is sent: a
+    vote or its window, a fight, an act outside the mission, or the start of a run whose first
+    steps were already done. ``fast_forward_external_acts`` never calls it, because the steps
+    it takes belong to the choice or the start that led to them. A player alone who chooses
+    reads the text in the answer.
+    """
+    text = instance.closing_text
+    if not text:
+        return
+    recipients = [
+        member.character
+        for member in instance.participants.select_related("character")
+        if reader is None or member.character_id != reader.pk
+    ]
+    if not recipients:
+        return
+    send_narrative_message(
+        recipients=recipients,
+        body=text,
+        category=NarrativeCategory.STORY,
+        ooc_note=f"Mission ended (instance #{instance.pk}).",
+        # The page reads its missions again, and holds the text back while a wheel turns.
+        frame_tags={"roll_result": True, "missions_changed": True},
+    )
 
 
 def resolve_option(  # noqa: PLR0913
@@ -782,11 +888,11 @@ def resolve_option(  # noqa: PLR0913
     """
     character = actor.character.character
 
-    if option.spawns_instance:
-        _spawn_mission_instance_room(instance, option, character)
-
     if option.option_kind == OptionKind.ENCOUNTER:
         return _resolve_encounter_option(instance, node, option, actor, advance=advance)
+
+    if option.spawns_instance:
+        spawn_mission_instance_room(instance, option, character)
 
     if option.option_kind in (OptionKind.BRANCH, OptionKind.EXTERNAL_ACT):
         return _resolve_branch(instance, node, option, character, advance=advance)
@@ -1033,8 +1139,8 @@ def _route_graded_outcome(  # noqa: PLR0913
 
     On a track node (#3568) a CHECK/CONTEST deed never routes or terminates
     itself - ``node.is_track`` hands the graded deed to ``_advance_track``
-    instead, once the deed exists (the deed carries the tier). No terminal
-    reward lines are emitted for a counted deed (``is_terminal`` stays False).
+    instead, once the deed exists (the deed carries the tier). A counted deed gives no
+    route's rewards: the track ends the run, not a route.
     """
     routes = MissionOptionRoute.objects.filter(option=option)
     # A tier above Critical Success with no route of its own takes the route of the
@@ -1061,32 +1167,13 @@ def _route_graded_outcome(  # noqa: PLR0913
     if advance:
         next_node, candidate = _route_next_node(route)
 
-    consequence = _select_route_consequence(route, outcome, candidate)
-    # Carry the run so mission-aware effects (e.g. a rescue route's
-    # RESCUE_CAPTIVE) can reach run state like ``rescue_target``. Route
-    # consequences are plain Consequence rows, never WeightedConsequence (the
-    # one thing apply_resolution unwraps), so apply_all_effects directly - no
-    # CheckResult/PendingResolution wrapper is needed here. A route ticked "Can kill"
-    # still deals its lethal hit (#5664).
-    context = ResolutionContext(
-        character=character, mission_instance=instance, chosen_approach=chosen_approach
+    _apply_route_consequence(
+        instance, character, route, outcome, candidate, chosen_approach=chosen_approach
     )
-    applied = apply_all_effects(consequence, context)
-    _announce_conditions_put_on_actor(character, consequence, applied)
-    deal_outcome_lethal_hit(consequence, context)
 
     counts_on_track = (
         advance and node.is_track and option.option_kind in (OptionKind.CHECK, OptionKind.CONTEST)
     )
-    is_terminal = False
-    if advance and not counts_on_track:
-        if next_node is None:
-            _finish_terminal(instance, route=route, option=option)
-            is_terminal = True
-        else:
-            instance.current_node = next_node
-            instance.save()
-
     if deed is None:
         deed = MissionDeedRecord.objects.create(
             instance=instance,
@@ -1103,6 +1190,10 @@ def _route_graded_outcome(  # noqa: PLR0913
 
     if counts_on_track:
         _advance_track(instance, node, deed)
+    elif advance and next_node is not None:
+        move_to_node(instance, next_node)
+    elif advance:
+        finish_run(instance, route=route, option=option, deed=deed)
 
     # #941: a fired random-set candidate's own reward bundle emits on selection
     # (it always advances, so it is never the terminal route).
@@ -1110,14 +1201,34 @@ def _route_graded_outcome(  # noqa: PLR0913
         emit_candidate_rewards(instance, candidate, deed)
         # #933: deliver the candidate draw through the one wheel function.
         _emit_candidate_roulette(character, route, candidate, instance.template.name)
-    if is_terminal:
-        # Phase 5b.0: emit the terminal route's authored reward lines. The gate
-        # is the local is_terminal flag, set ABOVE the deed.create
-        # (_finish_terminal runs before the deed exists, so act after).
-        emit_terminal_rewards(instance, route, deed)
-        # #735: fire any MissionRenownAward rows attached to the route.
-        emit_terminal_renown_awards(instance, route, deed)
     return deed
+
+
+def _apply_route_consequence(  # noqa: PLR0913 - who took which route, and what was drawn
+    instance: MissionInstance,
+    character: ObjectDB,
+    route: MissionOptionRoute,
+    outcome: CheckOutcome | None,
+    candidate: MissionOptionRouteCandidate | None,
+    *,
+    chosen_approach: ChallengeApproach | None = None,
+) -> None:
+    """Apply what staff put on the route ``character`` took, whether or not dice chose it.
+
+    A random turn's own consequence comes before its route's
+    (``_select_route_consequence``). The context carries the run so mission-aware effects
+    (e.g. a rescue route's RESCUE_CAPTIVE) can reach run state like ``rescue_target``. Route
+    consequences are plain Consequence rows, never WeightedConsequence (the one thing
+    apply_resolution unwraps), so apply_all_effects directly - no CheckResult/PendingResolution
+    wrapper is needed here. A consequence ticked "Can kill" still deals its lethal hit (#5664).
+    """
+    consequence = _select_route_consequence(route, outcome, candidate)
+    context = ResolutionContext(
+        character=character, mission_instance=instance, chosen_approach=chosen_approach
+    )
+    applied = apply_all_effects(consequence, context)
+    _announce_conditions_put_on_actor(character, consequence, applied)
+    deal_outcome_lethal_hit(consequence, context)
 
 
 def _announce_conditions_put_on_actor(
@@ -1132,7 +1243,6 @@ def _announce_conditions_put_on_actor(
     by the surfaces those already have.
     """
     from world.checks.constants import EffectTarget, EffectType  # noqa: PLC0415
-    from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
 
     sheet = character.character_sheet
     if sheet is None or consequence.pk is None:
@@ -1179,6 +1289,10 @@ def _advance_track(instance: MissionInstance, node: MissionNode, deed: MissionDe
             node.track_failure_target,
             node.track_failure_beat_outcome or BeatOutcome.FAILURE,
         )
+    else:
+        # The run stays here for another roll: the party answers it afresh, so help given
+        # for this roll is not spent again on the next (#5780).
+        write_node_snapshots(instance, node, instance.participants.all())
 
 
 def _end_track(instance: MissionInstance, target: MissionNode | None, beat_outcome: str) -> None:
@@ -1203,34 +1317,19 @@ def _resolve_branch(
     option's single null-``outcome_tier`` route's target. Null = terminal.
     Deed ``outcome`` is None (no dice).
 
+    The null-tier route's consequence, or its fired random turn's, applies as a rolled
+    route's does (#5780), before the run moves. An option with a ``branch_target`` may still
+    carry a null-tier route for its text and consequence; the target decides where it leads.
+
     Honors the routing-free ``advance=False`` mode: the deed is still
     emitted but the instance position/status is not touched."""
-    is_terminal = False
-    terminal_route: MissionOptionRoute | None = None
+    route = MissionOptionRoute.objects.filter(option=option, outcome_tier__isnull=True).first()
+    next_node: MissionNode | None = option.branch_target
     candidate: MissionOptionRouteCandidate | None = None
-    if advance:
-        next_node: MissionNode | None
-        route: MissionOptionRoute | None = None
-        if option.branch_target_id is not None:
-            next_node = option.branch_target
-        else:
-            route = MissionOptionRoute.objects.filter(
-                option=option,
-                outcome_tier__isnull=True,
-            ).first()
-            if route is not None:
-                next_node, candidate = _route_next_node(route)
-            else:
-                next_node = None
-
-        if next_node is None:
-            _finish_terminal(instance, route=route, option=option)
-            is_terminal = True
-            terminal_route = route  # may be None when branch is terminal via
-            # an option with neither branch_target nor a null-tier route.
-        else:
-            instance.current_node = next_node
-            instance.save()
+    if advance and next_node is None and route is not None:
+        next_node, candidate = _route_next_node(route)
+    if route is not None:
+        _apply_route_consequence(instance, character, route, None, candidate)
 
     deed = MissionDeedRecord.objects.create(
         instance=instance,
@@ -1240,17 +1339,12 @@ def _resolve_branch(
         outcome=None,
         route_candidate=candidate,
     )
+    if advance:
+        if next_node is None:
+            finish_run(instance, route=route, option=option, deed=deed)
+        else:
+            move_to_node(instance, next_node)
     # #941: a fired random-set candidate's reward bundle emits on selection.
     if candidate is not None:
         emit_candidate_rewards(instance, candidate, deed)
-    if is_terminal and terminal_route is not None:
-        # Phase 5b.0: emit the terminal route's authored reward lines. A BRANCH
-        # option that terminates without an authored route (no branch_target
-        # AND no null-tier route) has nowhere to attach reward templates, so
-        # emission is skipped cleanly.
-        emit_terminal_rewards(instance, terminal_route, deed)
-        # #735: fire any MissionRenownAward rows attached to the branch's
-        # terminal route. Branch terminals without an authored route emit
-        # nothing on either path — same gate as the flat-reward side.
-        emit_terminal_renown_awards(instance, terminal_route, deed)
     return deed

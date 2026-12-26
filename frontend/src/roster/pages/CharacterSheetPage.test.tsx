@@ -102,7 +102,9 @@ vi.mock('@/components/character', () => ({
   ApplicationSlot: () => <div data-testid="application-slot" />,
 }));
 vi.mock('@/narrative/components/MessagesSection', () => ({
-  MessagesSection: () => <div data-testid="messages-section" />,
+  MessagesSection: ({ characterId }: { characterId: number }) => (
+    <div data-testid="messages-section" data-character={characterId} />
+  ),
 }));
 vi.mock('@/friends/components/FriendButton', () => ({
   FriendButton: () => <button type="button">Friend</button>,
@@ -219,12 +221,12 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
   };
 }
 
-function mountSheet() {
+function mountSheet(address = '/1') {
   return renderWithProviders(
     <Routes>
       <Route path="/:id" element={<CharacterSheetPage />} />
     </Routes>,
-    { initialEntries: ['/1'] }
+    { initialEntries: [address] }
   );
 }
 
@@ -259,6 +261,26 @@ describe('CharacterSheetPage', () => {
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
   });
 
+  // Regression for #5796: the story message counts link here, and the Messages are the
+  // sheet's own character's, not those of whoever is played.
+  it('opens the Messages of the sheet’s character from the address', () => {
+    mockUseRosterEntryQuery.mockReturnValue({
+      data: ENTRY,
+      isLoading: false,
+    } as UseQueryResult<RosterEntryData>);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1 }],
+    } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
+    mockUseCharacterSheetQuery.mockReturnValue({
+      data: makeSheet(),
+    } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+    browsingEntryId = 2;
+
+    mountSheet('/1?section=growth');
+
+    expect(screen.getByTestId('messages-section')).toHaveAttribute('data-character', '42');
+  });
+
   it('shows loading state', () => {
     setEntry(undefined, true);
     mountSheet();
@@ -288,16 +310,17 @@ describe('CharacterSheetPage', () => {
     expect(within(nav).queryByRole('button', { name: 'Knowledge' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Estate' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Growth' })).not.toBeInTheDocument();
-    expect(within(nav).queryByText(/Yours only/i)).not.toBeInTheDocument();
   });
 
-  it('offers the owner all nine sections, set apart by the yours-only break', () => {
+  it('offers the owner all nine sections, with no caption between them', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mountSheet();
     const nav = screen.getByRole('navigation', { name: /sections/i });
     expect(within(nav).getAllByRole('button')).toHaveLength(9);
-    expect(within(nav).getByText(/Yours only/i)).toBeInTheDocument();
+    expect(nav).toHaveTextContent(
+      /^SheetPhysicalTiesDistinctionsMagicGalleryKnowledgeEstateGrowth$/
+    );
   });
 
   it('keeps condition off the front page', () => {
@@ -493,7 +516,6 @@ describe('CharacterSheetPage', () => {
       }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
-    expect(screen.getByRole('heading', { name: 'Public sheet' })).toBeInTheDocument();
     const region = screen.getByRole('region', { name: 'Private sheet' });
     expect(within(region).getByText('The household')).toBeInTheDocument();
     expect(within(region).getByText('Patient')).toBeInTheDocument();
@@ -503,12 +525,11 @@ describe('CharacterSheetPage', () => {
     expect(within(region).queryByText(/yours and staff/i)).toBeNull();
   });
 
-  it('draws no private sheet and no public heading when the payload carries no beats', () => {
+  it('draws no private sheet when the payload carries no beats', () => {
     setEntry(ENTRY);
     setOwnership(false);
     mountSheet();
     expect(screen.queryByRole('region', { name: 'Private sheet' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Public sheet' })).toBeNull();
   });
 
   it('offers the Journal door to a stranger, alongside the Friend button', () => {

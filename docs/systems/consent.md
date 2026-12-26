@@ -157,7 +157,7 @@ is what a player who set no rule on the group or above it gets (#5412):
 | `embezzlement` | Embezzlement | `antagonism` | Friends and my whitelist | Skimming a house vault |
 | `secret-investigation` | Secret Investigation | `antagonism` | Friends and my whitelist | Investigating an officiant's secrets |
 | `general` | General | none (root) | Everyone | Perform, Entrance, Calm |
-| `makeover` | Makeovers & Styling | none (root) | Ask me | None: the item-use gate, `asks_before_acting=True` (#4187) |
+| `makeover` | Makeovers & Styling | none (root) | Ask first | None: the item-use gate, `asks_before_acting=True` (#4187) |
 
 Previously a group under All Antagonism took the root's default, so every antagonism group
 read "Friends and my whitelist" and enforcing them would have closed Intimidate, Persuade and
@@ -243,7 +243,11 @@ Now `chain[0].default_mode`, the group's own, applies when the player set no rul
 or on any group above it. A player rule on any ancestor still wins, nearest first, so a
 player's All Antagonism rule still covers all eleven groups beneath it. No query is added. The
 Privacy page resolves the same way (`resolveEffectiveMode` in
-`frontend/src/consent/consentModes.ts`).
+`frontend/src/consent/consentModes.ts`). A player with no saved row sees every category with
+these defaults and the same person lists as anybody else (#5839). Opening the page writes
+nothing. The first change to the switch or to a category's mode saves the row
+(`ensurePreference` in `PrivacyPage.tsx`, one row for changes made together); adding to a list
+saves it on the server, and removing from one saves nothing.
 
 **The blacklist refuses in every mode (#5412).** Previously the blacklist was read only under
 "Everyone except my blacklist", so `deny/blacklist` under the default "Everyone" wrote a row
@@ -335,8 +339,8 @@ target with fixed filters (same scene, not self). A target's settings are read w
 aimed, through the persona decision above, and never when the list is built.
 
 **Framing and disfavor read All Antagonism (#5412).** `accusation_permitted`
-(`world/secrets/services.py`: the accuse action, a denouncement, a frame job and a gossip
-smear) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
+(`world/secrets/services.py`: the accuse action, a denouncement, a frame job, a gossip
+smear and a planted red herring, #5034) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
 by `ANTAGONISM_CATEGORY_KEY` (`world/consent/constants.py`, `"antagonism"`;
 `STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` is the same value). Previously they read Hostile,
 which resolved to All Antagonism's friends default. Now that Hostile carries its own open
@@ -362,6 +366,68 @@ scene payload sends no fact about a target's settings. `allow_social_actions` on
 
 ---
 
+## Requests that are not social actions (#5846)
+
+A block or an IC mute also closes a trade, an offer of treatment, an anima ritual with a
+partner, an invitation to a ritual session, a voyage or a mission, and a cast that names
+another player's character. None of these reads a consent setting.
+
+Two functions answer for everybody a request names, beside the block reading social actions
+use (`world/scenes/block_services.py`):
+
+```python
+closed_request_targets(*, sender_sheet, target_sheets, flag=False, scene=None, unless=None) -> list
+closed_request_faces(*, sender_sheet, faces, flag=False, scene=None, unless=None) -> list
+```
+
+The first reads the faces the characters are **wearing**, for a request to somebody who is
+present. The second reads the faces it is given, for a request that is kept under a face
+whether that is worn or not: an invitation, a named mentor, an honoree, the face that wrote a
+line and the face that holds a rank. Judged by the worn face, a refusal under the named one
+would say that the two are one person. The invited player's lists read the same face
+(`closed_waiting_ids`). Both return what is closed, in the order given, from one block and mute
+read. `flag=True` writes the staff flag for every player asked who has blocked the sender. It
+is written for a request that goes through as well, since a block on one face does not close a
+request between two others. `unless` exempts a target and is asked only about one that would be
+closed or flagged. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
+shown, before anything is paid, rolled or written.
+
+| Request | Where it is asked |
+|---------|-------------------|
+| Trade | `require_can_propose` (`world/items/trade/services.py`); the menu's `trade_is_closed` |
+| Treatment, anima ritual | `_refuse_closed_requests` in `create_action_request` (any request with no social template). The persona menu leaves out Treat and the ritual item |
+| Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`), by the face named. A training site whose trainer it refuses is passed over |
+| Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |
+| Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission`, by the face named |
+| Makeover ask | `offer_makeover`; list `shown_makeover_requests` |
+| Mentoring ask | `create_training_allocation`, `update_training_allocation`, by the face named; list `mentoring_for_account` |
+| Sineating plea, stage advance offer | `request_sineating`, and `pending_sineating_from` before a pose that carries a plea is posted; `soul_tether_stage_advance_prompt`, which passes over a closed Sineater and asks another who is there; list `shown_tether_offers` |
+| Wedding, seance, conversion consent | `open_ceremony`, by the face named; the three `pending_*_offers_for_account` |
+| Scene capture consent | `capture_prescene_interactions`, by the faces that wrote the lines |
+| Proposed resonance on a pose | `create_pose_endorsement` and `change_pose_endorsement`, by the face that posed; list `picks_hidden_from_poser`, asked once for a page of poses |
+| Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges`. Neither asks about somebody in the same unfinished fight |
+| Organization pact proposal | `propose_org_pact`, by the face of everybody leading the other org; list `ListPactsAction` |
+| Invitation to join an organization | `invite_to_organization`; lists `/api/societies/offers/` and what telnet `accept org` finds (`OrgInviteHandler`) |
+| Organization appeal, application to join one | Never refused, because it is made to the organization. Lists `ListAppealsAction`, `/api/societies/appeals/` and `/api/societies/offers/` (`asks_hidden_from_members`; see [societies.md](societies.md)) |
+
+A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
+ritual or a cast as before. A cast between two characters already in one unfinished fight
+(`combat.cast_seed.share_a_fight`), a cast that names nobody (an area cast among them) and a
+cast on oneself are not asked. A training site asks with the student as the sender, so the
+staff flag is written for a student who reaches a trainer who blocked them.
+
+A betrothal waits for no answer, so it asks nobody. A request to borrow an NPC is made between
+accounts and names no face, so there is no face to judge.
+
+**Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
+`/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet
+`ritual sessions`), proposed trades, voyage invitations (`/api/travel/`, telnet `voyage`),
+mission invitations (the journal, web and telnet), and the request a bare telnet `accept` or
+`deny` picks.
+The rows stay, answering one by its number still works, and the sender's lists do not change.
+A scene capture request stores no asker, so one already waiting is still listed. A stage
+advance offer and a held nudge refuse in silence, because the sender asked for neither by name.
+
 ## Categories that ask before acting (#4187)
 
 `SocialConsentCategory.asks_before_acting` marks a category whose deed waits for the target's
@@ -383,11 +449,13 @@ from world.consent.constants import ConsentOutcome
 # decided before; ASK on such a category reads as EVERYONE.
 ```
 
-The Privacy page shows an asking category's row as **Ask me / Always allow / Never** (the
+The Privacy page shows an asking category's row as **Ask first / Always allow / Never** (the
 `ask` / `everyone` / `allowlist` modes under plain names, `frontend/src/consent/consentModes.ts`
-`ASKING_MODE_ORDER`) and always shows both person lists; the rule serializer rejects `ask` on
-a category that does not ask. What happens on ASK is the consumer's business: for makeovers it
-is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See ADR-4187.
+`ASKING_MODE_ORDER`) and always shows both person lists. `check_mode_offered`
+(`world/consent/services.py`) refuses `ask` on a category that does not ask: for a new rule, an
+edited rule and `consent category <group>=ask` (#5709). What happens on ASK is the consumer's
+business: for makeovers it is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See
+ADR-4187.
 
 ---
 
@@ -449,7 +517,7 @@ Consent Enforcement" above for the full contract.
 | `POST /api/consent/preferences/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Create preference for own tenure |
 | `PATCH /api/consent/preferences/<id>/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Update master switch / allow_social_actions |
 | `GET /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Scoped to requesting player's tenures |
-| `POST /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Set per-category mode |
+| `POST /api/consent/category-rules/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Set per-category mode; a category that has a rule already gets its mode changed (#5839) |
 | `PATCH /api/consent/category-rules/<id>/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Update per-category consent mode |
 | `DELETE /api/consent/category-rules/<id>/` | `SocialConsentCategoryRuleViewSet` | IsTenureOwner | Remove per-category rule (reverts to default) |
 | `GET /api/consent/whitelist/` | `SocialConsentWhitelistViewSet` | IsTenureOwner | Scoped to owner_tenure's player |

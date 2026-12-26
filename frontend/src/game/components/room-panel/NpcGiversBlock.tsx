@@ -31,7 +31,7 @@ export function NpcGiversBlock({ npcGivers }: NpcGiversBlockProps) {
 
   return (
     <div className="border-b px-3 py-2" data-testid="npc-givers-block">
-      <div className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="section-label mb-1 flex items-center gap-1">
         <MessageCircle className="h-3 w-3" />
         People here
       </div>

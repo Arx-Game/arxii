@@ -16,6 +16,7 @@
  * "Free"/the cost figures are short interface chrome (decision-9 boundary), not
  * authored prose.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -70,17 +71,17 @@ function formatCost(cost: number): string {
 }
 
 /**
- * "+1 intensity · +4 power · Consumes 2× Shard of rime · Inflicts Numb" — mechanics
+ * "+1 intensity", "+4 power", "Consumes 2× Shard of rime", "Inflicts Numb": mechanics
  * and a price's real cost (its authored item and condition names), never prose,
  * never the level.
  */
-function mechanicsLine(option: PersonalizationOption): string {
+function mechanicsParts(option: PersonalizationOption): string[] {
   const parts: string[] = [];
   if (option.intensity_delta) parts.push(`${signed(option.intensity_delta)} intensity`);
   if (option.control_delta) parts.push(`${signed(option.control_delta)} control`);
   if (option.power_bonus) parts.push(`+${option.power_bonus} power`);
   parts.push(...priceCostParts(option.consumes, option.inflicts));
-  return parts.join(' · ');
+  return parts;
 }
 
 interface Props {
@@ -105,7 +106,7 @@ function SummaryRow({
   title: string | undefined;
   pickLabel: string;
   /** A picked price's real cost, shown under its name while collapsed (#4099). */
-  detail?: string;
+  detail?: string[];
   costLabel: string | null;
   isOpen: boolean;
   onToggle: () => void;
@@ -123,7 +124,11 @@ function SummaryRow({
         <span>
           {title && <b>{title}</b>}
           <span className="g">{pickLabel}</span>
-          {detail && <span className="fx">{detail}</span>}
+          {detail && detail.length > 0 && (
+            <span className="fx">
+              <LabelParts>{detail}</LabelParts>
+            </span>
+          )}
         </span>
         {costLabel && (
           <span className="price">
@@ -197,7 +202,11 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
             <span>
               <b>{row.name}</b>
               {row.gloss && <span className="g">{row.gloss}</span>}
-              {mechanicsLine(row) && <span className="fx">{mechanicsLine(row)}</span>}
+              {mechanicsParts(row).length > 0 && (
+                <span className="fx">
+                  <LabelParts>{mechanicsParts(row)}</LabelParts>
+                </span>
+              )}
             </span>
             <span className="price">
               <span className="cost">{formatCost(row.cost)}</span>
@@ -312,16 +321,13 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
         sectionKey="price"
         title={copy?.personalize_price_title}
         pickLabel={pricePick?.name ?? noneChosen}
-        detail={pricePick ? priceCostParts(pricePick.consumes, pricePick.inflicts).join(' · ') : ''}
+        detail={pricePick ? priceCostParts(pricePick.consumes, pricePick.inflicts) : []}
         costLabel={pricePick ? formatCost(pricePick.cost) : null}
         isOpen={openSections.price}
         onToggle={() => toggleSection('price')}
       >
         {sectionBody('personalize_price_gloss', stanceList('price_id', options.prices))}
       </SummaryRow>
-      {updateDraft.isError && (
-        <p className="hint">{copy?.offers_sync_error ?? 'That pick did not save. Try again.'}</p>
-      )}
     </section>
   );
 }

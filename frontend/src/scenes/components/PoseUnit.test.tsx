@@ -287,7 +287,7 @@ describe('PoseUnit', () => {
     expect(screen.queryByTestId('pose-unit-detail-panel')).toBeNull();
 
     // Click chip to expand
-    const chip = screen.getByTitle('Click to expand action details');
+    const chip = screen.getByRole('button', { name: /Tidal Fury/ });
     fireEvent.click(chip);
 
     // Panel now visible with the action interaction ID
@@ -355,20 +355,6 @@ describe('PoseUnit', () => {
     );
 
     expect(screen.queryByTestId('pose-unit-detail-panel')).toBeNull();
-  });
-
-  it('calls onAddTarget on double-click of the avatar (#4128: the name is in the line)', () => {
-    const onAddTarget = vi.fn();
-    const interaction = makeInteraction({ mode: 'pose' });
-
-    render(
-      <Wrapper>
-        <PoseUnit interaction={interaction} sceneId="1" onAddTarget={onAddTarget} />
-      </Wrapper>
-    );
-
-    fireEvent.doubleClick(screen.getByTestId('pose-avatar'));
-    expect(onAddTarget).toHaveBeenCalledWith('Alice');
   });
 
   // ---------------------------------------------------------------------------
@@ -514,25 +500,6 @@ describe('PoseUnit', () => {
 
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Reply' }));
     expect(onReply).toHaveBeenCalledWith(interaction);
-  });
-
-  it('double-clicking the name adds the target, as the avatar does (#4791)', () => {
-    const onAddTarget = vi.fn();
-    const interaction = makeInteraction({
-      mode: 'pose',
-      persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
-      content: 'glances toward the noise.',
-      line: 'Alice glances toward the noise.',
-    });
-
-    render(
-      <Wrapper>
-        <PoseUnit interaction={interaction} sceneId="1" onAddTarget={onAddTarget} />
-      </Wrapper>
-    );
-
-    fireEvent.doubleClick(screen.getByTestId('pose-actor'));
-    expect(onAddTarget).toHaveBeenCalledWith('Alice');
   });
 
   it('a read-only line has a plain name with no menu (#4791)', () => {
@@ -701,7 +668,6 @@ describe('PoseUnit outcome mode', () => {
       </Wrapper>
     );
 
-    expect(screen.queryByTitle('Double-click to add as target')).toBeNull();
     expect(screen.queryByTestId('pose-unit')).toBeNull();
     expect(screen.queryByTestId('pose-unit-action-standalone')).toBeNull();
   });
@@ -871,6 +837,25 @@ describe('PoseUnit reaction regard-bump toast', () => {
 
     expect(toast.success).not.toHaveBeenCalled();
   });
+
+  it("shows the server's sentence when a reaction is refused (#5695)", async () => {
+    const { postInteractionReaction: realPost } =
+      await vi.importActual<typeof import('../queries')>('../queries');
+    vi.mocked(postInteractionReaction).mockImplementation(realPost);
+    const refusal = "You can't react to that line or favorite it.";
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ interaction: [refusal] }), { status: 400 })
+    );
+
+    render(
+      <Wrapper>
+        <PoseUnit interaction={makeInteraction({ mode: 'pose' })} sceneId="1" />
+      </Wrapper>
+    );
+    fireEvent.click(await screen.findByText('\u{1F44D}'));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal));
+  });
 });
 
 // #3787 Task 7 -- the parent-reply chip (demo Screen 2), replacing the
@@ -972,14 +957,14 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(screen.queryByText('Alice')).not.toBeInTheDocument();
     expect(screen.queryByText('Kudos')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nominate-button')).not.toBeInTheDocument();
-    expect(screen.getByText(/part of Rowan Ashcombe's Crossing/)).toBeInTheDocument();
+    expect(screen.getByText(/Part of Rowan Ashcombe's Crossing/)).toBeInTheDocument();
 
     // F1b: the left rule lives on the shared wrapper, so the tag sits INSIDE
     // it alongside the line -- not flush below, outside the rule's box.
     const tag = screen.getByTestId('narrated-event-tag');
     expect(block).toContainElement(tag);
     expect(block.className).toContain('border-l-2');
-    expect(tag.className).toContain('uppercase');
+    expect(tag.className).toContain('section-label');
     expect(tag.className).not.toContain('italic');
   });
 
@@ -1005,10 +990,10 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(screen.getByText(/Rowan Ashcombe only/)).toBeInTheDocument();
 
     // F1b: the private block already wraps the tag in its own rule/tint box;
-    // confirm the shared tag styling (uppercase, not italic) applies here too.
+    // confirm the shared tag styling (a section label, not italic) applies here too.
     const tag = screen.getByTestId('narrated-event-tag');
     expect(block).toContainElement(tag);
-    expect(tag.className).toContain('uppercase');
+    expect(tag.className).toContain('section-label');
     expect(tag.className).not.toContain('italic');
   });
 });

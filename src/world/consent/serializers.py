@@ -2,7 +2,6 @@
 
 from rest_framework import serializers
 
-from world.consent.constants import ConsentMode
 from world.consent.models import (
     SocialConsentBlacklist,
     SocialConsentCategory,
@@ -10,7 +9,8 @@ from world.consent.models import (
     SocialConsentPreference,
     SocialConsentWhitelist,
 )
-from world.roster.models import RosterTenure
+from world.consent.services import ModeNotOfferedError, check_mode_offered
+from world.roster.serializers.tenures import ListedTenureField
 from world.scenes.models import Persona
 
 
@@ -83,6 +83,9 @@ class SocialConsentCategoryRuleSerializer(serializers.ModelSerializer):
         model = SocialConsentCategoryRule
         fields = ("id", "preference", "category", "mode")
         read_only_fields = ("id",)
+        # A POST sets the category's one rule, whether or not it has a row (#5839), so the
+        # framework's "must make a unique set" refusal does not apply.
+        validators = []
 
     def validate(self, attrs: dict) -> dict:
         """Ensure the referenced preference belongs to the requesting player."""
@@ -95,17 +98,14 @@ class SocialConsentCategoryRuleSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         {"preference": "You may only manage rules for your own preferences."}
                     )
-        category = attrs.get("category")
-        if (
-            attrs.get("mode") == ConsentMode.ASK
-            and category is not None
-            and not category.asks_before_acting
-        ):
-            # Every social-action category already prompts the target; "Ask me" only
-            # means something where the deed itself waits (#4187).
-            raise serializers.ValidationError(
-                {"mode": "Ask me is only offered for things done to your character."}
-            )
+        # An edit never moves a rule to another category, so the row's own is the one checked.
+        category = attrs["category"] if self.instance is None else self.instance.category
+        mode = attrs.get("mode")
+        if mode is not None:
+            try:
+                check_mode_offered(category, mode)
+            except ModeNotOfferedError as exc:
+                raise serializers.ValidationError({"mode": exc.user_message}) from exc
         return attrs
 
 
@@ -113,9 +113,7 @@ class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
     """Serializer for consent whitelist entries."""
 
     allowed_tenure_name = serializers.SerializerMethodField()
-    allowed_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False, allow_null=True
-    )
+    allowed_tenure = ListedTenureField(required=False, allow_null=True)
     allowed_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )
@@ -171,9 +169,7 @@ class SocialConsentBlacklistSerializer(serializers.ModelSerializer):
     """Serializer for consent antagonism-blacklist entries (#1698)."""
 
     blocked_tenure_name = serializers.SerializerMethodField()
-    blocked_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False, allow_null=True
-    )
+    blocked_tenure = ListedTenureField(required=False, allow_null=True)
     blocked_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )

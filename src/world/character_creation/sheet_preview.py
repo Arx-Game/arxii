@@ -62,7 +62,6 @@ from world.character_creation.constants import (
     TIE_ORGANIZATION_ID,
     TIES_KEY,
     ApplicationStatus,
-    FamilyPath,
     FinalTouchesPrompt,
     OriginStoryState,
     QuestionKind,
@@ -127,7 +126,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
-    from evennia_extensions.models import RoomProfile
     from world.character_creation.magic_writer import MagicPicks
     from world.character_creation.models import (
         CharacterDraft,
@@ -306,8 +304,8 @@ def _family(draft: CharacterDraft) -> tuple[Family | None, IdNameRef | None, str
     """The family the sheet will name and the surname the character's name takes.
 
     Mirrors ``_materialize_named_family`` then ``_build_character_full_name``: a claimed
-    family's name; a family the draft founds (named only, it is made at approval, so its
-    id is -1 here); else the drawn tarot card's surname.
+    family's name; a family or a house the draft founds (named only, it is made at approval,
+    so its id is -1 here); else the drawn tarot card's surname.
     """
     if draft.family is not None:
         return (
@@ -315,10 +313,9 @@ def _family(draft: CharacterDraft) -> tuple[Family | None, IdNameRef | None, str
             IdNameRef(id=draft.family.pk, name=draft.family.name),
             draft.family.name,
         )
-    if draft.resolve_family_path() == FamilyPath.NAMED:
-        name = str(draft.draft_data.get("new_family_name", "")).strip()
-        if name:
-            return None, IdNameRef(id=-1, name=name), name
+    name = draft.defined_family_name()
+    if name:
+        return None, IdNameRef(id=-1, name=name), name
     return None, None, draft._tarot_surname()  # noqa: SLF001 - the draft's own surname rule
 
 
@@ -1602,28 +1599,32 @@ def _standing(plan: _Plan) -> StandingSection:
     )
 
 
-def _residence_room(plan: _Plan) -> RoomProfile | None:
-    """The room profile approval makes the character's home: the starting room, when the
-    starting area grants a residence and the room has a profile
-    (``_grant_cg_residence_tenancy``)."""
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+def _residence(plan: _Plan) -> tuple[str, str] | None:
+    """The bedroom approval will make, as (name, building): None where the Beginning has
+    no apartment site (``grant_for_beginnings``). The room does not exist yet, so both
+    are its templates' names."""
+    from world.apartments.constants import ApartmentPiece  # noqa: PLC0415
+    from world.apartments.models import ApartmentSite  # noqa: PLC0415
+    from world.apartments.services import template_name  # noqa: PLC0415
 
-    area = plan.draft.selected_area
-    room = plan.starting_room
-    if area is None or room is None or not area.grants_residence_tenancy:
+    beginnings = plan.draft.selected_beginnings
+    if beginnings is None:
         return None
-    try:
-        return room.room_profile
-    except RoomProfile.DoesNotExist:
+    site = ApartmentSite.objects.filter(beginnings=beginnings).first()
+    if site is None:
         return None
+    return (
+        template_name(site, ApartmentPiece.BEDROOM),
+        template_name(site, ApartmentPiece.BUILDING),
+    )
 
 
 def _current_residence(plan: _Plan) -> IdNameRef | None:
-    """Mirrors ``_build_current_residence``: the home the residence grant defaults."""
-    profile = _residence_room(plan)
-    if profile is None:
+    """Mirrors ``_build_current_residence``: the home the apartment grant sets."""
+    residence = _residence(plan)
+    if residence is None:
         return None
-    return IdNameRef(id=profile.pk, name=profile.objectdb.db_key)
+    return IdNameRef(id=plan.next_id(), name=residence[0])
 
 
 def _keyring(plan: _Plan) -> list[KeyringEntry]:
@@ -1635,21 +1636,22 @@ def _keyring(plan: _Plan) -> list[KeyringEntry]:
 
 
 def _home_key(plan: _Plan) -> list[tuple[tuple[str, str], KeyringEntry]]:
-    """The tenant key to the home the residence grant makes, with its sort key."""
+    """The tenant key to the bedroom the apartment grant makes, with its sort key."""
     from world.locations.constants import LocationRole  # noqa: PLC0415
 
-    profile = _residence_room(plan)
-    if profile is None:
+    residence = _residence(plan)
+    if residence is None:
         return []
+    place, where = residence
     entry = KeyringEntry(
         id=plan.next_id(),
-        place=profile.objectdb.db_key,
-        where=profile.area.name if profile.area else "",
+        place=place,
+        where=where,
         rung=LocationRole(LocationRole.TENANT).label,
         through="",
         granted_by="",
     )
-    return [((profile.objectdb.db_key, ""), entry)]
+    return [((place, ""), entry)]
 
 
 def _organization_keys(plan: _Plan) -> list[tuple[tuple[str, str], KeyringEntry]]:

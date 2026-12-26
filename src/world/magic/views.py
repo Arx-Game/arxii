@@ -15,7 +15,7 @@ from dataclasses import asdict
 from typing import cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db.models import Count, Model, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -42,9 +42,16 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
-from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.exceptions import plain_errors
+from web.api.mixins import ActingPersonaMixin, acting_sheet, acting_sheet_ids
+from web.api.permissions import (
+    PlaysCatalogSheet,
+    named_sheet,
+    query_character_sheet_id,
+    readable_sheet_ids,
+)
 from world.character_sheets.models import CharacterSheet
+from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
@@ -55,7 +62,6 @@ from world.magic.constants import (
     RestrictionKind,
     RitualExecutionKind,
     TargetKind,
-    is_ghost_tutor_ritual,
     is_imbuing_ritual,
 )
 from world.magic.crossing.handlers import (
@@ -105,7 +111,6 @@ from world.magic.models import (
     Gift,
     GlimpseTag,
     PendingAlteration,
-    PendingRitualEffect,
     PoseEndorsement,
     Resonance,
     ResonanceGrant,
@@ -124,6 +129,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.perks import ThreadPerk
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -308,7 +314,7 @@ class AffinityViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None  # Three rows; a picker needs all of them.
 
 
-class ResonanceViewSet(viewsets.ReadOnlyModelViewSet):
+class ResonanceViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only list of Resonance rows with their Affinity, for pickers.
 
     The character-creation Gift stage lists every Resonance and stores the chosen
@@ -487,7 +493,7 @@ def _facet_match(facet: Facet, *, matched: bool) -> dict[str, object]:
     return data
 
 
-class GiftViewSet(viewsets.ModelViewSet):
+class GiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for Gift records.
 
@@ -871,7 +877,7 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(aura).data)
 
 
-class CharacterResonanceViewSet(viewsets.ModelViewSet):
+class CharacterResonanceViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterResonance records.
 
@@ -906,7 +912,7 @@ class CharacterResonanceViewSet(viewsets.ModelViewSet):
         return queryset.filter(character_sheet_id__in=sheet_ids)
 
 
-class CharacterGiftViewSet(viewsets.ModelViewSet):
+class CharacterGiftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
     """
     ViewSet for CharacterGift records.
 
@@ -1585,11 +1591,11 @@ class RitualViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return RitualSerializer
 
     def get_serializer_context(self) -> dict:
-        """Add the ritual ids the character the requester acts as knows, once for the page."""
+        """Add the character the requester acts as and the ritual ids they know, once a page."""
         context = super().get_serializer_context()
-        context["known_ritual_ids"] = known_ritual_ids_for_persona(
-            self.request.user, self.acting_persona
-        )
+        persona = self.acting_persona
+        context["known_ritual_ids"] = known_ritual_ids_for_persona(self.request.user, persona)
+        context["acting_sheet"] = None if persona is None else persona.character_sheet
         return context
 
     def get_queryset(self):
@@ -1661,18 +1667,19 @@ def _resolve_retune_kwargs(kwargs: dict) -> Response | None:
     return None
 
 
-def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
-    """``asdict`` dict factory that sends a model instance as its ``{id, name}`` reference.
+def _model_ref(value: object) -> object:
+    """A model instance as its ``{id, name}`` reference; anything else unchanged.
 
-    A service result may carry the rows it acted on (the Ritual of Falling returns its
-    from/to ``Affinity``); the JSON encoder cannot serialize a model.
+    A service result may be, or carry, the rows it acted on (the Rite of Attunement returns the
+    item, the Ritual of Falling its from/to ``Affinity``); the JSON encoder cannot serialize a
+    model.
     """
-    from django.db.models import Model  # noqa: PLC0415
+    return {"id": value.pk, "name": str(value)} if isinstance(value, Model) else value
 
-    return {
-        key: ({"id": value.pk, "name": str(value)} if isinstance(value, Model) else value)
-        for key, value in pairs
-    }
+
+def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
+    """``asdict`` dict factory that sends each model instance as its reference."""
+    return {key: _model_ref(value) for key, value in pairs}
 
 
 class RitualPerformView(APIView):
@@ -1735,30 +1742,6 @@ class RitualPerformView(APIView):
         return _validate_imbuing_amount(kwargs)
 
     @staticmethod
-    def _resolve_ghost_tutor_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:  # noqa: ARG004
-        """Resolve the ghost-tutor ``tradition_id`` kwarg in place.
-
-        Returns a 400 ``Response`` on invalid input, else ``None`` (with
-        ``kwargs["tradition"]`` resolved to an active ``Tradition`` instance).
-        """
-        from world.magic.models import Tradition  # noqa: PLC0415
-
-        tradition_id = kwargs.pop("tradition_id", None)
-        if not isinstance(tradition_id, int):
-            return Response(
-                {"detail": "Summoning a ghost tutor requires a tradition."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        tradition = Tradition.objects.filter(pk=tradition_id, is_active=True).first()
-        if tradition is None:
-            return Response(
-                {"detail": "No active tradition with that id."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        kwargs["tradition"] = tradition
-        return None
-
-    @staticmethod
     def _resolve_target_affinity_kwargs(kwargs: dict) -> Response | None:
         """Resolve the Ritual of Falling's ``target_affinity`` id in place.
 
@@ -1784,9 +1767,9 @@ class RitualPerformView(APIView):
     ) -> Response | None:
         """Turn the primitive-only kwargs surface into the objects the action wants.
 
-        Imbuing takes a Thread and carries ``thread_id``; ghost-tutor summoning takes
-        a Tradition and carries ``tradition_id`` (#2460). Returns an error Response
-        when either cannot be resolved, or None when the kwargs are ready.
+        Imbuing takes a Thread and carries ``thread_id``; a ritual whose form offers a pick
+        carries the picked row's id. Returns an error Response when a thread, resonance or
+        affinity cannot be resolved, or None when the kwargs are ready.
         """
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
@@ -1806,11 +1789,28 @@ class RitualPerformView(APIView):
         error = self._resolve_target_resonance_kwargs(kwargs)
         if error is not None:
             return error
-        if is_ghost_tutor_ritual(
-            name=ritual.name, service_function_path=ritual.service_function_path
-        ):
-            return self._resolve_ghost_tutor_kwargs(sheet, kwargs)
-        return self._resolve_target_affinity_kwargs(kwargs)
+        error = self._resolve_target_affinity_kwargs(kwargs)
+        if error is None:
+            self._resolve_chosen_row(sheet, ritual, kwargs)
+        return error
+
+    @staticmethod
+    def _resolve_chosen_row(sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> None:
+        """Turn the picked row's id into the row, in place, for a ritual whose form offers one.
+
+        Only a row the form offers this character is taken. One that is missing or not offered
+        is left out, and the action refuses the ritual in words (#5765). An affinity is
+        resolved before this, and ``perform_fall`` refuses one whose path is shut.
+        """
+        from world.magic.services.ritual_form import chosen_row, ritual_choice  # noqa: PLC0415
+
+        choice = ritual_choice(ritual)
+        if choice is None or isinstance(kwargs.get(choice.kwarg), Model):
+            return
+        row = chosen_row(choice, sheet, kwargs.pop(choice.field, None))
+        kwargs.pop(choice.kwarg, None)  # a bare number under the service's own name
+        if row is not None:
+            kwargs[choice.kwarg] = row
 
     @staticmethod
     def _resolve_owned_thread_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:
@@ -1854,28 +1854,35 @@ class RitualPerformView(APIView):
             return Response({"detail": err.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return None
 
-    def _run_imbue_finisher(self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> Response:
-        """Fuse the telnet ``thread imbue`` finisher onto a web-hosted Rite of Imbuing.
+    def _run_imbue_finisher(
+        self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict, components: list
+    ) -> Response:
+        """Perform a web-hosted Rite of Imbuing and the telnet ``thread imbue`` finisher.
 
         The canonical rite is CEREMONY-kind: performing it only mints the
         PendingRitualEffect the telnet finisher consumes. The web is the
-        "specialized host UI" (Ritual.client_hosted) and sends one POST, so the
-        finisher runs here -- without it the pending effect was created and the
-        imbue silently never happened (2026-07 audit).
+        "specialized host UI" (Ritual.client_hosted) and sends one POST, so both
+        run here -- without the finisher the pending effect was created and the
+        imbue silently never happened (2026-07 audit). A refused imbue leaves no
+        rite in progress and nothing spent (#5123, #5827).
         """
         from actions.definitions.imbue import ImbueAction  # noqa: PLC0415
+        from actions.definitions.ritual import perform_rite_and_finish  # noqa: PLC0415
 
-        finisher_result = ImbueAction().run(
-            actor=sheet.character,
-            thread=kwargs["thread"],
-            amount=kwargs["amount"],
-            resonance_id=kwargs["resonance"].pk,
+        actor = sheet.character
+        finisher_result = perform_rite_and_finish(
+            actor,
+            ritual,
+            lambda: ImbueAction().run(
+                actor=actor,
+                thread=kwargs["thread"],
+                amount=kwargs["amount"],
+                resonance_id=kwargs["resonance"].pk,
+            ),
+            components=components,
+            **kwargs,
         )
         if not finisher_result.success:
-            # The web sends one POST and has no later finisher to complete the rite, so a
-            # refused imbue ends it: left pending, the next valid imbue would be answered
-            # "A Rite of Imbuing is already in progress." (#5123).
-            PendingRitualEffect.objects.filter(character=sheet, ritual=ritual).delete()
             return Response({"detail": finisher_result.message}, status=status.HTTP_400_BAD_REQUEST)
         imbue_result = finisher_result.data.get("result")
         return Response(
@@ -1918,6 +1925,11 @@ class RitualPerformView(APIView):
 
         from actions.definitions.ritual import PerformRitualAction  # noqa: PLC0415
 
+        # The canonical Rite of Imbuing is CEREMONY-kind, and the web sends one POST
+        # for the rite and its finisher.
+        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
+            return self._run_imbue_finisher(sheet, ritual, kwargs, components)
+
         # Both telnet and web converge on PerformRitualAction.run() (#1331).
         # run() does not propagate the ritual-surface exceptions: the action
         # catches them and returns a failure ActionResult whose ``message`` is
@@ -1934,29 +1946,20 @@ class RitualPerformView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # The canonical Rite of Imbuing is CEREMONY-kind: performing it only
-        # mints the PendingRitualEffect the telnet ``thread imbue`` finisher consumes.
-        # The web is the "specialized host UI" (Ritual.client_hosted) and sends
-        # one POST — fuse the finisher here so thread/amount actually apply
-        # (2026-07 audit: without this the pending effect was created and the
-        # imbue silently never happened).
-        if imbuing and ritual.execution_kind == RitualExecutionKind.CEREMONY:
-            return self._run_imbue_finisher(sheet, ritual, kwargs)
-
         result = action_result.data.get("result")
+        # The action's line, which a service result may extend (the thread retune does), so
+        # the web shows what telnet prints.
         payload: dict = {
             "ritual_id": ritual.pk,
             "execution_kind": ritual.execution_kind,
+            "message": action_result.message,
         }
         if ritual.execution_kind == RitualExecutionKind.SERVICE and result is not None:
-            # The action's line, which a service result may extend (the thread retune does),
-            # so the web shows what telnet prints.
-            payload["message"] = action_result.message
             payload["new_perks_open"] = bool(action_result.data.get("new_perks_open"))
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
-                else result
+                else _model_ref(result)
             )
         return Response(payload, status=status.HTTP_200_OK)
 
@@ -2418,8 +2421,12 @@ class SineatingPendingOfferViewSet(viewsets.ReadOnlyModelViewSet):
         # The characters the requester plays now, a lent NPC included (the loan-aware rule the
         # Sineating options and decline surfaces use), never a bare tenure join.
         played = [entry.character_sheet_id for entry in self.request.user.cached_roster_entries]
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
+
+        offers = SineatingPendingOffer.objects.filter(sineater_sheet_id__in=played)
+        shown = shown_tether_offers(offers.select_related("sinner_sheet", "sineater_sheet"))
         return (
-            SineatingPendingOffer.objects.filter(sineater_sheet_id__in=played)
+            offers.filter(pk__in=[offer.pk for offer in shown])
             .select_related("sinner_sheet", "scene", "resonance")
             .order_by("-created_at")
         )
@@ -2449,8 +2456,12 @@ class PendingStageAdvanceOfferViewSet(viewsets.ReadOnlyModelViewSet):
         from world.magic.models.soul_tether import PendingStageAdvanceOffer  # noqa: PLC0415
 
         played = [entry.character_sheet_id for entry in self.request.user.cached_roster_entries]
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
+
+        offers = PendingStageAdvanceOffer.objects.filter(sineater_sheet_id__in=played)
+        shown = shown_tether_offers(offers.select_related("sinner_sheet", "sineater_sheet"))
         return (
-            PendingStageAdvanceOffer.objects.filter(sineater_sheet_id__in=played)
+            offers.filter(pk__in=[offer.pk for offer in shown])
             .select_related("sinner_sheet", "scene", "resonance")
             .order_by("-created_at")
         )
@@ -2823,7 +2834,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualDefineSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         try:
@@ -2868,7 +2880,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualSetUpSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         sheet = named_sheet(request)
@@ -2902,7 +2915,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualAttuneSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         sheet = named_sheet(request)
@@ -3035,7 +3049,7 @@ class SettlingRiteView(APIView):
             # The same {detail} shape an action refusal has: the player reads the sentence,
             # never the request field it came from.
             return Response(
-                {"detail": _plain_detail(serializer.errors)},
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
@@ -3154,7 +3168,7 @@ class MagicProgressionView(ActingPersonaMixin, APIView):
         )
 
         sheet = acting_sheet(self)
-        stages = build_progression_dashboard(sheet)
+        stages = build_progression_dashboard(sheet, is_staff=request.user.is_staff)
         return Response({"stages": ProgressionStageSerializer(stages, many=True).data})
 
 
@@ -3287,6 +3301,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     - fire: initiator-only, threshold-gated
     """
 
+    # Every write is the acting character's (``acting_persona``, #5593): the invitation
+    # answered, the anima paid and the right to fire or cancel. Reading covers every
+    # character in ``readable_sheet_ids``. A comment, not the docstring, which
+    # is published as each endpoint's description.
+
     pagination_class = None
     filter_backends = [DjangoFilterBackend]
     filterset_class = RitualSessionFilterSet
@@ -3302,20 +3321,14 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         context = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated:
-            context["my_sheet_ids"] = set(
-                RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids()
-            )
+            context["my_sheet_ids"] = readable_sheet_ids(user)
         return context
 
     def get_queryset(self):
         """Scope to sessions where user is initiator or invited participant."""
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import (  # noqa: PLC0415
-            RitualSession,
-            RitualSessionParticipant,
-            RitualSessionReference,
-        )
+        from world.magic.models.sessions import RitualSessionReference  # noqa: PLC0415
 
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
@@ -3327,14 +3340,22 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             ),
             Prefetch(
                 "references",
-                queryset=RitualSessionReference.objects.all(),
+                queryset=RitualSessionReference.objects.select_related("ref_covenant"),
                 to_attr="references_cached",
             ),
         )
+        if self.action == "list":
+            # One that ran out is left out of the list; asked for by id it still answers,
+            # so that accepting or firing it is refused in words.
+            qs = qs.filter(expires_at__gt=timezone.now())
         user = self.request.user
+        my_sheet_ids = readable_sheet_ids(user)
+        if self.action == "list":
+            from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
+
+            qs = qs.exclude(pk__in=sessions_closed_to(my_sheet_ids))
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)
@@ -3401,19 +3422,15 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         Response: RitualSessionDetailSerializer (201) — includes the new
         session's id so the frontend can navigate to its detail page.
         """
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
+        from world.magic.services.sessions import SESSION_REFUSALS  # noqa: PLC0415
+
+        serializer = RitualSessionDraftSerializer(
+            data=request.data, context={"request": request, "view": self}
         )
-
-        serializer = RitualSessionDraftSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
-
         try:
             self.perform_create(serializer)
-        except RitualSessionError as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         out = RitualSessionDetailSerializer(
             serializer.instance, context={"request": request, "view": self}
@@ -3440,16 +3457,14 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             RitualSessionDetailSerializer,
         )
         from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
             accept_session,
             fire_session,
             invitation_to_answer,
         )
-        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3474,7 +3489,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 # Still waiting on other participants — session survives; fall through
                 # to the normal accepted-state response below.
                 pass
-            except ClassLevelAdvancementError as exc:
+            except SESSION_REFUSALS as exc:
                 return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
             else:
                 # fire_session deletes the session row on success — nothing left to
@@ -3499,9 +3514,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3513,8 +3526,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except RitualSessionError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         # If session was deleted by the decline, return 204.
-        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
-
         if not RitualSession.objects.filter(pk=session_pk).exists():
             return Response(status=status.HTTP_204_NO_CONTENT)
         session.refresh_from_db()
@@ -3526,7 +3537,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Pay anima into the session's pool (#3001): channel, prick, gash, or sacrifice."""
         from world.magic.constants import AnimaContributionKind, ParticipantState  # noqa: PLC0415
         from world.magic.exceptions import RitualPoolError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionContributeSerializer,
             RitualSessionDetailSerializer,
@@ -3534,8 +3544,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         from world.magic.services import ritual_pool  # noqa: PLC0415
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
+        my_sheet_ids = acting_sheet_ids(self)
         contributor_sheet = None
         if session.initiator_id in my_sheet_ids:
             contributor_sheet = session.initiator
@@ -3595,22 +3604,24 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def fire(self, request: Request, pk: int | None = None) -> Response:
-        """Initiator-only fire. Returns {result_kind, result_id} envelope."""
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
+        """Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
+        """
+        from django.db.models import Model  # noqa: PLC0415
+
         from world.magic.constants import ParticipationRule  # noqa: PLC0415
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-            SoulTetherError,
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
+            fire_session,
         )
-        from world.magic.services.sessions import fire_session  # noqa: PLC0415
 
         session = self.get_object()
         rule = session.ritual.participation_rule
         try:
             result = fire_session(session=session)
-        except (RitualSessionError, SoulTetherError) as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         if rule == ParticipationRule.FORMATION:
             result_kind = "covenant"
@@ -3621,7 +3632,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             result_kind = "capstone"
         else:
             result_kind = "unknown"
-        result_id = result.pk if result is not None else None
+        result_id = result.pk if isinstance(result, Model) else None
         return Response(
             {"result_kind": result_kind, "result_id": result_id},
             status=status.HTTP_200_OK,

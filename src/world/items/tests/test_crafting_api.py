@@ -13,6 +13,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.services import difficulty_points
 from world.items.factories import (
@@ -448,13 +449,12 @@ class CraftingQuoteSerializerStationStatusTests(TestCase):
         self.assertIsNone(data["station_status"])
 
 
-class ItemCreateBrowseAndQuoteTests(CraftingApiTestCase):
+class ItemCreateBrowseAndQuoteTests(ApiClientMixin, CraftingApiTestCase):
     """GET /api/items/crafting/create/recipes/ + /quote/ (#2240)."""
 
     def setUp(self) -> None:
         super().setUp()
-        # The tab's own character, as the web client's ``apiFetch`` sends it.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+        self.client = self.api_as(self.owner_sheet.character)
 
     def _craftable_template(self):
         from world.items.models import ItemTemplate

@@ -659,10 +659,10 @@ describe('YourTurn — Task 7.2 combo upgrade', () => {
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
     expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Hero (you)');
-    expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Attack · Firebolt');
+    expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Attack Firebolt');
     expect(screen.getByTestId('combo-slot-3-2')).toHaveTextContent('Ally One');
     expect(screen.getByTestId('combo-slot-3-2')).toHaveTextContent(
-      'Defense (Fire, Shield role) · Bulwark'
+      'Defense (Fire, Shield role) Bulwark'
     );
     expect(screen.getByTestId('combo-rider-3')).toHaveTextContent('+7 damage, bypasses soak');
     expect(screen.getByTestId('combo-upgrade-btn-3')).not.toBeDisabled();
@@ -1268,7 +1268,7 @@ describe('YourTurn — flee declaration', () => {
 
     expect(screen.getByTestId('flee-declared-badge')).toBeInTheDocument();
     expect(screen.getByTestId('flee-declared-badge')).toHaveTextContent(
-      'Fleeing: resolves at end of round'
+      'Fleeing at the end of the round'
     );
     // Flee button should be hidden when already declared.
     expect(screen.queryByTestId('flee-btn')).not.toBeInTheDocument();
@@ -1409,7 +1409,7 @@ describe('YourTurn — cover declaration', () => {
     await userEvent.click(confirmBtn);
 
     expect(mockCoverMutate).toHaveBeenCalledWith(
-      3,
+      { allyParticipantId: 3, allyName: 'Ally Three' },
       expect.objectContaining({ onError: expect.any(Function) })
     );
   });
@@ -2363,98 +2363,6 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
 });
 
 // ---------------------------------------------------------------------------
-// YourTurn — first-timer wayfinding tooltips (#2157)
-// ---------------------------------------------------------------------------
-
-describe('YourTurn — first-timer wayfinding tooltips (#2157)', () => {
-  it('labels the Focused Action section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Focused Action')).toHaveAttribute(
-      'title',
-      "Your primary declared action this round, the technique or maneuver you're committing to."
-    );
-  });
-
-  it('labels the Clash Contributions section for a first-timer', () => {
-    setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
-
-    render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getByText('Clash Contributions')).toHaveAttribute(
-      'title',
-      'Add to an ongoing team Clash instead of acting alone this round.'
-    );
-  });
-
-  it('labels the Passive Actions section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Passive Actions')).toHaveAttribute(
-      'title',
-      "Secondary declarations in categories your Focused Action doesn't use; they resolve alongside it."
-    );
-  });
-
-  it('labels the Combo Upgrades section for a first-timer', () => {
-    setupMocks({
-      combos: [makeCombo({ combo_id: 1, combo_name: 'Tidewall' })],
-    });
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Combo Upgrades')).toHaveAttribute(
-      'title',
-      'Upgrade your Focused Action into a known multi-slot combo, if you qualify this round. A combo with open slots shows what an ally still needs to declare.'
-    );
-  });
-
-  it('labels the Thread Pull row for a first-timer', async () => {
-    setupMocks();
-    // The row shows once a focused technique is chosen (#3771).
-    mockActionDeclarationCard.mockImplementation(
-      ({ actionContext, onContextChange }: CardProps) => (
-        <button
-          type="button"
-          data-testid={`pick-technique-${actionContext.slot}`}
-          onClick={() => onContextChange({ ...actionContext, effort: 'MEDIUM', techniqueId: 7 })}
-        >
-          pick
-        </button>
-      )
-    );
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-    await userEvent.click(screen.getByTestId('pick-technique-focused'));
-
-    expect(screen.getByText('✦ Thread Pull')).toHaveAttribute(
-      'title',
-      "Draw on a bonded Thread to empower this round's action."
-    );
-  });
-
-  it('labels the Maneuvers section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps({ encounter: makeEncounter() })} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getByText('Maneuvers')).toHaveAttribute(
-      'title',
-      'Flee the encounter, Cover an ally, or Guard an ally with your body or a protective technique, instead of declaring an offensive or defensive action.'
-    );
-  });
-});
-
-// ---------------------------------------------------------------------------
 // #3573 - Guard consent toggle (fee readout) + ward-cast consent
 // ---------------------------------------------------------------------------
 
@@ -2953,7 +2861,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4 },
+      kwargs: { ally_participant_id: 4, labels: { ally_participant_id: 'Ally Four' } },
     });
   });
 
@@ -2989,7 +2897,11 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4, resonance_id: 32 },
+      kwargs: {
+        ally_participant_id: 4,
+        labels: { ally_participant_id: 'Ally Four' },
+        resonance_id: 32,
+      },
     });
   });
 
@@ -3011,7 +2923,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_succor',
-      kwargs: { ally_participant_id: 5 },
+      kwargs: { ally_participant_id: 5, labels: { ally_participant_id: 'Ally Five' } },
     });
   });
 });
@@ -3217,7 +3129,7 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_charge',
-      kwargs: { opponent_id: 20, technique_id: 77 },
+      kwargs: { opponent_id: 20, technique_id: 77, labels: { opponent_id: 'Bandit' } },
     });
   });
 
@@ -3285,7 +3197,7 @@ describe('YourTurn — compulsion', () => {
 
     expect(screen.getByTestId('compulsion-banner')).toHaveTextContent('Berserk compels');
     expect(screen.getByTestId('compulsion-declare-note')).toHaveTextContent(
-      'If you declare nothing, you attack, as today.'
+      'If you declare nothing, you attack.'
     );
     expect(screen.getByTestId('compulsion-difficulty-flee')).toHaveTextContent('Daunting');
     expect(screen.queryByTestId('compulsion-mark-cover')).not.toBeInTheDocument();
@@ -3453,7 +3365,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_strike',
-      kwargs: { opponent_id: 20, weapon_id: 9 },
+      kwargs: { opponent_id: 20, weapon_id: 9, labels: { opponent_id: 'Bandit' } },
     });
   });
 

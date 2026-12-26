@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.currency.models import (
     ContributionRecord,
@@ -41,7 +42,6 @@ from world.currency.services import (
     get_or_create_purse,
     get_or_create_treasury,
 )
-from world.roster.models import RosterEntry
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona
@@ -137,9 +137,11 @@ class OrgBooksViewSet(ActingPersonaMixin, viewsets.ViewSet):
         persona = self.acting_persona
         if persona is None:
             return Response([])
-        memberships = persona.organization_memberships.select_related(
-            "organization", "organization__org_type", "rank"
-        ).order_by("rank__tier", "organization__name")
+        memberships = (
+            persona.organization_memberships.active()
+            .select_related("organization", "organization__org_type", "rank")
+            .order_by("rank__tier", "organization__name")
+        )
         rows = [
             {
                 "organization_id": m.organization.pk,
@@ -240,18 +242,15 @@ def _require_member_org(persona: Persona | None, pk: str | None):
     persona's org books are reachable while that face is worn, and a player's other faces
     never leak. No persona means no membership, so the gate denies.
     """
-    from world.societies.models import Organization, OrganizationMembership  # noqa: PLC0415
+    from world.societies.membership_services import (  # noqa: PLC0415
+        active_membership_for_persona,
+    )
+    from world.societies.models import Organization  # noqa: PLC0415
 
     organization = Organization.objects.filter(pk=pk).first()
     if organization is None:
         raise NotFound(_MSG_NO_ORG)
-    is_member = (
-        persona is not None
-        and OrganizationMembership.objects.filter(
-            persona=persona, organization=organization
-        ).exists()
-    )
-    if not is_member:
+    if persona is None or active_membership_for_persona(organization, persona) is None:
         raise PermissionDenied(_MSG_NOT_MEMBER)
     return organization
 
@@ -382,7 +381,8 @@ def _books_payload(organization) -> dict:
 class CharacterPurseView(APIView):
     """Read-only personal purse for the status surfaces (#1446).
 
-    Visibility: staff, or an account with an active tenure on the character.
+    Visibility: staff, or an account that may play the character now (a lent NPC is its
+    borrower's, #4418).
     Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
     at zero so a coinless character still reads cleanly.
     """
@@ -392,11 +392,7 @@ class CharacterPurseView(APIView):
     def _can_view(self, request: Request, character_id: int) -> bool:
         if request.user.is_staff:
             return True
-        return (
-            RosterEntry.objects.for_account(request.user)
-            .filter(character_sheet_id=character_id)
-            .exists()
-        )
+        return account_may_play(request.user, character_id)
 
     @extend_schema(responses=CharacterPurseSerializer)
     def get(self, request: Request, character_id: int) -> Response:

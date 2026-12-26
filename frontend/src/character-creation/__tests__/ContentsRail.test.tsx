@@ -27,7 +27,7 @@ function renderRail(props: Partial<Parameters<typeof ContentsRail>[0]> = {}) {
   );
 }
 
-const row = (label: string) => screen.getByText(label).closest('li')!;
+const row = (label: string) => screen.getByText(label, { selector: 'li *' }).closest('li')!;
 
 describe('ContentsRail', () => {
   it('lists the ten chapters with Arabic numerals and marks the current one', () => {

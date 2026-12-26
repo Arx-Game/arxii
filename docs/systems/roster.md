@@ -221,8 +221,8 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `cached_selected_entry` (the durable selection with its sheet and character, #4413; what
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
-(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older `cached_primary_persona_ids`
-and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
+(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older
+`played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
 `RosterTenure` save clears them all; `CharacterCodexKnowledge` and `Persona`
 each walk `... -> current_tenure -> player_data -> account` on
 save/delete. "Available" (active roster, not retired) stays one definition:
@@ -277,7 +277,7 @@ tenure whose character is neither `FROZEN` nor `RETIRED`, by an open `CharacterD
 and by a pending `RosterApplication`, so the slot is reserved the moment work starts.
 `assert_slot_available(account, wants_activity_requirement=...)` raises
 `SlotsFullError` (`slots_full` / `activity_slot_full`) with a message that names what
-to free. Callers: `can_create_character`, `RosterApplicationCreateSerializer`,
+to free, a pending application as an application (#5751). Callers: `can_create_character`, `RosterApplicationCreateSerializer`,
 `RosterApplication.approve` (re-checked with the application left out), the account
 payload (`character_slots`, and `can_create_characters` now also needs a free slot),
 telnet `@characters`.
@@ -296,7 +296,8 @@ them. The beta cutover relies on this to leave original characters on the Availa
 (#3055, ADR-3055).
 
 **Freeing a slot.** An original character is *frozen* (`freeze_character`, 30-day thaw
-cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A roster
+cooldown, `activity_state=FROZEN`; the tenure stays) and later *thawed*. A thaw refused
+during the cooldown counts the wait in whole days, rounded up (#5839). A roster
 character is *given up* (`release_tenure`): the tenure ends and the entry returns to
 the Available shelf, refused while the character is puppeted. Both are player actions
 on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}/freeze/`,
@@ -331,7 +332,7 @@ on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `PlayerMail` | Tenure-targeted mail with threading | `sender_tenure` (FK, nullable), `recipient_tenure` (FK), `subject`, `message`, `sent_date`, `read_date`, `archived`, `in_reply_to` (FK self) |
+| `PlayerMail` | Tenure-targeted mail with threading. A player may write to a tenure `listed_for` them or one that wrote to them (#5692) | `sender_tenure` (FK, nullable), `recipient_tenure` (FK), `subject`, `message`, `sent_date`, `read_date`, `archived`, `in_reply_to` (FK self) |
 
 ### Families
 
@@ -527,7 +528,8 @@ The board and journal feeds did that until #5585.
   shelves (e.g. NPC) never surface to players (#2728).
 
 ### Entries (`/api/roster/entries/`)
-- `GET /api/roster/entries/` - List roster entries with character data
+- `GET /api/roster/entries/` - List roster entries with character data; `?gender=` compares
+  the gender's key (`male`, `female`, `non_binary`), #5788
 - `GET /api/roster/entries/{id}/` - Entry detail
 - `GET /api/roster/entries/mine/` - Current user's characters (authenticated).
   `MyRosterEntrySerializer` annotates `unread_narrative_count` (#3412 slice 2 — the
@@ -559,7 +561,8 @@ The board and journal feeds did that until #5585.
   `{"closed": n}`. The way a tab with no socket of its own takes the character off
   the grid, and the "Every connection" choice from a tab that has one. Foreign or
   unknown ids are refused like `select`.
-- `POST /api/roster/entries/{id}/apply/` - Apply for a character (requires verified email)
+- `POST /api/roster/entries/{id}/apply/` - Apply for a character (requires verified email;
+  `message` of 50 to 2000 characters, which the form counts and states)
 - `POST /api/roster/entries/{id}/set_profile_picture/` - Wear a look (`tenure_media_id`), through `wear_look`: only a look that is not NSFW, not hidden, and is the current tenure's upload or the character's art. Its player or staff only
 - `POST /api/roster/entries/select/` - Set/clear the account's durable character selection
 - `POST /api/roster/entries/{id}/freeze/`, `/thaw/`, `/give-up/` - Slot actions on the
@@ -583,13 +586,29 @@ The board and journal feeds did that until #5585.
   character a page is about (the sheet page showing another of the player's
   characters) is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 
+  Pages that act or keep state for the tab's character: an NPC conversation
+  (`/api/npc-services/interactions/`) is one per character in `request.session`, and
+  `start` replaces the one that character left, and writes no rapport when it does
+  (each choice has already added what it moved, on the web and at the command line); the room character picker
+  lists her room; favorites, organization applications, the crisis judgment and the speaker offered on joining a channel are
+  hers. Item, outfit and purse reads and item writes ask `account_may_play`, so a
+  lent NPC's things are its borrower's while the loan runs and not its owner's.
+
 **Filters:** `RosterEntryFilterSet` via DjangoFilterBackend — `gender`, `char_class`, `name`,
 `roster`, and `realm` (#3725: a realm slug, matched on the sheet's true profile
 `origin_realm`; an unknown slug matches nothing). The roster page reads `?realm=` and
 offers a realm select; a realm page's Characters section hands off with it.
 
+**Who is listed:** `RosterEntry.objects.listed_for(user)`. Staff see every entry; anyone
+else sees an NPC-shelf entry only when they hold its active tenure or created it (#3426).
+The entries and the tenure search below both start from it, and so do the fields that name a
+character by its tenure or entry: `allowed_tenure` and `blocked_tenure` of the consent lists
+and `friend` of the friends list. Any other id is answered like one that does not exist
+(#5692).
+
 ### Tenures (`/api/roster/tenures/`)
-- `GET /api/roster/tenures/` - List tenures with search by character name
+- `GET /api/roster/tenures/` - List tenures with search by character name, of the entries
+  `listed_for` the caller (#5692)
 - `GET /api/roster/tenures/mine/` - Current user's active tenures (for dropdown selection)
 
 ### Mail (`/api/roster/mail/`) — the OOC player-to-player mail surface (#2160, ADR-0226)
@@ -610,7 +629,7 @@ in the header (`UnreadMailBadge`), mark-read-on-open in `ReceivedMailList`. No t
 command. In-character letters are a different, built system (persona-addressed, delayed,
 can carry coin and items): see [missives.md](missives.md).
 
-### Applications (`/api/roster/applications/`) - staff review queue (#3265)
+### Applications (`/api/roster/applications/`) - staff review queue (#3265) and withdrawal (#5751)
 - `GET /api/roster/applications/` - List applications; `?status=` filters by
   `ApplicationStatus` (`pending`/`approved`/`denied`/`withdrawn`), defaulting to
   pending-only when omitted (`RosterApplicationFilterSet.qs`) so the queue opens on
@@ -620,8 +639,13 @@ can carry coin and items): see [missives.md](missives.md).
   "review_notes"}` drives `RosterApplication.approve()`/`.deny()`
 - `GET /api/roster/applications/pending-count/` - Count of pending applications, for
   the staff hub badge
+- `POST /api/roster/applications/{id}/withdraw/` - The player who applied takes back a
+  pending application (`RosterApplication.withdraw()`), which frees its slot (#5751). 204;
+  400 with a `detail` once staff have answered it. Gated by `IsApplicant`: nobody else
+  passes, staff included. The **Withdraw** button is on the pending notice of the character
+  page (`ApplicationSlot`), and the full Hall tile links there
 
-All four routes are staff-only, gated by `CanApproveApplications`
+The other four routes are staff-only, gated by `CanApproveApplications`
 (`PlayerData.can_approve_applications()` - staff only; #3726 removed the
 trust-evaluation placeholders that used to sit beside it). Distinct from `character_creation`'s DraftApplication review: this
 queue is players applying for staff-authored characters already on the Available
@@ -785,10 +809,45 @@ the tab's own.
   of the account's; later refetches leave it alone, so one tab's switch never moves
   another's. `active`/`sessions` stay the live-session fields (ADR-0247's Gatefold
   redirect and every in-game component read those). Writers: the Hall picker
-  (`CharactersBand`) writes the tab identity and the column; the in-game switches
-  (`GameTopBar` avatars, `GameWindow` puppet tabs) write the tab identity always and
-  the column only when the switch opens a socket, just before the connect (login
-  puppets the column, ADR-0294).
+  (`CharactersBand`) and the end of an NPC loan (`useLoanEndFallback`) write the tab
+  identity and the column without connecting; every switch of a tab that brings the
+  character into the world goes through `switchTabCharacter`.
+- **One function switches a tab (#5844).** `switchTabCharacter`
+  (`frontend/src/store/switchTabCharacter.ts`) is called by the header avatars, the
+  puppet tabs and the trade, whisper and consent notices. It writes the tab identity,
+  sets it in the store, brings up or starts the session and, when the character has no
+  open connection, saves the column and waits for that before it connects (login puppets
+  the column, ADR-0294). A failed save still connects. A notice reads the roster and the
+  sessions when it is pressed: an ended session is started again, and a character the
+  player no longer has is left alone. The whisper and trade notices know a character by
+  its session's name, so for a name the roster no longer lists (a rename while played)
+  they only bring up the session already open under it.
+- **A socket that opens by itself saves first (#5844).** The automatic reconnect (the
+  wake resume included) always saves the socket's character before it opens. The game
+  page's arrival (a reload) saves unless an account read in the last 10 s already names
+  it. Both give up on a save after 3 s and connect. Two tabs that reconnect together can
+  still cross; `isAnotherCharactersEntry` in `useGameSocket.ts` keeps the other
+  character's room off the page. After a restart of the server a socket can stay listed
+  under the character it first logged in as, so the guard also drops that character's
+  rooms once the socket's own has arrived. Its text lines still arrive. A typed `ic`
+  is not dropped: the switch line names the new character to that session alone, and
+  its rooms are shown. The game
+  page's Reconnect and Retry buttons go through `switchTabCharacter`, so they save too.
+  Every button or notice that asks for a connection uses `useGameSocket().reconnect`, not
+  `connect`: both Reconnect buttons, "Try again", the character pictures and tabs, and
+  "View" and "Switch" on a notice. It also replaces a socket that is open but never entered
+  (the server refused the character, or has not answered), which `connect` leaves alone.
+  "Try again" replaces the socket of a character who had entered too, after saving the
+  choice. After a refusal a scene's banner shows the server's own sentence.
+- **A switch asks the server again (#5831).** Most query keys do not name the
+  character, so `useRefetchOnCharacterSwitch` (`frontend/src/store/`, mounted by
+  `AuthProvider`) marks every kept answer but `['account']` old when this tab's
+  character changes, cancels the requests still out, and refetches what is on the
+  screen. The first character of a fresh tab is no switch, and neither is leaving the
+  world, which keeps the tab's stored character. After "Clear Active
+  Character", a list that already shows something is refetched once the account
+  says that none is saved, because a request with no header is answered for the
+  saved one.
 - **`gameSlice`** (`frontend/src/store/gameSlice.ts`) mirrors
   `PlayerData.selected_entry_id`/`selected_entry` as `active`/`activeEntryId`
   beside `browsingEntryId`. **Known wart:** the slice keys sessions by character

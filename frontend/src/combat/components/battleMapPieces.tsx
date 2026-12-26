@@ -63,7 +63,7 @@ export function LabelChip({
         fill={LABEL_BG}
         fillOpacity={0.75}
       />
-      <text x={left} y={y} fontFamily={DISPLAY_FONT} fontSize={11} letterSpacing={0.5} fill={color}>
+      <text x={left} y={y} fontFamily={DISPLAY_FONT} fontSize={11} fill={color}>
         {text}
       </text>
       {badges && (

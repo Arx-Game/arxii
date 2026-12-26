@@ -15,6 +15,12 @@ _EVENT_ERROR_MESSAGES: dict[str, str] = {
     "INVITE_MODIFY_ACTIVE": "Cannot modify invitations on an active or finished event.",
     "INVITE_DUPLICATE": "This target is already invited.",
     "PRIVATE_IN_PUBLIC_ROOM": "A private event cannot be held in a publicly-listed room.",
+    "ROOM_NOT_YOURS": (
+        "To hold an event in that room you need a tenancy there. "
+        "Any publicly listed room is open to you."
+    ),
+    "SCENE_ALREADY_ACTIVE": "A scene is already active here. The event can start once it ends.",
+    "INVITE_NOT_YOUR_FACE": "You can only invite as one of your own characters.",
     "RSVP_NOT_PERSONA": "Only persona invitations can be RSVP'd.",
     "RSVP_NOT_YOURS": "That invitation is not yours to respond to.",
     "RSVP_CLOSED": "Cannot RSVP to an invitation for an active or finished event.",
@@ -55,6 +61,9 @@ class EventError(Exception):
     INVITE_MODIFY_ACTIVE = _EVENT_ERROR_MESSAGES["INVITE_MODIFY_ACTIVE"]
     INVITE_DUPLICATE = _EVENT_ERROR_MESSAGES["INVITE_DUPLICATE"]
     PRIVATE_IN_PUBLIC_ROOM = _EVENT_ERROR_MESSAGES["PRIVATE_IN_PUBLIC_ROOM"]
+    ROOM_NOT_YOURS = _EVENT_ERROR_MESSAGES["ROOM_NOT_YOURS"]
+    SCENE_ALREADY_ACTIVE = _EVENT_ERROR_MESSAGES["SCENE_ALREADY_ACTIVE"]
+    INVITE_NOT_YOUR_FACE = _EVENT_ERROR_MESSAGES["INVITE_NOT_YOUR_FACE"]
     RSVP_NOT_PERSONA = _EVENT_ERROR_MESSAGES["RSVP_NOT_PERSONA"]
     RSVP_NOT_YOURS = _EVENT_ERROR_MESSAGES["RSVP_NOT_YOURS"]
     RSVP_CLOSED = _EVENT_ERROR_MESSAGES["RSVP_CLOSED"]

@@ -54,7 +54,7 @@ describe('RenownPanel', () => {
     setPersonas([]);
     setRenown(undefined);
     renderWithProviders(<RenownPanel characterSheetId={1} />);
-    expect(screen.getByText(/no face of theirs is known for anything yet/i)).toBeInTheDocument();
+    expect(screen.getByText('No renown yet.')).toBeInTheDocument();
   });
 
   it('renders renown for the primary persona by default', () => {

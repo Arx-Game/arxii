@@ -1,6 +1,6 @@
 ---
 name: parallel-decider-reviewer
-description: Checks a diff that decides the amount of a game output (Legend, XP, resonance, money, damage, a condition, a check's modifiers or outcome) itself instead of calling the output's owner seam, adds a new output with no entry in `tools/owned_outputs.py`, or hardcodes a literal amount for a registered output at the call site. Use when a diff awards, grants, charges, damages or rolls anything, adds a constant or table that sizes a reward, or passes raw integers into `extra_modifiers`, and when reviewing one. Catches the second pricer that drifts from the first.
+description: Checks a diff that decides the amount of a game output (Legend, XP, resonance, money, damage, a condition, a check's modifiers or outcome) itself instead of calling the output's owner seam, adds a new output with no entry in `tools/owned_outputs.py`, or hardcodes a literal amount for a registered output at the call site. Use when a diff awards, grants, charges, damages or rolls anything, adds a constant or table that sizes a reward, prints a cost or amount in `frontend/`, or passes raw integers into `extra_modifiers`, and when reviewing one. Catches the second pricer that drifts from the first.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -39,6 +39,11 @@ blocks a new use of an output's low-level writers (`create_solo_deed`,
 cannot see a diff that calls the owner with an amount it computed itself, a
 new output that has no registry entry, or a literal amount. That is this
 agent's job.
+
+The web client can be the second pricer too. The relationship page printed ten
+XP per tier while the server charged the staff-set `xp_per_tier`, and the same
+issue found an authored field, `ItemTemplate.minimum_quality_tier`,
+that the crafting run never read.
 
 ## What to do
 
@@ -81,7 +86,13 @@ agent's job.
    size the amount stands for in a comment beside it and to point at that
    issue, so the later sweep can find it.
 
-6. **Report.** For each finding: file:line, the output, where the amount came
+6. **Check what the page works out.** For each cost, amount or limit a
+   `frontend/` diff prints, find the request field it comes from. A formula,
+   literal or ladder in the page is a finding: the server sends the number, from
+   the function it charges by. For an authored field that names a limit (a
+   minimum, a cap, a cost), check that the code that settles the output reads it.
+
+7. **Report.** For each finding: file:line, the output, where the amount came
    from, the owner seam (file:line) it should call, and what changes for a
    player. Say "none found" when the diff decides no amount itself.
 

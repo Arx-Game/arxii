@@ -231,6 +231,44 @@ describe('Character Creation Query Hooks', () => {
       });
     });
 
+    it('sends one save at a time, so an earlier one cannot land last', async () => {
+      // Regression for quick clicks on the statistics that lost the last raise: every save
+      // holds the whole spread, and two at once could reach the server in the other order.
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+      });
+      queryClient.setQueryData(characterCreationKeys.draft(), mockDraftWithArea);
+      const answers: Array<(draft: CharacterDraft) => void> = [];
+      vi.mocked(api.updateDraft).mockImplementation(
+        () => new Promise<CharacterDraft>((resolve) => answers.push(resolve))
+      );
+      const { result } = renderHook(() => useUpdateDraft(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      const spread = (first_name: string) => ({
+        draftId: mockDraftWithArea.id,
+        data: { draft_data: { first_name } },
+      });
+
+      result.current.mutate(spread('Wren'));
+      result.current.mutate(spread('Wrenna'));
+
+      // The page shows the second change at once, while only the first is on its way.
+      await waitFor(() => {
+        const cached = queryClient.getQueryData<CharacterDraft>(characterCreationKeys.draft());
+        expect(cached?.draft_data.first_name).toBe('Wrenna');
+      });
+      expect(api.updateDraft).toHaveBeenCalledTimes(1);
+
+      answers[0](mockDraftWithArea);
+      await waitFor(() => expect(api.updateDraft).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(api.updateDraft).mock.calls[1][1]).toEqual({
+        draft_data: { first_name: 'Wrenna' },
+      });
+    });
+
     it('a picked Vacancy shows at once and lets go of a hand-picked seat', async () => {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -294,11 +332,9 @@ describe('Character Creation Query Hooks', () => {
 
       result.current.mutate({ draftId: held.id, data: { draft_data: { glimpse_tag_ids: [5] } } });
 
-      await waitFor(() => {
-        expect(queryClient.getQueryData(distinctionKeys.draftDistinctions(held.id))).toEqual([
-          given,
-        ]);
-      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const heldKey = distinctionKeys.draftDistinctions(held.id);
+      expect(queryClient.getQueryState(heldKey)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
 
@@ -338,16 +374,14 @@ describe('Character Creation Query Hooks', () => {
 
       result.current.mutate({ draftId: mockDraftWithArea.id, data: { selected_beginnings_id: 3 } });
 
-      await waitFor(() => {
-        expect(
-          queryClient.getQueryData(distinctionKeys.draftDistinctions(mockDraftWithArea.id))
-        ).toEqual([marker]);
-      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const heldKey = distinctionKeys.draftDistinctions(mockDraftWithArea.id);
+      expect(queryClient.getQueryState(heldKey)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
 
-    it('a save that leaves the Glimpse alone does not refetch the offers (#5292)', async () => {
-      // A stat click saves the draft too; it must not ask for every chapter's offers.
+    it('every save marks the offers to be read again, whatever it sent (#5292)', async () => {
+      // Which answers open cards is the server's rule, so the page keeps no list of them.
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
       });
@@ -367,7 +401,7 @@ describe('Character Creation Query Hooks', () => {
       });
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(false);
+      expect(queryClient.getQueryState(offersKey)?.isInvalidated).toBe(true);
     });
   });
 

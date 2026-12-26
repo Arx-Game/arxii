@@ -120,7 +120,7 @@ describe('DeclareStandingDialog', () => {
       backend: 'registry',
       deferred: false,
       success: false,
-      message: 'They have not opened themselves to being antagonised.',
+      message: 'They have not agreed to be antagonised.',
     });
 
     render(
@@ -144,8 +144,6 @@ describe('DeclareStandingDialog', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /^Declare$/ }));
 
-    expect(
-      await screen.findByText(/have not opened themselves to being antagonised/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/have not agreed to be antagonised/i)).toBeInTheDocument();
   });
 });

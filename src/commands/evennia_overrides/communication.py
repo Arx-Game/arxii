@@ -158,8 +158,8 @@ class _ScenePrefixed(ArxCommand):
 class CmdSay(_ScenePrefixed):
     """Speak aloud to the room.
 
-    A leading ``(tongue)`` says just this line in that language; a leading ``@Nyx,@Bob`` directs
-    the line to them.
+    To say one line in another language, start it with the language in parentheses, such as
+    '(tongue)'. To direct a line to people, start it with their names, as in '@Nyx,@Bob'.
     """
 
     key = "say"
@@ -186,9 +186,8 @@ class CmdSay(_ScenePrefixed):
 class CmdOOC(ArxCommand):
     """Speak out of character to the room.
 
-    Everyone here sees "<OOC> Name says: <message>": for anything that is
-    not your character talking, like a hello, a question about the scene or
-    a call for a GM.
+    Everyone here sees "<OOC> Name says: <message>". Use it for anything that is not your
+    character talking, such as a hello, a question about the scene or a call for a GM.
     """
 
     key = "ooc"
@@ -244,42 +243,66 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             return None
         return character
 
-    def _quiet_mode_refusal(
-        self, sender_char: object | None, character: Any, account: Any, charname: str
-    ) -> str | None:
-        """Quiet-mode (#1463) reach gating, both directions, keyed off the account↔account
-        allowlist. CmdPage sits in the AccountCmdSet, but a player typing it through a
-        puppet reaches here with the character as ``self.caller`` (only a session with no
-        puppet gives the account), so the allowlist is keyed off the caller's account either
-        way (#3657: compared by the character's pk, no allow-list ever matched, and a hidden
-        player was unreachable to the very people they had allowed). The per-character
-        hidden flag is read on the sender's puppet and on the resolved target.
+    def _quiet_mode_refusal(self, sender_char: object | None, account: Any) -> str | None:
+        """A hidden character can only page people on their own allowlist (#1463), so they
+        never strand a friend who then cannot reply. The refusal explains itself, since the
+        sender may have forgotten.
+
+        CmdPage sits in the AccountCmdSet, but a player typing it through a puppet reaches here
+        with the character as ``self.caller`` (only a session with no puppet gives the
+        account), so the allowlist is keyed off the caller's account either way (#3657).
         """
         from world.scenes.presence import (  # noqa: PLC0415
             account_on_allowlist,
             character_appears_offline,
         )
 
-        sender_account = self.caller if isinstance(self.caller, AccountDB) else self.caller.account
-        # (a) A hidden character can only page people on their own allowlist — so they never
-        #     strand a non-whitelisted friend who then can't reply (the friend would just see
-        #     "offline"). Self-explaining refusal, since the sender may have forgotten.
         if (
             sender_char is not None
             and character_appears_offline(sender_char)
-            and not account_on_allowlist(owner_account=sender_account, viewer_account=account)
+            and not account_on_allowlist(
+                owner_account=self._sender_account(), viewer_account=account
+            )
         ):
             return (
                 "You're hidden (appearing offline), so you can only page people on your "
                 "allowlist. Use 'online' to come back online first."
             )
-        # (b) A hidden target is unreachable to anyone off their allowlist — the SAME message
-        #     as if they were simply offline, so quiet mode never leaks.
-        if character_appears_offline(character) and not account_on_allowlist(
-            owner_account=account, viewer_account=sender_account
-        ):
-            return f"Character '{charname}' is not online."
         return None
+
+    def _sender_account(self) -> Any:
+        return self.caller if isinstance(self.caller, AccountDB) else self.caller.account
+
+    def _hides_in_quiet_mode(self, character: Any, account: Any) -> bool:
+        """Whether the target appears offline and has not allowed the sender (#1463)."""
+        from world.scenes.presence import (  # noqa: PLC0415
+            account_on_allowlist,
+            character_appears_offline,
+        )
+
+        return character_appears_offline(character) and not account_on_allowlist(
+            owner_account=account, viewer_account=self._sender_account()
+        )
+
+    def _seems_online(self, character: Any, sender_char: Any) -> bool:
+        """Whether the sender can tell that ``character`` is in the game.
+
+        Not while no session plays them, while they are concealed from the sender, or while
+        they wear a face that the sender has not traced to them.
+        """
+        from world.conditions.services import can_perceive, is_concealed  # noqa: PLC0415
+        from world.roster.services.presence import session_count  # noqa: PLC0415
+        from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        if not session_count(character):
+            return False
+        if is_concealed(character) and not (sender_char and can_perceive(sender_char, character)):
+            return False
+        return identity_revealed_to_viewer(
+            active_persona_for_sheet(character.sheet_data),
+            viewer_sheet=sender_char.character_sheet if sender_char else None,
+        )
 
     def func(self) -> None:
         """Execute the page command."""
@@ -308,7 +331,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             # Typed through a character with no session on the line (#3657): the
             # character is the sender, and the block and mute checks below need it.
             sender_char = self.caller
-        refusal = self._quiet_mode_refusal(sender_char, character, account, charname)
+        refusal = self._quiet_mode_refusal(sender_char, account)
         if refusal is not None:
             self.caller.msg(refusal)
             return
@@ -327,16 +350,22 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             receiver_account=account, sender_char=sender_char
         )
 
-        echo = _page_frame(
-            f"You page {character.key}: {text}", _page_persona(character), outgoing=True
-        )
-        if blocked or muted:
-            self.caller.msg(echo)
-        else:
+        appears_offline = self._hides_in_quiet_mode(character, account)
+
+        if not (blocked or muted or appears_offline):
             character.msg(
                 _page_frame(f"{self.caller.key} pages: {text}", _page_persona(sender_char))
             )
-            self.caller.msg(echo)
+        self.caller.msg(
+            _page_frame(
+                f"You page {character.key}: {text}", _page_persona(character), outgoing=True
+            )
+        )
+        # Said from what the sender can see and from nothing else. One line serves whoever is
+        # away, hidden or in quiet mode, whether the page was delivered or held back: any
+        # difference would tell the sender which it was.
+        if appears_offline or not self._seems_online(character, sender_char):
+            self.caller.msg(f"{character.key} does not seem to be online. This may not reach them.")
 
         # #1278/#2088 — flag circumvention: a blocked player paging the blocker via
         # another identity. OOC (no scene); the service no-ops when no active block
@@ -346,8 +375,11 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         _flag_page_contact(sender_char, character)
 
 
-class CmdTabletalk(ArxCommand):
-    """Send a message to everyone at your current place (table, corner, etc.)."""
+class CmdTabletalk(_ScenePrefixed):
+    """Send a message to everyone at your current place (table, corner, etc.).
+
+    A leading ``@Nyx,@Bob`` directs the line to them.
+    """
 
     key = "tt"
     aliases: ClassVar[list[str]] = ["tabletalk"]
@@ -367,39 +399,37 @@ class CmdTabletalk(ArxCommand):
         return ref, {**kwargs, "place": place}
 
     def _get_current_place(self) -> Place | None:
-        """Get the place the character is currently at."""
-        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        """Get the place the character is currently at, under the face they wear (#5774)."""
+        from world.scenes.place_services import current_place_for  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         try:
-            sheet = self.caller.sheet_data
-            persona = sheet.primary_persona
+            persona = active_persona_for_sheet(self.caller.sheet_data)
         except (AttributeError, ObjectDoesNotExist):
             return None
-        presence = PlacePresence.objects.filter(persona=persona).first()
-        return presence.place if presence else None
+        return current_place_for(persona)
 
 
 class CmdPose(_ScenePrefixed):
-    """Pose an action to the room; the actor's name opens the line (#3858).
+    """Pose an action to the room. Your name starts the line.
 
-    Traditional MUSH convention: ``emote`` is an alias for pose (name-prefixed).
-    Use ``emit`` for raw text with no automatic name prefix.
+    'emote' is another name for 'pose'. To write a line without your name in front, use 'emit'.
 
-    ``pose/reflect <deed or resonance>:<choice>=<text>`` poses ``<text>`` and records that it
-    reflects on a deed (the number ``reflect`` lists), on the resonance unsettling you (its
-    name), embracing or disowning it, or on the Mire you carry for a Sinner (``mire:`` and their
-    name), absolving, condemning or succumbing to it. The room sees only the pose.
+    'pose/reflect <deed or resonance>:<choice>=<text>' poses your text and records that it
+    reflects on something. It can be a deed, by the number 'reflect' lists. It can be the
+    resonance that unsettles you, by its name, which you embrace or disown. It can be the Mire
+    you carry for a Sinner, typed 'mire:' and their name, which you absolve, condemn or succumb
+    to. The room sees only the pose.
 
-    ``pose/entreat <sineater>:<units>=<text>`` poses ``<text>`` and asks your Sineater to take
-    on that many units of your sins. ``pose/sineat <sinner>:<units>=<text>`` poses ``<text>``
-    and performs Sineating for the Sinner whose plea waits (``sineater pleas``), taking on that
-    many of the units offered, and rolls for it. A pose carries one of these, and the room sees
-    only the pose.
+    'pose/entreat <sineater>:<units>=<text>' poses your text and asks your Sineater to take on
+    that many units of your sins. 'pose/sineat <sinner>:<units>=<text>' answers a Sinner whose
+    plea is waiting. You take on that many of the units offered and roll for it. 'sineater
+    pleas' lists the pleas. A pose can carry only one of these, and the room sees only the pose.
 
-    ``pose/reach <resonance>=<text>`` poses ``<text>`` and names the resonance the pose reaches
-    for, one you hold or not. When someone endorses the pose, that is the resonance they
-    confirm. With ``:<act number>`` it marks that act from your ``acts`` list instead: the
-    resonance grows at once. It stands alone: it combines with no other switch.
+    'pose/reach <resonance>=<text>' names a resonance for your pose, even one you do not have.
+    When someone endorses the pose, they confirm that resonance. If you add ':<act number>', the
+    pose marks that act from your 'acts' list instead, and the resonance grows at once.
+    'pose/reach' cannot be combined with another switch.
     """
 
     key = "pose"
@@ -418,10 +448,7 @@ class CmdPose(_ScenePrefixed):
 
 
 class CmdMutter(ArxCommand):
-    """Mutter to specific listeners; the room catches a fragment (#905).
-
-    ``mutter <name>[,<name>...]=<text>``
-    """
+    """Mutter to the listeners you name. The rest of the room catches only a fragment."""
 
     key = "mutter"
     locks = _CMD_ALL_LOCK
@@ -452,14 +479,12 @@ class CmdPemit(ArxCommand):
 
 
 class CmdEmit(_ScenePrefixed):
-    """Emit raw text to the room (no character name prepended).
+    """Add a line of text to the room without your name in front.
 
-    Classic MUSH emit: the text appears as-is. The interaction metadata
-    still records who wrote it, but the content has no automatic prefix.
+    The game still records who wrote it.
 
-    ``prompt=<id>`` (#4101) links the delivered line to the named GM prompt
-    (``gm prompts``) as the narration that covers it -- see
-    ``world.gm.prompt_services`` for the linking/closing rules.
+    A GM can add 'prompt=<id>' to mark the line as the narration that answers a GM prompt. 'gm
+    prompts' lists the prompts.
     """
 
     key = "emit"

@@ -9,7 +9,7 @@ hold.
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import tag
 from evennia.utils.ansi import strip_ansi
@@ -26,6 +26,7 @@ from world.gm.factories import (
     GMPromptFilterFactory,
 )
 from world.gm.models import GMLevelChange, GMPromptNarration, GMTable, GMTableMembership
+from world.gm.services import join_table
 from world.magic.factories import (
     CharacterResonanceFactory,
     DramaticMomentTypeFactory,
@@ -40,11 +41,18 @@ from world.scenes.factories import (
     PersonaFactory,
     SceneFactory,
     SceneGMParticipationFactory,
+    SceneOwnerParticipationFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, SceneParticipation
+from world.scenes.services import create_mask, set_active_persona
 from world.societies.constants import RenownRisk
-from world.societies.factories import OrganizationFactory, SocietyFactory
+from world.societies.factories import (
+    OrganizationFactory,
+    OrganizationMembershipFactory,
+    SocietyFactory,
+)
+from world.stories.factories import StoryFactory, StoryParticipationFactory
 
 NOT_HERE = "'{}' not found."
 
@@ -172,6 +180,89 @@ class KeepingATable(JourneyCase):
         )
         table.refresh_from_db()
         self.assertEqual(table.status, GMTableStatus.ARCHIVED)
+
+    @tag("regression")
+    def test_the_first_table_is_opened_on_the_web_and_a_refusal_is_said(self) -> None:
+        """Regression for #5764. A GM with no table sent GM number 0 and was refused. The
+        server takes the GM from the account."""
+        hobb = self.api(self.account_of(self.hobb))
+        opened = hobb.post("/api/gm/tables/", {"name": "The Lantern"}, format="json")
+        self.assertEqual(opened.status_code, 201, opened.content)
+        self.assertEqual((opened.data["gm"], opened.data["viewer_role"]), (self.hobb_gm.pk, "gm"))
+        named = hobb.post(
+            "/api/gm/tables/", {"name": "The Lamp", "gm": self.bram_gm.pk}, format="json"
+        )
+        self.assertEqual(named.data["gm"], self.hobb_gm.pk)
+        refused = hobb.post("/api/gm/tables/", {"name": "  "}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertTrue(refused.data["name"])
+        ysmay = self.api(self.account_of(self.ysmay))
+        self.assertEqual(
+            ysmay.post("/api/gm/tables/", {"name": "Hers"}, format="json").status_code, 403
+        )
+
+    @tag("regression")
+    def test_a_player_leaves_with_the_membership_the_page_was_given(self) -> None:
+        """Regression for #5764. The page always sent membership 0. The table names the
+        viewer's own memberships and nobody else's."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        hers = join_table(table, self.ysmay.sheet_data.primary_persona)
+        join_table(table, self.bram.sheet_data.primary_persona)
+        url = f"/api/gm/tables/{table.pk}/"
+        ysmay = self.api(self.account_of(self.ysmay))
+        self.assertEqual(
+            ysmay.get(url).data["viewer_memberships"], [{"id": hers.pk, "persona_name": "Ysmay"}]
+        )
+        self.assertEqual(
+            ysmay.get("/api/gm/tables/").data["results"][0]["viewer_memberships"],
+            [{"id": hers.pk, "persona_name": "Ysmay"}],
+        )
+        for other in (self.hobb, self.marrow):
+            seen = self.api(self.account_of(other)).get(url).data["viewer_memberships"]
+            self.assertEqual(seen, [])
+        left = ysmay.delete(f"/api/gm/table-memberships/{hers.pk}/")
+        self.assertEqual(left.status_code, 204)
+        self.assertEqual(ysmay.get(url).status_code, 404)
+
+    @tag("regression")
+    def test_a_member_and_the_gm_read_the_same_number_of_members(self) -> None:
+        """Regression for #5764. A member's page counted only the member's own seat, so a table
+        with two characters at it said "1 Member" to each of them and "2 Members" to its GM."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        join_table(table, self.ysmay.sheet_data.primary_persona)
+        join_table(table, self.bram.sheet_data.primary_persona)
+        for reader in (self.hobb, self.ysmay, self.bram, self.marrow):
+            api = self.api(self.account_of(reader))
+            with self.subTest(reader=reader.key):
+                self.assertEqual(api.get(f"/api/gm/tables/{table.pk}/").json()["member_count"], 2)
+                listed = api.get("/api/gm/tables/").json()["results"]
+                self.assertEqual([row["member_count"] for row in listed], [2])
+
+    def test_a_guest_with_a_story_and_no_seat_is_not_shown_the_table(self) -> None:
+        """Ysmay's story runs at Hobb's table and she has no seat there. The server gives her
+        neither the table nor its members, so her page has nothing to leave. The refusal here is
+        the answer ``frontend/e2e/evidence/first-table-and-leaving-5764.spec.ts`` gives."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        bram_seat = join_table(table, self.bram.sheet_data.primary_persona)
+        story = StoryFactory(title="The Lamp Oil", primary_table=table)
+        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        url = f"/api/gm/tables/{table.pk}/"
+        members = f"/api/gm/table-memberships/?table={table.pk}"
+
+        ysmay = self.api(self.account_of(self.ysmay))
+        page = ysmay.get(url)
+        self.assertEqual(page.status_code, 404)
+        self.assertEqual(page.json(), {"detail": "Not found."})
+        self.assertEqual(ysmay.get("/api/gm/tables/").json()["results"], [])
+        self.assertEqual(ysmay.get(members).json()["results"], [])
+
+        # The table is there, with her story, for the one who has a seat.
+        bram = self.api(self.account_of(self.bram))
+        seen = bram.get(url).json()
+        self.assertEqual((seen["viewer_role"], seen["story_count"]), ("member", 1))
+        self.assertEqual(
+            [seat["id"] for seat in bram.get(members).json()["results"]], [bram_seat.pk]
+        )
 
 
 class TrustingAGM(JourneyCase):
@@ -501,6 +592,29 @@ class SuggestingADramaticMoment(JourneyCase):
             self.telnet(self.hobb, "moment suggestions"),
         )
 
+    @tag("regression")
+    def test_a_masked_subject_is_named_by_the_mask_to_a_co_owner(self) -> None:
+        """Regression for a list that named the person behind a mask to a scene's co-owner.
+
+        Everybody present when a scene starts is a co-owner of it. The web queue names the
+        mask to a co-owner, and the mask with who wears it to the scene's GM (ruling RF-2).
+        """
+        mask = create_mask(self.ysmay.sheet_data, name="Grey Mask")
+        self.suggestion.subject_persona = mask
+        self.suggestion.save(update_fields=["subject_persona"])
+        SceneParticipation.objects.filter(
+            scene=self.scene, account=self.account_of(self.caddoc)
+        ).delete()
+        SceneOwnerParticipationFactory(scene=self.scene, account=self.account_of(self.caddoc))
+
+        listed = strip_ansi(self.telnet(self.caddoc, "moment suggestions"))
+        self.assertIn(f"#{self.suggestion.pk}: A Flourish of Steel", listed)
+        self.assertNotIn("Ysmay", listed)
+        self.assertIn("Grey Mask", listed)
+        for_the_gm = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
+        self.assertIn("Grey Mask", for_the_gm)
+        self.assertIn("Ysmay", for_the_gm)
+
     def test_a_suggestion_is_dismissed_and_a_narration_prompt_is_not_a_suggestion(self) -> None:
         self.assertIn(
             "Only the scene's GM, owner, or staff may resolve dramatic-moment suggestions.",
@@ -667,6 +781,7 @@ class ProclaimingToTheRealm(JourneyCase):
         )
         gemit = Gemit.objects.get()
         self.assertEqual(gemit.reach, GemitReach.GAME_WIDE)
+        self.assertFalse(gemit.reach_societies.exists() or gemit.reach_organizations.exists())
         self.assertEqual(gemit.body, "|rWar|n has come to the realm.")
 
         society = SocietyFactory(name="The Compact")
@@ -684,7 +799,9 @@ class ProclaimingToTheRealm(JourneyCase):
             "Gemit sent to the members of: The Wardens.",
             strip_ansi(self.telnet(self.marrow, "gemit/org The Wardens = Muster at dawn.")),
         )
-        self.assertEqual(list(Gemit.objects.latest("pk").reach_organizations.all()), [wardens])
+        muster = Gemit.objects.latest("pk")
+        self.assertEqual(muster.reach, GemitReach.SPECIFIED)
+        self.assertEqual(list(muster.reach_organizations.all()), [wardens])
 
         self.assertIn(
             "'Nowhere' not found.", self.telnet(self.marrow, "gemit/society Nowhere = Hello.")
@@ -705,6 +822,67 @@ class ProclaimingToTheRealm(JourneyCase):
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)
+
+    def test_a_gemit_reaches_its_audience(self) -> None:
+        """Internal news goes to members: of an organization in the society named, or of the
+        organization named, by the face each wears. A session playing nobody hears only what
+        goes game-wide."""
+        compact = SocietyFactory(name="The Compact")
+        guild = OrganizationFactory(name="The Guild", society=compact)
+        wardens = OrganizationFactory(name="The Wardens")
+        hobb = self.make_player("Hobb", room=self.lantern)
+        wat = self.make_player("Wat", room=self.lantern)
+        OrganizationMembershipFactory(
+            organization=guild, persona=self.ysmay.sheet_data.primary_persona
+        )
+        OrganizationMembershipFactory(organization=wardens, persona=hobb.sheet_data.primary_persona)
+        people = {"ysmay": self.ysmay, "hobb": hobb, "wat": wat, "idle": None}
+        sessions = {name: MagicMock(puppet=puppet) for name, puppet in people.items()}
+
+        def heard(line: str) -> set[str]:
+            for session in sessions.values():
+                session.msg.reset_mock()
+            with patch("evennia.SESSION_HANDLER") as handler:
+                handler.get_sessions.return_value = list(sessions.values())
+                self.telnet(self.marrow, line)
+            body = line.rpartition("= ")[2].removeprefix("gemit ")
+            return {
+                name
+                for name, session in sessions.items()
+                if any(body in call.kwargs["text"][0] for call in session.msg.call_args_list)
+            }
+
+        self.assertEqual(heard("gemit War."), {"ysmay", "hobb", "wat", "idle"})
+        self.assertEqual(heard("gemit/society The Compact = Stir."), {"ysmay"})
+        self.assertEqual(heard("gemit/org The Wardens = Muster."), {"hobb"})
+        # A mask holds no membership, so a member in one falls out of the audience.
+        mask = PersonaFactory(
+            character_sheet=self.ysmay.sheet_data,
+            persona_type=PersonaType.TEMPORARY,
+            is_fake_name=True,
+        )
+        set_active_persona(self.ysmay.sheet_data, mask)
+        self.assertEqual(heard("gemit/society The Compact = Stir again."), set())
+
+    def test_staff_send_a_gemit_from_the_web_and_any_player_can_read_it_later(self) -> None:
+        address = "/api/narrative/gemits/"
+        page = self.api(self.account_of(self.marrow))
+        sent = page.post(address, {"body": "The gates open."}, format="json")
+        self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(Gemit.objects.get(pk=sent.data["id"]).body, "The gates open.")
+        for empty in ("", "   "):
+            with self.subTest(empty):
+                refused = page.post(address, {"body": empty}, format="json")
+                self.assertEqual(refused.status_code, 400)
+        siege = StoryFactory()
+        page.post(address, {"body": "The siege begins.", "related_story": siege.pk}, format="json")
+
+        def read(**filters: int) -> list[str]:
+            rows = self.api(self.account_of(self.ysmay)).get(address, filters).data["results"]
+            return sorted(row["body"] for row in rows)
+
+        self.assertEqual(read(), ["The gates open.", "The siege begins."])
+        self.assertEqual(read(related_story=siege.pk), ["The siege begins."])
 
 
 class RunningTheTraps(JourneyCase):

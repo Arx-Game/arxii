@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -23,6 +24,7 @@ from actions.definitions.encounter_inputs import CharacterHere
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text, sent_as
 from actions.inputs.shapes import PersonSeen
+from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import (
@@ -97,7 +99,7 @@ def _consent_blocked(target_sheet: CharacterSheet, actor_sheet: CharacterSheet) 
     return _tenure_blocks_actor(target_tenure, actor_tenure, category=None)
 
 
-def _presented_name(actor: ObjectDB, target: ObjectDB) -> str:
+def presented_name(actor: ObjectDB, target: ObjectDB) -> str:
     """The face ``actor`` sees on ``target``: a mask's sdesc, never the real key (#4030)."""
     from flows.scene_data_manager import SceneDataManager  # noqa: PLC0415
 
@@ -174,7 +176,7 @@ def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
     if refusal is not None:
         return refusal
     if target is not None and _challenge_closed(actor, target):
-        return NOT_RECEPTIVE_REFUSAL.format(target=_presented_name(actor, target))
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     return None
 
 
@@ -270,7 +272,7 @@ class ChallengeAction(Action):
         challenge = create_challenge(actor_sheet, target_sheet, actor.db_location)
         return ActionResult(
             success=True,
-            message=f"You issue a duel challenge to {_presented_name(actor, target)}.",
+            message=f"You issue a duel challenge to {presented_name(actor, target)}.",
             data={"challenge_id": challenge.pk},
         )
 
@@ -527,6 +529,13 @@ def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) 
     return name
 
 
+def _opponent_is_away(participant: object) -> bool:
+    from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
+
+    other = other_duelist(participant)
+    return other is not None and duelist_is_away(other)
+
+
 def duel_status_lines(actor: ObjectDB) -> list[str]:
     """The actor's pending challenges and current duel state, one line each."""
     lines = [_STATUS_HEADER]
@@ -541,19 +550,25 @@ def duel_status_lines(actor: ObjectDB) -> list[str]:
             else _duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
         )
         lines.append(
-            f"Pending challenge from {challenger} (#{incoming.pk}) — duel accept / duel decline."
+            f"{challenger} has challenged you (#{incoming.pk}). "
+            "Type 'duel accept' or 'duel decline'."
         )
     if outgoing is not None:
         challenged = _duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
-        lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
+        lines.append(
+            f"You have challenged {challenged} (#{outgoing.pk}). "
+            "Type 'duel withdraw' to take it back."
+        )
     if participant is not None:
         if participant.encounter.is_lethal:
             lines.append(
-                "You are in a lethal duel; duel risk to acknowledge the risk, "
-                "combat yield to concede."
+                "You are in a lethal duel. Type 'duel risk' to acknowledge the risk "
+                "or 'combat yield' to concede."
             )
+        elif _opponent_is_away(participant):
+            lines.append("You are in a duel. Type 'combat yield' to end it. Nobody wins it.")
         else:
-            lines.append("You are in a duel; combat yield to concede.")
+            lines.append("You are in a duel. Type 'combat yield' to concede.")
     if incoming is None and outgoing is None and participant is None:
         lines.append(_NO_CHALLENGES)
     return lines
@@ -580,11 +595,13 @@ class DuelStatusAction(Action):
 
 @dataclass
 class YieldAction(Action):
-    """Concede an active DUEL — the yielding PC loses immediately.
+    """Concede an active DUEL, or end it when the other player is away (#5840).
 
-    Finds the actor's active CombatParticipant in a non-COMPLETED DUEL encounter
-    and calls ``yield_duel``, which records the other duelist as winner and
-    completes the encounter via the shared seam.
+    With the other duelist present, ``yield_duel`` records them as winner. With their player
+    away (``duelist_is_away``), the duel ends ``ABANDONED`` and nobody wins it. The web sends
+    ``end_without_winner`` when its button read "End the duel"; if the other player is back by
+    then, the press is refused and nothing changes. Telnet sends nothing and gets whichever
+    applies.
     """
 
     key: str = "yield"
@@ -614,13 +631,33 @@ class YieldAction(Action):
                 message="You are not in a duel.",
             )
 
-        from world.combat.duels import yield_duel  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            duelist_is_away,
+            end_duel_without_winner,
+            lock_unfinished_duel,
+            other_duelist,
+            yield_duel,
+        )
 
-        encounter = yield_duel(participant)
+        with transaction.atomic():
+            if not lock_unfinished_duel(participant.encounter):
+                return ActionResult(success=False, message="The duel is already over.")
+            other = other_duelist(participant)
+            if other is not None and duelist_is_away(other):
+                encounter = end_duel_without_winner(participant.encounter)
+                message = "You end the duel. Nobody wins it."
+            elif truthy_kwarg(kwargs.get("end_without_winner")) and other is not None:
+                name = _duellist_name(actor, other.character_sheet, None)
+                return ActionResult(
+                    success=False, message=f"The duel goes on because {name} is back."
+                )
+            else:
+                encounter = yield_duel(participant)
+                message = "You yield the duel."
 
         return ActionResult(
             success=True,
-            message="You yield the duel.",
+            message=message,
             data={"encounter_id": encounter.pk},
         )
 
@@ -668,7 +705,7 @@ class AcknowledgeRiskAction(Action):
         if not encounter.is_lethal:
             return ActionResult(
                 success=False,
-                message="This duel is not lethal; there is no risk to acknowledge.",
+                message="This duel is not lethal, so there is no risk to acknowledge.",
             )
 
         from world.combat.services import acknowledge_encounter_risk  # noqa: PLC0415
@@ -715,7 +752,8 @@ class ProposeLethalDuelAction(Action):
     ``create_lethal_duel`` ever runs. A GM can never force this open.
 
     Gated to the current scene's GM/owner or staff — mirrors the web
-    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate.
+    ``propose_lethal_duel`` endpoint's ``IsEncounterGMOrStaff`` gate - and to the GM's
+    danger limit (``lethal_duel_problem``, #5729).
     """
 
     key: str = "propose_lethal_duel"
@@ -751,10 +789,14 @@ class ProposeLethalDuelAction(Action):
     ) -> ActionResult:
         from commands.exceptions import CommandError  # noqa: PLC0415
         from commands.utils.gm_resolution import (  # noqa: PLC0415
+            resolve_account_or_none,
             resolve_character_sheet_in_room,
             resolve_model_by_pk_or_name,
         )
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
         from world.combat.models import ThreatPool  # noqa: PLC0415
         from world.scenes.place_services import ensure_scene_for_location  # noqa: PLC0415
 
@@ -765,6 +807,9 @@ class ProposeLethalDuelAction(Action):
         scene = ensure_scene_for_location(room)
         if not _actor_may_gm_scene(actor, scene):
             return ActionResult(success=False, message="Only the scene's GM or staff can do that.")
+        problem = lethal_duel_problem(resolve_account_or_none(actor))
+        if problem:
+            return ActionResult(success=False, message=problem)
 
         opponent_name = kwargs.get("opponent") or opponent_name
         threat_pool_id = kwargs.get("pool") or threat_pool_id

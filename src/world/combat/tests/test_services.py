@@ -13,7 +13,11 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    make_player_character,
+)
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -310,7 +314,7 @@ class DeclareActionTest(FightSetup, TestCase):
             condition=condition, capability=awareness, level_tenths=-100
         )
         apply_condition(target=self.participant.character_sheet.character, condition=condition)
-        with self.assertRaisesRegex(ValueError, "dead or incapacitated"):
+        with self.assertRaisesRegex(ValueError, "You are in no state to act"):
             declare_action(
                 self.participant,
                 focused_action=self.technique,
@@ -389,7 +393,7 @@ class LeaveEncounterTest(TestCase):
 
     def test_leave_blocked_when_not_between_rounds(self) -> None:
         participant = make_fight().participant
-        with pytest.raises(ValueError, match="Between Rounds"):
+        with pytest.raises(ValueError, match="taking declarations"):
             leave_encounter(participant)
 
     def test_leave_last_participant_triggers_abandoned(self) -> None:
@@ -412,12 +416,12 @@ class LeaveEncounterTest(TestCase):
         _encounter, participant = self._make_between_rounds_encounter()
         participant.status = ParticipantStatus.REMOVED
         participant.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="participant status"):
+        with pytest.raises(ValueError, match="already left this fight"):
             leave_encounter(participant)
 
     def test_leave_blocked_when_party_combat(self) -> None:
         participant = make_fight(status=RoundStatus.BETWEEN_ROUNDS).participant
-        with pytest.raises(ValueError, match="Open Encounter"):
+        with pytest.raises(ValueError, match="only leave an open fight"):
             leave_encounter(participant)
 
 
@@ -447,7 +451,7 @@ class DeclareFleeTest(TestCase):
 
     def test_cannot_flee_outside_declaring(self) -> None:
         participant = self._make_participant(status=RoundStatus.BETWEEN_ROUNDS)
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_flee(participant)
 
     def test_cannot_flee_when_dead(self) -> None:
@@ -541,7 +545,7 @@ class DeclareCoverTest(FightSetup, TestCase):
         """Cannot cover outside DECLARING status."""
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_cover(self.participant, self.ally)
 
     def test_cannot_cover_when_already_fled(self) -> None:
@@ -792,7 +796,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
         mock_check.assert_called_once()
         extra_modifiers = mock_check.call_args.args[3]
-        assert extra_modifiers == 2 * self.COVER_ESCAPE
+        # The seeded taper counts the second bonus at seven eighths: 7 + 6.125 = 13.
+        assert extra_modifiers == 13
 
         fleer.refresh_from_db()
         assert fleer.status == ParticipantStatus.FLED
@@ -858,47 +863,36 @@ class SceneParticipationOnCombatEntryTest(TestCase):
         )
 
 
-class MaybePauseEncounterForDisconnectTests(TestCase):
-    def test_pauses_live_encounter(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
-
-        sheet = CharacterSheetFactory()
-        encounter = make_fight(pcs=[sheet], opponents=0).encounter
-
-        maybe_pause_encounter_for_disconnect(sheet)
-
-        encounter.refresh_from_db()
-        assert encounter.is_paused is True
-
+class SettleFightPauseTests(TestCase):
     def test_no_active_participant_is_a_noop(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         # No CombatParticipant row at all — must not raise.
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
     def test_completed_encounter_is_not_paused(self) -> None:
         from django.utils import timezone
 
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         encounter = make_fight(pcs=[sheet], opponents=0, completed_at=timezone.now()).encounter
 
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
         encounter.refresh_from_db()
         assert encounter.is_paused is False
 
     def test_fled_participant_is_not_paused(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         encounter = make_fight(
             pcs=[sheet], opponents=0, seat_fields={"status": ParticipantStatus.FLED}
         ).encounter
 
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
         encounter.refresh_from_db()
         assert encounter.is_paused is False

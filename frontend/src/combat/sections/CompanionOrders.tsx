@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { PawPrint } from 'lucide-react';
 import { toast } from 'sonner';
+import { ApiError } from '@/lib/errors';
+import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -155,9 +157,11 @@ function CompanionOrderCard({
         return;
       }
       toast.success(result.message ?? `${companion.name} has a new order.`);
-    } catch {
+    } catch (err) {
       setDraft(savedDraft);
-      setError('The companion order could not be sent.');
+      // The server's sentence only: a lost connection keeps the card's own line.
+      const sentence = err instanceof ApiError ? err.detail : null;
+      setError(sentence ?? 'The companion order could not be sent.');
     }
   }
 
@@ -171,8 +175,10 @@ function CompanionOrderCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">{companion.name}</p>
           <p className="truncate text-[10px] text-muted-foreground">
-            {companion.archetype.name} ·{' '}
-            {orderSummary(savedOrder, encounter.participants, encounter.opponents)}
+            <LabelParts>
+              {companion.archetype.name}
+              {orderSummary(savedOrder, encounter.participants, encounter.opponents)}
+            </LabelParts>
           </p>
         </div>
       </div>
@@ -199,9 +205,7 @@ function CompanionOrderCard({
           );
         })}
       </fieldset>
-      <p className="text-[10px] text-muted-foreground">
-        Choose another order to switch. Inactive choices remain clickable.
-      </p>
+
       {draft.kind === 'attack_target' && (
         <Select
           value={draft.targetId === null ? '' : String(draft.targetId)}
@@ -315,9 +319,7 @@ export function CompanionOrders({
         aria-expanded={!collapsed}
         data-testid="companion-orders-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Companions
-        </span>
+        <span className="section-label">Companions</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

@@ -5,6 +5,7 @@ import {
   RegistrationStatus,
   SignupResponse,
   SocialProvider,
+  WaitingStep,
 } from './types';
 import { getCookie } from '@/lib/utils';
 import { noteWheelsHeader } from '@/checks/wheelExpectation';
@@ -108,16 +109,10 @@ async function handleLoginFailure(res: Response): Promise<LoginResult> {
   const errorData = (await res.json().catch(() => null)) ?? {};
   console.error('Login error response:', res.status, errorData);
 
-  // A 401 whose pending flows include mfa_authenticate means the password
-  // was correct and a second factor is needed, not that login failed.
-  if (
-    res.status === 401 &&
-    (errorData as SignupResponse).data?.flows?.some(
-      (f) => f.id === 'mfa_authenticate' && f.is_pending
-    )
-  ) {
-    return { kind: 'mfa_required' };
-  }
+  // A 401 with a pending flow means the password was correct and one more
+  // step is needed, not that login failed.
+  const waiting = res.status === 401 ? waitingStep(errorData) : null;
+  if (waiting) return waiting;
 
   // Handle different error response formats
   if (errorData.detail) {
@@ -138,12 +133,10 @@ async function handleLoginFailure(res: Response): Promise<LoginResult> {
 }
 
 export async function postLogin(data: { login: string; password: string }): Promise<LoginResult> {
-  // Django-allauth headless API expects 'username' or 'email' fields, not 'login'
-  // Transform the login field to the appropriate field type
-  const isEmail = data.login.includes('@');
-  const requestData = isEmail
-    ? { email: data.login, password: data.password }
-    : { username: data.login, password: data.password };
+  // The server looks a `username` up among the names and the email addresses alike, so one
+  // request serves both. It counts failed sign-ins, so a second try with `email` would
+  // count one mistyped password twice (#5788).
+  const requestData = { username: data.login, password: data.password };
 
   const res = await apiFetch('/api/auth/browser/v1/auth/login', {
     method: 'POST',
@@ -205,20 +198,30 @@ export async function postLogout(): Promise<void> {
   await apiFetch('/api/auth/browser/v1/auth/logout', { method: 'POST' });
 }
 
-/** True when a 401 signup response's payload indicates registration succeeded
- * but email verification is still pending, rather than an actual auth failure. */
-function hasPendingEmailVerificationFlow(responseData: SignupResponse | null): boolean {
-  return (
-    responseData?.data?.flows?.some((flow) => flow.id === 'verify_email' && flow.is_pending) ??
-    false
-  );
+/** True when a 401 response's payload says the request went through and this step
+ * is still pending, rather than an actual auth failure. */
+function hasPendingFlow(responseData: SignupResponse | null, id: string): boolean {
+  return responseData?.data?.flows?.some((flow) => flow.id === id && flow.is_pending) ?? false;
+}
+
+/** The step a sign-in still waits for: the code, or a verified address. */
+function waitingStep(responseData: SignupResponse | null): WaitingStep | null {
+  if (hasPendingFlow(responseData, 'mfa_authenticate')) return { kind: 'mfa_required' };
+  if (hasPendingFlow(responseData, 'verify_email')) return { kind: 'verify_email' };
+  return null;
+}
+
+/** The step this browser's sign-in waits for, after a provider sent the player back (#5788). */
+export async function fetchWaitingStep(): Promise<WaitingStep | null> {
+  const res = await apiFetch('/api/auth/browser/v1/auth/session');
+  return waitingStep(await res.json().catch(() => null));
 }
 
 /** Builds the Error to throw for a failed /auth/signup response. Tries, in
  * order: the allauth `detail` field, aggregated `errors` array messages
  * (allauth validation errors), a 409-specific duplicate-account message, a
- * 5xx-specific message, then a generic fallback. */
-async function buildRegistrationError(res: Response): Promise<Error> {
+ * refused invite, a 5xx-specific message, then a generic fallback. */
+async function buildRegistrationError(res: Response, usedInvite: boolean): Promise<Error> {
   // A 500 returns Django's HTML error page — never feed that to res.json() (#3193)
   const errorData = (await res.json().catch(() => null)) ?? {};
   console.error('Registration error response:', res.status, errorData);
@@ -243,6 +246,14 @@ async function buildRegistrationError(res: Response): Promise<Error> {
   // Provide specific message for 409 Conflict (duplicate username/email)
   if (res.status === 409) {
     return new Error('Username or email already exists');
+  }
+
+  // The server never says why it refused an invite, so this names both things to check.
+  if (usedInvite && errorData.status === 403) {
+    return new Error(
+      'This invite was not accepted. Use the email address the invite was sent to. ' +
+        'If that is the address above, ask staff for a new invite.'
+    );
   }
 
   if (res.status >= 500) {
@@ -279,13 +290,13 @@ export async function postRegister(data: {
   if (res.status === 401) {
     // 401 with email verification flow means registration succeeded but email verification required
     const responseData: SignupResponse | null = await res.json().catch(() => null);
-    if (hasPendingEmailVerificationFlow(responseData)) {
+    if (hasPendingFlow(responseData, 'verify_email')) {
       return { success: true, emailVerificationRequired: true };
     }
   }
 
   if (!res.ok) {
-    throw await buildRegistrationError(res);
+    throw await buildRegistrationError(res, Boolean(data.inviteToken));
   }
 
   // Registration completed without email verification required
@@ -311,15 +322,6 @@ export async function checkUsername(username: string): Promise<boolean> {
   }
   const data = await res.json();
   return data.username;
-}
-
-export async function checkEmail(email: string): Promise<boolean> {
-  const res = await apiFetch(`/api/register/availability/?email=${encodeURIComponent(email)}`);
-  if (!res.ok) {
-    throw new Error('Email check failed');
-  }
-  const data = await res.json();
-  return data.email;
 }
 
 // Password reset functionality
@@ -413,51 +415,37 @@ export async function fetchSocialProviders(): Promise<SocialProvider[]> {
   return data.providers;
 }
 
-export async function initiateSocialLogin(
+/**
+ * Goes to the provider's own page. The server answers this POST with a redirect to it, which
+ * only a form that the browser itself posts can follow. The provider sends the reader back to
+ * `/auth/callback`, which goes on to `next`.
+ */
+export function initiateSocialLogin(
   providerId: string,
-  process: 'login' | 'connect' = 'login'
-): Promise<void> {
-  // Get the callback URL - this is where the user returns after OAuth
-  const callbackUrl = `${window.location.origin}/auth/callback`;
+  process: 'login' | 'connect' = 'login',
+  next = '/'
+): void {
+  const callbackUrl = new URL('/auth/callback', window.location.origin);
+  if (next !== '/') callbackUrl.searchParams.set('next', next);
 
-  // The allauth headless redirect endpoint expects form data
-  const formData = new URLSearchParams();
-  formData.append('provider', providerId);
-  formData.append('callback_url', callbackUrl);
-  formData.append('process', process);
-
-  // For social auth, we need to redirect the browser to the provider
-  // Build the URL and redirect manually
-  const res = await fetch('/api/auth/browser/v1/auth/provider/redirect', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'X-CSRFToken': getCSRFToken(),
-    },
-    body: formData.toString(),
-    redirect: 'manual', // Don't auto-follow redirects
-  });
-
-  // allauth returns a redirect response with the provider URL
-  if (res.type === 'opaqueredirect' || res.status === 302) {
-    // The redirect URL is in the Location header, but we can't read it due to CORS
-    // Instead, we need to use a different approach - let the browser handle it
-    // by navigating directly
-    window.location.href = `/api/auth/browser/v1/auth/provider/redirect?provider=${providerId}&callback_url=${encodeURIComponent(callbackUrl)}&process=${process}`;
-    return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '/api/auth/browser/v1/auth/provider/redirect';
+  const fields = {
+    provider: providerId,
+    callback_url: callbackUrl.href,
+    process,
+    csrfmiddlewaretoken: getCSRFToken(),
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
   }
-
-  // Try to get redirect URL from response body
-  if (res.ok) {
-    const data = await res.json();
-    if (data.data?.url) {
-      window.location.href = data.data.url;
-      return;
-    }
-  }
-
-  throw new Error('Failed to initiate social login');
+  document.body.append(form);
+  form.submit();
 }
 
 // Account linking - fetch connected social accounts

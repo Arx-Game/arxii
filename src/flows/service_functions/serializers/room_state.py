@@ -151,7 +151,7 @@ class SceneDataSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     description = serializers.CharField(allow_blank=True)
-    is_owner = serializers.BooleanField()
+    viewer_can_gm = serializers.BooleanField()
     has_unseen_observer = serializers.BooleanField()
     viewer_entered = serializers.BooleanField()
 
@@ -179,14 +179,6 @@ class SceneDataSerializer(serializers.Serializer):
             account = caller.account
         except AttributeError:
             account = None
-        if account is None:
-            is_owner = False
-        else:
-            try:
-                is_owner = instance.is_owner(account)
-            except AttributeError:
-                is_owner = False
-
         try:
             name = instance.name
         except AttributeError:
@@ -197,17 +189,18 @@ class SceneDataSerializer(serializers.Serializer):
             description = ""
 
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
+        from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
         from world.scenes.participation import has_entered  # noqa: PLC0415
 
         return {
             "id": scene_id,
             "name": name,
             "description": description,
-            "is_owner": is_owner,
+            "viewer_can_gm": account is not None and account_can_gm_scene(account, instance),
             # #5534: the presence marker for this viewer, so the badge follows whoever is
             # hidden from them here now and clears when they leave. Never stored per scene.
             "has_unseen_observer": instance.room is not None
-            and has_unseen_presence(instance.room, caller.obj),
+            and has_unseen_presence(instance.room, caller.obj, leaving=self.context.get("leaving")),
             # #3867 — the viewer's own threshold: False until their first line, which
             # the composer shows as the entrance state.
             "viewer_entered": has_entered(instance, caller.obj.pk),
@@ -286,9 +279,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         payload build on the room-state hot path, never a place that should
         write a RoomProfile row into existence.
         """
-        import logging  # noqa: PLC0415
-
-        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        from world.scenes.place_services import counted_seats  # noqa: PLC0415
 
         if not character_ids:
             return {}
@@ -298,24 +289,11 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             return {}
         if profile is None:
             return {}
-        rows = PlacePresence.objects.filter(
-            place__room=profile,
-            persona__character_sheet_id__in=character_ids,
-        ).values_list("persona__character_sheet_id", "place_id")
-        result: dict[int, int] = {}
-        seen: set[int] = set()
-        logger = logging.getLogger(__name__)
-        for character_sheet_id, place_id in rows:
-            if character_sheet_id in seen:
-                logger.warning(
-                    "PlacePresence: character_sheet_id=%s has more than one active "
-                    "place; using the first one found",
-                    character_sheet_id,
-                )
-                continue
-            seen.add(character_sheet_id)
-            result[character_sheet_id] = place_id
-        return result
+        return dict(
+            counted_seats(profile.pk)
+            .filter(persona__character_sheet_id__in=character_ids)
+            .values_list("persona__character_sheet_id", "place_id")
+        )
 
     def _serialize_content_state(  # noqa: PLR0913
         self,
@@ -373,7 +351,17 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         characters: list[SerializedObjectState] = []
         objects: list[SerializedObjectState] = []
         exits: list[SerializedObjectState] = []
-        content_states = list(room.contents)
+        # Whoever is on the way out is still in ``contents`` while the move runs (#5774).
+        leaving = self.context.get("leaving")
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not listed to a stranger (#5819).
+        doors = hidden_door_ids(room.obj, caller.obj)
+        content_states = [
+            state
+            for state in room.contents
+            if state.obj is not leaving and state.obj.pk not in doors
+        ]
         board_target_ids = frozenset(
             state.obj.pk
             for state in content_states
@@ -510,7 +498,9 @@ class RoomStatePayloadSerializer(serializers.Serializer):
 
         # Serialize scene data
         active_scene = self._get_active_scene(room)
-        scene_serializer = SceneDataSerializer(active_scene, context={"caller": caller})
+        scene_serializer = SceneDataSerializer(
+            active_scene, context={"caller": caller, "leaving": self.context.get("leaving")}
+        )
         scene_data = scene_serializer.to_representation(active_scene)
 
         return {
@@ -558,7 +548,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         """
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
 
-        return has_unseen_presence(room.obj, caller.obj)
+        return has_unseen_presence(room.obj, caller.obj, leaving=self.context.get("leaving"))
 
     def _get_decorations(self, room: BaseState) -> list[str]:
         """#2991 — placed decoration names, oldest first, so decor is legible in scenes.
@@ -617,7 +607,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                     "kind": item.kind,
                     "headline": item.headline,
                     "subject": item.subject,
-                    "category": item.category,
+                    "category": item.label,
                     "occurred_at": item.occurred_at.isoformat(),
                 }
                 for item in hub_feed_for_room(room.obj, limit=10)
@@ -650,7 +640,9 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         ]
 
 
-def build_room_state_payload(caller: BaseState, room: BaseState) -> dict[str, object]:
+def build_room_state_payload(
+    caller: BaseState, room: BaseState, *, leaving: ObjectDB | None = None
+) -> dict[str, object]:
     """Build a room state payload using Django serializers.
 
     This replaces the manual dict building in flows.helpers.payloads.
@@ -658,12 +650,14 @@ def build_room_state_payload(caller: BaseState, room: BaseState) -> dict[str, ob
     Args:
         caller: State of the requesting character.
         room: Room state to describe.
+        leaving: Somebody or something on its way out, still in the room's contents while
+            the move runs. The payload is built as if it had gone (#5774).
 
     Returns:
         Structured payload describing room, objects, exits, and scene.
     """
     serializer = RoomStatePayloadSerializer(
         None,  # No instance needed, we use context
-        context={"caller": caller, "room": room},
+        context={"caller": caller, "room": room, "leaving": leaving},
     )
     return serializer.to_representation(None)  # type: ignore[no-any-return]

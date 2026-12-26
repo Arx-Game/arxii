@@ -109,8 +109,9 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
      `EffectType.base_power`, which Defense carries at 10, so all 54 Defense techniques
      routed as attacks and a self-shield could not name its own caster. Hostility now reads
      the payload rows only.
-   - **AoE expansion:** standalone AREA auto-expands via `resolve_targets` to all eligible
-     personas in the scene (relationship-derived: SELF→caster only, ALLY/ENEMY→all others).
+   - **AoE expansion:** standalone AREA auto-expands via `resolve_targets` to
+     everybody the caster can see in the room (#5774; relationship-derived: SELF→caster only,
+     ALLY/ENEMY→all others).
      Combat AoE uses the new `CombatRoundActionTarget` join table (`world/combat/models.py`);
      AREA auto-expands to all active opponents, FILTERED_GROUP uses the stored/supplied subset.
    - **Frontend target picker:** the existing `TargetPicker.tsx` (multi-select capable) is now
@@ -468,7 +469,7 @@ conjuring is priced as one step for one shared anima cost with no resonance char
 2. **Her cast conjures it.** Where the substance is missing, the cast conjures it (now only
    to Trace): its anima rides the cast's own cost before control, so social-scene casts usually
    stay free. The room changes for everyone while she stays. Never refused for anima.
-3. **No technique.** "Your gift" on the scene panel, Conjure beside Dig deep in a fight
+3. **No technique.** "Gift" on the scene panel, Conjure beside Dig deep in a fight
    (once a round, not her action), telnet `conjure`.
 4. **Other surroundings.** A DESIGN restriction may need a reading its gift does not make;
    unmet, a heavy named roll penalty, never a refusal.
@@ -521,7 +522,7 @@ Design record #5121. Built in one PR, in this order:
    success names the strongest substance, a good success all of them, until she leaves. A
    substance she has not perceived reads "Something here works against your ice" or "Something
    here strengthens your ice". Her own gift's substance is always perceived. The room panel
-   lists "You sense" and `look` ends with the sentence.
+   lists "Sensed" and `look` ends with the sentence.
 4. **Conjuring.** One step, one shared anima cost, one generated room line.
 5. **Harvesting.** Anyone with the new harvest skill rolls a check; a matching GIFT thread
    adds `harvest_thread_bonus x thread_level_multiplier`; every attempt, good roll or bad, costs
@@ -1187,7 +1188,7 @@ skill, and a character who starts behind catches up in play, fastest through an 
   list and `TraditionSerializer.get_schooling` cut to those ranks; a pick the state no longer opens
   is dropped by reconcile. A stance offer saved without its stance is never offered.
 - CG refuses points in a Magic skill and in a specialization of one; the skills step shows Magic
-  skills as a read-only "From your Tradition training" group (or a muted untrained line), drops Path
+  skills as a read-only "From Tradition training" group (or a muted untrained line), drops Path
   suggestions naming one, and ignores Magic ids on an older draft.
 - Tradition slate page: a "Magic skill floor" input per stance (refused above the creation skill cap)
   with a read-only line naming the Magic skills it trains. Three Required content TUNING rows:
@@ -1602,7 +1603,7 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
   waiting reflection out with one offering and one roll; the chance to atone no longer lapses with
   the scene; the click-to-accept, atone and decline paths are gone.
 - **Surfaces.** Admin (situations on the Resonance and Affinity pages, one Kindling config page),
-  the "Your resonances" panel, the Reflecting on row, the sheet's reflections card and the rite
+  the "Resonances" panel, the Reflecting on row, the sheet's reflections card and the rite
   dialog, telnet `resonance kindled`, `reflect`, `pose/reflect`, `journal/reflect`, `aura settle`.
 - **Not built (by design).** No GM is needed for kindling; a Rally or GM kindling never earns by
   itself; nothing is earned for an outcome alone. Staff must author the situations: until they do,
@@ -1817,7 +1818,7 @@ Built as one PR (the numbered parts were the build order):
   only confirms.
 - **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual` rows. An anima ritual,
   successful or not, harvests them as one `TRICKLE_HARVEST` grant per resonance with one bonus check per
-  affinity, and the ritual line and the "Your resonances" panel (and telnet `resonance kindled`) say what waits.
+  affinity, and the ritual line and the "Resonances" panel (and telnet `resonance kindled`) say what waits.
   A harvest earns no pledge favor.
 - **Spending has a worth.** A pull rolls one worth check per paying affinity and scales every effect it
   bought; a kindled cast rolls one for its resonance. The result sets `ResonanceCheckAward.spend_worth_percent`,

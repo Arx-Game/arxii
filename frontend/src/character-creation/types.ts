@@ -1470,6 +1470,8 @@ export interface DraftSummary {
   first_name: string;
   description: string;
   background: string;
+  concept?: string;
+  quote?: string;
   species: string | null;
   area: string | null;
   beginnings: string | null;
@@ -1477,6 +1479,13 @@ export interface DraftSummary {
   gender: string | null;
   age: number | null;
   stage_completion: Record<number, boolean>;
+  path: string | null;
+  tradition: string | null;
+  gift: string | null;
+  techniques: string[];
+  stats: Record<string, number>;
+  skills: { name: string; value: number }[];
+  cards: { name: string; rank: number }[];
 }
 
 // Origin story guided flow (#2478); extended into the Upbringing model (#3617)
@@ -1913,7 +1922,7 @@ export const LIFE_GRID_LABELS: Record<string, string> = {
   youth: 'Youth',
   adulthood: 'Before the Glimpse',
   at_the_glimpse: 'The Glimpse',
-  since_the_glimpse: 'What you carry',
+  since_the_glimpse: 'After the Glimpse',
 };
 
 /** A named parent's fate (#4870): `draft_data.line_parent_fate` / `other_parent_fate`. */

@@ -1,12 +1,9 @@
 """Tests for get_runtime_technique_stats() calculation pipeline."""
 
-from decimal import Decimal
-
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.factories import IntensityTierFactory, SoulfrayConfigFactory, TechniqueFactory
-from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.services import calculate_effective_anima_cost, get_runtime_technique_stats
 from world.mechanics.constants import (
     TECHNIQUE_STAT_CATEGORY_NAME,
@@ -326,9 +323,7 @@ class RuntimeStatsSocialSafetyConfigTests(TestCase):
 
     def test_raising_bonus_lowers_effective_anima_cost_outside_combat(self) -> None:
         """Raising the bonus lowers the effective anima cost for an unengaged caster."""
-        # The spec's table: x1 at a gap of 0, x1.5 at +1 and x0.75 at -1.
-        for gap, multiplier in ((-1, "0.75"), (0, "1"), (1, "1.5")):
-            AnimaCostMultiplier.objects.create(gap=gap, multiplier=Decimal(multiplier))
+        # The seeded rows are the spec's table: x1 at a gap of 0, x1.5 at +1 and x0.75 at -1.
         config = SoulfrayConfigFactory(social_safety_bonus=1)
         sheet = CharacterSheetFactory()
 

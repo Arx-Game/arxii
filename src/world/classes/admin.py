@@ -172,7 +172,7 @@ class PathAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         reach a cast until the server restarted.
         """
         super().save_related(request, form, formsets, change)
-        form.instance.__dict__.pop("cached_stats", None)
+        del form.instance.cached_stats
 
     @admin.display(description="Parents")
     def parent_count(self, obj):

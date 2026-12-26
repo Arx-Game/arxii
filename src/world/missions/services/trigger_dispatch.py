@@ -26,6 +26,7 @@ from django.utils import timezone
 from world.checks.outcome_utils import select_weighted
 from world.missions.constants import GiverKind, MissionStatus
 from world.missions.models import MissionGiver, MissionGiverCooldown, MissionInstance
+from world.missions.services.boards import waits_for_board
 from world.missions.services.visibility import template_visible_to
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
@@ -39,9 +40,6 @@ if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.missions.models import MissionTemplate
     from world.scenes.models import Persona
-
-# Default re-offer cooldown when a drawn template carries no cooldown of its own.
-_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
 
 
 def maybe_dispatch_on_enter(character: ObjectDB, room: ObjectDB) -> MissionInstance | None:
@@ -81,10 +79,7 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     Returns the started ``MissionInstance``, or ``None`` when nothing is offered
     (cooldown active, already holding a trigger mission, or no eligible template).
     """
-    now = timezone.now()
-    if MissionGiverCooldown.objects.filter(
-        giver=giver, character_id=character.pk, available_at__gt=now
-    ).exists():
+    if waits_for_board(giver, character):
         return None
     if _holds_active_trigger_mission(character):
         return None
@@ -117,19 +112,29 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     # reviewed selection helper rather than a fresh random.* call.)
     template = select_weighted(eligible)
     instance = _grant(template, character, persona)
-    _write_cooldown(giver, character, template, now)
+    _write_cooldown(giver, character, template, timezone.now())
     _announce(character, template)
     return instance
 
 
 def _holds_active_trigger_mission(character: ObjectDB) -> bool:
-    """True if the character already holds a contract on an active trigger-sourced
-    mission (source_offer is null = not NPC-mediated)."""
+    """True if the character already holds a contract on an active mission that a place
+    can give: one in the pool of a room or detail giver, and not from an NPC.
+
+    ``source_offer`` alone is not enough: the mission the game hands out at the start has
+    none either.
+    """
     return MissionInstance.objects.filter(
         Q(participants__character_id=character.pk)
         & Q(participants__is_contract_holder=True)
         & Q(status=MissionStatus.ACTIVE)
         & Q(source_offer__isnull=True)
+        & Q(
+            template__givers__giver_kind__in=[
+                GiverKind.ROOM_TRIGGER,
+                GiverKind.ENVIRONMENTAL_DETAIL,
+            ]
+        )
     ).exists()
 
 
@@ -147,7 +152,7 @@ def _grant(
 def _write_cooldown(
     giver: MissionGiver, character: ObjectDB, template: MissionTemplate, now: datetime
 ) -> None:
-    available_at = now + (template.cooldown or _DEFAULT_COOLDOWN)
+    available_at = now + template.cooldown
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )
@@ -158,7 +163,7 @@ def _announce(character: ObjectDB, template: MissionTemplate) -> None:
     try:
         send_narrative_message(
             recipients=[character.sheet_data],
-            body=f"Something here pulls you toward a task — {template.name}.",
+            body=f"Something here draws you toward a task: {template.name}.",
             category=NarrativeCategory.HAPPENSTANCE,
             ooc_note=f"Surfaced by a trigger giver (template #{template.pk}).",
         )

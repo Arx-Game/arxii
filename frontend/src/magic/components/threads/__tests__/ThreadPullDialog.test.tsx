@@ -330,7 +330,7 @@ describe('ThreadPullDialog', () => {
       expect(screen.getByTestId('payer-8-9')).toHaveAttribute('aria-checked', 'false');
       expect(screen.getByTestId('payer-perks-8-7')).toHaveTextContent('Bonus to this cast+4');
       expect(screen.getByTestId('payer-no-perks-8')).toHaveTextContent('No perks on this thread');
-      expect(screen.getByTestId('thread-makeup-8')).toHaveTextContent('Level 3 · mostly Flamevein');
+      expect(screen.getByTestId('thread-makeup-8')).toHaveTextContent('Level 3 mostly Flamevein');
     });
 
     it('sends the picked payer in the preview and the selection', async () => {

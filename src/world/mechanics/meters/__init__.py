@@ -1,7 +1,7 @@
 """One progress meter for actions, conditions and resources."""
 
 from .engine import MeterSpec, Rule, Transition, preview
-from .runtime import advance, available, definition, project
+from .runtime import advance, available, definition, project, start_over
 
 __all__ = [
     "MeterSpec",
@@ -12,4 +12,5 @@ __all__ = [
     "definition",
     "preview",
     "project",
+    "start_over",
 ]

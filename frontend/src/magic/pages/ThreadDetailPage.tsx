@@ -18,8 +18,9 @@ import { Link, useParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useCharacterResonances, useThread, useThreadHubSummary } from '../queries';
-import { useAccountProgressionQuery } from '@/progression/queries';
+import { useAccountProgressionQuery, useCharacterXpLedgerQuery } from '@/progression/queries';
 import { threadMixInWords } from '../burn';
+import { TARGET_KIND_LABELS } from '../targetKinds';
 import { ImbuePanel } from '../components/threads/ImbuePanel';
 import { XPLockBoundaryPanel } from '../components/threads/XPLockBoundaryPanel';
 import { PullEffectPreview } from '../components/threads/PullEffectPreview';
@@ -41,6 +42,8 @@ export function ThreadDetailPage() {
   );
   const { data: characterResonances } = useCharacterResonances(characterSheetIdFromThread);
   const { data: progressionData } = useAccountProgressionQuery();
+  // What is locked to the thread's owner from creation pays first (#5828).
+  const { data: xpLedger } = useCharacterXpLedgerQuery(thread?.owner ?? 0);
 
   const [renameOpen, setRenameOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
@@ -89,9 +92,9 @@ export function ThreadDetailPage() {
   // Find this thread's XP-lock prospect from summary.
   const prospect = summary?.near_xp_lock_thread_ids.find((p) => p.thread_id === thread.id) ?? null;
 
-  // Account available XP from progression data.
+  // What the thread's owner can spend: the account's XP and their own locked XP.
   // TODO: expose via a dedicated endpoint if progression data is not loaded.
-  const accountAvailableXP = progressionData?.xp?.current_available ?? 0;
+  const availableXP = (progressionData?.xp?.current_available ?? 0) + (xpLedger?.locked ?? 0);
 
   // Find resonance name from character resonances (fallback to resonance_name from thread).
   const characterResonance = characterResonances?.find((cr) => cr.resonance === thread.resonance);
@@ -174,9 +177,7 @@ export function ThreadDetailPage() {
 
       {/* Stats card */}
       <div className="rounded-lg border bg-card p-4" data-testid="thread-stats-card">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Thread Stats
-        </h2>
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Thread Stats</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-muted-foreground">Level</dt>
@@ -199,7 +200,7 @@ export function ThreadDetailPage() {
           <div>
             <dt className="text-muted-foreground">Anchor</dt>
             <dd className="font-medium" data-testid="thread-stat-anchor">
-              {thread.target_kind}
+              {TARGET_KIND_LABELS[thread.target_kind]}
             </dd>
           </div>
           {thread.level_cap !== undefined && thread.level_cap !== null && (
@@ -246,11 +247,7 @@ export function ThreadDetailPage() {
       {!isRetired && <ThreadPerksPanel threadId={thread.id} characterSheetId={characterSheetId} />}
 
       {/* XPLockBoundaryPanel */}
-      <XPLockBoundaryPanel
-        thread={thread}
-        prospect={prospect}
-        accountAvailableXP={accountAvailableXP}
-      />
+      <XPLockBoundaryPanel thread={thread} prospect={prospect} accountAvailableXP={availableXP} />
 
       {/* PullEffectPreview */}
       <PullEffectPreview thread={thread} />

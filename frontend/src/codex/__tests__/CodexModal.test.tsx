@@ -277,7 +277,7 @@ describe('CodexModal when the entry cannot be loaded', () => {
     vi.clearAllMocks();
   });
 
-  it('says which entry is unavailable instead of throwing to the page boundary', async () => {
+  it('says the entry is unavailable instead of throwing to the page boundary', async () => {
     // play.arx2.com 2026-09-02: a heritage card linked an entry the viewer had
     // no knowledge row for, the 404 threw out of the modal, and the whole
     // character-creation stage was replaced by "Stage Error".
@@ -286,7 +286,6 @@ describe('CodexModal when the entry cannot be loaded', () => {
       wrapper: createWrapper(),
     });
     const notice = await screen.findByRole('alert');
-    expect(notice.textContent).toMatch(/entry 106/i);
-    expect(notice.textContent).toMatch(/not available/i);
+    expect(notice.textContent).toMatch(/this codex entry is not available/i);
   });
 });

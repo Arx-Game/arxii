@@ -1,6 +1,6 @@
 ---
 name: shared-instance-prefetch-reviewer
-description: Checks a diff that prefetches a many-to-many or reverse relation whose rows are identity-mapped (SharedMemoryModel) instances, or that reads a Prefetch to_attr / cached edge list a long-running process may already hold. Use when a diff adds or changes a Prefetch over a ManyToManyField or a reverse FK onto rows several parents can share (participants, opponents, positions, characters), reads such a prefetched list in a loop, or adds a writer that should refresh one, adds a `select_related` of a relation that play reassigns (a character's location) to a web read, and when reviewing one. Catches the attack that loses its target while another strikes it twice, and the route search that reads an edge list from before a change.
+description: Checks a diff that prefetches a many-to-many or reverse relation whose rows are identity-mapped (SharedMemoryModel) instances, or that writes a viewer's filtered list onto a cached name of a shared row, or that reads a Prefetch to_attr / cached edge list a long-running process may already hold. Use when a diff adds or changes a Prefetch over a ManyToManyField or a reverse FK onto rows several parents can share (participants, opponents, positions, characters), reads such a prefetched list in a loop, or adds a writer that should refresh one, adds a `select_related` of a relation that play reassigns (a character's location) to a web read, and when reviewing one. Catches the attack that loses its target while another strikes it twice, and the route search that reads an edge list from before a change.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -27,7 +27,10 @@ silently.
    Hobb, Hobb for 20 damage."), so the brute's blow landed from two positions away
    through the harpy's attack, past the reach check. On `main` before that, every
    opponent with two actions on one PC narrated its blows as one doubled line.
-   Fix: `attach_npc_action_targets` reads the join table rows and maps ids.
+   Fix: `attach_npc_action_targets` reads the join table rows and maps ids. Since ADR-5789 every
+   many-to-many of our models keeps its owners apart by itself (`keep_owners_apart` in
+   `src/core/prefetched_lists.py`), so this fault is left only in a relation of Evennia's own
+   models and in code that groups shared rows by an attribute it set on them.
 
 2. **`to_attr` lists that outlive a change.** Django's prefetch skips any instance whose
    `to_attr` (or a same-named `cached_property`) is already in `__dict__`. A page load
@@ -53,11 +56,22 @@ the sharing happen on purpose, shows it.
    persona, two rows naming one position.) If yes, the grouped lists are wrong. Say
    which parent loses its rows. A FK forward lookup (`select_related`) is safe.
 
-3. **Stale `to_attr` reads.** For each read of a prefetched name on a shared instance,
+3. **Stale `to_attr` reads.** A plain prefetch (no `to_attr`) is dropped by the base model on
+   every write to its rows (`src/core/prefetched_lists.py`, ADR-5771), so ask of it only whether
+   its queryset is narrowed, which every later reader would get too. For each read of a prefetched name on a shared instance,
    find the writes that should change it (new rows, deleted rows, a bulk `update`). Does
    every such write pop the cache on the shared instance (`__dict__.pop`, the model's
    invalidation helper, `invalidate_position_graph_caches`) before the read? A read in
    a request after another request's prefetch is the case to check.
+
+   **A list cut for one viewer and written back on the shared row (#5796).** A read that
+   assigns a filtered or re-sorted list onto a cached name (`entry.cached_responses = [...]`)
+   changes it for every later reader: one author's mute removed a response for everyone.
+   The viewer's own cut goes into a local or the serializer context, never onto the instance.
+   In the same diff, check that a list kept by `cached_property` alone has a writer that
+   drops it: a response was saved and counted and showed under no entry until a restart.
+   Test shape: open the parent, write a child, open it again in the same process; then open
+   it as the viewer with the cut and again as somebody else.
 
 4. **A join onto a nullable relation that play changes (#3771).** `select_related` writes
    the joined row's value onto the shared instance, even when that instance is already

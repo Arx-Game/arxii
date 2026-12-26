@@ -79,7 +79,7 @@ def _soulfray_lines(character: Any) -> list[str]:
     warning = get_soulfray_warning(character)
     if warning is None:
         return []
-    risk = " - |rdeath risk|n" if warning.has_death_risk else ""
+    risk = " (|rdeath risk|n)" if warning.has_death_risk else ""
     return [f"Soulfray: {warning.stage_name}{risk}"]
 
 
@@ -166,7 +166,8 @@ def _render_windup_lines(participant: Any, pending: list[Any]) -> list[str]:
             str(row.target.character_sheet.character) if row.target_id else WINDUP_NO_TARGET_LABEL
         )
         left = max(row.resolves_round - round_number, 0)
-        landing = "lands this round" if left == 0 else f"lands in {left}"
+        rounds = "round" if left == 1 else "rounds"
+        landing = "lands this round" if left == 0 else f"lands in {left} {rounds}"
         notes = []
         if row.called_out:
             notes.append("called out")
@@ -227,7 +228,7 @@ def _render_round_combo(round_combo: RoundCombo, own_participant_pk: int) -> lis
 
 
 def _round_combo_header(round_combo: RoundCombo) -> str:
-    """``  Pincer (known): 1 of 2 slots filled; +7 damage, bypasses soak``."""
+    """``  Pincer (known): 1 of 2 slots filled, +7 damage, bypasses soak``."""
     combo = round_combo.combo
     known = "known" if round_combo.known_by_participant else "not known"
     if round_combo.complete:
@@ -239,7 +240,7 @@ def _round_combo_header(round_combo: RoundCombo) -> str:
         rider.append(f"+{combo.bonus_damage} damage")
     if combo.bypass_soak:
         rider.append("bypasses soak")
-    suffix = f"; {', '.join(rider)}" if rider else ""
+    suffix = f", {', '.join(rider)}" if rider else ""
     return f"  {combo.name} ({known}): {progress}{suffix}"
 
 
@@ -257,7 +258,14 @@ def combat_status_lines(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[str]:
     """Resource and risk state, the declared action and what is pending in the fight."""
+    from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
+    from world.combat.services.encounter.pause import pause_status_line  # noqa: PLC0415
+
     lines: list[str] = []
+    sheet = actor.character_sheet
+    seat = fighting_seat(sheet) if sheet is not None else None
+    if seat is not None and seat.encounter.is_paused:
+        lines.append(pause_status_line(seat.encounter))
     participant = declaring_participant(actor)
     if participant is None:
         lines.extend(_render_resource_state(actor, participant, None))

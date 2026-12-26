@@ -60,7 +60,7 @@ export function AudereMajoraOfferDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="max-h-[90vh] overflow-y-auto border-amber-500/60 shadow-[0_0_60px_-12px] shadow-amber-500/50">
         <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-wide text-amber-400">
+          <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold text-amber-400">
             <DoorOpen className="h-7 w-7" />
             {offer.offer_title}
           </AlertDialogTitle>
@@ -83,7 +83,7 @@ export function AudereMajoraOfferDialog({
 
         {/* Path choice */}
         <div className="space-y-2">
-          <p className="text-sm font-semibold text-amber-300">Choose your path</p>
+          <p className="text-sm font-semibold text-amber-300">Choose a path</p>
           <div className="space-y-2">
             {offer.eligible_paths.map((path: EligiblePath) => (
               <label
@@ -125,7 +125,7 @@ export function AudereMajoraOfferDialog({
             htmlFor="majora-declaration"
             className="block text-sm font-semibold text-amber-300"
           >
-            Speak: in your own words
+            Speak
           </label>
           <Textarea
             id="majora-declaration"
@@ -133,7 +133,6 @@ export function AudereMajoraOfferDialog({
             value={declaration}
             onChange={(e) => setDeclaration(e.target.value)}
             disabled={isPending}
-            placeholder="Declare your crossing…"
             className="min-h-[80px] border-amber-500/40 bg-amber-950/10 focus-visible:ring-amber-500/50"
           />
         </div>

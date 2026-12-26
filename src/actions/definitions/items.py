@@ -799,7 +799,7 @@ class ActivatePermitAction(Action):
         if target_size is None or target_grandeur is None:
             return ActionResult(
                 success=False,
-                message="Specify target_size and target_grandeur (1-10 each).",
+                message="Choose a size and a grandeur, each from 1 to 10.",
             )
 
         item_instance = resolve_item_instance(target)
@@ -834,25 +834,19 @@ class ActivatePermitAction(Action):
 
         return ActionResult(
             success=True,
-            message=(f"Permit activated — construction project #{project.pk} opened."),
+            message=f"You activate the permit. Construction project #{project.pk} has opened.",
         )
 
 
 def _check_technique_grant(actor: ObjectDB, grant) -> ActionResult | None:
-    """Refuse a gated item grant before the item can be consumed."""
-    from world.magic.exceptions import UltimateNotLearnable  # noqa: PLC0415
-    from world.magic.services.gift_acquisition import enforce_not_ultimate  # noqa: PLC0415
-    from world.progression.services.spends import check_requirements_for_technique  # noqa: PLC0415
+    """Refuse a grant that cannot teach the actor before the item can be consumed."""
+    from world.magic.exceptions import TechniqueGrantRefused  # noqa: PLC0415
+    from world.magic.services.technique_acquisition import enforce_grant_teaches  # noqa: PLC0415
 
     try:
-        enforce_not_ultimate(grant.technique)
-    except UltimateNotLearnable as exc:
+        enforce_grant_teaches(actor.sheet_data, grant)
+    except TechniqueGrantRefused as exc:
         return ActionResult(success=False, message=exc.user_message)
-    met, failed = check_requirements_for_technique(actor, grant.technique)
-    if not met:
-        from world.magic.exceptions import TechniqueRequirementsNotMet  # noqa: PLC0415
-
-        return ActionResult(success=False, message=TechniqueRequirementsNotMet(failed).user_message)
     return None
 
 
@@ -887,6 +881,15 @@ def _learn_technique_grant(actor: ObjectDB, grant, result) -> None:
             source=AccessChangeSource.TECHNIQUE_GRANT,
             ap_cost=grant.acquisition_ap_cost,
         )
+
+
+def _drawn_check_line(actor: ObjectDB, result: UseItemResult) -> dict[str, Any] | None:
+    """The roll as a web page draws it, where no scene already showed it to the roller."""
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+
+    if result.check_result is None or not result.check_line or actor.character_sheet is None:
+        return None
+    return rolled_check_line(result.check_result, actor.character_sheet)
 
 
 @dataclass
@@ -1203,6 +1206,8 @@ class UseItemAction(Action):
             data={
                 "charges_remaining": result.charges_remaining,
                 "destroyed": result.destroyed,
+                "soft_deleted": result.soft_deleted,
+                "check_line": _drawn_check_line(actor, result),
                 "applied_effect_count": len(result.applied_effects),
                 "appearance_changes": len(result.appearance_changes),
                 "wears_kit_disguise": result.wears_kit_disguise,

@@ -8,9 +8,6 @@ Read-side queries and rendering for the in-world ranking displays
 * ``render_ranking_display`` — the ``LookAction`` examine-extras seam
   (``actions.definitions.examine_extras``, ADR-0213) uses this. Gates
   ``SOCIETY_PRESTIGE`` rankings against the viewer's society membership.
-
-Author-visible IC prose is tagged ``PLACEHOLDER`` so the user can grep
-and rewrite it in their own voice.
 """
 
 from __future__ import annotations
@@ -103,9 +100,9 @@ def get_society_prestige_top_n(society, *, n: int = 10) -> list[RankingRow]:
     from world.scenes.models import Persona  # noqa: PLC0415
 
     members = Persona.objects.filter(
-        pk__in=OrganizationMembership.objects.filter(organization__society=society).values_list(
-            "persona_id", flat=True
-        )
+        pk__in=OrganizationMembership.objects.active()
+        .filter(organization__society=society)
+        .values_list("persona_id", flat=True)
     )
     scored = sorted(
         ((p.total_prestige * _perceived_multiplier(p.fame_tier, society), p.name) for p in members),
@@ -135,9 +132,9 @@ def get_society_fashion_top_n(society, *, n: int = 10) -> list[RankingRow]:
     from world.scenes.models import Persona  # noqa: PLC0415
 
     members = Persona.objects.filter(
-        pk__in=OrganizationMembership.objects.filter(organization__society=society).values_list(
-            "persona_id", flat=True
-        )
+        pk__in=OrganizationMembership.objects.active()
+        .filter(organization__society=society)
+        .values_list("persona_id", flat=True)
     )
     scored = sorted(
         (
@@ -250,7 +247,7 @@ def get_realm_legend_top_n(realm, *, n: int = 10) -> list[RankingRow]:
 
 
 def viewer_is_member_of_society(viewer_persona, society) -> bool:
-    """True iff ``viewer_persona`` holds any membership in an org in ``society``.
+    """True iff ``viewer_persona`` belongs to an org in ``society`` now.
 
     Per spec: per-society rankings are gated by the viewer's society
     membership ("you see what your character would know"). The viewer's
@@ -259,10 +256,11 @@ def viewer_is_member_of_society(viewer_persona, society) -> bool:
     """
     if viewer_persona is None or society is None:
         return False
-    return OrganizationMembership.objects.filter(
-        persona=viewer_persona,
-        organization__society=society,
-    ).exists()
+    return (
+        OrganizationMembership.objects.active()
+        .filter(persona=viewer_persona, organization__society=society)
+        .exists()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -271,10 +269,7 @@ def viewer_is_member_of_society(viewer_persona, society) -> bool:
 
 
 _EMPTY_NARRATION = "The display shows no names worth recording."
-_CLOAKED_NARRATION = (
-    "PLACEHOLDER: The herald glances past you. Whatever names are on the scroll "
-    "are meant for ears that belong to this society — you would know none of them."
-)
+_CLOAKED_NARRATION = "The herald only reads these names to members of this society."
 
 
 def render_ranking_display(display: RankingDisplay, viewer_persona) -> str:
@@ -285,9 +280,6 @@ def render_ranking_display(display: RankingDisplay, viewer_persona) -> str:
       the scoped society to see anything. Non-members get a cloaked
       message (they see that there IS a ranking, but no names).
     * ``ACADEMY_LEGEND`` is public — anyone can read it.
-
-    All prose is tagged ``PLACEHOLDER`` so the user can grep + rewrite
-    in their own voice.
     """
     if display.ranking_type == RankingDisplay.RankingType.SOCIETY_PRESTIGE:
         return _render_society_prestige(display, viewer_persona)
@@ -308,7 +300,7 @@ def _render_society_prestige(display: RankingDisplay, viewer_persona) -> str:
         return _EMPTY_NARRATION
     society_name = display.scope_society.name
     return _format_rows(
-        header=f"PLACEHOLDER: The herald reads aloud — '{society_name}' top {len(rows)}:",
+        header=f"The herald reads the top {len(rows)} of '{society_name}':",
         rows=rows,
     )
 
@@ -323,9 +315,7 @@ def _render_society_fashion(display: RankingDisplay, viewer_persona) -> str:
         return _EMPTY_NARRATION
     society_name = display.scope_society.name
     return _format_rows(
-        header=(
-            f"PLACEHOLDER: The herald reads aloud — '{society_name}' best-dressed top {len(rows)}:"
-        ),
+        header=(f"The herald reads the {len(rows)} best dressed of '{society_name}':"),
         rows=rows,
     )
 
@@ -335,7 +325,7 @@ def _render_academy_legend(display: RankingDisplay) -> str:
     if not rows:
         return _EMPTY_NARRATION
     return _format_rows(
-        header=f"PLACEHOLDER: Engraved tablets shimmer — the {len(rows)} most-legendary:",
+        header=f"The engraved tablets list the {len(rows)} most legendary:",
         rows=rows,
     )
 

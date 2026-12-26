@@ -32,7 +32,7 @@ class DeclareSuccorServiceTest(FightSetup, TestCase):
     def test_succor_rejects_outside_declaring(self) -> None:
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_succor(self.succorer, self.ally)
 
     def test_succor_rejects_inactive_participant(self) -> None:

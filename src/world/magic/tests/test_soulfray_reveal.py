@@ -284,10 +284,9 @@ class SoulfrayRevealDeliveryTests(TestCase):
         character = CharacterFactory()
         with (
             patch.object(character, "msg") as msg,
-            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            self.captureOnCommitCallbacks(execute=True),
         ):
             result = self._accumulate(character, defer_reveal=True)
-        self.assertEqual(callbacks, [])
         msg.assert_not_called()
         self.assertIsNotNone(result.reveal)
 

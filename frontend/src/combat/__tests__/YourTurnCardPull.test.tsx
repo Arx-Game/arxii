@@ -252,13 +252,13 @@ describe('YourTurn: a pull picked on the focused card', () => {
     await renderAndPickTierTwo();
     const budgetRow = await screen.findByTestId('resonance-row-1');
     expect(budgetRow).toHaveTextContent('20 / 40');
-    expect(await screen.findByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 20');
+    expect(await screen.findByRole('radio', { name: /Veil/ })).toHaveTextContent('20 available');
 
     await userEvent.click(screen.getByTestId('submit-declarations-btn'));
 
     await waitFor(() => expect(budgetRow).toHaveTextContent('19 / 40'));
     await waitFor(() =>
-      expect(screen.getByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 19')
+      expect(screen.getByRole('radio', { name: /Veil/ })).toHaveTextContent('19 available')
     );
   });
 });

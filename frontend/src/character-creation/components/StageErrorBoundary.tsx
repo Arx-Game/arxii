@@ -51,13 +51,13 @@ function StageErrorFallback({
         <div className="flex items-start gap-3">
           <AlertCircle className="mt-0.5 h-6 w-6 flex-shrink-0 text-destructive" />
           <div className="flex-1">
-            <h2 className="text-xl font-bold text-destructive">Stage Error</h2>
+            <h2 className="text-xl font-bold text-destructive">This stage could not be shown</h2>
             <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
 
             {isDevelopment && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium">
-                  🐛 Debug Info (Development Only)
+                  Debug Info (Development Only)
                 </summary>
                 <pre className="mt-2 overflow-auto rounded bg-gray-100 p-4 text-xs dark:bg-gray-800">
                   <strong>Error:</strong> {error.name}: {error.message}

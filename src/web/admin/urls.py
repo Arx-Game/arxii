@@ -16,6 +16,7 @@ from web.admin.authoring.views import (
     authoring_editor_review,
     authoring_editor_save,
     authoring_mentions_fragment,
+    authoring_placeholder_marks,
     authoring_queue_fragment,
     authoring_reference,
     authoring_related_fragment,
@@ -56,6 +57,7 @@ from web.admin.distinction_builder.views import (
 )
 from web.admin.faction_rules.views import organization_faction_rules, society_faction_rules
 from web.admin.game_setup_views import game_setup
+from web.admin.import_hub.grid import grid_paste
 from web.admin.import_hub.place_names import place_name_paste
 from web.admin.import_hub.views import import_hub
 from web.admin.kit_view.views import kit_view, kit_view_pick
@@ -132,6 +134,7 @@ urlpatterns = [
     path("_export/", export_data, name="admin_export_data"),
     path("_export_preview/", export_preview, name="admin_export_preview"),
     path("_import/", import_hub, name="admin_import_hub"),
+    path("_import/grid/", grid_paste, name="admin_grid_paste"),
     path("_import/place_names/", place_name_paste, name="admin_place_name_paste"),
     path("_import_upload/", import_upload, name="admin_import_upload"),
     path("_import_execute/", import_execute, name="admin_import_execute"),
@@ -229,6 +232,11 @@ urlpatterns = [
         "_authoring/editor/review/",
         authoring_editor_review,
         name="admin_authoring_editor_review",
+    ),
+    path(
+        "_authoring/placeholder-marks/",
+        authoring_placeholder_marks,
+        name="admin_authoring_placeholder_marks",
     ),
     path("_authoring/setup/", authoring_setup, name="admin_authoring_setup"),
     path("_authoring/related/", authoring_related_fragment, name="admin_authoring_related"),

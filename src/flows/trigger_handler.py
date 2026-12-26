@@ -11,6 +11,10 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from django.db.models import QuerySet
+
     from flows.models.triggers import Trigger
 
 logger = logging.getLogger(__name__)
@@ -27,6 +31,35 @@ class DispatchResult:
     def __init__(self) -> None:
         self.cancelled = False
         self.fired: list[int] = []  # Trigger pks that fired
+
+
+def _trigger_rows() -> "QuerySet[Trigger]":
+    # Deferred import: this module is imported by typeclasses during
+    # Evennia startup, before the flows app registry is ready.
+    from flows.models.triggers import Trigger  # noqa: PLC0415
+
+    return Trigger.objects.select_related(
+        "trigger_definition",
+        "trigger_definition__flow_definition",
+        "source_condition__condition",
+        "source_stage",
+    )
+
+
+def fill_trigger_rows(handlers: list["TriggerHandler"]) -> None:
+    """Load the triggers of every handler in *handlers* that has none yet, in one query."""
+    cold = {
+        handler.owner.pk: handler
+        for handler in handlers
+        if not handler._populated and handler.owner is not None  # noqa: SLF001
+    }
+    if not cold:
+        return
+    rows: dict[int, list[Trigger]] = {pk: [] for pk in cold}
+    for trigger in _trigger_rows().filter(obj_id__in=list(cold)):
+        rows[trigger.obj_id].append(trigger)
+    for pk, handler in cold.items():
+        handler._keep(rows[pk])  # noqa: SLF001 - this module's own class
 
 
 class TriggerHandler:
@@ -58,20 +91,12 @@ class TriggerHandler:
             self._populated = True
             return
 
-        # Deferred import: this module is imported by typeclasses during
-        # Evennia startup, before the flows app registry is ready.
-        from flows.models.triggers import Trigger  # noqa: PLC0415
+        self._keep(_trigger_rows().filter(obj=self.owner))
 
+    def _keep(self, rows: "Iterable[Trigger]") -> None:
         self._by_event.clear()
-        qs = Trigger.objects.filter(obj=self.owner).select_related(
-            "trigger_definition",
-            "trigger_definition__flow_definition",
-            "source_condition__condition",
-            "source_stage",
-        )
-        for trigger in qs:
-            event_name = trigger.trigger_definition.event_name
-            self._by_event[event_name].append(trigger)
+        for trigger in rows:
+            self._by_event[trigger.trigger_definition.event_name].append(trigger)
         self._populated = True
 
     def triggers_for(self, event_name: str) -> list["Trigger"]:
@@ -80,7 +105,16 @@ class TriggerHandler:
         return [t for t in self._by_event.get(event_name, []) if self._is_active(t)]
 
     def _is_active(self, trigger: "Trigger") -> bool:
-        """Stage-scoped triggers are active only when the condition is at that stage."""
+        """Whether a cached trigger still acts.
+
+        One whose row is gone does not, nor one whose condition faded to nothing. A
+        stage-scoped trigger acts only while the condition is at that stage.
+        """
+        if trigger.pk is None:  # deleted with its condition, and not yet dropped from the cache
+            return False
+        source = trigger.source_condition
+        if source is not None and source.resolved_at is not None:
+            return False
         if trigger.source_stage is None or trigger.source_condition is None:
             return True
         current = trigger.source_condition.current_stage

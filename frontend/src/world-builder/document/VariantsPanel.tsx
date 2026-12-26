@@ -89,7 +89,7 @@ export function VariantsPanel({ roomId, variants, runAction }: VariantsPanelProp
   return (
     <Accordion type="single" collapsible data-testid="variants-panel">
       <AccordionItem value="variants" className="border-none">
-        <AccordionTrigger className="py-1 font-body text-xs italic text-muted-foreground hover:no-underline">
+        <AccordionTrigger className="py-1 font-serif text-xs italic text-muted-foreground hover:no-underline">
           ❧ variants: <span data-testid="variants-summary">{summary}</span>
         </AccordionTrigger>
         <AccordionContent>
@@ -101,10 +101,8 @@ export function VariantsPanel({ roomId, variants, runAction }: VariantsPanelProp
                 data-testid="variant-row"
               >
                 <div>
-                  <span className="theme-heading text-xs uppercase tracking-wide">
-                    {variantLabel(variant)}
-                  </span>
-                  <p className="line-clamp-2 font-body text-xs text-muted-foreground">
+                  <span className="theme-heading text-xs">{variantLabel(variant)}</span>
+                  <p className="line-clamp-2 font-serif text-xs text-muted-foreground">
                     {variant.description}
                   </p>
                 </div>
@@ -132,7 +130,7 @@ export function VariantsPanel({ roomId, variants, runAction }: VariantsPanelProp
             {!composing && (
               <button
                 type="button"
-                className="text-left font-body text-xs italic text-muted-foreground hover:text-primary"
+                className="text-left font-serif text-xs italic text-muted-foreground hover:text-primary"
                 onClick={startAdd}
                 data-testid="variant-add-open"
               >

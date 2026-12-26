@@ -22,11 +22,11 @@ if TYPE_CHECKING:
 class CmdExtract(ArxCommand):
     """Extract Primum from a lair or from a slain creature.
 
-    Typed alone it lists what you can extract here. A substance is, for example, `extract fire`
-    in a lair, or `extract fire from elemental` for a slain foe.
+    Typed alone it lists what you can extract here. To extract a substance, name it: `extract
+    fire` in a lair, or `extract fire from elemental` for a slain foe.
 
-    You are offered only the Primum you perceive. A slain creature can be extracted once,
-    by one person; a lair gives up what it holds. Every attempt costs action points and
+    You are offered only the Primum you perceive. A slain creature can be extracted once, by one
+    person. From a lair you get whatever it holds. Every attempt costs action points and
     fatigue, whatever you roll.
     """
 

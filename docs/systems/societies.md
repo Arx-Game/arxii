@@ -311,6 +311,18 @@ specific/dependent request models; they point at the general primitives
 - `can_resolve_org_appeals(persona, organization)` — active-membership +
   `rank__can_resolve_appeals` check, mirrors `houses.services.is_org_leader`.
 
+**Across a block or an IC mute (#5846).** An appeal is made to an organization and not to
+one person, so a block or a mute never refuses it. The appeal stands, and the petitioner
+reads the same line as anybody else. A leader whose block or mute covers the petitioner is
+not shown the open appeal, on the web list or in `appeal list`, and gets no notice of it
+(lodging sends no notice to anybody). Every other leader is shown it and can answer it. The
+same rule holds for a member who only signs on. It is the rule for waiting invitations:
+`asks_hidden_from_members` asks `closed_waiting_ids`, the row stays, answering by its
+number still works, and an answered appeal is listed again. An application to join is held
+to the same rule in `/api/societies/offers/`. An invitation is made to one person, so
+`invite_to_organization` refuses it across a block or mute. A player with several characters
+in the organization still sees it when one of them is not covered. Staff see every appeal.
+
 **No mechanical rewards** — the written answer is RP; an org acts on a
 granted appeal through existing levers (`OrgTask`, standing, coin). Composed,
 not wired, in this PR.
@@ -563,6 +575,15 @@ from world.societies.membership_services import (
 - `accept_invitation(offer, persona)` / `accept_application(offer, actor_persona)` promote the offer to a membership.
 - `leave_organization(membership)` records a voluntary departure (`left_at`).
 - `expel_member(target, actor)` records an expulsion (`left_at` and `exiled_at`).
+
+Leaving and expulsion keep the row, so a reader that asks who belongs now starts from
+`OrganizationMembership.objects.active()` (also `persona.organization_memberships.active()`),
+the one spelling of "neither left nor expelled" (#5692). Three readers use past memberships
+on purpose: the names in an organization's ledger (`currency.views._member_face_names`),
+`renown.recompute_members_prestige_from_orgs_for_orgs`, which redoes a former member's
+readout so the organization's share falls off it, and `OrganizationMembershipViewSet`,
+a player's own history (`?is_active=`). `secrets.services.reveal_leveraged_secret` also reads
+them: a revealed secret reaches the societies of the organizations its subject has left.
 - `promote_member(target, actor)` / `demote_member(target, actor)` move a member one tier, gated by `can_manage_ranks`.
 
 Every path that creates an `OrganizationMembership` applies the organization's
@@ -854,7 +875,7 @@ under a gang (`gang`, `name`, outdoor `rooms`, `is_active`, `claimed_by`/`claime
 `clean` refuses indoor rooms). Staff author them; a player takes one at character creation
 by naming a crew from a Family Template with `founds_a_crew`: the CG template payload lists
 the open slots in the realm (`FamilyTemplateSerializer.crew_slots`, `crew_slots.open_crew_slots`),
-the Lineage page offers them as "Your corner", the draft stores `crew_slot_id`, the name-path
+the Lineage page offers them as "Corner", the draft stores `crew_slot_id`, the name-path
 validator requires one, and `build_family_org(crew_slot=)` runs `claim_crew_slot`: Turf on
 each room held by the new crew (`CREW_START_GRIP`), fealty to the slot's gang at the gang's
 default tithe, the slot closed. The slot's gang is the liege, so no open-liege choice exists.

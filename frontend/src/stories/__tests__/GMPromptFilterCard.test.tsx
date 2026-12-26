@@ -38,7 +38,7 @@ describe('GMPromptFilterCard', () => {
     vi.clearAllMocks();
   });
 
-  it('renders five Prompt me checkboxes with the right checked state, plus the fixed Player actions row', async () => {
+  it('renders five Prompt checkboxes with the right checked state, plus the fixed Player actions row', async () => {
     mockApiFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve(rows),
@@ -49,15 +49,15 @@ describe('GMPromptFilterCard', () => {
     const checkboxes = await screen.findAllByRole('checkbox');
     expect(checkboxes).toHaveLength(5);
 
-    // Each checkbox has a distinct accessible name ("Prompt me: {label}") --
+    // Each checkbox has a distinct accessible name ("Prompt: {label}") --
     // findable by role+name, not just by DOM order.
-    expect(screen.getByRole('checkbox', { name: 'Prompt me: Dramatic Moment' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prompt: Dramatic Moment' })).toBeChecked();
     expect(
-      screen.getByRole('checkbox', { name: 'Prompt me: Audere / Audere Majora' })
+      screen.getByRole('checkbox', { name: 'Prompt: Audere / Audere Majora' })
     ).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Prompt me: Miracles' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Prompt me: Deaths' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Prompt me: Stake outcomes' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prompt: Miracles' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prompt: Deaths' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prompt: Stake outcomes' })).toBeChecked();
 
     expect(screen.getByText('Player actions')).toBeInTheDocument();
     expect(screen.getByText('Never prompt. Players write their own.')).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe('GMPromptFilterCard', () => {
     render(<GMPromptFilterCard />, { wrapper: createWrapper() });
 
     const audereCheckbox = await screen.findByRole('checkbox', {
-      name: 'Prompt me: Audere / Audere Majora',
+      name: 'Prompt: Audere / Audere Majora',
     });
     await user.click(audereCheckbox); // currently disabled
 
@@ -90,9 +90,9 @@ describe('GMPromptFilterCard', () => {
     await waitFor(() => expect(audereCheckbox).toBeChecked());
   });
 
-  // Demo-fidelity fix round (F7): checkbox before "Prompt me", theme-accented,
+  // Demo-fidelity fix round (F7): checkbox before "Prompt", theme-accented,
   // rows divider-separated.
-  it('renders the checkbox before its "Prompt me" label, theme-accented, and rows divider-separated (F7)', async () => {
+  it('renders the checkbox before its "Prompt" label, theme-accented, and rows divider-separated (F7)', async () => {
     mockApiFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve(rows),
@@ -100,20 +100,20 @@ describe('GMPromptFilterCard', () => {
 
     render(<GMPromptFilterCard />, { wrapper: createWrapper() });
 
-    const checkbox = await screen.findByRole('checkbox', { name: 'Prompt me: Dramatic Moment' });
+    const checkbox = await screen.findByRole('checkbox', { name: 'Prompt: Dramatic Moment' });
     const label = checkbox.closest('label');
     expect(label).not.toBeNull();
     // The checkbox is the first element child of its label -- before the
-    // "Prompt me" text, matching the demo's "☑ Prompt me".
+    // "Prompt" text, matching the demo's "☑ Prompt".
     expect(label!.firstElementChild).toBe(checkbox);
-    expect(label).toHaveTextContent('Prompt me');
+    expect(label).toHaveTextContent('Prompt');
     expect(checkbox.className).toContain('accent-primary');
 
     const list = checkbox.closest('ul');
     expect(list).not.toBeNull();
     expect(list!.className).toContain('divide-y');
 
-    // F7b: the row is a label/value grid, so "Prompt me" sits right after
+    // F7b: the row is a label/value grid, so "Prompt" sits right after
     // the label column -- not pushed to the row's far-right edge.
     const row = checkbox.closest('li');
     expect(row).not.toBeNull();
@@ -148,11 +148,11 @@ describe('GMPromptFilterCard', () => {
       );
 
     render(<GMPromptFilterCard />, { wrapper: createWrapper() });
-    const deaths = await screen.findByRole('checkbox', { name: 'Prompt me: Deaths' });
+    const deaths = await screen.findByRole('checkbox', { name: 'Prompt: Deaths' });
     await user.click(deaths);
 
     await waitFor(() => expect(deaths).toBeDisabled());
-    expect(screen.getByRole('checkbox', { name: 'Prompt me: Miracles' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Prompt: Miracles' })).toBeDisabled();
 
     finishSave({ ok: true, json: () => Promise.resolve(rows) } as Response);
     await waitFor(() => expect(deaths).toBeEnabled());

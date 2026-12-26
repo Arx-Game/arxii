@@ -1,6 +1,6 @@
 ---
 name: fallback-provider-reviewer
-description: Checks that an error fallback, a toast, a portal or any other last-resort surface depends on nothing mounted below it. Use when a diff adds or changes an error boundary, a FallbackComponent, a global notifier or modal mounted in main.tsx or Layout, or moves a provider in the root tree, and when reviewing one. Catches the fallback that throws instead of rendering, so a crash is a blank page.
+description: Checks that an error fallback, a toast, a portal or any other last-resort surface depends on nothing mounted below it. Use when a diff adds or changes an error boundary, a FallbackComponent, a global notifier or modal mounted in main.tsx or Layout, or moves a provider in the root tree, or lets a query throw that something outside the pages reads, and when reviewing one. Catches the fallback that throws instead of rendering, so a crash is a blank page, and the failed read in the header that replaces the whole site.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -28,6 +28,11 @@ else has already broken, which no happy-path test or smoke run does. The defect 
 composition (where the boundary is mounted relative to what the fallback consumes), and
 no test reads `main.tsx`'s tree.
 
+**The second failure.** `useMyRosterEntriesQuery` and `useRitualSessionInbox` said
+`throwOnError: true`. A page reads them, and so does the header. During a restart of the
+server the header's first read failed, the error passed the page boundary, which stands
+below the header, and the root fallback replaced the whole site (#5864, #5880).
+
 **What to check in the diff.**
 
 1. **Every last-resort surface and what it consumes.** For each error boundary
@@ -50,6 +55,13 @@ no test reads `main.tsx`'s tree.
    `reload` for navigation, reads nothing from the app's contexts, and renders with no
    provider at all. A route-level fallback may use the router, because the router is
    above it by construction; say which kind each one is.
+6. **Who else reads a query that throws.** `PageBoundary` (`App.tsx`) holds the pages. The
+   header, banners, notices and notifiers stand outside it. For each query hook with
+   `throwOnError` that the diff adds, or that it calls from a new place, grep every caller.
+   If one stands outside `PageBoundary`, the hook must ask `useInAPage()`
+   (`lib/pageReads.ts`), as `useRitualSessionInbox` does. Then ask what reads the query
+   again after it failed there: with no polling, the next page to open shows the old error.
+   `useAccountQuery` is the one exception, and throws only while there is no account.
 
 **Report.** A table: surface, mount point, providers above it, providers it consumes,
 verdict. Then findings with severity. "Every last-resort surface consumes only what is

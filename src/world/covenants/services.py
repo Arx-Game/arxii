@@ -6,19 +6,23 @@ from collections.abc import Callable, Sequence
 import logging
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
-from world.covenants.constants import CommandTier, MembershipStanding
+from world.covenants.constants import CommandTier, CovenantType, MembershipStanding
 from world.covenants.exceptions import (
+    AlreadyCovenantMemberError,
     CannotKickEqualOrHigherRankError,
     CannotKickSelfError,
     CannotTransferToDepartedMemberError,
+    ChampionEngagedError,
+    CommandSeatTakenError,
     CourtPactExistsError,
+    CovenantError,
     CovenantLevelTooLowError,
     CovenantNameConflictError,
+    CovenantNameTooLongError,
     CovenantRiteError,
     CrossCovenantRankError,
     DuplicateFounderError,
@@ -32,9 +36,11 @@ from world.covenants.exceptions import (
     NotAuthorizedToKickError,
     NotAuthorizedToManageRanksError,
     NotEnoughMembersPresentError,
+    OneInductionAtATimeError,
     SecondaryVowRequiresEngagedPrimaryError,
     SecondaryVowSameAnchorError,
     SecondaryVowThreadExceedsPrimaryError,
+    SupremeCommanderEngagedError,
 )
 from world.covenants.models import (
     CharacterCovenantRole,
@@ -56,6 +62,7 @@ from world.magic.exceptions import RequiredReferenceMissingError, SessionTargetM
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
@@ -131,6 +138,7 @@ def _build_default_ladder(covenant: Covenant, *, flat: bool) -> tuple[CovenantRa
             can_kick=False,
             can_manage_ranks=False,
             can_lead_rituals=False,
+            can_request_gm=False,
         )
         return member_rank, member_rank
 
@@ -142,6 +150,7 @@ def _build_default_ladder(covenant: Covenant, *, flat: bool) -> tuple[CovenantRa
         can_kick=True,
         can_manage_ranks=True,
         can_lead_rituals=True,
+        can_request_gm=True,
     )
     member_rank = CovenantRank.objects.create(
         covenant=covenant,
@@ -151,6 +160,7 @@ def _build_default_ladder(covenant: Covenant, *, flat: bool) -> tuple[CovenantRa
         can_kick=False,
         can_manage_ranks=False,
         can_lead_rituals=False,
+        can_request_gm=False,
     )
     return founder_rank, member_rank
 
@@ -317,6 +327,7 @@ def _ensure_base_rank(covenant: Covenant) -> CovenantRank:
         can_kick=False,
         can_manage_ranks=False,
         can_lead_rituals=False,
+        can_request_gm=False,
     )
 
 
@@ -446,17 +457,19 @@ def change_role(
 ) -> CharacterCovenantRole:
     """Close the existing membership row; create a new active row in the same covenant.
 
-    Preserves the member's existing rank on the new row.
+    The new row keeps the member's rank and standing: a minor member with a new role is
+    still a minor member, and only ``swear_core`` makes them a full one.
     """
     existing_rank = membership.rank
-    membership.engaged = False
+    clear_engaged_membership(membership=membership)
     membership.left_at = timezone.now()
-    membership.save(update_fields=["engaged", "left_at"])
+    membership.save(update_fields=["left_at"])
     new_row = CharacterCovenantRole.objects.create(
         character_sheet=membership.character_sheet,
         covenant=membership.covenant,
         covenant_role=new_role,
         rank=existing_rank,
+        standing=membership.standing,
         # A new role is the same vow under the same face (#4208).
         sworn_as=membership.sworn_as,
     )
@@ -524,9 +537,9 @@ def dissolve_covenant(*, covenant: Covenant) -> None:
         covenant.memberships.filter(left_at__isnull=True).select_related("character_sheet")
     )
     for membership in active_memberships:
-        membership.engaged = False
+        clear_engaged_membership(membership=membership)
         membership.left_at = timezone.now()
-        membership.save(update_fields=["engaged", "left_at"])
+        membership.save(update_fields=["left_at"])
         affected_sheet_ids.add(membership.character_sheet_id)
     # Release every active CourtPact for the covenant (#1589) — a dissolved Court
     # must leave no dangling active pacts (would block re-induction if revived).
@@ -579,9 +592,9 @@ def end_covenant_role(*, assignment: CharacterCovenantRole) -> None:
     """Mark an active assignment as ended. Idempotent. Un-engages first."""
     if assignment.left_at is not None:
         return
-    assignment.engaged = False
+    clear_engaged_membership(membership=assignment)
     assignment.left_at = timezone.now()
-    assignment.save(update_fields=["engaged", "left_at"])
+    assignment.save(update_fields=["left_at"])
     assignment.character_sheet.character.covenant_roles.invalidate()
     _invalidate_role_caches(assignment.character_sheet)
     assignment.covenant.member_roster.invalidate()
@@ -698,10 +711,9 @@ def _anchor_role_id(role: CovenantRole) -> int:
 
 
 def validate_secondary_engage_rules(membership: CharacterCovenantRole) -> None:
-    """Secondary-vow engage-time validation (#2641).
+    """Raise when ``membership`` may not be engaged as a secondary vow (#2641).
 
-    A no-op unless ``membership.is_secondary``. Requires an engaged PRIMARY
-    membership of the SAME covenant type for the SAME character
+    Requires an engaged PRIMARY membership of the SAME covenant type for the SAME character
     (``SecondaryVowRequiresEngagedPrimaryError`` otherwise — a secondary is
     never available solo), except for a MINOR-standing row (#2992), whose
     secondary vow may stand alone with no engaged primary — a guest never
@@ -710,13 +722,10 @@ def validate_secondary_engage_rules(membership: CharacterCovenantRole) -> None:
     same-vow secondary": doubling down on one vow is allocation, not a second
     vow), and caps the secondary's COVENANT_ROLE thread level at the
     primary's (``SecondaryVowThreadExceedsPrimaryError`` — a missing thread
-    on either side counts as level 0). Called by both
-    ``CharacterCovenantRole.clean()`` and ``set_engaged_membership`` — one
-    rule, one place.
+    on either side counts as level 0). Called by
+    ``CharacterCovenantRole.clean()`` for a row that is marked as secondary, and by
+    ``set_engaged_membership`` before it marks the row.
     """
-    if not membership.is_secondary:
-        return
-
     primary = (
         CharacterCovenantRole.objects.filter(
             character_sheet=membership.character_sheet,
@@ -763,7 +772,7 @@ def secondary_vow_config() -> SecondaryVowConfig:
 
 @transaction.atomic
 def set_engaged_membership(
-    *, membership: CharacterCovenantRole, as_secondary: bool = False
+    *, membership: CharacterCovenantRole, as_secondary: bool = False, unsaid: bool = False
 ) -> None:
     """Engage this membership; un-engage other same-type-and-standing rows (#2641).
 
@@ -772,26 +781,30 @@ def set_engaged_membership(
     type-and-standing-scoped — engaging a PRIMARY never un-engages an already
     -engaged SECONDARY of the same type, and vice versa.
 
-    Iterates and calls save() (rather than bulk update) so SharedMemoryModel's
-    identity-map cache stays in sync for rows already held in memory.
+    Each goes out through ``clear_engaged_membership``, which takes back what its role gave
+    (#5794) and saves the row, so a row already held in memory stays in sync.
 
-    Raises ValidationError before engaging if the covenant already has another
-    engaged SUPREME-tier or Champion-flagged membership (covenant-scoped
+    Raises SupremeCommanderEngagedError or ChampionEngagedError if the covenant already has
+    another engaged SUPREME-tier or Champion-flagged membership (covenant-scoped
     exclusivity, mirrored in CharacterCovenantRole.clean() — NOT scoped by
     ``is_secondary``, see that method's docstring).
 
-    ``as_secondary`` (#2641) stamps ``membership.is_secondary`` BEFORE
-    validation, then — when True — runs ``validate_secondary_engage_rules``
-    (requires an engaged primary of the same type, forbids a shared anchor
-    role, caps the secondary's thread level at the primary's).
+    ``as_secondary`` (#2641) runs the secondary-vow rules (requires an engaged
+    primary of the same type, forbids a shared anchor role, caps the secondary's
+    thread level at the primary's).
+
+    Every refusal is a ``CovenantError``, raised before the row is changed: a
+    rollback does not put a cached row back (ADR-0008).
 
     A MINOR-standing membership (#2992) may never engage the primary lane —
     raises ``MinorStandingRequiresSecondaryEngageError`` up front when
     ``as_secondary`` is False, before any other engage-time work runs.
+
+    ``unsaid`` tells the character nothing of what the vow gives: a hidden character whom they
+    have not noticed lit it, and the line would say that somebody came.
     """
     if membership.standing == MembershipStanding.MINOR and not as_secondary:
         raise MinorStandingRequiresSecondaryEngageError
-    membership.is_secondary = as_secondary
     if as_secondary:
         validate_secondary_engage_rules(membership)
     if membership.covenant_role.command_tier == CommandTier.SUPREME:
@@ -806,9 +819,7 @@ def set_engaged_membership(
             .exists()
         )
         if other_supreme:
-            raise ValidationError(
-                {"engaged": "Another engaged Supreme Commander already exists for this covenant."}
-            )
+            raise SupremeCommanderEngagedError
     if membership.covenant_role.is_champion_role:
         other_champion = (
             CharacterCovenantRole.objects.filter(
@@ -821,12 +832,9 @@ def set_engaged_membership(
             .exists()
         )
         if other_champion:
-            raise ValidationError(
-                {"engaged": "Another engaged Champion already exists for this covenant."}
-            )
+            raise ChampionEngagedError
 
     sheet = membership.character_sheet
-    before = set(sheet.character.threads.passive_capability_grants())
     other_engaged = list(
         CharacterCovenantRole.objects.filter(
             character_sheet=sheet,
@@ -837,8 +845,10 @@ def set_engaged_membership(
         ).exclude(pk=membership.pk)
     )
     for row in other_engaged:
-        row.engaged = False
-        row.save(update_fields=["engaged"])
+        clear_engaged_membership(membership=row, unsaid=unsaid)
+    # Read after the other vow is out: that step has announced what went with it.
+    before = set(sheet.character.threads.passive_capability_grants())
+    membership.is_secondary = as_secondary
     membership.engaged = True
     membership.save(update_fields=["engaged", "is_secondary"])
     sheet.character.covenant_roles.invalidate()
@@ -852,12 +862,13 @@ def set_engaged_membership(
     after = set(sheet.character.threads.passive_capability_grants())
     from world.achievements.constants import AccessChangeSource  # noqa: PLC0415
 
-    _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_ENGAGED)
+    if not unsaid:
+        _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_ENGAGED)
 
 
 @transaction.atomic
-def clear_engaged_membership(*, membership: CharacterCovenantRole) -> None:
-    """Un-engage this membership. Idempotent."""
+def clear_engaged_membership(*, membership: CharacterCovenantRole, unsaid: bool = False) -> None:
+    """Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``."""
     if not membership.engaged:
         return
     sheet = membership.character_sheet
@@ -875,7 +886,8 @@ def clear_engaged_membership(*, membership: CharacterCovenantRole) -> None:
     after = set(sheet.character.threads.passive_capability_grants())
     from world.achievements.constants import AccessChangeSource  # noqa: PLC0415
 
-    _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_DISENGAGED)
+    if not unsaid:
+        _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_DISENGAGED)
 
 
 def _grant_role_gifts_and_techniques(membership: CharacterCovenantRole) -> None:
@@ -1035,7 +1047,6 @@ def precedence_role_for_combat(character_sheet: CharacterSheet) -> CovenantRole 
     result is deterministic. PRIMARY-only (#2641, Layer 1 — chassis): a
     secondary vow never governs combat resolution order.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     engaged = character_sheet.character.covenant_roles.currently_engaged_primary_roles()
     if not engaged:
@@ -1059,10 +1070,16 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
     is in-mutator iteration on a tightly-scoped per-row set, not a cached
     handler lookup — acceptable exception to spec §3.9.
     """
-    name: str = session.session_kwargs["name"]
-    covenant_type: str = session.session_kwargs["covenant_type"]
-    sworn_objective: str = session.session_kwargs["sworn_objective"]
+
+    name: str = session.session_kwargs.get("name", "")
+    covenant_type: str = session.session_kwargs.get("covenant_type", "")
+    sworn_objective: str = session.session_kwargs.get("sworn_objective", "")
     battle_binding: str = session.session_kwargs.get("battle_binding", "")
+    if not name or not sworn_objective or covenant_type not in CovenantType.values:
+        raise RequiredReferenceMissingError
+    longest = Covenant._meta.get_field("name").max_length  # noqa: SLF001
+    if longest is not None and len(name) > longest:
+        raise CovenantNameTooLongError
 
     founders: list[CovenantFounder] = []
     participants = list(session.participants.filter(state=ParticipantState.ACCEPTED))
@@ -1096,22 +1113,19 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
         raise
 
 
-def _assert_keeps_a_manager(
-    covenant: Covenant, *, exclude_rank: CovenantRank | None = None
-) -> None:
+def _assert_keeps_a_manager(covenant: Covenant, *, exclude_rank: CovenantRank) -> None:
     """Raise LastManagerRankError if the proposed change would leave zero active members
     holding a can_manage_ranks rank.
 
-    Pass ``exclude_rank`` when the rank being deleted/demoted should not count toward
-    the remaining-manager check (e.g. when reassigning all members away from it).
+    ``exclude_rank`` is the rank being deleted or demoted: nobody on it counts. The covenant's
+    row is locked first, so two changes at once are checked one after the other.
     """
+    Covenant.objects.select_for_update().get(pk=covenant.pk)
     qs = CharacterCovenantRole.objects.filter(
         covenant=covenant,
         left_at__isnull=True,
         rank__can_manage_ranks=True,
-    )
-    if exclude_rank is not None:
-        qs = qs.exclude(rank=exclude_rank)
+    ).exclude(rank=exclude_rank)
     if not qs.exists():
         raise LastManagerRankError
 
@@ -1122,9 +1136,11 @@ def _assert_keeps_a_manager_excluding_membership(
     """Raise LastManagerRankError if removing the given membership would leave zero
     active members holding a can_manage_ranks rank.
 
-    Used by leave_covenant and kick_member to prevent management lock-out when the
-    covenant has enough remaining members to survive (i.e. will not dissolve).
+    Used by leave_covenant and kick_member when somebody would remain, and by
+    set_member_rank and transfer_top. Members on the same rank count. The covenant's row
+    is locked first, so two changes at once are checked one after the other.
     """
+    Covenant.objects.select_for_update().get(pk=covenant.pk)
     has_other_manager = (
         CharacterCovenantRole.objects.filter(
             covenant=covenant,
@@ -1149,6 +1165,7 @@ def create_rank(  # noqa: PLR0913
     can_kick: bool = False,
     can_manage_ranks: bool = False,
     can_lead_rituals: bool = False,
+    can_request_gm: bool = False,
 ) -> CovenantRank:
     """Create a new rank in the covenant's ladder. Requires can_manage_ranks."""
     if not actor.rank.can_manage_ranks:
@@ -1161,18 +1178,9 @@ def create_rank(  # noqa: PLR0913
         can_kick=can_kick,
         can_manage_ranks=can_manage_ranks,
         can_lead_rituals=can_lead_rituals,
+        can_request_gm=can_request_gm,
     )
     covenant.member_roster.invalidate()
-    return rank
-
-
-@transaction.atomic
-def rename_rank(*, rank: CovenantRank, actor: CharacterCovenantRole, name: str) -> CovenantRank:
-    """Rename a rank. Requires can_manage_ranks."""
-    if not actor.rank.can_manage_ranks:
-        raise NotAuthorizedToManageRanksError
-    rank.name = name
-    rank.save(update_fields=["name"])
     return rank
 
 
@@ -1185,36 +1193,36 @@ def set_rank_capabilities(  # noqa: PLR0913
     can_kick: bool | None = None,
     can_manage_ranks: bool | None = None,
     can_lead_rituals: bool | None = None,
+    can_request_gm: bool | None = None,
+    name: str | None = None,
 ) -> CovenantRank:
-    """Update capability flags on a rank. Requires can_manage_ranks.
+    """Update the name and the capability flags of a rank. Requires can_manage_ranks.
+
+    A new ``name`` sent with flags is written with them, so a refusal leaves both.
 
     Lock-out invariant: if demoting can_manage_ranks to False would leave no
     active member with a can_manage_ranks rank, raises LastManagerRankError.
+    Every refusal comes before the rank is changed: a rollback does not put a
+    cached row back (ADR-0008).
     """
     if not actor.rank.can_manage_ranks:
         raise NotAuthorizedToManageRanksError
-
-    update_fields = []
-    if can_invite is not None:
-        rank.can_invite = can_invite
-        update_fields.append("can_invite")
-    if can_kick is not None:
-        rank.can_kick = can_kick
-        update_fields.append("can_kick")
-    if can_manage_ranks is not None:
-        rank.can_manage_ranks = can_manage_ranks
-        update_fields.append("can_manage_ranks")
-    if can_lead_rituals is not None:
-        rank.can_lead_rituals = can_lead_rituals
-        update_fields.append("can_lead_rituals")
-
-    # Check lock-out: if we're removing manage capability from this rank,
-    # ensure other members still hold a can_manage_ranks rank.
-    if "can_manage_ranks" in update_fields and not rank.can_manage_ranks:  # noqa: STRING_LITERAL
+    if can_manage_ranks is False:
         _assert_keeps_a_manager(rank.covenant, exclude_rank=rank)
 
-    if update_fields:
-        rank.save(update_fields=update_fields)
+    asked = {
+        "name": name,
+        "can_invite": can_invite,
+        "can_kick": can_kick,
+        "can_manage_ranks": can_manage_ranks,
+        "can_lead_rituals": can_lead_rituals,
+        "can_request_gm": can_request_gm,
+    }
+    changes = {field: value for field, value in asked.items() if value is not None}
+    for field, value in changes.items():
+        setattr(rank, field, value)
+    if changes:
+        rank.save(update_fields=list(changes))
     return rank
 
 
@@ -1241,13 +1249,13 @@ def reorder_ranks(
 
     ranks = list(CovenantRank.objects.filter(covenant=covenant, pk__in=ordered_rank_ids))
     rank_map = {r.pk: r for r in ranks}
-    n = len(ordered_rank_ids)
+    # Above every tier in use, not above the count: deleting a rank leaves a gap (#5794).
+    highest = max(rank.tier for rank in ranks)
 
     # Assign unique temporary high-offset tiers first to avoid uniqueness conflicts mid-write.
-    # Offset chosen to not collide with any existing tiers (n+1 … 2n).
     for idx, pk in enumerate(ordered_rank_ids):
         r = rank_map[pk]
-        r.tier = n + idx + 1
+        r.tier = highest + idx + 1
         r.save(update_fields=["tier"])
 
     # Now assign the real tiers.
@@ -1266,48 +1274,37 @@ def reorder_ranks(
 def delete_rank(
     *,
     rank: CovenantRank,
-    actor: CharacterCovenantRole,
+    actor: CharacterCovenantRole | None,
     reassign_to: CovenantRank,
 ) -> None:
-    """Delete a rank after reassigning all active members to ``reassign_to``.
+    """Delete a rank after moving every membership on it to ``reassign_to``.
+
+    Ended memberships move too: a membership keeps its rank after the member leaves, and
+    the database refuses to delete a rank that one still names.
 
     Requires can_manage_ranks. Lock-out invariant: if the deleted rank held the
     last can_manage_ranks members (and reassign_to does not have can_manage_ranks),
     raises LastManagerRankError.
 
     CrossCovenantRankError if ``reassign_to`` belongs to a different covenant.
+
+    ``actor`` is None only when staff act in a covenant where nobody can manage ranks:
+    there is no authority to check and no manager to lose.
     """
-    if not actor.rank.can_manage_ranks:
+    if actor is not None and not actor.rank.can_manage_ranks:
         raise NotAuthorizedToManageRanksError
     if reassign_to.covenant_id != rank.covenant_id:
         raise CrossCovenantRankError
 
     # Check lock-out: exclude the rank being deleted if reassign_to doesn't manage.
-    if not reassign_to.can_manage_ranks:
+    if actor is not None and not reassign_to.can_manage_ranks:
         _assert_keeps_a_manager(rank.covenant, exclude_rank=rank)
 
-    # Reassign affected memberships via bulk update to avoid N individual saves.
-    # Collect affected rows first (for cache invalidation), then update in bulk.
-    affected = list(
-        CharacterCovenantRole.objects.filter(
-            covenant=rank.covenant,
-            left_at__isnull=True,
-            rank=rank,
-        ).select_related("character_sheet__character")
-    )
-    CharacterCovenantRole.objects.filter(
-        covenant=rank.covenant,
-        left_at__isnull=True,
-        rank=rank,
-    ).update_with_reason(
-        reason="issue #3817: intentional atomic write",
-        rank=reassign_to,
-    )
-    for membership in affected:
-        # Flush the SharedMemoryModel identity-map entry so subsequent
-        # refresh_from_db() calls see the updated rank_id from the DB.
-        CharacterCovenantRole.flush_cached_instance(membership)
-        membership.character_sheet.character.covenant_roles.invalidate()
+    # Saved one by one, not with a queryset update: a member held in memory reads the new
+    # rank at once, and each save clears the row lists that name the member (ADR-0008).
+    for membership in CharacterCovenantRole.objects.filter(rank=rank):
+        membership.rank = reassign_to
+        membership.save(update_fields=["rank"])
 
     rank.delete()
     rank.covenant.member_roster.invalidate()
@@ -1341,7 +1338,8 @@ def set_member_rank(
 
     Takes no actor: ``assign_rank`` checks the actor's authority first, and staff edit
     mode (#4229) calls this directly. The rank must be the membership's covenant's,
-    and the last member who can manage ranks may not lose that power.
+    and the last member who can manage ranks may not lose that power. Another member on
+    the same rank counts as one who can.
     """
     if rank.covenant_id != membership.covenant_id:
         raise CrossCovenantRankError
@@ -1349,7 +1347,7 @@ def set_member_rank(
     # Lock-out: if membership currently has manage cap and new rank doesn't,
     # ensure others still do.
     if membership.rank.can_manage_ranks and not rank.can_manage_ranks:
-        _assert_keeps_a_manager(membership.covenant, exclude_rank=membership.rank)
+        _assert_keeps_a_manager_excluding_membership(membership.covenant, membership.pk)
 
     membership.rank = rank
     membership.save(update_fields=["rank"])
@@ -1369,7 +1367,9 @@ def transfer_top(
 
     Requires can_manage_ranks. The actor is moved to the base rank (highest tier);
     new_top_membership is assigned the actor's current (top) rank.
-    Raises CrossCovenantRankError if new_top_membership is in a different covenant.
+    Raises CrossCovenantRankError if new_top_membership is in a different covenant, and
+    LastManagerRankError when the last manager names themselves: they would end on the
+    base rank. Every refusal comes before a row is changed.
     """
     if not actor.rank.can_manage_ranks:
         raise NotAuthorizedToManageRanksError
@@ -1380,6 +1380,9 @@ def transfer_top(
 
     top_rank = actor.rank
     base = _base_rank(covenant)
+    # Anybody else named takes the actor's managing rank, so a manager is always left.
+    if new_top_membership.pk == actor.pk and not base.can_manage_ranks:
+        _assert_keeps_a_manager_excluding_membership(covenant, actor.pk)
 
     # Move new_top_membership to the top rank.
     new_top_membership.rank = top_rank
@@ -1390,9 +1393,6 @@ def transfer_top(
     actor.rank = base
     actor.save(update_fields=["rank"])
     actor.character_sheet.character.covenant_roles.invalidate()
-
-    # Belt-and-suspenders: ensure at least one active member still manages.
-    _assert_keeps_a_manager(covenant)
 
     covenant.member_roster.invalidate()
 
@@ -1453,6 +1453,15 @@ def _emit_level_change_message(covenant: Covenant, new_level: int) -> None:
     )
 
 
+def _refuse_two_in_one_seat(memberships: set[CharacterCovenantRole]) -> None:
+    """Raise when more than one of ``memberships`` holds a seat only one may be engaged in."""
+    roles = [membership.covenant_role for membership in memberships]
+    supreme = sum(role.command_tier == CommandTier.SUPREME for role in roles)
+    champions = sum(role.is_champion_role for role in roles)
+    if supreme > 1 or champions > 1:
+        raise CommandSeatTakenError
+
+
 @transaction.atomic
 def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
     """Dispatched on a 'call the banners' rise ritual fire.
@@ -1460,17 +1469,25 @@ def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
     Flips a dormant STANDING battle covenant to risen and engages the accepted
     participants who hold an active role there (Slice E). Mirrors
     create_covenant_via_session's session-unpacking shape.
+
+    Only an active member may call the banners, the rule standing down has (#5034). It is
+    checked here and not by a draft validator, so it holds whatever a stored Ritual names
+    and for a member who leaves between the draft and the rite.
     """
     from world.covenants.constants import BattleBinding, CovenantType  # noqa: PLC0415
     from world.covenants.exceptions import (  # noqa: PLC0415
         CovenantNotDormantError,
+        NotACovenantMemberError,
         NotAStandingBattleCovenantError,
     )
+    from world.covenants.selectors import resolve_actor_membership  # noqa: PLC0415
 
     ref = session.references.filter(kind=ReferenceKind.COVENANT).first()
     if ref is None or ref.ref_covenant is None:
         raise RequiredReferenceMissingError
     covenant = ref.ref_covenant
+    if resolve_actor_membership(covenant=covenant, character_sheets=[session.initiator]) is None:
+        raise NotACovenantMemberError
     if (
         covenant.covenant_type != CovenantType.BATTLE
         or covenant.battle_binding != BattleBinding.STANDING
@@ -1478,16 +1495,15 @@ def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
         raise NotAStandingBattleCovenantError
     if not covenant.is_dormant:
         raise CovenantNotDormantError
+    active = CharacterCovenantRole.objects.filter(covenant=covenant, left_at__isnull=True)
+    accepted = session.participants.filter(state=ParticipantState.ACCEPTED)
+    rising = list(active.filter(character_sheet__in=accepted.values("character_sheet")))
+    # Before anything is written: a rollback does not put a cached row back (ADR-0008).
+    _refuse_two_in_one_seat({*rising, *active.filter(engaged=True)})
     covenant.is_dormant = False
     covenant.save(update_fields=["is_dormant"])
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
-        membership = CharacterCovenantRole.objects.filter(
-            character_sheet=p.character_sheet,
-            covenant=covenant,
-            left_at__isnull=True,
-        ).first()
-        if membership is not None:
-            set_engaged_membership(membership=membership)
+    for membership in rising:
+        set_engaged_membership(membership=membership)
     _emit_rise_message(covenant)
     from world.agriculture.services.provisioning import provision_army  # noqa: PLC0415
 
@@ -1508,16 +1524,10 @@ def stand_down_battle_covenant(*, covenant: Covenant) -> None:
         raise NotAStandingBattleCovenantError
     covenant.is_dormant = True
     covenant.save(update_fields=["is_dormant"])
-    for m in covenant.memberships.filter(  # noqa: SHARED_MEMORY
+    for membership in covenant.memberships.filter(  # noqa: SHARED_MEMORY
         engaged=True, left_at__isnull=True
     ).select_related("character_sheet"):
-        m.engaged = False
-        m.save(update_fields=["engaged"])
-        m.character_sheet.character.covenant_roles.invalidate()
-        _invalidate_role_caches(m.character_sheet)
-        from world.magic.services.threads import recompute_max_health_with_threads  # noqa: PLC0415
-
-        recompute_max_health_with_threads(m.character_sheet)
+        clear_engaged_membership(membership=membership)
     covenant.provisioning_ratio = None
     covenant.save(update_fields=["provisioning_ratio"])
 
@@ -1537,7 +1547,7 @@ def _emit_rise_message(covenant: Covenant) -> None:
         return
     send_narrative_message(
         recipients=sheets,
-        body=f"The banners are called — {covenant.name} rises to war once more.",
+        body=f"The banners are called. {covenant.name} rises to war once more.",
         category=NarrativeCategory.COVENANT,
     )
 
@@ -1546,6 +1556,7 @@ def evaluate_scene_engagement(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character | None = None,
 ) -> None:
     """Auto-engage a Durance covenant if co-presence prerequisites met, then
     fold the arriving character into any active rite in the room.
@@ -1554,16 +1565,45 @@ def evaluate_scene_engagement(
     engaged membership), then fold_arrival_into_active_rites so both
     newly-engaged and already-engaged characters trigger the rite buff rescale
     on arrival.
+
+    ``newcomer`` is the one whose arrival lights the vow, when that is not this character.
+    Whoever has not noticed a hidden newcomer is told nothing of it (``_knows_of``), and nor is
+    one whose vow may be lit by somebody hidden there (``_knows_company``).
     """
-    _auto_engage_durance(character_sheet=character_sheet, room=room)
-    _auto_engage_court(character_sheet=character_sheet)
-    fold_arrival_into_active_rites(character_sheet=character_sheet, room=room)
+    newcomer = newcomer or character_sheet.character
+    unsaid = not _knows_of(character_sheet, newcomer)
+    _auto_engage_durance(character_sheet=character_sheet, room=room, unsaid=unsaid)
+    _auto_engage_court(character_sheet=character_sheet, room=room, unsaid=unsaid)
+    fold_arrival_into_active_rites(character_sheet=character_sheet, room=room, newcomer=newcomer)
+
+
+def _knows_of(sheet: CharacterSheet, newcomer: Character) -> bool:
+    """Whether ``sheet`` is the newcomer's own or has seen through what hides them."""
+    from world.conditions.services import passes_concealment_check  # noqa: PLC0415
+
+    return sheet.character == newcomer or passes_concealment_check(sheet.character, newcomer)
+
+
+def _knows_company(membership: _CharacterCovenantRole, room: ObjectDB) -> bool:
+    """Whether a word about the vow gives away nobody who is hidden in ``room``.
+
+    A Durance vow burns with those who share it: its holder must have noticed one of them, where
+    there are any. A Court vow also burns beside whoever its Court has an opinion of, so nobody
+    there may be hidden from its holder.
+    """
+    sheet = membership.character_sheet
+    if membership.covenant.covenant_type == CovenantType.DURANCE:
+        company = _co_present_members(membership, room)
+        return not company or any(_knows_of(sheet, mate) for mate in company)
+    return all(_knows_of(sheet, each) for each in room.contents if each.character_sheet is not None)
 
 
 def revalidate_engagements(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,  # noqa: ARG001  # documents the revalidation context; can_engage_membership reads location from the character
+    unseen_by: frozenset[int] = frozenset(),
+    company_in: ObjectDB | None = None,
 ) -> None:
     """Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.
 
@@ -1577,7 +1617,11 @@ def revalidate_engagements(
     only. Auto-engage on next qualifying arrival already exists, so power
     relights the moment the covenant reunites — dark/light tracks presence,
     no new state, thrash is self-limiting (engage and dim both track the same
-    co-presence fact).
+    co-presence fact). One who could not see the leaver (their pk is in ``unseen_by``) is told
+    nothing, neither the notice nor what the vow no longer gives, so the dim does not say who
+    left or when. ``company_in`` is the room whose company kept the vows lit, when the character
+    has walked out of it or its scene has ended: one whose vow somebody hidden there may have
+    kept lit (``_knows_company``) is told nothing either.
     """
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
@@ -1587,8 +1631,81 @@ def revalidate_engagements(
             continue
         if can_engage_membership(membership):
             continue
-        clear_engaged_membership(membership=membership)
-        _emit_vow_dim_notice(membership)
+        unsaid = character_sheet.character.pk in unseen_by or (
+            company_in is not None and not _knows_company(membership, company_in)
+        )
+        clear_engaged_membership(membership=membership, unsaid=unsaid)
+        if not unsaid:
+            _emit_vow_dim_notice(membership)
+
+
+def settle_vows(
+    character: Character,
+    source_location: ObjectDB | None,
+    *,
+    carried: Character | None = None,
+    unseen_by: frozenset[int] = frozenset(),
+) -> None:
+    """Light and dim vows after ``character`` has changed rooms (#2051).
+
+    Call it once, after a body she carries has arrived. Hers and the body's dim and then
+    light where they stand now, so a vow that no longer holds frees its lane first. Those
+    who were there first may light, and those they left behind may dim.
+    ``unseen_by`` holds those left behind who could not see her leave: their vows dim with
+    no message. The cached handler answers who has a vow, so an occupant with none costs
+    no query.
+    """
+    room = character.location
+    if room is not None:
+        movers = [character]
+        if carried is not None and carried.location == room:
+            movers.append(carried)
+        _settle_where_they_arrived(movers, room, left=source_location)
+
+    if source_location is None or source_location == room:
+        return
+    for remaining in source_location.contents:
+        remaining_sheet = remaining.character_sheet
+        if remaining_sheet is None:
+            continue
+        if any(m.engaged for m in remaining_sheet.character.covenant_roles.active_memberships):
+            revalidate_engagements(
+                character_sheet=remaining_sheet, room=source_location, unseen_by=unseen_by
+            )
+
+
+def _settle_where_they_arrived(
+    movers: list[Character], room: ObjectDB, *, left: ObjectDB | None
+) -> None:
+    """Dim then light each mover's vows, then the dark vows of those already there.
+
+    A Durance vow lights for a mover who shares it. A Court vow may light for anybody the Court
+    has an opinion of.
+    """
+    theirs: dict[int, Character] = {}
+    for mover in movers:
+        sheet = mover.character_sheet
+        if sheet is None:
+            continue
+        revalidate_engagements(character_sheet=sheet, room=room, company_in=left)
+        evaluate_scene_engagement(character_sheet=sheet, room=room)
+        theirs.update((m.covenant_id, mover) for m in mover.covenant_roles.active_memberships)
+    for other in room.contents:
+        other_sheet = other.character_sheet
+        if other_sheet is None or other in movers:
+            continue
+        dark = (
+            m.covenant_id
+            for m in other_sheet.character.covenant_roles.active_memberships
+            if not m.engaged
+            and (m.covenant_id in theirs or m.covenant.covenant_type == CovenantType.COURT)
+        )
+        if (covenant_id := next(dark, None)) is not None:
+            evaluate_scene_engagement(
+                character_sheet=other_sheet,
+                room=room,
+                newcomer=theirs.get(covenant_id, movers[0]),
+            )
 
 
 def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
@@ -1596,8 +1713,7 @@ def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
 
     Goes to the affected character only; the room sees at most ambient flavor.
     """
-    character = membership.character_sheet.character
-    character.msg("Your vow dims — the covenant is not with you.")
+    membership.character_sheet.character.msg("Your vow dims. The covenant is not with you.")
 
 
 def _durance_lane_engaged(
@@ -1620,7 +1736,7 @@ def _durance_best_candidate(
     for membership in rows:
         if not can_engage_membership(membership):
             continue
-        co_present = _co_present_member_count(membership, room)
+        co_present = len(_co_present_members(membership, room))
         if co_present > 0:
             candidates.append((membership, co_present))
     if not candidates:
@@ -1633,6 +1749,7 @@ def _auto_engage_durance(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    unsaid: bool,
 ) -> None:
     """Auto-engage Durance covenants if co-presence prerequisites are met.
 
@@ -1642,7 +1759,6 @@ def _auto_engage_durance(
     no-ops when that lane already has an engaged row for the Durance type.
     See Slice B spec §3.6, §4.10.
     """
-    from world.covenants.constants import CovenantType, MembershipStanding  # noqa: PLC0415
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
     active = list(
@@ -1655,7 +1771,9 @@ def _auto_engage_durance(
             core_rows, room=room, can_engage_membership=can_engage_membership
         )
         if chosen is not None:
-            set_engaged_membership(membership=chosen)
+            set_engaged_membership(
+                membership=chosen, unsaid=unsaid or not _knows_company(chosen, room)
+            )
             active = list(
                 character_sheet.character.covenant_roles.active_memberships_for_type(
                     CovenantType.DURANCE
@@ -1663,16 +1781,28 @@ def _auto_engage_durance(
             )
     if not _durance_lane_engaged(active, secondary=True):
         minor_rows = [m for m in active if m.standing == MembershipStanding.MINOR]
-        chosen = _durance_best_candidate(
+        while chosen := _durance_best_candidate(
             minor_rows, room=room, can_engage_membership=can_engage_membership
-        )
-        if chosen is not None:
-            set_engaged_membership(membership=chosen, as_secondary=True)
+        ):
+            # Nobody asked for this vow, so a refusal (the same role as the engaged primary, or
+            # a deeper thread) leaves it dark, never stops what the character was doing, and
+            # gives the next vow its turn.
+            try:
+                set_engaged_membership(
+                    membership=chosen,
+                    as_secondary=True,
+                    unsaid=unsaid or not _knows_company(chosen, room),
+                )
+                break
+            except CovenantError:
+                minor_rows.remove(chosen)
 
 
 def _auto_engage_court(
     *,
     character_sheet: CharacterSheet,
+    room: ObjectDB,
+    unsaid: bool,
 ) -> None:
     """Auto-engage a Court covenant the servant is "on the master's business" for.
 
@@ -1682,7 +1812,6 @@ def _auto_engage_court(
     eligible Court memberships only one can be engaged per type (Slice A
     invariant); the lowest covenant_id wins for deterministic behaviour.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
     if (
@@ -1700,7 +1829,8 @@ def _auto_engage_court(
     if not eligible:
         return
     eligible.sort(key=lambda m: m.covenant_id)
-    set_engaged_membership(membership=eligible[0])
+    chosen = eligible[0]
+    set_engaged_membership(membership=chosen, unsaid=unsaid or not _knows_company(chosen, room))
 
 
 def _rescale_other_participants(
@@ -1732,11 +1862,13 @@ def _fold_arrival_into_covenant_rite(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character,
 ) -> None:
-    """Fold the newcomer into this covenant's active rite in ``room`` (if any).
+    """Fold this character into the covenant's active rite in ``room`` (if any).
 
     No-op when there is no active rite instance for this covenant in the room,
-    or when the character is already a participant.
+    or when the character is already a participant. Only participants who know of this character
+    and of the ``newcomer`` (``evaluate_scene_engagement``) are told.
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
@@ -1797,68 +1929,71 @@ def _fold_arrival_into_covenant_rite(
         instance, character_sheet=character_sheet, new_severity=new_severity
     )
 
-    # Emit dramatic NarrativeMessage to all current participants.
-    all_sheets = list(instance.participants.all())
+    # Emit dramatic NarrativeMessage to the current participants.
+    told = [
+        sheet
+        for sheet in instance.participants.all()
+        if _knows_of(sheet, newcomer) and _knows_of(sheet, character_sheet.character)
+    ]
+    if not told:
+        return
     send_narrative_message(
-        recipients=all_sheets,
+        recipients=told,
         body=(
-            f"{sworn_name(covenant_obj, character_sheet)} arrives — "
-            "the covenant's oath blazes brighter."
+            f"{sworn_name(covenant_obj, character_sheet)} arrives. "
+            "The covenant's oath grows stronger."
         ),
         category=NarrativeCategory.COVENANT,
     )
 
 
-@transaction.atomic
 def fold_arrival_into_active_rites(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character | None = None,
 ) -> None:
     """When an engaged member arrives in a room with an active CovenantRiteInstance,
     fold them in: grant the buff, rescale all current participants to the new
     severity (ratchet-up only), and emit a dramatic NarrativeMessage.
 
     Atomic. Safe to call even if the character is not a member of any covenant
-    or there is no active rite — both paths are no-ops.
+    or there is no active rite — both paths are no-ops. Every arrival passes here, so
+    the cached handler answers whether there is an engaged vow, with no query.
     """
-    # Find all covenants this character is currently engaged with.
-    engaged_covenants = list(
-        CharacterCovenantRole.objects.filter(
-            character_sheet=character_sheet,
-            engaged=True,
-            left_at__isnull=True,
-        )
-        .values_list("covenant_id", flat=True)
-        .distinct()
+    engaged_covenants = sorted(
+        {
+            membership.covenant_id
+            for membership in character_sheet.character.covenant_roles.active_memberships
+            if membership.engaged
+        }
     )
     if not engaged_covenants:
         return
 
-    for covenant_id in engaged_covenants:
-        _fold_arrival_into_covenant_rite(covenant_id, character_sheet=character_sheet, room=room)
+    with transaction.atomic():
+        for covenant_id in engaged_covenants:
+            _fold_arrival_into_covenant_rite(
+                covenant_id,
+                character_sheet=character_sheet,
+                room=room,
+                newcomer=newcomer or character_sheet.character,
+            )
 
 
-def _co_present_member_count(
-    membership: _CharacterCovenantRole,
-    room: ObjectDB,
-) -> int:
-    """Count distinct other active members of `membership.covenant` in `room`.
+def _co_present_members(membership: _CharacterCovenantRole, room: ObjectDB) -> list[Character]:
+    """The other active members of ``membership.covenant`` in ``room``.
 
-    Uses cached handlers per project rule (spec §3.9) — no .filter() on
-    related managers. The Character ↔ CharacterSheet accessor is `sheet_data`
-    (reverse OneToOne).
+    Uses cached handlers per project rule (spec §3.9): no ``.filter()`` on related managers.
     """
-    self_sheet = membership.character_sheet
-    target = membership.covenant
-    n = 0
-    for obj in room.contents:
-        sheet = obj.character_sheet
-        if sheet is None or sheet == self_sheet:
-            continue
-        if sheet.character.covenant_roles.currently_held_role_in(target) is not None:
-            n += 1
-    return n
+    return [
+        obj
+        for obj in room.contents
+        if obj.character_sheet is not None
+        and obj.character_sheet != membership.character_sheet
+        and obj.character_sheet.character.covenant_roles.currently_held_role_in(membership.covenant)
+        is not None
+    ]
 
 
 def covenant_members_present(*, covenant: Covenant, room: ObjectDB) -> list[CharacterSheet]:
@@ -1886,6 +2021,10 @@ def assert_initiator_can_induct(*, session: RitualSession) -> None:
     rank in the target covenant. Dispatched via Ritual.draft_validator_path from
     draft_session. Reads the session-level COVENANT reference exactly like
     induct_member_via_session (the fire handler) does.
+
+    An induction takes in one person, so a second invited face that is no full member's is
+    refused too (#5765). Members are told by the face they swore under: one invited under a
+    mask counts as new, and the answer says nothing about who wears it.
     """
     target_ref = session.references.filter(
         participant__isnull=True,
@@ -1895,21 +2034,40 @@ def assert_initiator_can_induct(*, session: RitualSession) -> None:
         raise SessionTargetMissingError
     if not can_invite_to_covenant(target_ref.ref_covenant, character_sheet=session.initiator):
         raise NotAuthorizedToInviteError
+    new_faces = session.participants.exclude(character_sheet=session.initiator).exclude(
+        persona__in=_full_members(target_ref.ref_covenant).values("sworn_as")
+    )
+    if new_faces.count() > 1:
+        raise OneInductionAtATimeError
+
+
+def _full_members(covenant: Covenant) -> QuerySet[CharacterCovenantRole]:
+    """The covenant's active CORE memberships; a MINOR member can still be inducted."""
+    return CharacterCovenantRole.objects.filter(
+        covenant=covenant, left_at__isnull=True, standing=MembershipStanding.CORE
+    )
 
 
 def _find_induction_candidate(
     session: RitualSession,
+    covenant: Covenant,
 ) -> tuple[RitualSessionParticipant | None, CovenantRole | None]:
-    """The one ACCEPTED participant with a COVENANT_ROLE ref, and their chosen role.
+    """The ACCEPTED participant with a COVENANT_ROLE ref to induct, and their chosen role.
 
-    Existing-member participants have no role reference; they're just vouching.
-    Returns ``(None, None)`` when no such participant exists.
+    A full member is just vouching, and may have a role reference too, since the page asks
+    everyone who was invited for one (#5765). They are returned only when nobody else picked a
+    role, for the caller to refuse. ``(None, None)`` when nobody did.
     """
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
+    members = set(_full_members(covenant).values_list("character_sheet_id", flat=True))
+    vouching: tuple[RitualSessionParticipant | None, CovenantRole | None] = (None, None)
+    for p in session.participants.filter(state=ParticipantState.ACCEPTED).order_by("pk"):
         role_ref = p.references.filter(kind=ReferenceKind.COVENANT_ROLE).first()
-        if role_ref is not None:
+        if role_ref is None:
+            continue
+        if p.character_sheet_id not in members:
             return p, role_ref.ref_covenant_role
-    return None, None
+        vouching = (p, role_ref.ref_covenant_role)
+    return vouching
 
 
 def _resolve_induction_membership(
@@ -1936,6 +2094,8 @@ def _resolve_induction_membership(
         if standing == MembershipStanding.CORE:
             swear_core(membership=existing)
         return existing
+    if existing is not None:
+        raise AlreadyCovenantMemberError
     # The face is read at fire, not stored on the session (#4208): the candidate
     # swears under whatever face they are presenting when the rite completes.
     # RitualSessionParticipant stays sheet-keyed.
@@ -1954,9 +2114,8 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
     """Dispatched on INDUCTION fire. Unpacks the session into add_member args.
 
     Walks the session-level COVENANT reference to get the target covenant,
-    then finds the candidate — the one ACCEPTED participant with a
-    COVENANT_ROLE reference. Existing-member participants have no role
-    reference; they're just vouching.
+    then finds the candidate — the ACCEPTED participant with a COVENANT_ROLE
+    reference who is not a full member yet. Full members are just vouching.
 
     Re-inducting an existing MINOR row upgrades it to CORE via ``swear_core``
     only when the session's ``standing`` selection is CORE; selecting MINOR
@@ -1976,8 +2135,7 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
         raise SessionTargetMissingError
     target_covenant = target_ref.ref_covenant
 
-    # The candidate is the one ACCEPTED participant with a COVENANT_ROLE ref.
-    candidate_participant, chosen_role = _find_induction_candidate(session)
+    candidate_participant, chosen_role = _find_induction_candidate(session, target_covenant)
     if candidate_participant is None or chosen_role is None:
         raise RequiredReferenceMissingError
 
@@ -1985,8 +2143,6 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
     # MembershipStanding compares equal to its str values). MINOR is DURANCE-only —
     # guarded right here, before any add/upgrade logic runs.
     standing = session.session_kwargs.get("standing", MembershipStanding.CORE)
-
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     not_durance = target_covenant.covenant_type != CovenantType.DURANCE
     if standing == MembershipStanding.MINOR and not_durance:
@@ -2176,7 +2332,7 @@ def perform_covenant_rite(*, session: RitualSession) -> CovenantRiteInstance:
     # 8. Emit drama.
     send_narrative_message(
         recipients=beneficiaries,
-        body="The covenant reaffirms its oath — power surges through the gathered.",
+        body="The covenant reaffirms its oath. Power surges through everyone gathered.",
         category=NarrativeCategory.COVENANT,
     )
 
@@ -2208,14 +2364,17 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     """Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.
 
     Reads the session-level COVENANT reference to get the target covenant.
-    Discriminates the two ACCEPTED participants by participant_kwargs["role"]
-    ("mentor" vs "sidekick") and delegates to establish_mentor_bond.
+    Of the two ACCEPTED participants the higher level is the mentor, whoever began the vow
+    (#5765). Delegates to establish_mentor_bond.
 
     Per spec §4.6: the .filter() calls on session.references and
     session.participants (related managers) are in-mutator iteration on
     tightly-scoped per-row sets — acceptable exception to spec §3.9.
     """
     from world.covenants.mentorship import establish_mentor_bond  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
 
     covenant_ref = session.references.filter(
         participant__isnull=True,
@@ -2226,23 +2385,15 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
 
     covenant = covenant_ref.ref_covenant
 
-    mentor_sheet: CharacterSheet | None = None
-    sidekick_sheet: CharacterSheet | None = None
-
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
-        role = p.participant_kwargs.get("role")
-        if role == "mentor":  # noqa: STRING_LITERAL
-            mentor_sheet = p.character_sheet
-        elif role == "sidekick":  # noqa: STRING_LITERAL
-            sidekick_sheet = p.character_sheet
-
-    if mentor_sheet is None or sidekick_sheet is None:
-        raise RequiredReferenceMissingError
+    accepted = list(session.participants.filter(state=ParticipantState.ACCEPTED))
+    # A tie never makes a bond: exactly one of the two is outside the covenant's level band.
+    accepted.sort(key=lambda p: get_character_path_level(p.character_sheet.character), reverse=True)
+    mentor, sidekick = accepted
 
     bond: MentorBond = establish_mentor_bond(
         covenant=covenant,
-        mentor_sheet=mentor_sheet,
-        sidekick_sheet=sidekick_sheet,
+        mentor_sheet=mentor.character_sheet,
+        sidekick_sheet=sidekick.character_sheet,
     )
     return bond
 
@@ -2295,7 +2446,6 @@ def _release_court_pact_on_departure(*, covenant: Covenant, servant_sheet: Chara
     Releasing on departure lets a returning servant be re-inducted (re-sworn)
     without tripping ``CourtPactExistsError`` against a stale active pact.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     if covenant.covenant_type != CovenantType.COURT:
         return

@@ -88,7 +88,12 @@ route = find_overworld_route(origin_hub, destination_hub, travel_mode)
 # -> list[TravelRoute] (ordered edges) | None
 ```
 
-BFS over TravelRoute edges filtered by travel_mode. Returns ordered list of route edges, or None if unreachable within `OVERWORLD_MAX_HOPS`.
+BFS over TravelRoute edges filtered by travel_mode. Returns ordered list of route edges, or None if no route of at most `OVERWORLD_MAX_HOPS`
+legs exists. The limit is on the length of the route, so dead ends beside it do not count.
+A hub with `is_transit_stop` off may begin or end a route and is never passed through.
+
+A two-way road may be travelled from its destination end. `depart_voyage` writes the stops
+in the order the party reaches them into `Voyage.route_hubs`.
 
 ### Travel Time & AP Cost
 
@@ -118,6 +123,8 @@ complete_voyage(voyage, caller=persona)   # Pay all remaining AP, fast-forward t
 abandon_voyage(voyage, caller=persona)    # End voyage at current hub
 ```
 
+- **One at a time:** `start_voyage` is refused while the leader is aboard a voyage that is a
+  draft or in transit.
 - **Leader authority:** Only the leader can advance/complete. Any participant can abandon (non-leader only removes themselves).
 - **Partial failure:** Participants who can't afford AP are left at the current hub. If the caller can't afford AP, the advance fails atomically.
 - **Auto-complete:** When `advance_leg` reaches the final hub, voyage status → ARRIVED.
@@ -129,7 +136,7 @@ Four REGISTRY actions, all `category="movement"`:
 
 | Action | Key | Target | Description |
 |--------|-----|--------|-------------|
-| `StartVoyageAction` | `start_voyage` | SINGLE | Set destination, compute route, create Voyage |
+| `StartVoyageAction` | `start_voyage` | SINGLE | Set destination, compute route, create Voyage. A `ship_id` must name a ship the actor owns (`IsShipOwnerPrerequisite`, #5034) |
 | `AdvanceLegAction` | `advance_voyage_leg` | SELF | Pay AP for next leg, move group to next hub |
 | `CompleteVoyageAction` | `complete_voyage` | SELF | Pay remaining AP, fast-forward to destination |
 | `AbandonVoyageAction` | `abandon_voyage` | SELF | End voyage at current hub |
@@ -149,7 +156,7 @@ Four REGISTRY actions, all `category="movement"`:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `AP_PER_IC_HOUR` | 2 | AP cost per IC hour of travel |
-| `OVERWORLD_MAX_HOPS` | 20 | Max hubs in a computed route |
+| `OVERWORLD_MAX_HOPS` | 20 | Max legs in a computed route |
 
 ## Integration Points
 

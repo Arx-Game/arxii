@@ -113,7 +113,7 @@ class PurchaseGiftUnlockAction(Action):
             try:
                 teacher = RosterTenure.objects.get(pk=teacher_tenure_id)
             except RosterTenure.DoesNotExist:
-                return ActionResult(success=False, message="Unknown teacher_tenure_id.")
+                return ActionResult(success=False, message="That teacher was not found.")
 
         try:
             lesson = spend_xp_on_gift_unlock(sheet, unlock, teacher=teacher)
@@ -171,16 +171,20 @@ class AcceptTechniqueOfferAction(Action):
         offer = kwargs["offer"]
 
         try:
-            character_technique = accept_technique_offer_service(sheet, offer)
+            progress = accept_technique_offer_service(sheet, offer)
         except _ACQUISITION_EXC as exc:
             return ActionResult(success=False, message=_acquisition_error_message(exc))
 
         return ActionResult(
             success=True,
-            message=f"You learn {offer.technique.name}.",
+            message=(
+                f"You begin training {offer.technique.name}: {progress.points_accumulated} "
+                f"of {progress.total_required} points.\n"
+                f"Continue with 'train technique {offer.technique.name}'."
+            ),
             data={
                 "offer_id": offer.pk,
-                "character_technique_id": character_technique.pk,
+                "character_technique_id": progress.pk,
                 "technique_id": offer.technique_id,
             },
         )
@@ -246,7 +250,7 @@ def _gift_unlock_lines(sheet: Any) -> list[str]:
 
     unlocks = list(GiftUnlock.objects.select_related("gift").order_by("gift__name"))
     if not unlocks:
-        return ["", "No gift unlocks are authored."]
+        return ["", "There are no gift unlocks yet."]
 
     purchased_ids: set[int] = set()
     if sheet is not None:

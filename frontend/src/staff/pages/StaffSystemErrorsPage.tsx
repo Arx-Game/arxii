@@ -31,7 +31,7 @@ export function StaffSystemErrorsPage() {
                 <CardContent className="flex items-center justify-between py-4">
                   <div className="min-w-0">
                     <p className="truncate font-medium">
-                      <span className="font-mono">{item.exception_type}</span> in {item.label}
+                      {item.exception_type} in {item.label}
                     </p>
                     <p className="truncate text-sm text-muted-foreground">
                       {item.message || 'No message'} &middot; last seen{' '}

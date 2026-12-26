@@ -3,9 +3,8 @@
 ``execute_trade`` uses a two-phase ``select_for_update`` shape: re-lock the session row and
 every staked item before committing to the swap, so an item that moved (given away, destroyed,
 vaulted) or a purse that emptied between staging and execute is caught atomically — the whole
-trade aborts rather than partially completing. Item relocation mirrors
-``flows.service_functions.inventory.give()``'s shape (unequip if worn, ``move_to``,
-reassign ``holder_character_sheet``, write an ``OwnershipEvent``); coin movement routes
+trade aborts rather than partially completing. Items move through
+``world.items.services.holding.hand_item_over``, as a gift does; coin movement routes
 through ``world.currency.services.transfer`` (the single mutation point for all money).
 
 Barter falls out for free: both sides can stake items *and* coin in the same session —
@@ -21,20 +20,25 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from world.items.constants import OwnershipEventType
-from world.items.exceptions import NotInPossession, RecipientNotAdjacent
+from world.items.exceptions import NotInPossession, NotReachable, RecipientNotAdjacent
 from world.items.models import ItemInstance, OwnershipEvent
 from world.items.trade.exceptions import (
     NotATradeParty,
     SelfTradeNotAllowed,
     TradeAlreadyResolved,
     TradeCoinOverBalance,
+    TradeCoinShort,
     TradeItemAlreadyStaked,
     TradeItemUnavailable,
     TradeNotActive,
     TradeNotProposed,
+    TradeNotReceptive,
     TradeSessionOpenAlready,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
+from world.items.trade.notifications import notify_trade_changed_on_commit
+from world.scenes.block_services import closed_request_targets
+from world.scenes.interaction_services import get_active_scene
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -50,11 +54,11 @@ if TYPE_CHECKING:
 _ABORT_RESETS_CONFIRMS: tuple[type[Exception], ...] = (
     TradeItemUnavailable,
     RecipientNotAdjacent,
-    ValidationError,
+    TradeCoinShort,
 )
 
 
-def _other_party_sheet(session: TradeSession, party_sheet: CharacterSheet) -> CharacterSheet:
+def other_party_sheet(session: TradeSession, party_sheet: CharacterSheet) -> CharacterSheet:
     """Return the other side of ``session``, raising if ``party_sheet`` isn't a party."""
     if party_sheet.pk == session.initiator_sheet_id:
         return session.counterparty_sheet
@@ -78,6 +82,48 @@ def _reset_confirms(session: TradeSession) -> None:
     session.save(update_fields=["initiator_confirmed", "counterparty_confirmed"])
 
 
+def require_can_propose(
+    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet, *, flag: bool = True
+) -> None:
+    """Raise when ``propose_trade`` would refuse these two.
+
+    The one rule for the service, the action's prerequisite and the menu on a name (#5758).
+    ``flag`` tells staff of an offer to a player who blocked the sender, refused or not. The
+    menu turns it off: to open it is not to offer.
+
+    Raises:
+        SelfTradeNotAllowed: The two are the same character.
+        RecipientNotAdjacent: They are not in the same place.
+        TradeNotReceptive: A block or mute closes it (#5846).
+        TradeSessionOpenAlready: The faces they wear already have an open trade.
+    """
+    if initiator_sheet.pk == counterparty_sheet.pk:
+        raise SelfTradeNotAllowed
+    if initiator_sheet.character.location != counterparty_sheet.character.location:
+        raise RecipientNotAdjacent
+    if closed_request_targets(
+        sender_sheet=initiator_sheet,
+        target_sheets=[counterparty_sheet],
+        flag=flag,
+        scene=get_active_scene(initiator_sheet.character.location),
+    ):
+        raise TradeNotReceptive
+    mine = worn_persona_of_sheet(initiator_sheet)
+    theirs = worn_persona_of_sheet(counterparty_sheet)
+    # Between these two faces (#5403): refusing across faces would say they are one person.
+    if (
+        TradeSession.objects.filter(
+            status__in=[TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE],
+        )
+        .filter(
+            models.Q(initiator_persona=mine, counterparty_persona=theirs)
+            | models.Q(initiator_persona=theirs, counterparty_persona=mine),
+        )
+        .exists()
+    ):
+        raise TradeSessionOpenAlready
+
+
 def propose_trade(
     initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet
 ) -> TradeSession:
@@ -87,33 +133,17 @@ def propose_trade(
     to ``ACTIVE`` — nobody gets items shoved at them by a target who never
     agreed to negotiate.
     """
-    if initiator_sheet.pk == counterparty_sheet.pk:
-        raise SelfTradeNotAllowed
-    if initiator_sheet.character.location != counterparty_sheet.character.location:
-        raise RecipientNotAdjacent
-
-    mine = worn_persona_of_sheet(initiator_sheet)
-    theirs = worn_persona_of_sheet(counterparty_sheet)
+    # Outside the transaction, so that a refusal keeps the note it writes for staff.
+    require_can_propose(initiator_sheet, counterparty_sheet)
     with transaction.atomic():
-        # Between these two faces (#5403): refusing across faces would say they are one person.
-        open_exists = (
-            TradeSession.objects.filter(
-                status__in=[TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE],
-            )
-            .filter(
-                models.Q(initiator_persona=mine, counterparty_persona=theirs)
-                | models.Q(initiator_persona=theirs, counterparty_persona=mine),
-            )
-            .exists()
-        )
-        if open_exists:
-            raise TradeSessionOpenAlready
-        return TradeSession.objects.create(
+        session = TradeSession.objects.create(
             initiator_sheet=initiator_sheet,
-            initiator_persona=mine,
+            initiator_persona=worn_persona_of_sheet(initiator_sheet),
             counterparty_sheet=counterparty_sheet,
-            counterparty_persona=theirs,
+            counterparty_persona=worn_persona_of_sheet(counterparty_sheet),
         )
+        notify_trade_changed_on_commit(session, proposed=True)
+    return session
 
 
 def accept_trade(session: TradeSession, counterparty_sheet: CharacterSheet) -> TradeSession:
@@ -124,6 +154,7 @@ def accept_trade(session: TradeSession, counterparty_sheet: CharacterSheet) -> T
         raise TradeNotProposed
     session.status = TradeSession.Status.ACTIVE
     session.save(update_fields=["status"])
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -140,7 +171,7 @@ def stake_item(
     """
     if session.status != TradeSession.Status.ACTIVE:
         raise TradeNotActive
-    other_sheet = _other_party_sheet(session, party_sheet)
+    other_sheet = other_party_sheet(session, party_sheet)
 
     with transaction.atomic():
         locked_item = ItemInstance.objects.select_for_update().filter(pk=item_instance.pk).first()
@@ -185,7 +216,20 @@ def stake_item(
             item_instance=locked_item,
         )
         _reset_confirms(session)
+        notify_trade_changed_on_commit(session)
     return stake
+
+
+def take_off_the_table(*items: ItemInstance) -> None:
+    """Pull items that are used up, or have less left in them, out of the trade they are in.
+
+    The other side confirmed what they were. The callers are the two places that spend an item
+    (``items.services.usage`` and ``items.services.materials``), inside their transaction.
+    """
+    for stake in TradeItemStake.objects.filter(
+        item_instance__in=items, session__status=TradeSession.Status.ACTIVE
+    ).select_related("session"):
+        unstake_item(stake)
 
 
 def unstake_item(stake: TradeItemStake) -> TradeSession:
@@ -201,6 +245,7 @@ def unstake_item(stake: TradeItemStake) -> TradeSession:
     with transaction.atomic():
         stake.delete()
         _reset_confirms(session)
+        notify_trade_changed_on_commit(session)
     return session
 
 
@@ -235,6 +280,7 @@ def set_coin_offer(session: TradeSession, party_sheet: CharacterSheet, amount: i
         session.counterparty_coppers = amount
         update_fields = ["counterparty_coppers", "initiator_confirmed", "counterparty_confirmed"]
     session.save(update_fields=update_fields)
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -244,12 +290,13 @@ def cancel_trade(session: TradeSession, party_sheet: CharacterSheet) -> TradeSes
     Nothing to roll back — stakes are declarations, not escrow; nothing has
     moved until ``execute_trade`` runs.
     """
-    _other_party_sheet(session, party_sheet)  # raises NotATradeParty if not a party
+    other_party_sheet(session, party_sheet)  # raises NotATradeParty if not a party
     if session.status not in (TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE):
         raise TradeAlreadyResolved
     session.status = TradeSession.Status.CANCELLED
     session.resolved_at = timezone.now()
     session.save(update_fields=["status", "resolved_at"])
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -269,33 +316,38 @@ def confirm(session: TradeSession, party_sheet: CharacterSheet) -> TradeSession:
         session.save(update_fields=["counterparty_confirmed"])
 
     session.refresh_from_db()
-    if session.initiator_confirmed and session.counterparty_confirmed:
-        try:
-            execute_trade(session)
-        except TradeNotActive:
-            # A racing confirm() on the other side may have executed the trade
-            # already (both saw "both confirmed" before either write landed).
-            # If it went through, this is a no-op success, not a real failure.
-            session.refresh_from_db()
-            if session.status != TradeSession.Status.COMPLETED:
-                raise
+    try:
+        if session.initiator_confirmed and session.counterparty_confirmed:
+            _execute_unless_a_racing_confirm_did(session)
+    finally:
+        # Once, with where it ended: waiting, done, or refused with both confirms taken back.
+        notify_trade_changed_on_commit(session)
     return session
+
+
+def _execute_unless_a_racing_confirm_did(session: TradeSession) -> None:
+    try:
+        execute_trade(session)
+    except TradeNotActive:
+        # A racing confirm() on the other side may have executed the trade
+        # already (both saw "both confirmed" before either write landed).
+        # If it went through, this is a no-op success, not a real failure.
+        session.refresh_from_db()
+        if session.status != TradeSession.Status.COMPLETED:
+            raise
 
 
 def _relocate_staked_item(
     item: ItemInstance, *, to_sheet: CharacterSheet, session: TradeSession
 ) -> None:
-    """Move one staked item to the other party — mirrors ``give()``'s shape."""
-    from world.items.services.equip import unequip_item  # noqa: PLC0415
-    from world.items.services.holding import set_item_holder  # noqa: PLC0415
+    """Hand one staked item to the other party and record the trade on it.
+
+    What is in a staked bag was not on the table, so it stays with the bag's owner, as in a
+    sale. What already belongs to the receiver goes along.
+    """
+    from world.items.services.holding import hand_item_over, leave_contents  # noqa: PLC0415
 
     previous_holder_sheet = item.holder_character_sheet
-    for equipped in list(item.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
-
-    if item.game_object is None or not item.game_object.move_to(to_sheet.character, quiet=True):
-        raise TradeItemUnavailable
-
     # The faces the two traded as (#5403), so the item's history names who each side saw.
     giver_persona = (
         session.face_of(previous_holder_sheet.pk) if previous_holder_sheet is not None else None
@@ -309,10 +361,16 @@ def _relocate_staked_item(
         to_persona_display=session.face_of(to_sheet.pk),
         notes=f"trade #{session.pk}",
     )
-    set_item_holder(item, to_sheet, event=event)
-    if previous_holder_sheet is not None:
-        previous_holder_sheet.character.carried_items.invalidate()
-    to_sheet.character.carried_items.invalidate()
+    try:
+        hand_item_over(item, to_sheet, event=event)
+        if previous_holder_sheet is not None:
+            leave_contents(
+                item,
+                previous_holder_sheet.character,
+                stays=lambda inner: inner.holder_character_sheet_id != to_sheet.pk,
+            )
+    except NotReachable as exc:
+        raise TradeItemUnavailable from exc
 
 
 def _lock_and_verify_stakes(
@@ -375,6 +433,29 @@ def _relocate_all_stakes(
         _relocate_staked_item(item, to_sheet=to_sheet, session=locked_session)
 
 
+def _require_staged_coin(locked_session: TradeSession) -> None:
+    """Lock both purses and refuse a swap one of them can't pay for, before anything moves.
+
+    ``transfer`` makes the same check, but only after the items have moved, and a rollback
+    does not take a move back from the identity map: the server went on holding the items for
+    the other side, and the pair could never finish the trade (#5758). The initiator's coin
+    moves first, so the counterparty may pay out of it, as in ``_transfer_staged_coin``.
+    The refusal says who can't pay and no sum: the other side reads it too.
+    """
+    from world.currency.services import get_or_create_purse, lock_holders  # noqa: PLC0415
+
+    parties = (locked_session.initiator_sheet, locked_session.counterparty_sheet)
+    offers = (locked_session.initiator_coppers, locked_session.counterparty_coppers)
+    if not any(offers):
+        return
+    purses = lock_holders(*(get_or_create_purse(sheet) for sheet in parties))
+    received = 0
+    for sheet, offered, purse in zip(parties, offers, purses, strict=True):
+        if offered and purse.balance + received < offered:
+            raise TradeCoinShort(locked_session.name_of(sheet.pk))
+        received = offered
+
+
 def _transfer_staged_coin(locked_session: TradeSession) -> None:
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
 
@@ -398,8 +479,8 @@ def execute_trade(session: TradeSession) -> TradeSession:
     """Atomically swap every staked item and staged coin (#2990).
 
     Two-phase ``select_for_update`` shape:
-    re-lock the session row, re-verify ``ACTIVE`` + both confirms, then re-lock
-    every staked item and re-verify it's still held by the party who staked it
+    lock the staked items and the session row, re-verify ``ACTIVE`` + both confirms, then read
+    every staked item again and re-verify it's still held by the party who staked it
     (``_lock_and_verify_stakes``, which also re-checks ``can_give``). Any
     mismatch aborts the *whole* trade — no partial swap. Everything from the
     session lock through the final status write is one ``transaction.atomic()``
@@ -408,6 +489,10 @@ def execute_trade(session: TradeSession) -> TradeSession:
     """
     try:
         with transaction.atomic():
+            # The items first, the session second: whoever eats or crafts with a staked item
+            # holds its row before take_off_the_table asks for the session's.
+            staked = TradeItemStake.objects.filter(session=session).values("item_instance_id")
+            list(ItemInstance.objects.select_for_update().filter(pk__in=staked).order_by("pk"))
             locked_session = TradeSession.objects.select_for_update().filter(pk=session.pk).first()
             if (
                 locked_session is None
@@ -429,6 +514,7 @@ def execute_trade(session: TradeSession) -> TradeSession:
                 ),
             )
             locked_items = _lock_and_verify_stakes(locked_session, stakes)
+            _require_staged_coin(locked_session)
             _relocate_all_stakes(locked_session, stakes, locked_items)
             _transfer_staged_coin(locked_session)
 

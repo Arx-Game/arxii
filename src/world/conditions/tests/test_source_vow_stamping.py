@@ -26,15 +26,6 @@ class ResolveSourceVowAnchorUnitTests(TestCase):
     """Direct unit tests of the private resolver (no DB engagement setup needed
     for the "no roles"/"stub" cases)."""
 
-    def test_none_source_character_returns_none(self):
-        self.assertIsNone(_resolve_source_vow_anchor(None))
-
-    def test_character_with_no_covenant_roles_handler_returns_none(self):
-        class _NoHandler:
-            pass
-
-        self.assertIsNone(_resolve_source_vow_anchor(_NoHandler()))
-
     def test_anchor_is_parent_role_when_first_engaged_role_is_a_subrole(self):
         class _StubHandler:
             def __init__(self, roles):

@@ -131,12 +131,9 @@ export function PlayerReportPage() {
           <CardTitle>Report a Player</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Report problematic behavior from another player.
-          </p>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="reported-persona">Who are you reporting?</Label>
+              <Label htmlFor="reported-persona">Reported character</Label>
               <input
                 id="reported-persona"
                 type="text"
@@ -171,7 +168,6 @@ export function PlayerReportPage() {
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe the behavior you're reporting..."
                 rows={8}
                 required
                 disabled={mutation.isPending}
@@ -179,7 +175,7 @@ export function PlayerReportPage() {
             </div>
 
             <div className="space-y-3">
-              <Label>What have you already done?</Label>
+              <Label>Steps already taken</Label>
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -188,7 +184,7 @@ export function PlayerReportPage() {
                   disabled={mutation.isPending}
                   className="h-4 w-4 rounded border-input"
                 />
-                I asked them to stop
+                Asked them to stop
               </label>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -198,7 +194,7 @@ export function PlayerReportPage() {
                   disabled={mutation.isPending}
                   className="h-4 w-4 rounded border-input"
                 />
-                I blocked or muted them
+                Blocked or muted them
               </label>
             </div>
 

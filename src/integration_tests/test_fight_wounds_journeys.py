@@ -261,7 +261,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
     def brin_offers_field_dressing(self, wound: Wound):
         """Brin asks, through the scene's REST seam, to dress one wound of Garrick's."""
         brin = self.healer(self.brin_pk)
-        return self.api(self.account_of(brin)).post(
+        return self.api_as(brin).post(
             reverse("sceneactionrequest-list"),
             {
                 "scene": self.scene_pk,
@@ -272,7 +272,6 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
                 "target_wound_id": wound.pk,
             },
             format="json",
-            headers={"X-Character-ID": str(brin.pk)},
         )
 
     def cade_declares_field_mend(self, **wound_kwargs: int):
@@ -303,10 +302,8 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
     def wounds_listed_for(self, requester_pk: int):
         """The wound list as the picker reads it: the endpoint, as ``requester`` plays."""
         requester = self.healer(requester_pk)
-        return self.api(self.account_of(requester)).get(
-            reverse("vitals:wound-list"),
-            {"participant": self.garrick_participant_pk},
-            headers={"X-Character-ID": str(requester.pk)},
+        return self.api_as(requester).get(
+            reverse("vitals:wound-list"), {"participant": self.garrick_participant_pk}
         )
 
     def garrick_accepts(self, offer_pk: int):
@@ -315,11 +312,10 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             force_every_check_outcome(CheckOutcome.objects.get(pk=self.success_pk)),
             self.captureOnCommitCallbacks(execute=True),
         ):
-            return self.api(self.account_of(garrick)).post(
+            return self.api_as(garrick).post(
                 reverse("sceneactionrequest-respond", args=[offer_pk]),
                 {"decision": "accept"},
                 format="json",
-                headers={"X-Character-ID": str(garrick.pk)},
             )
 
     # -- journeys -------------------------------------------------------------------
@@ -467,10 +463,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.set_garrick_health(MAX_HEALTH)
         brin = self.healer(self.brin_pk)
 
-        listed = self.api(self.account_of(brin)).get(
+        listed = self.api_as(brin).get(
             reverse("treatment-candidate-list"),
             {"target_persona_id": self.garrick().primary_persona.pk},
-            headers={"X-Character-ID": str(brin.pk)},
         )
 
         self.assertEqual(listed.status_code, 200, listed.content)
@@ -676,10 +671,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.garrick_hurt_in_every_round()
         cade = self.healer(self.cade_pk)
         client = self.api(self.account_of(cade))
+        as_cade = self.api_as(cade)
 
-        no_patient = client.get(
-            reverse("vitals:wound-list"), headers={"X-Character-ID": str(cade.pk)}
-        )
+        no_patient = as_cade.get(reverse("vitals:wound-list"))
         no_header = client.get(
             reverse("vitals:wound-list"), {"participant": self.garrick_participant_pk}
         )
@@ -688,10 +682,8 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             {"participant": self.garrick_participant_pk},
             headers={"X-Character-ID": str(self.garrick().pk)},
         )
-        no_such_participant = client.get(
-            reverse("vitals:wound-list"),
-            {"participant": self.garrick_participant_pk + 1000},
-            headers={"X-Character-ID": str(cade.pk)},
+        no_such_participant = as_cade.get(
+            reverse("vitals:wound-list"), {"participant": self.garrick_participant_pk + 1000}
         )
 
         self.assertEqual(no_patient.status_code, 400)

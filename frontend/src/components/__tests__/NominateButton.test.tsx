@@ -22,13 +22,16 @@ describe('NominateButton', () => {
     vi.clearAllMocks();
   });
 
-  it('nominates the writer of a piece not yet cited, and says they will not know who', async () => {
+  it('nominates the writer of a piece not yet cited, and says they will not know it was you', async () => {
     mockMine.mockReturnValue([]);
     render(<NominateButton targetType="interaction" targetId={7} nomineeName="Alice" />);
 
     const button = screen.getByTestId('nominate-button');
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).toHaveAttribute('title', 'Nominate Alice for good RP (they will not know who)');
+    expect(button).toHaveAttribute(
+      'title',
+      'Nominate Alice for good RP (they will not know it was you)'
+    );
     expect(button.textContent).toBe('');
 
     await userEvent.click(button);
@@ -53,7 +56,7 @@ describe('NominateButton', () => {
 
     const button = screen.getByTestId('nominate-button');
     expect(button).toHaveAttribute('aria-pressed', 'true');
-    expect(button).toHaveAttribute('title', 'Withdraw your nomination of Alice');
+    expect(button).toHaveAttribute('title', 'Withdraw the nomination of Alice');
 
     await userEvent.click(button);
     expect(mockWithdraw).toHaveBeenCalledWith(31, expect.anything());

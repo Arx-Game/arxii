@@ -39,13 +39,11 @@ describe('handleRoomStatePayload', () => {
     id: number,
     name: string,
     description: string = '',
-    is_owner: boolean = false,
     has_unseen_observer: boolean = false
   ): SceneSummary => ({
     id,
     name,
     description,
-    is_owner,
     has_unseen_observer,
   });
 
@@ -188,7 +186,7 @@ describe('handleRoomStatePayload', () => {
 
     it('dispatches setSessionScene with scene data when present', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(42, 'Epic Scene', 'A dramatic scene', true);
+      const scene = createSceneSummary(42, 'Epic Scene', 'A dramatic scene');
       const payload: RoomStatePayload = {
         room: createRoomStateObject('#100', 'Scene Room'),
         characters: [],
@@ -371,7 +369,6 @@ describe('handleRoomStatePayload', () => {
         id: 42,
         name: 'Full Scene',
         description: 'A complete scene with all fields',
-        is_owner: true,
         has_unseen_observer: false,
       };
       const payload: RoomStatePayload = {
@@ -390,7 +387,6 @@ describe('handleRoomStatePayload', () => {
           id: 42,
           name: 'Full Scene',
           description: 'A complete scene with all fields',
-          is_owner: true,
           has_unseen_observer: false,
         },
       });
@@ -672,7 +668,6 @@ describe('handleRoomStatePayload', () => {
         id: 123,
         name: 'The Coronation',
         description: 'A grand ceremony is underway',
-        is_owner: false,
         has_unseen_observer: false,
       };
 
@@ -707,7 +702,6 @@ describe('handleRoomStatePayload', () => {
           id: 123,
           name: 'The Coronation',
           description: 'A grand ceremony is underway',
-          is_owner: false,
           has_unseen_observer: false,
         },
       });

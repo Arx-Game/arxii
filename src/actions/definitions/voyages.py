@@ -28,6 +28,7 @@ from actions.errors import (
 from actions.inputs.kinds import InputKind, Record, Target
 from actions.inputs.shapes import NamedRow, PersonSeen
 from actions.kwarg_parsing import truthy_kwarg
+from actions.prerequisites import IsShipOwnerPrerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from world.travel.constants import VoyageStatus
 from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite, VoyageParticipant
@@ -131,6 +132,13 @@ class StartVoyageAction(Action):
             ship = ShipDetails.objects.filter(pk=ship_id).first()
             if ship is None:
                 return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
+            # The rule every other ship verb is gated by (#5034). It is asked here because a
+            # voyage with no ship has none to own.
+            owned, reason = IsShipOwnerPrerequisite().is_met(
+                actor, context={"kwargs": {"ship": ship}}
+            )
+            if not owned:
+                return ActionResult(success=False, message=reason)
 
         persona = _resolve_active_persona(actor)
         if persona is None:
@@ -477,10 +485,14 @@ class VoyageStatusAction(Action):
 
     @staticmethod
     def _pending_invites(persona: Any) -> list[str]:
-        invites = VoyageInvite.objects.filter(
+        from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+        pending = VoyageInvite.objects.filter(
             target_persona=persona,
             response=VoyageInvite.Response.PENDING,
-        ).select_related("voyage", "voyage__destination_hub", "invited_by")
+        ).select_related("voyage", "voyage__destination_hub", "invited_by", "target_persona")
+        hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in pending)
+        invites = [inv for inv in pending if inv.pk not in hidden]
         if not invites:
             return ["You are not currently on a voyage."]
         return [

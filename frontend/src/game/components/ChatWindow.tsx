@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import type { GameMessage, GameMessageType } from '@/hooks/types';
 import { EvenniaMessage } from './EvenniaMessage';
 import { GAME_MESSAGE_TYPE } from '@/hooks/types';
-import { gemitKeys, narrativeKeys } from '@/narrative/queries';
 
 interface ChatWindowProps {
   messages: Array<GameMessage & { id: string }>;
@@ -36,25 +34,6 @@ function getMessageTextClassName(type: GameMessageType): string {
 export function ChatWindow({ messages }: ChatWindowProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [autoScroll, setAutoScroll] = useState(true);
-  const queryClient = useQueryClient();
-
-  // Invalidate narrative cache when a real-time narrative message arrives so
-  // the messages section and unread counter update without waiting for a refetch.
-  useEffect(() => {
-    const hasNarrative = messages.some((m) => m.type === GAME_MESSAGE_TYPE.NARRATIVE);
-    if (hasNarrative) {
-      queryClient.invalidateQueries({ queryKey: narrativeKeys.all }).catch(() => {});
-    }
-  }, [messages, queryClient]);
-
-  // Invalidate the gemit list cache when a real-time gemit arrives so any
-  // persistent gemit browser refreshes automatically.
-  useEffect(() => {
-    const hasGemit = messages.some((m) => m.type === GAME_MESSAGE_TYPE.GEMIT);
-    if (hasGemit) {
-      queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
-    }
-  }, [messages, queryClient]);
 
   useEffect(() => {
     if (autoScroll) {
@@ -79,7 +58,7 @@ export function ChatWindow({ messages }: ChatWindowProps) {
       className="mb-2 min-h-0 flex-1 overflow-y-auto rounded bg-black p-4 font-mono text-white"
     >
       {messages.length === 0 ? (
-        <p className="text-muted-foreground">No messages yet...</p>
+        <p className="text-muted-foreground">No messages yet.</p>
       ) : (
         messages.map((message) => (
           <div key={message.id} className={getRowClassName(message.type)}>

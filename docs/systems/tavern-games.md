@@ -47,19 +47,26 @@ parallel ledger:
 - **Payout** (`_resolve`): `transfer(to_purse=winner_purse)` with no source
   (a mint) credits the winner the whole pot; `pot` zeroes, `state` becomes
   RESOLVED.
-- **Refund** (`leave_session`): refunds the leaving seat's own `ante_paid`
-  via `transfer(to_purse=...)`, deletes the seat, and decrements `pot` to
-  match. A session with zero seats left becomes ABANDONED.
+- **Refund** (`leave_session`): a player who has not rolled this hand takes
+  `ante_paid` back via `transfer(to_purse=...)`, and `pot` decrements to match.
+  A player who has rolled leaves the ante in the pot (#5700). Both lose the
+  seat. The last player out always takes the ante along, and the empty session
+  becomes ABANDONED. Returns whether the ante came back, which the action's
+  reply says. After a tie the whole table rolls again, so nobody has rolled the
+  new hand yet and a player who leaves then takes the ante back.
 
-Resolution (`_maybe_resolve`, called at the end of `roll`): once every seated
-persona has a non-null `roll_result`, the highest roll wins. A tie among the
+Resolution (`_maybe_resolve`, called at the end of `roll` and of
+`leave_session`): once every seated persona has a non-null `roll_result`, the
+highest roll wins, so the hand also ends when the only player who had not rolled
+leaves. When the others have left an ante behind and one player is still seated,
+that player takes the pot without a roll (#5700). A tie among the
 leaders resets every seat's `roll_result` to null and narrates "the table
 rolls again" - the whole table re-rolls, not just the tied seats. Requires
 `MIN_SEATS_TO_ROLL` (2) seated players before anyone may roll, so a lone
 opener can't round-trip their own ante for no reason.
 
-Gates: `_require_present` (the persona must have a `PlacePresence` row for
-the session's `place`); `_require_social_hub` (the place's room must be
+Gates: `_require_present` (the session's `place` must be where the character sits,
+`place_services.current_place_for`); `_require_social_hub` (the place's room must be
 `RoomProfile.is_social_hub`) - both checked at `open_session`; `join_session`
 re-checks presence (a session outlives any one joiner's presence).
 

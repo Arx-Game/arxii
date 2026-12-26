@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStatus } from '@/evennia_replacements/queries';
+import { loginAddress } from '@/lib/siteAddress';
 
 interface StaffRouteProps {
   children: ReactNode;
@@ -14,13 +15,14 @@ interface StaffRouteProps {
  */
 export function StaffRoute({ children }: StaffRouteProps) {
   const { isLoading, account } = useAuthStatus();
+  const { pathname, search, hash } = useLocation();
 
   if (isLoading) {
     return null;
   }
 
   if (!account) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={loginAddress(`${pathname}${search}${hash}`)} replace />;
   }
 
   if (!account.is_staff) {

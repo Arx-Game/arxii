@@ -78,8 +78,8 @@ and from GM sessions (which are narrative-driven, handled by Stories/GM system).
 - Invitation management: persona search, invite, and remove from detail page
 - Invitee RSVP (#3069): Accept/Decline on a viewer's own pending persona invitation, rendered
   inline in the same detail-page invitation list every viewer already sees
-  (`EventInvitations.tsx`, matched against the viewer's own persona ids via
-  `useMyRosterEntriesQuery`); already-responded rows show "You accepted"/"You declined" instead
+  (`EventInvitations.tsx`, on the rows the server marks with `viewer_character_id`, #5795);
+  already-responded rows show "You accepted"/"You declined" instead
   of the buttons. Calls the same `respond_invitation` Action/`respond` endpoint telnet's `event
   rsvp` uses
 - Sidebar panel for quick event access
@@ -88,6 +88,13 @@ and from GM sessions (which are narrative-driven, handled by Stories/GM system).
   picker (venue/entertainment/favors/decor), amount input, running contribution list
   + total spend. Post-completion score/tier display is a follow-up (score is visible
   today only via the minted deed).
+
+### Acting character and invitations (#5795)
+Events act as the character the tab plays, a host manages an event under any of their faces,
+a started event's scene has owners, the Hall lists only invitations that can be answered
+(event, time, who asked), a block or a mute hides an invitation and its notice, refusals show
+the server's reason, and the create form works without an in-game date. Rules:
+`docs/systems/scenes.md`, "Events obey the invariant" and the paragraphs after it.
 
 ### Event Grandeur (#2357)
 Prestige/wealth investment for once-in-a-lifetime events (royal wedding, coronation,
@@ -131,7 +138,8 @@ expansion (still gated on its own dedicated brainstorm — see below).
   and no prestige mints either (only `complete_event` runs the completion hook). A
   cancelled event's contributions stay spent, matching a nonrefundable-deposit reading
   of "throwing money at a wedding that falls through." Pinned by
-  `test_grandeur.py::GrandeurCancellationTest`.
+  `test_an_evening_at_the_hall_journeys.py`
+  (`test_a_little_coin_changes_nothing_and_calling_it_off_returns_none`).
 - **Action/telnet/web** — `event_invest_grandeur` (`ContributeGrandeurAction`,
   REGISTRY, treasury-sourced spends gated on `can_spend_treasury` at the Action
   layer); telnet `event grandeur <id> category=<...> amount=<n> [org=<name>]`; web

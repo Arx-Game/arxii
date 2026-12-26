@@ -50,7 +50,7 @@ export function CharactersList({
 }: CharactersListProps) {
   return (
     <div className="border-b px-3 py-2">
-      <div className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="section-label mb-1 flex items-center gap-1">
         <Users className="h-3 w-3" />
         Characters ({characters.length + (viewer ? 1 : 0)})
       </div>
@@ -76,10 +76,8 @@ export function CharactersList({
               </Avatar>
               <span className="text-xs">{viewer.name}</span>
               {viewerInScene === false && <ThresholdMark />}
-              {/* Plain uppercase text at the row's end, as the demo draws it; no chip. */}
-              <span className="ml-auto text-[0.7rem] uppercase tracking-[0.06em] text-muted-foreground">
-                you
-              </span>
+              {/* Plain text at the row's end, as the demo draws it; no chip. */}
+              <span className="section-label ml-auto">you</span>
             </button>
           );
           return (
@@ -157,7 +155,7 @@ export function CharactersList({
           })}
         </ul>
       ) : (
-        <p className="text-xs text-muted-foreground">Nobody else here.</p>
+        <p className="text-xs text-muted-foreground">No one else here.</p>
       )}
     </div>
   );

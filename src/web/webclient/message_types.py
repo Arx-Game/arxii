@@ -35,6 +35,9 @@ class WebsocketMessageType(str, Enum):
     INTERACTION_CHANGED = "interaction_changed"
     CHANNEL_MESSAGE = "channel_message"
     CHANNEL_MESSAGE_REMOVED = "channel_message_removed"
+    SESSION_ENDED = "session_ended"
+    TRADE_STATE = "trade_state"
+    STORY_MESSAGES_CHANGED = "story_messages_changed"
 
 
 @dataclass
@@ -121,7 +124,8 @@ class SceneSummary:
     id: int
     name: str
     description: str
-    is_owner: bool
+    # Whom the server lets run the scene and end it: staff, its GM and its owner (#5778).
+    viewer_can_gm: bool
 
 
 @dataclass
@@ -254,6 +258,20 @@ class ChannelMessageRemovedPayload:
 
 
 @dataclass
+class TradeStatePayload:
+    """Slim ping for ``trade_state`` messages (#5758).
+
+    Sent to both sides after a trade changed and committed; clients refetch the trade.
+    ``offered_by`` is set only on a new proposal, for the invited side: the name of the face
+    the proposer trades as, never the character behind a mask.
+    """
+
+    session_id: int
+    status: str
+    offered_by: str
+
+
+@dataclass
 class HazardPromptPayload:
     """Payload for ``hazard_prompt`` messages (#2846).
 
@@ -271,3 +289,12 @@ class HazardPromptPayload:
     player_text: str
     endure_action: str
     retreat_action: str
+
+
+@dataclass
+class SessionEndedPayload:
+    """Payload for ``session_ended`` messages (#5679): staff ended this session with ``boot``
+    or ``ban``. The close frame follows at once, so the client shows the line on the page it
+    leaves for."""
+
+    message: str

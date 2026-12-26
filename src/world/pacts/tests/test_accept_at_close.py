@@ -124,6 +124,11 @@ class ReadingTheOfferTests(AcceptAtCloseBase):
             self.assertIn("[offer text]", out)
             self.assertIn("You commit to: earn 8 favor with Hesk every 2 game weeks.", out)
             self.assertIn("Promise (not checked by the game): [promise]", out)
+            self.assertIn(
+                "What you gain: Hesk becomes your patron and may offer you a powerful technique "
+                "in a fight. You can name Hesk when a technique calls a being into the fight.",
+                out,
+            )
             self.assertIn("1. Sworn", out)
             self.assertIn("4. Breached: the pact ends, if its resist check fails", out)
         self.assertIn("pledge/close/accept", own)

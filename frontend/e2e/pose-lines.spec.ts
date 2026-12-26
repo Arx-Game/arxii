@@ -1,5 +1,11 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockRestRoutes, pushForeignPose, reachReadySession } from './support/gameHarness';
+import {
+  CHARACTER,
+  mockRestRoutes,
+  NYX,
+  pushForeignPose,
+  reachReadySession,
+} from './support/gameHarness';
 
 // #4128: a pose is a prose line, and the line's controls live behind the two
 // buttons. Each of these depends on layout or on real pointer timing, which
@@ -133,7 +139,7 @@ test.describe('a pose is a prose line (#4128)', () => {
     await expect(text).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/folded-1600.png` });
 
-    await stub.getByRole('button', { name: /Nyx · / }).click({ button: 'right' });
+    await stub.getByRole('button', { name: /Nyx at / }).click({ button: 'right' });
     await expect(page.getByText('Nyx glances toward the noise, unhurried.')).toBeVisible();
   });
 
@@ -273,23 +279,103 @@ test.describe('a pose is a prose line (#4128)', () => {
     await page.screenshot({ path: `${OUT}/companion-name-play-menu-1600.png` });
   });
 
-  test('a double-click on the name adds the target to the composer, as the avatar does (#4791)', async ({
+  // Regression for #4793. Adding a target was a double-click on the button the modal
+  // play menu opens from: the menu took the second press, so it never ran in a browser.
+  test('the play menu adds the target to the composer, from the portrait and the name (#4793)', async ({
     page,
   }) => {
-    // #4793: the modal play menu opens on the first press and locks pointer events,
-    // so the second press lands outside it and only dismisses it; the dblclick's
-    // target is the page root and the wrapper's handler never runs. The avatar has
-    // had this since #4128 and the name mirrors it. Expected to fail until #4793
-    // settles how add-target and the menu share the button; drop this line then.
-    test.fail();
     const [connection] = await reachReadySession(page);
+    const posed: Array<Record<string, unknown>> = [];
+    await page.route('**/api/interactions/submit-pose/', async (route) => {
+      posed.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 201, json: { id: 501 } });
+    });
     pushForeignPose(connection, { id: 908, content: 'leans back.', line: 'Nyx leans back.' });
     const line = page.getByTestId('pose-unit').first();
     await expect(line.getByText('leans back.')).toBeVisible();
+    const composer = page.getByRole('textbox');
+    const addTarget = page.getByRole('menuitem', { name: 'Add @Nyx', exact: true });
 
-    await line.getByTestId('pose-actor').getByRole('button', { name: 'Nyx' }).dblclick();
+    // By touch, on the portrait.
+    await line.getByTestId('pose-avatar').getByRole('button').tap();
+    await expect(page.getByRole('menuitem').nth(2)).toHaveText('Add @Nyx');
+    await page.screenshot({ path: `${OUT}/add-target-1600.png` });
+    await addTarget.tap();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(composer).toHaveValue('@Nyx');
+
+    // By keyboard, on the name.
+    await composer.fill('');
+    await line.getByTestId('pose-actor').getByRole('button', { name: 'Nyx' }).press('Enter');
+    await addTarget.press('Enter');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(composer).toHaveValue('@Nyx');
+
+    // It is the `@Nyx` a player types: the pose goes out addressed to her.
+    await composer.press('End');
+    await composer.pressSequentially(' waves.');
+    await composer.press('Enter');
+    await expect.poll(() => posed.length).toBe(1);
+    expect(posed[0].target_names).toEqual(['Nyx']);
+  });
+
+  // Regression for #4793. The second name was added with a space, and a list of targets
+  // needs commas, so the pose reached only the first.
+  test('a second person added from the menu is addressed too (#4793)', async ({ page }) => {
+    const aldric = { ...NYX, persona_id: 98, name: 'Ser Aldric' };
+    const [connection] = await reachReadySession(page, { characters: [NYX, aldric] });
+    const posed: Array<Record<string, unknown>> = [];
+    await page.route('**/api/interactions/submit-pose/', async (route) => {
+      posed.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 201, json: { id: 501 } });
+    });
+    pushForeignPose(connection, { id: 911, content: 'leans back.', line: 'Nyx leans back.' });
+    pushForeignPose(connection, {
+      id: 912,
+      content: 'yawns.',
+      line: 'Ser Aldric yawns.',
+      persona: { id: aldric.persona_id, name: aldric.name },
+    });
+    const composer = page.getByRole('textbox');
+    for (const name of ['Ser Aldric', 'Nyx']) {
+      const line = page.getByTestId('pose-unit').filter({ hasText: name });
+      await line.getByTestId('pose-actor').getByRole('button', { name }).click();
+      await page.getByRole('menuitem', { name: `Add @${name}`, exact: true }).click();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+    }
+    await expect(composer).toHaveValue('@Ser Aldric, @Nyx');
+
+    await composer.press('End');
+    await composer.pressSequentially(' waves.');
+    await composer.press('Enter');
+    await expect.poll(() => posed.length).toBe(1);
+    expect(posed[0].target_names).toEqual(['Ser Aldric', 'Nyx']);
+  });
+
+  test("the name on an action's own row adds the target too (#4793)", async ({ page }) => {
+    const [connection] = await reachReadySession(page);
+    pushForeignPose(connection, { id: 909, content: 'Nyx studies the door.', mode: 'action' });
+    const row = page.getByTestId('pose-unit-action-standalone').first();
+    await row.getByRole('button', { name: 'Nyx', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Add @Nyx', exact: true }).click();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('textbox')).toHaveValue('@Nyx');
+  });
+
+  test("the menu on the player's own line has no item to add a target (#4793)", async ({
+    page,
+  }) => {
+    const [connection] = await reachReadySession(page);
+    pushForeignPose(connection, {
+      id: 910,
+      content: 'nods.',
+      line: 'Tehom nods.',
+      persona: { id: CHARACTER.primary_persona_id, name: CHARACTER.name },
+    });
+    const line = page.getByTestId('pose-unit').first();
+    await line.getByTestId('pose-actor').getByRole('button', { name: 'Tehom' }).click();
+    await expect(page.getByRole('menuitem', { name: 'View sheet' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Add @/ })).toHaveCount(0);
   });
 
   test('a read-only line from History renders the name plain, with no menu (#4791)', async ({
@@ -389,7 +475,7 @@ test.describe('a pose is a prose line (#4128)', () => {
     const row = historyNav.locator('.mt-2.rounded.border.p-2').filter({ hasText: 'Scene 412' });
     await row.getByRole('button', { name: /^Threads$/ }).click();
     await row.getByRole('button', { name: /Nyx leans back/ }).click();
-    await expect(page.getByText(/Reading history/)).toBeVisible();
+    await expect(page.getByText(/History:/)).toBeVisible();
 
     const feed = page.getByTestId('feed-scroll-container');
     const line = feed.getByTestId('pose-unit').filter({ hasText: 'leans back.' });

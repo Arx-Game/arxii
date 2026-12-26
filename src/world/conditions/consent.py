@@ -16,7 +16,7 @@ thread perk and the vow rows all pass through the one rule here.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -25,6 +25,7 @@ from django.db import transaction
 
 from world.conditions.constants import NudgeSource
 from world.conditions.control_loss import display_name_of
+from world.conditions.models import ConditionConditionInteraction
 from world.conditions.serializers import condition_display_name
 
 if TYPE_CHECKING:
@@ -106,7 +107,8 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
     The condition is the technique's own when the source technique applies it, the
     thread perk's when an active perk on the caster's
     thread for that technique applies it, and a vow perk's otherwise (named by the caster's
-    engaged vow, ``source_vow``). The web nudge card reads this, so it names the same part the
+    engaged vow, ``source_vow``). A condition that a merge or transform row gives as its result
+    (#5854) is the technique's too. The web nudge card reads this, so it names the same part the
     telnet offer line named.
     """
     technique = instance.source_technique
@@ -123,6 +125,10 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
             perk_name = perk_offering_condition(caster, technique, instance.condition_id)
             if perk_name is not None:
                 return NudgeOffer(source=NudgeSource.THREAD_PERK, name=perk_name)
+        if ConditionConditionInteraction.objects.filter(
+            result_condition_id=instance.condition_id
+        ).exists():
+            return NudgeOffer(source=NudgeSource.TECHNIQUE)
     vow = instance.source_vow
     return NudgeOffer(source=NudgeSource.VOW, name=vow.name if vow is not None else "")
 
@@ -164,6 +170,9 @@ def hold_for_consent(
     Sets ``is_suppressed=True, suppressed_until=None, awaiting_consent=True`` and tells
     the bearer once the enclosing transaction commits, so a cast that rolls back tells
     nobody. ``offer`` names the part of the cast that offers it.
+
+    The row then names this cast as its source. The result of a merge comes with the source of
+    the stronger condition, which may be another player's, and the web card would name them.
     """
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
@@ -173,7 +182,19 @@ def hold_for_consent(
     instance.is_suppressed = True
     instance.suppressed_until = None
     instance.awaiting_consent = True
-    instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
+    instance.source_character = offered_by
+    instance.source_technique = technique
+    instance.source_persona = instance.face_of_source()
+    instance.save(
+        update_fields=[
+            "is_suppressed",
+            "suppressed_until",
+            "awaiting_consent",
+            "source_character",
+            "source_technique",
+            "source_persona",
+        ]
+    )
     bearer = instance.target
     _invalidate_condition_handler(bearer)
     # A held condition is suppressed, so a concealment it carried no longer hides (#5534).
@@ -210,19 +231,69 @@ def hold_behaviour_changes(
     """Hold each newly landed behaviour-changing condition on another player character.
 
     A row created before ``since`` is one she already carried, which the apply only refreshed
-    or stacked, so it is never held and a decline never removes it.
+    or stacked, so it is never held and a decline never removes it. A block or mute takes the
+    change off again, as if declined, except in a fight both are in, which goes on as it is
+    (``share_a_fight``, #5846).
     """
-    for result in results:
-        if (
-            result.success
-            and result.instance is not None
-            and result.instance.applied_at >= since
-            and result.condition.category.alters_behavior
-            and needs_consent_hold(result.target, source_character=offered_by)
-        ):
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
+    from world.conditions.services import end_conditions  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    held = [
+        result
+        for result in results
+        if result.success
+        and result.instance is not None
+        and result.instance.applied_at >= since
+        and result.condition.category.alters_behavior
+        and needs_consent_hold(result.target, source_character=offered_by)
+    ]
+    if not held:
+        return
+    scene = get_active_scene(offered_by.location)
+    closed = closed_request_targets(
+        sender_sheet=offered_by.sheet_data,
+        target_sheets=[result.target.sheet_data for result in held],
+        flag=True,
+        scene=scene,
+        unless=lambda sheet: share_a_fight(scene, offered_by.sheet_data, sheet),
+    )
+    # A block or mute answers for her: the change is not offered and does not land (#5846).
+    end_conditions([each.instance for each in held if each.target.sheet_data in closed])
+    for result in held:
+        if result.target.sheet_data not in closed:
             hold_for_consent(
                 result.instance, offered_by=offered_by, technique=technique, offer=offer
             )
+
+
+def shown_nudges(
+    bearer: ObjectDB,  # noqa: OBJECTDB_PARAM - any character that can be offered a nudge
+    nudges: Iterable[ConditionInstance],
+) -> list[ConditionInstance]:
+    """The held nudges ``bearer`` is shown: none from across a block or mute (#5846), except
+    from somebody she shares a fight with, since the fight goes on as it is.
+
+    One held before the block stays held, and is still answered by its number.
+    """
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    nudges = list(nudges)
+    if not nudges:
+        return []
+    face = active_persona_for_sheet(bearer.sheet_data)
+    hidden = closed_waiting_ids((each.pk, each.source_persona, face) for each in nudges)
+    scene = get_active_scene(bearer.location)
+    return [
+        each
+        for each in nudges
+        if each.pk not in hidden
+        or share_a_fight(scene, each.source_persona.character_sheet, bearer.sheet_data)
+    ]
 
 
 @transaction.atomic
@@ -234,7 +305,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
         _refresh_room_if_concealing,
-        _teardown_removed_condition_instance,
+        end_conditions,
         tell_condition_landed,
     )
 
@@ -243,7 +314,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     name = condition_display_name(instance)
     bearer = instance.target
     if not accept:
-        _teardown_removed_condition_instance(bearer, instance)
+        end_conditions([instance])
         kept = (
             "keep the heal"
             if _is_a_mend(instance.source_technique)

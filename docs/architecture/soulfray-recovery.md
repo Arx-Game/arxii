@@ -831,22 +831,21 @@ Exact numbers set during implementation against the stage-threshold tuning.
 - Character engaged → skipped.
 - N characters (≥10) → single-digit query count (no N+1).
 
-**`world/conditions/tests/test_decay_severity.py`**
+**`integration_tests/fuzz/test_condition_severity_properties.py`**
 - Decay within stage → stage unchanged.
 - Decay across stage boundary downward → stage walks down, `CONDITION_STAGE_CHANGED` emitted; callers can derive descending direction from stage_order comparison.
 - Decay to 0 → `resolved_at` set, stage resolution event emitted.
 - Decay amount > severity → clamps at 0.
 - Symmetry: `advance_condition_severity(+N)` then `decay_condition_severity(-N)` returns to starting stage and severity.
 
-**`world/conditions/tests/test_decay_tick.py`**
+**`integration_tests/fuzz/test_condition_rate_properties.py`**
 - Mix of decaying and non-decaying conditions → only opt-in subset ticks.
 - Engagement gate honored per `passive_decay_blocked_in_engagement=True`.
 - **Positive test:** condition with `passive_decay_blocked_in_engagement=False` decays even when target is engaged.
 - `passive_decay_max_severity` gate honored (Soulfray stage 2+ instances not decayed).
 - Non-character target (room-anchored condition) never engagement-gated regardless of flag.
-- N instances (≥10) → single-digit query count.
 
-**`world/conditions/tests/test_treatment_aftermath.py`** (Soulfray aftermath treatment):
+**`integration_tests/fuzz/test_treatment_properties.py`** (Soulfray aftermath treatment; the last constraint error stays in `world/conditions/tests/test_treatment_aftermath.py`):
 - Success → aftermath severity reduced by `reduction_on_success`.
 - Partial → reduced by `reduction_on_partial`.
 - Crit → reduced by `reduction_on_crit`; aftermath may resolve.
@@ -861,7 +860,7 @@ Exact numbers set during implementation against the stage-threshold tuning.
 - Resonance debited from `CharacterResonance` row matching `bond_thread.resonance`.
 - `TreatmentAttempt` persisted accurately.
 
-**`world/conditions/tests/test_treatment_mage_scar.py`**
+**`integration_tests/fuzz/test_treatment_properties.py`** (Mage Scars)
 - Success on tier-3 pending Mage Scar → tier reduced by `reduction_on_success` via `reduce_pending_alteration_tier`.
 - Tier reaches 0 → `PendingAlteration.status` becomes `RESOLVED` with `resolved_alteration=None` and `resolved_at` populated; no `MagicalAlterationEvent` is created (treatment cleared the pending without authoring an alteration).
 - Failure backlash adds Soulfray severity to helper.

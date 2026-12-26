@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from http import HTTPMethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from django.db.models import Prefetch, QuerySet
@@ -15,10 +15,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from actions.definitions.communication import broadcast_pose
 from actions.definitions.sineating import run_pose_sineating
 from actions.errors import InputRefused
 from flows.scene_data_manager import SceneDataManager
-from flows.service_functions.communication import message_location
 from web.api.mixins import ActingPersonaMixin
 from world.checks.outcome_models import ConsequenceOutcome
 from world.magic.exceptions import MarkError, ReachError, ReflectionError, SoulTetherError
@@ -73,6 +73,7 @@ from world.scenes.interaction_services import (
     pose_already_submitted,
     resolve_characters_by_name,
     scene_entry_endorsements_for,
+    scene_takes_pose_from,
 )
 from world.scenes.models import (
     Interaction,
@@ -95,6 +96,8 @@ from world.scenes.services import active_persona_for_sheet
 from world.scenes.thread_services import InteractionThreadError, ReplyTarget
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+
     from world.magic.types.kindling import PendingReach
     from world.magic.types.marking import PendingMark
     from world.magic.types.moods import PendingMood
@@ -404,6 +407,12 @@ def _record_submitted_pose(  # noqa: PLR0913
             target_personas=target_personas,
             reply_to=reply_target,
             on_created=on_created,
+            # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
+            # client drops it because the pushed Interaction is the render.
+            # Untagged, every web viewer in the room got the pose twice.
+            broadcast=lambda: broadcast_pose(
+                character, SceneDataManager().initialize_state_for_object(character), content
+            ),
         )
     except InteractionThreadError as exc:
         return _refusal_response(
@@ -418,12 +427,6 @@ def _record_submitted_pose(  # noqa: PLR0913
             {"detail": "This request id was already used for different content."},
             status=status.HTTP_409_CONFLICT,
         )
-    if not result.replayed:
-        caller_state = SceneDataManager().initialize_state_for_object(character)
-        # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
-        # client drops it because the Interaction pushed above is the render.
-        # Untagged, every web viewer in the room got the pose twice.
-        message_location(caller_state, content, echo_of=InteractionMode.POSE)
     response_status = status.HTTP_200_OK if result.replayed else status.HTTP_201_CREATED
     interaction = result.interaction
     extra = _pose_deed_fields(
@@ -450,7 +453,7 @@ def _record_submitted_pose(  # noqa: PLR0913
 
 
 def _checked_pose_deeds(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[
     PendingReflection | None,
     PendingSineating | None,
@@ -465,7 +468,7 @@ def _checked_pose_deeds(
     of a pose that already landed is the replay it is, and its deeds were carried out the
     first time, so nothing is checked again.
     """
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None, None, None, None
     try:
         reflection = pending_reflection_from(persona.character_sheet, data)
@@ -486,11 +489,11 @@ def _checked_pose_deeds(
 
 
 def _checked_pose_mood(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[PendingMood | None, Response | None]:
     """Check a pose's declared mood before anything posts (#5614). A refused one costs the
     writer nothing; a retry of a pose that already landed asks for no check."""
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None
     try:
         return pending_mood_from(persona.character_sheet, data), None
@@ -498,12 +501,59 @@ def _checked_pose_mood(
         return None, _bad_request(refusal.user_message)
 
 
+def _pose_scene_or_refusal(
+    persona: Persona, data: Mapping[str, Any], account: AccountDB
+) -> tuple[Scene | None, Response | None]:
+    """The scene the browser says a pose belongs to, once it may go there (#2156, #5695).
+
+    A scene that does not exist gets the same refusal as one the character may not pose in. A
+    retry of a pose that already landed is not checked again: the scene may have ended since,
+    and the retry records nothing. Only somebody who took part in the scene hears that it has
+    ended or has not started (#5034).
+    """
+    if not data.get("scene_id"):
+        return None, None
+    scene = Scene.objects.filter(pk=data["scene_id"]).first()
+    if scene is not None and (
+        pose_already_submitted(persona, data["client_request_id"])
+        or scene_takes_pose_from(scene, sheet=persona.character_sheet, account=account)
+    ):
+        return scene, None
+    if (
+        scene is not None
+        and not scene.is_active
+        and any(part.account_id == account.pk for part in scene.participations_cached)
+    ):
+        return None, _bad_request(
+            "That scene has ended." if scene.is_finished else "That scene has not started."
+        )
+    return None, _bad_request(
+        "A pose can only go to the scene running in the room your character is in "
+        "or to a battle your character has joined."
+    )
+
+
 def _bad_request(detail: str) -> Response:
     return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _spent_voice_refusal(persona: Persona, *, landed: bool) -> Response | None:
+    """The refusal the ``pose`` action gives a character who may not pose now (#5778).
+
+    A scene pose does not go through the action, so it asks the action's own check: a dead
+    character poses only while one of the ghost windows is open. A retry of a pose that already
+    landed is the replay it is.
+    """
+    from actions.definitions.communication import PoseAction  # noqa: PLC0415
+
+    if landed:
+        return None
+    availability = PoseAction().check_availability(persona.character_sheet.character)
+    return None if availability.available else _bad_request("; ".join(availability.reasons))
+
+
 def _pose_tag_or_refusal(
-    persona: Persona, data: Mapping[str, Any]
+    persona: Persona, data: Mapping[str, Any], *, landed: bool
 ) -> tuple[CheckContext | None, Response | None]:
     """The goal and the like or struggle a pose with no roll says it is about (#5381 call 95).
 
@@ -511,7 +561,7 @@ def _pose_tag_or_refusal(
     writer's own, or is not active, is the refusal returned. A retry of a pose that already
     landed carried its tag the first time, so nothing is checked again.
     """
-    if pose_already_submitted(persona, data["client_request_id"]):
+    if landed:
         return None, None
     from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
     from world.quirks.types import QuirkError  # noqa: PLC0415
@@ -554,7 +604,11 @@ class InteractionViewSet(
     def get_serializer_context(self) -> dict[str, Any]:
         context = super().get_serializer_context()
         entries = get_account_roster_entries(self.request)
-        context["roster_entry_ids"] = {e.pk for e in entries} if entries else set()
+        # A favorite is one character's: the tab's own (#5593).
+        acting = self.acting_persona
+        context["roster_entry_ids"] = (
+            set() if acting is None else {acting.character_sheet.roster_entry.pk}
+        )
         # The viewer's own character sheets — who their PersonaDiscovery rows belong to,
         # for per-viewer persona-name resolution (#1109).
         context["viewer_sheet_ids"] = {e.character_sheet_id for e in entries} if entries else set()
@@ -810,14 +864,7 @@ class InteractionViewSet(
 
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids or interaction.persona_id not in persona_ids:
-            return Response(
-                {"detail": "You are not the writer of this interaction."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        writer_persona = Persona.objects.get(pk=interaction.persona_id)
-        deleted = delete_interaction(interaction, writer_persona)
+        deleted = delete_interaction(interaction, cast("AccountDB", request.user))
         if not deleted:
             return Response(
                 {"detail": "Cannot delete this interaction (too old or not yours)."},
@@ -828,16 +875,11 @@ class InteractionViewSet(
     @action(detail=True, methods=[HTTPMethod.POST], url_path="mark-private")
     def mark_private(self, request: Request, pk: int | None = None) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids:
+        if not mark_very_private(interaction, cast("AccountDB", request.user)):
             return Response(
-                {"detail": "No personas found for your account."},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "This line is not yours to make very private."},
+                status=status.HTTP_403_FORBIDDEN,
             )
-        # Try each persona -- mark_very_private checks receiver/writer internally
-        personas = Persona.objects.filter(pk__in=persona_ids)
-        for persona in personas:
-            mark_very_private(interaction, persona)
         serializer = self.get_serializer(interaction)
         return Response(serializer.data)
 
@@ -850,7 +892,7 @@ class InteractionViewSet(
         - Present as a list (even empty): exact links are created; auto-link skipped.
 
         Mirrors ``actions.definitions.communication.PoseAction.execute``: broadcasts
-        the raw text via ``message_location`` (telnet visibility), records through the
+        the named line via ``broadcast_pose`` (telnet visibility), records through the
         shared ``record_interaction`` seam (ephemeral-scene gate, SceneParticipation +
         covenant engagement), and flags blocked-contact attempts for any resolved
         directed-pose targets. ``target_names`` (composer-mode ``@Name`` targets) are
@@ -866,9 +908,11 @@ class InteractionViewSet(
         # primary persona can never unmask a worn ESTABLISHED alt or mask.
         selected = Persona.objects.get(pk=data["persona_id"])
         persona = active_persona_for_sheet(selected.character_sheet)
-        scene: Scene | None = (
-            Scene.objects.get(pk=data["scene_id"]) if data.get("scene_id") else None
+        scene, scene_refusal = _pose_scene_or_refusal(
+            persona, data, cast("AccountDB", request.user)
         )
+        if scene_refusal is not None:
+            return scene_refusal
         character = persona.character_sheet.character
         pose_kind = data.get("pose_kind", PoseKind.STANDARD)
         content = data["content"]
@@ -877,10 +921,15 @@ class InteractionViewSet(
         # the writer nothing.
         # A retry of a pose that already landed is the replay it is, and its reflection was
         # recorded the first time: it is not checked again (the deed it names is now taken).
-        reflection, sineating, reach, mark, refusal = _checked_pose_deeds(persona, data)
-        mood, mood_refusal = _checked_pose_mood(persona, data)
-        pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data)
-        refusal = refusal or mood_refusal or tag_refusal
+        landed = pose_already_submitted(persona, data["client_request_id"])
+        reflection, sineating, reach, mark, refusal = _checked_pose_deeds(
+            persona, data, landed=landed
+        )
+        mood, mood_refusal = _checked_pose_mood(persona, data, landed=landed)
+        pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data, landed=landed)
+        refusal = (
+            _spent_voice_refusal(persona, landed=landed) or refusal or mood_refusal or tag_refusal
+        )
         if refusal is not None:
             return refusal
 
@@ -951,8 +1000,8 @@ class InteractionFavoritePagination(PageNumberPagination):
     page_size = 50
 
 
-class InteractionFavoriteViewSet(viewsets.ModelViewSet):
-    """ViewSet for toggling interaction favorites."""
+class InteractionFavoriteViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+    """ViewSet for toggling the favorites of the character the tab plays (#5593)."""
 
     serializer_class = InteractionFavoriteSerializer
     permission_classes = [IsAuthenticated]
@@ -962,29 +1011,27 @@ class InteractionFavoriteViewSet(viewsets.ModelViewSet):
     http_method_names = ["post", "delete", "get"]
 
     def get_queryset(self) -> QuerySet[InteractionFavorite]:
-        roster_entries = get_account_roster_entries(self.request)
-        if not roster_entries:
+        persona = self.acting_persona
+        if persona is None:
             return InteractionFavorite.objects.none()
-        return InteractionFavorite.objects.filter(roster_entry__in=roster_entries).order_by(
-            "-timestamp"
-        )
+        return InteractionFavorite.objects.filter(
+            roster_entry__character_sheet=persona.character_sheet
+        ).order_by("-timestamp")
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Toggle a favorite on or off for the authenticated user."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         interaction = serializer.validated_data["interaction"]
-        roster_entries = get_account_roster_entries(request)
-        if not roster_entries:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
-                {"detail": "No roster entries found for your account."},
+                {"detail": "Select a character first."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Use the first roster entry for favorites
-        roster_entry = roster_entries[0]
         created, favorite = toggle_interaction_favorite(
             interaction=interaction,
-            roster_entry=roster_entry,
+            roster_entry=persona.character_sheet.roster_entry,
         )
         if not created:
             return Response(

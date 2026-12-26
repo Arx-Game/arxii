@@ -8,7 +8,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-from world.combat.constants import AFTERMATH_ATTRIBUTION_WINDOW, EncounterOutcome, ParticipantStatus
+from world.combat.constants import (
+    AFTERMATH_ATTRIBUTION_WINDOW,
+    CombatAllegiance,
+    EncounterOutcome,
+    ParticipantStatus,
+)
 from world.combat.types import AftermathDigest, AftermathRoll, WonOverRow, WonOverSnapshot
 
 if TYPE_CHECKING:
@@ -47,7 +52,28 @@ def has_acute_peril(character_sheet: CharacterSheet) -> bool:
     return ConditionInstance.objects.filter(
         target=character_sheet.character,
         condition_id__in=peril_ids,
+        resolved_at__isnull=True,
     ).exists()
+
+
+def _outcome_for(encounter: CombatEncounter, sheet: CharacterSheet) -> str:
+    """How the fight ended for this fighter (#5770).
+
+    A fight against nobody but players has a winner among them, so a beaten one lost it. Where
+    there was another foe, a beaten fighter shares the outcome of the side they were on.
+    """
+    from world.combat.services.encounter.participant import is_beaten  # noqa: PLC0415
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+
+    foes = [foe for foe in encounter.opponents_cached if foe.allegiance == CombatAllegiance.ENEMY]
+    if is_beaten(encounter, sheet) and all(
+        foe.objectdb is not None
+        and foe.objectdb.character_sheet is not None
+        and is_player_character(foe.objectdb.character_sheet)
+        for foe in foes
+    ):
+        return EncounterOutcome.DEFEAT
+    return encounter.outcome
 
 
 def build_aftermath_digest(
@@ -183,7 +209,7 @@ def build_aftermath_digest(
     )
 
     return AftermathDigest(
-        outcome=encounter.outcome,
+        outcome=_outcome_for(encounter, sheet),
         consequence=consequence,
         conditions=conditions,
         legend_entries=legend_entries,
@@ -301,10 +327,10 @@ def deliver_aftermath_digests(
     won_over: WonOverSnapshot | None = None,
     rolls: Mapping[int, AftermathRoll] | None = None,
 ) -> None:
-    """One private Narrator OUTCOME interaction per ACTIVE or FLED participant, pushed
-    to that character only, plus the same text to its telnet sessions
-    (``send_text_to_non_web``; a web session reads the row). REMOVED rows
-    get nothing. ``won_over`` is the pre-cleanup snapshot (see ``build_aftermath_digest``).
+    """One private Narrator OUTCOME interaction per participant who is ACTIVE, FLED or was
+    beaten (#5770), pushed to that character only, plus the same text to its telnet sessions
+    (``send_text_to_non_web``; a web session reads the row). Any other REMOVED row gets
+    nothing. ``won_over`` is the pre-cleanup snapshot (see ``build_aftermath_digest``).
 
     ``rolls`` holds each fighter's aftermath roll by sheet pk, drawn by
     ``complete_encounter`` but not yet recorded. The roll is recorded against the fighter's
@@ -314,6 +340,7 @@ def deliver_aftermath_digests(
     """
     from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
+    from world.combat.services.encounter.participant import is_beaten  # noqa: PLC0415
     from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.constants import InteractionMode, InteractionVisibility  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
@@ -326,13 +353,17 @@ def deliver_aftermath_digests(
 
     rolls = rolls or {}
 
-    participants = CombatParticipant.objects.filter(
-        encounter=encounter,
-        status__in=[ParticipantStatus.ACTIVE, ParticipantStatus.FLED],
-    ).select_related("character_sheet__character")
+    participants = CombatParticipant.objects.filter(encounter=encounter).select_related(
+        "character_sheet__character"
+    )
 
     for participant in participants:
         sheet = participant.character_sheet
+        if participant.status not in (
+            ParticipantStatus.ACTIVE,
+            ParticipantStatus.FLED,
+        ) and not is_beaten(encounter, sheet):
+            continue
         character = sheet.character
         if character is None:
             continue

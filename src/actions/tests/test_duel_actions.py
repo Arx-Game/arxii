@@ -26,7 +26,8 @@ Scenarios covered (Task 12 — yield):
 
 from __future__ import annotations
 
-from unittest.mock import patch
+import time
+from unittest.mock import MagicMock, patch
 
 import django.test
 
@@ -548,6 +549,12 @@ class YieldActionActiveDuelTests(django.test.TestCase):
         self.challenged, self.challenged_sheet = _make_pc("YieldChallenged", self.room)
         # Create an active DUEL encounter using the real service.
         self.encounter = create_pvp_duel(self.challenger_sheet, self.challenged_sheet, self.room)
+        # The other duelist is at the keyboard; with them away nobody wins (#5840).
+        connection = patch.object(
+            self.challenged.sessions, "all", return_value=[MagicMock(cmd_last_visible=time.time())]
+        )
+        connection.start()
+        self.addCleanup(connection.stop)
 
     def test_yield_completes_duel_encounter(self) -> None:
         from actions.registry import get_action

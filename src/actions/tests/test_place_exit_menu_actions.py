@@ -363,10 +363,12 @@ class PlaceExitMenuActionTests(TestCase):
         assert self.leave.is_applicable(self.actor, kwargs=values)
         self.sheet.active_persona = PersonaFactory(character_sheet=self.sheet)
         self.sheet.save(update_fields=["active_persona"])
+        assert not self.join.is_applicable(self.actor, kwargs=values)
+        assert self.leave.is_applicable(self.actor, kwargs=values)
+        assert self.post(self.leave.key, values)["success"]
+        assert not PlacePresence.objects.filter(place=self.place, persona=old).exists()
         assert self.join.is_applicable(self.actor, kwargs=values)
         assert not self.leave.is_applicable(self.actor, kwargs=values)
-        assert not self.post(self.leave.key, values)["success"]
-        assert PlacePresence.objects.filter(place=self.place, persona=old).exists()
         for status in (PlaceStatus.HIDDEN, PlaceStatus.REMOVED):
             self.place.status = status
             self.place.save(update_fields=["status"])
@@ -744,9 +746,8 @@ class PlaceExitMenuActionTests(TestCase):
         wards.assert_called_once_with(self.actor, self.remote)
         broadcast.assert_called_once()
         assert self.actor.location == self.remote and pool.physical_current > 0
-        assert PlacePresence.objects.filter(
-            place=self.place, persona=self.sheet.primary_persona
-        ).exists()
+        # Walking out gave up the seat (#5774).
+        assert not PlacePresence.objects.filter(place=self.place).exists()
         for action in (self.join, self.leave):
             values = self.wire("places", self.place)
             assert not action.is_applicable(self.actor, kwargs=values)
@@ -757,9 +758,6 @@ class PlaceExitMenuActionTests(TestCase):
             values = self.wire("places", current)
             assert self.read(action, values).available
             assert self.post(action.key, values)["success"]
-        assert PlacePresence.objects.filter(
-            place=self.place, persona=self.sheet.primary_persona
-        ).exists()
         assert not PlacePresence.objects.filter(
             place=current, persona=self.sheet.primary_persona
         ).exists()

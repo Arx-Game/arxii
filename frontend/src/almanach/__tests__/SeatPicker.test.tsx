@@ -2,9 +2,11 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
+import { mockUpbringingClaim } from '@/character-creation/__tests__/fixtures';
+import type { ClaimableTitle } from '@/character-creation/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SeatPicker } from '../definer/SeatPicker';
-import { TIER_RANK } from '../definer/steps';
+import { canClaim } from '../definer/steps';
 import type { LadderRow } from '../types';
 
 const rows = [
@@ -155,14 +157,20 @@ vi.mock('../queries', () => ({
   useLadder: () => ({ data: { rows: ladderRows, unclaimed_by_tier: { duchy: 2, county: 1 } } }),
 }));
 
+/** What a definer whose upbringing reaches `ceiling`, of any kind of family, may claim. Every
+ * title here has a charter. */
+const openTo = (ceiling: string) => (row: LadderRow) =>
+  canClaim(row, { ...mockUpbringingClaim, max_claim_tier: ceiling, claimable_kind_ids: [] }, [
+    { id: row.title_id, templates: [{ id: 99, kind: 1 }] } as ClaimableTitle,
+  ]);
+
 test('gates the Claim column by the permitted tier and marks held/comes-with rows', () => {
   renderWithProviders(
     <SeatPicker
       realmId={1}
-      permittedRank={TIER_RANK.county}
+      isOpen={openTo('county')}
       selectedTitleId={null}
       onSelectRow={vi.fn()}
-      onSelectRealm={vi.fn()}
       onClaim={vi.fn()}
     />
   );
@@ -188,10 +196,9 @@ test('a duke can claim Fervor', async () => {
   renderWithProviders(
     <SeatPicker
       realmId={1}
-      permittedRank={TIER_RANK.duchy}
+      isOpen={openTo('duchy')}
       selectedTitleId={null}
       onSelectRow={vi.fn()}
-      onSelectRealm={vi.fn()}
       onClaim={onClaim}
     />
   );
@@ -210,10 +217,9 @@ test('selecting a row by name calls onSelectRow and the row carries .sel', () =>
   renderWithProviders(
     <SeatPicker
       realmId={1}
-      permittedRank={TIER_RANK.duchy}
+      isOpen={openTo('duchy')}
       selectedTitleId={3}
       onSelectRow={onSelectRow}
-      onSelectRealm={vi.fn()}
       onClaim={vi.fn()}
     />
   );
@@ -235,10 +241,9 @@ test('an undefined chain top never leaks a Claim button onto its own internal co
     renderWithProviders(
       <SeatPicker
         realmId={1}
-        permittedRank={TIER_RANK.duchy}
+        isOpen={openTo('duchy')}
         selectedTitleId={null}
         onSelectRow={vi.fn()}
-        onSelectRealm={vi.fn()}
         onClaim={vi.fn()}
       />
     );

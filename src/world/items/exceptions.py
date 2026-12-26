@@ -197,6 +197,14 @@ class MakeoverAlreadyAsked(ItemError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"You've already asked."})
 
 
+class MakeoverNotReceptive(ItemError):
+    """A block or mute closes the ask (#5846). The line is the closed social action's."""
+
+    def __init__(self, user_message: str) -> None:
+        self.user_message = user_message
+        super().__init__(user_message)
+
+
 class MakeoverRequestLapsed(ItemError):
     """The ask can no longer be granted: stylist gone, kit gone or spent (#4187)."""
 
@@ -285,9 +293,9 @@ class InsufficientMaterialStock(ItemError):
     silently clobbered a distinct, actively-used exception; see task-1-report.md deviations.
     """
 
-    user_message = "PLACEHOLDER: You don't have enough of that material."
+    user_message = "There is not enough of that material."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"PLACEHOLDER: You don't have enough of that material."},
+        {"There is not enough of that material."},
     )
 
 
@@ -316,9 +324,9 @@ class GrantRecipientNotMember(ItemError):
 class AskingPriceOutOfBounds(ItemError):
     """Raised when ``set_asking_price`` gets a pct outside 0..MAX_ASKING_PRICE_PCT (#696 gap 6)."""
 
-    user_message = "PLACEHOLDER: The asking price must be between 0 and 100 percent."
+    user_message = "The asking price must be between 0 and 100 percent."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"PLACEHOLDER: The asking price must be between 0 and 100 percent."},
+        {"The asking price must be between 0 and 100 percent."},
     )
 
 
@@ -523,6 +531,14 @@ class CraftingCostUnaffordable(ItemError):
         super().__init__(message or self.user_message)
 
 
+class CrafterSpent(CraftingCostUnaffordable):
+    """The crafter has too few action points or too little anima for the recipe.
+
+    The message names the crafter's own numbers, so it is for the crafter alone.
+    ``run_service_craft`` tells a buyer about it in a line of its own (#5775).
+    """
+
+
 class InsufficientMaterials(ItemError):
     """Raised when a material-consumption check finds an unsatisfied requirement.
 
@@ -595,9 +611,9 @@ class RefinementNotPossible(ItemError):
 class RefinementAwaitsMaster(ItemError):
     """The crossing contribution needs a sufficiently capped crafter (#2878)."""
 
-    user_message = "This work awaits a master's hand to finish."
+    user_message = "Only a more skilled crafter can finish this work."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"This work awaits a master's hand to finish."}
+        {"Only a more skilled crafter can finish this work."}
     )
 
 
@@ -618,22 +634,16 @@ class NotItemOwner(ItemError):
 class AccentNotPresent(ItemError):
     """The item carries no such accent (#2886)."""
 
-    user_message = "That piece bears no such accent."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That piece bears no such accent."})
+    user_message = "That piece has no such accent."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That piece has no such accent."})
 
 
 class RecycleNeedsGMApproval(ItemError):
     """A story-significant item needs a GM sign-off to recycle (#2886)."""
 
-    user_message = (
-        "That piece carries a story the world remembers — a GM must sign off "
-        "before it can be unmade."
-    )
+    user_message = "That piece is part of a story. A GM must approve before it can be unmade."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {
-            "That piece carries a story the world remembers — a GM must sign off "
-            "before it can be unmade."
-        }
+        {"That piece is part of a story. A GM must approve before it can be unmade."}
     )
 
 
@@ -658,6 +668,17 @@ class CannotDedicateToSelf(ItemError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {"A piece can only be made for someone else."}
     )
+
+
+#: The longest name an item can have: its game object's key (``ObjectDB.db_key``) holds no more.
+ITEM_NAME_MAX_LENGTH = 255
+
+
+class ItemNameTooLong(ItemError):
+    """The name is longer than the item's game object can keep."""
+
+    user_message = f"A name can be at most {ITEM_NAME_MAX_LENGTH} characters long."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 
 class DesignAlreadyWritten(ItemError):

@@ -98,10 +98,10 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    expect(screen.getByText(/no tables found/i)).toBeInTheDocument();
+    expect(screen.getByText(/you're not a member of any tables/i)).toBeInTheDocument();
   });
 
-  it('shows "Tables I Run" section for GM role tables', () => {
+  it('shows "Tables as GM" section for GM role tables', () => {
     const gmTable = makeTable({ id: 1, name: 'My Table', viewer_role: 'gm' });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [gmTable] },
@@ -110,11 +110,11 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    expect(screen.getByText('Tables I Run')).toBeInTheDocument();
+    expect(screen.getByText('Tables as GM')).toBeInTheDocument();
     expect(screen.getByText('My Table')).toBeInTheDocument();
   });
 
-  it('shows "Tables I\'m a Member Of" section for member role tables', () => {
+  it('shows "Tables as Member" section for member role tables', () => {
     const memberTable = makeTable({ id: 2, name: 'Guild Table', viewer_role: 'member' });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [memberTable] },
@@ -123,11 +123,11 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    expect(screen.getByText("Tables I'm a Member Of")).toBeInTheDocument();
+    expect(screen.getByText('Tables as Member')).toBeInTheDocument();
     expect(screen.getByText('Guild Table')).toBeInTheDocument();
   });
 
-  it('shows "Tables I Have Stories At" section for guest role tables', () => {
+  it('shows "Tables with Stories" section for guest role tables', () => {
     const guestTable = makeTable({ id: 3, name: 'Guest Table', viewer_role: 'guest' });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [guestTable] },
@@ -136,7 +136,7 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    expect(screen.getByText('Tables I Have Stories At')).toBeInTheDocument();
+    expect(screen.getByText('Tables with Stories')).toBeInTheDocument();
     expect(screen.getByText('Guest Table')).toBeInTheDocument();
   });
 
@@ -167,7 +167,7 @@ describe('TablesListPage', () => {
 
   it('shows Create Table button for a user who owns tables but lacks is_gm', () => {
     // #3041 ruling: don't hide existing data. viewer_role === 'gm' tables
-    // still render the "Tables I Run" section even if the account flag is
+    // still render the "Tables as GM" section even if the account flag is
     // somehow out of sync; the CREATE affordance itself stays gated on is_gm.
     const gmTable = makeTable({ id: 1, name: 'My Table', viewer_role: 'gm', gm: 5 });
     vi.mocked(queries.useTables).mockReturnValue({
@@ -177,7 +177,7 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper(false) });
 
-    expect(screen.getByText('Tables I Run')).toBeInTheDocument();
+    expect(screen.getByText('Tables as GM')).toBeInTheDocument();
     expect(screen.getByText('My Table')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /create table/i })).not.toBeInTheDocument();
   });
@@ -201,8 +201,8 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    // Empty state shows the general message
-    expect(screen.getByText(/no tables found/i)).toBeInTheDocument();
+    // Each section says it is empty
+    expect(screen.getByText(/you're not a member of any tables/i)).toBeInTheDocument();
   });
 
   it('displays TableCard for each table in results', () => {

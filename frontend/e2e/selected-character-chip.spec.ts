@@ -145,7 +145,7 @@ async function reachReadySession(page: Page): Promise<Socket> {
 /** Opens the Hall the way a player does from inside the world: the world menu's item. */
 async function openHallFromWorldMenu(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open world menu' }).click();
-  await page.getByRole('menuitem', { name: /your characters/i }).click();
+  await page.getByRole('menuitem', { name: 'Characters', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 
@@ -185,7 +185,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     );
     await expect(header.getByText(/Not in the world/)).toBeVisible();
     await expect(header.getByRole('button', { name: /disconnect character/i })).toHaveCount(0);
-    await expect(page.getByText('Not in the world', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Tehom Not in the world$/ })).toBeVisible();
     await expect(header.getByText('Tehom', { exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS, 'hall-after-leave-1280.png'), fullPage: false });
   });
@@ -199,7 +199,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     await page.getByRole('link', { name: 'ARX II', exact: true }).click();
     // `/` used to send a connected player straight back to `/game`.
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: 'Your Attention' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs Attention' })).toBeVisible();
 
     const header = page.getByRole('banner');
     await expect(header.getByText(/In the world, Quiet courtyard/)).toBeVisible();
@@ -212,7 +212,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     // The site title on the full header is the same link, and stays put.
     await header.getByRole('link', { name: /arx/i }).first().click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: 'Your Attention' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs Attention' })).toBeVisible();
 
     await header.getByRole('link', { name: /return to the world/i }).click();
     await expect(page).toHaveURL(/\/game$/);
@@ -292,7 +292,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     );
     await expect(header.getByText(/Not in the world/)).toBeVisible();
     await expect(header.getByRole('button', { name: /disconnect character/i })).toHaveCount(0);
-    await expect(page.getByText('Not in the world', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Tehom Not in the world$/ })).toBeVisible();
     await page.screenshot({
       path: path.join(SHOTS_4321, 'fresh-tab-after-disconnect-1280.png'),
       fullPage: false,

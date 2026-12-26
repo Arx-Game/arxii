@@ -13,7 +13,7 @@ fixture originally sketched in the plan.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -24,6 +24,7 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
 )
 from evennia_extensions.models import ExitProfile
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import ResonanceFactory
@@ -32,7 +33,7 @@ from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWa
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 
 
-class DefenseApiTestCase(TestCase):
+class DefenseApiTestCase(ApiClientMixin, TestCase):
     """Base test-case: owner account/character/sheet with standing over a room."""
 
     def setUp(self) -> None:
@@ -54,9 +55,7 @@ class DefenseApiTestCase(TestCase):
             holder_persona=self.owner_sheet.primary_persona,
         )
 
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.owner)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+        self.client = self.api_as(self.owner_char)
 
 
 class DefenseInstallTests(DefenseApiTestCase):
@@ -240,6 +239,11 @@ class RoomWardStatusTests(DefenseApiTestCase):
 
     def test_list_filters_by_room_profile(self) -> None:
         other_room = RoomProfileFactory()
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=other_room,
+            holder_persona=self.owner_sheet.primary_persona,
+        )
         other_ward = RoomWardDetails.objects.create(
             room_profile=other_room, resonance=self.resonance, level=3
         )
@@ -273,6 +277,11 @@ class RoomAlarmStatusTests(DefenseApiTestCase):
 
     def test_list_filters_by_room_profile(self) -> None:
         other_room = RoomProfileFactory()
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=other_room,
+            holder_persona=self.owner_sheet.primary_persona,
+        )
         other_alarm = RoomAlarmDetails.objects.create(room_profile=other_room, level=4)
 
         response = self.client.get(
@@ -298,3 +307,48 @@ class DefenseNoActiveCharacterTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.data)
+
+
+@tag("regression")
+class DefensesOfOtherPeoplesRoomsTests(DefenseApiTestCase):
+    """Regression for #5692. The defense lists had no check on whose room it is."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.other_room = RoomProfileFactory()
+        for room in (self.room_profile, self.other_room):
+            RoomAlarmDetails.objects.create(room_profile=room, level=1)
+            RoomWardDetails.objects.create(room_profile=room, resonance=ResonanceFactory(), level=1)
+        self.exits = {}
+        for side, room in (("own", self.room_profile), ("other", self.other_room)):
+            exit_obj = ObjectDBFactory(
+                db_key=f"{side} door",
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=room.objectdb,
+                destination=ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room"),
+            )
+            self.exits[side] = ExitProfile.get_or_create_for_exit(exit_obj)
+            ExitBarsDetails.objects.create(exit_profile=self.exits[side], level=1)
+
+    def _assert_reads_only(self, kind: str, field: str, own: int, other: int) -> None:
+        response = self.client.get(f"/api/room-features/{kind}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual([row[field] for row in response.data["results"]], [own])
+        response = self.client.get(f"/api/room-features/{kind}/{other}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_a_player_reads_the_defenses_of_rooms_they_may_build_in(self) -> None:
+        """Regression for #5692. A room they only stand in is not enough. Staff read them all."""
+        self.owner_char.location = self.other_room.objectdb
+        self.owner_char.save()
+        rooms = (self.room_profile.pk, self.other_room.pk)
+        self._assert_reads_only("room-alarms", "room_profile", *rooms)
+        self._assert_reads_only("room-wards", "room_profile", *rooms)
+        exits = (self.exits["own"].pk, self.exits["other"].pk)
+        self._assert_reads_only("exit-bars", "exit_profile", *exits)
+
+        self.client.credentials()
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
+        for kind in ("room-alarms", "room-wards", "exit-bars"):
+            response = self.client.get(f"/api/room-features/{kind}/")
+            self.assertEqual(response.data["count"], 2)

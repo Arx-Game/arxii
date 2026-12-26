@@ -18,7 +18,8 @@ from world.items.market.services import (
     purchase_stock,
     purchase_ware,
 )
-from world.items.models import ItemInstance, ItemTemplate
+from world.items.models import ItemTemplate
+from world.items.services.materialize import create_item_for_character
 
 
 def _persona(name: str, gold: int = 0):
@@ -66,9 +67,9 @@ class WareTests(TestCase):
             square=_square(), name="Crafter Stall", owner_persona=self.crafter
         )
         self.template = ItemTemplate.objects.create(name="Alaricite Plate Breastplate T")
-        self.instance = ItemInstance.objects.create(
-            template=self.template,
-            holder_character_sheet=self.crafter.character_sheet,
+        self.instance = create_item_for_character(
+            self.template,
+            self.crafter.character_sheet,
             crafter_character_sheet=self.crafter.character_sheet,
         )
 
@@ -78,16 +79,16 @@ class WareTests(TestCase):
         )
         assert listing.price == 800
 
-        other = ItemInstance.objects.create(
-            template=self.template,
-            holder_character_sheet=self.crafter.character_sheet,
+        other = create_item_for_character(
+            self.template,
+            self.crafter.character_sheet,
         )
         with self.assertRaises(MarketServiceError):
             list_ware(stall=self.stall, seller=self.crafter, item_instance=other, price=1)
 
-        finished = ItemInstance.objects.create(
-            template=self.template,
-            holder_character_sheet=self.crafter.character_sheet,
+        finished = create_item_for_character(
+            self.template,
+            self.crafter.character_sheet,
             crafter_character_sheet=self.crafter.character_sheet,
             custom_name="Already Finished",
         )
@@ -161,9 +162,9 @@ class HostCutTests(TestCase):
             cut_percent=10,
         )
         template = ItemTemplate.objects.create(name="Cloak T")
-        instance = ItemInstance.objects.create(
-            template=template,
-            holder_character_sheet=crafter.character_sheet,
+        instance = create_item_for_character(
+            template,
+            crafter.character_sheet,
             crafter_character_sheet=crafter.character_sheet,
         )
         listing = list_ware(stall=stall, seller=crafter, item_instance=instance, price=1000)

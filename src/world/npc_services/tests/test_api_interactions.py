@@ -20,6 +20,7 @@ from actions.definitions.npc_services import (
     start_npc_interaction,
 )
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.npc_services.factories import (
     NPCRoleFactory,
@@ -70,11 +71,11 @@ class StartInteractionTests(TestCase):
         labels = {o["label"] for o in response.data["available_offers"]}
         self.assertIn("apply-permit", labels)
 
-    def test_start_with_in_flight_session_returns_409(self) -> None:
+    def test_start_with_in_flight_session_replaces_it(self) -> None:
         with _patch_puppet(self.character):
             self.client.post(START, {"role_id": self.role.pk}, format="json")
             response = self.client.post(START, {"role_id": self.role.pk}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT, response.data)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
     def test_start_unknown_role_404s(self) -> None:
         with _patch_puppet(self.character):
@@ -176,7 +177,7 @@ class EndInteractionTests(TestCase):
         run.assert_called_once()
 
 
-class EntryIdIdentityTests(TestCase):
+class EntryIdIdentityTests(ApiClientMixin, TestCase):
     """#3479 per-tab browsing identity: the ``X-Character-ID`` header names the actor."""
 
     def test_start_honors_owned_character_header_and_rejects_foreign(self) -> None:
@@ -205,12 +206,7 @@ class EntryIdIdentityTests(TestCase):
 
         # No durable selection exists at all; the explicit own id resolves
         # the actor on its own.
-        response = client.post(
-            START,
-            {"role_id": role.pk},
-            format="json",
-            headers={"X-Character-ID": str(sheet.character.pk)},
-        )
+        response = self.api_as(sheet.character).post(START, {"role_id": role.pk}, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
 

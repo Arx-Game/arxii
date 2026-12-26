@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 import { LifeGrids } from '../../../components/lineage/LifeGrids';
 import { ChapterLeaf } from '../../../folio';
 import { createMockDraft, mockBeginnings, mockBeginningsUnknownFamily } from '../../fixtures';
+import { ReadOnlyStageContext } from '../../../folio/readOnlyStage';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import { Stage, type BeatPoolEntry, type OffersResponse, type VisibleOffer } from '../../../types';
 import { characterCreationKeys } from '../../../queries';
@@ -471,7 +472,7 @@ describe('LifeGrids', () => {
     expect(screen.queryByRole('button', { name: /^Unknown:/ })).toBeNull();
     const cards = within(early).getAllByRole('listitem');
     const amnesiac = within(cards.at(-1)!).getByRole('button', { name: /^Amnesiac/ });
-    expect(amnesiac).toHaveTextContent('No memory of it at all.');
+    expect(amnesiac).toHaveTextContent('No memory of this part of your life.');
     expect(amnesiac).toHaveAttribute('aria-pressed', 'false');
     await user.click(amnesiac);
     expect(mutateAsync).toHaveBeenLastCalledWith({
@@ -705,7 +706,7 @@ describe('LifeGrids', () => {
         <LifeGrids draft={createMockDraft()} copy={{}} />
       </ChapterLeaf>
     );
-    const panel = screen.getByRole('complementary', { name: /marginalia/i });
+    const panel = screen.getByRole('complementary', { name: /notes/i });
     const choices = await screen.findByRole('region', { name: 'Life So Far' });
     expect(panel).toContainElement(choices);
     expect(panel.firstElementChild).toHaveTextContent('selections');
@@ -779,7 +780,7 @@ describe('LifeGrids', () => {
     renderWithCharacterCreationProviders(
       <LifeGrids draft={createMockDraft({ selected_beginnings: sleeper })} copy={{}} />
     );
-    expect(screen.getByText('Every stage of this life is struck.')).toHaveClass('absent');
+    expect(screen.getByText('This life has no stages to fill in.')).toHaveClass('absent');
   });
 
   it('an empty pool on a beginning that keeps its stages shows nothing', () => {
@@ -813,6 +814,15 @@ describe('LifeGrids (the suggested life, #4865)', () => {
       <LifeGrids draft={createMockDraft({ selected_beginnings: mockBeginnings })} copy={{}} />
     );
     expect(loadMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads nothing into a character that staff are reviewing (#5773)', () => {
+    renderWithCharacterCreationProviders(
+      <ReadOnlyStageContext.Provider value>
+        <LifeGrids draft={createMockDraft({ selected_beginnings: mockBeginnings })} copy={{}} />
+      </ReadOnlyStageContext.Provider>
+    );
+    expect(loadMutate).not.toHaveBeenCalled();
   });
 
   it('loads nothing when the stamp names the beginning, or there is no beginning', () => {

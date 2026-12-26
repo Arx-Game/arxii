@@ -6,7 +6,6 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Prefetch
 
 from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
 from world.combat.models import (
@@ -32,11 +31,18 @@ from world.combat.services.damage.passive_techniques import (
     _refresh_participant_trigger_handlers,
     _resolve_passive_actions,
 )
+from world.combat.services.declarations.declaration_validation import (
+    RoundStepRefusedError,
+    fight_moment_sentence,
+)
 from world.combat.services.encounter.completion import (
     _check_encounter_completion,
     complete_encounter,
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
+from world.combat.services.encounter.going_on import open_next_round_on_commit
+from world.combat.services.encounter.participant import take_the_beaten_out
+from world.combat.services.encounter.pause import FightPausedError
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -89,6 +95,28 @@ def _count_down_vulnerability_windows(
         )
 
 
+def end_fight_if_over(encounter: CombatEncounter) -> bool:
+    """Complete the fight if one side is out of it; return whether it did.
+
+    Asked at the end of every round, and when a round opens in which nobody can act (#5753).
+    """
+    if encounter.encounter_type == EncounterType.DUEL:
+        # Duels have their own end conditions (mirror DEFEATED → winner; a duelist who
+        # fled; lethal opponent DEFEATED / PC down). resolve_duel_end completes via the
+        # shared seam and returns the encounter, or None if the duel is still ongoing.
+        from world.combat.duels import resolve_duel_end  # noqa: PLC0415
+
+        over = resolve_duel_end(encounter) is not None
+    else:
+        over = _check_encounter_completion(encounter)
+        if over:
+            complete_encounter(encounter, outcome=_classify_encounter_outcome(encounter))
+    if over:
+        encounter.round_started_at = None
+        encounter.save(update_fields=["round_started_at"])
+    return over
+
+
 @transaction.atomic
 def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # single-helper-call budget (see _fire_round_start), and the #1899
@@ -134,7 +162,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
        rolls its stage resist check; terminal-stage failure marks life_state=DEAD.
     6. After all actions: check boss phase transitions for boss-tier opponents.
     7. Check encounter completion (all opponents defeated or all PCs down).
-    8. Transition encounter to ``BETWEEN_ROUNDS`` or ``COMPLETED``.
+    8. Transition encounter to ``BETWEEN_ROUNDS`` or ``COMPLETED``. A fight that goes on by
+       itself opens its next round once this one has committed (#5753).
 
     Args:
         encounter: The combat encounter to resolve.
@@ -154,11 +183,10 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
 
     enc = CombatEncounter.objects.select_for_update().get(pk=encounter.pk)
     if enc.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot resolve round: encounter status is "
-            f"'{enc.get_status_display()}', expected 'Declaring'."
-        )
-        raise ValueError(msg)
+        msg = fight_moment_sentence(enc.status)
+        raise RoundStepRefusedError(msg)
+    if enc.is_paused:
+        raise FightPausedError(FightPausedError.user_message)
 
     # Compulsions (#2845, #4802): a compelled PC whose declaration goes against the
     # compulsion rolls to resist it, and a failure replaces the declaration with the
@@ -282,10 +310,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         .select_related("opponent", "threat_entry")
         .prefetch_related(
-            Prefetch(
-                "threat_entry__conditions_applied",
-                to_attr="cached_conditions",
-            ),
+            # A plain list: a row that two owners share goes to each of them (ADR-5789).
+            "threat_entry__conditions_applied",  # noqa: PREFETCH_STRING
         )
     ):
         npc_actions[npc_action.opponent_id].append(npc_action)
@@ -398,26 +424,10 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # (yield_duel routes through complete_encounter). Re-fetch status to avoid
     # double-completing or flipping a COMPLETED duel back to BETWEEN_ROUNDS.
     enc.refresh_from_db(fields=["status"])
-    if enc.status == RoundStatus.COMPLETED:
+    if enc.status != RoundStatus.COMPLETED:
+        take_the_beaten_out(enc)
+    if enc.status == RoundStatus.COMPLETED or end_fight_if_over(enc):
         result.encounter_completed = True
-    elif enc.encounter_type == EncounterType.DUEL:
-        # Duels have their own end conditions (mirror DEFEATED → winner; lethal
-        # opponent DEFEATED / PC down). resolve_duel_end completes via the shared
-        # seam and returns the encounter, or None if the duel is still ongoing.
-        from world.combat.duels import resolve_duel_end  # noqa: PLC0415
-
-        enc.round_started_at = None
-        enc.save(update_fields=["round_started_at"])
-        if resolve_duel_end(enc) is not None:
-            result.encounter_completed = True
-        else:
-            enc.status = RoundStatus.BETWEEN_ROUNDS
-            enc.save(update_fields=["status"])
-    elif _check_encounter_completion(encounter):
-        result.encounter_completed = True
-        enc.round_started_at = None
-        enc.save(update_fields=["round_started_at"])
-        complete_encounter(enc, outcome=_classify_encounter_outcome(enc))
     else:
         # Note: round_number is NOT advanced here. begin_declaration_phase
         # handles incrementing round_number when transitioning from
@@ -425,6 +435,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         enc.status = RoundStatus.BETWEEN_ROUNDS
         enc.round_started_at = None
         enc.save(update_fields=["status", "round_started_at"])
+    if enc.status == RoundStatus.BETWEEN_ROUNDS:
+        open_next_round_on_commit(enc)
     encounter.refresh_from_db()
     # After the commit, so a map that refetches reads this round's outcome (#4644).
     notify_encounter_changed_on_commit(enc)

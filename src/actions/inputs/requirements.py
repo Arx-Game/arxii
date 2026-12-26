@@ -109,10 +109,10 @@ class HasCapability(Requirement):
             held = get_effective_capability_value(sheet, capability)
         if held >= self.minimum:
             return None
-        return _lack_of(self.name)
+        return lack_of(self.name)
 
 
-def _lack_of(name: str) -> Miss:
+def lack_of(name: str) -> Miss:
     """The reason a missing capability is refused with: a foundational capability names its
     own lack ("Speaking needs a voice."), any other names the capability. Never a number."""
     from world.conditions.constants import FoundationalCapability  # noqa: PLC0415

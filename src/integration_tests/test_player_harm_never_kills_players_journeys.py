@@ -615,9 +615,7 @@ class HarmFromAPlayersWard(_HarmsMixin, WatchhouseCase):
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
         poisoned = ConditionInstance.objects.get(target_id=self.hobb.pk, condition__name="Venom")
         self.assertEqual(poisoned.source_character_id, self.ysmay.pk)
-        response = self.api(self.account_of(self.hobb)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.hobb.pk)
-        )
+        response = self.api_as(self.hobb).get("/api/conditions/character/")
         self.assertEqual(response.status_code, 200, response.content)
         shown = [row["source_character_name"] for row in response.json()]
         self.assertGreater(len(shown), 1)
@@ -749,7 +747,7 @@ class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
         self.empty_brennas_anima()
         self.play_the_round()
 
-        self.assertReads(self.brenna, "You cannot sustain Venom on Cassian; it lapses.")
+        self.assertReads(self.brenna, "You cannot sustain Venom on Cassian. It lapses.")
         self.assertReads(self.cassian, "The Venom over you lapses.")
         for reader in (self.cassian, self.dara):
             self.assertNeverReads(reader, "Brenna")

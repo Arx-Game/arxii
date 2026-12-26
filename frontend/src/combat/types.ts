@@ -33,7 +33,7 @@ export type PositionEdgeInfo = components['schemas']['PositionEdge'];
 /** One participant's mark on an opponent this round (#4603). */
 export type CombatMark = components['schemas']['CombatMark'];
 
-/** Cached encounter fixtures may predate the companion-order and mark projections. */
+/** Cached encounter fixtures may predate the companion-order, mark, pause and duel projections. */
 export type EncounterDetail = Omit<
   components['schemas']['EncounterDetail'],
   | 'companion_orders'
@@ -42,7 +42,11 @@ export type EncounterDetail = Omit<
   | 'protection_commitments'
   | 'marks'
   | 'declared_set_off'
+  | 'waiting_for'
+  | 'other_duelist_away'
 > & {
+  waiting_for?: components['schemas']['EncounterDetail']['waiting_for'];
+  other_duelist_away?: components['schemas']['EncounterDetail']['other_duelist_away'];
   declared_set_off?: components['schemas']['EncounterDetail']['declared_set_off'];
   marks?: components['schemas']['EncounterDetail']['marks'];
   pending_selections?: components['schemas']['EncounterDetail']['pending_selections'];
@@ -194,4 +198,16 @@ export interface DispatchResult {
  */
 export function isDispatchFailure(result: Pick<DispatchResult, 'success'>): boolean {
   return result.success === false;
+}
+
+/**
+ * The `labels` a fight request sends beside an id: the name the page showed for it. The
+ * server quotes it back when that fighter has left by the time the request arrives, and never
+ * looks a name up for that line itself (#5350).
+ */
+export function shownLabel(
+  key: 'ally_participant_id' | 'opponent_id',
+  name: string | undefined
+): { labels?: Record<string, string> } {
+  return name ? { labels: { [key]: name } } : {};
 }

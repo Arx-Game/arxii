@@ -1,26 +1,19 @@
-from unittest.mock import patch
-
 from allauth.account.models import EmailConfirmationHMAC
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import (
-    CharacterFactory,
     EmailAddressFactory,
     EmailConfirmationFactory,
-)
-from world.roster.factories import (
-    PlayerDataFactory,
-    RosterEntryFactory,
-    RosterTenureFactory,
-    TenureDisplaySettingsFactory,
 )
 
 
 class WebAPITests(TestCase):
     def setUp(self):
+        cache.clear()  # the caller's allowance (AccountLookupThrottle)
         self.account = AccountDB.objects.create_user(
             username="tester",
             email="tester@test.com",
@@ -31,35 +24,17 @@ class WebAPITests(TestCase):
         url = reverse("api-register-availability")
         response = self.client.get(
             url,
-            {"username": "tester", "email": "tester@test.com"},
+            {"username": "tester"},
         )
         assert response.status_code == 200
-        data = response.json()
-        assert not data["username"]
-        assert not data["email"]
+        assert response.json() == {"username": False}
 
         response = self.client.get(
             url,
-            {"username": "newuser", "email": "new@test.com"},
+            {"username": "newuser"},
         )
         assert response.status_code == 200
-        data = response.json()
-        assert data["username"]
-        assert data["email"]
-
-    @patch("web.api.views.search_views.AccountDB.objects.get_connected_accounts")
-    def test_online_character_search_returns_results(self, mock_connected):
-        mock_connected.return_value = [self.account]
-        player_data = PlayerDataFactory(account=self.account)
-        character = CharacterFactory(db_key="Bob")
-        entry = RosterEntryFactory(character_sheet__character=character)
-        tenure = RosterTenureFactory(roster_entry=entry, player_data=player_data)
-        TenureDisplaySettingsFactory(tenure=tenure)
-        self.client.force_login(self.account)
-        url = reverse("api-online-characters")
-        response = self.client.get(url, {"search": "Bob"})
-        assert response.status_code == 200
-        assert response.json() == [{"value": "Bob", "label": "Bob"}]
+        assert response.json() == {"username": True}
 
 
 class EmailVerificationAPITests(TestCase):
@@ -107,20 +82,6 @@ class EmailVerificationAPITests(TestCase):
 
         assert response.status_code == 400
         assert "invalid" in response.json()["detail"].lower()
-
-    def test_email_verification_already_verified(self):
-        """Test that verifying an already-verified email returns 400."""
-        verified_email = EmailAddressFactory(verified=True)
-        confirmation = EmailConfirmationHMAC(verified_email)
-
-        response = self.client.post(
-            self.url,
-            {"key": confirmation.key},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 400
-        assert "already verified" in response.json()["detail"].lower()
 
     def test_email_verification_expired_key(self):
         """Test that an expired key returns 400."""

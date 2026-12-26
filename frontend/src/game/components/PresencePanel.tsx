@@ -64,13 +64,13 @@ export function PresencePanel() {
     return <div className="p-3 text-sm text-muted-foreground">Loading…</div>;
   }
   if (isError || !data) {
-    return <div className="p-3 text-sm text-muted-foreground">Couldn&apos;t load presence.</div>;
+    return <div className="p-3 text-sm text-muted-foreground">Could not load who is online.</div>;
   }
 
   return (
     <div className="flex flex-col gap-4 p-3 text-sm">
       <section>
-        <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Online</h3>
+        <h3 className="section-label mb-1">Online</h3>
         {data.who.length === 0 ? (
           <p className="text-muted-foreground">No one is online.</p>
         ) : (
@@ -97,9 +97,9 @@ export function PresencePanel() {
       </section>
 
       <section>
-        <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Where</h3>
+        <h3 className="section-label mb-1">Where</h3>
         {data.where.length === 0 ? (
-          <p className="text-muted-foreground">No one is out in public spaces.</p>
+          <p className="text-muted-foreground">No one is in public.</p>
         ) : (
           <ul className="space-y-1">
             {data.where.map((entry, i) => (

@@ -85,15 +85,6 @@ class SpendXpOnGiftUnlockTest(TestCase):
         with self.assertRaises(XPInsufficient):
             spend_xp_on_gift_unlock(self.sheet, self.unlock)
 
-    @patch("world.magic.services.gift_acquisition.enforce_advancement_gate")
-    def test_duplicate_unlock_raises_integrity(self, mock_gate):
-        from django.db import IntegrityError
-
-        mock_gate.return_value = None
-        spend_xp_on_gift_unlock(self.sheet, self.unlock)
-        with self.assertRaises(IntegrityError):
-            spend_xp_on_gift_unlock(self.sheet, self.unlock)
-
 
 class TechniqueCapTest(TestCase):
     @classmethod

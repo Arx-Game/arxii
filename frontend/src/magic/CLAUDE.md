@@ -61,7 +61,7 @@ thresholds in `world/magic/services/drift.py`, so every surface reads alike), `a
 ("Mostly primal, a third abyssal.") and `affinitySlug`. `auraQueries.ts` holds
 `useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
 the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line` and the live `picture`). It
-reads again whenever the sheet opens and every 30 seconds after, as "Your resonances" does, so the two
+reads again whenever the sheet opens and every 30 seconds after, as "Resonances" does, so the two
 agree. They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
 must also mock `@/magic/auraQueries`.
 
@@ -128,7 +128,7 @@ back. Never write a second copy of this rule in a component.
 
 Card rendered on `MagicProgressionPage` that shows the character's current Path and lets
 them declare which next-stage path they intend to pursue. Consumes `useNextPathOptions(characterId)`
-and `usePathIntent(characterId)`. Framed as **"Your Path"** in all player-facing copy — never
+and `usePathIntent(characterId)`. Framed as **"Path"** in all player-facing copy — never
 "Audere Majora" (keep the transition name out of the UI). When `options` is empty the card
 renders a "nothing to choose yet" sentinel (`data-testid="path-options-empty"`); when no
 current path exists, the card renders nothing.

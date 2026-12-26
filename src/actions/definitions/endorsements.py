@@ -108,9 +108,7 @@ class ListEndorseablePosesAction(Action):
         if not poses:
             return ActionResult(
                 success=True,
-                message=(
-                    f"No endorseable poses from {label_of(person)} visible to you in this scene."
-                ),
+                message=(f"You can see no pose by {label_of(person)} here that you can endorse."),
             )
         # The face worn is described as the room sees it; any other by its own name.
         owner = face.character_sheet
@@ -119,7 +117,7 @@ class ListEndorseablePosesAction(Action):
             if worn_persona_of_sheet(owner) == face
             else face.name
         )
-        lines = [f"Endorseable poses from {persona_name} in this scene:"]
+        lines = [f"Poses by {persona_name} that you can endorse in this scene:"]
         for n, interaction in poses:
             content = interaction.content or ""
             preview = content[:_PREVIEW_LEN] + ("..." if len(content) > _PREVIEW_LEN else "")
@@ -184,9 +182,7 @@ class PoseEndorseAction(Action):
         if not poses:
             return ActionResult(
                 success=False,
-                message=(
-                    f"No endorseable poses from {label_of(person)} visible to you in this scene."
-                ),
+                message=(f"You can see no pose by {label_of(person)} here that you can endorse."),
             )
         number = kwargs.get("pose") or 1
         interaction = dict(poses).get(number)
@@ -271,7 +267,7 @@ class PoseEndorseAction(Action):
                 f"You are about to endorse this pose by {author} "
                 f"for {resonance.name}:\n\n"
                 f"  {preview}\n\n"
-                "Run the same command again with the /confirm switch to commit."
+                "To endorse it, type the same command again with /confirm."
             ),
             data={"preview": True},
         )
@@ -417,7 +413,9 @@ class AnswerPoseProposalAction(Action):
         number, endorsement = waiting[0]
         account = player_of_sheet(poser_sheet)
         if account is None:
-            return ActionResult(success=False, message="You need a player to answer a proposal.")
+            return ActionResult(
+                success=False, message="Only a played character can answer a proposal."
+            )
         resonance = endorsement.resonance
         # The face the pick was made as, never the one the witness shows now (#5403).
         face = endorsement.endorser_persona
@@ -483,7 +481,7 @@ class WithdrawPoseEndorsementAction(Action):
         from world.magic.exceptions import EndorsementValidationError  # noqa: PLC0415
         from world.magic.models import PoseEndorsement  # noqa: PLC0415
         from world.magic.services.gain import (  # noqa: PLC0415
-            get_endorseable_poses_in_scene,
+            numbered_poses,
             player_of_sheet,
             withdraw_pose_endorsement,
         )
@@ -493,16 +491,20 @@ class WithdrawPoseEndorsementAction(Action):
         if isinstance(found, str):
             return ActionResult(success=False, message=found)
         scene, sheet = found
-        poses = dict(get_endorseable_poses_in_scene(sheet, _face_of(person), scene))
-        mine = {
-            row.interaction_id: row
-            for row in PoseEndorsement.objects.filter(
-                endorser_sheet=sheet,
-                interaction_id__in=[pose.pk for pose in poses.values()],
-                settled_at__isnull=True,
-            ).select_related("resonance", "interaction__persona")
-        }
-        picks = [(n, mine[pose.pk]) for n, pose in sorted(poses.items()) if pose.pk in mine]
+        face = _face_of(person)
+        # Her own picks, not the poses she may read now: a pose hidden since stays withdrawable.
+        mine = PoseEndorsement.objects.filter(
+            endorser_sheet=sheet,
+            interaction__scene=scene,
+            interaction__persona=face,
+            settled_at__isnull=True,
+        ).select_related("resonance", "interaction__persona")
+        picked = {row.interaction_id: row for row in mine}
+        picks = [
+            (number, picked[pose.pk])
+            for number, pose in numbered_poses({face.pk}, scene)
+            if pose.pk in picked
+        ]
         wanted = kwargs.get("pose")
         if wanted is not None:
             picks = [pair for pair in picks if pair[0] == wanted]
@@ -522,7 +524,9 @@ class WithdrawPoseEndorsementAction(Action):
         number, endorsement = picks[0]
         account = player_of_sheet(sheet)
         if account is None:
-            return ActionResult(success=False, message="You need a player to withdraw a pick.")
+            return ActionResult(
+                success=False, message="Only a played character can withdraw a pick."
+            )
         interaction = endorsement.interaction
         who = interaction.persona.name if interaction.persona else "the poser"
         resonance = endorsement.resonance
@@ -585,7 +589,7 @@ class SceneEntryEndorseAction(Action):
             success=True,
             message=(
                 f"You endorse {persona_name}'s scene entry for {resonance.name}. "
-                "The grant fires immediately."
+                f"{persona_name} gets the resonance right away."
             ),
             data={"endorsement": endorsement},
         )
@@ -642,7 +646,7 @@ class StylePresentationEndorseAction(Action):
             success=True,
             message=(
                 f"You endorse {persona_name}'s style presentation for {resonance.name}. "
-                "The grant fires immediately."
+                f"{persona_name} gets the resonance right away."
             ),
             data={"endorsement": endorsement},
         )

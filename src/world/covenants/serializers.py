@@ -7,7 +7,8 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.covenants.constants import CovenantType
-from world.covenants.handlers import can_engage_membership
+from world.covenants.exceptions import CovenantEngagementPrerequisiteNotMetError
+from world.covenants.handlers import engage_refusal
 from world.covenants.models import (
     CharacterCovenantRole,
     Covenant,
@@ -146,6 +147,9 @@ class CovenantRankSerializer(serializers.ModelSerializer):
             "can_request_gm",
         ]
         read_only_fields = ["id"]
+        # Without this, DRF refuses a taken name or tier first, with its own "must make a
+        # unique set" line, and the sentences of ``validate`` never reach the page (#5794).
+        validators: list = []
 
     def validate(self, attrs: dict) -> dict:
         inst: CovenantRank | None = self.instance  # type: ignore[assignment]
@@ -278,20 +282,15 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
         return obj.engaged and reads_the_vow_now(self.context.get("view"), obj)
 
     def get_can_engage(self, obj: CharacterCovenantRole) -> bool:
-        if reads_the_vow_now(self.context.get("view"), obj):
-            return can_engage_membership(obj)
-        # What the covenant alone says, the same as for a member who is elsewhere.
-        covenant = obj.covenant
-        return covenant.covenant_type == CovenantType.BATTLE and not covenant.is_dormant
+        return self.get_engage_blocked_reason(obj) is None
 
     def get_engage_blocked_reason(self, obj: CharacterCovenantRole) -> str | None:
-        if self.get_can_engage(obj):
-            return None
-        if obj.covenant.covenant_type == CovenantType.BATTLE and obj.covenant.is_dormant:
-            return (
-                "This battle covenant is dormant — it must be raised again before you can engage."
-            )
-        return "No covenant members present in this scene."
+        if obj.covenant.covenant_type == CovenantType.BATTLE or reads_the_vow_now(
+            self.context.get("view"), obj
+        ):
+            return engage_refusal(obj)
+        # What the covenant alone says, the same as for a member who is elsewhere.
+        return CovenantEngagementPrerequisiteNotMetError.message_for(obj.covenant)
 
     @extend_schema_field(ViewerCapabilitiesSerializer)
     def get_viewer_capabilities(self, obj: CharacterCovenantRole) -> dict:

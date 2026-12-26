@@ -6,7 +6,9 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import * as api from './api';
+import { shownLabel } from './types';
 import type {
   DispatchActionRequest,
   DispatchResult,
@@ -83,17 +85,28 @@ export function invalidateConsequenceOutcomes(qc: QueryClient): void {
 }
 
 /**
+ * For a mutation whose buttons draw no error of their own (Join, Leave, the combo upgrade,
+ * the specialist choice): the server's sentence as a toast, once, for every caller (#5838).
+ * A hook whose caller shows the error itself leaves this off, or it would be said twice.
+ */
+function toastRefusal(error: Error): void {
+  toast.error(error.message);
+}
+
+/**
  * Mutation hook for a simple combat action whose only cache effect is to refresh
  * the encounter detail and the consequence-outcome panel. Hooks with extra
  * invalidations (useEndEncounter, useUpgradeCombo) stay bespoke.
  */
 function useEncounterMutation<TData, TArgs = void>(
   encounterId: number,
-  mutationFn: (args: TArgs) => Promise<TData>
+  mutationFn: (args: TArgs) => Promise<TData>,
+  onError?: (error: Error) => void
 ) {
   const qc = useQueryClient();
   return useMutation<TData, Error, TArgs>({
     mutationFn,
+    onError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
       invalidateConsequenceOutcomes(qc);
@@ -107,6 +120,7 @@ export function useResolvePendingSelection(encounterId: number) {
   return useMutation({
     mutationFn: (args: { selectionId: number; optionId: string }) =>
       api.resolvePendingSelection(encounterId, args.selectionId, args.optionId),
+    onError: toastRefusal,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
     },
@@ -270,6 +284,7 @@ export function useUpgradeCombo(encounterId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (comboId: number) => api.postUpgradeCombo(encounterId, comboId),
+    onError: toastRefusal,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: combatKeys.encounter(encounterId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: combatKeys.combos(encounterId) }).catch(() => {});
@@ -331,6 +346,9 @@ export function useOutcomeDetails(actionInteractionIds: number[]) {
 // Dispatch player action mutation hook
 // ---------------------------------------------------------------------------
 
+/** The registry actions that change the seat a character has. */
+const SEAT_ACTIONS: ReadonlySet<string> = new Set(['join_place', 'leave_place']);
+
 /**
  * Dispatch a player action — unified write path for focused, passive, and
  * clash-contribution actions.
@@ -353,6 +371,17 @@ export function useDispatchPlayerAction(characterId: number) {
       }
       if (accountId !== null && characterId > 0) {
         void markTargetMenusStale(queryClient, `account-${accountId}`, characterId);
+      }
+      // The scene page reads the player's seat from the list of places (#5778).
+      if (SEAT_ACTIONS.has(body.ref.registry_key ?? '')) {
+        void queryClient.invalidateQueries({ queryKey: ['scene-places'] });
+      }
+      // A beat starts its fight in the scene. Read at once, or the GM's page goes on offering
+      // Start Encounter and a press opens a second fight.
+      if (body.ref.registry_key === 'run_beat') {
+        readAgain(queryClient, [...combatKeys.all, 'encounters-for-scene']);
+        readAgain(queryClient, ['scene']);
+        readAgain(queryClient, ['scene-gm-rail']);
       }
     },
   });
@@ -381,7 +410,7 @@ export function useFleeMutation(encounterId: number) {
  * Joins as the character this tab plays; no argument. Invalidates encounter key on success.
  */
 export function useJoinMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, () => api.postJoin(encounterId));
+  return useEncounterMutation(encounterId, () => api.postJoin(encounterId), toastRefusal);
 }
 
 /**
@@ -390,7 +419,7 @@ export function useJoinMutation(encounterId: number) {
  * Invalidates encounter key on success.
  */
 export function useLeaveMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, () => api.postLeave(encounterId));
+  return useEncounterMutation(encounterId, () => api.postLeave(encounterId), toastRefusal);
 }
 
 // ---------------------------------------------------------------------------
@@ -451,8 +480,10 @@ export function useOpenStandoff(encounterId: number) {
  * Invalidates encounter key on success.
  */
 export function useCoverMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, (allyParticipantId: number) =>
-    api.postCover(encounterId, allyParticipantId)
+  return useEncounterMutation(
+    encounterId,
+    ({ allyParticipantId, allyName }: { allyParticipantId: number; allyName?: string }) =>
+      api.postCover(encounterId, allyParticipantId, allyName)
   );
 }
 
@@ -466,6 +497,8 @@ export function useCoverMutation(encounterId: number) {
  */
 export interface GuardMutationArgs {
   allyParticipantId: number | null;
+  /** The ward's name as the page showed it, quoted back if they have left. */
+  allyName?: string;
   techniqueId: number | null;
   redirectOpponentTargetId?: number | null;
   redirectObjectTargetId?: number | null;
@@ -494,6 +527,7 @@ export function useGuardMutation(encounterId: number, characterId: number) {
     encounterId,
     ({
       allyParticipantId,
+      allyName,
       techniqueId,
       redirectOpponentTargetId,
       redirectObjectTargetId,
@@ -503,6 +537,7 @@ export function useGuardMutation(encounterId: number, characterId: number) {
         ref: { backend: 'registry', registry_key: 'combat_interpose' },
         kwargs: {
           ally_participant_id: allyParticipantId,
+          ...shownLabel('ally_participant_id', allyName),
           technique_id: techniqueId,
           redirect_opponent_target_id: redirectOpponentTargetId ?? null,
           ...(redirectObjectTargetId != null

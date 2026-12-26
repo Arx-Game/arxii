@@ -87,10 +87,8 @@ export function JournalDesk({ onPosted, onDiscard }: JournalDeskProps) {
   }
 
   return (
-    <section className="mb-6 grid gap-5 border-b pb-6" aria-label="Write in your journal">
-      <div className="jr-sans text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground">
-        Write in your journal
-      </div>
+    <section className="mb-6 grid gap-5 border-b pb-6" aria-label="New journal entry">
+      <div className="section-label jr-sans">New entry</div>
 
       <JournalEntryFields value={value} onChange={setValue} showAfterDeath />
 

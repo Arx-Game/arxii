@@ -857,7 +857,7 @@ anything below -8 resolves to chart -8 (there is no clamp).
   `0498` renames a chart only while it still carries that exact placeholder name, so a chart
   staff renamed is left alone. A screen shows a chart's name and the whole rank gap, never a
   number of points.
-- **Guard.** `world/checks/tests/test_chart_direction.py` (`ImpossibleChartTests`) fails
+- **Guard.** `src/integration_tests/fuzz/test_band_and_slide_properties.py` (`TheSeededCharts`) fails
   if any "at least X" chance falls between neighbouring charts, if an impossible chart sits
   above a winnable one, or if a difference below -8 stops resolving to chart -8.
 
@@ -907,7 +907,7 @@ anything below -8 resolves to chart -8 (there is no clamp).
   screen or command prints them today. A roll in a scene prints its
   check line, `[Check name · Hard (-1)] <who>: <result>.`, from `world/checks/text.py`
   (see "The text form of a check" below), with no points and no ranks.
-- **Guard.** `world/checks/tests/test_slide.py` checks that, across every chart in quarter
+- **Guard.** `integration_tests/fuzz/test_band_and_slide_properties.py` checks that, across every chart in quarter
   steps, no "at least X" chance falls, and that a slide at 0% reproduces the authored chart.
   The journey is `integration_tests/test_every_point_counts_journeys.py`.
 
@@ -1257,8 +1257,8 @@ a scene action's result row, whose rolls are recorded on the row first and read 
 `tell_recorded_rolls_to_non_web`, so the line carries the outcome label and names the roller by
 the face the row records. A group mission option's rolls write no row, so
 `resolve_group_node` (`world/missions/services/multiplayer.py`) sends each rolled option's line
-to every participant on commit as a story message, naming the roller by the face they present
-now. A fight's rolls (a Strike's hit and damage rolls, an opponent's
+to every participant on commit as a story message, naming the roller as the group's card does
+(`play._party_name`). A fight's rolls (a Strike's hit and damage rolls, an opponent's
 blow's defence roll, a flee, a technique cast, a standoff verb, a fighter's aftermath roll) and a
 favor invocation are recorded on the row that prints them (a secret faith's invocation is
 recorded under the Devotion config's default invocation check, never the being's own, whose

@@ -27,19 +27,26 @@ if TYPE_CHECKING:
     from world.magic.models import CharacterAura
 
 
+def plays_character_now(
+    user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry | None
+) -> bool:
+    """True if ``user`` is the account playing this character now.
+
+    The one answer to who may act for a character. Who played it first is credit and gives
+    no say (#5766). Query-free when the tenures are prefetched with
+    select_related("player_data__account").
+    """
+    current = roster_entry.current_tenure if roster_entry is not None else None
+    return current is not None and current.player_data.account_id == user.pk
+
+
 def can_edit_character_sheet(
     user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry | None
 ) -> bool:
-    """True if the user is the original creator (player_number=1) or staff.
-
-    Requires tenures to be prefetched with select_related("player_data__account").
-    """
+    """Staff, or the account playing the character now. Nobody plays it: staff only."""
     if not user.is_authenticated:
         return False
-    if user.is_staff:
-        return True
-    first = roster_entry.first_tenure if roster_entry is not None else None
-    return first is not None and first.player_data.account == user
+    return user.is_staff or plays_character_now(user, roster_entry)
 
 
 @transaction.atomic
@@ -309,6 +316,7 @@ def rename_character(sheet: CharacterSheet, name: str) -> None:
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+    from world.apartments.services import rename_resident_doors  # noqa: PLC0415
     from world.societies.houses.services import sync_name_aliases  # noqa: PLC0415
 
     name = name.strip()
@@ -320,6 +328,7 @@ def rename_character(sheet: CharacterSheet, name: str) -> None:
     primary = sheet.primary_persona
     primary.name = name
     primary.save(update_fields=["name"])
+    rename_resident_doors(sheet, name)
     try:
         person = sheet.kinsperson
     except ObjectDoesNotExist:

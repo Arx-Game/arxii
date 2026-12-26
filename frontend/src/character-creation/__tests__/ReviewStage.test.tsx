@@ -40,15 +40,29 @@ let skillBudget: SkillPointBudget | undefined;
 let markings: DraftMarking[] = [];
 
 const submit = vi.fn();
+const resubmit = vi.fn();
+let resubmitError: Error | null = null;
+let submittedLast = 0;
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
   return {
     ...actual,
-    useSubmitDraft: () => ({ mutate: submit, isPending: false, isError: false }),
-    useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
-    useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
-    useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
-    useResubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+    useSubmitDraft: () => ({
+      mutate: submit,
+      isPending: false,
+      isError: false,
+      submittedAt: submittedLast,
+    }),
+    useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
+    useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
+    useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
+    useResubmitDraft: () => ({
+      mutate: resubmit,
+      isPending: false,
+      isError: resubmitError !== null,
+      error: resubmitError,
+      submittedAt: resubmitError ? 1 : 0,
+    }),
     useDraftApplication: vi.fn(() => ({ data: null })),
     // No query data: cgRemaining/conversionRate fall back to the draft prop's
     // own cg_points_remaining, so each test controls it via the draft fixture
@@ -193,6 +207,9 @@ function renderReview(
 describe('ReviewStage', () => {
   beforeEach(() => {
     submit.mockClear();
+    resubmit.mockClear();
+    resubmitError = null;
+    submittedLast = 0;
     mockNavigate.mockClear();
     draftDistinctions = [];
     reviewSheet = undefined;
@@ -272,7 +289,7 @@ describe('ReviewStage', () => {
       }),
     ];
     renderReview(mockCompleteDraft);
-    expect(screen.getByText('What you carry')).toBeInTheDocument();
+    expect(screen.getByText('Distinctions')).toBeInTheDocument();
     const row = (name: string) => screen.getByText(name).closest('li')!.textContent;
     // A one-rank card the player picked carries neither "Rank 1" nor "choice".
     expect(row('Keen Senses')).toBe('Keen Senses');
@@ -378,7 +395,7 @@ describe('ReviewStage', () => {
   it('prints no distinctions ledger when the draft carries none', () => {
     draftDistinctions = [];
     renderReview(mockCompleteDraft);
-    expect(screen.queryByText('What you carry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Distinctions')).not.toBeInTheDocument();
   });
 
   it('emits no class hook that cg.css has no rule for, in the distinctions ledger (#3667 shape)', () => {
@@ -420,6 +437,11 @@ describe('ReviewStage', () => {
       'quiet-link',
       'record-frame',
       'unwritten',
+      // LabelParts: Tailwind utilities, not cg.css.
+      'inline-flex',
+      'flex-wrap',
+      'items-baseline',
+      'gap-x-3',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
@@ -442,7 +464,7 @@ describe('ReviewStage', () => {
     expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
       'Tarot cardTwo of Cups'
     );
-    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Cup', { selector: '.plate-kicker *' })).toBeInTheDocument();
   });
 
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
@@ -597,7 +619,7 @@ describe('ReviewStage', () => {
       });
       renderReview(draft, { onStageSelect });
       expect(listed()).toEqual([
-        '15 CG points, which become 30 XP when the character is approved',
+        '15 CG points (30 XP at approval)',
         '1 career point',
         '30 skill points',
         '2 technique picks',
@@ -624,7 +646,7 @@ describe('ReviewStage', () => {
       renderReview(draft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       expect(screen.getByRole('heading', { name: 'Unspent' })).toBeInTheDocument();
-      expect(screen.getByText(/Left unspent: 2 career points\./)).toBeInTheDocument();
+      expect(screen.getByText('2 career points', { selector: 'p' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
       expect(submit).toHaveBeenCalled();
     });
@@ -666,10 +688,77 @@ describe('ReviewStage', () => {
     });
   });
 
+  describe('resubmitting (#5773)', () => {
+    beforeEach(() => {
+      vi.mocked(useDraftApplication).mockReturnValue({
+        data: {
+          status: 'revisions_requested',
+          reviewer_name: null,
+          expires_at: null,
+          comments: [],
+        },
+      } as unknown as ReturnType<typeof useDraftApplication>);
+    });
+
+    it('names the unfinished stage and links to it, as the first submission does', async () => {
+      const onStageSelect = vi.fn();
+      renderReview(
+        {
+          ...mockCompleteDraft,
+          stage_completion: { ...mockCompleteDraft.stage_completion, [Stage.GIFT]: false },
+        },
+        { onStageSelect }
+      );
+      const again = screen.getByRole('button', { name: 'Resubmit for review' });
+      expect(again).toHaveAttribute('aria-disabled', 'true');
+      expect(again).toHaveAccessibleDescription(/^Finish this stage before submitting: Gift/);
+      await userEvent.click(again);
+      expect(resubmit).not.toHaveBeenCalled();
+      const door = document.getElementById('incomplete-link')!;
+      expect(door).toHaveFocus();
+      await userEvent.click(door);
+      expect(onStageSelect).toHaveBeenCalledWith(Stage.GIFT);
+    });
+
+    it('sends a finished character with its note', async () => {
+      renderReview(mockCompleteDraft);
+      await userEvent.type(screen.getByLabelText('Notes for staff (optional)'), 'Eyes changed');
+      await userEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
+      expect(resubmit).toHaveBeenCalledWith({
+        draftId: mockCompleteDraft.id,
+        comment: 'Eyes changed',
+      });
+    });
+
+    it("prints the server's own reason when it refuses", () => {
+      resubmitError = new Error('Draft is not complete enough to submit.');
+      renderReview(mockCompleteDraft);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Draft is not complete enough to submit.'
+      );
+      expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('forgets a refusal once a later door is answered (#5773)', () => {
+    vi.mocked(useDraftApplication).mockReturnValue({
+      data: { status: 'submitted', reviewer_name: null, expires_at: null, comments: [] },
+    } as unknown as ReturnType<typeof useDraftApplication>);
+    resubmitError = new Error('Draft is not complete enough to submit.');
+    submittedLast = 2;
+    renderReview(mockCompleteDraft);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not promise that a submitted stage can be reopened (#5773)', () => {
+    renderReview(mockCompleteDraft);
+    expect(screen.queryByText(/reopen any stage/i)).not.toBeInTheDocument();
+  });
+
   describe('approved testament', () => {
     it('keeps a door into the world and navigates to /game on click', async () => {
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status: 'approved', reviewer_name: null, expires_at: null },
+        data: { status: 'approved', reviewer_name: null, expires_at: null, comments: [] },
       } as unknown as ReturnType<typeof useDraftApplication>);
       renderReview(mockCompleteDraft);
       const enterWorld = await screen.findByRole('button', { name: /enter the world/i });
@@ -681,7 +770,7 @@ describe('ReviewStage', () => {
   describe('application status (#5206)', () => {
     const withStatus = (status: string, expires_at: string | null = null) =>
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status, reviewer_name: 'Staffer', expires_at },
+        data: { status, reviewer_name: 'Staffer', expires_at, comments: [] },
       } as unknown as ReturnType<typeof useDraftApplication>);
 
     it('titles the submitted plate with the first name and links the sheet before the application', async () => {
@@ -706,6 +795,30 @@ describe('ReviewStage', () => {
       expect(screen.getByRole('link', { name: 'Review Sheet' })).toBeInTheDocument();
     });
 
+    it('shows what staff wrote when the character is sent back (#5746)', async () => {
+      vi.mocked(useDraftApplication).mockReturnValue({
+        data: {
+          status: 'revisions_requested',
+          expires_at: null,
+          submission_notes: '',
+          comments: [
+            {
+              id: 1,
+              author: 2,
+              author_name: 'Staffer',
+              text: 'Please rework the background.',
+              comment_type: 'message',
+              created_at: '2026-01-02T00:00:00Z',
+            },
+          ],
+        },
+      } as unknown as ReturnType<typeof useDraftApplication>);
+      renderReview(mockCompleteDraft);
+      expect(await screen.findByText('Please rework the background.')).toBeInTheDocument();
+      expect(screen.getByText('Staffer')).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Add a comment...')).not.toBeInTheDocument();
+    });
+
     it('puts Review Sheet beside Resubmit when revisions are requested', async () => {
       withStatus('revisions_requested');
       renderReview(mockCompleteDraft);
@@ -727,27 +840,24 @@ describe('ReviewStage', () => {
       expect(screen.queryByRole('link', { name: 'Review Sheet' })).not.toBeInTheDocument();
     });
 
-    it('keeps the expiry date on a denied or withdrawn draft', async () => {
+    it('names no date on a denied or withdrawn draft: nothing is deleted on it (#5773)', async () => {
       const expires = '2026-12-31T12:00:00Z';
-      const date = new Date(expires).toLocaleDateString();
       withStatus('denied', expires);
       const { unmount } = renderReview(mockCompleteDraft);
-      expect(
-        await screen.findByText(`Testchar denied. Draft expires on ${date}.`)
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Testchar denied.')).toBeInTheDocument();
       unmount();
-      withStatus('withdrawn');
+      withStatus('withdrawn', expires);
       renderReview(mockCompleteDraft);
       expect(await screen.findByText('Testchar withdrawn.')).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Review Sheet' })).not.toBeInTheDocument();
     });
   });
 
-  describe('Finalize for My Table (#3268)', () => {
+  describe('Finalize for a Table (#3268)', () => {
     it('does not show the door when the account owns no active GM table', () => {
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -756,7 +866,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeInTheDocument();
     });
 
     it('closes the door while stages are incomplete (reuses the Submit condition)', () => {
@@ -764,7 +874,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockIncompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeDisabled();
     });
 
     it('ignores tables where the account is not the GM (viewer_role !== "gm")', () => {
@@ -773,7 +883,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -783,7 +893,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: true, account: mockStaffAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -792,7 +902,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      await userEvent.click(screen.getByRole('button', { name: /finalize for my table/i }));
+      await userEvent.click(screen.getByRole('button', { name: /finalize for a table/i }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText('Story Title *')).toBeInTheDocument();
     });

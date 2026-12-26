@@ -159,6 +159,13 @@ def start_partner_ritual(
     )
 
 
+def ritual_request_sentence(action_request: SceneActionRequest, actor_name: str) -> str:
+    """What a partner is asked, with what it does to their fatigue: the web prompt's words."""
+    asked = f"{actor_name} asks you to take part in their ritual."
+    effect = ritual_consent_sentence(action_request)
+    return f"{asked} {effect}" if effect else asked
+
+
 def ritual_consent_sentence(action_request: SceneActionRequest) -> str:
     """The sentence a partner's consent prompt carries about their fatigue, or blank (#5181).
 
@@ -213,6 +220,7 @@ def resolve_ritual_request(action_request: SceneActionRequest) -> None:
             check_type=action_request.snapshot_check_type,
             target_difficulty=difficulty,
             scene=action_request.scene,
+            specialization=action_request.snapshot_specialization,
             extra_traits=activity_skill_terms(MagicActivity.ANIMA_RITUAL),
         )
         # A request that raced this one and won the once-per-scene rule inside the lock pays

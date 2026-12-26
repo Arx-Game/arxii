@@ -17,7 +17,7 @@ describe('VacancyPicker', () => {
     expect(screen.getByText(/importance 1/i)).toBeInTheDocument();
     expect(screen.getByText(/presumed 5/i)).toBeInTheDocument();
     expect(screen.getByText(/6 pts/)).toBeInTheDocument();
-    expect(screen.getByText(/standing/i)).toBeInTheDocument();
+    expect(screen.getByText(/no limit/i)).toBeInTheDocument();
   });
 
   it('picks and unpicks', async () => {

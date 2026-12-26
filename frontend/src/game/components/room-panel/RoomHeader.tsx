@@ -68,12 +68,11 @@ export function RoomHeader({
       </div>
       {roomStateResyncStatus !== 'idle' && (
         <p className="mt-1 text-xs text-muted-foreground" role="status" aria-live="polite">
-          {roomStateResyncStatus === 'pending' && 'Refreshing room state…'}
-          {roomStateResyncStatus === 'success' && 'Room state refreshed.'}
-          {roomStateResyncStatus === 'partial' &&
-            'Room state refreshed, but confirmation was lost.'}
+          {roomStateResyncStatus === 'pending' && 'Refreshing…'}
+          {roomStateResyncStatus === 'success' && 'Room refreshed.'}
+          {roomStateResyncStatus === 'partial' && 'The room may be out of date. Retry.'}
           {roomStateResyncStatus === 'failure' &&
-            (roomStateResyncError ?? 'Room state refresh failed. Retry.')}
+            (roomStateResyncError ?? 'Room refresh failed. Retry.')}
         </p>
       )}
       {scene ? (
@@ -101,10 +100,10 @@ export function RoomHeader({
           )}
           {scene.has_unseen_observer && (
             <Badge variant="destructive" className="text-xs">
-              ⚠ OOC: an unseen observer is present
+              OOC: an unseen observer is present
             </Badge>
           )}
-          {scene.is_owner && (
+          {scene.viewer_can_gm && (
             <Button
               variant="ghost"
               size="sm"

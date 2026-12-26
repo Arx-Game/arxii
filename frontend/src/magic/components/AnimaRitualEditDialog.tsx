@@ -19,10 +19,10 @@ import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { MAGIC_SKILL_CATEGORY } from '@/character-creation/constants';
@@ -189,7 +189,7 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
       <div className="flex flex-wrap gap-4">
         <AnimaRitualPillPicker
           label="What you feel when you perform it"
-          hint="Primal resonances you hold"
+          hint="Primal resonances in the aura"
           resonances={choices.primal}
           selectedId={primalId}
           onSelect={setPrimalId}
@@ -198,7 +198,7 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
         />
         <AnimaRitualPillPicker
           label="What it does to the other person"
-          hint="Celestial and Abyssal resonances you hold"
+          hint="Celestial and Abyssal resonances in the aura"
           resonances={choices.outward}
           selectedId={outwardId}
           onSelect={setOutwardId}
@@ -339,13 +339,10 @@ export function AnimaRitualEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{creating ? 'Create Anima Ritual' : 'Edit Anima Ritual'}</DialogTitle>
-            <DialogDescription>
-              Customise your personal anima ritual. All fields marked * are required.
-            </DialogDescription>
           </DialogHeader>
 
           {/* Error banner */}
@@ -364,7 +361,7 @@ export function AnimaRitualEditDialog({
                 <div className="flex flex-wrap gap-4" data-testid="anima-ritual-create-pickers">
                   <AnimaRitualPillPicker
                     label="What you feel when you perform it"
-                    hint="Primal resonances you hold"
+                    hint="Primal resonances in the aura"
                     resonances={choices.primal}
                     selectedId={primalId}
                     onSelect={setPrimalId}
@@ -373,7 +370,7 @@ export function AnimaRitualEditDialog({
                   />
                   <AnimaRitualPillPicker
                     label="What it does to the other person"
-                    hint="Celestial and Abyssal resonances you hold"
+                    hint="Celestial and Abyssal resonances in the aura"
                     resonances={choices.outward}
                     selectedId={outwardId}
                     onSelect={setOutwardId}
@@ -427,7 +424,7 @@ export function AnimaRitualEditDialog({
                   htmlFor="anima-ritual-narrative-prose"
                   className="mb-1 block text-sm font-medium"
                 >
-                  Narrative Prose
+                  Story
                 </label>
                 <textarea
                   id="anima-ritual-narrative-prose"
@@ -523,7 +520,7 @@ export function AnimaRitualEditDialog({
                     htmlFor="anima-ritual-target-difficulty"
                     className="mb-1 block text-sm font-medium"
                   >
-                    Target Difficulty Level
+                    Difficulty
                   </label>
                   <input
                     id="anima-ritual-target-difficulty"

@@ -26,7 +26,6 @@ from actions.definitions.npc_services import (
     start_npc_interaction,
 )
 from web.api.mixins import ActingPersonaMixin
-from world.gm.permissions import IsGMOrStaff
 from world.npc_services.filters import (
     ClueRevealOfferDetailsFilterSet,
     MissionOfferDetailsFilterSet,
@@ -56,6 +55,7 @@ from world.npc_services.models import (
     StaffingProfile,
     StaffingProfileLine,
 )
+from world.npc_services.permissions import IsSummonsCreatorOrStaff
 from world.npc_services.serializers import (
     ClueRevealOfferDetailsSerializer,
     InteractionEndRequestSerializer,
@@ -87,10 +87,13 @@ from world.npc_services.services import (
 from world.roster.permissions import IsGMOrGuide
 from world.scenes.models import Persona
 
-# Key under which the in-flight interaction state lives in request.session.
-# One active interaction per Django session; start while one exists raises
-# 409 Conflict (the player has to end the prior one first).
-_SESSION_KEY = "npc_interaction"
+# Prefix of the request.session keys that hold the interactions in flight, one for each
+# character (#5593): every browser tab shares one session and names its own character.
+_SESSION_PREFIX = "npc_interaction"
+
+
+def _session_key(character_id: int) -> str:
+    return f"{_SESSION_PREFIX}:{character_id}"
 
 
 class NPCServicesPagination(PageNumberPagination):
@@ -190,7 +193,7 @@ class MissionOfferDetailsViewSet(viewsets.ModelViewSet):
 # Player-facing interaction state machine.
 #
 # Three actions — start, resolve, end. State lives in request.session
-# (one active interaction per session). The viewset rehydrates an
+# (one active interaction per character). The viewset rehydrates an
 # InteractionSession from the stored dict on each call, mutates it, and
 # writes the updated state back. End closes the session and clears the
 # session key.
@@ -199,7 +202,7 @@ class MissionOfferDetailsViewSet(viewsets.ModelViewSet):
 
 def _stash(request: Request, session: InteractionSession) -> None:
     """Persist the small state slice we need to rehydrate this session."""
-    request.session[_SESSION_KEY] = {
+    request.session[_session_key(session.character.pk)] = {
         "role_id": session.role.pk,
         "persona_id": session.persona.pk,
         "npc_persona_id": session.npc_persona.pk if session.npc_persona else None,
@@ -208,12 +211,13 @@ def _stash(request: Request, session: InteractionSession) -> None:
     }
 
 
-def _rehydrate(request: Request) -> InteractionSession:
-    """Rebuild an InteractionSession from request.session state.
+def _rehydrate(request: Request, character_id: int) -> InteractionSession:
+    """Rebuild the character's InteractionSession from request.session state.
 
-    Raises 404 if no interaction is in flight.
+    Raises 404 if she has no interaction in flight.
     """
-    state = request.session.get(_SESSION_KEY)
+    key = _session_key(character_id)
+    state = request.session.get(key)
     if state is None:
         msg = "No interaction in progress for this session."
         raise NotFound(msg)
@@ -229,7 +233,7 @@ def _rehydrate(request: Request) -> InteractionSession:
     character = ObjectDB.objects.filter(pk=state["character_id"]).first()
     if role is None or persona is None or character is None:
         # Stored IDs no longer resolve — treat as if the interaction ended.
-        del request.session[_SESSION_KEY]
+        del request.session[key]
         msg = "Interaction session is stale (referenced row removed)."
         raise NotFound(msg)
     return InteractionSession(
@@ -244,9 +248,9 @@ def _rehydrate(request: Request) -> InteractionSession:
 class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Player-facing endpoints driving the NPC-service interaction state machine.
 
-    One active interaction per Django session — calling ``start`` while a
-    session is in-flight returns 409. ``resolve`` and ``end`` operate on
-    the current in-flight session; both return 404 if none exists.
+    One active interaction per character — ``start`` replaces the one the acting
+    character left in flight. ``resolve`` and ``end`` operate on the acting
+    character's interaction; both return 404 if she has none.
 
     The viewset is a thin wrapper over the registry Actions in
     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -275,7 +279,6 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
             201: InteractionStateSerializer,
             400: OpenApiResponse(description="No selected character or no role was provided."),
             404: OpenApiResponse(description="NPC role or persona was not found."),
-            409: OpenApiResponse(description="An interaction is already in flight."),
             500: OpenApiResponse(
                 description="Character sheet invariant breach (missing primary persona)."
             ),
@@ -283,11 +286,6 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
     )
     @action(detail=False, methods=["post"])
     def start(self, request: Request) -> Response:
-        if _SESSION_KEY in request.session:
-            return Response(
-                {"detail": "An interaction is already in flight; end it first."},
-                status=status.HTTP_409_CONFLICT,
-            )
         body = InteractionStartRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         character = self._acting_character()
@@ -325,8 +323,8 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def resolve(self, request: Request) -> Response:
         body = InteractionResolveRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        session = _rehydrate(request)
         character = self._acting_character()
+        session = _rehydrate(request, character.pk)
 
         result = resolve_npc_offer.run(
             actor=character,
@@ -340,7 +338,7 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
             raise ValidationError(result.message)
 
         if result.data["session"].closed:
-            request.session.pop(_SESSION_KEY, None)
+            request.session.pop(_session_key(character.pk), None)
         else:
             _stash(request, result.data["session"])
         return Response(
@@ -362,14 +360,14 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def end(self, request: Request) -> Response:
         body = InteractionEndRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        session = _rehydrate(request)
         character = self._acting_character()
+        session = _rehydrate(request, character.pk)
 
         result = end_npc_interaction.run(actor=character, session=session)
         if not result.success:
             raise NotFound(result.message)
 
-        request.session.pop(_SESSION_KEY, None)
+        request.session.pop(_session_key(character.pk), None)
         return Response(serialize_npc_session_state(result.data["session"]))
 
 
@@ -407,9 +405,10 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return qs.filter(target_persona__character_sheet=sheet_data)
 
     def get_permissions(self) -> list:
-        """Create is GM/staff only; list/retrieve/respond are open to authenticated users."""
+        """Create is GM/staff only and a change is its creator's or staff's (#5034);
+        list/retrieve/respond are open to authenticated users."""
         if self.action in ("create", "destroy", "update", "partial_update"):
-            return [IsAuthenticated(), IsGMOrStaff()]
+            return [IsAuthenticated(), IsSummonsCreatorOrStaff()]
         return super().get_permissions()
 
     @extend_schema(
@@ -450,20 +449,25 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["post"])
     def respond(self, request: Request, pk: int | str | None = None) -> Response:
-        from world.npc_services.summons import respond_to_summons  # noqa: PLC0415
-
-        summons = OfferSummons.objects.filter(pk=pk).first()
-        if summons is None:
-            msg = "That summons was not found."
-            raise NotFound(msg)
-
-        body = SummonsRespondSerializer(data=request.data)
-        body.is_valid(raise_exception=True)
+        from world.npc_services.summons import (  # noqa: PLC0415
+            SUMMONS_NOT_FOUND_MSG,
+            respond_to_summons,
+        )
 
         persona = self.acting_persona
         if persona is None:
             msg = "No puppeted character — log in and assume a character."
             raise ValidationError(msg)
+        # Only a summons sent to one of this character's faces, as ``hire accept`` finds it
+        # (``SummonsToYou``, #5034). A GM reads every summons but answers only their own.
+        summons = OfferSummons.objects.filter(
+            pk=pk, target_persona__character_sheet=persona.character_sheet
+        ).first()
+        if summons is None:
+            raise NotFound(SUMMONS_NOT_FOUND_MSG)
+
+        body = SummonsRespondSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         puppet = persona.character_sheet.character
 
         result = respond_to_summons(
@@ -472,6 +476,8 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             accept=body.validated_data["accept"],
             acknowledge_risk=body.validated_data["acknowledge_risk"],
         )
+        if result.not_found:
+            raise NotFound(result.message)
 
         data: dict = {
             "success": result.success,
@@ -546,7 +552,7 @@ class NPCReactionLineViewSet(viewsets.ModelViewSet):
     filterset_class = NPCReactionLineFilterSet
     filter_backends = [DjangoFilterBackend]
     pagination_class = NPCServicesPagination
-    permission_classes = [IsGMOrStaff]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
 
 class StaffingProfileViewSet(viewsets.ModelViewSet):

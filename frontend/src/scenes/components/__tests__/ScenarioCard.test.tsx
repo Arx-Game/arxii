@@ -7,8 +7,14 @@
  *   doesn't need to reproduce the group-beat card's own fetching/polling.
  */
 
-import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render as renderBare, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactElement, ReactNode } from 'react';
+import { Provider } from 'react-redux';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { missionKeys, type EndedMission } from '@/missions/queries';
+import { store } from '@/store/store';
 import type { SceneDetail, SceneScenarioPayload } from '../../types';
 
 const useSceneScenarioQuery = vi.fn();
@@ -26,6 +32,18 @@ vi.mock('@/missions/components/GroupBeatCard', () => ({
 }));
 
 import { ScenarioCard } from '../ScenarioCard';
+
+let queryClient: QueryClient;
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </Provider>
+  );
+}
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper });
 
 function buildScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
   return {
@@ -65,6 +83,7 @@ function buildPayload(overrides: Partial<SceneScenarioPayload> = {}): SceneScena
 
 beforeEach(() => {
   vi.clearAllMocks();
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
 describe('ScenarioCard', () => {
@@ -92,7 +111,7 @@ describe('ScenarioCard', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ is_paused: true }) });
     render(<ScenarioCard scene={buildScene()} />);
     expect(screen.getByTestId('scenario-card-paused')).toHaveTextContent(
-      'A fight is underway; the scenario continues when it ends.'
+      'A fight is underway. The scenario continues when it ends.'
     );
   });
 
@@ -102,5 +121,37 @@ describe('ScenarioCard', () => {
     expect(screen.getByTestId('group-beat-card-stub')).toHaveTextContent(
       'instance:55 room:scene-7'
     );
+  });
+
+  it('Regression for #5686: an ending stays after the run is gone, until Continue', async () => {
+    useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: 55 }) });
+    const { rerender } = render(<ScenarioCard scene={buildScene()} />);
+    const ending: EndedMission = {
+      instanceId: 55,
+      templateName: 'PLACEHOLDER The Weir',
+      result: {
+        instance_id: 55,
+        outcome_name: null,
+        story_text: 'PLACEHOLDER the water lets go.',
+        is_terminal: true,
+        next_beat: null,
+        epilogue: 'PLACEHOLDER the weir is mended.',
+        invocation: null,
+        check_line: null,
+      },
+    };
+    queryClient.setQueryData(missionKeys.endedFor(null), [ending]);
+
+    // The server names no running scenario once this one has ended.
+    useSceneScenarioQuery.mockReturnValue({
+      data: buildPayload({ instance_id: null, viewer_is_participant: false }),
+    });
+    rerender(<ScenarioCard scene={buildScene()} />);
+    expect(screen.getByTestId('scenario-card')).toHaveTextContent(
+      'PLACEHOLDER the weir is mended.'
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
   });
 });

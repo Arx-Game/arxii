@@ -50,7 +50,8 @@ rather than discovered in production profiling.
   5. ItemInstance filter for holder inventory — 1 query (all matching items in one hit)
   6. get_trait_value → trait lookup — 1 query
   7. CraftingSkillCap.for_skill — 1 query (single ORDER BY + LIMIT, not per-cap-row)
-  8. consequence_rows.select_related — 1 query (all rows in one hit)
+  8. best_reachable_tier: thread COUNT + is there a rung above — 2 queries
+  9. consequence_rows.select_related — 1 query (all rows in one hit)
 
 N+1 invariants verified:
   - ``consequence_rows`` uses SELECT + ``select_related("consequence",
@@ -74,6 +75,7 @@ from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import ConsequenceFactory
+from world.checks.scale_config import CheckScaleConfig
 from world.checks.test_helpers import force_check_outcome
 from world.items.crafting.constants import CostConsumption
 from world.items.crafting.models import CraftingMaterialRequirement
@@ -110,6 +112,9 @@ class CraftAttachFacetQueryCountTests(TestCase):
         from world.items.models import QualityTier
         from world.magic.models import CharacterAnima
 
+        # The level term of a roll creates this row when it is missing, as it is here and is
+        # not in play; its write is no part of the budget.
+        CheckScaleConfig.get_singleton()
         self.recipe = wire_enchanting_crafting(base_difficulty_level=0)
         # wire_enchanting_crafting seeds 3 CraftingSkillCap rows + 2 consequence rows.
         # Add a 3rd consequence so the pool has ≥3 rows; per-row N+1 would be visible.
@@ -278,13 +283,16 @@ class CraftAttachFacetQueryCountTests(TestCase):
             # #5373: the check type's rows, the class level and the ladder tables that hold
             # rows are cached, so the roll reads them once. Band 84-86 → 82-84.
             # #5350: the recipe's difficulty and the roll read the check lane's level baselines
-            # and the LevelTier rows through the table cache. This test database holds no such
-            # rows, and the cache never keeps an empty read, so each read is a constant SELECT
-            # (three in all), not a per-row one. Band 82-84 -> 85-87.
+            # and the LevelTier rows through the table cache: constant SELECTs, never per-row
+            # ones. Band 82-84 -> 85-87.
+            # #5757: ``prepare_craft`` asks once whether any quality tier exists, so that an
+            # unconfigured game refuses before a commission is paid for. #5758: a material
+            # that is used up asks for the open trade it is in, and all that are only lowered
+            # ask once together. Those are three constant SELECTs. Band 85-87 -> 86-90.
             self.assertTrue(
-                85 <= executed <= 87,
-                f"{executed} queries executed, expected 86 ±1 identity-map "
-                f"wobble (band 85-87). A jump of >=3 means a per-row N+1.",
+                86 <= executed <= 90,
+                f"{executed} queries executed, expected 88 ±2 (band 86-90). "
+                f"A larger jump means a per-row N+1.",
             )
 
         self.assertTrue(result.attached)
@@ -361,12 +369,13 @@ class BuildCraftingQuoteQueryCountTests(TestCase):
     def test_build_crafting_quote_query_count(self) -> None:
         """build_crafting_quote must not scale queries with consequence/cap/material row count.
 
-        Pinned at 11 queries (measured on SQLite, #1031 baseline):
+        Pinned at 13 queries (#1031 baseline, and 2 for the thread ceiling):
           recipe GET (1) + ActionPointConfig × 2 + ActionPointPool GET (3)
           + CharacterAnima filter.first (1) + material_requirements select_related (1)
           + ItemInstance IN-list (1) + trait-value lookup (1)
-          + CraftingSkillCap.for_skill (1) + consequence_rows select_related (1)
-          = 11 queries.
+          + CraftingSkillCap.for_skill (1) + thread count (1) + rung above the ceiling (1)
+          + consequence_rows select_related (1)
+          = 13 queries.
 
         The recipe's difficulty is level 0, which reads no baseline or tier row (#5093). The
         trait-to-modifier-target map is a process-wide cache that a test running alone finds
@@ -382,7 +391,7 @@ class BuildCraftingQuoteQueryCountTests(TestCase):
         from world.items.crafting.constants import CraftingRecipeKind
 
         ModifierTarget.get_for_trait(_enchanting_trait())
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(13):
             quote = build_crafting_quote(
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_character=self.character,

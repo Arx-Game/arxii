@@ -20,7 +20,7 @@ very early; magic/combat models pull in much of the world graph).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -35,6 +35,9 @@ from actions.definitions.ritual_inputs import (
     HonoredFace,
 )
 from actions.definitions.row_inputs import RowByNumber
+from actions.definitions.soul_tether import RescueSinnerAction
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
 from actions.types import ActionResult, TargetType
 
@@ -86,8 +89,8 @@ class PerformRitualAction(Action):
             ResonanceInsufficient,
             RitualComponentError,
             RitualPoolError,
+            TechniqueGrantRefused,
             ThreadResonanceChangeError,
-            UltimateNotLearnable,
             XPInsufficient,
         )
         from world.magic.services.perks import perk_lines_after_imbue  # noqa: PLC0415
@@ -110,8 +113,9 @@ class PerformRitualAction(Action):
         if not ritual_visible_to(sheet, ritual):
             return ActionResult(success=False, message=HedgeInaccessibleError.user_message)
 
-        if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
-            return self._perform_anima_ritual(sheet, ritual)
+        answered = self._answered_elsewhere(actor, context, ritual, kwargs)
+        if answered is not None:
+            return answered
 
         try:
             # Refusals that need no roll run before anything is spent. A service can still
@@ -140,7 +144,7 @@ class PerformRitualAction(Action):
                 if sustained is not None:
                     return ActionResult(
                         success=True,
-                        message=f"You begin {ritual.name}, holding it together.",
+                        message=f"You begin {ritual.player_name}, holding it together.",
                         data={
                             "execution_kind": ritual.execution_kind,
                             "sustained_rounds": (
@@ -150,9 +154,6 @@ class PerformRitualAction(Action):
                     )
 
                 result = dispatch_ritual(ritual=ritual, performer_sheet=sheet, **kwargs)
-        # UltimateNotLearnable (#4098 fix round 1): a technique-granting SERVICE
-        # ritual (learn_technique) refuses an ultimate; without this clause the
-        # raise crashed the action instead of a clean refusal.
         except (
             RitualComponentError,
             ResonanceInsufficient,
@@ -163,15 +164,15 @@ class PerformRitualAction(Action):
             RitualPoolError,
             FallRedemptionError,
             HonorRefused,
-            UltimateNotLearnable,
+            TechniqueGrantRefused,
             ThreadResonanceChangeError,
         ) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
         msg = (
-            f"You begin {ritual.name}."
+            f"You begin {ritual.player_name}."
             if ritual.execution_kind == RitualExecutionKind.CEREMONY
-            else f"You perform {ritual.name}."
+            else f"You perform {ritual.player_name}."
         )
         result_line = _service_result_line(result)
         if result_line:
@@ -213,12 +214,58 @@ class PerformRitualAction(Action):
             return ActionResult(success=False, message=NoRitualConfigured.user_message)
         return ActionResult(success=False, message=_NEEDS_PARTNER)
 
+    def _answered_elsewhere(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None,
+        ritual: Any,
+        kwargs: dict[str, Any],
+    ) -> ActionResult | None:
+        """The answer for a ritual this action does not dispatch itself, or None."""
+        from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
+        from world.magic.services.ritual_form import (  # noqa: PLC0415
+            SOUL_TETHER_RESCUE_SERVICE_PATH,
+        )
+
+        if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
+            return self._perform_anima_ritual(actor.sheet_data, ritual)
+        refusal = self._refused_alone(ritual, kwargs)
+        if refusal is not None:
+            return refusal
+        if ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
+            # The rescue has its own action, which finds the scene and the bond's resonance.
+            return RescueSinnerAction().execute(actor, context, sinner=kwargs["sinner"])
+        return None
+
+    @staticmethod
+    def _refused_alone(ritual: Any, kwargs: dict[str, Any]) -> ActionResult | None:
+        """The refusal of ``ritual`` performed by one person with these kwargs, or None (#5765).
+
+        Its rule asks for others, or its service cannot do without a pick that was not made.
+        """
+        from world.magic.constants import ParticipationRule  # noqa: PLC0415
+        from world.magic.exceptions import RequiredReferenceMissingError  # noqa: PLC0415
+        from world.magic.services.ritual_form import ritual_choice  # noqa: PLC0415
+
+        if ritual.participation_rule != ParticipationRule.SINGLE_ACTOR:
+            return cannot_now(RefusalReason.NEEDS_OTHERS)
+        choice = ritual_choice(ritual)
+        if choice is not None and kwargs.get(choice.kwarg) is None:
+            return ActionResult(success=False, message=RequiredReferenceMissingError.user_message)
+        return None
+
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
         """Refuse a ritual whose service would refuse, before components or anima are spent.
 
-        The thread retune (slice 6 of #4672) has such a check; it is found by its service path,
-        the way the Rite of Honors is. Raises ``ThreadResonanceChangeError``.
+        The thread retune (slice 6 of #4672) and a rite that teaches a technique have such a
+        check; each is found by its service path, the way the Rite of Honors is. Raises
+        ``ThreadResonanceChangeError`` or ``TechniqueGrantRefused``.
         """
+        from world.magic.models import TechniqueGrant  # noqa: PLC0415
+        from world.magic.services.technique_acquisition import (  # noqa: PLC0415
+            LEARN_FROM_RITUAL_SERVICE_PATH,
+            enforce_grant_teaches,
+        )
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
             check_thread_resonance_change,
@@ -232,6 +279,8 @@ class PerformRitualAction(Action):
                 from_resonance=kwargs.get("from_resonance"),
                 amount=kwargs.get("amount"),
             )
+        elif ritual.service_function_path == LEARN_FROM_RITUAL_SERVICE_PATH:
+            enforce_grant_teaches(performer_sheet, TechniqueGrant.objects.get(ritual=ritual))
 
     def _validate_components(
         self,
@@ -284,6 +333,60 @@ class PerformRitualAction(Action):
         return resolve_pool_gate(
             ritual=ritual, performer_sheet=performer_sheet, pool=contribution.amount
         )
+
+
+class _FinisherRefused(Exception):
+    """Carries a refusal out of the transaction so the rite before it is undone."""
+
+    def __init__(self, result: ActionResult) -> None:
+        super().__init__(result.message)
+        self.result = result
+
+
+def perform_rite_and_finish(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ritual: Any,
+    finisher: Callable[[], ActionResult],
+    *,
+    components: list[Any],
+    **rite_kwargs: Any,
+) -> ActionResult:
+    """Perform a ceremony and its finisher as one act, for a web request that sends one POST.
+
+    The rite runs with its own checks and costs, and a rite that refuses is answered as it
+    would be alone. A finisher that refuses undoes the rite, so nothing is left pending and
+    nothing is spent. The finisher runs alone when ``ritual`` is None or was performed
+    earlier and still waits.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.magic.models import PendingRitualEffect  # noqa: PLC0415
+
+    sheet = actor.sheet_data
+    waiting = PendingRitualEffect.objects.filter(character=sheet, ritual=ritual)
+    if ritual is None or waiting.exists():
+        return finisher()
+    channelled = sheet.anima_or_none if ritual.anima_requirement > 0 else None
+    try:
+        with _spend_restored_on_raise(components, channelled), transaction.atomic():
+            rite = PerformRitualAction().run(
+                actor=actor, ritual=ritual, components_provided=components, **rite_kwargs
+            )
+            if not rite.success:
+                return rite
+            result = finisher()
+            if not result.success:
+                raise _FinisherRefused(result)
+    except _FinisherRefused as refused:
+        return refused.result
+    return result
+
+
+def carried_components(actor: ObjectDB) -> list[Any]:  # noqa: OBJECTDB_PARAM - the actor
+    """The items ``actor`` carries: what a rite performed alone may take its components from."""
+    return [
+        instance for obj in actor.contents if (instance := obj.item_instance_or_none) is not None
+    ]
 
 
 @contextmanager
@@ -398,13 +501,13 @@ class PerformNamedRitualAction(PerformRitualAction):
             fields = self._service_fields(ritual, kwargs)
         if isinstance(fields, ActionResult):
             return fields
-        components = [
-            instance
-            for obj in actor.contents
-            if (instance := obj.item_instance_or_none) is not None
-        ]
         return PerformRitualAction.execute(
-            self, actor, context, ritual=ritual, components_provided=components, **fields
+            self,
+            actor,
+            context,
+            ritual=ritual,
+            components_provided=carried_components(actor),
+            **fields,
         )
 
     # -- the Rite of Honors ----------------------------------------------------------------
