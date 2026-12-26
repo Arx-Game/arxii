@@ -338,7 +338,7 @@ class AwardingADistinction(JourneyCase):
         )
 
         self.assertIn(
-            "You have no distinction 'cursed'.",
+            "You have no distinction with the slug 'cursed'.",
             self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted"),
         )
         self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
@@ -356,7 +356,7 @@ class AwardingADistinction(JourneyCase):
         )
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request add silver-tongue,3 justification=More").strip(),
-            "No distinction 'silver-tongue,3' was found.",
+            "No active distinction found with slug 'silver-tongue,3'.",
         )
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request remove cursed").strip(),
@@ -756,7 +756,7 @@ class RunningADomain(JourneyCase):
         )
 
         self.assertIn(
-            "The office of domain steward is now empty.", self.telnet(self.ysmay, "domain vacate")
+            "The domain-steward office is vacated.", self.telnet(self.ysmay, "domain vacate")
         )
         self.assertIsNone(OrganizationOffice.objects.get(pk=office.pk).holder)
         self.assertIn(
@@ -814,7 +814,7 @@ class RunningADomain(JourneyCase):
 
         # The stature panel, before and after the house is reckoned.
         self.assertIn(
-            "House Westrock has no stature yet.", self.telnet(self.ysmay, "domain stature")
+            "House Westrock has no reckoned stature yet.", self.telnet(self.ysmay, "domain stature")
         )
         band = StatureBand.objects.create(
             name="Formidable",

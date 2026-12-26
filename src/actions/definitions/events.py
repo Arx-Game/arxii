@@ -58,8 +58,8 @@ if TYPE_CHECKING:
 
 
 _MSG_NO_CHARACTER = "You must have an active character with a persona to manage events."
-_MSG_WHICH_EVENT = "Which event? Give its number."
-_MSG_WHICH_INVITATION = "Which invitation? Give its number."
+_MSG_WHICH_EVENT = "Which event? Provide an event id."
+_MSG_WHICH_INVITATION = "Which invitation? Provide an invitation id."
 _MSG_HOST_OR_STAFF_ONLY = "Only the event host or staff can do that."
 
 
@@ -131,7 +131,7 @@ def parse_when(value: Any) -> datetime | str:
     from django.utils import timezone  # noqa: PLC0415
 
     if not value:
-        return "Give a time, for example when=2026-07-04 19:00."
+        return "when= is required (e.g. when=2026-07-04 19:00)."
     candidate = str(value).strip()
     tz = timezone.get_current_timezone()
     # ISO 8601 first (Python 3.11+ fromisoformat handles 'Z', offset, microseconds).
@@ -148,10 +148,7 @@ def parse_when(value: Any) -> datetime | str:
                 continue
             break
     if parsed is None:
-        return (
-            f"Cannot read when='{value}' as a time. "
-            "Write it as 2026-07-04 19:00 or 2026-07-04T19:00:00."
-        )
+        return f"Could not parse when='{value}'. Use ISO (2026-07-04T19:00:00) or YYYY-MM-DD HH:MM."
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=tz)
 
 
@@ -493,7 +490,7 @@ class InviteToEventAction(Action):
         if sum(kwargs.get(name) is not None for name in ("persona", "org", "society")) > 1:
             return ActionResult(
                 success=False,
-                message="Invite one at a time with persona=, org=, or society=.",
+                message="Provide exactly one invite target: persona=, org=, or society=.",
             )
         account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
@@ -515,7 +512,7 @@ class InviteToEventAction(Action):
         if target_model is None:
             return ActionResult(
                 success=False,
-                message="Say who to invite with persona=, org=, or society=.",
+                message="An invitation target is required (persona=, org=, or society=).",
             )
         # An invitation is contact: a temporary face taken off is not found (#5403).
         targets = contact_faces() if target_model is Persona else target_model
@@ -577,9 +574,8 @@ def _tell_invitee(event: Event, invitation: EventInvitation, target: Persona) ->
     inviter = invitation.invited_by
     opening = f"{inviter.name} invites you" if inviter is not None else "You are invited"
     target.character_sheet.character.msg(
-        f"{opening} to '{event.name}'. "
-        f"To accept, type 'event rsvp {invitation.pk} answer=accept'. "
-        f"To decline, type 'event rsvp {invitation.pk} answer=decline'."
+        f"{opening} to '{event.name}'. Accept with event rsvp {invitation.pk} answer=accept. "
+        f"Decline with event rsvp {invitation.pk} answer=decline."
     )
 
 
@@ -617,7 +613,7 @@ class RespondInvitationAction(Action):
 
         response = kwargs.get("response")
         if response not in InvitationResponse.values:
-            return ActionResult(success=False, message="Answer with 'accept' or 'decline'.")
+            return ActionResult(success=False, message="RSVP must be 'accept' or 'decline'.")
         try:
             respond_to_invitation(invitation, persona, response=response)
         except EventError as exc:
@@ -687,9 +683,7 @@ class CaterEventAction(Action):
             return ActionResult(success=False, message="There is no event here.")
         container = kwargs.get("container")
         if container is None:
-            return ActionResult(
-                success=False, message="Which container do you want to set out for catering?"
-            )
+            return ActionResult(success=False, message="Flag which container for catering?")
         name = container.display_name
         try:
             designate_catering_container(event, actor, container)
@@ -722,7 +716,7 @@ def _grandeur_input_error(category: Any, amount: int | None) -> str | None:
     from world.events.constants import GrandeurCategory  # noqa: PLC0415
 
     if category not in GrandeurCategory.values:
-        return "Which category: venue, entertainment, favors, or decor?"
+        return "Which category — venue, entertainment, favors, or decor?"
     if amount is None:
         return "Grandeur investment must be a positive amount."
     return None

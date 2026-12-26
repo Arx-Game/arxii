@@ -391,7 +391,7 @@ class BuyWareAction(_MarketAction):
             success=True,
             message=(
                 f"You buy {listing.item_instance.display_name} for {listing.price} "
-                "coppers. It is yours to name and describe. Finish it with "
+                "coppers. It is yours to name and describe; finish it with "
                 f"'market/finish {finishing_pass.pk} name=<name> description=<description>'."
             ),
             data={"finishing_pass_id": finishing_pass.pk},
@@ -599,7 +599,7 @@ class ServiceCraftAction(_MarketAction):
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
         if not result.attached:
-            suffix = f": {result.consequence_label}." if result.consequence_label else "."
+            suffix = f" — {result.consequence_label}." if result.consequence_label else "."
             msg = f"The attempt fails{suffix} You paid {fee} coppers regardless."
             return ActionResult(success=False, message=msg)
         tier = f" ({result.quality_tier})" if result.quality_tier else ""

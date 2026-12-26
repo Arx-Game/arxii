@@ -137,7 +137,7 @@ class FeelingAndSensing(JourneyCase):
             "Feelings with no depth have been removed.", self.telnet(self.ysmay, "feel clear")
         )
         self.assertEqual(self.mood_of(self.ysmay), [])
-        self.assertIn("You have not added any feeling.", self.telnet(self.ysmay, "feel"))
+        self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
 
         # Nothing is said to the room and no scene row is written, in every outcome.
         self.assertEqual(self.said(self.hobb), "")
@@ -155,7 +155,7 @@ class FeelingAndSensing(JourneyCase):
         self.assertIn("That cannot be done now. No scene is running here.", refused)
         self.assertEqual(self.mood_of(self.ysmay), [])
         # ``feel`` alone still answers.
-        self.assertIn("You have not added any feeling.", self.telnet(self.ysmay, "feel"))
+        self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
 
     def test_a_mood_that_is_not_there_is_named_back_with_the_words_that_are(self) -> None:
         # Feeling words come from the staff list only, so the refusal lists them (owner
@@ -983,7 +983,7 @@ class StudyingATongue(JourneyCase):
         self.assertEqual(result.detail.data["breakthrough_rating"], 20)
         self.assertEqual(result.detail.data["level_ups"], [])
         self.assertIn("breakthrough", result.detail.message)
-        self.assertIn("Training keeps it there", result.detail.message)
+        self.assertIn("training maintains, does not advance", result.detail.message)
         self.assertNotIn("development points", result.detail.message)
         self.assertEqual(self.earned(), cumulative_dp_for_level(19))
         self.assertEqual(

@@ -292,7 +292,7 @@ class ListResearchLeadsAction(Action):
     ) -> ActionResult:
         clues = researchable_clues(actor)
         if not clues:
-            return ActionResult(success=True, message="You have no leads to research.")
+            return ActionResult(success=True, message="You hold no leads that want researching.")
         lines = ["|wLeads you could research:|n"]
         lines += [f"  {index}. {clue.name}" for index, clue in enumerate(clues, 1)]
         lines.append("Use |wsearch start <lead>|n at a research lab to open the investigation.")
@@ -361,10 +361,7 @@ class StartInvestigationAction(Action):
         if duplicate:
             return ActionResult(
                 success=False,
-                message=(
-                    "That trail is already being investigated. "
-                    "Help with that investigation instead."
-                ),
+                message="That trail is already under investigation; lend your checks to it.",
             )
         project = start_research_project(clue, active_persona_for_sheet(sheet))
         return ActionResult(
@@ -441,14 +438,13 @@ class StartInvestigationAction(Action):
         )
         if claim is None:
             return ActionResult(
-                success=False, message="That evidence does not support any accusation."
+                success=False, message="That evidence anchors no accusation to unravel."
             )
         clue = Clue.objects.filter(
             target_kind=ClueTargetKind.SECRET, target_secret=claim.secret
         ).first()
         if clue is None:
             return ActionResult(
-                success=False,
-                message="That evidence does not lead to anything you can investigate yet.",
+                success=False, message="No investigable trail leads from that evidence yet."
             )
         return clue

@@ -799,7 +799,7 @@ class ActivatePermitAction(Action):
         if target_size is None or target_grandeur is None:
             return ActionResult(
                 success=False,
-                message="Choose a size and a grandeur, each from 1 to 10.",
+                message="Specify target_size and target_grandeur (1-10 each).",
             )
 
         item_instance = resolve_item_instance(target)
@@ -834,7 +834,7 @@ class ActivatePermitAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"You activate the permit. Construction project #{project.pk} has opened.",
+            message=(f"Permit activated — construction project #{project.pk} opened."),
         )
 
 

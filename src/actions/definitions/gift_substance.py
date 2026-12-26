@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.combat.models import CombatParticipant
 
-NO_GIFT_MESSAGE = "None of your gifts lets you conjure anything."
+NO_GIFT_MESSAGE = "You hold no gift whose substance you can conjure."
 ALREADY_THIS_ROUND_MESSAGE = "You have already conjured this round."
 NOT_DECLARING_MESSAGE = "Wait for the next round to open before you conjure."
 

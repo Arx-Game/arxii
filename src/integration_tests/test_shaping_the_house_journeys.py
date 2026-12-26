@@ -720,7 +720,7 @@ class KeepingTheHousehold(HouseCase):
             tenant_persona_id=wren_persona.pk,
             kind="landlord",
         )
-        self.assertEqual(told.detail.message, "Grant a guest key, a tenancy, or a trusteeship.")
+        self.assertEqual(told.detail.message, "Grant a guest key, a tenancy or a trusteeship.")
         told = self.web(
             self.ysmay, "assign_room_tenant", room_id=self.entry.pk, tenant_persona_id=999999
         )
@@ -997,9 +997,9 @@ class KeepingTheHouseUp(HouseCase):
             self.telnet(self.ysmay, "room/prepare/confirm"),
         )
 
-        self.assertIn("Ultra upkeep is on.", self.telnet(self.ysmay, "room/ultraupkeep"))
+        self.assertIn("Ultra upkeep engaged", self.telnet(self.ysmay, "room/ultraupkeep"))
         self.assertIn("Ultra upkeep: ON.", self.telnet(self.ysmay, "room/settle"))
-        self.assertIn("Ultra upkeep is off.", self.telnet(self.ysmay, "room/ultraupkeep"))
+        self.assertIn("Ultra upkeep discontinued.", self.telnet(self.ysmay, "room/ultraupkeep"))
 
         for line in ("room/settle", "room/refurbish/confirm", "room/ultraupkeep"):
             told = self.telnet(self.hobb, line)

@@ -33,12 +33,12 @@ if TYPE_CHECKING:
 
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_ENTRY_NOT_FOUND = "That journal entry was not found."
-_MSG_INVALID_DISPOSITION = "Choose reveal or seal."
-_MSG_INVALID_OVERRIDE = "Choose inherit, reveal, or seal."  # noqa: PLAYER_COPY - a list of choices
+_MSG_INVALID_DISPOSITION = "disposition must be reveal or seal."
+_MSG_INVALID_OVERRIDE = "override must be inherit, reveal, or seal."
 _MSG_ABOUT_NOT_FOUND = "That character was not found."
-_MSG_INVALID_CONSENT = "Choose rivals or anyone."
+_MSG_INVALID_CONSENT = "consent must be rivals or anyone."
 _MSG_MARK_NEEDS_ACT = (
-    "To add a resonance, choose the act this entry is about. Otherwise leave the resonance out."
+    "A journal entry marks an act. Choose the act this entry is about, or leave the resonance out."
 )
 
 
@@ -378,7 +378,7 @@ class RespondToJournalAction(_BaseJournalAction):
         if response_type not in ResponseType.values:
             return ActionResult(
                 success=False,
-                message="Choose praise, retort, or condemn.",  # noqa: PLAYER_COPY - a list of choices
+                message="type must be praise, retort, or condemn.",
             )
 
         try:
@@ -502,10 +502,9 @@ class SetJournalDispositionAction(_BaseJournalAction):
             return ActionResult(success=False, message=_MSG_INVALID_DISPOSITION)
 
         set_sheet_posthumous_disposition(sheet=sheet, disposition=disposition)
-        shown = "revealed" if disposition == PosthumousJournalDisposition.REVEAL else "sealed"
         return ActionResult(
             success=True,
-            message=f"By default, your private journals are {shown} after your death.",
+            message=f"Your private journals will {disposition} after death by default.",
             data={"disposition": disposition},
         )
 
@@ -542,7 +541,7 @@ class SetRetortConsentAction(_BaseJournalAction):
         who = "anyone" if consent == RetortConsent.ANYONE else "rivals only"
         return ActionResult(
             success=True,
-            message=f"Who may retort or condemn your journals: {who}.",
+            message=f"Retorts and condemnation of your journals: {who}.",
             data={"consent": consent},
         )
 

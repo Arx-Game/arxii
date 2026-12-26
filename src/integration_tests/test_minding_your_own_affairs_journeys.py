@@ -607,7 +607,9 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(roll.target_difficulty, 18)  # level 1's baseline
         self.assertIn("You search but turn up nothing.", told)
         self.assertFalse(self.held())
-        self.assertIn("You have no leads to research.", self.telnet(self.ysmay, "search start"))
+        self.assertIn(
+            "You hold no leads that want researching.", self.telnet(self.ysmay, "search start")
+        )
 
         with force_check_outcome(CheckOutcomeFactory(name="Found", success_level=1)):
             told = self.telnet(self.ysmay, "investigate")
@@ -638,7 +640,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(project.owner_persona_id, persona_of(self.ysmay).pk)
         self.assertIn(f"project/check {project.pk}", told)
         self.assertIn(
-            "That trail is already being investigated. Help with that investigation instead.",
+            "That trail is already under investigation; lend your checks to it.",
             self.telnet(self.ysmay, "search start 1"),
         )
 
@@ -753,7 +755,7 @@ class GatheringTheLeavings(JourneyCase):
         evidence = self.crime("The Alley Purse")
         self.assertEqual(evidence.state, EvidenceState.AT_SCENE)
         told = self.telnet(self.ysmay, "evidence")
-        self.assertIn("Traces of your crimes here:", told)
+        self.assertIn("Your crime's leavings, here:", told)
         self.assertIn(f"  {evidence.pk}. traces of: The Alley Purse", told)
         self.assertNotIn("Evidence you hold:", told)
         # Hobb's crime it was not: he sees nothing of it and cannot be handed it by name.

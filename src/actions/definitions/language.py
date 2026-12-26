@@ -171,7 +171,7 @@ class TrainLanguageAction(Action):
         if language.trait_id is None:
             return ActionResult(
                 success=False,
-                message=f"You cannot train {language.name}.",
+                message=f"{language.name} has no trainable fluency track.",
             )
 
         sheet = actor.sheet_data
@@ -245,8 +245,8 @@ class TrainLanguageAction(Action):
             message += f" Your fluency deepens to {new_level}."
         if breakthrough_rating is not None:
             message += (
-                f" Your {language.name} has reached {breakthrough_rating}. Training keeps it "
-                "there until you unlock the breakthrough."
+                f" Your {language.name} is at threshold {breakthrough_rating}: training "
+                "maintains, does not advance until the breakthrough is unlocked."
             )
 
         return ActionResult(

@@ -78,7 +78,7 @@ class HazardEndureAction(Action):
         mark_endured(instance, until=get_real_time_after_ic_delay(hold))
         return ActionResult(
             success=True,
-            message=("You grit your teeth and endure. You will not be moved, whatever it costs."),
+            message=("You grit your teeth and endure; you will not be moved, whatever it costs."),
             broadcast=f"{actor.key} stands firm against the elements.",
         )
 

@@ -550,25 +550,21 @@ def duel_status_lines(actor: ObjectDB) -> list[str]:
             else _duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
         )
         lines.append(
-            f"{challenger} has challenged you (#{incoming.pk}). "
-            "Type 'duel accept' or 'duel decline'."
+            f"Pending challenge from {challenger} (#{incoming.pk}) — duel accept / duel decline."
         )
     if outgoing is not None:
         challenged = _duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
-        lines.append(
-            f"You have challenged {challenged} (#{outgoing.pk}). "
-            "Type 'duel withdraw' to take it back."
-        )
+        lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
     if participant is not None:
         if participant.encounter.is_lethal:
             lines.append(
-                "You are in a lethal duel. Type 'duel risk' to acknowledge the risk "
-                "or 'combat yield' to concede."
+                "You are in a lethal duel; duel risk to acknowledge the risk, "
+                "combat yield to concede."
             )
         elif _opponent_is_away(participant):
-            lines.append("You are in a duel. Type 'combat yield' to end it. Nobody wins it.")
+            lines.append("You are in a duel; combat yield ends it, and nobody wins.")
         else:
-            lines.append("You are in a duel. Type 'combat yield' to concede.")
+            lines.append("You are in a duel; combat yield to concede.")
     if incoming is None and outgoing is None and participant is None:
         lines.append(_NO_CHALLENGES)
     return lines
@@ -705,7 +701,7 @@ class AcknowledgeRiskAction(Action):
         if not encounter.is_lethal:
             return ActionResult(
                 success=False,
-                message="This duel is not lethal, so there is no risk to acknowledge.",
+                message="This duel is not lethal; there is no risk to acknowledge.",
             )
 
         from world.combat.services import acknowledge_encounter_risk  # noqa: PLC0415

@@ -181,7 +181,7 @@ class SetCharacterGoalsAction(Action):
         goals = kwargs.get("goals")
         # An empty list is a real save: it drops every active goal.
         if goals is None:
-            return ActionResult(success=False, message="You gave no goals.")
+            return ActionResult(success=False, message="No goals provided.")
         return _save_goals(actor, goals)
 
 
@@ -232,7 +232,7 @@ class LogGoalProgressAction(Action):
         title = kwargs.get("title")
         content = kwargs.get("content")
         if not title or not content:
-            return ActionResult(success=False, message="Give both a title and some text.")
+            return ActionResult(success=False, message="A title and content are required.")
         goal = kwargs.get("goal")
         quirks = [
             each

@@ -211,7 +211,7 @@ class MarkingALineByItsNumber(ScenePermissionJourneyCase):
         bram.location = cellar
 
         outside = self.telnet(bram, "endorse poses Ysmay")
-        self.assertIn("You can see no pose by Ysmay", outside)
+        self.assertIn("No endorseable poses from Ysmay", outside)
         self.telnet(bram, "pose sits down.")
         self.assertIn("lights a lamp.", self.telnet(bram, "endorse poses Ysmay"))
 

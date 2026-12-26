@@ -93,7 +93,7 @@ MEMBERS_ONLY = (
 )
 DORMANT = "This battle covenant is dormant. It must be raised again before you can engage."
 LADDER_AFTER = [("Warden", 1), ("Founder", 2), ("Herald", 3)]
-NO_GM_AUTHORITY = "Your covenant rank does not let you request a GM."
+NO_GM_AUTHORITY = "You lack the authority to request a GM for this covenant."
 
 
 class LeadingTheLanternOath(JourneyCase):

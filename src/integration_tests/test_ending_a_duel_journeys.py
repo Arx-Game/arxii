@@ -267,11 +267,11 @@ class EndingADuel(DuelInTheArena):
         self.assert_nobody_won()
 
     def test_telnet_duel_status_says_what_yield_does_now(self) -> None:
-        self.assertIn("Type 'combat yield' to concede.", self.telnet(self.wynn, "duel"))
+        self.assertIn("combat yield to concede.", self.telnet(self.wynn, "duel"))
         self.leave(self.tobias)
 
         self.assertIn(
-            "You are in a duel. Type 'combat yield' to end it. Nobody wins it.",
+            "You are in a duel; combat yield ends it, and nobody wins.",
             self.telnet(self.wynn, "duel"),
         )
 
