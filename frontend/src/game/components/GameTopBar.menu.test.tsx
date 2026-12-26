@@ -34,7 +34,7 @@ const disconnectMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useGameSocket')>()),
   useGameSocket: () => ({
-    connect: vi.fn(),
+    reconnect: vi.fn(),
     disconnect: disconnectMock,
     send: vi.fn(),
     executeAction: vi.fn(),

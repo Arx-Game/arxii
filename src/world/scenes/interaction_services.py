@@ -1945,7 +1945,7 @@ def resolve_audience(character: ObjectDB) -> list[Persona]:
 def resolve_characters_by_name(
     names: Iterable[str], location: ObjectDB, *, viewer: ObjectDB
 ) -> list[ObjectDB]:
-    """Resolve bare character names against a room's contents (case-insensitive exact match).
+    """Resolve bare character names against a room's contents (``someone_called``).
 
     A name is matched as ``viewer`` knows it (``matches_typed_name``, #5403): the face worn
     now, and a real name only where the viewer may know who is under that face. Only the
@@ -1959,16 +1959,14 @@ def resolve_characters_by_name(
     directed pose behaves identically regardless of which surface sent it.
     Unresolvable names are silently skipped (not an error).
     """
-    from world.scenes.name_search import matches_typed_name, people_here  # noqa: PLC0415
+    from world.scenes.name_search import people_here, someone_called  # noqa: PLC0415
 
     people = people_here(viewer, location)
     targets: list[ObjectDB] = []
     for name in names:
-        for character in people:
-            if matches_typed_name(viewer, character, name):
-                if character not in targets:
-                    targets.append(character)
-                break
+        character = someone_called(viewer, people, name)
+        if character is not None and character not in targets:
+            targets.append(character)
     return targets
 
 
@@ -2058,6 +2056,7 @@ def idempotent_record_interaction(
     client_request_id: uuid.UUID,
     comparison_fields: dict[str, object | Callable[[Interaction], bool]],
     record_fn: Callable[..., Interaction | None] | None = None,
+    broadcast: Callable[[], None] | None = None,
     **record_kwargs: Any,
 ) -> IdempotentSubmissionResult:
     """Idempotency-checked wrapper around `record_interaction` (#3760).
@@ -2092,8 +2091,13 @@ def idempotent_record_interaction(
     reusing `record_interaction` there would leak whisper content to the whole ephemeral scene.
     Any `record_fn` used here must accept `on_before_push` and invoke it immediately before its
     first delivery push, on every branch (ephemeral and persisted alike).
+
+    ``broadcast`` tells the telnet listeners the line, on first acceptance only. It runs after
+    the ledger row and before the row's own push, which carries the "This happened to you."
+    mark, so the mark follows the line it is about.
     """
     record_fn = record_fn or record_interaction
+    told: list[bool] = []
     existing = PoseSubmission.objects.filter(
         persona=persona, client_request_id=client_request_id
     ).first()
@@ -2117,6 +2121,9 @@ def idempotent_record_interaction(
             # Ephemeral acceptances intentionally keep both reference columns null.
             timestamp=(interaction_for_ledger.timestamp if interaction_for_ledger else None),
         )
+        if broadcast is not None:
+            told.append(True)
+            broadcast()
 
     try:
         with transaction.atomic():
@@ -2126,6 +2133,9 @@ def idempotent_record_interaction(
         return IdempotentSubmissionResult(
             interaction=winner.resolve_interaction(), replayed=True, conflict=False
         )
+    if broadcast is not None and not told:
+        # A speaker with no persona leaves no row; the listeners hear them all the same.
+        broadcast()
 
     return IdempotentSubmissionResult(interaction=interaction, replayed=False, conflict=False)
 

@@ -12,10 +12,10 @@
 import { fireEvent, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const connectMock = vi.fn();
+const reconnectMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
-    connect: connectMock,
+    reconnect: reconnectMock,
     send: vi.fn(),
     disconnectAll: vi.fn(),
     executeAction: vi.fn(),
@@ -47,7 +47,13 @@ vi.mock('@/scenes/components/SceneMessages', () => ({
 import { GameWindow } from './GameWindow';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
-import { resetGame, startSession, setSessionConnectionStatus } from '@/store/gameSlice';
+import {
+  resetGame,
+  startSession,
+  setSessionConnectionStatus,
+  setSessionLifecycle,
+  setSessionEntryError,
+} from '@/store/gameSlice';
 import { readTabIdentity } from '@/store/browsingIdentity';
 import type { MyRosterEntry } from '@/roster/types';
 
@@ -133,7 +139,7 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     fireEvent.click(screen.getByText('Bianca'));
 
     expect(mutateMock).not.toHaveBeenCalled();
-    expect(connectMock).not.toHaveBeenCalled();
+    expect(reconnectMock).not.toHaveBeenCalled();
     expect(store.getState().game.active).toBe('Bianca');
     expect(store.getState().game.browsingEntryId).toBe(2);
     expect(readTabIdentity()?.entryId).toBe(2);
@@ -145,8 +151,47 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     fireEvent.click(screen.getByText('Bianca'));
 
     expect(mutateMock).toHaveBeenCalledWith(2);
-    await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Bianca'));
+    await waitFor(() => expect(reconnectMock).toHaveBeenCalledWith('Bianca'));
     expect(store.getState().game.browsingEntryId).toBe(2);
     expect(readTabIdentity()?.entryId).toBe(2);
+  });
+
+  it('offers Reconnect in a scene once the automatic retries have ended', async () => {
+    // Regression for a scene that showed nothing but a red dot after a minute offline.
+    store.dispatch(setSessionLifecycle({ character: 'Aria', lifecycleState: 'entry-error' }));
+    renderWithProviders(
+      <GameWindow
+        characters={[aria, bianca]}
+        onModeChange={vi.fn()}
+        personaId={null}
+        sceneFeed={{
+          sceneId: '7',
+          interactions: [],
+          hasNextPage: false,
+          fetchNextPage: vi.fn(),
+        }}
+      />
+    );
+
+    expect(screen.getByText('Connection lost.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await waitFor(() => expect(reconnectMock).toHaveBeenCalledWith('Aria'));
+  });
+
+  it("shows the server's refusal in a scene instead of a lost connection", () => {
+    // Regression for a banner that said the connection was lost after a refusal.
+    store.dispatch(setSessionEntryError({ character: 'Aria', error: 'Aria cannot be played.' }));
+    store.dispatch(setSessionLifecycle({ character: 'Aria', lifecycleState: 'entry-error' }));
+    renderWithProviders(
+      <GameWindow
+        characters={[aria, bianca]}
+        onModeChange={vi.fn()}
+        personaId={null}
+        sceneFeed={{ sceneId: '7', interactions: [], hasNextPage: false, fetchNextPage: vi.fn() }}
+      />
+    );
+
+    expect(screen.getByText('Aria cannot be played.')).toBeInTheDocument();
+    expect(screen.queryByText('Connection lost.')).not.toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ vi.mock('@/store/hooks', () => ({
 }));
 
 vi.mock('@/hooks/useGameSocket', () => ({
-  useGameSocket: () => ({ connect: mockConnect }),
+  useGameSocket: () => ({ reconnect: mockConnect }),
 }));
 
 vi.mock('react-router-dom', () => ({
