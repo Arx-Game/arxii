@@ -110,7 +110,7 @@ class GameInviteViewSet(viewsets.ModelViewSet):
         token = request.data.get("token")
         if not token:
             return Response(
-                {"detail": "token is required."},
+                {"detail": "That invite link is incomplete."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:

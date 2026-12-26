@@ -500,9 +500,7 @@ def is_intangible(target: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     longer gates targeting (#4742); incorporeal protection is resistance.
     """
     return target.condition_instances.filter(
-        condition__category__grants_intangibility=True,
-        is_suppressed=False,
-        resolved_at__isnull=True,
+        in_force_q(), condition__category__grants_intangibility=True
     ).exists()
 
 
@@ -597,13 +595,13 @@ def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noq
 
 def _concealing_rows(handler: "ConditionHandler") -> list[ConditionInstance]:
     """The handler's active perception-concealing rows: the ``_concealing`` filter in Python."""
+    from world.conditions.handlers import is_active_at  # noqa: PLC0415
+
+    now = timezone.now()
     return [
         row
         for row in handler._rows  # noqa: SLF001 - the rows, unfiltered by suppression
-        if row.pk
-        and row.condition.category.conceals_from_perception
-        and not row.is_suppressed
-        and row.resolved_at is None
+        if row.pk and row.condition.category.conceals_from_perception and is_active_at(row, now)
     ]
 
 
@@ -682,11 +680,7 @@ def _refresh_room_if_concealing(
 def _concealing(instances: QuerySet[ConditionInstance]) -> QuerySet[ConditionInstance]:
     """The active perception-concealing instances among ``instances``: the one filter that
     ``active_concealments`` and ``concealed_from`` share."""
-    return instances.filter(
-        condition__category__conceals_from_perception=True,
-        is_suppressed=False,
-        resolved_at__isnull=True,
-    )
+    return instances.filter(in_force_q(), condition__category__conceals_from_perception=True)
 
 
 def active_concealments(target: "ObjectDB") -> QuerySet[ConditionInstance]:  # noqa: OBJECTDB_PARAM
@@ -877,28 +871,30 @@ def _build_bulk_context(
     target_ids = [t.pk for t in targets]
     template_ids = [t.pk for t in templates]
 
-    # Suppression filter matching get_active_conditions() default behavior
-    not_suppressed = Q(is_suppressed=False) | Q(
-        suppressed_until__isnull=False,
-        suppressed_until__lt=timezone.now(),
+    # 1. Every condition row on every target (1 query). A suppressed one takes no part
+    # in any rule, but it is still the bearer's one row for its condition, so another
+    # application lands on it and it stays suppressed.
+    rows = list(
+        ConditionInstance.objects.filter(target_id__in=target_ids).select_related(
+            "condition", "condition__category", "current_stage"
+        )
     )
-
-    # 1. All active (non-suppressed) condition instances for all targets (1 query)
-    all_instances = list(
-        ConditionInstance.objects.filter(
-            not_suppressed,
-            target_id__in=target_ids,
-        ).select_related("condition", "condition__category", "current_stage")
-    )
+    now = timezone.now()
+    all_instances = [
+        row
+        for row in rows
+        if not row.is_suppressed
+        or (row.suppressed_until is not None and row.suppressed_until < now)
+    ]
 
     active_by_target: dict[int, list[ConditionInstance]] = {}
     for inst in all_instances:
         active_by_target.setdefault(inst.target_id, []).append(inst)
 
-    # 2. Build existing pairs from all_instances (no extra query — m3 fix)
+    # 2. Build existing pairs from every row (no extra query — m3 fix)
     existing_pairs: dict[tuple[int, int], ConditionInstance] = {
         (inst.target_id, inst.condition_id): inst
-        for inst in all_instances
+        for inst in rows
         if inst.condition_id in template_ids
     }
 
@@ -4967,10 +4963,11 @@ def suppress_condition(
         return False
 
     instance.is_suppressed = True
-    if duration_rounds:
-        instance.suppressed_until = timezone.now() + timedelta(
-            seconds=duration_rounds * SECONDS_PER_ROUND
-        )
+    instance.suppressed_until = (
+        timezone.now() + timedelta(seconds=duration_rounds * SECONDS_PER_ROUND)
+        if duration_rounds
+        else None
+    )
     instance.save()
     _invalidate_condition_handler(target)
     _refresh_room_if_concealing(target, condition)
@@ -5282,10 +5279,7 @@ def has_death_deferred(character: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     ``world.combat.services``, which now delegates here.
     """
     return ConditionInstance.objects.filter(
-        target=character,
-        is_suppressed=False,
-        resolved_at__isnull=True,
-        condition__properties__name="death_deferred",
+        in_force_q(), target=character, condition__properties__name="death_deferred"
     ).exists()
 
 
@@ -6377,10 +6371,9 @@ def available_rally_holds(holds, context):
     selected = (
         ConditionInstance.objects.select_for_update()
         .filter(
+            in_force_q(),
             pk__in=[hold.pk for hold in holds],
-            resolved_at__isnull=True,
             awaiting_consent=False,
-            is_suppressed=False,
             is_aware=True,
         )
         .order_by("pk")
@@ -6511,9 +6504,7 @@ def attempt_break_free(  # noqa: PLR0913 - one keyword per thing a caller may br
 
     active = (
         ConditionInstance.objects.select_for_update()
-        .filter(
-            pk=instance.pk, resolved_at__isnull=True, is_suppressed=False, awaiting_consent=False
-        )
+        .filter(in_force_q(), pk=instance.pk, awaiting_consent=False)
         .first()
     )
     if active is None:

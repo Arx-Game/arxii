@@ -265,7 +265,7 @@ class CovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         # id/slug for a single verdict lookup, not a filtered list — not a FilterSet fit.
         role_param = request.query_params.get("role")  # noqa: USE_FILTERSET
         if not role_param:
-            return Response({"detail": "role is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Pick a role."}, status=status.HTTP_400_BAD_REQUEST)
         role_lookup = {"pk": int(role_param)} if role_param.isdigit() else {"slug": role_param}
         role = get_object_or_404(CovenantRole, **role_lookup)
         persona = self.acting_persona
@@ -690,7 +690,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         reassign_to_id = request.data.get("reassign_to")
         if reassign_to_id is None:
             return Response(
-                {"detail": "reassign_to is required when deleting a rank."},
+                {"detail": "Pick the rank its members move to."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         reassign_to = get_object_or_404(CovenantRank, pk=reassign_to_id)
@@ -720,7 +720,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         ordered_rank_ids = request.data.get("ordered_rank_ids")
         if covenant_id is None or ordered_rank_ids is None:
             return Response(
-                {"detail": "covenant and ordered_rank_ids are required."},
+                {"detail": "Pick a covenant and put its ranks in order."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         covenant = get_object_or_404(Covenant, pk=covenant_id)
@@ -755,7 +755,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         membership_id = request.data.get("membership")
         if membership_id is None:
             return Response(
-                {"detail": "membership is required."},
+                {"detail": "Pick a member."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         membership = get_object_or_404(CharacterCovenantRole, pk=membership_id)
@@ -794,7 +794,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         new_top_id = request.data.get("new_top_membership")
         if new_top_id is None:
             return Response(
-                {"detail": "new_top_membership is required."},
+                {"detail": "Pick who takes the top rank."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         new_top_membership = get_object_or_404(CharacterCovenantRole, pk=new_top_id)

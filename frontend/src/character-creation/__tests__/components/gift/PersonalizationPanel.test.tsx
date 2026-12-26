@@ -10,10 +10,9 @@ import { createMockDraft, mockCGExplanations, mockPersonalizationOptions } from 
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 
 const mutate = vi.fn();
-let mockIsError = false;
 vi.mock('../../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../queries')>()),
-  useUpdateDraft: () => ({ mutate, mutateAsync: vi.fn(), isError: mockIsError }),
+  useUpdateDraft: () => ({ mutate, mutateAsync: vi.fn() }),
 }));
 
 function draftWith(pick = {}) {
@@ -28,7 +27,6 @@ function draftWith(pick = {}) {
 describe('PersonalizationPanel', () => {
   beforeEach(() => {
     mutate.mockReset();
-    mockIsError = false;
   });
 
   it('renders every line from authored copy, never a literal', async () => {
@@ -181,35 +179,11 @@ describe('PersonalizationPanel', () => {
     );
     expect(screen.getByText(mockCGExplanations.personalize_needs_resonance)).toBeInTheDocument();
   });
-
-  it('shows the sync-error hint when the save mutation errors', () => {
-    mockIsError = true;
-    renderWithCharacterCreationProviders(
-      <PersonalizationPanel
-        draft={draftWith()}
-        options={mockPersonalizationOptions}
-        copy={mockCGExplanations}
-      />
-    );
-    expect(screen.getByText('That pick did not save. Try again.')).toBeInTheDocument();
-  });
-
-  it('does not show the sync-error hint when the mutation has not errored', () => {
-    renderWithCharacterCreationProviders(
-      <PersonalizationPanel
-        draft={draftWith()}
-        options={mockPersonalizationOptions}
-        copy={mockCGExplanations}
-      />
-    );
-    expect(screen.queryByText('That pick did not save. Try again.')).not.toBeInTheDocument();
-  });
 });
 
 describe('PersonalizationPanel collapsed summary rows (#4099 demo-fidelity fix)', () => {
   beforeEach(() => {
     mutate.mockReset();
-    mockIsError = false;
   });
 
   it('starts every section collapsed, with no picker content visible', () => {

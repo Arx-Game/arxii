@@ -58,6 +58,8 @@ class ConsequencePool(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def cached_consequences(self) -> list[WeightedConsequence]:
         """Resolved WeightedConsequences for this pool. Supports Prefetch(to_attr=).
 
+        Rows come in the order they were added, the parent's first.
+
         Returns elements compatible with select_consequence() — each exposes
         .outcome_tier, .weight, .label, and .character_loss.
 
@@ -69,12 +71,12 @@ class ConsequencePool(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         the parent row's weight with the child's weight_override).
         Single-depth inheritance only — callers must not chain parent lookups.
         """
-        own_entries = list(self.entries.select_related("consequence"))
+        own_entries = list(self.entries.select_related("consequence").order_by("pk"))
 
         if self.parent_id is None:
             return [_entry_to_weighted(e) for e in own_entries if not e.is_excluded]
 
-        parent_entries = list(self.parent.entries.select_related("consequence"))
+        parent_entries = list(self.parent.entries.select_related("consequence").order_by("pk"))
 
         # Build an ordered dict keyed by consequence_id so child rows can
         # override or remove parent rows while preserving insertion order.

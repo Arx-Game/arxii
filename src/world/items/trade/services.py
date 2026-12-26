@@ -133,8 +133,9 @@ def propose_trade(
     to ``ACTIVE`` — nobody gets items shoved at them by a target who never
     agreed to negotiate.
     """
+    # Outside the transaction, so that a refusal keeps the note it writes for staff.
+    require_can_propose(initiator_sheet, counterparty_sheet)
     with transaction.atomic():
-        require_can_propose(initiator_sheet, counterparty_sheet)
         session = TradeSession.objects.create(
             initiator_sheet=initiator_sheet,
             initiator_persona=worn_persona_of_sheet(initiator_sheet),
@@ -441,19 +442,17 @@ def _require_staged_coin(locked_session: TradeSession) -> None:
     moves first, so the counterparty may pay out of it, as in ``_transfer_staged_coin``.
     The refusal says who can't pay and no sum: the other side reads it too.
     """
-    from world.currency.models import CharacterPurse  # noqa: PLC0415
-    from world.currency.services import get_or_create_purse  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, lock_holders  # noqa: PLC0415
 
+    parties = (locked_session.initiator_sheet, locked_session.counterparty_sheet)
+    offers = (locked_session.initiator_coppers, locked_session.counterparty_coppers)
+    if not any(offers):
+        return
+    purses = lock_holders(*(get_or_create_purse(sheet) for sheet in parties))
     received = 0
-    for sheet, offered in (
-        (locked_session.initiator_sheet, locked_session.initiator_coppers),
-        (locked_session.counterparty_sheet, locked_session.counterparty_coppers),
-    ):
-        if offered:
-            purse_pk = get_or_create_purse(sheet).pk
-            purse = CharacterPurse.objects.select_for_update().get(pk=purse_pk)
-            if purse.balance + received < offered:
-                raise TradeCoinShort(locked_session.name_of(sheet.pk))
+    for sheet, offered, purse in zip(parties, offers, purses, strict=True):
+        if offered and purse.balance + received < offered:
+            raise TradeCoinShort(locked_session.name_of(sheet.pk))
         received = offered
 
 

@@ -5,7 +5,9 @@ for-room resolver the RoomPanel button uses, and the two public catalogs
 (room size tiers, decoration templates).
 """
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -182,6 +184,26 @@ class ManagerDetailTests(ManagerApiBase):
         with self.assertNumQueries(8):
             response = client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    @tag("regression")
+    def test_the_rooms_owners_are_read_together(self) -> None:
+        """Regression for one read of the owners per room of the building."""
+        client = self.api_as(self.owner_sheet.character)
+
+        def reads_of_owners() -> int:
+            for profile in RoomProfile.objects.filter(area=self.building.area):
+                del profile.cached_location_ownerships
+            with CaptureQueriesContext(connection) as asked:
+                response = client.get(self._url())
+            self.assertTrue(all(row["may_appoint_trustee"] for row in response.json()["rooms"]))
+            table = LocationOwnership._meta.db_table
+            return sum(f'FROM "{table}"' in query["sql"] for query in asked)
+
+        client.get(self._url())
+        before = reads_of_owners()
+        for name in ("Cellar", "Loft", "Pantry"):
+            _room_in(self.building.area, size=self.snug, name=name)
+        self.assertEqual(reads_of_owners(), before)
 
 
 class ForRoomResolverTests(ManagerApiBase):

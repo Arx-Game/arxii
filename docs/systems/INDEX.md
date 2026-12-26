@@ -2068,7 +2068,8 @@ shapeshift lifecycle.
   `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
   sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
-  `switch_form(character, target_form)`, `revert_to_true_form(character)`,
+  `switch_form(character, target_form)`, `revert_to_true_form(character)` (with no true form
+  on record the body goes back to no active form),
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
   `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
   / `real_traits` / `FaceRead` (one reading of a face per render)
@@ -2441,7 +2442,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   without one writer's own row), `resolve_area_art(room_profile)` (#3477 — a room's own
   `ObjectDisplayData.thumbnail` wins outright, else most-specific-wins up `Area.art`, mirroring
   `get_effective_climate`), `character_comfort_summary()`/`comfort_mitigation()` (per-character
-  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/`tenancies_for()`/
+  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/
+  `rooms_owned_by(persona, profiles)` (the same rule for many rooms in one read)/`tenancies_for()`/
   `has_standing(persona, room, at_least=LocationRole.…)`/`role_at()`/`can_grant()` (ownership and
   access-ladder lookups; **`is_tenant()` was REMOVED in #3902** — it meant "holds any grant" and
   became a silent "guest included" once grants gained a rung, so the eleven call sites that
@@ -3046,8 +3048,8 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
 - **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
   that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
-  so a reader's own cut (the author's muted responders) goes to the serializer as
-  `context["responses"]` and is never written on the entry. `create_journal_entry` stores one
+  so the author's own cut (without the responders they muted) is made by
+  `JournalEntryDetailSerializer.get_responses` and is never written on the entry. `create_journal_entry` stores one
   tag for spellings that differ in case or outer spaces and drops blank ones; a response is
   dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`
@@ -3962,7 +3964,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   roster-specific `tenure` arg). See [character_creation.md](character_creation.md#email-notifications-2162).
 - **Lineage stage: the beginning's route (#3617, #4395):** each beginning carries one
   `OriginTemplate` (its family route, formerly the "Upbringing" pick; since #4395
-  assigned with the beginning by `services.route_for_beginning`/`assign_route`, never
+  assigned with the beginning by `services.route_for_beginning`/`assign_route` (saving one on the
+  Upbringing Builder also gives it to the drafts that chose the beginning while it had none), never
   picked) with a CG point cost and a family path (claim a staff-authored family, name a
   new one, or none); a general write-in question never shows
   (`questionnaire.is_general_write_in`). Authoring recipes (a route, an orphan, a family with influence, a
@@ -5121,8 +5124,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.
-  - `create_scene_in_room(room, *, name, privacy_mode, event=None)` (`place_services.py`, #5753) —
-    the one creator of a scene held in a room; announces it to the room when it commits.
+  - `create_scene_in_room(room, *, name, privacy_mode, event=None, by_account=None)`
+    (`place_services.py`, #5753) — the one creator of a scene held in a room; announces it to the
+    room when it commits, on the web and on telnet.
   - `ensure_scene_for_location(room, privacy_mode=None)` (`place_services.py`) — find-or-create the
     active scene for a room. Returns the existing active scene unchanged (caller's `privacy_mode`
     ignored on reuse); when creating, derives `privacy_mode` from the room when omitted —
@@ -6363,7 +6367,9 @@ register as additional kinds.
 - **Interaction state machine:** ephemeral `InteractionSession` (lives in caller's
   session for one interaction). `start_interaction(role, persona, character, npc_persona=None)`
   → `available_offers(session)` (single-predicate filtered) → `resolve_offer(session, offer)`
-  → `end_interaction(session)`. For class-2+ NPCs `resolve_offer` adds each non-final
+  → `end_interaction(session)`. `missions_offered_by(roles, persona=, character=)` asks the same
+  rule for many roles at once, for a list that sends her to them (`mission opportunities`).
+  For class-2+ NPCs `resolve_offer` adds each non-final
   choice's rapport to `NPCStanding.affection` after its effect succeeds (a refused offer
   moves nothing), and `end_interaction` writes no affection, only makes sure the row exists.
 - **Predicate engine reuse:** `world.predicates` (shared utility — see entry below).
@@ -6422,7 +6428,8 @@ Every arrival announces whatever moved the character (#5534): a quiet move and s
 `tel/quiet` still re-roll and announce, a hidden login and a dreamwalk announce the
 same nameless line. One concealment roll per room per visit
 (`.ndb` anti-spam token); arriving re-rolls automatically — failure strips the
-stance quietly and the arrival is a normal visible one.
+stance and the arrival is a normal visible one. The room is not told of the attempt; the
+character alone reads `SEEN_ON_ARRIVAL_LINE`, as one still hidden reads `SLIP_IN_LINE`.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
@@ -6766,7 +6773,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
   giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
   wait can be taken again, at once too),
-  `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
+  `services/opportunities.py` (here/nearby/your-orgs discovery; an organization's mission is
+  listed only while `npc_would_offer` says its NPC would offer it), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
   an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
@@ -6898,7 +6906,10 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   purse-drain config: `drain_percent`/`floor_coppers`; the "Somehow Always Broke" sidecar,
   in `currency` not `distinctions` per ADR-0010), `PurseDrainWeek` (#2613 — per-holder
   per-week baseline persisted between the `SNAPSHOT` and `DRAIN` cron bands + drain audit row)
-- **Key functions (`world/currency/services.py`):** `transfer`, `accrue_income_stream`
+- **Key functions (`world/currency/services.py`):** `transfer`, `lock_holders` (locks every purse
+  and treasury money moves between, always in one order, so two people who pay each other at the
+  same moment both pay; a caller with several payments in one transaction calls it first),
+  `accrue_income_stream`
   (weekly pool growth), `collect_org_income` (the dispatch: check → band pct → graft →
   per-stream proportional landing), `improve_org_domain` (Domain Investment check → gross
   bump + graft crackdown), `process_income_stream(stream, amount)` (landing path),
@@ -7209,6 +7220,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   - `complete_building_construction(project) -> Building` — runs at project completion;
     spawns Building, snapshots materials, deletes consumed instances, and hands the
     building to the project's owner (`hand_over_building`)
+  - `set_building_owner(building, persona)` (`world.buildings.handover_services`) writes `Building.owner_persona` and
+    counts the prestige of the earlier and the new owner again; an estate uses it too
   - `hand_over_building(building, persona, *, notes)` (`world.buildings.handover_services`,
     #5766) — the one place a character is given a building, whether granted, built or
     bought: the deed (`transfer_ownership` of the area) and `Building.owner_persona` move
@@ -7297,7 +7310,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
   - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
-    included, #5766) / `rename_exit`
+    included, #5766) / `rename_exit`. These two and `dig_room` refuse a name or alias that
+    another exit of the room already has
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7325,8 +7339,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
   at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
-  payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
-  queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
+  payload — rooms w/ sizes+grid+tenancies+`may_appoint_trustee`, exits, budget, floors;
+  pinned at 12 queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
   `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
   `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
@@ -8303,7 +8317,9 @@ Unified modifier system — categories, types, sources, and per-character modifi
   from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
   `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
   the door (`holding_halves`). `window open` / `window close` still ask about the room the window
-  is in (`door=False`). An apartment door ignores a lock or bars on the way out. Where the two exits
+  is in (`door=False`). When `link_rooms` makes a way round a held door, a lock or bars that would
+  turn to the other room move to the door's other exit, and the link is refused where neither exit
+  would still guard the same room (`guards_turned_by_a_new_way`, `move_guard`). An apartment door ignores a lock or bars on the way out. Where the two exits
   guard different rooms, the person has standing in both, and each room has another way out that is
   not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
   `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
@@ -10583,7 +10599,10 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. It waits for a player whom
-    the opening cast struck and who has not joined, except when everybody else flees. Every new
+    the opening cast struck and who has not joined, except when everybody else flees. That player's
+    page finds the new fight through the `combat_encounter_state` ping. Whoever a cast struck,
+    also in a fight that already runs, reads "You were attacked." and gets Join Encounter while the
+    server would seat them (`may_join_after_attack` on the encounter, shown by `CombatTurnPanel`). Every new
     declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
@@ -10787,7 +10806,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     (`notify_encounter_changed`, `notify_encounter_changed_on_commit`,
     `notify_room_encounters_on_commit`) sends the slim `combat_encounter_state` WS ping
     (`CombatEncounterStatePayload`) after `resolve_round` and after any move commits; the
-    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter.
+    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter. A round's
+    result lines ask for the same read, and `combat/encounterRefresh.ts` turns the burst into
+    one: a new frame that reads the encounter goes through it, never `invalidateQueries`.
   - PC hop budget: `world/combat/services/movement_budget.py` (`active_combat_participant`,
     `hops_for`, `hops_left`, `spend_combat_hop`), `CombatParticipant.hops_used` reset in
     `begin_declaration_phase`, gated by `CombatMovementPrerequisite` on
@@ -10999,6 +11020,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `Technique.hit_narration` / `miss_narration` (#3554, ADR-0272): authored OUTCOME
     head for a technique, `{actor}`/`{target}` required, spliced by
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
+    (a successful technique that deals no damage lands; it is not told as a miss)
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
     services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes
@@ -12937,6 +12959,15 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
 
 ---
 
+### Refusals a player reads
+
+The web client prints the server's refusal as it is, so every refusal is a sentence in plain
+words. `web.api.exceptions.plain_errors` says the REST framework's own sentences ("This field
+is required.", 'Invalid pk "5" - object does not exist.') again with the name of the thing
+("Title is missing."). The exception handler applies it; a view that answers
+`serializer.errors` by hand calls it itself. The client (`frontend/src/lib/errors.ts`) puts no
+field name in front, and reads the sentences of a nested body such as `draft_data`.
+
 ## Player Submissions & Staff Inbox
 
 Player-to-staff contact surfaces plus the unified staff triage inbox.
@@ -13088,6 +13119,10 @@ WebSocket-based game interface for MUD interaction.
   open), `CHARACTER_DIED`, `ESTATE_SETTLEMENT_OPENED` and `OOB`.
   `src/web/tests/test_message_type_parity.py` fails when a server type has no case in
   `frontend/src/hooks/types.ts`.
+- **A game Server stopped and started alone:** the Portal keeps the web sockets, but no
+  character is in the world on them. After a cold start `portal_sessions_sync`
+  (`server/conf/sessionhandler.py`) closes each signed-in web socket that holds no
+  character, with no reason, so the client connects again and takes its character up.
 - **Source:** `frontend/src/game/`
 
 ### Roster UI

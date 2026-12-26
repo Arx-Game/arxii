@@ -28,10 +28,13 @@ from world.items.factories import (
     wire_enchanting_crafting,
 )
 from world.items.models import ItemInstance, OwnershipEvent
+from world.items.trade.exceptions import TradeNotReceptive
 from world.items.trade.models import TradeSession
+from world.items.trade.services import propose_trade
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.block_services import create_block
+from world.scenes.models import BlockContactFlag
 from world.scenes.services import create_mask, set_active_persona
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
 from world.traits.models import Trait
@@ -656,6 +659,20 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
             self.assertEqual(refused.message, f"{face.name} is not receptive.")
             self.assertEqual((self.frames(self.ysmay), self.frames(self.hobb)), ([], []))
             self.assertEqual(self.shown_to(viewer), [])
+
+    def test_the_refused_offer_leaves_its_note_for_staff(self) -> None:
+        """Regression for an offer that the trade service itself refuses because of a block: the
+        note for staff was undone with it."""
+        create_block(
+            blocker_account=self.account_of(self.hobb),
+            blocker_persona=self.face_of(self.hobb),
+            blocked_persona=self.face_of(self.ysmay),
+            reason="journey",
+        )
+        with self.assertRaises(TradeNotReceptive):
+            propose_trade(sheet_of(self.ysmay), sheet_of(self.hobb))
+        self.assertEqual(BlockContactFlag.objects.count(), 1)
+        self.assertFalse(TradeSession.objects.exists())
 
     def test_a_story_npc_trades_only_while_somebody_plays_it(self) -> None:
         """Regression for #5758. A story NPC stands here and its GM is away: no Trade, and a

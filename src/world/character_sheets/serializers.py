@@ -2554,6 +2554,8 @@ def get_character_sheet_queryset() -> QuerySet[CharacterSheet]:
     needs.  This function deduplicates them and returns a single queryset
     that satisfies every builder.
     """
+    from world.conditions.services import in_force_q  # noqa: PLC0415
+
     seen_select: set[str] = set()
     all_select: list[str] = []
     seen_prefetch: set[str] = set()
@@ -2592,10 +2594,7 @@ def get_character_sheet_queryset() -> QuerySet[CharacterSheet]:
                 "character__condition_instances",
                 queryset=ConditionInstance.objects.select_related(
                     "condition", "current_stage"
-                ).filter(
-                    is_suppressed=False,
-                    resolved_at__isnull=True,
-                ),
+                ).filter(in_force_q()),
                 to_attr="cached_active_conditions",
             )
         )

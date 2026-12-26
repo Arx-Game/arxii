@@ -91,6 +91,7 @@ import { pendingNpcResponse, poseCarryingAction } from '@/gm/npcs/pendingNpcResp
 import { useNpcOffersQuery } from '@/gm/npcs/queries';
 import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
+import { CheckCallPromptCard } from '@/scenes/components/CheckCallPromptCard';
 import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
 import { TradeWindow } from '@/trade';
@@ -471,6 +472,7 @@ function GameCenter({
       <NudgeConsentPrompt characterId={characterId} />
       <TradeWindow characterId={characterId} present={present} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
+      {sceneId && <CheckCallPromptCard />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
         <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} yieldsHeight />

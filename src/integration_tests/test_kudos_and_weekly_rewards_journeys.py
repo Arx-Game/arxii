@@ -185,10 +185,10 @@ class KudosForAPose(_TheLanternAtSupper):
         self.refused(claim(dear.pk, 2), "Invalid amount for this conversion rate.")
         self.refused(claim(closed.pk, 1), "Invalid or inactive claim category.")
         self.refused(claim(99999, 1), "Invalid or inactive claim category.")
-        self.refused(claim(fair.pk, "all"), "amount must be an integer.")
+        self.refused(claim(fair.pk, "all"), "The amount must be a whole number.")
         self.refused(
             client.post(CLAIM, {"amount": 1}, format="json"),
-            "claim_category_id and amount are required.",
+            "Pick what to claim and how much.",
         )
         self.assertEqual(client.get(DASHBOARD).json()["kudos"]["current_available"], 2)
 

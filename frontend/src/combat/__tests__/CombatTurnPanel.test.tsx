@@ -30,6 +30,7 @@ vi.mock('@/combat/queries', () => ({
   useRallyResonances: vi.fn(() => ({ data: undefined })),
   useUpgradeCombo: vi.fn(),
   useDispatchPlayerAction: vi.fn(),
+  useRegistryDispatch: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useAvailableActions: vi.fn().mockReturnValue({
     data: [],
     isLoading: false,
@@ -145,7 +146,7 @@ import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import type { CheckWheelPayload } from '@/checks/types';
 import { CombatTurnPanel } from '../CombatTurnPanel';
-import type { EncounterDetail, Participant } from '../types';
+import type { EncounterDetail, Opponent, Participant } from '../types';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -174,6 +175,7 @@ function mockEncounter(overrides?: Partial<EncounterDetail>) {
     scene: 1,
     round_number: 1,
     is_participant: true,
+    may_join_after_attack: false,
     is_gm: false,
     objective: null,
     standoff: null,
@@ -1097,6 +1099,17 @@ describe('CombatTurnPanel — forced escape banner wiring (#983)', () => {
   });
 });
 
+/** Only the fields the panel reads to find the viewer among the opponents. */
+const mockOpponent = (fields: Pick<Opponent, 'persona_id' | 'status'>) =>
+  ({
+    id: 7,
+    name: 'Corwin',
+    allegiance: 'enemy',
+    active_conditions: [],
+    harvest_offers: [],
+    ...fields,
+  }) as unknown as Opponent;
+
 describe('CombatTurnPanel — Open Encounter join/leave', () => {
   it('shows Join button for non-participant in open encounter between rounds', () => {
     mockEncounter({
@@ -1159,6 +1172,39 @@ describe('CombatTurnPanel — Open Encounter join/leave', () => {
       wrapper: createWrapper(),
     });
     expect(screen.queryByTestId('open-encounter-join-btn')).not.toBeInTheDocument();
+  });
+
+  // Regression for a fight begun by a cast at a player: the round waited for them to join, and
+  // their page called them an observer and had no way in.
+  it.each(['declaring', 'between_rounds'] as const)(
+    'lets the player whom a cast struck join while the fight is %s',
+    (status) => {
+      mockEncounter({
+        encounter_type: 'party_combat',
+        status,
+        is_participant: false,
+        may_join_after_attack: true,
+      });
+      render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+        wrapper: createWrapper(),
+      });
+      expect(screen.getByRole('button', { name: 'Join Encounter' })).toBeEnabled();
+      expect(screen.getByText('You were attacked.')).toBeInTheDocument();
+    }
+  );
+
+  it('offers no way in, and tells of no attack, when the server says there is none', () => {
+    mockEncounter({
+      encounter_type: 'party_combat',
+      status: 'declaring',
+      is_participant: false,
+      opponents: [mockOpponent({ persona_id: 500, status: 'active' })],
+    });
+    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.queryByTestId('open-encounter-join-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText('You were attacked.')).not.toBeInTheDocument();
   });
 });
 

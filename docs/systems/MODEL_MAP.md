@@ -4458,6 +4458,7 @@
 - `get_or_create_treasury(organization: 'Organization') -> 'OrganizationTreasury'`
 - `improve_org_domain(*, organization: 'Organization', character) -> 'ImprovementResult' - One domain-investment attempt (#930): Scholarship/Economics against the ledgers.`
 - `invest_in_business(business: 'Business', *, amount: 'int') -> 'Business' - Sink owner money into a venture (#929); investment raises the level.`
+- `lock_holders(*holders: 'Holder') -> 'list[Holder]' - Lock every purse and treasury money moves between, and return them in the order given.`
 - `mint_favor_token(org: 'Organization', recipient_character: 'CharacterSheet', *, provenance_note: 'str') -> 'FavorTokenDetails' - Mint a Golden Hare: one deed done for ``org``, now a physical coin (#2428).`
 - `mint_instrument(*, denomination: 'str', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a physical coin (face value + mint fee).`
 - `mint_loose_cache(*, amount: 'int', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a loose-coin cache item (#1909).`
@@ -4654,7 +4655,7 @@
 - `dreamwalk_candidates_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Bonded characters ``sheet`` could dreamwalk to right now (#3003).`
 - `dreamwalk_host_of(sheet: 'CharacterSheet') -> 'CharacterSheet | None' - The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.`
 - `end_dreamwalk(sheet: 'CharacterSheet') -> 'ObjectDB | None' - Clear any dreamwalk and return the host's location (the wake escape lever).`
-- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room for a physical waking room.`
+- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room perceived from ``room``.`
 - `has_dream_bond(source_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'bool' - Check if the source has a thread or soul tether bond to the target.`
 - `start_dreamwalk(*, dreamer: 'CharacterSheet', host: 'CharacterSheet') -> 'DreamwalkPresence' - Anchor ``dreamer``'s perception to ``host``'s dreamspace (idempotent).`
 
@@ -6560,6 +6561,7 @@
 - `felt_exposure(room: 'DefaultObject', *, stat_key: 'StatKey') -> 'int' - A room's *felt* exposure on one axis, after enclosure sheltering (#1514, #1522).`
 - `felt_reading(room: 'DefaultObject', *, stat_key: 'StatKey', exclude_source: 'str' = '') -> 'FeltReading' - A room's felt reading on one axis, optionally without one source's row (#5018).`
 - `felt_readings(room: 'DefaultObject', stat_keys: 'Iterable[StatKey]') -> 'dict[StatKey, FeltReading]' - The room's felt reading on each of ``stat_keys``, as ``felt_reading`` gives one (#5125).`
+- `fill_cold_lists(owners: 'Iterable[Any]', name: 'str', load: 'Callable[[list[int]], Iterable[tuple[int, Any]]]') -> 'None' - Fill the kept list ``name`` of every owner that has none yet, in one query.`
 - `get_effective_climate(area: 'Area | None') -> 'Climate | None' - Walk up the area hierarchy to the nearest climate assignment (#1522).`
 - `grant_tenancy(*, kind: 'str', area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None, tenant_persona: 'Persona | None' = None, tenant_organization: 'Organization | None' = None, granted_by: 'Persona | None' = None, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - Create a new LocationTenancy row at rung ``kind`` (#3902).`
 - `has_standing(persona: 'Persona | None', room: 'DefaultObject', *, at_least: 'str' = LocationRole.GUEST) -> 'bool' - Whether ``persona`` holds at least ``at_least`` at ``room`` (#3902).`
@@ -6575,6 +6577,7 @@
 - `room_discomfort(room: 'DefaultObject') -> 'int' - Total residual environmental discomfort at a room (#1514, #1522).`
 - `room_enclosure(room: 'DefaultObject') -> 'RoomEnclosure' - The room's enclosure level (#1514); ``WALLED`` (a normal indoor room) if no profile.`
 - `room_exposure_breakdown(room: 'DefaultObject') -> 'list[AxisBreakdown]' - Per-axis pressure/mitigation/net for a room — the build-HUD's engine (#1514).`
+- `rooms_owned_by(persona: 'Persona', profiles: 'list[RoomProfile]') -> 'set[int]' - The pks of the rooms among ``profiles`` that ``is_owner`` gives ``persona``.`
 - `set_primary_home(*, persona: 'Persona', room: 'DefaultObject', notes: 'str' = '') -> 'LocationTenancy' - Designate a room the persona may live in as their home (#670, #2036).`
 - `set_residence(*, character: 'DefaultObject', room: 'DefaultObject') -> 'None' - Set a character's primary residence (#1514).`
 - `set_room_display_data(*, room: 'DefaultObject', persona: 'Persona | None' = None, name: 'str | None' = None, description: 'str | None' = None, is_public: 'bool | None' = None, bypass_ownership: 'bool' = False) -> 'None' - Owner-or-tenant-gated edit of a room's display name, description, and public listing.`
@@ -9317,6 +9320,7 @@
 - `format_offer_price(price: 'OfferPrice') -> 'str' - The trainer-menu line for ``price``, the same words on the web and in telnet (#4457).`
 - `incur_npc_debt(standing: 'NPCStanding', amount: 'int', *, current_affection: 'int', current_missions_completed: 'int') -> 'NPCStanding' - Add ``amount`` to ``standing.debt`` and re-stamp the repayment baseline.`
 - `mission_pool_count(*, role: 'NPCRole', persona: 'Persona', npc_persona: 'Persona | None') -> 'int' - POOL offer count to surface for ``persona`` at this NPC (#726, #1020).`
+- `missions_offered_by(roles: 'QuerySet[NPCRole]', *, persona: 'Persona', character: 'Character') -> 'list[NPCServiceOffer]' - The missions these NPCs would offer ``character``, for a page that points her to them.`
 - `npc_would_offer(offer: 'NPCServiceOffer', *, character: 'Character', npc_persona: 'Persona | None') -> 'bool' - Whether an NPC of the offer's role would show it to ``character`` if she spoke to them now.`
 - `outstanding_debt(standing: 'NPCStanding', *, current_affection: 'int', current_missions_completed: 'int', affection_divisor: 'int', mission_divisor: 'int') -> 'int' - Derive-on-read: net ``standing.debt`` against progress since the baseline.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`

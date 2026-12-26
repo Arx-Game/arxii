@@ -123,6 +123,8 @@ complete_voyage(voyage, caller=persona)   # Pay all remaining AP, fast-forward t
 abandon_voyage(voyage, caller=persona)    # End voyage at current hub
 ```
 
+- **One at a time:** `start_voyage` is refused while the leader is aboard a voyage that is a
+  draft or in transit.
 - **Leader authority:** Only the leader can advance/complete. Any participant can abandon (non-leader only removes themselves).
 - **Partial failure:** Participants who can't afford AP are left at the current hub. If the caller can't afford AP, the advance fails atomically.
 - **Auto-complete:** When `advance_leg` reaches the final hub, voyage status → ARRIVED.

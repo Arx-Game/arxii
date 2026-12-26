@@ -27,7 +27,8 @@ RP hubs over one crowded square; the description belongs to the player
 - **`FinishingPass`** — the buyer's one-shot right to name/describe the
   piece (stamps designer credit).
 - **`CraftingServiceOffer`** — crafter, `recipe_kind`
-  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop.
+  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop. A crafter offers
+  facet or style work, the two kinds a buyer can name a target for.
   `min_regard` (#2995, nullable) is the same reserved-access gate, a no-op
   when `crafter_persona` is a PC (`NpcRegard` never holds a PC's opinion,
   ADR-0085).
@@ -76,7 +77,7 @@ with the seller (`holding.leave_contents`). What in it already belongs to the bu
 **A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls
 `prepare_craft` (every check of the work), takes the fee and then calls `perform_craft`.
-`purchase_ware` asks `currency.services.require_funds` for the whole price before it pays
+`purchase_ware` locks every purse it pays from and to (`currency.services.lock_holders`), then asks `currency.services.require_funds` for the whole price before it pays
 the seller and the stall's host in two transfers. A buyer whose crafter is short of action
 points or anima reads a line about the crafter, without the crafter's numbers (#5775).
 
@@ -151,7 +152,7 @@ unchanged.
   `/api/items/service-offers/` (shop directory — advertises only; using a
   service means visiting the shop), `/api/items/finishing-passes/` (the bought pieces that
   still wait for a name from the face the request acts as, #5757).
-- Web: `/market` — `MarketPage` (browse/buy + directory + the bought pieces that
+- Web: `/market`, linked in the header's World menu for a signed-in player — `MarketPage` (browse/buy + directory + the bought pieces that
   wait for a name, with `FinishWareForm`, which opens when one is bought, #5757 +
   `CommissionDialog`, the commission form with Name, Description, Dedicate to and an
   examine preview, #4512).

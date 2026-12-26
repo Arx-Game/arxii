@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.items.crafting.services import CraftingQuoteCost
     from world.items.models import ItemFacet, ItemInstance, ItemTemplate
     from world.magic.models import Facet
 
@@ -142,6 +143,26 @@ def _worked_in_message(name: str, item_instance: ItemInstance, result: Any) -> s
     return f"You work {name} into {item_instance.display_name} ({tier} quality)."
 
 
+def _cost_line(costs: CraftingQuoteCost) -> str:
+    """What an attempt takes, each amount beside what the crafter has."""
+    parts = [
+        f"{amount} {name} (you have {have})"
+        for amount, name, have in (
+            (costs.action_points, "action points", costs.action_points_have),
+            (costs.anima, "anima", costs.anima_have),
+        )
+        if amount
+    ]
+    for material in costs.materials:
+        notes = [f"you have {material['have']}"]
+        if material["min_quality_name"]:
+            notes.append(f"{material['min_quality_name']} or better")
+        if material["is_optional"]:
+            notes.append("optional")
+        parts.append(f"{material['quantity_required']} {material['name']} ({', '.join(notes)})")
+    return ", ".join(parts) or "nothing"
+
+
 @dataclass
 class CraftQuoteAction(Action):
     """Say what a facet or style attempt on a held piece would cost, and nothing more.
@@ -188,7 +209,7 @@ class CraftQuoteAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"Cost: {quote.costs}. Affordable: {quote.affordable}. "
+                f"Cost: {_cost_line(quote.costs)}. Affordable: {quote.affordable}. "
                 f"Max quality tier: {quote.max_quality_tier}."
             ),
         )

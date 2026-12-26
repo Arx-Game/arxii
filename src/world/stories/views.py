@@ -614,7 +614,8 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         owner-appropriate progress record so the story can run:
 
         - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
-        - GROUP: creates GroupStoryProgress for the given gm_table
+        - GROUP: creates GroupStoryProgress for the given gm_table and puts the story
+          at that table, so its GM runs it
         - GLOBAL: creates the GlobalStoryProgress singleton
 
         The owner <-> target invariant, AND (for GLOBAL) the
@@ -629,6 +630,7 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
             create_global_progress,
             create_group_progress,
         )
+        from world.stories.services.tables import assign_story_to_table  # noqa: PLC0415
 
         story = self.get_object()
         ser = AssignStoryInputSerializer(
@@ -647,6 +649,7 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
             elif owner == StoryOwner.GROUP:
                 story.save(update_fields=["owner"])
                 create_group_progress(story=story, gm_table=data["gm_table"])
+                assign_story_to_table(story=story, table=data["gm_table"])
             else:  # StoryOwner.GLOBAL
                 story.save(update_fields=["owner"])
                 create_global_progress(story=story)

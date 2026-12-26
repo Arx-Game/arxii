@@ -1365,6 +1365,12 @@ player's private-scene poses, while an account that was in the scene (a `ScenePa
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
 (`CanViewInteraction` was removed), so it opens exactly what the list shows.
 
+Every arm of `visible_to` reads up to one day ahead of the clock and no further. The interaction
+table has a partition for each month until the end of 2030, and a read with no upper bound makes
+Postgres plan all of them. A new arm, or a new sub-query on the table, takes the same bound. A
+filter on top of the gate matches lines by id (`pk__in`, as `relevant=1` does): joined to a table
+with many rows for one line, the statement needs a `DISTINCT` and takes longer to plan than to run.
+
 Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) ask two
 things (#5741): the line is this player's own, and the player still plays that character. The next
 player of the character may do neither, and a player who has left may do neither. `InteractionQuerySet.written_by_player` finds
@@ -1643,7 +1649,9 @@ from world.scenes.scene_admin_services import finish_scene_full
 #        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
 # The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
 # completed event and the last person leaving. A fight or duel does not end its scene.
-# by_account is accepted for call-site symmetry but is not forwarded downstream.
+# Telnet players in the room are told in a line of text (tell_telnet_of_scene), as they are
+# when any scene begins (create_scene_in_room). by_account is whoever a command answered
+# already, so they are left out of that line.
 finish_scene_full(scene, by_account=None) -> None
 ```
 
@@ -1681,9 +1689,14 @@ from world.scenes.scene_admin_services import enroll_present_table_gms
 enroll_present_table_gms(scene, room) -> None
 ```
 
-Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene) and
-again on the mid-scene join branch (existing scene), so a table-owning GM arriving after scene
-start still gets flagged.
+Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene),
+on the mid-scene join branch (existing scene), and by `Room.at_object_receive` for every
+character who arrives while a scene runs. So the GM runs the scene whoever was in the room first:
+a GM who starts a session from the event's page and walks in, or who begins the scene alone and
+waits for the players.
+
+A check such a GM calls is answered from `CheckCallPromptCard`, on the scene's page and on the
+game page, where the players are.
 
 **`GrantSceneGMAction`** (`key="grant_scene_gm"`, `src/actions/definitions/scenes.py`) is the
 fallback for cases auto-detection can't reach (pickup games, guest players, an Assistant GM the
@@ -2143,7 +2156,9 @@ untyped text is gone. Above the column sit the player's filter chips (#3856 PR 2
 `frontend/src/game/feedChips.ts`, `FeedChipStrip.tsx`): each chip owns a set of
 kinds, a press shows or hides them, All is the master switch, a right-click edits
 the chip (name, kinds, wake, delete), up to three custom chips; a kind no chip owns
-still shows unless All is off. Showing and waking are separate: only kinds under a
+still shows unless All is off. Below 768px the chips are one row that scrolls sideways, with
+All always in sight, and the empty writing box is two lines and not five, so that the story
+keeps the height; the box still grows with what is written. Showing and waking are separate: only kinds under a
 chip set to wake badge the top bar and puppet tabs. Any block minimizes to a stub or
 leaves the viewer's own view (`FeedBlockFrame`); nothing is deleted for others. In the
 live column, `Show hidden` below the chips clears the active character's dismissed
@@ -2687,6 +2702,9 @@ the command. A companion's pose goes to the room, so the composer refuses to sen
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
 that is so for an answer as for any other table talk. For the people at the place that line is
 the echo of the row (`echo_to`), so no page shows table talk twice.
+
+The words that leak from a mutter are drawn once (`mutter_fragment`), so the telnet line, the
+live row and the log hold the same ones.
 
 Private words are recorded before anyone hears them: a whisper or a mutter that is refused (a
 block, an IC mute) reaches nobody, on telnet either. `idempotent_record_interaction(broadcast=...)`

@@ -220,8 +220,8 @@ export async function fetchWaitingStep(): Promise<WaitingStep | null> {
 /** Builds the Error to throw for a failed /auth/signup response. Tries, in
  * order: the allauth `detail` field, aggregated `errors` array messages
  * (allauth validation errors), a 409-specific duplicate-account message, a
- * 5xx-specific message, then a generic fallback. */
-async function buildRegistrationError(res: Response): Promise<Error> {
+ * refused invite, a 5xx-specific message, then a generic fallback. */
+async function buildRegistrationError(res: Response, usedInvite: boolean): Promise<Error> {
   // A 500 returns Django's HTML error page — never feed that to res.json() (#3193)
   const errorData = (await res.json().catch(() => null)) ?? {};
   console.error('Registration error response:', res.status, errorData);
@@ -246,6 +246,14 @@ async function buildRegistrationError(res: Response): Promise<Error> {
   // Provide specific message for 409 Conflict (duplicate username/email)
   if (res.status === 409) {
     return new Error('Username or email already exists');
+  }
+
+  // The server never says why it refused an invite, so this names both things to check.
+  if (usedInvite && errorData.status === 403) {
+    return new Error(
+      'This invite was not accepted. Use the email address the invite was sent to. ' +
+        'If that is the address above, ask staff for a new invite.'
+    );
   }
 
   if (res.status >= 500) {
@@ -288,7 +296,7 @@ export async function postRegister(data: {
   }
 
   if (!res.ok) {
-    throw await buildRegistrationError(res);
+    throw await buildRegistrationError(res, Boolean(data.inviteToken));
   }
 
   // Registration completed without email verification required

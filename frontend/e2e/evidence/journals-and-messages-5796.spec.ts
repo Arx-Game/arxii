@@ -146,7 +146,7 @@ test('a refused letter says why', async ({ page }, info) => {
   });
   await page.route('**/api/roster/mail/', (route) =>
     route.request().method() === 'POST'
-      ? route.fulfill({ status: 400, json: { subject: ['This field may not be blank.'] } })
+      ? route.fulfill({ status: 400, json: { subject: ['Subject is missing.'] } })
       : route.fallback()
   );
 
@@ -155,6 +155,6 @@ test('a refused letter says why', async ({ page }, info) => {
   await page.getByRole('combobox').click();
   await page.getByRole('option', { name: new RegExp(MINE.name) }).click();
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('subject: This field may not be blank.')).toBeVisible();
+  await expect(page.getByText('Subject is missing.')).toBeVisible();
   await picture(page, info, 'a-refused-letter');
 });

@@ -254,6 +254,7 @@ export function CombatTurnPanel({
 
   const isOpenEncounter = encounter.encounter_type === 'open_encounter';
   const isBetweenRounds = encounter.status === 'between_rounds';
+  const mayJoinAfterAttack = encounter.may_join_after_attack;
 
   // Duel-specific flags — derived from encounter fields added in Task 13 (#568).
   // Note: the `encounter.status === 'completed'` case is handled by the early return
@@ -361,8 +362,10 @@ export function CombatTurnPanel({
         otherDuelistAway={encounter.other_duelist_away ?? false}
       />
 
-      {/* Open Encounter join/leave — only between rounds */}
-      {isOpenEncounter && isBetweenRounds && !isParticipant && (
+      {mayJoinAfterAttack && <p className="text-sm">You were attacked.</p>}
+      {/* Open Encounter join/leave — only between rounds. Whom a cast struck may also join
+          while the round is being declared. */}
+      {((isOpenEncounter && isBetweenRounds && !isParticipant) || mayJoinAfterAttack) && (
         <button
           type="button"
           data-testid="open-encounter-join-btn"

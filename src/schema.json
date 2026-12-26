@@ -42954,7 +42954,8 @@ paths:
         owner-appropriate progress record so the story can run:
 
         - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
-        - GROUP: creates GroupStoryProgress for the given gm_table
+        - GROUP: creates GroupStoryProgress for the given gm_table and puts the story
+          at that table, so its GM runs it
         - GLOBAL: creates the GlobalStoryProgress singleton
 
         The owner <-> target invariant, AND (for GLOBAL) the
@@ -62603,6 +62604,11 @@ components:
           description: Whether the character the request acts as has a seat in this
             encounter.
           readOnly: true
+        may_join_after_attack:
+          type: boolean
+          description: Whether a cast struck the acting character, who has no seat
+            and may still take one.
+          readOnly: true
         is_gm:
           type: boolean
           description: Check whether the requesting user is GM of the linked scene.
@@ -62761,6 +62767,7 @@ components:
       - is_lethal
       - is_participant
       - marks
+      - may_join_after_attack
       - objective
       - opponents
       - other_duelist_away
@@ -72779,6 +72786,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagerTenancy'
+        may_appoint_trustee:
+          type: boolean
       required:
       - description
       - floor
@@ -72787,6 +72796,7 @@ components:
       - id
       - is_entry
       - is_public
+      - may_appoint_trustee
       - name
       - size_name
       - size_units

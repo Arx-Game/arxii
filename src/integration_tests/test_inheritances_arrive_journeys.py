@@ -23,8 +23,13 @@ from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import held_item, sheet_of, wearable
 from typeclasses.objects import Object
-from world.buildings.factories import BuildingPermitDetailsFactory, DecorationKindFactory
-from world.buildings.models import RoomDecoration
+from world.buildings.factories import (
+    BuildingFactory,
+    BuildingPermitDetailsFactory,
+    DecorationKindFactory,
+)
+from world.buildings.handover_services import hand_over_building
+from world.buildings.models import Building, BuildingPolish, PolishCategory, RoomDecoration
 from world.buildings.services import place_decoration
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
@@ -56,6 +61,9 @@ from world.items.gems.services import PryResult, adorn_item, pry_adornment
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent, ReclamationClaim
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.equip import equip_item
+from world.locations.constants import LocationRole
+from world.locations.models import LocationTenancy
+from world.locations.services import grant_tenancy, set_primary_home
 from world.messengers.factories import TransmissionMethodFactory
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
@@ -397,6 +405,39 @@ class WhatIsOwedArrives(JourneyCase):
             self.assertIsNone(left.contained_in)
             self.assertEqual(left.game_object.location, hall)
         self.assertIn("You pick up Rook's Whistle.", self.telnet(self.rook, "get Rook's Whistle"))
+
+    @tag("regression")
+    def test_a_house_counts_for_its_heir_and_no_more_for_the_dead(self) -> None:
+        """Regression for an inherited house: neither the heir nor the dead owner was counted
+        again. The house is worth 40 to an owner who lives in it. The lease of the dead owner
+        still had a month to run."""
+        house = BuildingFactory()
+        BuildingPolish.objects.create(
+            building=house, category=PolishCategory.objects.create(name="Splendor"), value=40
+        )
+        room = RoomProfileFactory(objectdb=self.make_room("The Long Room"), area=house.area)
+        marrow, ysmay = persona_of(self.marrow), persona_of(self.ysmay)
+        hand_over_building(house, marrow, notes="journey")
+        lease = grant_tenancy(
+            room_profile=room,
+            tenant_persona=marrow,
+            kind=LocationRole.TENANT,
+            ends_at=timezone.now() + timedelta(days=30),
+        )
+        grant_tenancy(room_profile=room, tenant_persona=ysmay, kind=LocationRole.TENANT)
+        for persona in (marrow, ysmay):
+            set_primary_home(persona=persona, room=room.objectdb)
+        worth = [persona.prestige_from_dwellings for persona in (marrow, ysmay)]
+        self.assertEqual(worth, [40, 0])
+
+        self.read_the_will()
+
+        flush_cache()
+        marrow, ysmay = persona_of(self.marrow), persona_of(self.ysmay)
+        self.assertEqual(Building.objects.get(pk=house.pk).owner_persona, ysmay)
+        worth = [persona.prestige_from_dwellings for persona in (marrow, ysmay)]
+        self.assertEqual(worth, [0, 40])
+        self.assertLessEqual(LocationTenancy.objects.get(pk=lease.pk).ends_at, timezone.now())
 
     def test_a_lent_coat_stays_on_the_heir_who_wears_it(self) -> None:
         """The hand-over leaves alone what the heir already has (#5775)."""

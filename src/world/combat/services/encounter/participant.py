@@ -261,6 +261,27 @@ def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> 
         raise ValueError(BEATEN_MESSAGE)
 
 
+def may_join_after_attack(encounter: CombatEncounter, character_sheet: CharacterSheet) -> bool:
+    """Whether a cast struck this PC in the fight, and they may still take a seat in it.
+
+    The cast makes its target an opponent and seats only the caster. One who had a seat and
+    left it is an opponent no longer (``struck_body_follows_the_seat``); a duelist's own body
+    (``mirrors_participant``) is no sign of an attack.
+    """
+    if not any(
+        body.objectdb_id == character_sheet.pk
+        and body.mirrors_participant_id is None
+        and body.status == OpponentStatus.ACTIVE
+        for body in encounter.opponents_cached
+    ):
+        return False
+    try:
+        refuse_join(encounter, character_sheet)
+    except ValueError:
+        return False
+    return True
+
+
 def join_encounter(
     encounter: CombatEncounter,
     character_sheet: CharacterSheet,

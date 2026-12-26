@@ -303,7 +303,7 @@ class KeepingTheFiles(GalleryCase):
 
     def test_what_is_not_a_picture_is_refused(self) -> None:
         none = self.api(self.player).post(FILES, {"media_type": "photo"}, format="multipart")
-        self._assert_refused(none, "No file was submitted.")
+        self._assert_refused(none, "Image file is missing.")
         # A picture's kind is checked by its name, and by what it says it is.
         named = self._upload(name="a.txt")
         self.assertEqual(named.status_code, 400)

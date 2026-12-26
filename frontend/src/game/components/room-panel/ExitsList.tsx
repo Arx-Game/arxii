@@ -30,7 +30,7 @@ export function ExitsList({ exits, onExit, partition, actorId }: ExitsListProps)
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11 px-3 text-xs"
+                className="h-auto min-h-11 max-w-full whitespace-normal break-words px-3 text-left text-xs"
                 onClick={() => onExit(exit)}
               >
                 {exit.name}

@@ -49,7 +49,12 @@ from world.buildings.serializers import (
 )
 from world.locations.constants import LOCATION_ROLE_RANK, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import has_standing, is_owner, tenancies_for
+from world.locations.services import (
+    has_standing,
+    is_owner,
+    rooms_owned_by,
+    tenancies_for,
+)
 from world.projects.constants import ProjectKind
 
 _CHARACTER_NOT_FOUND = "Character not found."
@@ -113,6 +118,8 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         }
         tenancies = _active_tenancies_by_room(building)
         used = space_used(building)
+        # Appointing a trustee is the owner's alone (``can_grant``).
+        owned = rooms_owned_by(persona, profiles)
 
         payload = {
             "building": {
@@ -141,6 +148,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "grid_y": p.grid_y,
                     "floor": p.floor,
                     "is_entry": p.pk == building.entry_room_id,
+                    "may_appoint_trustee": p.pk in owned,
                     "tenancies": [
                         {
                             "id": t.pk,

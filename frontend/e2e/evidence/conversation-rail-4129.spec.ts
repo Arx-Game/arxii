@@ -75,6 +75,9 @@ const rail = (page: Page) => page.getByRole('complementary', { name: 'Conversati
 test.describe('the conversation rail (#4129)', () => {
   test.beforeEach(async ({ page }) => {
     await mockRestRoutes(page);
+    // A row's count clears once the server has its poses as read (#3759); this answers
+    // the receipt. Registered last, so it is matched before the harness's own routes.
+    await page.route('**/api/play/read/', (route) => route.fulfill({ json: { marked: 1 } }));
   });
 
   test('screens 1 to 5 and the folded strip at 1280 wide', async ({ page }) => {
@@ -113,7 +116,7 @@ test.describe('the conversation rail (#4129)', () => {
     await page.screenshot({ path: shot('rail-all-1280.png'), fullPage: true });
 
     // Screen 2: pick Nyx. The feed is the whisper alone, the count clears, the
-    // composer reads Whisper → Nyx.
+    // composer reads Whisper to Nyx.
     await here.getByRole('button', { name: /^Nyx\s+whisper/ }).click();
     await expect(here.getByRole('button', { name: /^Nyx\s+whisper/ })).toHaveAttribute(
       'aria-current',
@@ -121,7 +124,7 @@ test.describe('the conversation rail (#4129)', () => {
     );
     await expect(page.getByText('Meet me by the east gate after.')).toBeVisible();
     await expect(page.getByText('glances toward the noise, unhurried.')).toHaveCount(0);
-    await expect(page.getByText('Whisper → Nyx')).toBeVisible();
+    await expect(page.getByText('Whisper to Nyx', { exact: true })).toBeVisible();
     await expect(
       here.getByRole('button', { name: /^Nyx\s+whisper/ }).getByTestId('rail-count')
     ).toHaveCount(0);
@@ -129,7 +132,7 @@ test.describe('the conversation rail (#4129)', () => {
 
     // A page row addresses the composer to its correspondent and shows the page alone.
     await pages.getByRole('button', { name: /^Bram\s+page/ }).click();
-    await expect(page.getByText('Page → Bram')).toBeVisible();
+    await expect(page.getByText('Page Bram', { exact: true })).toBeVisible();
     // A page reaches its correspondent wherever they stand: no table-talk refusal.
     await expect(page.getByText(/will not see table talk/)).toHaveCount(0);
     await expect(page.getByText(/Are you around for the Sunday scene/)).toBeVisible();
@@ -171,15 +174,30 @@ test.describe('the conversation rail (#4129)', () => {
     await expect(page.locator('mark[data-find-match]').first()).toHaveText('gate');
     await page.screenshot({ path: shot('rail-find-1280.png'), fullPage: true });
     await find.fill('zzzz');
-    await expect(page.getByTestId('feed-find-empty')).toHaveText(
-      'Nothing in this session says that.'
-    );
+    await expect(page.getByTestId('feed-find-empty')).toHaveText('No matches.');
     await page.screenshot({ path: shot('rail-find-empty-1280.png'), fullPage: true });
     await find.press('Escape');
     await expect(find).toHaveValue('');
     await expect(page.getByText('glances toward the noise, unhurried.')).toBeVisible();
 
     // « folds the rail to a strip of counts; a count reopens it on that row.
+    // Reading All reads every row (#3759), so a new line reaches the long table
+    // while the whisper is the row on screen.
+    const tableCount = here
+      .getByRole('button', { name: /^The long table/ })
+      .getByTestId('rail-count');
+    await expect(tableCount).toHaveCount(0);
+    await here.getByRole('button', { name: /^Nyx\s+whisper/ }).click();
+    sendInteraction(connections[0], {
+      id: 904,
+      persona: BRAM,
+      content: 'turns up the last card.',
+      line: 'At the long table, Bram turns up the last card.',
+      mode: 'pose',
+      place_id: 5,
+      place_name: 'The long table',
+    });
+    await expect(tableCount).toHaveText('1');
     await aside.getByRole('button', { name: 'Collapse the rail' }).click();
     await expect(aside).toHaveAttribute('data-collapsed', 'true');
     const strip = aside.getByTestId('rail-strip');
@@ -188,7 +206,7 @@ test.describe('the conversation rail (#4129)', () => {
     // The one count left is the long table's; pressing it reopens the rail on that row.
     await strip.getByRole('button').first().click();
     await expect(aside).not.toHaveAttribute('data-collapsed', 'true');
-    await expect(page.getByText('TT → The long table')).toBeVisible();
+    await expect(page.getByText('Table talk at The long table', { exact: true })).toBeVisible();
 
     expect(errors).toEqual([]);
   });
@@ -209,6 +227,6 @@ test.describe('the conversation rail (#4129)', () => {
       .getByRole('button', { name: /^Nyx\s+whisper/ })
       .click();
     await nav.getByRole('button', { name: 'Story' }).click();
-    await expect(page.getByText('Whisper → Nyx')).toBeVisible();
+    await expect(page.getByText('Whisper to Nyx', { exact: true })).toBeVisible();
   });
 });

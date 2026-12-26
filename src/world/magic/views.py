@@ -42,6 +42,7 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
+from web.api.exceptions import plain_errors
 from web.api.mixins import ActingPersonaMixin, acting_sheet, acting_sheet_ids
 from web.api.permissions import (
     PlaysCatalogSheet,
@@ -2833,7 +2834,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualDefineSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         try:
@@ -2878,7 +2880,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualSetUpSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         sheet = named_sheet(request)
@@ -2912,7 +2915,8 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         serializer = AnimaRitualAttuneSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
             return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data
         sheet = named_sheet(request)
@@ -3045,7 +3049,7 @@ class SettlingRiteView(APIView):
             # The same {detail} shape an action refusal has: the player reads the sentence,
             # never the request field it came from.
             return Response(
-                {"detail": _plain_detail(serializer.errors)},
+                {"detail": _plain_detail(plain_errors(serializer.errors))},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = serializer.validated_data

@@ -1393,6 +1393,44 @@ class AFightACastBegan(_TheYard):
         self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
         return CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
 
+    def told_of_an_attack(self, character: ObjectDB) -> bool:
+        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+        fight = self.api(self.account_of(character)).get(
+            f"/api/combat/{self.fight_now().pk}/", HTTP_X_CHARACTER_ID=str(character.pk)
+        )
+        self.assertEqual(fight.status_code, 200, fight.content)
+        return fight.json()["may_join_after_attack"]
+
+    @tag("regression")
+    def test_only_a_player_who_was_struck_and_may_join_is_told_of_an_attack(self) -> None:
+        """Regression for #5924. The page worked it out by itself, from the faces of every
+        character of the player, and told Orla that the fight waited for her."""
+        self.begin_with_a_cast()
+        CombatOpponentFactory(encounter=self.fight_now(), name="Brute", threat_pool=None)
+        self.assertTrue(self.told_of_an_attack(self.tobias))
+        self.assertFalse(self.told_of_an_attack(self.wynn))
+        self.assertFalse(self.told_of_an_attack(self.orla))
+
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        self.assertFalse(self.told_of_an_attack(self.tobias))
+
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.flees(self.tobias, "Success")
+        self.assertFalse(self.told_of_an_attack(self.tobias))
+
+        # A cast in a fight that already runs: nobody waits for Orla, and she may still join.
+        ysmay = self.make_player("Ysmay", room=self.yard)
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=ysmay.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=ysmay.sheet_data, current=20, maximum=20)
+        for speaker in (ysmay, self.orla):
+            self.telnet(speaker, "say Good evening.")
+        with self.commits():
+            told = self.telnet(ysmay, f"cast {technique.name} at Orla")
+        self.assertTrue(self.fight_now().opponents.filter(objectdb=self.orla).exists(), told)
+        self.assertTrue(self.told_of_an_attack(self.orla))
+
     @tag("regression")
     def test_a_cast_at_a_player_who_fled_is_refused_in_words(self) -> None:
         """Regression for #5753. The caster got a server error."""

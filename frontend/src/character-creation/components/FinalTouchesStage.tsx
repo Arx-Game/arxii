@@ -493,7 +493,7 @@ function offerFor(enemy: DraftEnemy | null, offers: EnemyOffer[]): EnemyOffer | 
 }
 
 export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouchesStageProps) {
-  const updateDraft = useUpdateDraft();
+  const updateDraft = useUpdateDraft({ refusalOnPage: true });
   const { data: copy } = useCGExplanations();
   // The points line reads the picks as the page shows them, so it moves with a click on
   // a personality card (#5141).

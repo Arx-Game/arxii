@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useMyRosterEntriesQuery } from '@/roster/queries';
 import {
   useTravelMethods,
   useVoyages,
@@ -41,6 +42,7 @@ interface VoyagePanelProps {
 export function VoyagePanel({ characterId }: VoyagePanelProps) {
   const { data: methods } = useTravelMethods();
   const { data: voyages } = useVoyages();
+  const { data: myEntries } = useMyRosterEntriesQuery();
   const startVoyage = useStartVoyage(characterId);
   const depart = useDepartVoyage(characterId);
   const advanceLeg = useAdvanceVoyageLeg(characterId);
@@ -54,6 +56,10 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
   const activeVoyage = (voyages ?? []).find(
     (v) => v.status === 'DRAFT' || v.status === 'IN_TRANSIT'
   );
+
+  // The face this character wears now: a voyage is led by a face, as the server checks it.
+  const me = myEntries?.find((entry) => entry.character_id === characterId);
+  const myPersonaId = me?.active_persona_id ?? me?.primary_persona_id;
 
   if (!characterId) {
     return (
@@ -124,7 +130,7 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
 
   // State 2: DRAFT (leader)
   if (activeVoyage?.status === 'DRAFT') {
-    const isLeader = activeVoyage.leader_id === characterId;
+    const isLeader = activeVoyage.leader_id === myPersonaId;
     return (
       <div className="space-y-3 p-3">
         <VoyageInviteList characterId={characterId} />

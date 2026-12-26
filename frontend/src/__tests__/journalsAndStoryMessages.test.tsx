@@ -251,7 +251,7 @@ describe('mail and boards', () => {
   it('shows the server’s reason when a letter is refused', async () => {
     serve((_url, init) =>
       init?.method === 'POST'
-        ? new Response('{"subject":["This field may not be blank."]}', { status: 400 })
+        ? new Response('{"subject":["Subject is missing."]}', { status: 400 })
         : undefined
     );
     renderWithProviders(
@@ -267,7 +267,7 @@ describe('mail and boards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(await screen.findByText('subject: This field may not be blank.')).toBeInTheDocument();
+    expect(await screen.findByText('Subject is missing.')).toBeInTheDocument();
   });
 
   // Regression for #5796.
@@ -524,6 +524,7 @@ describe('an unsent letter', () => {
 
   // Regression for a reply to Cal that stood under Bea's name, and for the letter to Bea that
   // was gone from the page once the reply was sent.
+  // Regression for a reply to a letter that did not name who it went to.
   it('puts the unsent letter away while a reply is written, and brings it back', async () => {
     serveLetters((url, init) => {
       if (init?.method === 'POST') return { id: 1 };
@@ -541,6 +542,7 @@ describe('an unsent letter', () => {
       id: 41,
       sender_tenure: 8,
       recipient_tenure: 6,
+      sender_display: 'Cal',
       subject: 'The mill',
       message: 'Is it for sale?',
     } as never;
@@ -558,7 +560,8 @@ describe('an unsent letter', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Cal' }));
 
     expect(value(/^Subject/)).toBe('Re: The mill');
-    expect(value(/^Search character/)).toBe('');
+    expect(screen.queryByPlaceholderText('Search character')).not.toBeInTheDocument();
+    expect(screen.getByText('To: Cal')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(value(/^Message/)).toBe('For Bea.'));
