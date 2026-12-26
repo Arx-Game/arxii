@@ -38,7 +38,7 @@ function serve(answer: Handler) {
     vi.fn(async (input: string, init?: RequestInit) => {
       const url = new URL(input, window.location.origin);
       asked.push(url.pathname + url.search);
-      const body = answer(url, init);
+      const body = await answer(url, init);
       if (body instanceof Response) return body;
       return new Response(JSON.stringify(body ?? emptyPage()), {
         status: 200,
@@ -335,6 +335,38 @@ describe('an unsent letter', () => {
   });
 
   // Regression for a letter that was lost when its form closed.
+  // Regression for a sent letter that stood in the form again, ready to be sent a second time,
+  // when the page was opened before the server had answered.
+  it('is gone once it is sent, and comes back when the server refuses it', async () => {
+    let answer: (response: unknown) => void = () => undefined;
+    serveLetters((_url, init) =>
+      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : undefined
+    );
+    const form = (
+      <ComposeMailForm
+        initialRecipientTenureId={5}
+        initialRecipientDisplay="Bea"
+        fixedSenderTenureId={6}
+      />
+    );
+    const sending = renderWithProviders(form);
+    await write('The quay', 'The cog is in.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    sending.unmount();
+
+    const reopened = renderWithProviders(form);
+    expect(value(/^Message/)).toBe('');
+    reopened.unmount();
+
+    answer(new Response('{"detail":"No."}', { status: 400 }));
+    await waitFor(() => {
+      const again = renderWithProviders(form);
+      const text = value(/^Message/);
+      again.unmount();
+      expect(text).toBe('The cog is in.');
+    });
+  });
+
   it('is kept for each recipient and each writing character by itself', async () => {
     serveLetters();
     const first = renderWithProviders(toBea);

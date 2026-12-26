@@ -4197,7 +4197,7 @@ Character lifecycle management with web-first applications and player anonymity.
   (`MessagePlayerDialog` pre-filling `ComposeMailForm`) from the character card, an
   `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. An
   unsent letter stays in the pose draft store (`useDraftStore`, this browser tab) until it is
-  sent, emptied or the player signs out. It belongs to the chosen sender, or to the character
+  sent, emptied or the player signs out, and comes back there when the server refuses it. It belongs to the chosen sender, or to the character
   being played until a sender is chosen; a reply is kept with the letter it answers. No
   telnet mail command exists or is planned. PlayerMail is OOC between players; IC missives
   are the separate, built system in `world.messengers` (#3289, ADR-0226; see

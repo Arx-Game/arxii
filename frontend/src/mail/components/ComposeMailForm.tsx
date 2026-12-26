@@ -38,6 +38,12 @@ interface Props {
   fixedSenderTenureId?: number;
 }
 
+/** Nothing is kept there: no text and no address. */
+function isEmptyAt(key: DraftKey): boolean {
+  const stored = readStoredDraft(key);
+  return !stored.subject && !stored.content && !stored.addressed;
+}
+
 /**
  * An unsent letter is kept in the store that keeps unsent poses, until it is sent or the
  * player empties it. It belongs to the character who writes: the sender once one is
@@ -83,7 +89,8 @@ function LetterForm({
       ? { accountId, personaId: entryId, conversationKey: `mail:to:${to ?? 'nobody'}` }
       : { accountId, personaId: 0, conversationKey: `mail:from:${from}:to:${to ?? 'nobody'}` };
   };
-  const { draft, update, discard } = useDraftStore(letterKey(recipient, senderTenure));
+  const openKey = letterKey(recipient, senderTenure);
+  const { draft, update, discard } = useDraftStore(openKey);
 
   let prefill = { subject: '', message: '' };
   if (replyTo) {
@@ -132,7 +139,7 @@ function LetterForm({
     if (!replyTo && fillsAnEmptyPlace && (draft.subject || draft.content)) {
       if (!waiting.subject && !waiting.content) {
         writeStoredDraft(next, draft);
-        writeStoredDraft(letterKey(recipient, senderTenure), EMPTY_DRAFT);
+        writeStoredDraft(openKey, EMPTY_DRAFT);
       }
     }
     if (!replyTo) {
@@ -149,8 +156,13 @@ function LetterForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!recipient || !senderTenure) return;
+    // Put away as it is sent, so a form that opens before the answer is empty and nobody sends
+    // it twice. A refused letter comes back, unless another has been begun there meanwhile.
+    const sent = replyTo ? [openKey] : [openKey, addressedKey];
+    const kept = sent.map(readStoredDraft);
+    sent.forEach((key) => writeStoredDraft(key, EMPTY_DRAFT));
     // Not `mutate` callbacks: those are dropped when the form closes while the letter is on
-    // its way, and a sent letter would then still be here to send a second time.
+    // its way.
     sendMail
       .mutateAsync({
         recipient_tenure: recipient,
@@ -161,8 +173,7 @@ function LetterForm({
       })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ['mail'] });
-        discard();
-        if (!replyTo) writeStoredDraft(addressedKey, EMPTY_DRAFT);
+        if (isEmptyAt(openKey)) discard();
         // The letter that waited while a reply was written comes back. Without one, restore
         // to the fixed pre-fill (if any) rather than blanking it: a reused mounted form
         // (dialog stays mounted while closed, see JournalComposerDialog) must stay valid to
@@ -173,7 +184,10 @@ function LetterForm({
         setSenderTenure(fixedSenderTenureId ?? waiting?.sender ?? null);
         onSent?.();
       })
-      .catch((err: Error) => toast.error(err.message));
+      .catch((err: Error) => {
+        sent.forEach((key, i) => isEmptyAt(key) && writeStoredDraft(key, kept[i]));
+        toast.error(err.message);
+      });
   };
 
   return (
@@ -201,11 +215,13 @@ function LetterForm({
       <Input
         placeholder="Subject"
         value={subject}
+        readOnly={sendMail.isPending}
         onChange={(e) => update({ subject: e.target.value, content: message })}
       />
       <Textarea
         placeholder="Message (Markdown supported)"
         value={message}
+        readOnly={sendMail.isPending}
         onChange={(e) => update({ subject, content: e.target.value })}
       />
       <SubmitButton disabled={!recipient || !senderTenure} isLoading={sendMail.isPending}>
