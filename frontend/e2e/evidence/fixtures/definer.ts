@@ -1,6 +1,6 @@
 import type { ClaimableTitle, HouseTemplateOption } from '@/character-creation/api';
 
-import { CHARTER, FERVOR, REALM_ID } from './inferna';
+import { CHARTER, FERVOR, REALM_ID, SOLFATARA } from './inferna';
 
 /**
  * Definer-journey fixtures (#3983 evidence harness, plates F-I onward) — the
@@ -136,6 +136,16 @@ export const CLAIMABLE_TITLES: ClaimableTitle[] = [
     id: FERVOR,
     name: 'Fervor',
     tier: 'duchy',
+    realm_name: 'Inferna',
+    seat_domain_name: '',
+    templates: [TEMPLATE],
+  },
+  // #5773: a title can be claimed only when a charter is served for it, so Solfatara needs
+  // its own entry for F-I b to offer it.
+  {
+    id: SOLFATARA,
+    name: 'Solfatara',
+    tier: 'county',
     realm_name: 'Inferna',
     seat_domain_name: '',
     templates: [TEMPLATE],
