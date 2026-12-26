@@ -216,7 +216,7 @@ class CrossXPLockViewTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         # DRF raises ValidationError with a string → response.data is a list of ErrorDetails
-        self.assertIn("Invalid imbue amount.", response.data)
+        self.assertIn("You cannot do that with this thread.", response.data)
 
     # ------------------------------------------------------------------
     # Permission

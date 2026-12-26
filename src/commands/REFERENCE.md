@@ -105,7 +105,7 @@ read it when working on a specific command. The traps that apply to every comman
   plain sword (Common quality).", "The work fails; Glow does not take.", "You craft Fang
   (Common quality).", "You strip Glow from plain sword."): they had returned data alone,
   so telnet said nothing either way. A failed `craft create` still makes the item, at
-  the floor tier (#2886). `craft quote` still prints the cost dataclass's repr.
+  the floor tier (#2886).
 - **`investigation.py`**: `CmdSearch` (`search`, alias `investigate`, #1866) — a bare
   telnet delegate to the pre-existing `SearchAction` (`actions/definitions/
   investigation.py`), which had zero telnet command before. Mirrors `CmdRest`'s

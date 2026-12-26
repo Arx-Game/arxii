@@ -26,8 +26,9 @@ from world.consent.models import SocialConsentCategory, SocialConsentPreference
 from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
 from world.items.crafting.constants import BASE_MAX_QUALITY_RUNG, CraftingRecipeKind
-from world.items.crafting.models import CraftingSkillCap
+from world.items.crafting.models import CraftingRecipe, CraftingSkillCap
 from world.items.factories import (
+    CraftingMaterialRequirementFactory,
     CraftingRecipeFactory,
     GemDetailsFactory,
     GemGradeFactory,
@@ -143,7 +144,7 @@ class HiringAnNPC(JourneyCase):
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
         self.assertIn("You are speaking with Barkeep", told)
-        self.assertIn("rapport 0", told)
+        self.assertIn("Rapport is 0.", told)
         self.assertIn("Carry a letter", told)
         self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
         self.assertIn("'99999' not found.", self.telnet(self.ysmay, "hire offer 99999"))
@@ -491,11 +492,26 @@ class CraftingAtTheBench(JourneyCase):
                 {"item_instance": self.sword.pk, "facet": self.glow.pk},
             )
             self.assertEqual(page.status_code, 200, page.content)
-            return told.partition("Max quality tier: ")[2], page.json()["max_quality_tier"]["name"]
+            return told.partition("The best quality you can reach is ")[2], page.json()[
+                "max_quality_tier"
+            ]["name"]
 
         self.assertEqual(quoted(), ("Masterwork.", "Masterwork"))
         ThreadFactory(owner=self.sheet, target_trait=Trait.objects.get(name="Enchanting"))
         self.assertEqual(quoted(), ("Divine.", "Divine"))
+
+    @tag("regression")
+    def test_a_quote_names_its_costs_in_words(self) -> None:
+        """Regression for ``craft quote``, which printed a Python object after "Cost:"."""
+        recipe = CraftingRecipe.objects.get(kind=CraftingRecipeKind.FACET_ATTACH)
+        recipe.action_point_cost = 3
+        recipe.save(update_fields=["action_point_cost"])
+        CraftingMaterialRequirementFactory(
+            recipe=recipe, item_template=ItemTemplateFactory(name="Moon Silk"), quantity=2
+        )
+        told = self.telnet(self.ysmay, f"craft quote facet=Glow item=#{self.sword.pk}")
+        self.assertIn("Cost: 3 action points (you have ", told)
+        self.assertIn(" and 2 Moon Silk (you have 0). You can't do this yet.", told)
 
     def test_a_facet_is_worked_in_and_out(self) -> None:
         sword = f"#{self.sword.pk}"
@@ -514,7 +530,7 @@ class CraftingAtTheBench(JourneyCase):
         # A name that finds nothing is the one shared line, never Evennia's as well.
         self.assertNotTold(self.ysmay, "Could not find")
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote facet=Glow item={sword}"),
         )
 
@@ -577,7 +593,7 @@ class CraftingAtTheBench(JourneyCase):
             self.telnet(self.ysmay, f"craft style Sharp on {sword}"),
         )
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote style=Sharp item={sword}"),
         )
 

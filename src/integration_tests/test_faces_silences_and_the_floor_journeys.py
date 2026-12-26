@@ -429,11 +429,14 @@ class TurningDownTheNoise(JourneyCase):
 
     def test_a_mute_quiets_him_for_her_alone(self) -> None:
         self.assertIn("mute[/persona] <target> [=<ic||ooc||both>]", self.telnet(self.ysmay, "mute"))
-        self.assertIn("Muted Hobb (IC/OOC; account).", self.telnet(self.ysmay, "mute Hobb"))
+        self.assertIn(
+            "Muted Hobb (IC/OOC, all their characters).", self.telnet(self.ysmay, "mute Hobb")
+        )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, True, True))
         self.assertIn(
-            "Muted:\n  Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "block list"))
+            "Muted:\n  Hobb (all their characters)",
+            strip_ansi(self.telnet(self.ysmay, "block list")),
         )
 
         self.telnet(self.hobb, "ooc Anyone about?")
@@ -453,7 +456,9 @@ class TurningDownTheNoise(JourneyCase):
         self.assertTold(self.ysmay, "<OOC> Hobb says: Still here.")
 
     def test_a_mute_can_be_narrowed_to_one_channel_or_one_face(self) -> None:
-        self.assertIn("Muted Hobb (OOC; account).", self.telnet(self.ysmay, "mute Hobb=ooc"))
+        self.assertIn(
+            "Muted Hobb (OOC, all their characters).", self.telnet(self.ysmay, "mute Hobb=ooc")
+        )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (False, True, True))
         # A face-only mute is a fresh row; an account-wide one is never narrowed back.

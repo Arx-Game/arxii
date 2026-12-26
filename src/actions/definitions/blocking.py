@@ -200,7 +200,7 @@ class MuteAction(Action):
             account_level=account_level,
         )
         scopes = "/".join(label for label, on in (("IC", ic), ("OOC", ooc)) if on)
-        account_note = "all your characters" if account_level else "this character only"
+        account_note = "all their characters" if account_level else "this character only"
         return ActionResult(
             success=True, message=f"Muted {person.persona.name} ({scopes}, {account_note})."
         )
@@ -260,7 +260,7 @@ class ListBlocksAction(Action):
         ] or ["  (none)"]
         lines.append("|wMuted:|n")
         lines += [
-            f"  {m.muted_persona.name}" + (" (all my characters)" if m.account_level else "")
+            f"  {m.muted_persona.name}" + (" (all their characters)" if m.account_level else "")
             for m in _mutes_of(actor)
         ] or ["  (none)"]
         return ActionResult(success=True, message="\n".join(lines))

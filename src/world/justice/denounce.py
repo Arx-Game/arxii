@@ -25,7 +25,7 @@ _NOT_A_FRAME_FACT = "That secret names no proven framer to denounce."
 _NOT_KNOWN = "You can only denounce with a truth you've actually come into."
 _ALREADY_DENOUNCED = "You have already made this denunciation."
 _CONSENT_BLOCKED = (
-    "They have not opened themselves to being antagonised. "
+    "They have not agreed to be antagonised. "
     "You can clear the accused's name, but not wield the authorship against them."
 )
 _NOT_HUB = "A denunciation needs an audience. Do it at a social hub."

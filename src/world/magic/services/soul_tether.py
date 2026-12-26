@@ -88,7 +88,7 @@ _MSG_DUPLICATE_TETHER = "These two characters already have a Soul Tether."
 _MSG_NO_ACTIVE_TETHER = "These two characters have no Soul Tether."
 _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters you play."
 _MSG_NOT_IN_SAME_SCENE = "Both characters must be in the same scene to perform Sineating."
-_MSG_RESONANCE_NOT_ACCRUED = "The Sinner does not gain corruption from that resonance."
+_MSG_RESONANCE_NOT_ACCRUED = "That resonance is not in the Sinner's aura."
 _MSG_PER_SCENE_CAP_REACHED = "You cannot take on any more from this Sinner in this scene."
 _MSG_NOT_IN_SINNERS_AURA = (
     "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
@@ -1720,13 +1720,13 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     target_stage_name = target_stage.name if target_stage is not None else "next stage"
 
     sineater_objectdb = sineater_sheet.character
+    sinner_name = sinner_sheet.character.get_display_name(sineater_objectdb)
     sineater_objectdb.msg(
-        f"|ySOUL TETHER ALERT|n\n"
-        f"{sinner_sheet} is resisting a corruption advance "
+        f"|yYour Sinner needs you.|n {sinner_name}'s corruption is rising "
         f"from {current_stage_name} to {target_stage_name}. "
-        f"You may commit up to {max_hollow} Hollow units to support them. "
-        f"Use |w@soul-tether-bonus {offer.offer_id} <units>|n to commit. "
-        f"(Offer ID: {offer.offer_id})"
+        f"You can spend up to {max_hollow} Hollow to soften it. "
+        f"To help, type |wsineater brace {sinner_name} sins=<number>|n. "
+        f"To refuse, use sins=0."
     )
 
 

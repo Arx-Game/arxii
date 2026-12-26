@@ -197,12 +197,12 @@ class StandingConsentBlockedError(StandingDeclarationError):
     """Raised when a DISFAVOR declaration's target has not opened themselves to antagonism."""
 
     user_message = (
-        "They have not opened themselves to being antagonised. "
+        "They have not agreed to be antagonised. "
         "You can declare favor, but not disfavor, without their consent."
     )
     SAFE_MESSAGES = frozenset(
         {
-            "They have not opened themselves to being antagonised. "
+            "They have not agreed to be antagonised. "
             "You can declare favor, but not disfavor, without their consent."
         }
     )

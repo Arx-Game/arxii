@@ -763,7 +763,7 @@ def purchase_skill_breakthrough(character: ObjectDB, skill: Skill) -> tuple[bool
     except TraitRatingUnlock.DoesNotExist:
         return (
             False,
-            f"No breakthrough authored for {skill.name} at this level. Contact staff.",
+            f"There is no breakthrough for {skill.name} at this level. Contact staff.",
         )
 
     xp_cost = unlock.get_xp_cost_for_character(character)
