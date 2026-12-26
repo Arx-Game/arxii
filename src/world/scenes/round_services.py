@@ -747,29 +747,75 @@ def resolve_solo_abandoned_victims(
 EMPTY_SCENE_WAIT_SECONDS = 120
 
 
-def finish_empty_scene_after_wait(room: ObjectDB, *, played_only: bool = False) -> None:  # noqa: OBJECTDB_PARAM
+@dataclass(frozen=True)
+class EmptySceneWait:
+    """The mark on a room whose scene may end soon.
+
+    ``left`` holds the characters who left the game there. It is None after a server start,
+    which does not know them. Then only somebody with a session holds the scene: a server that
+    was killed took nobody off the grid, so a character can stand there with nobody playing it.
+    """
+
+    left: frozenset[int] | None
+
+
+def finish_empty_scene_after_wait(room: ObjectDB, left: ObjectDB | None) -> None:  # noqa: OBJECTDB_PARAM
     """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
 
     A lost connection or a page loaded again must not end the scene at once. The wait is
-    held in memory: the latest departure's token is on the room, so an earlier departure's
+    held in memory: the latest departure's mark is on the room, so an earlier departure's
     timer does nothing. The timer dies with the server, and the next start arms it again
-    (``wait_on_scenes_left_running``).
+    (``wait_on_scenes_left_running``, with ``left`` None).
     """
-    token = object()
-    room.ndb.empty_scene_wait = token
-    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, token, played_only)
+    before = room.ndb.empty_scene_wait
+    known = before.left if before is not None else frozenset()
+    if left is None or known is None:
+        wait = EmptySceneWait(left=None)
+    else:
+        wait = EmptySceneWait(left=known | {left.pk})
+    room.ndb.empty_scene_wait = wait
+    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, wait)
 
 
-def _finish_scene_still_empty(room: ObjectDB, token: object, played_only: bool) -> None:  # noqa: OBJECTDB_PARAM
-    if room.ndb.empty_scene_wait is not token:
+def _finish_scene_still_empty(room: ObjectDB, wait: EmptySceneWait) -> None:  # noqa: OBJECTDB_PARAM
+    if room.ndb.empty_scene_wait is not wait:
         return
     del room.ndb.empty_scene_wait
     from world.player_submissions.services import run_safely  # noqa: PLC0415
 
     run_safely(
         "finish_empty_scene",
-        lambda: maybe_finish_empty_scene(room, played_only=played_only),
+        lambda: maybe_finish_empty_scene(room, played_only=wait.left is None),
     )
+
+
+def end_waiting_scene_for_a_stranger(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM
+    arriving: ObjectDB,  # noqa: OBJECTDB_PARAM
+    *,
+    came_back: bool,
+) -> None:
+    """End the private scene that waits in ``room`` if ``arriving`` was no part of it.
+
+    One pose makes its writer a participant, who may read the whole log. The people who left
+    are not there to see who comes in, so a stranger gets a scene of their own. Part of it
+    was whoever left the game here during the wait, and whoever may read a line of it. After
+    a server start, ``came_back`` (they enter the game in this room) stands for the first.
+    """
+    wait = room.ndb.empty_scene_wait
+    if wait is None or (came_back if wait.left is None else arriving.pk in wait.left):
+        return
+    from world.roster.selectors import get_account_for_character  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.models import Interaction  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is None or scene.is_public:
+        return
+    account = get_account_for_character(arriving)
+    lines = Interaction.objects.filter(scene=scene)
+    if not lines.readable_by(account, in_scenes=[scene.pk]).exists():
+        maybe_finish_empty_scene(room, leaving=arriving, played_only=True)
 
 
 def wait_on_scenes_left_running() -> None:
@@ -777,14 +823,11 @@ def wait_on_scenes_left_running() -> None:
 
     A server that stops takes its timers with it, so without this a scene nobody comes back
     to would run for ever. Players who do come back are in the room when the wait ends.
-
-    Only somebody with a session holds a scene here: a server that was killed took nobody
-    off the grid, so a character can stand in a room with nobody playing them.
     """
     from world.scenes.models import Scene  # noqa: PLC0415
 
     for scene in Scene.objects.filter(is_active=True, location__isnull=False):
-        finish_empty_scene_after_wait(scene.room, played_only=True)
+        finish_empty_scene_after_wait(scene.room, None)
 
 
 def maybe_finish_empty_scene(

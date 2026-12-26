@@ -1455,7 +1455,7 @@ class Character(ObjectParent, DefaultCharacter):
             # open, so its player leaving may have emptied it (#4418).
             from world.scenes.round_services import finish_empty_scene_after_wait
 
-            finish_empty_scene_after_wait(origin)
+            finish_empty_scene_after_wait(origin, self)
 
         if origin is not None:
             from world.player_submissions.services import run_safely
@@ -1476,7 +1476,7 @@ class Character(ObjectParent, DefaultCharacter):
         if origin is not None and self.location is None:
             from world.scenes.round_services import finish_empty_scene_after_wait
 
-            finish_empty_scene_after_wait(origin)
+            finish_empty_scene_after_wait(origin, self)
 
             # #2356: remove this character from the room's speaker queue.
             from world.scenes.models import Persona

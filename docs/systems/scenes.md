@@ -1674,6 +1674,7 @@ maybe_finish_empty_scene(room, *, leaving=None, played_only=False) -> None
 
 ```python
 from world.scenes.round_services import (
+    end_waiting_scene_for_a_stranger,
     finish_empty_scene_after_wait,
     wait_on_scenes_left_running,
 )
@@ -1682,11 +1683,16 @@ from world.scenes.round_services import (
 # not end the scene at once: maybe_finish_empty_scene is asked about the room after
 # EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a token on the room, so
 # only the latest departure's timer counts. No table.
-finish_empty_scene_after_wait(room) -> None
+finish_empty_scene_after_wait(room, left) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
 # gets the wait again, and only a character with a session holds it there (a killed server
 # leaves characters on the grid). A scene nobody comes back to then ends.
 wait_on_scenes_left_running() -> None
+# Called from Room.at_object_receive. A pose makes its writer a participant, who reads the
+# whole log, so a stranger who comes in while a private scene waits ends it. No stranger is
+# who left the game there during the wait (the mark on the room holds them), and whose
+# player may read a line of it. A public scene goes on.
+end_waiting_scene_for_a_stranger(room, arriving, *, came_back) -> None
 ```
 
 ### GM enrollment (#2113)

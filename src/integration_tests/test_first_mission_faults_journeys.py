@@ -55,6 +55,7 @@ from world.missions.factories import (
 )
 from world.missions.models import MissionInstance, MissionTemplate
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Scene
@@ -190,10 +191,20 @@ class NewcomerFirstMission(ComesAndGoes):
         with self.captureOnCommitCallbacks(execute=True):
             self.telnet(character, exit_name)
 
-    def a_scene_in_the_yard(self) -> int:
-        scene = SceneFactory(room=self.yard, name="An evening in the yard")
+    def a_scene_in_the_yard(self, privacy_mode: str = ScenePrivacyMode.PUBLIC) -> int:
+        scene = SceneFactory(
+            room=self.yard, name="An evening in the yard", privacy_mode=privacy_mode
+        )
         invalidate_active_scene_cache(self.yard)
         return scene.pk
+
+    def restart(self) -> None:
+        """The server starts again: what the rooms and the timers held in memory is gone."""
+        for call in self.clock.getDelayedCalls():
+            call.cancel()
+        del self.yard.ndb.empty_scene_wait
+        self.addCleanup(clear_registry)
+        at_server_start()
 
     def scene_runs(self, scene_id: int) -> bool:
         response = self.api(self.account_of(self.tamsin)).get(f"/api/scenes/{scene_id}/")
@@ -312,10 +323,7 @@ class NewcomerFirstMission(ComesAndGoes):
         self.make_player("Ash", room=cellar)
         stranded = SceneFactory(room=cellar).pk
         self.leave(self.tamsin)
-        for call in self.clock.getDelayedCalls():
-            call.cancel()
-        self.addCleanup(clear_registry)
-        at_server_start()
+        self.restart()
         self.assertTrue(self.scene_runs(kept))
         self.arrive(self.tamsin)
         self.clock.advance(120)
@@ -326,6 +334,47 @@ class NewcomerFirstMission(ComesAndGoes):
         # Walking out ends it at once, as before.
         self.walk(self.tamsin, "alley")
         self.assertFalse(Scene.objects.get(pk=kept).is_active)
+
+    def lines_read_by(self, character, scene_id: int) -> str:
+        response = self.api_as(character).get(f"/api/interactions/?scene={scene_id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.content.decode()
+
+    @tag("regression")
+    def test_a_stranger_does_not_take_over_a_private_scene_that_waits(self) -> None:
+        """Regression for a private scene that waited in an empty room and took in whoever
+        came by. One pose of theirs, and they read all that was said before."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        scene_id = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
+        self.telnet(self.tamsin, "pose hides the key under the third stone.")
+        self.assertIn("third stone", self.lines_read_by(self.tamsin, scene_id))
+
+        self.leave(self.tamsin)
+        self.assertTrue(self.scene_runs(scene_id))
+        self.walk(self.wren, "yard")
+        self.telnet(self.wren, "pose looks around.")
+        self.assertNotIn("third stone", self.lines_read_by(self.wren, scene_id))
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
+        # Somebody who only listened was part of it, before a restart and after one.
+        self.arrive(self.tamsin)
+        shared = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
+        self.telnet(self.tamsin, "pose tells Wren of the key.")
+        self.leave(self.wren)
+        self.leave(self.tamsin)
+        self.arrive(self.wren)
+        self.assertTrue(self.scene_runs(shared), "one of the two came back, and it ended")
+        self.leave(self.wren)
+        self.restart()
+        self.arrive(self.wren)
+        self.assertTrue(self.scene_runs(shared), "a listener came back, and it ended")
+        self.leave(self.wren)
+        self.restart()
+        self.walk(self.make_player("Ash", room=self.alley), "yard")
+        self.assertFalse(Scene.objects.get(pk=shared).is_active)
 
     # -- 4. a step that asks for a woven thread -----------------------------------
 
