@@ -18,7 +18,7 @@ preview it is confirming no longer matches.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import re
 
 from django.contrib import messages
@@ -475,24 +475,8 @@ def _check_rows_against_each_other(rows: list[RowSpec]) -> None:
 
 
 def table_digest(rows: list[RowSpec]) -> str:
-    """A digest of exactly what the preview showed: rows, statuses, resolved ids."""
-    payload = [
-        {
-            "name": r.name,
-            "slug": r.slug,
-            "status": r.status,
-            "category": r.category_id,
-            "cost": r.cost_per_rank,
-            "max_rank": r.max_rank,
-            "effects": [(e.target_id, e.value, e.immune) for e in r.effects],
-            "prestige": r.prestige,
-            "offers": [(o.chapter, o.arrives_as, o.opener_field, o.opener_value) for o in r.offers],
-            "pins": r.first_look_ids,
-            "suggested": r.preselected_ids,
-        }
-        for r in rows
-    ]
-    return digest_of(payload)
+    """A digest of every row as it was read, so nothing the confirm writes went unchecked."""
+    return digest_of([asdict(row) for row in rows])
 
 
 def _create_effects(
