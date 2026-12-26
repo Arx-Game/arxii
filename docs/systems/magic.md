@@ -2820,9 +2820,9 @@ as they fit; the declaration is refused without charge only when none apply.
 **What a pull refuses before any cost.** Each pulled thread must belong to the puller and
 its anchor must be part of the action (`CovenantRoleNotEngagedError` for a vow that is not
 engaged). A FACET thread also needs a worn item that carries the facet
-(`NoMatchingWornFacetItemsError`). No endpoint commits a pull:
-the preview route only reads. A pull is committed with the cast, the clash, the social action or
-the pull on its own that declares it.
+(`NoMatchingWornFacetItemsError`). No pull has an endpoint of
+its own: the preview route only reads, and a pull is committed by dispatching the action that
+declares it (a cast, a clash, a social action or `combat_pull`).
 
 **Pull perks by payer (#5123, ADR-5123-A) [BUILT & WIRED].** The perks a pull gives are the
 paying resonance's. `get_pull_effects_for_thread(thread, payer, ...)` filters `ThreadPullEffect`
