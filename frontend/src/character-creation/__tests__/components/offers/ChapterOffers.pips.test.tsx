@@ -16,12 +16,13 @@ import { createMockDraft } from '../../fixtures';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import type { OffersResponse, VisibleOffer } from '../../../types';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
+import { makeDraftDistinction, makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const syncMutate = vi.fn();
 let draftDistinctions: DraftDistinctionEntry[] = [];
 
 function career(offerId: number, distinctionId: number, name: string, maxRank = 4): VisibleOffer {
-  return {
+  return makeVisibleOffer({
     offer_id: offerId,
     distinction_id: distinctionId,
     name,
@@ -29,14 +30,9 @@ function career(offerId: number, distinctionId: number, name: string, maxRank = 
     player_line: `${name}, in your past.`,
     cost_per_rank: 0,
     max_rank: maxRank,
-    is_locked: false,
-    lock_reason: '',
     opener_key: 'beat:7',
     opener_label: 'Past Careers',
-    held: false,
-    first_look: false,
-    effect_line: '',
-  } as unknown as VisibleOffer;
+  });
 }
 
 const offersResponse: OffersResponse = {
@@ -53,18 +49,15 @@ vi.mock('@/hooks/useDistinctions', () => ({
 }));
 
 function entry(distinctionId: number, offerId: number, rank: number): DraftDistinctionEntry {
-  return {
+  return makeDraftDistinction({
     distinction_id: distinctionId,
     distinction_name: { 41: 'Sailor', 42: 'Soldier', 43: 'Scholar' }[distinctionId] ?? '',
     distinction_slug: '',
     category_slug: 'background',
     rank,
-    cost: 0,
-    notes: '',
     offer_ids: [offerId],
     sources: ['Past Careers'],
-    arrivals: ['choice'],
-  } as DraftDistinctionEntry;
+  });
 }
 
 function renderGrid(maxPicks: number) {

@@ -9,44 +9,31 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { GlimpseFlow } from '../GlimpseFlow';
 import type { GlimpseFlowProps, GlimpseTagOption } from '../glimpseTypes';
+import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
 
-const TONE_WONDER: GlimpseTagOption = {
-  id: 1,
-  axis: 'TONE',
-  name: 'Wonder',
-  slug: 'wonder',
+const TONE_WONDER: GlimpseTagOption = makeGlimpseTag({
   description: 'Awe at the impossible.',
   example: 'The light bent around her hand like water.',
-  sort_order: 1,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const TONE_DREAD: GlimpseTagOption = {
+const TONE_DREAD: GlimpseTagOption = makeGlimpseTag({
   id: 2,
-  axis: 'TONE',
   name: 'Dread',
-  slug: 'dread',
   description: 'Fear at the impossible.',
   example: 'The shadows breathed.',
   sort_order: 2,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const CONSEQUENCE_A: GlimpseTagOption = {
+const CONSEQUENCE_A: GlimpseTagOption = makeGlimpseTag({
   id: 3,
   axis: 'CONSEQUENCE',
   name: 'A Debt Incurred',
   slug: 'debt-incurred',
   description: 'Something was owed after.',
   example: 'The price came due at midnight.',
-  sort_order: 1,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const CONSEQUENCE_B: GlimpseTagOption = {
+const CONSEQUENCE_B: GlimpseTagOption = makeGlimpseTag({
   id: 4,
   axis: 'CONSEQUENCE',
   name: 'A Door Opened',
@@ -54,57 +41,41 @@ const CONSEQUENCE_B: GlimpseTagOption = {
   description: 'Something new became possible.',
   example: 'A door that was not there before, now was.',
   sort_order: 2,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const WITNESS_ALONE: GlimpseTagOption = {
+const WITNESS_ALONE: GlimpseTagOption = makeGlimpseTag({
   id: 5,
   axis: 'WITNESS',
   name: 'Alone',
-  slug: 'alone',
   description: 'No one else saw.',
   example: 'She told no one.',
-  sort_order: 1,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const SENSORY_TASTE: GlimpseTagOption = {
+const SENSORY_TASTE: GlimpseTagOption = makeGlimpseTag({
   id: 6,
   axis: 'SENSORY',
   name: 'A Taste of Copper',
   slug: 'taste-of-copper',
   description: 'A sensory detail of the glimpse.',
   example: 'Copper on the tongue, like a coin.',
-  sort_order: 1,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const TRIGGER_TRAUMA: GlimpseTagOption = {
+const TRIGGER_TRAUMA: GlimpseTagOption = makeGlimpseTag({
   id: 10,
   axis: 'TRIGGER',
   name: 'Trauma',
-  slug: 'trauma',
   description: 'A shattering event cracked you open.',
   example: 'The wound never fully closed.',
-  sort_order: 1,
-  stands_alone: false,
-  offers: [],
-};
+});
 
-const TRIGGER_PATRON: GlimpseTagOption = {
+const TRIGGER_PATRON: GlimpseTagOption = makeGlimpseTag({
   id: 11,
   axis: 'TRIGGER',
   name: 'Patron Chose You',
-  slug: 'patron-chose-you',
   description: 'A god, demon, or force selected you.',
   example: 'Something ancient turned its gaze upon you.',
   sort_order: 2,
-  stands_alone: false,
-  offers: [],
-};
+});
 
 const ALL_TAGS: GlimpseTagOption[] = [
   TONE_WONDER,
@@ -165,12 +136,12 @@ describe('GlimpseFlow', () => {
   it('the sensory chips take one answer, like every part (#5292)', async () => {
     const user = userEvent.setup();
     const onChangeAxis = vi.fn();
-    const second: GlimpseTagOption = {
+    const second: GlimpseTagOption = makeGlimpseTag({
       ...SENSORY_TASTE,
       id: 99,
       name: 'A Ringing',
       slug: 'ringing',
-    };
+    });
     render(
       <GlimpseFlow
         {...makeProps({

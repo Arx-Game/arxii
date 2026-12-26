@@ -14,7 +14,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { vi } from 'vitest';
 import type { MyGoalsResponse } from '@/goals/types';
 import type { EntryLabels } from './labels';
-import type { MyQuirksResponse, Quirk, Reveries } from './types';
+import type { MyQuirksResponse, Reveries } from './types';
 
 const apiFetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const fetchMyGoals = vi.fn<(characterId: number) => Promise<MyGoalsResponse>>();
@@ -56,6 +56,7 @@ import { CheckContextChips } from './components/CheckContextChips';
 import { ReadOnlyEntries } from './components/sheet/KnownFor';
 import { NO_CHECK_CONTEXT } from './checkContext';
 import { GoalsPanel } from '@/goals/components/GoalsPanel';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 /** The real names, which nothing on the page may still read once the rows are swapped. */
 const REAL_NAMES = /Struggle|Like|Goal/;
@@ -66,20 +67,6 @@ const PRIVATE = {
   public_reach: '',
   secret_level: null,
 } as const;
-
-function quirk(over: Partial<Quirk>): Quirk {
-  return {
-    id: 1,
-    kind: 'like',
-    name: 'Risking herself',
-    description: '',
-    status: 'active',
-    ...PRIVATE,
-    created_at: '2026-12-01T00:00:00Z',
-    updated_at: '2026-12-01T00:00:00Z',
-    ...over,
-  } as Quirk;
-}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -134,8 +121,21 @@ describe('the names of a like, a struggle and a goal', () => {
   it('reach the groups of the Context menu from the labels module', async () => {
     const quirks: MyQuirksResponse = {
       quirks: [
-        quirk({ id: 11, name: 'Risking herself' }),
-        quirk({ id: 13, kind: 'struggle', name: 'Taking the bait' }),
+        makeQuirk({
+          ...PRIVATE,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+          id: 11,
+          name: 'Risking herself',
+        }),
+        makeQuirk({
+          ...PRIVATE,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+          id: 13,
+          kind: 'struggle',
+          name: 'Taking the bait',
+        }),
       ],
     };
     const reveries: Reveries = { held: 0, limit: 7 };

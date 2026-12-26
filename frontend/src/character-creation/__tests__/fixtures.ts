@@ -4,7 +4,6 @@
  * Mock data for testing character creation flows.
  */
 
-import type { CodexEntryDetail } from '@/codex/types';
 import type { TechniqueEffectSummary } from '@/magic/types';
 import type {
   Beginnings,
@@ -31,7 +30,6 @@ import type {
   TechniqueStyle,
   Tradition,
   Vacancy,
-  VisibleOffer,
 } from '../types';
 
 // =============================================================================
@@ -1337,42 +1335,6 @@ export const mockCGTechniqueOptions: CGTechniqueOption[] = [
   },
 ];
 
-/**
- * Minimal CodexEntryDetail for seeding `useCodexEntry`'s query cache in tests.
- * `CodexTerm`/`CodexModal` mount unconditionally whenever a gift/technique
- * carries a `codex_entry_id` (the entry fetch isn't gated on the modal being
- * open), so any test rendering a card with a non-null `codex_entry_id` must
- * seed `codexKeys.entry(id)` — otherwise it fires a real (failing) network
- * fetch in jsdom.
- */
-export function mockCodexEntry(id: number): CodexEntryDetail {
-  return {
-    id,
-    name: `Codex Entry ${id}`,
-    summary: 'A lore entry.',
-    quote: '',
-    companion: null,
-    is_public: true,
-    is_featured: false,
-    featured_order: null,
-    subject: 1,
-    subject_name: 'Test Subject',
-    subject_path: [],
-    display_order: 0,
-    knowledge_status: 'known',
-    known_by: [],
-    lore_content: 'Lore content.',
-    mechanics_content: null,
-    lore_links: [],
-    mechanics_links: [],
-    learn_threshold: 0,
-    research_progress: null,
-    art_url: null,
-    perspective_of: null,
-    also_filed_under: [],
-  };
-}
-
 // =============================================================================
 // CG Explanations
 // =============================================================================
@@ -1442,36 +1404,3 @@ export const mockCGExplanations: Record<string, string> = {
   personalize_needs_resonance: 'Choose your gift resonance first (test)',
   personalize_summary_none: 'Not yet chosen (test)',
 };
-
-/**
- * A `VisibleOffer` with every required field filled, overridable per test
- * (#3739). The type is generated from the server's own serializer, so it grows
- * whenever an offer does; a builder keeps that growth from touching every test
- * that only cares about a name and a price.
- */
-export function makeVisibleOffer(overrides: Partial<VisibleOffer> = {}): VisibleOffer {
-  return {
-    offer_id: 1,
-    distinction_id: 1,
-    name: 'An Offer',
-    distinction_name: 'An Offer',
-    distinction_description: '',
-    player_line: '',
-    chapter: 'appearance',
-    arrives_as: 'choice',
-    opener_label: '',
-    cost_per_rank: 1,
-    max_rank: 1,
-    is_locked: false,
-    lock_reason: '',
-    opener_key: '',
-    first_look: false,
-    held: false,
-    effect_line: '',
-    // The life page (#4872): no heading, no figure, no effect rows unless a test says.
-    group: '',
-    asks_figure_name: false,
-    effects: [],
-    ...overrides,
-  };
-}

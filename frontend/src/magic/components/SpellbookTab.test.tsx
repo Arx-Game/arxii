@@ -24,7 +24,6 @@ import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SpellbookTab } from './SpellbookTab';
 import type {
-  CharacterSheetPayload,
   CharacterSheetMagic,
   CharacterSheetAura,
   CharacterSheetDistinction,
@@ -140,6 +139,8 @@ import * as auraQueries from '@/magic/auraQueries';
 import type { CharacterAura } from '@/magic/auraQueries';
 import type { AuraPicture } from '@/magic/auraPicture';
 import * as cgQueries from '@/character-creation/queries';
+import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 function mockMotifStyleQueries() {
   vi.mocked(magicQueries.useMotifStyleBindings).mockReturnValue({
@@ -179,37 +180,22 @@ function mockMotifStyleQueries() {
 }
 
 const glimpseTagCatalog: GlimpseTagOption[] = [
-  {
-    id: 1,
-    axis: 'TONE',
-    name: 'Wonder',
-    slug: 'wonder',
+  makeGlimpseTag({
     description: 'It felt like the world cracked open.',
     example: 'Everything glowed.',
-    sort_order: 1,
-    stands_alone: false,
-    offers: [],
-  },
-  {
+  }),
+  makeGlimpseTag({
     id: 2,
-    axis: 'TONE',
     name: 'Dread',
-    slug: 'dread',
     description: 'It felt wrong from the first instant.',
     example: 'The air went cold.',
     sort_order: 2,
-    stands_alone: false,
-    offers: [],
-  },
-  {
+  }),
+  makeGlimpseTag({
     id: 3,
     axis: 'CONSEQUENCE',
     name: 'Loss',
-    slug: 'loss',
     description: 'Something was taken.',
-    example: '',
-    sort_order: 1,
-    stands_alone: false,
     offers: [
       {
         offer_id: 31,
@@ -221,7 +207,7 @@ const glimpseTagCatalog: GlimpseTagOption[] = [
         effect_line: '+Resolve',
       },
     ],
-  },
+  }),
 ];
 
 /** Mocks GlimpseEditorDialog's own hooks. Returns the mock functions for assertions. */
@@ -264,7 +250,7 @@ function mockPayload(
     data:
       magic === undefined
         ? undefined
-        : ({ magic, distinctions: options.distinctions ?? [] } as CharacterSheetPayload),
+        : makeCharacterSheet({ magic, distinctions: options.distinctions ?? [] }),
     isLoading: options.isLoading ?? false,
   } as unknown as ReturnType<typeof queries.useCharacterSheetQuery>);
 }
