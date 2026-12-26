@@ -489,8 +489,8 @@ Installed once by the converge, then running unattended on the box:
 - **Disk alerting** (#2236, in the heartbeat). Every mounted ext4/xfs filesystem is checked
   for used space and used inodes, and the alert names the mount point, how full it is and how
   much is free. The limit is `offbox_disk_warn_percent` (75%). A disk warning on its own is
-  posted once a day and the other runs ping healthy, so the check recovers and can still
-  report a dead server. Expect a down and an up notice each day until the disk has room. Note that nothing in `infra/`
+  posted once a day, or at once for a newly full disk or one 5 points fuller, and the other runs ping healthy, so the check recovers and can still
+  report a dead server. Expect a down and an up notice at least once a day until the disk has room. Note that nothing in `infra/`
   formats or mounts the Terraform data volume: unless it is mounted on the box, Postgres
   lives on the root disk and there is no second disk to check.
 - **One alert for everything found.** The heartbeat posts all its problems in one message,

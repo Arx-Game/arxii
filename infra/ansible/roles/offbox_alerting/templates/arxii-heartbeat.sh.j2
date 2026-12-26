@@ -7,7 +7,8 @@
 # see tasks/main.yml). No check ends the run, so a problem that lasts for days
 # (a filling disk) never hides another one. A disk warning lasts for days, and
 # while the outside check is down it cannot report a dead server, so disk
-# warnings alone are posted once a day and the other runs ping healthy. Only
+# warnings alone are posted once a day, or at once when they get worse, and the
+# other runs ping healthy. Only
 # the final healthy ping at the bottom (a different endpoint, no "/fail"
 # suffix) stays as its own direct curl.
 set -euo pipefail
@@ -19,8 +20,9 @@ base="${OFFBOX_ALERT_TOKEN}"   # full base ping URL incl. the check id
 # lose what the earlier ones already found.
 problems=()
 disk_problems=()
+disk_state=""                         # one "<what> <percent>" line per full disk
 disk_due=""
-disk_stamp="/run/arxii-disk-warned"   # when the disk warning was last posted
+disk_stamp="/run/arxii-disk-warned"   # the disk_state last posted; mtime is when
 send_problems() {
   local status=$?
   if [ "${status}" -ne 0 ]; then
@@ -38,7 +40,7 @@ send_problems() {
     local IFS=$'\n'
     # Recorded only once it arrived, so a failed post is tried again next run.
     if ARXII_ALERT_STRICT=1 /usr/local/sbin/arxii-alert "${problems[*]}" && [ -n "${with_disks}" ]; then
-      touch "${disk_stamp}" || true
+      printf '%s\n' "${disk_state}" > "${disk_stamp}" || true
     fi
   fi
 }
@@ -51,19 +53,26 @@ trap send_problems EXIT
 if disk_space="$(df -P -k -t ext4 -t xfs)" && disk_inodes="$(df -P -i -t ext4 -t xfs)"; then
   full_disks="$(
     awk -v limit={{ offbox_disk_warn_percent }} 'NR > 1 && $5 + 0 >= limit {
-      printf "disk %s is %s full, %.1f GB free\n", $6, $5, $4 / 1048576 }' <<<"${disk_space}"
+      printf "space:%s %d\tdisk %s is %s full, %.1f GB free\n", $6, $5, $6, $5, $4 / 1048576 }' <<<"${disk_space}"
     awk -v limit={{ offbox_disk_warn_percent }} 'NR > 1 && $5 + 0 >= limit {
-      printf "disk %s has used %s of its inodes, %s free\n", $6, $5, $4 }' <<<"${disk_inodes}"
+      printf "inodes:%s %d\tdisk %s has used %s of its inodes, %s free\n", $6, $5, $6, $5, $4 }' <<<"${disk_inodes}"
   )"
   if [ -n "${full_disks}" ]; then
-    disk_problems+=("${full_disks}")
+    disk_state="$(cut -f1 <<<"${full_disks}")"
+    disk_problems+=("$(cut -f2- <<<"${full_disks}")")
   fi
 else
+  disk_state="unreadable 0"
   disk_problems+=("could not read how full the disks are")
 fi
 if [ "${{ '{#' }}disk_problems[@]}" -eq 0 ]; then
   rm -f "${disk_stamp}"   # so the next warning is posted at once
 elif [ -z "$(find "${disk_stamp}" -mmin -1440 2>/dev/null)" ]; then
+  disk_due=1
+# Sooner than a day for a disk not in the last post, or 5 points fuller than then.
+elif ! awk 'FILENAME == ARGV[1] { posted[$1] = $2; next }
+    !($1 in posted) || $2 >= posted[$1] + 5 { worse = 1 }
+    END { exit worse }' "${disk_stamp}" - <<<"${disk_state}"; then
   disk_due=1
 fi
 

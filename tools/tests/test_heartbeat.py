@@ -177,6 +177,33 @@ def test_a_disk_warning_that_did_not_arrive_is_posted_again_at_the_next_run(box:
     assert message(box.beat(full)).startswith("disk /")
 
 
+@pytest.mark.parametrize(
+    "later",
+    [
+        [disk(ROOT_DISK, 85), disk(DATA_DISK, 10)],  # much fuller
+        [disk(ROOT_DISK, 80), disk(DATA_DISK, 76)],  # a second disk
+    ],
+)
+def test_a_worse_disk_state_is_posted_the_same_day(box: Box, later: list[str]):
+    """Regression for the daily limit keeping a filling disk or a second disk quiet."""
+    box.beat(disk(ROOT_DISK, 80), disk(DATA_DISK, 10))
+
+    assert "disk " in message(box.beat(*later))
+    assert box.beat(*later) == [["-fsS", "-m", "10", URL]]
+
+
+def test_a_slightly_fuller_disk_waits_for_the_daily_post(box: Box):
+    box.beat(disk(ROOT_DISK, 80))
+
+    assert box.beat(disk(ROOT_DISK, 84)) == [["-fsS", "-m", "10", URL]]
+
+
+def test_disks_that_stop_being_readable_are_posted_the_same_day(box: Box):
+    box.beat(disk(ROOT_DISK, 80))
+
+    assert "could not read" in message(box.beat(DF_FAILS="1"))
+
+
 def test_another_problem_takes_the_disk_warning_with_it_the_same_day(box: Box):
     full = disk(ROOT_DISK, 80)
     box.beat(full)
