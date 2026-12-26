@@ -7,6 +7,8 @@ from django.test import TestCase
 from actions.models.action_templates import ActionTemplate
 from actions.services import resolve_scene_action
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.traits.factories import CheckOutcomeFactory
 
 
 class TestResolveSceneAction(TestCase):
@@ -39,9 +41,9 @@ class TestResolveSceneAction(TestCase):
     @patch("actions.services.perform_check")
     def test_calls_perform_check_via_template_fk(self, mock_check: MagicMock) -> None:
         """Uses the ActionTemplate's check_type FK, not a string lookup."""
-        mock_result = MagicMock()
-        mock_result.outcome_name = "Marginal Success"
-        mock_result.success_level = 1
+        mock_result = make_check_result(
+            1, outcome=CheckOutcomeFactory(name="Marginal Success", success_level=1)
+        )
         mock_check.return_value = mock_result
 
         character = MagicMock()
@@ -59,9 +61,9 @@ class TestResolveSceneAction(TestCase):
 
     @patch("actions.services.perform_check")
     def test_failure_based_on_success_level(self, mock_check: MagicMock) -> None:
-        mock_result = MagicMock()
-        mock_result.outcome_name = "Critical Failure"
-        mock_result.success_level = -1
+        mock_result = make_check_result(
+            -1, outcome=CheckOutcomeFactory(name="Critical Failure", success_level=-1)
+        )
         mock_check.return_value = mock_result
 
         character = MagicMock()
@@ -76,9 +78,9 @@ class TestResolveSceneAction(TestCase):
 
     @patch("actions.services.perform_check")
     def test_message_includes_template_name_and_outcome(self, mock_check: MagicMock) -> None:
-        mock_result = MagicMock()
-        mock_result.outcome_name = "Success"
-        mock_result.success_level = 1
+        mock_result = make_check_result(
+            1, outcome=CheckOutcomeFactory(name="Success", success_level=1)
+        )
         mock_check.return_value = mock_result
 
         character = MagicMock()

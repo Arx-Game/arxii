@@ -7,11 +7,10 @@ TDD test suite per task-5-brief.md. Covers:
   - No QualityTier rows → CraftingNotConfigured raised.
 """
 
-from types import SimpleNamespace
-
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.crafting.quality import resolve_capped_tier
 from world.items.exceptions import CraftingNotConfigured
 from world.items.factories import (
@@ -21,11 +20,6 @@ from world.items.factories import (
 )
 from world.traits.factories import CharacterTraitValueFactory, TraitFactory
 from world.traits.models import TraitCategory, TraitType
-
-
-def _check_result(*, total_points: int, success_level: int) -> SimpleNamespace:
-    """Build a minimal duck-typed CheckResult for compute_quality_score."""
-    return SimpleNamespace(total_points=total_points, success_level=success_level, effective_roll=0)
 
 
 class _QualityResolutionBase(TestCase):
@@ -72,7 +66,7 @@ class CapClampTests(_QualityResolutionBase):
         result = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
-            check_result=_check_result(total_points=90, success_level=1),
+            check_result=make_check_result(1, total_points=90),
         )
 
         self.assertEqual(result, self.common)
@@ -86,7 +80,7 @@ class CapClampTests(_QualityResolutionBase):
         result = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
-            check_result=_check_result(total_points=100, success_level=3),
+            check_result=make_check_result(3, total_points=100),
         )
 
         self.assertNotEqual(result, self.masterwork)
@@ -104,7 +98,7 @@ class NoCapsTests(_QualityResolutionBase):
         result = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
-            check_result=_check_result(total_points=90, success_level=1),
+            check_result=make_check_result(1, total_points=90),
         )
 
         self.assertEqual(result, self.masterwork)
@@ -124,7 +118,7 @@ class CapAboveScoreTests(_QualityResolutionBase):
         result = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
-            check_result=_check_result(total_points=20, success_level=1),
+            check_result=make_check_result(1, total_points=20),
         )
 
         self.assertEqual(result, self.common)
@@ -157,7 +151,7 @@ class NoSkillTraitTests(TestCase):
         result = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
-            check_result=_check_result(total_points=90, success_level=1),
+            check_result=make_check_result(1, total_points=90),
         )
 
         # score = 90 + (1-1)*10 = 90 → Masterwork (uncapped).
@@ -188,5 +182,5 @@ class NoTiersSeededTests(TestCase):
             resolve_capped_tier(
                 recipe=self.recipe,
                 crafter_character=self.character,
-                check_result=_check_result(total_points=50, success_level=1),
+                check_result=make_check_result(1, total_points=50),
             )

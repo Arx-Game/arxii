@@ -59,33 +59,50 @@ def recordable_check_double(**attributes: object) -> MagicMock:
     return check_result
 
 
-def make_check_result(
+def make_check_result(  # noqa: PLR0913 - one keyword per field a test varies
     success_level: int,
     *,
     check_type: CheckType | None = None,
     outcome: CheckOutcome | None = None,
+    total_points: int = 0,
+    effective_roll: int = 0,
+    rank_difference: int = 0,
 ) -> CheckResult:
     """A real ``CheckResult`` landing at ``success_level``, for a patched or injected roll.
 
+    Every test that needs a check result gets it here, so a new field on ``CheckResult`` is
+    given its test value in this one place. A test names only what it depends on.
+
     It rolled on no chart, so a stored roll of it has no difficulty word or rank gap. Its
     outcome is ``outcome`` when given, else a saved ``CheckOutcome`` row, one per success
-    level.
+    level. Its points are all trait points. For a roll whose chart gave no outcome, call
+    ``.with_outcome(None)`` on the result.
+
+    A real result takes its success level from its outcome, so an ``outcome`` at another
+    level than ``success_level`` raises ``ValueError``.
     """
     from world.checks.factories import CheckTypeFactory
     from world.checks.types import CheckResult
     from world.traits.factories import CheckOutcomeFactory
 
+    if outcome is None:
+        outcome = CheckOutcomeFactory(
+            name=f"<result at {success_level}>", success_level=success_level
+        )
+    if outcome.success_level != success_level:
+        msg = f"{outcome} is at level {outcome.success_level}, not {success_level}."
+        raise ValueError(msg)
     return CheckResult(
         check_type=check_type or CheckTypeFactory(),
-        outcome=outcome
-        or CheckOutcomeFactory(name=f"<result at {success_level}>", success_level=success_level),
+        outcome=outcome,
         chart=None,
         roller_rank=None,
         target_rank=None,
-        rank_difference=0,
-        trait_points=0,
+        rank_difference=rank_difference,
+        trait_points=total_points,
         aspect_bonus=0,
-        total_points=0,
+        total_points=total_points,
+        effective_roll=effective_roll,
     )
 
 

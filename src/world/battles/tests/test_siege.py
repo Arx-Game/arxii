@@ -5,7 +5,7 @@ Fortification's snapshotted integrity."""
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -42,18 +42,12 @@ from world.battles.services import (
 )
 from world.buildings.factories import BuildingFactory, FortificationUpgradeDetailsFactory
 from world.buildings.fortification_services import complete_fortification_upgrade
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
 from world.military.models import MilitaryUnitCapability
 from world.projects.factories import ProjectFactory
 from world.scenes.constants import RoundStatus
-
-
-def _mock_check(success_level: int) -> MagicMock:
-    """Mirrors test_actions.py's ResolveBattleRoundActionTests._mock_check exactly."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 class SiegeBreachJourneyTests(TestCase):
@@ -103,7 +97,7 @@ class SiegeBreachJourneyTests(TestCase):
                 technique=self.technique,
                 target_fortification=self.fort,
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
 
         self.fort.refresh_from_db()
@@ -258,7 +252,7 @@ class RepositionResolutionTests(TestCase):
             reposition_dx=Decimal(10),
             reposition_dy=Decimal(0),
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         self.vehicle.place.refresh_from_db()

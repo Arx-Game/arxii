@@ -3,6 +3,7 @@
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.crafting.models import AccentExclusion, ItemAccent
 from world.items.crafting.refinement import refinement_threshold
 from world.items.crafting.services import _validate_accent_targets
@@ -166,24 +167,20 @@ class QualityLuckTests(TestCase):
     """The craft's own d100 spreads the quality score (#2886)."""
 
     def test_hot_and_cold_rolls_shift_the_score(self) -> None:
-        from types import SimpleNamespace
-
         from world.items.services.crafting import compute_quality_score
 
-        hot = SimpleNamespace(total_points=50, success_level=1, effective_roll=100)
-        cold = SimpleNamespace(total_points=50, success_level=1, effective_roll=1)
-        par = SimpleNamespace(total_points=50, success_level=1, effective_roll=45)
+        hot = make_check_result(1, total_points=50, effective_roll=100)
+        cold = make_check_result(1, total_points=50, effective_roll=1)
+        par = make_check_result(1, total_points=50, effective_roll=45)
         base = compute_quality_score(par, step=10, min_success_level=1)
         self.assertEqual(base, 50)
         self.assertEqual(compute_quality_score(hot, step=10, min_success_level=1), 61)
         self.assertEqual(compute_quality_score(cold, step=10, min_success_level=1), 41)
 
     def test_no_roll_means_no_luck(self) -> None:
-        from types import SimpleNamespace
-
         from world.items.services.crafting import compute_quality_score
 
-        forced = SimpleNamespace(total_points=50, success_level=1, effective_roll=0)
+        forced = make_check_result(1, total_points=50)
         self.assertEqual(compute_quality_score(forced, step=10, min_success_level=1), 50)
 
 
@@ -248,8 +245,6 @@ class AdditiveSpecializationTests(TestCase):
     """Skill 50 + spec 50 crafts like skill 100 (#2886, Apostate's ruling)."""
 
     def test_specialization_raises_the_quality_cap(self) -> None:
-        from types import SimpleNamespace
-
         from world.character_sheets.factories import CharacterSheetFactory
         from world.items.crafting.quality import resolve_capped_tier
         from world.items.factories import (
@@ -280,7 +275,7 @@ class AdditiveSpecializationTests(TestCase):
         CraftingSkillCapFactory(recipe=recipe, min_skill_value=80, max_quality_tier=high)
         sheet = CharacterSheetFactory()
         CharacterTraitValueFactory(character=sheet, trait=skill, value=50)
-        result = SimpleNamespace(total_points=150, success_level=1, effective_roll=0)
+        result = make_check_result(1, total_points=150)
 
         # Skill 50 alone: capped by the low band.
         tier = resolve_capped_tier(

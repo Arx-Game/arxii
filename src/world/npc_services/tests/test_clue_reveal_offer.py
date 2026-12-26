@@ -9,7 +9,6 @@ and the roster-tenure fail-closed case.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest import mock
 
 from django.test import TestCase
@@ -17,6 +16,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.clues.factories import CharacterClueFactory, ClueFactory
 from world.clues.models import CharacterClue
 from world.codex.constants import CodexKnowledgeStatus
@@ -139,7 +139,7 @@ class ClueRevealHandlerTests(TestCase):
 
         with mock.patch(
             "world.checks.services.perform_check",
-            return_value=SimpleNamespace(success_level=1),
+            return_value=make_check_result(1),
         ):
             result = run_clue_reveal_offer(offer, self.persona)
 
@@ -167,7 +167,7 @@ class ClueRevealHandlerTests(TestCase):
 
         with mock.patch(
             "world.checks.services.perform_check",
-            return_value=SimpleNamespace(success_level=0),
+            return_value=make_check_result(0),
         ):
             result = run_clue_reveal_offer(offer, self.persona)
 
@@ -228,7 +228,7 @@ class ClueRevealJourneyTests(TestCase):
 
         with mock.patch(
             "world.checks.services.perform_check",
-            return_value=SimpleNamespace(success_level=1),
+            return_value=make_check_result(1),
         ):
             result = resolve_offer(session, self.offer)
         self.assertEqual(result.object_pk, self.clue.pk)
@@ -241,7 +241,7 @@ class ClueRevealJourneyTests(TestCase):
 
         with mock.patch(
             "world.checks.services.perform_check",
-            return_value=SimpleNamespace(success_level=0),
+            return_value=make_check_result(0),
         ):
             result = resolve_offer(session, self.offer)
         self.assertIsNone(result.object_pk)

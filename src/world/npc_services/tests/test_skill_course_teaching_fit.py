@@ -1,13 +1,14 @@
 """An Academy course taught under a Tradition is easier for a student who fits it (#4659)."""
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.game_clock.week_services import get_current_game_week
 from world.magic.factories import (
     AffinityFactory,
@@ -71,7 +72,7 @@ class SkillCourseTeachingFitTests(TestCase):
     def _difficulty_rolled(self, sheet, course=None) -> int:
         course = course or self.course
         enrollment = SkillCourseEnrollmentFactory(character_sheet=sheet, course=course)
-        result = MagicMock(outcome=None, outcome_name="Failure")
+        result = make_check_result(0).with_outcome(None)
         with patch(
             "world.checks.services.perform_check_with_modifiers", return_value=result
         ) as check:

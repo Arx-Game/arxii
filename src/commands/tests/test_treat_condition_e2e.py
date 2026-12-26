@@ -18,6 +18,7 @@ from commands.conditions import CmdTreatCondition
 from commands.consent import CmdAccept
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -28,24 +29,6 @@ from world.conditions.models import ConditionInstance
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row.
-
-    Copied from ``test_treatment_aftermath.py`` / ``test_treatment_mage_scar.py``:
-    pins only the non-deterministic ``perform_check`` outcome while leaving
-    every other gate + the reduction REAL.
-    """
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 class TreatConditionConsentE2ETests(TestCase):
@@ -121,7 +104,7 @@ class TreatConditionConsentE2ETests(TestCase):
         interaction (the pose) on the scene. A later ``accept`` is a no-op —
         the request already resolved at creation.
         """
-        mock_perform_check.return_value = _make_check_result(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
 
         # Helper lists candidates — confirms the candidate the selector will pick.
         self._run(CmdTreatCondition, self.helper_char, self.target_char.db_key)

@@ -25,6 +25,7 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     CombatManeuver,
     EncounterType,
@@ -151,7 +152,6 @@ class InterposeRedirectDispatchSeamTest(CombatManeuverActionTestBase):
         )
 
     def test_declare_via_action_run_then_resolve_redirects_to_opponent(self) -> None:
-        from types import SimpleNamespace
         from unittest.mock import patch
 
         from world.combat.constants import OpponentStatus
@@ -206,8 +206,8 @@ class InterposeRedirectDispatchSeamTest(CombatManeuverActionTestBase):
 
         with patch(
             "world.combat.services.perform_check",
-            side_effect=lambda _character, check_type, *_args, **_kwargs: SimpleNamespace(
-                success_level=2, outcome=None, check_type=check_type
+            side_effect=lambda _character, check_type, *_args, **_kwargs: make_check_result(
+                2, check_type=check_type
             ),
         ):
             apply_damage_to_participant(ally, 40)

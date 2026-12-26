@@ -3,7 +3,7 @@ and multi-round transit journeys."""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -30,7 +30,7 @@ from world.battles.factories import (
 )
 from world.battles.resolution import resolve_battle_round
 from world.battles.services import begin_battle_round, declare_battle_action
-from world.checks.test_helpers import seed_doubling_ladder
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import CapabilityTypeFactory
 from world.covenants.constants import CommandTier, CovenantType
@@ -38,13 +38,6 @@ from world.covenants.factories import CovenantFactory, CovenantRankFactory, Cove
 from world.covenants.models import CharacterCovenantRole
 from world.covenants.services import set_engaged_membership
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
-
-
-def _mock_check(success_level: int) -> MagicMock:
-    """Mirrors test_siege.py's _mock_check exactly."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 class MoveDeclarationTests(TestCase):
@@ -229,7 +222,7 @@ class MoveResolutionTests(TestCase):
             technique=self.technique,
             target_place=self.destination,
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         self.participant.refresh_from_db()
@@ -251,7 +244,7 @@ class MoveResolutionTests(TestCase):
             technique=self.technique,
             target_place=self.destination,
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         self.participant.refresh_from_db()
@@ -273,7 +266,7 @@ class MoveResolutionTests(TestCase):
                 technique=self.technique,
                 target_place=self.destination,
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
             self.participant.refresh_from_db()
 
@@ -288,7 +281,7 @@ class MoveResolutionTests(TestCase):
             technique=self.technique,
             target_place=None,
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         self.participant.refresh_from_db()
@@ -357,7 +350,7 @@ class MoveResolutionTests(TestCase):
             target_unit=unit,
             target_place=self.destination,
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         unit.refresh_from_db()
@@ -381,7 +374,7 @@ class MoveResolutionTests(TestCase):
             technique=self.technique,
             target_place=self.destination,
         )
-        with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+        with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
             resolve_battle_round(battle_round=battle_round)
 
         self.participant.refresh_from_db()

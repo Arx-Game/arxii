@@ -1,12 +1,13 @@
 """Moon pull + lycan control checks (#2845). SQLite tier — apply_condition is
 PG-only, so consequence application is patched where the reconcile would reach it."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import ControlLossFiresOn
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -79,7 +80,7 @@ class MoonReconcileTest(TestCase):
             patch("world.conditions.control_loss._is_impaired", return_value=True),
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=None),
+                return_value=make_check_result(0).with_outcome(None),
             ) as check,
         ):
             reconcile_moon_pull(self.character)
