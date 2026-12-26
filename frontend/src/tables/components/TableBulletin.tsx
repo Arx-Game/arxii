@@ -112,6 +112,9 @@ function SectionContent({ tableId, storyId, isGMOrStaff }: SectionContentProps) 
     return (
       <p className="py-8 text-center text-sm text-muted-foreground" data-testid="bulletin-empty">
         No posts in this section yet.
+        {isGMOrStaff
+          ? ' Use the button below to author the first post.'
+          : ' The Lead GM can author the first post.'}
       </p>
     );
   }

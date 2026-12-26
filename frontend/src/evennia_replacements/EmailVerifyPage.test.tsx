@@ -39,6 +39,9 @@ describe('EmailVerifyPage', () => {
     renderWithProviders(<EmailVerifyPage />);
 
     expect(screen.getByText('Verifying Email')).toBeInTheDocument();
+    expect(
+      screen.getByText('Please wait while we verify your email address...')
+    ).toBeInTheDocument();
 
     // Let the verification finish inside act and show its result
     await act(async () => {

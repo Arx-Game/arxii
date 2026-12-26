@@ -167,7 +167,11 @@ describe('MyActiveStoriesPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Group' }));
 
-    expect(screen.getByText('No group stories yet.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You're not in any group stories yet. Join a covenant or table to participate."
+      )
+    ).toBeInTheDocument();
   });
 
   it('renders empty state for All filter when no stories exist', () => {

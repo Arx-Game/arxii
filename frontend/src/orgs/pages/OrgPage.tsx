@@ -169,7 +169,9 @@ function StatureCard({ stature }: { stature: HouseStature }) {
           ))}
           {stature.crisis_penalty > 0 && (
             <li className="flex items-baseline justify-between">
-              <span>Open troubles</span>
+              <span>
+                Threat drag <span className="text-xs text-muted-foreground">Open troubles</span>
+              </span>
               <span className="tabular-nums text-destructive">-{stature.crisis_penalty}</span>
             </li>
           )}
@@ -333,7 +335,7 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
         </CardHeader>
         <CardContent>
           {feed.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No news yet.</p>
+            <p className="text-sm text-muted-foreground">Nothing stirring.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {feed.map((item) => (

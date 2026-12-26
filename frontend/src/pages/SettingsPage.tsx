@@ -1,5 +1,5 @@
 import { useRealmTheme } from '@/components/realm-theme-provider';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useSetAppearOffline, useVisibilitySettings } from '@/roster/visibility';
@@ -13,6 +13,7 @@ function VisibilityPreferences() {
     <Card>
       <CardHeader>
         <CardTitle>Visibility</CardTitle>
+        <CardDescription>Control how your active character appears to others.</CardDescription>
       </CardHeader>
       <CardContent>
         {isError ? (
@@ -49,6 +50,7 @@ function ThemePreferences() {
     <Card>
       <CardHeader>
         <CardTitle>Theme Preferences</CardTitle>
+        <CardDescription>Control visual theming across the site.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="flex items-center justify-between">

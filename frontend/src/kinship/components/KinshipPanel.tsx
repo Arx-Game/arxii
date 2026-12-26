@@ -40,12 +40,12 @@ export function KinshipPanel({ characterId }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   if (isLoading) {
-    return <Ledger>Loading…</Ledger>;
+    return <Ledger>Reading their line…</Ledger>;
   }
   if (isError) {
     return (
       <p className="refsheet-ledger" style={{ color: 'hsl(var(--destructive))' }}>
-        The kin tree could not be loaded.
+        The kin tree could not be read.
       </p>
     );
   }
@@ -103,11 +103,11 @@ function SelectedKinDetail({ characterId, node }: SelectedKinDetailProps) {
       return 'This is the character you are reading.';
     }
     if (relatableSheetId == null) {
-      return 'This person is not on the roster, so kinship cannot be checked.';
+      return 'Nobody on the roster answers to this person, so relatedness cannot be checked here.';
     }
     return relationship?.label
       ? `Related as ${relationship.label.replace(/_/g, ' ')}.`
-      : 'No known relationship on record.';
+      : 'No determinable relationship on record.';
   };
 
   // The full-formal composed name (#4209), as the roll prints it. A kinsperson with

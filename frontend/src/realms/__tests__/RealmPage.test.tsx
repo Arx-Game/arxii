@@ -71,7 +71,7 @@ describe('RealmPage (#3725)', () => {
     expect(screen.getByText('Dare Greatly.')).toBeInTheDocument();
     expect(screen.getByText('Return puissant.')).toBeInTheDocument();
     expect(setForcedRealm).toHaveBeenCalledWith('umbros');
-    expect(screen.getByText(/New Umbros characters start in Tenebrum/)).toBeInTheDocument();
+    expect(screen.getByText(/Tenebrum is the way into Umbros/)).toBeInTheDocument();
   });
 
   it('has the rail above the testament and every hub section with its empty state', () => {
@@ -87,7 +87,7 @@ describe('RealmPage (#3725)', () => {
     expect(
       screen.getByText(/No houses or organizations are recorded here yet/)
     ).toBeInTheDocument();
-    expect(screen.getAllByText('No names yet.')).toHaveLength(2);
+    expect(screen.getAllByText('No names are spoken here yet.')).toHaveLength(2);
     expect(screen.getByText(/No characters of Umbros are on the roster yet/)).toBeInTheDocument();
   });
 
@@ -135,7 +135,7 @@ describe('RealmPage (#3725)', () => {
     expect(screen.getByText(/Dare, and be remembered/)).toBeInTheDocument();
     expect(screen.getByText('Isolde Veyle')).toBeInTheDocument();
     expect(screen.getByText('First among the peers')).toBeInTheDocument();
-    expect(screen.getAllByText('No names yet.')).toHaveLength(1);
+    expect(screen.getAllByText('No names are spoken here yet.')).toHaveLength(1);
   });
 
   it('shows the characters of the realm and hands off to the roster filtered by realm', () => {

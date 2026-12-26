@@ -231,7 +231,7 @@ function GroupBeatView({
 
       {expired ? (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-expired">
-          Time is up. Waiting for the result.
+          The window closed: waiting for the server to resolve.
         </p>
       ) : null}
 

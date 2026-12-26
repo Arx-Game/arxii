@@ -41,7 +41,7 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
   if (active.length === 0 && over.length === 0) {
     return (
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
-        <p>No active stories.</p>
+        <p>No stories pull at you right now.</p>
         <Link to="/missions/journal" className="text-xs underline">
           Open the journal
         </Link>
@@ -139,9 +139,7 @@ function StoryRow({
 
 function CompassLine({ entry }: { entry: JournalEntry }) {
   if (entry.compass_anywhere) {
-    return (
-      <p className="px-2 pb-1.5 text-xs text-muted-foreground">You can continue this anywhere.</p>
-    );
+    return <p className="px-2 pb-1.5 text-xs text-muted-foreground">This follows you.</p>;
   }
   if (entry.compass_rooms.length === 0) {
     return null;

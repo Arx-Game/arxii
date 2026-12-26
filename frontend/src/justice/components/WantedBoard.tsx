@@ -87,7 +87,7 @@ export function WantedBoard({ areaId, viewerEntryId }: Props) {
                   className="ml-1 h-5 px-1.5 text-xs"
                   disabled={pardon.isPending}
                   onClick={() => pardon.mutate({ areaId, targetPersonaId: row.persona_id })}
-                  title="As a lord, clear this persona's standing with the hunters here. The pardon is public."
+                  title="A lord's grant: clear this persona's standing with the hunters here. A public act."
                 >
                   Grant pardon
                 </Button>
@@ -126,7 +126,7 @@ export function WantedBoard({ areaId, viewerEntryId }: Props) {
                         evidence.mutate({ caseId: row.case_id, manufactured: false });
                         setEvidenceFor(null);
                       }}
-                      title="Give the magistrates real evidence of innocence."
+                      title="Present genuine exculpatory evidence to the magistrates."
                     >
                       Submit evidence
                     </Button>
@@ -139,7 +139,7 @@ export function WantedBoard({ areaId, viewerEntryId }: Props) {
                         evidence.mutate({ caseId: row.case_id, manufactured: true });
                         setEvidenceFor(null);
                       }}
-                      title="Fake the evidence. It convinces if it holds. It is a crime if exposed."
+                      title="Manufacture evidence. Convincing if it holds; a crime of its own if exposed."
                     >
                       Manufacture it
                     </Button>
@@ -184,9 +184,11 @@ export function WantedBoard({ areaId, viewerEntryId }: Props) {
             .join(' ')}
         </p>
       )}
-      {pardon.isSuccess && <p className="mt-1 text-xs text-muted-foreground">Pardon granted.</p>}
+      {pardon.isSuccess && <p className="mt-1 text-xs text-muted-foreground">The grant is made.</p>}
       {evidence.isSuccess && (
-        <p className="mt-1 text-xs text-muted-foreground">Evidence submitted.</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Your submission reaches the magistrates.
+        </p>
       )}
     </div>
   );

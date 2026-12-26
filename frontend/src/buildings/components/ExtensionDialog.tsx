@@ -47,8 +47,8 @@ export function ExtensionDialog({
         <DialogHeader>
           <DialogTitle>Extend the building</DialogTitle>
           <DialogDescription>
-            Opens a construction project funded by contributions. The space is added when the
-            project is complete. Current budget: {currentBudget} units.
+            Opens a construction project; the space is added when the project completes and is
+            funded through contributions. Current budget: {currentBudget} units.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">

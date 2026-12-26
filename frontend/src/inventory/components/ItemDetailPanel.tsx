@@ -430,7 +430,7 @@ function ItemContent({
           ) : null}
           {useResult.applied_effect_count > 0 && (
             <span className="ml-1 text-muted-foreground">
-              Effects applied: {useResult.applied_effect_count}
+              {useResult.applied_effect_count} effect(s) applied.
             </span>
           )}
         </div>

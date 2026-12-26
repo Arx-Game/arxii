@@ -14,7 +14,7 @@ import { recordWebSockets, type SocketLog } from './support/socketLog';
  * there, and nobody has submitted evidence in her case.
  */
 
-const ACCEPTED = 'Evidence submitted.';
+const ACCEPTED = 'Your submission reaches the magistrates.';
 const REFUSED = 'You have already submitted evidence in this case.';
 
 interface Seed {

@@ -51,7 +51,7 @@ export function JournalPage() {
             Active stories
           </h2>
           {active.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No active stories.</p>
+            <p className="text-sm text-muted-foreground">Nothing in motion.</p>
           ) : (
             active.map((entry) => <JournalEntryCard key={entry.instance_id} entry={entry} />)
           )}
@@ -190,8 +190,8 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
         maxLength={5000}
       />
       <p className="mt-1 text-xs text-muted-foreground">
-        What you write counts as what happened. Impossible claims count as bragging in the story and
-        are not moderated.
+        Your narration is canon by default. Impossible elaborations are braggadocio; handled
+        in-world, never moderated.
       </p>
       <Button
         size="sm"
@@ -222,7 +222,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
 
 function Compass({ entry }: { entry: JournalEntry }) {
   if (entry.compass_anywhere) {
-    return <p className="text-xs text-muted-foreground">You can continue this anywhere.</p>;
+    return <p className="text-xs text-muted-foreground">This story follows you.</p>;
   }
   if (entry.compass_rooms.length === 0) {
     return null;

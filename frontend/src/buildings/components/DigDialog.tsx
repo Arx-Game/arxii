@@ -120,7 +120,7 @@ export function DigDialog({
             <Label htmlFor="dig-size">Size (optional: defaults to Modest)</Label>
             <Select value={size} onValueChange={setSize} disabled={like != null}>
               <SelectTrigger id="dig-size">
-                <SelectValue placeholder={like ? 'Same as the copied room' : 'Default size'} />
+                <SelectValue placeholder={like ? 'Copied from exemplar' : 'Default size'} />
               </SelectTrigger>
               <SelectContent>
                 {sizeTiers.map((tier) => (
@@ -137,7 +137,7 @@ export function DigDialog({
               id="dig-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder={like ? 'Same as the copied room' : 'An unfinished room.'}
+              placeholder={like ? 'Copied from exemplar unless set' : 'An unfinished room.'}
               rows={3}
             />
           </div>

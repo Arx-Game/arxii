@@ -128,7 +128,7 @@ function MyCaseCard({ characterSheetId }: { characterSheetId: number }) {
               variant="outline"
               disabled={trial.isPending}
               onClick={() => trial.mutate({ caseId: myCase.id })}
-              title="Evidence and advocacy from friends help you. Only your record counts against you."
+              title="Call your moment before the magistrates. Friends' evidence and advocacy weigh in your favor; nobody argues against you but the record."
             >
               Stand trial now
             </Button>
@@ -196,7 +196,7 @@ export function CrimeTab({ characterSheetId }: Props) {
                   variant="outline"
                   disabled={lieLow.isPending}
                   onClick={() => lieLow.mutate({ areaId: row.area })}
-                  title="Heat fades faster and your rackets earn less. Any IC action here ends it."
+                  title="Go to ground here: heat cools faster, but your rackets miss you. Any IC action here surfaces you."
                 >
                   Lie low
                 </Button>
@@ -205,7 +205,7 @@ export function CrimeTab({ characterSheetId }: Props) {
                   variant="outline"
                   disabled={bribe.isPending}
                   onClick={() => bribe.mutate({ areaId: row.area })}
-                  title="Offer the hunters coin. It is expensive, and a botched offer is a crime."
+                  title="Approach the hunters with coin. Expensive; a botched approach is itself a crime."
                 >
                   Bribe the hunters
                 </Button>

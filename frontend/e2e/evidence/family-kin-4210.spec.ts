@@ -294,7 +294,7 @@ test.describe('The family on the sheet (#4210) on the production bundle', () => 
 
     await page.locator('[data-node-id="103"]').click();
     await expect(page.getByRole('link', { name: 'Aldous mar Katta' })).toHaveCount(0);
-    await expect(page.getByText(/This person is not on the roster/)).toBeVisible();
+    await expect(page.getByText(/Nobody on the roster answers to this person/)).toBeVisible();
     await page.screenshot({ path: shot('04-kin-selected-npc-no-link-1280.png'), fullPage: true });
     expect(errors).toEqual([]);
   });

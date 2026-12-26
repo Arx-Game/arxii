@@ -167,13 +167,13 @@ export function CreateItemDialog({
               </p>
               <DedicateToField
                 idPrefix="create-item"
-                label="Made for (optional and permanent)"
+                label="Made for (optional, permanent)"
                 value={madeFor}
                 onChange={setMadeFor}
                 excludeName={myName}
               />
               <div className="space-y-1.5">
-                <Label htmlFor="create-item-worked-from">Worked from (optional and used up)</Label>
+                <Label htmlFor="create-item-worked-from">Worked from (optional, used up)</Label>
                 <Combobox
                   items={items.map((item) => ({
                     value: String(item.id),

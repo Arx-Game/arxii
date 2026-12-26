@@ -59,7 +59,7 @@ export function TenantSection({ room, runAction }: TenantSectionProps) {
     <div className="flex flex-col gap-2" data-testid="tenant-section">
       <h4 className="text-sm font-semibold">Tenants and keys</h4>
       {room.tenancies.length === 0 && (
-        <p className="text-xs text-muted-foreground">No tenants or keys yet.</p>
+        <p className="text-xs text-muted-foreground">No one holds a grant here.</p>
       )}
       {room.tenancies.map((tenancy) => (
         <div key={tenancy.id} className="flex items-center justify-between gap-2 text-sm">
