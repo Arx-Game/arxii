@@ -1015,7 +1015,8 @@ with versioning on and a key scoped to it, and export that key as
    fails the run until the copy is made in parts (#5572). One dated last
    month and one dated now are enough:
    `db/arxii-<last month>T033000Z.sql.gz` and `db/arxii-<now>.sql.gz`.
-   Keep a local copy of each and its `sha256sum`.
+   Keep a local copy of each and its `sha256sum`. Upload one more under
+   `recent/`, dated now. The planner never copies that one.
 2. Add two canaries the rules must never touch: `arx1/canary.txt` and
    `canary.txt` at the top of the bucket.
 3. Make the copies with the real planner, exactly as the backup job does:
@@ -1031,13 +1032,15 @@ aws --endpoint-url "$ENDPOINT" s3api put-bucket-lifecycle --bucket "$SCRATCH" \
   --lifecycle-configuration '{"Rules":[
     {"ID":"expire-daily-dumps","Status":"Enabled","Prefix":"db/",
      "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},
+    {"ID":"expire-recent-dumps","Status":"Enabled","Prefix":"recent/",
+     "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},
     {"ID":"expire-weekly-dumps","Status":"Enabled","Prefix":"weekly/",
      "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
 ```
 
 5. Record `aws s3api list-object-versions --bucket "$SCRATCH"` once a day
    until the `db/` sources' old versions are gone (three to four days). The
-   expected result: `db/` and `weekly/` objects gain a delete marker, then
+   expected result: `db/`, `recent/` and `weekly/` objects gain a delete marker, then
    their old versions go; the `monthly/` copies and both canaries are
    untouched throughout.
 6. After the sources are gone, download each `monthly/` copy and compare its
@@ -1073,7 +1076,7 @@ versions of daily dumps and about 3 from `recent/` also count against the bill.
 day add up: at the 13 MB of a December 2026 dump, about 40 MB a day or 1.2 GB a
 month in each bucket.
 Each later year adds 12 monthly dumps. At a 50 GB compressed dump that is about
-2.3 TB on R2 (about $35 a month) and 3.2 TB on Linode in the first year, and
+2.3 TB on R2 (about $35 a month) and 3.9 TB on Linode in the first year, and
 600 GB more each year. **Revisit this design when a compressed dump passes
 10 GB, or a dump takes longer than an hour.** At that size the
 answers are to thin old monthly dumps to one a year or move them to cheaper
@@ -1085,10 +1088,11 @@ deferred lever.
 
 `pg_dump` reads one snapshot and blocks no reader or writer. What it uses is
 processor time: about a second or two of one core, of the box's two, at today's
-size. The game runs in its own slice (`arxii.slice`), and the backup unit has a
-CPU weight of 20 against the usual 100 (`backups_cpu_weight`), so the kernel
-serves the game and Postgres first when both cores are busy. A migration that
-starts during a dump waits for the dump to finish.
+size. When both cores are busy, the kernel shares them equally between the game's own
+slice (`arxii.slice`) and everything else on the box, so the game keeps one core's
+worth. Within the rest, the backup unit has a CPU weight of 20 against the usual
+100 (`backups_cpu_weight`), so Postgres and Caddy are served before it. A
+migration that starts during a dump waits for the dump to finish.
 
 ## Known gap: Object Lock
 

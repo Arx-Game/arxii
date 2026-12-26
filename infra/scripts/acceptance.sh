@@ -697,10 +697,15 @@ chk   "both jobs ask the planner where a dump goes before they upload it" \
   "( for f in ${BACKUP_SH} ${OFFSITE_SH}; do \
      p=\$(line_no 'arxii-backup-retention place' \"\$f\"); u=\$(line_no '^ *s3 cp ' \"\$f\"); \
      [[ -n \"\$p\" && -n \"\$u\" && \$p -lt \$u ]] || exit 1; done )"
+chk   "both jobs upload to the place the planner named" \
+  "has_code 's3 cp .* \"s3://\{\{ backups_bucket \}\}/\\\$\{prefix\}arxii-' ${BACKUP_SH} && \
+   has_code 's3 cp .* \"s3://\{\{ offsite_r2_bucket \}\}/\\\$\{prefix\}\\\$\{file\}\"' ${OFFSITE_SH}"
+backup_minute="$(sed -nE 's/^backups_window: "[0-9,]+:([0-9]+)".*/\1/p' infra/ansible/roles/backups/defaults/main.yml)"
+offsite_minute="$(sed -nE 's/^offsite_window: "[0-9,]+:([0-9]+)".*/\1/p' infra/ansible/roles/offsite_replication/defaults/main.yml)"
 backup_hours="$(sed -nE 's/^backups_window: "([0-9,]+):[0-9]+".*/\1/p' infra/ansible/roles/backups/defaults/main.yml)"
 offsite_hours="$(sed -nE 's/^offsite_window: "([0-9,]+):[0-9]+".*/\1/p' infra/ansible/roles/offsite_replication/defaults/main.yml)"
 chk   "there are four dumps a day and the offsite copy follows each one" \
-  "[[ '${backup_hours}' == '${offsite_hours}' && \$(tr ',' '\n' <<<'${backup_hours}' | grep -c .) -eq 4 ]]"
+  "[[ 10#${backup_minute:-99} -lt 10#${offsite_minute:-0} && '${backup_hours}' == '${offsite_hours}' && \$(tr ',' '\n' <<<'${backup_hours}' | grep -c .) -eq 4 ]]"
 chk   "the heartbeat's age limit equals the planner's, and allows one missed dump and no more" \
   "h=\$(sed -nE 's/^offbox_backup_stamp_max_age_hours: ([0-9]+)\$/\1/p' infra/ansible/roles/offbox_alerting/defaults/main.yml); \
    p=\$(sed -nE 's/^MAX_NEWEST_AGE_HOURS = ([0-9]+)\$/\1/p' ${RET_PLANNER}); \

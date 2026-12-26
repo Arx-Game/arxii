@@ -241,11 +241,14 @@ aws_ro() {
 }
 
 log "listing the backups bucket"
-DUMP_NAME="$(aws_ro s3 ls "s3://${BUCKET}/db/" | awk '{print $4}' \
-  | grep -E '^arxii-[0-9TZ]+\.sql\.gz$' | sort | tail -1 || true)"
+# db/ holds the first dump of each day and recent/ the later ones (#2236).
+DUMP_KEY="$(for prefix in db/ recent/; do
+    aws_ro s3 ls "s3://${BUCKET}/${prefix}" | awk -v p="${prefix}" '{print $4, p $4}' || true
+  done | grep -E '^arxii-[0-9TZ]+\.sql\.gz ' | sort | tail -1 | cut -d' ' -f2 || true)"
+DUMP_NAME="${DUMP_KEY#*/}"
 [[ -n "${DUMP_NAME}" ]] || fail "no dump found in the backups bucket"
 log "downloading ${DUMP_NAME}"
-aws_ro s3 cp --only-show-errors "s3://${BUCKET}/db/${DUMP_NAME}" "${WORK}/dump.sql.gz"
+aws_ro s3 cp --only-show-errors "s3://${BUCKET}/${DUMP_KEY}" "${WORK}/dump.sql.gz"
 
 # ---- scratch database ------------------------------------------------------
 assert_scratch "${SCRATCH_DB}"

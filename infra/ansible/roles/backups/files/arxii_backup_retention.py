@@ -587,8 +587,16 @@ def _say_verdict(bucket_name: str, problems: list[str]) -> None:
 
 
 def run_place(args: argparse.Namespace) -> int:
-    """Print the prefix for the dump named ``--file``. Changes nothing."""
-    print(dump_prefix(_bucket_from_args(args).list_prefix(DAILY_PREFIX), args.file))
+    """Print the prefix for the dump named ``--file``. Changes nothing.
+
+    The job reads stdout, so a failure goes to stderr, where the journal shows it.
+    """
+    try:
+        prefix = dump_prefix(_bucket_from_args(args).list_prefix(DAILY_PREFIX), args.file)
+    except RuntimeError as exc:
+        print(f"arxii-backup-retention: place FAILED: {exc}", file=sys.stderr)
+        return 1
+    print(prefix)
     return 0
 
 

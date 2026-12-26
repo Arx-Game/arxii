@@ -11,8 +11,10 @@ backups_s3_endpoint: "https://us-east.linodeobjects.com"
 # measured against the gap: change the three together. The deploy's own dump
 # (app_deploy, app_premigrate_*) is separate and does not read this.
 backups_window: "03,09,15,21:30"
-# The dump shares the box's two cores with the game and Postgres. A low CPU
-# weight (the default is 100) gives way to both whenever they want the core.
+# The dump gives way to Postgres and Caddy, its neighbours in system.slice (the
+# default weight is 100). It cannot be weighed against the game that way: the game
+# has a slice of its own, which gets an equal share, one of the box's two cores,
+# whenever both sides are busy.
 backups_cpu_weight: 20
 # #3152: each backup job touches a success stamp here when it finishes; the
 # heartbeat (roles/offbox_alerting) alerts when a stamp goes stale, which is
