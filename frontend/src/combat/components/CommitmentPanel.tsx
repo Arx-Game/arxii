@@ -4,6 +4,11 @@ export interface CommitmentPanelProps {
   encounter: EncounterDetail;
 }
 
+function weakenedNote(times: number): string {
+  if (times <= 0) return '';
+  return ` (weakened ${times} ${times === 1 ? 'time' : 'times'})`;
+}
+
 /** Observable commitment, reaction, and ally-protection state for coordination. */
 export function CommitmentPanel({ encounter }: CommitmentPanelProps) {
   const commitments = encounter.sustained_actions ?? [];
@@ -26,10 +31,7 @@ export function CommitmentPanel({ encounter }: CommitmentPanelProps) {
         >
           {commitment.participant_name} holds {commitment.subject}. Rounds left:{' '}
           {commitment.rounds_until_resolution}
-          {commitment.downgrades > 0
-            ? ` (weakened ${commitment.downgrades} ${commitment.downgrades === 1 ? 'time' : 'times'})`
-            : ''}
-          .
+          {weakenedNote(commitment.downgrades)}.
         </p>
       ))}
       {protection.map((item, index) => (
