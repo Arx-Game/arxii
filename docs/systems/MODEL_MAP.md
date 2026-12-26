@@ -4262,7 +4262,7 @@
 - `can_request_gm_for_covenant(covenant: 'Covenant', *, character_sheet: 'CharacterSheet') -> 'bool' - Return True if an active member with a can_request_gm rank grants that authority.`
 - `change_role(*, membership: 'CharacterCovenantRole', new_role: 'CovenantRole') -> 'CharacterCovenantRole' - Close the existing membership row; create a new active row in the same covenant.`
 - `clear_engaged_for_type(*, character_sheet: 'CharacterSheet', covenant_type: 'str') -> 'None' - Un-engage every engaged active membership of the given type for the character.`
-- `clear_engaged_membership(*, membership: 'CharacterCovenantRole') -> 'None' - Un-engage this membership. Idempotent.`
+- `clear_engaged_membership(*, membership: 'CharacterCovenantRole', unsaid: 'bool' = False) -> 'None' - Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``.`
 - `complete_rites_for_encounter(*, encounter: 'CombatEncounter') -> 'None' - Sweep covenant rite buffs when a combat encounter ends.`
 - `covenant_members_present(*, covenant: 'Covenant', room: 'ObjectDB') -> 'list[CharacterSheet]' - CharacterSheets of active `covenant` members present in `room`.`
 - `create_covenant(*, name: 'str', covenant_type: 'str', sworn_objective: 'str', founders: 'Sequence[CovenantFounder]', battle_binding: 'str' = '', campaign_story: 'Story | None' = None, leader: 'CharacterSheet | None' = None, flat: 'bool' = False) -> 'Covenant' - Create a covenant with its initial set of founder memberships. Atomic.`
@@ -4272,8 +4272,8 @@
 - `dissolve_covenant(*, covenant: 'Covenant') -> 'None' - End all active memberships of the covenant; mark covenant dissolved.`
 - `end_covenant_role(*, assignment: 'CharacterCovenantRole') -> 'None' - Mark an active assignment as ended. Idempotent. Un-engages first.`
 - `establish_mentor_bond_via_session(*, session: 'RitualSession') -> 'MentorBond' - Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.`
-- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
-- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
+- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
+- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
 - `get_court_grant_config() -> 'CourtGrantConfig' - Get-or-create the Court grant negotiation config singleton (pk=1).`
 - `get_mentor_bond_config() -> 'MentorBondConfig' - Return the seeded MentorBondConfig singleton (#1165).`
 - `induct_member_via_session(*, session: 'RitualSession') -> 'CharacterCovenantRole' - Dispatched on INDUCTION fire. Unpacks the session into add_member args.`
@@ -4286,10 +4286,10 @@
 - `reorder_ranks(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', ordered_rank_ids: 'list[int]') -> 'list[CovenantRank]' - Rewrite tiers for the given ranks atomically and uniquely.`
 - `resolve_effective_role(*, character: 'Character', role: 'CovenantRole') -> 'CovenantRole' - Return the resonance-specialized sub-role for ``role`` (one-line shim over`
 - `resolve_sworn_face(character_sheet: 'CharacterSheet', sworn_as: 'Persona | None') -> 'Persona' - The face a vow is sworn under (#4208): the one given, else the character's`
-- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', unseen_by: 'frozenset[int]' = frozenset()) -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
+- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', unseen_by: 'frozenset[int]' = frozenset(), company_in: 'ObjectDB | None' = None) -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
 - `rise_battle_covenant_via_session(*, session: 'RitualSession') -> 'Covenant' - Dispatched on a 'call the banners' rise ritual fire.`
 - `secondary_vow_config() -> 'SecondaryVowConfig' - Lazy-create and return the SecondaryVowConfig singleton (pk=1, #2641).`
-- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
+- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False, unsaid: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
 - `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
 - `settle_vows(character: 'Character', source_location: 'ObjectDB | None', *, carried: 'Character | None' = None, unseen_by: 'frozenset[int]' = frozenset()) -> 'None' - Light and dim vows after ``character`` has changed rooms (#2051).`

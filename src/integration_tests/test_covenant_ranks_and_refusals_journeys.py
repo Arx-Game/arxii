@@ -63,6 +63,8 @@ from world.magic.models import CharacterTechnique, Technique
 from world.narrative.models import NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
+from world.scenes.scene_admin_services import finish_scene_full
 from world.scenes.services import set_active_persona
 from world.stealth.services import is_sneaking, start_sneaking
 from world.stories.factories import StoryFactory
@@ -453,6 +455,50 @@ class LeadingTheLanternOath(JourneyCase):
     def messages(self, who: Any) -> Any:
         return NarrativeMessageDelivery.objects.filter(recipient_character_sheet_id=who.pk)
 
+    def lamplight(self, who: Any) -> None:
+        """Let the vow of ``who`` give a capability."""
+        role = self.vow(who.key).covenant_role
+        ThreadFactory(
+            owner=who.sheet_data,
+            target_kind=TargetKind.COVENANT_ROLE,
+            target_trait=None,
+            target_covenant_role=role,
+            level=0,
+        )
+        role.granted_capabilities.add(CapabilityTypeFactory(name="Lamplight"))
+        who.threads.invalidate()
+
+    @tag("regression")
+    def test_one_who_walks_is_told_nothing_of_a_vow_that_a_hidden_mate_keeps(self) -> None:
+        """Regression for a vow that lit as its holder walked in, and dimmed as they walked out,
+        with lines that told them somebody of their covenant was hidden there."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.lamplight(ysmay)
+        gone = ["You can no longer use: Lamplight."]
+
+        for hidden, told in ((False, True), (True, False)):
+            with self.subTest(hidden=hidden):
+                if hidden:
+                    self.veil(hobb)
+                heard = len(self.said(ysmay))
+                self.assertEqual(self.heard_as(ysmay, ysmay, "road"), gone if told else [])
+                self.assertFalse(self.vow("Ysmay").engaged)
+                self.assertEqual("Your vow dims" in self.said(ysmay)[heard:], told)
+                back = self.heard_as(ysmay, ysmay, "hall")
+                self.assertTrue(self.vow("Ysmay").engaged)
+                self.assertEqual(any("Lamplight" in line for line in back), told)
+
+        heard = len(self.said(ysmay))
+        scene = get_active_scene(ysmay.location)
+        # The flush in ``setUpTestData`` leaves two copies of the hall, and the game has one.
+        invalidate_active_scene_cache(ysmay.location)
+        finish_scene_full(scene)
+        self.assertFalse(self.vow("Ysmay").engaged, "the scene is over")
+        self.assertNotIn("Your vow dims", self.said(ysmay)[heard:])
+
     @tag("regression")
     def test_what_a_vow_gives_comes_and_goes_unsaid_with_a_hidden_mate(self) -> None:
         """Regression for a line about a capability that told a covenant mate when a hidden
@@ -461,16 +507,7 @@ class LeadingTheLanternOath(JourneyCase):
         for who in (ysmay, hobb):
             self.telnet(who, "road")
             self.telnet(who, "hall")
-        role = self.vow("Ysmay").covenant_role
-        ThreadFactory(
-            owner=ysmay.sheet_data,
-            target_kind=TargetKind.COVENANT_ROLE,
-            target_trait=None,
-            target_covenant_role=role,
-            level=0,
-        )
-        role.granted_capabilities.add(CapabilityTypeFactory(name="Lamplight"))
-        ysmay.threads.invalidate()
+        self.lamplight(ysmay)
 
         self.assertEqual(self.heard_as(ysmay, hobb, "road"), ["You can no longer use: Lamplight."])
         (back,) = self.heard_as(ysmay, hobb, "hall")
@@ -510,6 +547,31 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertTrue(rite.participants.filter(pk=hobb.pk).exists(), "he joins the rite")
         (told,) = self.messages(corvin).values_list("message__body", flat=True)
         self.assertTrue(told.startswith("Hobb arrives"), told)
+
+    @tag("regression")
+    def test_a_rite_does_not_name_one_who_was_hidden_there_before(self) -> None:
+        """Regression for a rite that named a hidden member when a mate they lit it with came."""
+        ysmay, hobb, hall, _road = self.gathered()
+        corvin = self.who("Corvin")
+        self.telnet(ysmay, "road")
+        rite = CovenantRiteInstance.objects.create(
+            rite=CovenantRiteFactory(),
+            covenant_id=self.covenant_pk,
+            combat_encounter=CombatEncounterFactory(room=hall),
+            scene=SceneFactory(room=hall),
+        )
+        CovenantRiteParticipant.objects.create(
+            instance=rite,
+            character_sheet=corvin.sheet_data,
+            granted_condition=rite.rite.granted_condition,
+        )
+        self.veil(hobb)
+        self.assertFalse(self.vow("Hobb").engaged)
+
+        told = self.heard_as(corvin, ysmay, "hall")
+
+        self.assertTrue(rite.participants.filter(pk=hobb.pk).exists(), "he joins the rite")
+        self.assertEqual([line.split(" arrives")[0] for line in told], ["Ysmay"])
 
     @tag("regression")
     def test_a_sneak_spotted_on_arrival_is_still_silent_to_those_left_behind(self) -> None:

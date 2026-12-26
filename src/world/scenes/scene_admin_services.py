@@ -273,7 +273,7 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
             roles = sheet.character.covenant_roles
             if not any(m.engaged for m in roles.active_memberships):
                 continue
-            revalidate_engagements(character_sheet=sheet, room=scene.room)
+            revalidate_engagements(character_sheet=sheet, room=scene.room, company_in=scene.room)
 
     # #2356: close any active speaker queue for this scene's room.
     if scene.room is not None:

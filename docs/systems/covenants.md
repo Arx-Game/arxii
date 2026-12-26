@@ -924,7 +924,9 @@ Wired into two seams:
   what the vow no longer gives. That holds when the arrival roll then spots a sneak. A hidden
   character lights vows and joins an active rite where they arrive, and whoever has not
   noticed them is told nothing of it: `evaluate_scene_engagement` takes the `newcomer`, and
-  each message it leads to asks `_knows_of`.
+  each message it leads to asks `_knows_of`. The one who walks in or out is told that a vow
+  lights or dims only when they have noticed one of its covenant in that room, or when nobody
+  of it is there (`_knows_company`), and so is everybody when a scene ends.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.
