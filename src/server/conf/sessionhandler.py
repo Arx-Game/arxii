@@ -80,12 +80,8 @@ class ServerSessionHandler(BaseServerSessionHandler):
         close, so the client connects again.
         """
         for session in self._account_sessions():
-            if session.puppet or not self._on_web(session):
-                continue
-            try:
+            if not session.puppet and self._on_web(session):
                 self.disconnect(session, reason="")
-            except Exception:  # noqa: BLE001 - the game's own sign-out steps can fail in any way
-                logger.log_trace(f"Closing a session after a restart went wrong: {session}")
 
     def enforce_ban(self, ban: Bans, typed_by: AccountDB) -> None:
         """End the open sessions a ban covers, except those of the account that typed it.
