@@ -172,7 +172,7 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="hard_line">Hard line (auto-blocked, always private)</SelectItem>
-                <SelectItem value="advisory">Advisory (can be shared)</SelectItem>
+                <SelectItem value="advisory">Advisory (communicated, shareable)</SelectItem>
               </SelectContent>
             </Select>
           </div>

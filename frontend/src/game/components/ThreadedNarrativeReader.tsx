@@ -1359,7 +1359,7 @@ export function ThreadedNarrativeReader({
               aria-controls="semantic-narrative-text"
               aria-pressed={accessibleMode}
             >
-              {accessibleMode ? 'Hide full text' : 'Full text'}
+              {accessibleMode ? 'Hide accessible full text' : 'Accessible full text'}
             </button>
             <button
               className="underline"
@@ -1374,9 +1374,9 @@ export function ThreadedNarrativeReader({
           <section
             id="semantic-narrative-text"
             className="sr-only focus-within:not-sr-only"
-            aria-label="Full text"
+            aria-label="Accessible narrative full text"
           >
-            <h2>Full text</h2>
+            <h2>Accessible full text</h2>
             {accessibleRows.map((item) => (
               <article key={`accessible:${conversationKey}:${item.id}:${item.timestamp}`}>
                 <h3>{item.persona.name}</h3>

@@ -22,16 +22,13 @@ describe('NominateButton', () => {
     vi.clearAllMocks();
   });
 
-  it('nominates the writer of a piece not yet cited, and says they will not know it was you', async () => {
+  it('nominates the writer of a piece not yet cited, and says they will not know who', async () => {
     mockMine.mockReturnValue([]);
     render(<NominateButton targetType="interaction" targetId={7} nomineeName="Alice" />);
 
     const button = screen.getByTestId('nominate-button');
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).toHaveAttribute(
-      'title',
-      'Nominate Alice for good RP (they will not know it was you)'
-    );
+    expect(button).toHaveAttribute('title', 'Nominate Alice for good RP (they will not know who)');
     expect(button.textContent).toBe('');
 
     await userEvent.click(button);

@@ -29,7 +29,7 @@ vi.mock('@/components/MyTenureSelect', () => ({
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       >
-        <option value="">Select character</option>
+        <option value="">Select tenure</option>
         <option value="1">Aria</option>
       </select>
     </div>

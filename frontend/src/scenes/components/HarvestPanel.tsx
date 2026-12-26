@@ -60,7 +60,7 @@ export function HarvestPanel({
             ))}
           </fieldset>
           {check && <p className="text-xs text-muted-foreground">{check}</p>}
-          {apCost && <p className="text-xs text-muted-foreground">Cost: {apCost} AP</p>}
+          {apCost && <p className="text-xs text-muted-foreground">Costs {apCost} AP</p>}
         </>
       )}
       <div className="flex justify-end gap-2">

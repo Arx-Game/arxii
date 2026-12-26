@@ -169,7 +169,7 @@ function TechniqueFormPicker({
               }`}
             >
               {form.variant_id === null ? 'base form' : `${form.name} (${form.resonance_name})`}
-              {form.is_default && ' (default)'}
+              {form.is_default && ' \u2022 default'}
             </button>
           );
         })}
@@ -1138,8 +1138,8 @@ export function ActionPanel({ sceneId }: Props) {
                             disabled={performCast.isPending}
                           />
                           <span>
-                            Hold this ward into Soulfray. Cost:{' '}
-                            {selectedTechnique.reactive_anima_cost} anima each time it fires
+                            Hold this ward into Soulfray (fee{' '}
+                            {selectedTechnique.reactive_anima_cost} anima per fire)
                           </span>
                         </label>
                       )}

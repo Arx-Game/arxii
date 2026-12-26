@@ -56,7 +56,7 @@ export function NominateButton({ targetType, targetId, nomineeName }: NominateBu
 
   const title = cited
     ? `Withdraw the nomination of ${nomineeName}`
-    : `Nominate ${nomineeName} for good RP (they will not know it was you)`;
+    : `Nominate ${nomineeName} for good RP (they will not know who)`;
 
   return (
     <Button

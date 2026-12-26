@@ -63,9 +63,9 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
         </label>
         {preferences.limitMeasure && (
           <label className="flex min-h-11 items-center justify-between gap-2">
-            Line width{' '}
+            Measure{' '}
             <input
-              aria-label="Line width"
+              aria-label="Reading measure"
               className="h-11"
               type="range"
               min="72"

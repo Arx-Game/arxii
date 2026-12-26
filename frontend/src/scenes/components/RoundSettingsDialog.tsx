@@ -24,7 +24,7 @@ import { useSetRoundMode, type SetRoundModePayload } from '../queries';
 
 const MODE_OPTIONS: { value: SceneRoundModeValue; label: string }[] = [
   { value: 'open', label: 'Open (resolves immediately)' },
-  { value: 'pose_order', label: 'Pose order (moves on once enough have acted)' },
+  { value: 'pose_order', label: 'Pose order (quorum advances)' },
   { value: 'strict', label: 'Strict (resolve together)' },
 ];
 
@@ -111,7 +111,7 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="round-quorum">Players needed to move on (%)</Label>
+              <Label htmlFor="round-quorum">Advance quorum (%)</Label>
               <Input
                 id="round-quorum"
                 type="number"

@@ -70,7 +70,7 @@ vi.mock('@/components/MyTenureSelect', () => ({
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       >
-        <option value="">Select character</option>
+        <option value="">Select tenure</option>
         <option value="1">Aria</option>
         <option value="2">Bram</option>
       </select>
@@ -421,7 +421,7 @@ describe('PrivacyPage', () => {
 
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
 
-    await waitFor(() => romanticRow().getByPlaceholderText('Search character to blacklist...'));
+    await waitFor(() => romanticRow().getByPlaceholderText('Search character to bar...'));
 
     const zaraButton = await romanticRow().findByRole('button', { name: 'Zara' });
     await userEvent.click(zaraButton);
@@ -534,7 +534,7 @@ describe('PrivacyPage', () => {
       renderTreeWithRules([{ id: 8, category: 41, mode }]);
       await waitFor(() => screen.getByText('Intimidate'));
       expect(
-        within(rowOf('Intimidate')).getByPlaceholderText('Search character to blacklist...')
+        within(rowOf('Intimidate')).getByPlaceholderText('Search character to bar...')
       ).toBeInTheDocument();
     }
   );

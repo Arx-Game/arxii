@@ -37,7 +37,7 @@ export function HarvestRow({ offers, characterId, answer = null, onAnswer }: Har
         </p>
       ))}
       {check && <p className="text-xs text-muted-foreground">{check}</p>}
-      {apCost && <p className="text-xs text-muted-foreground">Cost: {apCost} AP</p>}
+      {apCost && <p className="text-xs text-muted-foreground">Costs {apCost} AP</p>}
       {offers.map((offer) => (
         <Button
           key={offer.substance_id}
