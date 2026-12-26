@@ -16,8 +16,9 @@ content. A GM never invents a check, types a difficulty number, or binds a conse
 `GMProfile.level` (`GMLevel`: Starting, Junior, GM, Experienced, Senior) is the one record of GM
 trust (ADR-0097). `GM_LEVEL_ORDER` and `gm_level_index` order it.
 
-- `world.gm.services.promote_gm` is the only writer of `GMProfile.level`. It covers promotion and
-  demotion, and every call writes a `GMLevelChange` audit row. There is no automatic promotion.
+- `world.gm.services.promote_gm` changes `GMProfile.level`, up or down, and writes a
+  `GMLevelChange` audit row. An edit in the Django admin writes no audit row. There is no
+  automatic promotion.
 - `gm_evidence_summary` collects the track record staff read before changing a level: stories
   running, beats completed by risk, feedback by trust category, and the level changes so far.
 - Staff change and review levels through `POST /api/gm/profiles/{id}/promote/`,
@@ -92,12 +93,13 @@ every character that account plays counts as a member's character (`played_sheet
   retirement.
 - A GM gives a story back with `surrender_character_story` (`story surrender`; see
   [stories.md](stories.md)).
-- GM verbs stamp `GMProfile.last_active_at` through `touch_gm_activity`. `idle_tables` lists
-  active tables whose GM has not been active for `IDLE_TABLE_THRESHOLD_DAYS` (14). Staff see them
-  on the staff workload view, `gm idle`, and a weekly summary.
-- The GM who runs a table reads a seated character's hooks and the truths under them
+- Only resolving an episode and surrendering a story stamp `GMProfile.last_active_at`
+  (`touch_gm_activity`). `idle_tables` lists active tables whose GM's stamp is empty or older
+  than `IDLE_TABLE_THRESHOLD_DAYS` (14). Staff see them on the staff workload view, `gm idle`,
+  and a weekly summary.
+- Staff, or the GM who runs a table, read a seated character's hooks and the truths under them
   (`/api/gm/tables/<table>/players/<sheet>/hooks/`, see [secrets.md](secrets.md)). Table members
-  cannot.
+  cannot, and a GM never reads those of a character they play.
 - `account_is_table_gm_for_sheet` answers "is this account the table GM of this character". Sheet
   request review and prepared text both use it.
 
@@ -120,8 +122,8 @@ A player proposes a concrete sheet change (a profile text rewrite, or adding, ra
 removing a distinction) with a reason, and a GM only says yes or no (ADR-0155). The request is
 routed through a table membership, so a player with no table cannot make one.
 
-- Staff, or any GM at whose table that persona actively sits, may review it, not only the table
-  it was sent through (`gm_may_review_for_persona`, `table_update_review_pool_q`). A GM never
+- Any GM at whose table that persona actively sits may review it, not only the table it was
+  sent through. Staff may too, but need a `GMProfile` to sign off (`gm_may_review_for_persona`, `table_update_review_pool_q`). A GM never
   reviews a request for a character they play (`is_own_character_request`, #5034).
 - Approved profile text applies at once, at no cost.
 - An approved distinction change creates and approves a `SheetUpdateRequest`
@@ -134,7 +136,7 @@ routed through a table membership, so a player with no table cannot make one.
 
 - `GET /api/gm/dashboard/` (`/gm/dashboard`, GMs only) composes the story GM queue, the GM's
   tables, pending story offers, the GM's own evidence summary, pending applications and open
-  invites. Telnet `gm dashboard` also shows open group requests, claimed with `gm claim <id>`.
+  invites. Both also show open group requests; telnet claims one with `gm claim <id>`.
 - `GET /api/gm/attention/` (`gm_attention`) counts everything waiting on the GM. One payload
   feeds both the header's GMing badge and the dashboard's "Needs attention" strip (ADR-4188).
 
@@ -152,7 +154,8 @@ still completes.
   rounded average rating in place of players served, and a rating that rounds to 0 or less pays
   nothing.
 - Players served (`players_served_for_owner`): 1 for a character story, and 0 if the character is
-  the GM's own; for a group story, the active table members other than the GM's characters, up to
+  the GM's own; for a group story, the characters seated at the table that the story is about (a
+  covenant story counts only its members and participants), without the GM's own, up to
   `MAX_GROUP_PLAYERS_SERVED`; 0 for a global story.
 - Every value is a column on the `GMRewardConfig` singleton, edited in the admin.
 - The XP goes to the account and is not attributed to a character.

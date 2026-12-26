@@ -2438,8 +2438,8 @@ react once. `reaction_services` is the only writer.
 - **Extra data for one kind** goes in a 1:1 sidecar model (`SceneEntryEndorsement`,
   `societies.SpreadAssistTarget`, `justice.WitnessReactionTarget`), not in new columns on
   `ReactionWindow`.
-- **Hidden kinds** (`public=False`) never show in the feed. The witness kind is one, so a player
-  finds its windows at `GET /api/reaction-windows/pending/` (`kind` defaults to `witness`). It
+- **Hidden kinds** (`public=False`) show choices and counts in the feed but never who reacted.
+  The witness kind is one. A player also finds its windows at `GET /api/reaction-windows/pending/` (`kind` defaults to `witness`). It
   answers for the caller's active persona, with the same eligibility as reacting, leaves out the
   persona's own deed and windows already answered or settled, and never lists who reacted, so a
   report stays anonymous. When a witness window opens, and what "report" does, is in
@@ -2469,8 +2469,8 @@ may still pose, say or react. `speaker_queue_services` is the only writer.
   person in the queue, which is the way past an absent speaker. The current speaker, the opener
   or a staff account may `advance`. Only the opener or a staff account may `close`. A scene GM has
   no extra authority here.
-- The queue closes when its scene finishes. A persona drops out on leaving the room or
-  disconnecting.
+- The queue closes when its scene finishes. Leaving the room or disconnecting removes the entry
+  for the face worn at that moment; an entry joined under another face stays.
 - The telnet command is `queue open|close|join|leave|next|skip <name>`, and the web uses
   `SpeakerQueueViewSet` with `SpeakerQueueBar`. Both run the same actions.
 
