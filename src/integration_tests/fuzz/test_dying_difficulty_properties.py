@@ -12,8 +12,10 @@ The rules are the ones ``VitalsConsequenceConfig`` and the four difficulty funct
     at 0 - an untended character trends toward waking, never away from it".
 
 Every knob is drawn, because staff tune them "without a code deploy". The level ladder is the
-doubling one, so a step sized at the wrong level gives a different number. The oracle counts
-whole percentage points and exact fractions; the code takes a float share.
+doubling one, so a step sized at the wrong level gives a different number.
+
+Health and maximum are whole numbers, as the game stores them. The oracle divides them as whole
+numbers and drops what is left of a point; the code takes a float share.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from world.vitals.services import (
 scene_levels = st.integers(1, 5)
 levels_above = st.integers(0, 3)
 tenths = st.integers(0, 25)
+maximums = st.integers(1, 500)
 
 
 def start_of(level: int) -> int:
@@ -72,59 +75,90 @@ class HowHardTheCheckIs(HypothesisTestCase):
 
     @tag("regression")
     @settings(max_examples=60)
-    @given(percent=st.integers(-100, 100), level=scene_levels, above=levels_above, each=tenths)
-    @example(percent=20, level=1, above=0, each=6)
-    @example(percent=21, level=1, above=0, each=6)
-    @example(percent=-70, level=1, above=0, each=6)
+    @given(
+        maximum=maximums,
+        share=st.integers(-100, 100),
+        level=scene_levels,
+        above=levels_above,
+        each=tenths,
+    )
+    @example(maximum=100, share=20, level=1, above=0, each=6)
+    @example(maximum=100, share=21, level=1, above=0, each=6)
+    @example(maximum=100, share=-70, level=1, above=0, each=6)
     def test_a_knockout_check_starts_at_twenty_percent_and_hardens_below_it(
-        self, percent: int, level: int, above: int, each: int
+        self, maximum: int, share: int, level: int, above: int, each: int
     ) -> None:
-        """Regression for #5676. At some health values the last percentage point was dropped."""
-        self._tune(knockout_base_difficulty_level=above, knockout_scaling_per_percent_tenths=each)
+        """Regression for #5676. The last percentage point was dropped at some shares below 0.
 
-        asked = calculate_knockout_difficulty(health_pct=percent / 100, level=level)
+        Damage never asks this check below 0 health, so no player met that. The rule is one.
+        """
+        self._tune(knockout_base_difficulty_level=above, knockout_scaling_per_percent_tenths=each)
+        health = maximum * share // 100
+
+        asked = calculate_knockout_difficulty(health_pct=health / maximum, level=level)
 
         anchor = level + above
+        points = (20 * maximum - 100 * health) // maximum
         assert asked == (
-            start_of(anchor) + steps(anchor, 20 - percent, each) if percent <= 20 else 0
+            start_of(anchor) + steps(anchor, points, each) if 5 * health <= maximum else 0
         )
 
     @tag("regression")
     @settings(max_examples=60)
-    @given(percent=st.integers(-300, 100), level=scene_levels, above=levels_above, each=tenths)
-    @example(percent=0, level=1, above=1, each=10)
-    @example(percent=1, level=1, above=1, each=10)
-    @example(percent=-29, level=1, above=1, each=10)
+    @given(
+        maximum=maximums,
+        share=st.integers(-300, 100),
+        level=scene_levels,
+        above=levels_above,
+        each=tenths,
+    )
+    @example(maximum=100, share=0, level=1, above=1, each=10)
+    @example(maximum=100, share=1, level=1, above=1, each=10)
+    @example(maximum=100, share=-29, level=1, above=1, each=10)
+    @example(maximum=190, share=-58, level=1, above=1, each=10)
     def test_a_death_check_starts_at_no_health_and_hardens_below_it(
-        self, percent: int, level: int, above: int, each: int
+        self, maximum: int, share: int, level: int, above: int, each: int
     ) -> None:
-        """Regression for #5676. At some health values the last percentage point was dropped."""
+        """Regression for #5676. At 29 below 0 of 100 the check was asked as if at 28."""
         self._tune(death_base_difficulty_level=above, death_scaling_per_percent_tenths=each)
+        health = maximum * share // 100
 
-        asked = calculate_death_difficulty(health_pct=percent / 100, level=level)
+        asked = calculate_death_difficulty(health_pct=health / maximum, level=level)
 
         anchor = level + above
-        assert asked == (start_of(anchor) + steps(anchor, -percent, each) if percent <= 0 else 0)
+        points = 100 * -health // maximum
+        assert asked == (start_of(anchor) + steps(anchor, points, each) if health <= 0 else 0)
 
     @tag("regression")
     @settings(max_examples=60)
-    @given(damage=st.integers(0, 200), level=scene_levels, above=levels_above, each=tenths)
-    @example(damage=49, level=1, above=0, each=4)
-    @example(damage=50, level=1, above=0, each=4)
-    @example(damage=57, level=1, above=0, each=4)
+    @given(
+        maximum=maximums,
+        share=st.integers(0, 200),
+        level=scene_levels,
+        above=levels_above,
+        each=tenths,
+    )
+    @example(maximum=100, share=49, level=1, above=0, each=4)
+    @example(maximum=100, share=50, level=1, above=0, each=4)
+    @example(maximum=100, share=57, level=1, above=0, each=4)
+    @example(maximum=190, share=58, level=1, above=0, each=10)
     def test_a_wound_check_starts_at_half_of_maximum_health_and_hardens_above_it(
-        self, damage: int, level: int, above: int, each: int
+        self, maximum: int, share: int, level: int, above: int, each: int
     ) -> None:
         """Regression for #5676. A blow of 57% of maximum health was read as 56%.
 
-        Maximum health is 100, so the damage is its own percentage.
+        110 of 190 is 57.9%, which is 57 whole points and not 58.
         """
         self._tune(wound_base_difficulty_level=above, wound_scaling_per_percent_tenths=each)
+        damage = maximum * share // 100
 
-        asked = calculate_wound_difficulty(damage=damage, max_health=100, level=level)
+        asked = calculate_wound_difficulty(damage=damage, max_health=maximum, level=level)
 
         anchor = level + above
-        assert asked == (start_of(anchor) + steps(anchor, damage - 50, each) if damage >= 50 else 0)
+        points = (100 * damage - 50 * maximum) // maximum
+        assert asked == (
+            start_of(anchor) + steps(anchor, points, each) if 2 * damage >= maximum else 0
+        )
 
     @given(damage=st.integers(0, 500), level=scene_levels)
     def test_a_body_with_no_maximum_health_is_asked_no_wound_check(
@@ -136,18 +170,19 @@ class HowHardTheCheckIs(HypothesisTestCase):
     @tag("regression")
     @settings(max_examples=80)
     @given(
-        percent=st.integers(0, 100),
+        maximum=maximums,
+        share=st.integers(0, 100),
         rounds=st.integers(0, 200),
         level=scene_levels,
         above=levels_above,
         each=tenths,
         ease=tenths,
     )
-    @example(percent=100, rounds=0, level=1, above=0, each=2, ease=4)
-    @example(percent=100, rounds=10_000, level=1, above=0, each=2, ease=4)
-    @example(percent=34, rounds=0, level=1, above=0, each=10, ease=4)
+    @example(maximum=100, share=100, rounds=0, level=1, above=0, each=2, ease=4)
+    @example(maximum=100, share=100, rounds=10_000, level=1, above=0, each=2, ease=4)
+    @example(maximum=100, share=34, rounds=0, level=1, above=0, each=10, ease=4)
     def test_waking_is_harder_hurt_and_easier_each_round_and_never_below_nothing(  # noqa: PLR0913
-        self, percent: int, rounds: int, level: int, above: int, each: int, ease: int
+        self, maximum: int, share: int, rounds: int, level: int, above: int, each: int, ease: int
     ) -> None:
         """Regression for #5676. At some health values the last percentage point was dropped."""
         self._tune(
@@ -155,12 +190,13 @@ class HowHardTheCheckIs(HypothesisTestCase):
             wake_scaling_per_percent_tenths=each,
             wake_ease_per_round_tenths=ease,
         )
+        health = maximum * share // 100
 
         asked = calculate_wake_difficulty(
-            health_pct=percent / 100, rounds_elapsed=rounds, level=level
+            health_pct=health / maximum, rounds_elapsed=rounds, level=level
         )
 
         anchor = level + above
-        hurt = steps(anchor, 100 - percent, each)
+        hurt = steps(anchor, 100 * (maximum - health) // maximum, each)
         eased = steps(anchor, rounds, ease)
         assert asked == max(0, start_of(anchor) + hurt - eased)

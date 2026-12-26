@@ -168,7 +168,7 @@ class ADeathInAScene(JourneyCase):
         ysmay = self.dies()
 
         # Nothing is sent in its place, a blank line included.
-        self.assertNotIn("", self.mailbox(ysmay).lines)
+        self.assertEqual(self.mailbox(ysmay).lines, [])
 
     def test_those_who_shared_the_scene_honor_her_up_to_what_she_had_spent(self) -> None:
         player = self.account_of(self.body("Ysmay"))

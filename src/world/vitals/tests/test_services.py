@@ -49,7 +49,7 @@ class ProcessDamageConsequencesTest(TestCase):
     def setUpTestData(cls) -> None:
         cls.character = CharacterFactory(db_key="survivor")
         cls.sheet = CharacterSheetFactory(character=cls.character)
-        cls.vitals = CharacterVitalsFactory(
+        CharacterVitalsFactory(
             character_sheet=cls.sheet,
             health=15,
             max_health=100,

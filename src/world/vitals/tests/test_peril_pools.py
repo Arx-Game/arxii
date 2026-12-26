@@ -12,6 +12,46 @@ from world.vitals.factories import (
 )
 
 
+class BleedOutTerminalPoolTests(TestCase):
+    """bleed_out_terminal factory seeds the rows that save her."""
+
+    def setUp(self) -> None:
+        self.pool = create_bleed_out_terminal_pool()
+
+    def test_pool_has_recover_row(self) -> None:
+        """Pool must contain a recover consequence (character_loss=False, label 'recover')."""
+        entries = list(self.pool.entries.select_related("consequence").all())
+        recover_entries = [e for e in entries if e.consequence.label == "recover"]
+        self.assertGreater(
+            len(recover_entries), 0, "bleed_out_terminal must have a recover consequence"
+        )
+
+    def test_pool_has_stay_incapacitated_row(self) -> None:
+        entries = list(self.pool.entries.select_related("consequence").all())
+        stay_entries = [e for e in entries if e.consequence.label == "stay_incapacitated"]
+        self.assertGreater(
+            len(stay_entries), 0, "bleed_out_terminal must have a stay_incapacitated consequence"
+        )
+
+
+class AbandonmentPoolsTests(TestCase):
+    """create_abandonment_pools seeds all three named abandonment pools."""
+
+    def setUp(self) -> None:
+        self.pools = create_abandonment_pools()
+
+    def test_all_pools_have_recover_row(self) -> None:
+        for name, pool in self.pools.items():
+            recover_entries = [
+                e
+                for e in pool.entries.select_related("consequence").all()
+                if e.consequence.label == "recover"
+            ]
+            self.assertGreater(
+                len(recover_entries), 0, f"{name} pool must have a recover consequence"
+            )
+
+
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class EnsureSurroundedContentTests(TestCase):
     """Surrounded, and the pool a player's own foe draws from in it (#1733, ADR-0023).
