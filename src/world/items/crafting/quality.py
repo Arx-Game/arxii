@@ -43,18 +43,20 @@ def thread_count_for_skill(crafter_character: ObjectDB, skill_trait: Trait | Non
     ).count()
 
 
-def _recipe_specialization_value(crafter_character: ObjectDB, recipe: CraftingRecipe) -> int:
-    """The crafter's value in the recipe's specialization, or 0 (#2886).
+def crafter_skill_value(crafter_character: ObjectDB, recipe: CraftingRecipe) -> int:
+    """The value the recipe's skill cap is read with: the skill plus its specialization.
 
     Specialization is ADDITIVE with the skill everywhere (Apostate: skill 50 +
-    spec 50 ≡ skill 100) — this feeds the cap lookup; the roll gets it via
-    the runtime-specialization path in perform_check.
+    spec 50 ≡ skill 100) (#2886) — this feeds the cap lookup, for the quote and the
+    craft alike; the roll gets it via the runtime-specialization path in
+    perform_check. The recipe must name a ``skill_trait``.
     """
+    value = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
     if recipe.specialization_id is None:
-        return 0
+        return value
     from world.skills.services import get_specialization_value  # noqa: PLC0415
 
-    return get_specialization_value(crafter_character, recipe.specialization)
+    return value + get_specialization_value(crafter_character, recipe.specialization)
 
 
 def _thread_ceiling_clamp(score: int, allowed_rung: int) -> int:
@@ -126,8 +128,7 @@ def resolve_capped_tier(
     )
 
     if recipe.skill_trait is not None:
-        skill = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
-        skill += _recipe_specialization_value(crafter_character, recipe)
+        skill = crafter_skill_value(crafter_character, recipe)
         cap_tier = CraftingSkillCap.for_skill(recipe, skill)
         if cap_tier is not None:
             score = min(score, cap_tier.numeric_max)

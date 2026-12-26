@@ -3894,6 +3894,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 `magic_writer.provision_magic` (#4224); kinship, estate and reputation's are
 `estate_writer.py` (#4226).
 
+- **A draft never expires.** It can be submitted and approved however long it has waited.
 - **Models:** `CharacterDraft`, `StartingArea` (`crest_art` — nullable FK →
   `evennia_extensions.Media`, `SET_NULL`, #2408 — replaced a raw-URL field, gradient
   placeholder when unset), `Beginnings` (`art` — same `Media` FK shape, #2408; `prelude_mission`
@@ -4216,7 +4217,11 @@ Character lifecycle management with web-first applications and player anonymity.
   (`src/web/webclient/message_types.py`) payload — `mail_id`/`sender_display`/`subject` only, no
   account identifiers. Frontend: in-scene "Message the player" quick-compose
   (`MessagePlayerDialog` pre-filling `ComposeMailForm`) from the character card, an
-  `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. No
+  `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. An
+  unsent letter stays in the pose draft store (`useDraftStore`, this browser tab) until the
+  server has taken it, it is emptied or the player signs out. While it is on its way each form
+  that shows it is locked (`useSendMail`), and a refused one is still there. It belongs to the
+  chosen sender, or to the character being played until a sender is chosen; a reply is kept with the letter it answers. No
   telnet mail command exists or is planned. PlayerMail is OOC between players; IC missives
   are the separate, built system in `world.messengers` (#3289, ADR-0226; see
   [missives.md](missives.md)).
@@ -5443,7 +5448,8 @@ Player-driven narrative campaign system with hierarchical structure and task-gat
 - **Reactivity entry points (Phase 3):** `stories.services.reactivity.on_character_level_changed` / `on_achievement_earned` / `on_condition_applied` / `on_condition_expired` / `on_codex_entry_unlocked` / `on_story_advanced`. The general-purpose `on_character_state_changed` also gets called directly (#3570): `world.npc_services.regard.record_npc_regard_event` (after its regard write) and `world.societies.renown.bump_society_reputation`/`bump_organization_reputation` (after a non-zero reputation write), so an `NPC_REGARD_AT_LEAST`/`FACTION_STANDING_AT_LEAST` beat can flip in the same request
 - **Key Services:** `evaluate_auto_beats`, `record_gm_marked_outcome`, `record_scenario_outcome` (`world.stories.services.beats`; a scenario run's ending on an OUTCOME_TIER beat, #3565, closes #3560), `record_aggregate_contribution`, `get_eligible_transitions` (`services/transitions.py`), `routing_report` / `routing_reports_for_episodes` (`services/routing.py`, authoring-time dead-end + ambiguity report, #3563), `resolve_episode` (reconciles ProgressStatus on advance; distinguishes routing-block from authoring frontier; routing is now fully automatic, no `chosen_transition` input), `create_character_progress` / `create_group_progress` / `create_global_progress` (reject UNASSIGNED scope), `services.frontier.resolve_frontier` / `set_progress_status`, `services.maturity.promote_episode_maturity`, `services.dashboards.compute_story_status_line`, `catch_up_character_stories` (called from `Character.at_post_puppet`), `services.scenarios.create_scenario_for_beat` (#3565, the write side of `POST /api/beats/{id}/scenario/`)
 - **API Endpoints:** `POST /api/episodes/{id}/promote/` (set node maturity; PLOT-gate mirrored in `PromoteEpisodeInputSerializer` → 400 on gate violation), `POST /api/episodes/{id}/resolve/` (fire `resolve_episode`; body `{progress_id?, gm_notes?}` - no `chosen_transition`, #3565, routing is automatic), `POST /api/beats/{id}/scenario/` (GM authors a scenario graph as the beat's body, #3565: creates the `MissionTemplate` + `StoryScenario` row, sets `beat.required_mission`; idempotent), `GET /api/scenes/{id}/scenario/` (#3565, `world.scenes` - the running scenario's node/options for the party, ballots + node for the GM, see stories.md), `POST /api/stories/{id}/assign-to-owner/` (lift a story out of UNASSIGNED; sets owner + creates the matching progress record; 400 if already-assigned or owner↔target invariant violated), `GET /api/stories/gm-queue/` + `GET /api/stories/staff-workload/` (now query-bounded with `assertNumQueries` locks; staff-workload per-GM membership is status-agnostic), plus standard ViewSet CRUD and the existing `log/` / `my-active/` / beat-`mark`/`contribute` / AGM-claim / session-request actions, and append-only `/api/story-notes/`
-- **Authoring/run-control UI:** `StoryAuthorPage` carries the run-control surface — `PromoteMaturityButton` (inline PLOT-gate 400), `ScopeAssignDialog`, GM Notes tab (StoryNote), inline `ProgressStateBanner`, Resolve/Mark run-control, nimble +Beat/+Branch quick-add; `BeatFormDialog` exposes kind/advances/risk (risk staff-gated); forms use "Internal GM Description" / "The Story So Far" labels + episode `resting_conclusion`/`is_ending`
+- **Authoring/run-control UI:** `StoryAuthorPage` (`/stories/author`, and
+  `/stories/author/<id>` for the chosen story) carries the run-control surface — `PromoteMaturityButton` (inline PLOT-gate 400), `ScopeAssignDialog`, GM Notes tab (StoryNote), inline `ProgressStateBanner`, Resolve/Mark run-control, nimble +Beat/+Branch quick-add; `BeatFormDialog` exposes kind/advances/risk (risk staff-gated); forms use "Internal GM Description" / "The Story So Far" labels + episode `resting_conclusion`/`is_ending`
 - **Integrates with:** scenes (episode content), roster (participants), achievements / conditions / codex / classes (predicate evaluation + reactivity hooks fire from their services), narrative (beat completions and episode resolutions emit NarrativeMessages)
 - **Player→GM recruitment loop (#2119):** `GroupStoryRequest` — a covenant officer's open,
   broadcast ask for a GM (PENDING/ACCEPTED/WITHDRAWN; one PENDING per covenant, DB partial-unique
@@ -8706,7 +8712,9 @@ holder is never notified a claim exists.
     DB-enforced); a category requirement is satisfied by any member template. Build 0a.
     `world.items.seeds_facet_reagents.ensure_facet_attach_reagent_requirement(recipe)`
     seeds a generic reagent requirement onto a FACET_ATTACH recipe, content-only, #707),
-    `CraftingSkillCap` (skill-rank → quality ceiling ladder), `CraftingRecipeConsequence`
+    `CraftingSkillCap` (skill-rank → quality ceiling ladder, read by the quote and the craft
+    alike with `quality.crafter_skill_value`: the skill plus the recipe's specialization),
+    `CraftingRecipeConsequence`
     (weighted consequence pool entry with per-row `cost_consumption` override). Replaces
     the old `FacetCraftingConfig` singleton. **Production data path (#3006):** all four
     models (+ `MaterialCategory`) carry natural keys and are in `CONTENT_MODELS`, so the

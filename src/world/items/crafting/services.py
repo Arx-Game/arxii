@@ -34,7 +34,7 @@ from world.items.crafting.models import (
     CraftingSkillCap,
     ItemAccent,
 )
-from world.items.crafting.quality import resolve_capped_tier
+from world.items.crafting.quality import crafter_skill_value, resolve_capped_tier
 from world.items.crafting.registry import get_handler
 from world.items.exceptions import (
     CraftingNotConfigured,
@@ -345,7 +345,7 @@ def build_crafting_quote(
     # 6. Max quality tier from skill cap ---
     max_quality_tier: QualityTier | None = None
     if recipe.skill_trait is not None:
-        skill = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
+        skill = crafter_skill_value(crafter_character, recipe)
         max_quality_tier = CraftingSkillCap.for_skill(recipe, skill)
 
     minimum_above_cap: QualityTier | None = None

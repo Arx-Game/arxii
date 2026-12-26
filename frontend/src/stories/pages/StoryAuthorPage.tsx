@@ -14,6 +14,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { toast } from 'sonner';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
@@ -326,7 +327,12 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
 // ---------------------------------------------------------------------------
 
 export function StoryAuthorPage() {
-  const [selectedStoryId, setSelectedStoryId] = useState<number | null>(null);
+  // The address holds the chosen story, so that a link to one opens it.
+  const parsed = Number(useMatch('/stories/author/:storyId')?.params.storyId);
+  const selectedStoryId = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const navigate = useNavigate();
+  const selectStory = (id: number | null) =>
+    navigate(id === null ? '/stories/author' : `/stories/author/${id}`);
   const [createOpen, setCreateOpen] = useState(false);
   const [storyVersion, setStoryVersion] = useState(0);
   const isStaff = useAccount()?.is_staff ?? false;
@@ -393,7 +399,7 @@ export function StoryAuthorPage() {
                   <StoryListItem
                     story={story}
                     selected={selectedStoryId === story.id}
-                    onSelect={() => setSelectedStoryId(story.id)}
+                    onSelect={() => selectStory(story.id)}
                   />
                 </li>
               ))}
@@ -411,7 +417,7 @@ export function StoryAuthorPage() {
                 refetchSelected().catch(() => {});
               }}
               onDeleted={() => {
-                setSelectedStoryId(null);
+                selectStory(null);
               }}
             />
           ) : (
@@ -438,7 +444,7 @@ export function StoryAuthorPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         onSuccess={(story) => {
-          setSelectedStoryId(story.id);
+          selectStory(story.id);
         }}
       />
     </div>

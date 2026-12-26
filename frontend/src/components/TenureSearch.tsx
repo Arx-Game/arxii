@@ -7,10 +7,12 @@ interface Props {
   value: number | null;
   onChange: (value: number | null, display?: string) => void;
   label?: string;
+  /** The name the box starts with, for a choice the form already holds. */
+  initialDisplay?: string;
 }
 
-export function TenureSearch({ value, onChange, label = 'Recipient' }: Props) {
-  const [search, setSearch] = useState('');
+export function TenureSearch({ value, onChange, label = 'Recipient', initialDisplay = '' }: Props) {
+  const [search, setSearch] = useState(initialDisplay);
   const { data: results } = useTenureSearch(search);
 
   return (
