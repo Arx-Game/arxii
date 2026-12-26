@@ -514,7 +514,7 @@ def get_modifier_total(
     Combines the eager modifier total (CharacterModifier rows, distinctions, etc.) with the
     equipment walk (Spec D §5.5) for equipment-relevant categories. The equipment walk adds
     passive_facet_bonuses and covenant_role_bonus when the target's category is in
-    EQUIPMENT_RELEVANT_CATEGORIES (stat, magic, affinity, resonance).
+    EQUIPMENT_RELEVANT_CATEGORIES.
 
     When ``perceiving_society`` is provided, the perception-relative fashion outfit bonus
     (#513) for that society is also added. The fashion bonus reflects how well the
