@@ -15,10 +15,10 @@ from commands.syntax.forms import Form
 
 
 class CmdWake(ArxCommand):
-    """Try to wake up.
+    """Attempt to wake from unconsciousness.
 
-    You get one try per round. Waking from unconsciousness gets easier the
-    longer you have been out, and as you are healed.
+    One attempt per round; waking gets easier the longer you are out and
+    as you are healed.
     """
 
     key = "wake"

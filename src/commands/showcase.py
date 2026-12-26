@@ -18,9 +18,10 @@ LOCK_ALL = "cmd:all()"
 class CmdShowcase(ArxCommand):
     """Choose what you are showcasing to the fashionable world.
 
-    While you showcase something, making an entrance stakes cachet on it. The week's showings
-    are settled once a week. A good roll gives the stake back, and real attention from other
-    players pays more. With nothing after it, ``showcase`` says what you are showcasing now.
+    While showcasing, making an entrance stakes cachet on your statement;
+    the week's showings settle at the weekly cron; a good roll refunds the
+    stake, and real engagement from other players pays more. With nothing after it,
+    ``showcase`` says what you are showcasing now.
     """
 
     key = "showcase"
@@ -34,12 +35,13 @@ class CmdShowcase(ArxCommand):
 
 
 class CmdReveal(ArxCommand):
-    """Show a body part, worn piece, or marking.
+    """Show a body part, worn piece, or marking (#2985).
 
-    Name what you want to show, and whatever covers it is opened. Showing a body part bares it
-    to the skin, so a coat parts and a doublet opens to show the runes under them. Showing a
-    piece opens only the layers over it, so the doublet shows and the skin stays covered.
-    Dressing that part of the body again closes everything back up, and so does ``conceal``.
+    Declarative: name the goal and the layer walk parts whatever covers it.
+    Showing a body part bares it down to skin — coat parts, doublet opens,
+    the runes show. Showing a piece opens only the layers above it: the hot
+    doublet shows, the skin stays covered. Dressing at the region closes
+    everything back up; so does conceal.
     """
 
     key = "reveal"
@@ -54,10 +56,10 @@ class CmdReveal(ArxCommand):
 
 
 class CmdCover(ArxCommand):
-    """Conceal a body part, worn piece, or marking.
+    """Conceal a body part, worn piece, or marking (#2985).
 
-    This is the opposite of ``show``: it closes the opened layers again. If nothing you wear
-    covers it, you are told so.
+    The inverse of show — close the worn-open layers back up. Honest when
+    fabric cannot help: if nothing you wear covers it, it says so.
     """
 
     key = "cover"

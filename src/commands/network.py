@@ -28,9 +28,9 @@ from commands.syntax.forms import Form
 class CmdNetwork(ArxCommand):
     """Run your spy network: tasks, listeners, and counter-intelligence.
 
-    Bare `network` shows your board. When you send an agent, you roll your handling check at
-    once. The agent rolls when the deadline comes. To collect the result, you go to your agent
-    in person.
+    Bare `network` shows your board. Dispatching an agent rolls YOUR
+    handling check now; the agent's own roll resolves offscreen at the
+    deadline. Collection means going to your agent in person.
     """
 
     key = "network"

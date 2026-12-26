@@ -11,9 +11,10 @@ from commands.syntax.forms import Form
 
 class CmdPromptReply(AccountFormCommand):
     """
-    Answer a question that the game is waiting on.
+    Reply to a pending flow prompt.
 
-    The key says which question you are answering.
+    Sends your answer to a suspended flow that is waiting for player input.
+    The key identifies which prompt you are responding to.
 
     Example:
         prompt reply key=confirm-sacrifice answer=yes

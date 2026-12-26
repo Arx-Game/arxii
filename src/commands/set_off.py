@@ -55,7 +55,7 @@ class CmdSetOff(DispatchCommand):  # noqa: COMMAND_FORMS - the action it runs is
         names = self._capability_names(offered)
         offered = [a for a in offered if names[id(a)].lower() == capability]
         if not offered:
-            msg = f"You cannot apply {wanted.strip()} to {typed}."
+            msg = f"No available action applies {wanted.strip()} to {typed}."
             raise CommandError(msg)
         if len(offered) > 1:
             options = ", ".join(sorted(a.display_name for a in offered))

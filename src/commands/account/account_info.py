@@ -15,14 +15,16 @@ from commands.syntax.forms import Form
 
 class CmdAccount(AccountFormCommand):
     """
-    Show your account information, or set your account email.
+    Show account information, or set/update your account email.
 
-    Typed alone, ``@account`` (or ``account``) shows your account information,
-    preferences and current session. It is about your account and not your
-    character.
+    Bare ``@account``/``account`` shows your account information, preferences,
+    and current session status (OOC account-level info, not character info).
 
-    ``account email <address>`` sets your main email address and sends a
-    verification link to it. You need a verified email to apply for a character.
+    ``account email <address>`` sets your account's primary email address and
+    (re)sends a verification link, the same allauth confirmation flow the web
+    signup form uses. Telnet-registered accounts (``create <user> <pass>``
+    collects no email) have no other way to satisfy the verified-email gate
+    that character applications require (#2122).
     """
 
     key = "@account"
@@ -37,11 +39,13 @@ class CmdAccount(AccountFormCommand):
 
 class CmdRoster(AccountFormCommand):
     """
-    Check the roster applications you have sent.
+    Check your own pending roster application(s).
 
-    It lists your pending applications and their status. You browse the roster
-    and apply for a character on the website. The connection screen and
-    ``@account`` show its address.
+    Shows the status of applications you've already submitted. Roster
+    browsing and applying for new characters happens on the website
+    (see the connection screen or ``@account`` for the URL) - this
+    command is a read-only status check, not a browse/apply surface
+    (#2122).
     """
 
     key = "roster"

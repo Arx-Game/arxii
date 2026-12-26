@@ -441,7 +441,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
         self.assertIn("'moon' not found.", self.telnet(self.ysmay, "apply force to moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
-            "You cannot apply force to Spilled lamp oil.",
+            "No available action applies force to Spilled lamp oil.",
             self.telnet(self.ysmay, "apply force to Spilled lamp oil"),
         )
 
@@ -883,7 +883,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "apply force to spilled lamp oil")
 
-        self.assertIn("You cannot apply force to spilled lamp oil.", told)
+        self.assertIn("No available action applies force to spilled lamp oil.", told)
 
 
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
@@ -1535,7 +1535,7 @@ class ObjectActionsNeedReach(_OilOnTheLanding):
 
         told = self.telnet(self.ysmay, "apply force to loose plank")
 
-        self.assertIn("You cannot apply force to loose plank.", told)
+        self.assertIn("No available action applies force to loose plank.", told)
 
 
 class ACompelledSetter(_OilOnTheLanding):

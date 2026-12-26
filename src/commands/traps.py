@@ -15,7 +15,8 @@ from commands.syntax.forms import Form
 class CmdDisarm(ArxCommand):
     """Disarm a trap you can see in your current room.
 
-    If you fail, the trap goes off on you, as it would if you walked into it.
+    A failed disarm sets the trap off on you, the same risk as walking into
+    one, just deliberately chosen.
     """
 
     key = "trap disarm"

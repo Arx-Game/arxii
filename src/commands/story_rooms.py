@@ -48,10 +48,10 @@ class CmdCloseSceneRoom(ArxCommand):
 
 
 class CmdJoinRoom(ArxCommand):
-    """Join a story room or a temporary scene room you have been let into.
+    """Join a story or temp scene room you've been granted access to.
 
-    A bare `storyroom join` lists the rooms you may join. Name a room by its name or its number.
-    Only rooms you may join count. If several share a name, you get a numbered list.
+    A bare `storyroom join` lists the rooms you may join. A room is named by its name or its
+    number, among your own grants only; several rooms with one name give a numbered list.
     """
 
     key = "storyroom join"

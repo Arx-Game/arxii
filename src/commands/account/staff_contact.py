@@ -9,13 +9,13 @@ from commands.syntax.forms import Form
 
 class CmdPetition(AccountFormCommand):
     """
-    Find out how to tell staff about an emergency, or check on your petition.
+    Reach staff about an emergency, or check your petition's status.
 
-    You send a petition on the website, under Profile menu > Petition Staff.
-    The form asks what kind of emergency it is and attaches the scene or
-    character it is about. This command only tells you where to go and shows
-    the status of your petition. For anything that is not an emergency, use the
-    feedback form on the website.
+    Filing happens on the website (Profile menu > Petition Staff) - the
+    form walks you through the emergency categories and attaches the
+    scene or character it is about. This command is a pointer plus a
+    read-only status check, not a filing surface. For non-emergencies
+    use the website's feedback form instead.
     """
 
     key = "petition"

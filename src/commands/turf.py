@@ -19,9 +19,9 @@ from commands.syntax.forms import Form
 class CmdTurf(ArxCommand):
     """See who runs this neighborhood, or push your crew's claim on it.
 
-    A push opens a turf project for the neighborhood you are standing in. Contribute to it and
-    run turf jobs to take the corners. If you push against a crew that already holds ground,
-    they will notice.
+    A push opens a turf project against the neighborhood you are standing
+    in; feed it (and run turf jobs) and the corners change hands. Pushing
+    against a crew that already holds ground will be noticed by them.
     """
 
     key = "turf"

@@ -19,10 +19,9 @@ class CmdFriend(ArxCommand):
 
     With the /all switch they are friended from ALL your characters, not only this one.
 
-    You are told when a friend comes online or goes offline. A friend may also be allowed to act
-    on you under the friends consent mode. Friendships are per-character: `friend/all` adds one
-    for each of your characters, each removable on its own. Out-of-character, separate from IC
-    relationships.
+    A friend gets a login/logoff alert for you (a watch list) and may be allowed to act on you under
+    the friends consent mode. Friendships are per-character: `friend/all` adds one for each of your
+    characters, each removable on its own. Out-of-character, separate from IC relationships.
     """
 
     key = "+friend"

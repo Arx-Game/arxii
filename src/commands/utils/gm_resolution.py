@@ -230,7 +230,7 @@ def resolve_position_by_name(room: object, name: str) -> Position:
         return prefix_matches[0]
     if len(prefix_matches) > 1:
         names = ", ".join(p.name for p in prefix_matches)
-        msg = f"More than one position matches '{name}': {names}."
+        msg = f"'{name}' is ambiguous: {names}."
         raise CommandError(msg)
     msg = f"No such position here: '{name}'."
     raise CommandError(msg)

@@ -11,10 +11,13 @@ from commands.syntax.forms import Form
 
 
 class CmdSelect(ArxCommand):
-    """Make a choice that the game is waiting for.
+    """Resolve a pending selection.
 
     Typed alone it lists your pending selections. Give the option's number in that list, or its
     name.
+
+    Generic: resolves any PendingSelection regardless of source.
+    The first consumer is the Sage's weakness reading (#2665).
     """
 
     key = "select"

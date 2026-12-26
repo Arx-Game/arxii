@@ -23,10 +23,10 @@ from commands.syntax.forms import Form
 class CmdPersona(ArxCommand):
     """List, create, or switch your faces.
 
-    Typed alone it lists your personas and marks the active one. `create` makes a new lasting
-    identity, `mask` a temporary anonymous mask you wear at once, `profile` shows or writes the
-    made-up biography of a cover identity, and a name alone switches your active face to that
-    persona.
+    Typed alone it lists your personas and marks the active one. `create` makes a new
+    established (durable) identity, `mask` a temporary anonymous mask you wear at once,
+    `profile` views or authors a cover identity's own (fabricated) bio, and a name alone
+    switches your active face to that persona.
     """
 
     key = "persona"

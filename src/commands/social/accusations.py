@@ -29,22 +29,25 @@ DENOUNCE_SWITCH = "denounce"
 
 
 class CmdAccuse(ArxCommand):
-    """Make up a false scandal about another character, or disprove one.
+    """Manufacture a false scandal against another character, or pick one apart.
 
-    It only works against someone whose consent settings allow antagonism. Until somebody
-    disproves it, a leaked false accusation affects heat and reputation like a true one.
+    Only works against someone who has opened themselves to antagonism (their consent
+    settings). Falsity is emergent; a leaked accusation mints heat and reputation like a
+    true one until disproven.
 
-    With ``/crime`` you name a kind of crime. If the law where you stand forbids it, your target
-    is also hunted for it. This is a *wild* accusation, with no real crime behind it, so it is
-    easy to refute.
+    With ``/crime`` you name a specific crime kind: where the law where you stand
+    criminalizes it, the accusation draws pursuit heat onto your target, not just gossip.
+    This files a *wild* accusation, a claim with no real crime underneath, so it's the
+    fragile, easily-refuted kind.
 
-    With ``/refute`` you dispute a false scandal you have come across, at a social hub. Anyone
-    may defend the accused, and no consent is needed. Bare ``accuse/refute`` lists the scandals
-    you could dispute. One attempt each.
+    With ``/refute`` you attack a manufactured scandal you've come into, at a social
+    hub: anyone may defend the accused; no consent needed. Bare ``accuse/refute``
+    lists the scandals you could dispute. One attempt each.
 
-    With ``/denounce`` you use a PROVEN false accusation against the person who made it, at a
-    social hub. Their consent settings must allow you to do this. They lose reputation and the
-    law takes an interest. How much depends on how grave the frame was.
+    With ``/denounce`` you wield a PROVEN fabrication against its unmasked author,
+    at a social hub, and this one is consent-gated: only someone the framer has opened
+    themselves to may turn it back on them. Their reputation takes the exposure and
+    the law takes an interest, scaled by how grave the frame was.
     """
 
     key = "accuse"
@@ -60,13 +63,14 @@ class CmdAccuse(ArxCommand):
 
 
 class CmdFrame(ArxCommand):
-    """Frame someone with crime evidence you hold, at a Workshop of Iniquity.
+    """Doctor held crime evidence into a frame job at a Workshop of Iniquity.
 
-    You must hold evidence you gathered from a real crime, stand in a Workshop of Iniquity, and
-    name a crime that the evidence points to. This opens a project that you advance with Forgery
-    checks (project/check). When it is finished, the accusation is filed and the law starts to
-    look at your target. Your target's consent settings must allow this, both when you start and
-    when the project finishes. Bare ``frame`` lists the evidence you hold.
+    The heavy tier of the manufactured scandal (#1825): you must hold gathered
+    evidence of a real crime, stand in a Workshop of Iniquity, and name a crime
+    the evidence really speaks to. Opens a project you advance with Forgery
+    checks (project/check); on completion the anchored accusation files and the
+    law starts looking your patsy's way. Consent-gated, and re-checked when the
+    frame completes. Bare ``frame`` lists the evidence you hold.
     """
 
     key = "frame"
