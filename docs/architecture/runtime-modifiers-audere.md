@@ -333,7 +333,7 @@ waiting on a combat event system and Thread integration. Both exist now, as
 dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names the
 triggers (the rolled ones are `ROLLED_SURGE_TRIGGER_KINDS`, below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
 seam every one of them writes through, adding its amount straight onto
-`engagement.intensity_modifier`. Two of the nine are the relationship-event
+`engagement.intensity_modifier`. Two of the triggers are the relationship-event
 spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spike`,
 fired off the `CHARACTER_INCAPACITATED`/`CHARACTER_KILLED` events via
 `relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
