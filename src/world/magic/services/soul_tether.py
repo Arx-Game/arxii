@@ -1663,16 +1663,17 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     if sinner_location is None:
         return
 
-    # 5. Find a Sineater partner in the same room.
+    # 5. Find a Sineater partner in the same room. One across a block or mute is passed over,
+    #    and another who stands here is asked in their place (#5846).
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    closed = closed_request_targets(
+        sender_sheet=sinner_sheet, target_sheets=[tether.target for tether in tethers]
+    )
+    tethers = [tether for tether in tethers if tether.target not in closed]
     sineater_sheet = _find_sineater_in_location(tethers, sinner_location)
     if sineater_sheet is None:
         return  # No Sineater in scene — resist check proceeds normally (7.4 path).
-
-    # A block or mute between them: nothing is offered, as with no Sineater (#5846).
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
-
-    if closed_request_targets(sender_sheet=sinner_sheet, target_sheets=[sineater_sheet]):
-        return
 
     # 6. Calculate total hollow available across all matching tethers.
     max_hollow = _total_hollow_across_sinner_tethers(sinner_sheet, resonance)
@@ -1693,7 +1694,7 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     #     in-memory offer is the only state left (ephemeral; no inbox entry for the UI).
     from world.magic.models.soul_tether import PendingStageAdvanceOffer  # noqa: PLC0415
 
-    relationship = tethers[0]  # First active tether (matches _find_sineater_in_location logic).
+    relationship = next(tether for tether in tethers if tether.target == sineater_sheet)
     shared_scene = shared_active_scene(sinner_sheet, sineater_sheet)
     if shared_scene is not None:
         current_stage_obj = instance.current_stage

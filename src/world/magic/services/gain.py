@@ -400,13 +400,10 @@ def _refuse_closed_pick(
 ) -> None:
     """A pick that waits asks the poser to answer, so a block or mute refuses it (#5846)."""
     from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
 
-    if waits and closed_request_targets(
-        sender_sheet=endorser_sheet,
-        target_sheets=[endorsee.character_sheet],
-        flag=True,
-        scene=interaction.scene,
+    if waits and closed_request_faces(
+        sender_sheet=endorser_sheet, faces=[endorsee], flag=True, scene=interaction.scene
     ):
         raise EndorsementValidationError(NOT_RECEPTIVE_REFUSAL.format(target=endorsee.name))
 

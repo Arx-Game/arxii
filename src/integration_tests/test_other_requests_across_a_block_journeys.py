@@ -11,12 +11,12 @@ was waiting when the block was set is no longer shown to the player who set it.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from django.test import tag
 
-from actions.constants import TargetKind as ActionTargetKind
+from actions.constants import ActionTargetType, TargetKind as ActionTargetKind
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -64,9 +64,11 @@ from world.magic.services.corruption import accrue_corruption
 from world.magic.types.corruption import CorruptionSource
 from world.roster.factories import KinspersonFactory
 from world.scenes.block_services import create_block
-from world.scenes.factories import SceneParticipationFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneParticipationFactory
 from world.scenes.models import BlockContactFlag, Interaction, PrecaptureConsentRequest
 from world.scenes.mute_services import set_mute
+from world.scenes.services import set_active_persona
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
 from world.skills.models import TrainingAllocation
@@ -340,7 +342,9 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
 
         return Row(ask=ask, written=PoseEndorsement.objects.exists, shown=shown, asked=self.corvin)
 
-    def held_nudge(self) -> Row:
+    def held_nudge(self, *, aimed: bool = False) -> Row:
+        """A cast that sways Corvin's heart. It names nobody, so a block leaves the cast itself
+        alone; ``aimed`` names him, which a block allows only in a fight both are in."""
         category = ConditionCategoryFactory(name="Sways the heart", alters_behavior=True)
         charmed = ConditionTemplateFactory(
             name="Charmed", category=category, default_duration_type=DurationType.UNTIL_CURED
@@ -351,6 +355,7 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+            target_type=ActionTargetType.SINGLE if aimed else ActionTargetType.AREA,
         )
         TechniqueAppliedConditionFactory(
             technique=technique,
@@ -360,13 +365,6 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         )
         grant_technique(face(self.ysmay), technique)
         CharacterAnimaFactory(character=self.ysmay.sheet_data, current=20, maximum=30)
-        # A fight both are in goes on across a block, so the cast reaches them.
-        make_fight(
-            pcs=[self.ysmay.sheet_data, self.corvin.sheet_data],
-            opponents=0,
-            scene=self.scene,
-            room=self.lantern,
-        )
 
         def ask() -> str:
             pending_actions._LAST_ACTED.clear()
@@ -378,7 +376,7 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
                     self.ysmay,
                     "cast_technique",
                     technique_id=technique.pk,
-                    target_persona_id=face(self.corvin).pk,
+                    **({"target_persona_id": face(self.corvin).pk} if aimed else {}),
                 )
             self.assertTrue(result.detail.success, result.detail.message)
             return f"{result.detail.message}\n{self.said(self.ysmay)}"
@@ -445,6 +443,64 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.telnet(self.corvin, "nudge accept Charmed")
         charmed = ConditionInstance.objects.get(target=self.corvin, condition__name="Charmed")
         self.assertFalse(charmed.awaiting_consent)
+
+    def under_a_mask(self, *, blocked: str) -> None:
+        """Corvin puts a mask on. Ysmay blocks one of his faces: the ``mask`` or the ``known``
+        one that her requests name. She does not know that the two are one person."""
+        mask = PersonaFactory(
+            character_sheet=self.corvin.sheet_data,
+            persona_type=PersonaType.ESTABLISHED,
+            name="The Moth",
+        )
+        set_active_persona(self.corvin.sheet_data, mask)
+        create_block(
+            blocker_account=self.account_of(self.ysmay),
+            blocker_persona=face(self.ysmay),
+            blocked_persona=mask if blocked == "mask" else face(self.corvin),
+            reason="journey",
+        )
+
+    def is_asked_by_the_face_she_names(self, row: Row) -> None:
+        self.under_a_mask(blocked="mask")
+        told = row.ask()
+        self.assertNotIn("not receptive", told)
+        self.assertTrue(row.written(), told)
+
+    def is_not_asked_by_the_face_she_blocked(self, row: Row) -> None:
+        self.under_a_mask(blocked="known")
+        told = row.ask()
+        self.assertFalse(row.written(), told)
+
+    def one_sineater_is_closed(self, closed: Any, other: Any) -> None:
+        row = self.stage_advance_offer()
+        self.tether(self.ysmay, self.hobb)
+        self.block(replace(row, asked=closed))
+        row.ask()
+        self.assertEqual(PendingStageAdvanceOffer.objects.get().sineater_sheet_id, other.pk)
+
+    def test_the_second_sineater_is_asked_when_the_first_is_closed(self) -> None:
+        """Regression for #5846. A block on one Sineater kept the chance from the other."""
+        self.one_sineater_is_closed(self.corvin, self.hobb)
+
+    def test_the_first_sineater_is_asked_when_the_second_is_closed(self) -> None:
+        """Regression for #5846."""
+        self.one_sineater_is_closed(self.hobb, self.corvin)
+
+    def test_a_nudge_in_a_fight_both_are_in_waits_for_his_answer(self) -> None:
+        """Regression for #5846. A fight both are in goes on across a block, so what the cast
+        did there is not taken away, and he is shown it."""
+        make_fight(
+            pcs=[self.ysmay.sheet_data, self.corvin.sheet_data],
+            opponents=0,
+            scene=self.scene,
+            room=self.lantern,
+        )
+        row = self.held_nudge(aimed=True)
+        self.block(row)
+        row.ask()
+        self.assertTrue(row.written())
+        self.assertTrue(row.shown())
+        self.assertFalse(BlockContactFlag.objects.exists())
 
     def test_a_pact_from_before_the_block_can_still_be_ratified_by_number(self) -> None:
         row = self.pact_proposal()
@@ -573,6 +629,16 @@ ROWS = (
 ROWS_WITH_A_FILTERED_LIST = tuple(name for name in ROWS if name != "scene_capture_consent")
 
 
+# These name a face its character may not be wearing now.
+ROWS_THAT_NAME_A_FACE = (
+    "mentoring",
+    "conversion_consent",
+    "scene_capture_consent",
+    "proposed_resonance",
+    "pact_proposal",
+)
+
+
 def _case(name: str, check: str) -> Callable[[TheOtherRequestsAcrossABlock], None]:
     def test(self: TheOtherRequestsAcrossABlock) -> None:
         getattr(self, check)(getattr(self, name)())
@@ -587,3 +653,6 @@ for _name in ROWS:
 for _name in ROWS_WITH_A_FILTERED_LIST:
     _test = _case(_name, "waiting_one_leaves_the_list")
     setattr(TheOtherRequestsAcrossABlock, f"test_waiting_{_name}_leaves_the_list", _test)
+for _name in ROWS_THAT_NAME_A_FACE:
+    for _check in ("is_asked_by_the_face_she_names", "is_not_asked_by_the_face_she_blocked"):
+        setattr(TheOtherRequestsAcrossABlock, f"test_{_name}_{_check}", _case(_name, _check))
