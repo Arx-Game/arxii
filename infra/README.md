@@ -138,7 +138,7 @@ NEVER reach the box; standing credentials — see "Credential hygiene"):**
   (account-level), which lets the button read and set the R2 bucket's
   lifecycle rules. Without it the rule that expires the extra dumps under
   `recent/` is not set: every press logs a warning while R2 retention is off,
-  and refuses once it is on.
+  and refuses once it is on. A press also refuses when it cannot read the rules.
 - `TF_STATE_S3_ACCESS_KEY`, `TF_STATE_S3_SECRET_KEY` — the Object Storage key
   for the remote-state bucket (created manually in bootstrap; scoped to that
   bucket only)
@@ -961,9 +961,13 @@ The bucket lifecycle rules are the only thing that deletes a dump:
   multipart-abort rule. **Never edit R2 lifecycle rules in the dashboard**: the
   next press would replace them, and a mistyped prefix there could delete the
   archive. The Cloudflare token needs `Workers R2 Storage: Edit` for this. When
-  Cloudflare refuses and the switch is off, the deploy goes on and its log has a
-  `WARNING` that names the permission. Nothing is lost then, but `recent/`
-  grows until the rule is set, and the offsite job reports it after 7 days.
+  Cloudflare refuses the new rules and the switch is off, the deploy goes on and
+  its log has a `WARNING` that names the permission. Nothing is lost then, but
+  `recent/` grows until the rule is set, and the offsite job reports it after 7
+  days. When the rules on the bucket cannot be read, the button sends the wanted
+  ones all the same. The deploy stops if they still cannot be read back, because
+  `db/` and `weekly/` may be expiring. It stops before it reaches the server, so
+  the game goes on as it was.
 
 ### Switching expiry on
 
@@ -1129,8 +1133,10 @@ processor time: about a second or two of one core, of the box's two, at today's
 size. When both cores are busy, the kernel shares them equally between the game's own
 slice (`arxii.slice`) and everything else on the box, so the game keeps one core's
 worth. Within the rest, the backup unit has a CPU weight of 20 against the usual
-100 (`backups_cpu_weight`), so Postgres and Caddy are served before it. A
-migration that starts during a dump waits for the dump to finish.
+100 (`backups_cpu_weight`), so `pg_dump`, `gzip` and the upload give way to their
+neighbours. The part of a dump that Postgres does itself runs at Postgres's own
+weight. Nobody has measured this on the production server. A migration that
+starts during a dump waits for the dump to finish.
 
 ## Known gap: Object Lock
 

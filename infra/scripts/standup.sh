@@ -296,7 +296,8 @@ main() {
   # #3152: R2 backup retention. Sets the checked-in rules: the one for recent/
   # always (#2236), the ones for db/ and weekly/ only when
   # backup_retention_r2_enabled is true in infra/terraform/prod. While that is
-  # false, a refusal by Cloudflare is a warning and the deploy goes on.
+  # false, a refusal by Cloudflare is a warning and the deploy goes on, unless
+  # db/ or weekly/ may still be expiring on the bucket.
   log "R2 backup retention rules (#3152)…"
   bash "${SCRIPT_DIR}/r2_backup_lifecycle.sh" "${r2_retention_enabled}" \
     "${cloudflare_account_id}" "${r2_offsite_bucket}"

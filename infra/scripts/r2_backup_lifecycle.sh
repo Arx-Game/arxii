@@ -23,7 +23,10 @@
 # When Cloudflare refuses: with <enabled> true the deploy fails. With it false a
 # missing recent/ rule is a warning, because the bucket then only keeps too much
 # (the offsite job reports old recent/ dumps, so it is noticed). A delete rule
-# that may be left on any other prefix still fails the deploy.
+# that may be left on any other prefix still fails the deploy. That includes
+# rules nobody could read: with <enabled> false the wanted rules are then sent
+# all the same, because they can only make the bucket keep more, and the deploy
+# goes on if they can be read back.
 #
 # Why this is not in Terraform: the pinned Cloudflare provider (4.x) has no R2
 # lifecycle resource. Why it is not in the dashboard: one mistyped prefix there
@@ -40,6 +43,8 @@ readonly API="https://api.cloudflare.com/client/v4"
 readonly MIN_EXPIRY_SECONDS=$(( 14 * 86400 ))
 # recent/ holds the extra dumps of a day whose first dump is kept in db/ (#2236).
 readonly MIN_RECENT_EXPIRY_SECONDS=$(( 3 * 86400 ))
+# Stands for the bucket's rules when they could not be read.
+readonly UNREAD="unread"
 
 log()  { printf '[r2-lifecycle] %s\n' "$*"; }
 fail() { printf '[r2-lifecycle] REFUSING: %s\n' "$*" >&2; exit 1; }
@@ -142,13 +147,17 @@ other_delete_prefixes() {
           | select(. != "recent/") | "\"\(.)\""] | join(", ")'
 }
 
-# not_applied <enabled> <rules last read from the bucket> <what went wrong>
+# not_applied <enabled> <rules last read from the bucket, or UNREAD> <what went wrong>
 # Fails the deploy, or warns and returns, by the rule in the header.
 not_applied() {
   local enabled="$1" on_bucket="$2" reason="$3" left
   local hint="CLOUDFLARE_API_TOKEN needs the permission 'Workers R2 Storage: Edit'"
   [[ "${enabled}" == "false" ]] || fail "${reason}. ${hint}."
-  left="$(other_delete_prefixes <<<"${on_bucket}")"
+  if [[ "${on_bucket}" == "${UNREAD}" ]]; then
+    left='"db/" and "weekly/"'
+  else
+    left="$(other_delete_prefixes <<<"${on_bucket}")"
+  fi
   [[ -z "${left}" ]] \
     || fail "${reason}. R2 may still delete from ${left}, which must be kept. ${hint}."
   local message="the R2 delete rule for recent/ is not confirmed, so extra dumps may add up there: ${reason}. ${hint}."
@@ -179,16 +188,20 @@ main() {
 
   local url="${API}/accounts/${account_id}/r2/buckets/${bucket}/lifecycle"
   local current
-  if ! current="$(read_rules "${url}")"; then
-    not_applied "${enabled}" "[]" "cannot read the lifecycle rules of ${bucket}, so what R2 deletes is not known"
-    return 0
+  if current="$(read_rules "${url}")"; then
+    log "current R2 lifecycle rules on ${bucket}:"
+    describe <<<"${current}"
+  else
+    local unknown="cannot read the lifecycle rules of ${bucket}, so what R2 deletes is not known"
+    [[ "${enabled}" == "false" ]] || not_applied "${enabled}" "${UNREAD}" "${unknown}"
+    log "${unknown}. Sending the wanted rules all the same."
+    current="${UNREAD}"
   fi
-  log "current R2 lifecycle rules on ${bucket}:"
-  describe <<<"${current}"
 
   local wanted
   wanted="$(wanted_rules "${enabled}")"
-  if [[ "$(normalize <<<"${current}")" == "$(normalize <<<"${wanted}")" ]]; then
+  if [[ "${current}" != "${UNREAD}" \
+        && "$(normalize <<<"${current}")" == "$(normalize <<<"${wanted}")" ]]; then
     log "R2 rules already match; nothing to change."
     return 0
   fi

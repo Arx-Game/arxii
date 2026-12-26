@@ -24,8 +24,9 @@ DAY = 86400
 PERMISSION = "Workers R2 Storage: Edit"
 
 # GET answers the rules in $RULES, PUT replaces them. $GET_STATUS and $PUT_STATUS make a
-# request answer that HTTP status and change nothing, "down" makes curl itself fail, and
-# PUT_STATUS=ignored answers 200 without keeping the rules.
+# request answer that HTTP status and change nothing, "down" makes curl itself fail,
+# PUT_STATUS=ignored answers 200 without keeping the rules, and GET_STATUS=first makes only
+# the first request fail.
 CURL = """#!/usr/bin/env bash
 method=""; body=""
 while [[ $# -gt 0 ]]; do
@@ -37,6 +38,9 @@ while [[ $# -gt 0 ]]; do
 done
 echo "$method" >> "$CALLS"
 status="${GET_STATUS:-200}"; [[ "$method" != PUT ]] || status="${PUT_STATUS:-200}"
+if [[ "$status" == first ]]; then
+  status=503; [[ "$(wc -l < "$CALLS")" -eq 1 ]] || status=200
+fi
 [[ "$status" != down ]] || { echo "curl: (7) Failed to connect" >&2; exit 7; }
 if [[ "$status" == ignored ]]; then status=200
 elif [[ "$status" != 200 ]]; then
@@ -174,18 +178,9 @@ def test_rules_that_already_match_are_not_sent_again(deploy):
         assert run.calls == ["GET"]
 
 
-@pytest.mark.parametrize(
-    "refusal",
-    [
-        {"GET_STATUS": "403"},
-        {"PUT_STATUS": "403"},
-        {"GET_STATUS": "down"},
-        {"PUT_STATUS": "down"},
-        {"PUT_STATUS": "ignored"},
-    ],
-)
-def test_a_recent_rule_that_cannot_be_set_warns_and_the_deploy_goes_on(deploy, refusal):
-    run = deploy([MULTIPART], switch=False, **refusal)
+@pytest.mark.parametrize("status", ["403", "down", "ignored"])
+def test_a_recent_rule_that_cannot_be_set_warns_and_the_deploy_goes_on(deploy, status):
+    run = deploy([MULTIPART], switch=False, PUT_STATUS=status)
 
     assert run.code == 0, run.out
     warnings = [line for line in run.out.splitlines() if "WARNING" in line]
@@ -200,6 +195,28 @@ def test_a_stop_that_does_not_reach_the_bucket_fails_the_deploy(deploy, left, st
 
     assert run.code != 0
     assert left["conditions"]["prefix"] in run.out
+    assert PERMISSION in run.out
+
+
+def test_a_stop_is_sent_when_the_rules_cannot_be_read_first(deploy):
+    """The rules sent delete only from recent/, so the bucket can only keep more."""
+    run = deploy([MULTIPART, DAILY, RECENT, WEEKLY], switch=False, GET_STATUS="first")
+
+    assert run.code == 0, run.out
+    assert run.deletes == {"recent/": 3}
+    assert run.calls == ["GET", "PUT", "GET"]
+
+
+@pytest.mark.parametrize("put", ["200", "403", "down"])
+@pytest.mark.parametrize("get", ["403", "down"])
+def test_a_stop_that_cannot_be_confirmed_fails_the_deploy(deploy, get, put):
+    """No read says that db/ and weekly/ are kept, so the deploy does not say so either."""
+    run = deploy([MULTIPART, DAILY, WEEKLY], switch=False, GET_STATUS=get, PUT_STATUS=put)
+
+    assert run.code != 0
+    assert "PUT" in run.calls
+    assert "db/" in run.out
+    assert "weekly/" in run.out
     assert PERMISSION in run.out
 
 
