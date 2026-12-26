@@ -314,6 +314,10 @@ export function useSyncDistinctions(draftId: number) {
   const mutation = useMutation({
     mutationKey: distinctionKeys.sync(draftId),
     mutationFn: (entries: SyncDistinctionEntry[]) => syncDistinctionsOnDraft(draftId, entries),
+    // A read of the list that is out was answered before this save: landing after it, it
+    // would put the old list back, and the next pick would let go of this one.
+    onMutate: () =>
+      queryClient.cancelQueries({ queryKey: distinctionKeys.draftDistinctions(draftId) }),
     onSuccess: (saved) => {
       // The save answers with the draft's whole list (#5134): put it in the cache
       // as it stands. Asking for the same list again made every card wait on a
