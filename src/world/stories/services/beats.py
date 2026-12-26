@@ -1573,10 +1573,8 @@ def _evaluate_condition_held(beat: Beat, sheet: CharacterSheet) -> BeatOutcome:
     """Evaluate a CONDITION_HELD predicate."""
     if beat.required_condition_template is None:
         return BeatOutcome.UNSATISFIED
-    active = sheet.cached_active_condition_templates
-    if beat.required_condition_template in active:
-        return BeatOutcome.SUCCESS
-    return BeatOutcome.UNSATISFIED
+    held = sheet.character.conditions.has_template(beat.required_condition_template)
+    return BeatOutcome.SUCCESS if held else BeatOutcome.UNSATISFIED
 
 
 def _evaluate_codex_entry_unlocked(beat: Beat, sheet: CharacterSheet) -> BeatOutcome:

@@ -15,6 +15,7 @@ from world.classes.factories import CharacterClassFactory, CharacterClassLevelFa
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.factories import CharacterCodexKnowledgeFactory, CodexEntryFactory
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.services import advance_condition_severity, decay_condition_severity
 from world.gm.factories import GMTableFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory
 from world.societies.constants import RenownRisk
@@ -304,6 +305,34 @@ class EvaluateAutoBeatsConditionTests(EvenniaTestCase):
         beat.refresh_from_db()
         self.assertEqual(beat.outcome, BeatOutcome.UNSATISFIED)
         self.assertFalse(BeatCompletion.objects.filter(beat=beat).exists())
+
+    @tag("regression")
+    def test_condition_held_follows_a_condition_that_fades_and_comes_back(self):
+        """Regression for a story that went on counting a condition faded to nothing as held."""
+        progress, sheet, episode = self._make_progress_with_sheet()
+        held = ConditionInstanceFactory(target=sheet.character, severity=3)
+
+        def beat(template):
+            return BeatFactory(
+                episode=episode,
+                predicate_type=BeatPredicateType.CONDITION_HELD,
+                required_condition_template=template,
+                outcome=BeatOutcome.UNSATISFIED,
+            )
+
+        # A beat about another condition has the story read them all while this one is held.
+        beat(ConditionTemplateFactory())
+        evaluate_auto_beats(progress)
+
+        decay_condition_severity(held, 3)
+        waiting = beat(held.condition)
+        evaluate_auto_beats(progress)
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.outcome, BeatOutcome.UNSATISFIED, "faded")
+
+        advance_condition_severity(held, 2)
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.outcome, BeatOutcome.SUCCESS, "gained again")
 
     def test_condition_held_beat_unsatisfied_when_condition_is_suppressed(self):
         """Beat stays UNSATISFIED when the condition instance is suppressed."""

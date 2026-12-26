@@ -5558,6 +5558,7 @@ def _persist_advanced_severity(instance: ConditionInstance, was_resolved: bool) 
         _refresh_room_if_concealing(instance.target, instance.condition)
         # A condition that had faded to nothing and is gained again has landed again (#5560).
         _tell_bearer(instance, instance.condition.player_description)
+        _notify_stories_condition_applied(instance.target, instance)
 
 
 def _try_hold_stage_overflow(

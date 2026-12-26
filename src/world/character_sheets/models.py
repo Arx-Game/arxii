@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from world.achievements.handlers import StatHandler
     from world.achievements.models import Achievement
     from world.classes.models import CharacterClassLevel
-    from world.conditions.models import CapabilityType, ConditionTemplate
+    from world.conditions.models import CapabilityType
     from world.items.handlers import CharacterSheetOutfitsHandler
     from world.journals.models import JournalEntry
     from world.magic.models.affinity import Resonance
@@ -1538,54 +1538,6 @@ class CharacterSheet(SharedMemoryModel):
             sheet.invalidate_achievement_cache()
         """
         self.__dict__.pop("cached_achievements_held", None)
-
-    @cached_property
-    def cached_active_condition_templates(self) -> set[ConditionTemplate]:
-        """Set of ConditionTemplate instances currently active on this character.
-
-        Queries ConditionInstance rows where target == self.character (ObjectDB).
-        Only non-suppressed instances are included.
-
-        Serves as the ``to_attr`` target for::
-
-            Prefetch(
-                "character__condition_instances",
-                queryset=ConditionInstance.objects.filter(
-                    is_suppressed=False, resolved_at__isnull=True
-                ).select_related("condition"),
-                to_attr="cached_active_condition_templates",
-            )
-
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate after applying or removing a condition::
-
-            sheet.invalidate_condition_cache()
-        """
-        from world.conditions.models import ConditionInstance  # noqa: PLC0415
-
-        return {
-            ci.condition
-            for ci in ConditionInstance.objects.filter(
-                target=self.character,
-                is_suppressed=False,
-                resolved_at__isnull=True,
-            ).select_related("condition")
-        }
-
-    def invalidate_condition_cache(self) -> None:
-        """Clear the cached active-condition data.
-
-        Call this after any code path that applies, removes, or suppresses
-        a ``ConditionInstance`` for this character.
-
-        Example::
-
-            ConditionInstance.objects.filter(target=sheet.character, ...).delete()
-            sheet.invalidate_condition_cache()
-        """
-        self.__dict__.pop("cached_active_condition_templates", None)
 
     # ==========================================================================
     # Corruption helpers (Scope #7)

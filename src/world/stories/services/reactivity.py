@@ -70,7 +70,6 @@ def on_condition_applied(sheet: CharacterSheet, condition_instance: Any) -> None
     `condition_instance` is unused today — signature kept for clarity at
     call sites and future per-trigger routing.
     """
-    sheet.invalidate_condition_cache()
     on_character_state_changed(sheet)
 
 
@@ -84,7 +83,6 @@ def on_condition_expired(sheet: CharacterSheet, condition_template: Any) -> None
     `condition_template` is unused today — signature kept for clarity at
     call sites.
     """
-    sheet.invalidate_condition_cache()
     on_character_state_changed(sheet)
 
 
@@ -94,8 +92,6 @@ def on_conditions_expired(sheets: Sequence[CharacterSheet]) -> None:
     With more than one bearer, those with no active story are found together and cost
     no read of their own.
     """
-    for sheet in sheets:
-        sheet.invalidate_condition_cache()
     if len(sheets) > 1:
         sheets = _with_active_progress(sheets)
     for sheet in sheets:
