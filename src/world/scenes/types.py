@@ -28,7 +28,7 @@ class SceneLog:
     dramatic_moment_counts: dict[int, int] = field(default_factory=dict)
 
 
-@dataclass(frozen=True)
+@dataclass
 class EmptySceneWait:
     """The mark on a room whose scene somebody left by leaving the game. Kept in memory.
 
@@ -44,6 +44,8 @@ class EmptySceneWait:
     after_server_start: bool
     # The two minutes are not over yet.
     running: bool = True
+    # Somebody walked out of the room during them.
+    walked_out: bool = False
 
 
 class PersonaPayload(TypedDict):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
@@ -803,9 +803,11 @@ def _finish_scene_still_empty(
     scene = get_active_scene(room)
     if scene is None or _wait_of(room, scene) is not wait:
         return
-    room.ndb.empty_scene_wait = replace(wait, running=False)
-    # A running event cannot be started a second time, so its scene waits for its people.
-    if scene.event is not None and scene.event.status == EventStatus.ACTIVE:
+    wait.running = False
+    # A running event cannot be started a second time, so a lost connection or a server start
+    # never ends its scene. Somebody who walked out does, as in any other scene.
+    event = scene.event
+    if event is not None and event.status == EventStatus.ACTIVE and not wait.walked_out:
         return
     run_safely(
         "finish_empty_scene",
@@ -828,6 +830,8 @@ def finish_scene_walked_out_of(
         return
     wait = _wait_of(room, scene)
     if wait is not None and wait.running:
+        if leaving.sessions.all():
+            wait.walked_out = True
         return
     maybe_finish_empty_scene(
         room, leaving=leaving, played_only=wait is not None and wait.after_server_start

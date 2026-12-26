@@ -1686,7 +1686,8 @@ from world.scenes.round_services import (
 # only the latest departure's timer counts, and only for the scene it was started for. The
 # mark stays when the scene goes on, because it holds who left the game during that scene.
 # A server start forgets it. No table. The end of a wait leaves the scene of an ACTIVE event
-# alone: complete_event finishes it, and the event cannot start again. Deleting a room ends
+# alone, because the event cannot start again, unless a player walked out during the wait.
+# Otherwise complete_event finishes it. Deleting a room ends
 # its scene (Room.at_object_delete), because nobody can come back there.
 finish_empty_scene_after_wait(room, left) -> None
 # Walking out ends an empty scene at once. While a wait runs, the wait decides instead:

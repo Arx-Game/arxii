@@ -30,6 +30,7 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory
+from world.events.models import Event
 from world.events.services import invite_persona
 from world.game_clock.task_registry import clear_registry
 from world.magic.constants import TargetKind
@@ -515,21 +516,25 @@ class NewcomerFirstMission(ComesAndGoes):
             self.walk(self.wren, "yard")
             self.assertTrue(Scene.objects.get(pk=quiet).is_active)
 
-    @tag("regression")
-    def test_a_restart_leaves_a_running_event_its_scene(self) -> None:
-        """Regression for the scene of a running event ended by a server start, or by the
-        first guest who came back and stepped out while the others were on their way. The
-        event cannot be started again, so it had no scene from then on."""
+    def a_running_event(self) -> tuple[Event, int]:
+        """A private event in the yard that has begun, with Wren as a guest, and its scene."""
         self.yard.room_profile.is_public = False
         self.yard.room_profile.save()
         event = EventFactory(
             location=self.yard.room_profile, status=EventStatus.SCHEDULED, is_public=False
         )
         invite_persona(event, self.wren.sheet_data.primary_persona)
-        staff = self.api(AccountFactory(username="warden", is_staff=True))
-        started = staff.post(f"/api/events/{event.pk}/start/")
+        self.staff = self.api(AccountFactory(username="warden", is_staff=True))
+        started = self.staff.post(f"/api/events/{event.pk}/start/")
         self.assertEqual(started.status_code, 200, started.content)
-        scene_id = Scene.objects.get(event=event).pk
+        return event, Scene.objects.get(event=event).pk
+
+    @tag("regression")
+    def test_a_restart_leaves_a_running_event_its_scene(self) -> None:
+        """Regression for the scene of a running event ended by a server start, or by the
+        first guest who came back and stepped out while the others were on their way. The
+        event cannot be started again, so it had no scene from then on."""
+        event, scene_id = self.a_running_event()
 
         self.arrive(self.tamsin)
         self.leave(self.tamsin)
@@ -537,11 +542,15 @@ class NewcomerFirstMission(ComesAndGoes):
         self.arrive(self.tamsin)
         self.walk(self.tamsin, "alley")
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
         self.clock.advance(120)
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
 
         # Everybody loses the connection for longer than the wait.
         self.walk(self.tamsin, "yard")
+        self.walk(self.wren, "alley")
+        self.leave(self.wren)
         self.leave(self.tamsin)
         self.clock.advance(120)
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
@@ -554,8 +563,24 @@ class NewcomerFirstMission(ComesAndGoes):
         self.walk(self.wren, "yard")
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
 
-        completed = staff.post(f"/api/events/{event.pk}/complete/")
+        completed = self.staff.post(f"/api/events/{event.pk}/complete/")
         self.assertEqual(completed.status_code, 200, completed.content)
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
+    @tag("regression")
+    def test_the_last_guest_who_walks_out_ends_the_scene_of_an_event(self) -> None:
+        """Regression for the scene of a running event that went on in an empty room, because
+        its last guest walked out while another guest's connection was lost."""
+        _event, scene_id = self.a_running_event()
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
+
+        self.leave(self.wren)
+        self.walk(self.tamsin, "alley")
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+        self.clock.advance(120)
+
         self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
 
     # -- 4. a step that asks for a woven thread -----------------------------------
