@@ -104,6 +104,8 @@ class InteractionViewSetTestCase(APITestCase):
         """Posting to favorites creates, posting again removes."""
         interaction = InteractionFactory(persona=self.persona)
         url = reverse("interactionfavorite-list")
+        # A favorite is the character's the tab plays (#5593).
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
 
         # Create favorite
         response = self.client.post(url, {"interaction": interaction.pk}, format="json")
@@ -1297,6 +1299,8 @@ class PoseSubmitViewTests(APITestCase):
         # pipeline -- mirroring another request having already read this pose
         # before the retry below arrives.
         list_url = reverse("interaction-list")
+        # The favorite shows to the character the tab plays (#5593).
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
         warmed = self.client.get(list_url, {"scene": scene.pk})
         assert warmed.status_code == status.HTTP_200_OK
         warmed_row = next(r for r in warmed.data["results"] if r["id"] == pose_id)

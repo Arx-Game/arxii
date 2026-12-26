@@ -26,6 +26,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
 from web.api.mixins import ActingPersonaMixin, acting_sheet
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
@@ -94,7 +95,6 @@ from world.items.serializers import (
 )
 from world.items.services.appearance import LAYER_RANK, visible_worn_items_for
 from world.items.services.usage import use_item
-from world.roster.models import RosterEntry
 
 # Shared validation message for missing required query parameters across the
 # item-first viewsets (these are computed/permission-context params, not
@@ -106,22 +106,23 @@ _UNKNOWN_CLAIM_MSG = "Unknown claim."
 
 
 def _user_plays_pk(user: AccountDB, pk: int) -> bool:
-    """True if ``user`` has an active roster tenure on the character_sheet at ``pk``.
+    """True if ``user`` may play the character_sheet at ``pk`` now (``account_may_play``).
+
+    A lent NPC is its borrower's while the loan runs, and not its owner's (#4418).
 
     Character pk equals CharacterSheet pk by construction
     (``CharacterSheet.character = OneToOneField(primary_key=True)``), so this
     helper covers both "does the user play this Character?" and "does the
     user play this CharacterSheet?" without needing two helpers.
     """
-    return RosterEntry.objects.for_account(user).filter(character_sheet_id=pk).exists()
+    return account_may_play(user, pk)
 
 
 def _user_holds_item(user: AccountDB, item: ItemInstance) -> bool:
     """True if ``user`` plays the body (CharacterSheet) that holds ``item``.
 
     Items belong to characters (the body), not accounts; a user holds an
-    item iff they have an active roster tenure on the
-    ``holder_character_sheet``. Returns False for unowned items
+    item iff they may play the ``holder_character_sheet`` now. Returns False for unowned items
     (holder_character_sheet is null).
     """
     if item.holder_character_sheet_id is None:
@@ -188,14 +189,10 @@ class _ItemInstanceOwnerWritePermission(PlayerOrStaffPermission):
                 return True
             # #684: ownership lives on the body (CharacterSheet). An account
             # may play multiple characters; the permission allows any item
-            # held by a body the user has active roster tenure on.
+            # held by a body the user may play now.
             user = cast(AccountDB, request.user)
-            return ItemInstance.objects.filter(
-                pk=instance_pk,
-                holder_character_sheet_id__in=RosterEntry.objects.for_account(user).values(
-                    "character_sheet_id"
-                ),
-            ).exists()
+            item = ItemInstance.objects.filter(pk=instance_pk).first()
+            return item is not None and _user_holds_item(user, item)
         return True  # DELETE checked at object level
 
     def has_object_permission_for_player(
@@ -1986,10 +1983,12 @@ class ReclamationClaimViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
     def _own_sheets(self, request: Request) -> list:
-        from world.roster.models import RosterEntry  # noqa: PLC0415
-
         account = cast(AccountDB, request.user)
-        return [entry.character_sheet for entry in RosterEntry.objects.for_account(account)]
+        return [
+            entry.character_sheet
+            for entry in account.cached_roster_entries
+            if _user_plays_pk(account, entry.character_sheet_id)
+        ]
 
     def _own_claim(self, request: Request, pk: object) -> ReclamationClaim | None:
         return ReclamationClaim.objects.filter(

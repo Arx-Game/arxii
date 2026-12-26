@@ -586,6 +586,14 @@ The board and journal feeds did that until #5585.
   character a page is about (the sheet page showing another of the player's
   characters) is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 
+  Pages that act or keep state for the tab's character: an NPC conversation
+  (`/api/npc-services/interactions/`) is one per character in `request.session`, and
+  `start` replaces the one that character left, and writes no rapport when it does
+  (each choice has already added what it moved, on the web and at the command line); the room character picker
+  lists her room; favorites, organization applications, the crisis judgment and the speaker offered on joining a channel are
+  hers. Item, outfit and purse reads and item writes ask `account_may_play`, so a
+  lent NPC's things are its borrower's while the loan runs and not its owner's.
+
 **Filters:** `RosterEntryFilterSet` via DjangoFilterBackend — `gender`, `char_class`, `name`,
 `roster`, and `realm` (#3725: a realm slug, matched on the sheet's true profile
 `origin_realm`; an unknown slug matches nothing). The roster page reads `?realm=` and

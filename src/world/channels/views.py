@@ -29,6 +29,7 @@ from actions.definitions.channels import (
     DeleteChannelMessageAction,
     PostToChannelAction,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.channels.filters import (
     ChannelFilterSet,
     ChannelMessageFilterSet,
@@ -90,6 +91,7 @@ class ChannelViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ChannelSubscriptionViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     mixins.CreateModelMixin,

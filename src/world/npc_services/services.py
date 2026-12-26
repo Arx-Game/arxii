@@ -7,7 +7,7 @@
   ``end_interaction`` make up the in-memory interaction state machine.
   State is ephemeral — lives in the dataclass instance for the duration
   of one interaction and is never persisted. Durable side effects:
-  ``NPCStanding`` affection on close, ``OfferCooldown`` row on final
+  ``NPCStanding`` affection at each choice, ``OfferCooldown`` row on final
   grants whose offer carries a non-null cooldown, the effect handler's
   downstream object on each grant.
 
@@ -100,9 +100,9 @@ class InsufficientAPError(ResolveOfferError):
 #
 # Lives in the player's session for the duration of one interaction. NOT
 # persisted. Carries: starting rapport (role default + standing affection
-# for class 2-4 NPCs), the offers currently surfaced. On end_interaction
-# the standing row is updated for class 2-4 NPCs (the persistent affection
-# movement) and the session is discarded.
+# for class 2-4 NPCs), the offers currently surfaced. ``resolve_offer`` adds each
+# choice's affection movement to the standing row as it is made; on end_interaction
+# the session is discarded.
 #
 # Visibility and selectability collapse into one predicate (the offer's
 # ``eligibility_rule``) — if the predicate fails, the offer isn't surfaced.
@@ -738,7 +738,8 @@ def resolve_offer(
     session. The effect IS the payoff — rapport is not adjusted on final
     actions. Non-final actions roll the offer's ``check_type`` if set (or
     treat as auto-success otherwise) and apply ``rapport_delta_success`` /
-    ``rapport_delta_failure`` accordingly; session stays open.
+    ``rapport_delta_failure`` accordingly, to the session and to the NPC's lasting
+    affection; session stays open.
 
     Re-verifies eligibility at grant time so a stale UI can't grant an
     offer the PC no longer qualifies for. Raises a ``ResolveOfferError``
@@ -778,9 +779,14 @@ def resolve_offer(
 
     # Non-final: roll check (if configured), apply delta, leave session open.
     delta, _succeeded = _apply_check(offer, character=session.character)
-    session.current_rapport += delta
+    # The effect may still refuse, and a rollback does not undo the cached standing row,
+    # so nothing moves until it has succeeded.
     result = dispatch_offer_effect(offer, session.persona)
     session.results.append(result)
+    session.current_rapport += delta
+    # Kept at once, and only here: a reload leaves the conversation without ending it.
+    if delta and session.npc_persona is not None:
+        adjust_npc_affection(session.persona, session.npc_persona, delta=delta)
     return result
 
 
@@ -894,27 +900,20 @@ def record_petition_outcome(
 
 @transaction.atomic
 def end_interaction(session: InteractionSession) -> None:
-    """Close the session and persist final affection for class 2-4 NPCs.
+    """Close the session and make sure class 2-4 NPCs have a standing row.
 
-    ``start_interaction`` seeded ``current_rapport`` with
-    ``role.default_rapport_starting_value + existing_affection``. The new
-    durable affection is therefore ``current_rapport - role default`` —
-    overwritten on ``NPCStanding`` (not accumulated). No-op for class-1
-    (``npc_persona is None``).
-
-    Uses ``update_or_create`` inside the atomic so concurrent close paths
-    can't race a stale row in.
+    Writes no affection: ``resolve_offer`` adds each choice's rapport as it is made,
+    and affection that changed elsewhere while the conversation was open stands.
+    No-op for class-1 (``npc_persona is None``).
     """
     if session.closed:
         return
     session.closed = True
     if session.npc_persona is None:
         return
-    new_affection = session.current_rapport - session.role.default_rapport_starting_value
-    NPCStanding.objects.update_or_create(
+    NPCStanding.objects.get_or_create(
         persona=session.persona,
         npc_persona=session.npc_persona,
-        defaults={"affection": new_affection},
     )
 
 

@@ -132,6 +132,9 @@ scene-reaction witness gate, "did this persona actually perceive the event").
 itself is a general scenes primitive, not magic-specific — any future feature needing
 "only the characters who actually perceived this" can reuse it directly.
 
+A favorite belongs to one character: the one the request acts as (`acting_persona`,
+#5593). The list, the toggle and `is_favorited` in the feed all read that character.
+
 **Not perception-gated:** favoriting (`InteractionFavoriteViewSet`) and emoji-reacting
 (`InteractionReactionViewSet`) to an interaction — the OOC reader-appreciation layer
 from #1341 — are a private bookmark and an account-keyed emoji reaction, not a claim of

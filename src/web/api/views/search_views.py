@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from evennia_extensions.models import RoomProfile
+from web.api.mixins import ActingPersonaMixin
 from world.apartments.doors import without_apartments
 from world.conditions.services import can_perceive
 from world.missions.constants import GiverKind
@@ -24,20 +25,20 @@ class OnlineCharacterSearchAPIView(APIView):
         return Response([{"value": name, "label": name} for name in names])
 
 
-class RoomCharacterSearchAPIView(APIView):
-    """Return characters in the caller's room visible to them."""
+class RoomCharacterSearchAPIView(ActingPersonaMixin, APIView):
+    """Return characters visible in the room of the character the tab plays (#5593)."""
 
     def get(self, request, *args, **kwargs):
         """Return list of room occupants matching search term."""
         # In-memory scene state iteration, not a queryset
         term = request.query_params.get("search", "").lower()  # noqa: USE_FILTERSET
-        puppets = request.user.get_puppeted_characters()
-        if not puppets:
+        persona = self.acting_persona
+        if persona is None:
             return Response([])
 
-        caller = puppets[0]
+        caller = persona.character_sheet.character
         caller_state = caller.scene_state
-        if caller_state is None:
+        if caller_state is None or caller.location is None:
             return Response([])
 
         room_state = caller.location.scene_state

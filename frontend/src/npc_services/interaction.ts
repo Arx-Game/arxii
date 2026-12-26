@@ -1,7 +1,7 @@
 /**
  * Player-facing NPC interaction client (#930): start / resolve / end against
- * the InteractionViewSet state machine. One interaction in flight per session
- * (the backend enforces it with a 409).
+ * the InteractionViewSet state machine. One interaction per character:
+ * ``start`` replaces the one that character left.
  */
 
 import { apiFetch } from '@/evennia_replacements/api';
