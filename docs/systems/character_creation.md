@@ -250,8 +250,9 @@ from world.character_creation.services import (
     withdraw_draft,               # Withdraw; stamps expires_at, on which nothing is deleted
     claim_application,            # Staff: claim for IN_REVIEW
     approve_application,          # Staff: approve and finalize (atomic). Refuses, naming the row,
-                                  #   a Beginning that leads to no room or whose first mission
-                                  #   has no entry node or pays into a project
+                                  #   a Beginning that leads to no room, and a first mission or
+                                  #   Academy orientation mission with no entry node or one
+                                  #   that pays into a project
                                   #   (_require_playable_start). The character
                                   #   waits off the grid until it is first played
                                   #   (_wait_off_the_grid): prelogout_location holds the room

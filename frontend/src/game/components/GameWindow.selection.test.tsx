@@ -150,25 +150,3 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     expect(readTabIdentity()?.entryId).toBe(2);
   });
 });
-
-describe('GameWindow with no character in the world', () => {
-  afterEach(() => {
-    act(() => {
-      store.dispatch(resetGame());
-    });
-    sessionStorage.clear();
-  });
-
-  it('offers each character as a button that enters the world', async () => {
-    // Regression for Play saying "Choose a character" with nothing on the page to choose.
-    vi.clearAllMocks();
-    renderGameWindow();
-
-    expect(screen.getByText('Choose a character to enter the world.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Bianca' }));
-
-    expect(mutateMock).toHaveBeenCalledWith(2);
-    await waitFor(() => expect(connectMock).toHaveBeenCalledWith('Bianca'));
-    expect(readTabIdentity()?.entryId).toBe(2);
-  });
-});

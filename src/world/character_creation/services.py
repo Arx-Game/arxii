@@ -34,6 +34,7 @@ from world.character_creation.constants import (
     FALLBACK_STARTING_ROOM_TYPECLASS,
     FAMILY_PATRON_BEING_ID,
     LINE_PARENT_FATE_KEY,
+    ORIENTATION_MISSION_NAME,
     OTHER_PARENT_FATE_KEY,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     ApplicationStatus,
@@ -102,6 +103,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet, Gender, Profile
     from world.distinctions.types import DraftDistinctionEntry
     from world.forms.types import TraitColoring
+    from world.missions.models import MissionTemplate
     from world.roster.models import Kinsperson
     from world.roster.services.heredity import ParentLine
     from world.scenes.models import Persona
@@ -219,16 +221,38 @@ class BeginningNotReadyError(CharacterCreationError):
     """Raised when the draft's Beginning cannot give a new character a start they can play."""
 
 
+def _require_grantable_mission(mission: MissionTemplate, source: str, other_way: str = "") -> None:
+    """Refuse a mission that ``staff_assign_mission`` cannot give a new character.
+
+    ``source`` says where the mission comes from, and ``other_way`` what staff can do about
+    it besides repairing the mission.
+    """
+    from world.missions.models import MissionNode  # noqa: PLC0415
+    from world.missions.services.run import template_has_project_lines  # noqa: PLC0415
+
+    if not MissionNode.objects.filter(template=mission, is_entry=True).exists():
+        msg = (
+            f'{source}, "{mission.name}", has no first step. '
+            f"Add one in the Mission Studio{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+    if template_has_project_lines(mission):
+        msg = (
+            f'{source}, "{mission.name}", has a reward that pays into a project, and a new '
+            f"character has none. Take that reward out{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+
+
 def _require_playable_start(draft: CharacterDraft) -> None:
     """Refuse to make a character nobody could enter the game with.
 
     Without a starting room the player is told "Could not enter the world" for good, and a
-    first mission with no entry node, or with a reward for a project, stopped the approval
-    with a server error. All are gaps staff can close, so the reason names the row. Asked
-    before the first write (django_notes.md, "Idmapper Rollback Staleness").
+    mission the grant refuses (the Beginning's first, or the Academy orientation) stopped the
+    approval with a server error. All are gaps staff can close, so the reason names the row.
+    Asked before the first write (django_notes.md, "Idmapper Rollback Staleness").
     """
-    from world.missions.models import MissionNode  # noqa: PLC0415
-    from world.missions.services.run import template_has_project_lines  # noqa: PLC0415
+    from world.missions.models import MissionTemplate  # noqa: PLC0415
 
     beginnings = draft.selected_beginnings
     if beginnings is None:
@@ -239,22 +263,16 @@ def _require_playable_start(draft: CharacterDraft) -> None:
             "enter the game. Give the Beginning or its starting area a room first."
         )
         raise BeginningNotReadyError(msg)
-    mission = beginnings.prelude_mission
-    if mission is None:
-        return
-    if not MissionNode.objects.filter(template=mission, is_entry=True).exists():
-        msg = (
-            f'The first mission of {beginnings}, "{mission.name}", has no first step. '
-            "Add one in the Mission Studio, or take the mission off the Beginning, first."
+    if beginnings.prelude_mission is not None:
+        _require_grantable_mission(
+            beginnings.prelude_mission,
+            f"The first mission of {beginnings}",
+            ", or take the mission off the Beginning",
         )
-        raise BeginningNotReadyError(msg)
-    if template_has_project_lines(mission):
-        msg = (
-            f'The first mission of {beginnings}, "{mission.name}", has a reward that pays '
-            "into a project, and a new character has none. Take that reward out, or take the "
-            "mission off the Beginning, first."
-        )
-        raise BeginningNotReadyError(msg)
+    # Only looked up: the grant writes the mission when it is missing or has no steps yet.
+    orientation = MissionTemplate.objects.filter(name=ORIENTATION_MISSION_NAME).first()
+    if orientation is not None and orientation.nodes.exists():
+        _require_grantable_mission(orientation, "The Academy orientation mission")
 
 
 def _wait_off_the_grid(character: ObjectDB) -> None:
@@ -3404,7 +3422,7 @@ def approve_application(
 
     Raises:
         ValueError: If the application is not in IN_REVIEW status.
-        BeginningNotReadyError: If the Beginning gives no room or a mission with no first step.
+        BeginningNotReadyError: If there is no starting room, or a mission cannot be given.
     """
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 

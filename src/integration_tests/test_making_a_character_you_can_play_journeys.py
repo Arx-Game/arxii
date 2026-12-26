@@ -211,6 +211,48 @@ class PlayingTheCharacterYouMade(_SessionsMixin, FinalizationTestMixin, JourneyC
         self.assertIn('"A Bridge to Build", has a reward', refused.json()["detail"])
         self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
 
+    def _refused_approval(self) -> str:
+        """Staff approve Wren, are refused, and no character is made; returns the reason."""
+        refused = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertFalse(RosterTenure.objects.filter(player_data=self.player_data).exists())
+        return refused.json()["detail"]
+
+    @tag("regression")
+    def test_an_orientation_mission_with_no_first_step_tells_staff(self) -> None:
+        """Regression for every approval ending in a server error once staff rewrote it."""
+        orientation = MissionTemplateFactory(name="Orientation at Shroudwatch Academy")
+        MissionNodeFactory(template=orientation, key="rewritten", is_entry=False)
+        reason = self._refused_approval()
+        self.assertIn(
+            'The Academy orientation mission, "Orientation at Shroudwatch Academy", '
+            "has no first step.",
+            reason,
+        )
+        self.assertNotIn("Beginning", reason)
+
+    @tag("regression")
+    def test_an_orientation_mission_that_pays_into_a_project_tells_staff(self) -> None:
+        """Regression for every approval ending in a server error once it paid a project."""
+        orientation = MissionTemplateFactory(name="Orientation at Shroudwatch Academy")
+        step = MissionNodeFactory(template=orientation, key="entry", is_entry=True)
+        MissionOptionRouteRewardFactory(
+            route__option__node=step, sink=DeedRewardSink.PROJECT, amount=5
+        )
+        reason = self._refused_approval()
+        self.assertIn(
+            'The Academy orientation mission, "Orientation at Shroudwatch Academy", '
+            "has a reward that pays into a project",
+            reason,
+        )
+        self.assertNotIn("Beginning", reason)
+
+    def test_an_orientation_mission_with_no_steps_yet_is_written_at_approval(self) -> None:
+        orientation = MissionTemplateFactory(name="Orientation at Shroudwatch Academy")
+        approved = self.api(self.staff).post(self._submit_and_claim("Wren"), {}, format="json")
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.content)
+        self.assertTrue(orientation.nodes.filter(is_entry=True).exists())
+
     def test_a_staff_added_character_is_playable_once_a_player_is_seated(self) -> None:
         draft = self._draft(self.staff, "Corin")
         added = self.api(self.staff).post(

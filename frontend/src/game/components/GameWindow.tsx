@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isNearBottom, useStickToBottom } from '../hooks/useStickToBottom';
-import { Button } from '@/components/ui/button';
 import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { ExplorationReader } from './ExplorationReader';
 import type { GameLifecycleState, Session } from '@/store/gameSlice';
@@ -811,17 +810,6 @@ export function GameWindow({
     scrollPositionsRef.current.set(activeConvKey, el.scrollTop);
   };
 
-  const handleTabClick = async (name: MyRosterEntry['name']) => {
-    const entry = characters.find((c) => c.name === name);
-    // A session whose character the roster no longer lists under that name.
-    if (!entry) {
-      dispatch(setActiveSession(name));
-      if (!sessions[name].isConnected) connect(name);
-      return;
-    }
-    await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
-  };
-
   if (characters.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-4">
@@ -838,8 +826,8 @@ export function GameWindow({
   // #3412 review fix: `active` can now be hydrated from the server on a hard
   // reload with no `sessions[active]` entry yet — selection isn't presence,
   // so hydration never starts a session. Treat "active but not connected
-  // yet" the same as "no active" here (its buttons connect, as GameTopBar's
-  // avatars do); every access below this line can
+  // yet" the same as "no active" here (GameTopBar's active avatar is the
+  // affordance to actually connect); every access below this line can
   // otherwise assume `session` exists.
   const session = active ? sessions[active] : undefined;
   if (!active || !session) {
@@ -847,13 +835,6 @@ export function GameWindow({
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="max-w-md rounded-lg border border-dashed p-8 text-center">
           <p className="text-sm">Choose a character to enter the world.</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {characters.map((entry) => (
-              <Button key={entry.id} onClick={() => void handleTabClick(entry.name)}>
-                {entry.name}
-              </Button>
-            ))}
-          </div>
         </div>
       </div>
     );
@@ -863,6 +844,17 @@ export function GameWindow({
   const awaitingRoom = !session.room && !sceneFeed;
   const { effectiveLifecycle, playReady } = gameWindowReadiness(session, lifecycleState);
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
+
+  const handleTabClick = async (name: MyRosterEntry['name']) => {
+    const entry = characters.find((c) => c.name === name);
+    // A session whose character the roster no longer lists under that name.
+    if (!entry) {
+      dispatch(setActiveSession(name));
+      if (!sessions[name].isConnected) connect(name);
+      return;
+    }
+    await dispatch(switchTabCharacter(entry, connect, selectCharacter.mutateAsync));
+  };
 
   return (
     <FeedBlockControlsContext.Provider value={reference ? null : blockControls}>

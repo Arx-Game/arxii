@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { mockRestRoutes } from '../support/gameHarness';
 
-/** Play, opened before any character is in the world: the page now offers them by name. */
+/** Play, opened before any character is in the world: the prompt and the characters show. */
 for (const [name, size] of [
   ['desktop', { width: 1280, height: 800 }],
   ['phone', { width: 390, height: 844 }],
@@ -33,12 +33,11 @@ for (const [name, size] of [
     await page.goto('/game');
     const choice = page.getByText('Choose a character to enter the world.');
     await expect(choice).toBeVisible();
-    // A trial click fails on a button another pane covers: with no conversations rail, the
+    // A trial click fails on a target another pane covers: with no conversations rail, the
     // story pane once stood in the rail's empty column, under the sidebar.
-    await choice
-      .locator('..')
-      .getByRole('button', { name: 'Tehom', exact: true })
-      .click({ trial: true, timeout: 5000 });
+    await choice.click({ trial: true, timeout: 5000 });
+    // The top bar offers each character by name, and that button enters the world.
+    await page.getByRole('button', { name: /Tehom/ }).first().click({ trial: true, timeout: 5000 });
     await page.screenshot({ path: testInfo.outputPath(`play-${name}.png`) });
   });
 }

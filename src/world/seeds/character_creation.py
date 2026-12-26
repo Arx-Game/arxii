@@ -61,6 +61,7 @@ from world.character_creation.constants import (
     MAGIC_TRAINING_POINTS_TARGET,
     OFFICIALLY_DEAD_HEADING,
     OFFICIALLY_DEAD_INTRO,
+    ORIENTATION_MISSION_NAME,
     STARTING_TECHNIQUE_PICKS_TARGET,
     UNBOUND_TRADITION_NAME,
     WHISPERS_FRAME,
@@ -1080,7 +1081,7 @@ def ensure_orientation_mission():
         defaults={"description": "New player experience orientation missions."},
     )
     template, created = MissionTemplate.objects.get_or_create(
-        name="Orientation at Shroudwatch Academy",
+        name=ORIENTATION_MISSION_NAME,
         defaults={
             "summary": "Learn what the Durance is and speak your name before the Academy.",
             "epilogue": "",
