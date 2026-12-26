@@ -143,8 +143,9 @@ recommendation first, and in the spec's Decisions section as pending.
    work needs no tests for prefill, links or panel markup
    ([#5675](https://github.com/Arx-Game/arxii/issues/5675)), so a class hook with no
    rule there is fixed by adding the rule, with no test. A missing stylesheet is still
-   guarded: `BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) fails for
-   a builder page that does not link `forms.css`.
+   guarded when the page's journey extends `BuilderPageCase`: its `open`
+   (`src/integration_tests/builder_pages.py`) fails for a page that does not link
+   `forms.css`.
 
 ## When the human is not in the room
 
