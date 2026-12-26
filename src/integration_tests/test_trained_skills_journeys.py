@@ -226,7 +226,7 @@ class BuyingABreakthrough(_TrainedSkillCase):
             self.telnet(self.ysmay, "progression unlocks"),
         )
         self.assertIn(
-            f"No breakthrough authored for {parked.name} at this level",
+            f"There is no breakthrough for {parked.name} at this level",
             self.telnet(self.ysmay, f"progression unlock skill {parked.pk}"),
         )
         self.assertSheetAndRollAgree(parked, 19)

@@ -177,7 +177,7 @@ class GiftAlreadyOwnedError(MagicError):
 
 
 class InvalidImbueAmount(MagicError):
-    user_message = "Invalid imbue amount."
+    user_message = "You cannot do that with this thread."
 
 
 class PullTierNotAvailable(InvalidImbueAmount):
@@ -416,7 +416,7 @@ class SineatingValidationError(SoulTetherError):
             "That Sineating cannot happen.",
             "These two characters have no Soul Tether.",
             "Both characters must be in the same scene to perform Sineating.",
-            "The Sinner does not gain corruption from that resonance.",
+            "That resonance is not in the Sinner's aura.",
             "You cannot take on any more from this Sinner in this scene.",
             "No pending Sineating offer found.",
             "This offer expired because you are no longer in the same scene.",

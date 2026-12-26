@@ -1,6 +1,13 @@
 """Typed exceptions for the covenants app."""
 
-from typing import ClassVar
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar
+
+from world.covenants.constants import CovenantType
+
+if TYPE_CHECKING:
+    from world.covenants.models import Covenant
 
 
 class CovenantError(Exception):
@@ -145,14 +152,18 @@ class CourtLeaderNotAllowedError(CovenantFormationError):
 
 
 class CovenantEngagementPrerequisiteNotMetError(CovenantError):
-    """Raised when attempting scene engagement without members present."""
+    """A vow asked to engage where its covenant does not hold it."""
 
-    user_message = "No covenant members present to engage with."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {
-            "No covenant members present to engage with.",
-        }
-    )
+    user_message = "You can engage this vow only in a scene with another member of the covenant."
+    court_message = "You can engage this vow only while you are on your Court's business."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message, court_message})
+
+    @classmethod
+    def message_for(cls, covenant: Covenant) -> str:
+        """What this kind of covenant asks for, the same wherever its member stands."""
+        if covenant.covenant_type == CovenantType.COURT:
+            return cls.court_message
+        return cls.user_message
 
 
 class CovenantNameConflictError(CovenantError):

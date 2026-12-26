@@ -599,6 +599,12 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         row.ask()
         self.assertEqual(PendingStageAdvanceOffer.objects.get().sineater_sheet_id, other.pk)
 
+    def test_the_alert_names_a_command_that_answers_it(self) -> None:
+        """Regression for the Soul Tether alert, which named a command the game does not have."""
+        self.stage_advance_offer().ask()
+        self.assertIn("sineater brace Ysmay sins=", self.said(self.corvin))
+        self.assertIn("You decline", self.telnet(self.corvin, "sineater brace Ysmay sins=0"))
+
     def test_the_second_sineater_is_asked_when_the_first_is_closed(self) -> None:
         """Regression for #5846. A block on one Sineater kept the chance from the other."""
         self.one_sineater_is_closed(self.corvin, self.hobb)

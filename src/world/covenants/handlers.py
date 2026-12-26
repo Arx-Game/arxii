@@ -247,7 +247,7 @@ def engage_refusal(membership: CharacterCovenantRole) -> str | None:
         return None
     if membership.covenant.covenant_type == CovenantType.BATTLE:
         return DORMANT_COVENANT_REFUSAL
-    return CovenantEngagementPrerequisiteNotMetError.user_message
+    return CovenantEngagementPrerequisiteNotMetError.message_for(membership.covenant)
 
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:

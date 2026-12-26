@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from evennia.utils.utils import iter_to_str
+
 from actions.base import Action
 from actions.definitions.item_helpers import (
     ANY_FACET,
@@ -56,6 +58,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.items.crafting.services import CraftingQuoteCost
     from world.items.models import ItemFacet, ItemInstance, ItemTemplate
     from world.magic.models import Facet
 
@@ -179,19 +182,40 @@ class CraftQuoteAction(Action):
             if facet is not None
             else CraftingRecipeKind.STYLE_ATTACH
         )
-        quote = build_crafting_quote(
-            kind=kind,
-            crafter_character=actor,
-            crafter_character_sheet=actor.sheet_data,
-            target=facet if facet is not None else style,
+        try:
+            quote = build_crafting_quote(
+                kind=kind,
+                crafter_character=actor,
+                crafter_character_sheet=actor.sheet_data,
+                target=facet if facet is not None else style,
+            )
+        except CraftingNotConfigured as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        lines = [_cost_line(quote.costs)]
+        if not quote.affordable:
+            lines.append("You can't do this yet.")
+        if quote.max_quality_tier is not None:
+            lines.append(f"The best quality you can reach is {quote.max_quality_tier.name}.")
+        return ActionResult(success=True, message=" ".join(lines))
+
+
+def _cost_line(costs: CraftingQuoteCost) -> str:
+    """What a craft costs, and how much of each the crafter has."""
+    parts = [
+        f"{needed} {noun} (you have {have})"
+        for needed, noun, have in (
+            (costs.action_points, "action points", costs.action_points_have),
+            (costs.anima, "anima", costs.anima_have),
         )
-        return ActionResult(
-            success=True,
-            message=(
-                f"Cost: {quote.costs}. Affordable: {quote.affordable}. "
-                f"Max quality tier: {quote.max_quality_tier}."
-            ),
+        if needed
+    ]
+    for row in costs.materials:
+        quality = f", {row['min_quality_name']} or better" if row["min_quality_name"] else ""
+        optional = ", optional" if row["is_optional"] else ""
+        parts.append(
+            f"{row['quantity_required']} {row['name']}{quality} (you have {row['have']}{optional})"
         )
+    return f"Cost: {iter_to_str(parts, endsep=', and')}." if parts else "This costs nothing."
 
 
 @dataclass

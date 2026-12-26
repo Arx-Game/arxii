@@ -40,9 +40,7 @@ _WRONG_CRIME = "The evidence doesn't speak to that crime."
 _NO_SELF_FRAME = "You can't frame yourself for your own crime."
 _NOT_A_FRAME = "They really did commit that crime, so you can't frame them for it."
 _NO_WORKSHOP = "Doctoring evidence takes a Workshop of Iniquity."
-_CONSENT_BLOCKED = (
-    "They have not opened themselves to being antagonised. You can't pin a crime on them."
-)
+_CONSENT_BLOCKED = "They have not agreed to be antagonised. You can't pin a crime on them."
 
 
 def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct frame field

@@ -92,7 +92,7 @@ PER_LEVEL = 10
 FIRST_LEVEL_POINTS = 18
 LEVEL_WIDTH = 8
 ENGAGED = "You engage your covenant role."
-REFUSED = "No covenant members present to engage with."
+REFUSED = "You can engage this vow only while you are on your Court's business."
 
 
 def climbing_at(power: int) -> int:
