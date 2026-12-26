@@ -107,6 +107,19 @@ export function writeStoredDraft(key: DraftKey, draft: Draft): boolean {
   }
 }
 
+/** The composers that are open, each told when a draft is put in the store from outside. */
+const openStores = new Set<(storageKey: string, draft: Draft) => void>();
+
+/**
+ * Puts a draft in the store and in whatever composer is open on it. A letter that the server
+ * answers after its form was reopened is put back or taken away this way: a plain
+ * `writeStoredDraft` would be overwritten by the open form's next keystroke.
+ */
+export function replaceDraft(key: DraftKey, draft: Draft): void {
+  writeStoredDraft(key, draft);
+  openStores.forEach((show) => show(draftStorageKey(key), draft));
+}
+
 /**
  * `beginSend()`'s "same content as last time -> reuse the id (and mode)"
  * check compares against `lastSentContentRef`, an in-memory ref that starts
@@ -326,6 +339,18 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
       return nextDraft;
     });
   }, [key, provisional, conversation]);
+
+  useEffect(() => {
+    const show = (storageKey: string, replaced: Draft) => {
+      if (storageKey !== draftStorageKey(key)) return;
+      lastSentContentRef.current = initialLastSentContent(replaced);
+      setDraft(replaced);
+    };
+    openStores.add(show);
+    return () => {
+      openStores.delete(show);
+    };
+  }, [key]);
 
   // The scene turned out to be a temporary one (#5482): its draft moves to memory and
   // anything an earlier write left in sessionStorage, before the scene was known, goes.

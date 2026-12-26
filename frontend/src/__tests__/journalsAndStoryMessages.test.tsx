@@ -307,6 +307,23 @@ describe('an unsent letter', () => {
   const serveLetters = (answer: Handler = () => undefined) =>
     serve((url, init) => (url.pathname === '/api/roster/tenures/mine/' ? [] : answer(url, init)));
 
+  const findPeople: Handler = (url) => {
+    const typed = url.searchParams.get('search');
+    if (typed == null) return undefined;
+    const people = [
+      { id: 5, display_name: 'Bea' },
+      { id: 8, display_name: 'Cal' },
+    ];
+    return { ...emptyPage(), results: people.filter((p) => p.display_name.startsWith(typed)) };
+  };
+
+  const choose = async (name: string) => {
+    const search = screen.getByPlaceholderText('Search character');
+    await userEvent.clear(search);
+    await userEvent.type(search, name);
+    await userEvent.click(await screen.findByRole('button', { name }));
+  };
+
   // Regression for a letter that was lost when its form closed.
   it('is there again when the form is opened again, until it is sent', async () => {
     serveLetters((_url, init) => (init?.method === 'POST' ? { id: 1 } : undefined));
@@ -365,6 +382,60 @@ describe('an unsent letter', () => {
       again.unmount();
       expect(text).toBe('The cog is in.');
     });
+  });
+
+  // Regression for a refused letter that the next key typed wrote over, because the form that
+  // had been opened again meanwhile did not show it.
+  it('comes back into a form that was opened again before the server refused it', async () => {
+    let answer: (response: unknown) => void = () => undefined;
+    serveLetters((_url, init) =>
+      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : undefined
+    );
+    const form = (
+      <ComposeMailForm
+        initialRecipientTenureId={5}
+        initialRecipientDisplay="Bea"
+        fixedSenderTenureId={6}
+      />
+    );
+    const sending = renderWithProviders(form);
+    await write('The quay', 'The cog is in.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    sending.unmount();
+    renderWithProviders(form);
+    expect(value(/^Message/)).toBe('');
+
+    answer(new Response('{"detail":"No."}', { status: 400 }));
+    await waitFor(() => expect(value(/^Message/)).toBe('The cog is in.'));
+    await userEvent.type(screen.getByPlaceholderText(/^Message/), ' Today.');
+    expect(value(/^Subject/)).toBe('The quay');
+    expect(value(/^Message/)).toBe('The cog is in. Today.');
+  });
+
+  // Regression for a letter waiting for Cal that was blanked, and then written over, when the
+  // letter to Bea arrived after Cal had been chosen.
+  it('leaves the letter to another alone when the sent one arrives', async () => {
+    let answer: (response: unknown) => void = () => undefined;
+    serveLetters((url, init) =>
+      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : findPeople(url, init)
+    );
+    renderWithProviders(<ComposeMailForm fixedSenderTenureId={6} />);
+    await choose('Cal');
+    await write('The mill', 'For Cal alone.');
+    await choose('Bea');
+    await write('The quay', 'For Bea alone.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await choose('Cal');
+    expect(value(/^Message/)).toBe('For Cal alone.');
+
+    answer({ id: 1 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+    expect(value(/^Message/)).toBe('For Cal alone.');
+    await userEvent.type(screen.getByPlaceholderText(/^Message/), ' Today.');
+    expect(value(/^Message/)).toBe('For Cal alone. Today.');
+
+    await choose('Bea');
+    expect(value(/^Message/)).toBe('');
   });
 
   it('is kept for each recipient and each writing character by itself', async () => {
@@ -436,22 +507,8 @@ describe('an unsent letter', () => {
 
   // Regression for a letter to Bea that stood addressed to Cal once he was chosen instead.
   it('stays with the recipient it was written to when another is chosen', async () => {
-    const people = [
-      { id: 5, display_name: 'Bea' },
-      { id: 8, display_name: 'Cal' },
-    ];
-    serveLetters((url) => {
-      const typed = url.searchParams.get('search');
-      if (typed == null) return undefined;
-      return { ...emptyPage(), results: people.filter((p) => p.display_name.startsWith(typed)) };
-    });
+    serveLetters(findPeople);
     renderWithProviders(<ComposeMailForm />);
-    const choose = async (name: string) => {
-      const search = screen.getByPlaceholderText('Search character');
-      await userEvent.clear(search);
-      await userEvent.type(search, name);
-      await userEvent.click(await screen.findByRole('button', { name }));
-    };
     await choose('Bea');
     await write('The quay', 'For Bea alone.');
 

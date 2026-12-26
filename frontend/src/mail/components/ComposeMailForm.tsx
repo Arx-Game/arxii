@@ -11,6 +11,7 @@ import MyTenureSelect from '@/components/MyTenureSelect';
 import {
   EMPTY_DRAFT,
   readStoredDraft,
+  replaceDraft,
   useDraftStore,
   writeStoredDraft,
   type DraftKey,
@@ -90,7 +91,7 @@ function LetterForm({
       : { accountId, personaId: 0, conversationKey: `mail:from:${from}:to:${to ?? 'nobody'}` };
   };
   const openKey = letterKey(recipient, senderTenure);
-  const { draft, update, discard } = useDraftStore(openKey);
+  const { draft, update } = useDraftStore(openKey);
 
   let prefill = { subject: '', message: '' };
   if (replyTo) {
@@ -159,7 +160,7 @@ function LetterForm({
     // Put away as it is sent, so a form that opens before the answer is empty and nobody sends
     // it twice. A refused letter comes back, unless another has been begun there meanwhile.
     const sent = replyTo ? [openKey] : [openKey, addressedKey];
-    const kept = sent.map(readStoredDraft);
+    const kept = [draft, readStoredDraft(addressedKey)];
     sent.forEach((key) => writeStoredDraft(key, EMPTY_DRAFT));
     // Not `mutate` callbacks: those are dropped when the form closes while the letter is on
     // its way.
@@ -173,7 +174,9 @@ function LetterForm({
       })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ['mail'] });
-        if (isEmptyAt(openKey)) discard();
+        // The player may have turned to another letter since: only a form that still shows the
+        // sent one is emptied.
+        if (isEmptyAt(openKey)) replaceDraft(openKey, EMPTY_DRAFT);
         // The letter that waited while a reply was written comes back. Without one, restore
         // to the fixed pre-fill (if any) rather than blanking it: a reused mounted form
         // (dialog stays mounted while closed, see JournalComposerDialog) must stay valid to
@@ -185,7 +188,7 @@ function LetterForm({
         onSent?.();
       })
       .catch((err: Error) => {
-        sent.forEach((key, i) => isEmptyAt(key) && writeStoredDraft(key, kept[i]));
+        sent.forEach((key, i) => isEmptyAt(key) && replaceDraft(key, kept[i]));
         toast.error(err.message);
       });
   };
