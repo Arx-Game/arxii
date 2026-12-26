@@ -240,7 +240,7 @@ class AbsorptionCapPerMomentTests(TestCase):
         self.assertEqual(payload.answers_consumed, ABSORPTION_CAP_PER_MOMENT)
         self.assertEqual(mock_dispatch.call_count, 2)
         private.assert_called_once()
-        self.assertIn("already answered that blow", private.call_args.args[1])
+        self.assertIn("already stepped in against that blow", private.call_args.args[1])
         room.assert_not_called()
 
     @patch("world.combat.services.dispatch_interpose")
