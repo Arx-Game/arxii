@@ -379,7 +379,7 @@ export function ThreadPullDialog({
                 </span>
                 {!preview.affordable && (
                   <span className="font-medium text-destructive" data-testid="preview-unaffordable">
-                    Not enough resonance or anima
+                    Insufficient resources
                   </span>
                 )}
               </div>

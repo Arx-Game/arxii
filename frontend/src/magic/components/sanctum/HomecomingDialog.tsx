@@ -54,8 +54,8 @@ export function HomecomingDialog({ sanctum, open, onOpenChange }: Readonly<Homec
         <DialogHeader>
           <DialogTitle>Ritual of Homecoming</DialogTitle>
           <DialogDescription>
-            Every 100 {sanctum.resonance_type_name} resonance you sacrifice becomes 1 imbued.
-            Anything past your cap is held until your Path grows.
+            100 {sanctum.resonance_type_name} resonance sacrificed becomes 1 imbued. Imbued past
+            your cap is held until your Path grows.
           </DialogDescription>
         </DialogHeader>
 

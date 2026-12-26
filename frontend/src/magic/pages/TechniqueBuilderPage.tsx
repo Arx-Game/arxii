@@ -120,7 +120,7 @@ export function TechniqueBuilderPage() {
   return (
     <div className="container mx-auto max-w-3xl px-4 py-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Create a Technique</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Author a Technique</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {isStaff ? 'Staff can save over-budget designs.' : 'A design must fit the tier budget.'}
         </p>

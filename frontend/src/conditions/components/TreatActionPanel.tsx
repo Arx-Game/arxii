@@ -107,7 +107,7 @@ function WoundTreatmentGroup({
         ))}
       </div>
       {chosen !== null && chosen.bond_thread !== null && (
-        <p className="text-xs italic text-muted-foreground">Requires a bond thread</p>
+        <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
       )}
       <Button
         size="sm"
@@ -215,7 +215,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
               </p>
               <p className="truncate text-xs text-muted-foreground">on {effectName ?? 'target'}</p>
               {candidate.bond_thread !== null && (
-                <p className="text-xs italic text-muted-foreground">Requires a bond thread</p>
+                <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
               )}
             </div>
             <Button

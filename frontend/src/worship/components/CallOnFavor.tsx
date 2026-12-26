@@ -260,8 +260,8 @@ function CallOnFavorPicker({
           </div>
           {perWeek ? (
             <p className="text-xs text-muted-foreground">
-              <span className="font-semibold">Rules:</span> favor is not spent. A failed call on
-              favor still uses one of this week&apos;s {perWeek}. One being per check.
+              <span className="font-semibold">Rules:</span> favor is not spent. A failed invocation
+              still uses one of this week&apos;s {perWeek}. One being per check.
             </p>
           ) : null}
         </>

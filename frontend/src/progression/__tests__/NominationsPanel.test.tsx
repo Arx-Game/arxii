@@ -53,7 +53,7 @@ describe('NominationsPanel', () => {
     mockMine.mockReturnValue([]);
     render(<NominationsPanel />);
 
-    expect(screen.getByText(/no nominations yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/nobody nominated yet this week/i)).toBeInTheDocument();
     expect(screen.queryByText(/remaining/i)).toBeNull();
   });
 });

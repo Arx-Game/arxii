@@ -59,7 +59,7 @@ export function NominationsPanel() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No nominations yet.</p>
+          <p className="text-sm text-muted-foreground">Nobody nominated yet this week.</p>
         )}
         <p className="mt-3 text-xs text-muted-foreground">One nomination per person per week.</p>
       </CardContent>

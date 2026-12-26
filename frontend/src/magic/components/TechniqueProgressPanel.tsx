@@ -68,7 +68,7 @@ export function TechniqueProgressPanel({ characterSheetId }: Props) {
 
   const renderRows = () => {
     if (isLoading) {
-      return <p className="text-sm text-muted-foreground">Loading training…</p>;
+      return <p className="text-sm text-muted-foreground">Loading training meters…</p>;
     }
     if (rows.length === 0) {
       return (

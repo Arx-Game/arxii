@@ -1287,7 +1287,7 @@ describe('SpellbookTab technique forms (#2901)', () => {
     renderWithForms([mockBaseForm, lockedForm]);
 
     expect(screen.getByText('Not yet unlocked')).toBeInTheDocument();
-    expect(screen.getByText('Cinderfall Rite (Cinder) at thread level 60')).toBeInTheDocument();
+    expect(screen.getByText('Cinderfall Rite (Cinder), at thread level 60')).toBeInTheDocument();
   });
 
   it('renders each perk as a delta, not another form row', () => {
@@ -1407,7 +1407,7 @@ describe('SpellbookTab personalization (#4099)', () => {
       'Consumes 2× Shard of rime Inflicts Frostbitten fingers'
     );
     expect(within(entry).getByTestId('technique-next-perk')).toHaveTextContent(
-      'Rime walks with you at thread level 30'
+      'Rime walks with you, at thread level 30'
     );
   });
 

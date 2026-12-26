@@ -274,7 +274,7 @@ export function RitualSessionDraftDialog({
     invitees.length > 0;
 
   const errorMessage = draftMutation.isError
-    ? extractErrorMessage(draftMutation.error, 'Failed to start the ritual session')
+    ? extractErrorMessage(draftMutation.error, 'Failed to draft ritual session')
     : null;
   const isPending = draftMutation.isPending;
 

@@ -46,7 +46,7 @@ export function UnlockItemRow({ item, extraLine, onBuy, buying }: UnlockItemRowP
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {costUnset ? (
           <Badge variant="outline" data-testid="unlock-cost-unset">
-            Cost unset
+            Cost unset (staff)
           </Badge>
         ) : (
           <span className="text-sm font-medium tabular-nums">{item.xp_cost} XP</span>

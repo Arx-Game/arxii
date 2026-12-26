@@ -542,7 +542,7 @@ function BattleDeclarationSection({
               const allyPersona = p.persona as BattlePersonaSummary | null;
               return (
                 <option key={p.id} value={p.id}>
-                  {allyPersona?.name ?? 'Unnamed ally'}
+                  {allyPersona?.name ?? `Participant ${p.id}`}
                 </option>
               );
             })}
@@ -588,19 +588,19 @@ function BattleDeclarationSection({
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="x"
+              placeholder="dx"
               value={repositionDx}
               onChange={(e) => setRepositionDx(e.target.value)}
-              aria-label="Change in x"
+              aria-label="Reposition dx"
               data-testid="battle-declaration-reposition-dx"
             />
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="y"
+              placeholder="dy"
               value={repositionDy}
               onChange={(e) => setRepositionDy(e.target.value)}
-              aria-label="Change in y"
+              aria-label="Reposition dy"
               data-testid="battle-declaration-reposition-dy"
             />
           </div>

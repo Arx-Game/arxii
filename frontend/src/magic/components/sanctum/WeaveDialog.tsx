@@ -60,7 +60,8 @@ export function WeaveDialog({ sanctum, open, onOpenChange }: Readonly<WeaveDialo
         <DialogHeader>
           <DialogTitle>Weave thread into this Sanctum</DialogTitle>
           <DialogDescription>
-            You receive a share of the resonance this {sanctum.resonance_type_name} Sanctum earns.
+            You receive a share of this {sanctum.resonance_type_name} Sanctum&apos;s passive
+            resonance income.
           </DialogDescription>
         </DialogHeader>
 

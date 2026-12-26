@@ -477,9 +477,9 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
       expect(tierBtn).toHaveClass('opacity-60');
     });
 
-    // Tooltip shows "Needs X resonanceName. You have Y."
+    // Tooltip shows "Need X resonanceName; have Y"
     const tierBtn = screen.getByTestId('tier-btn-8-1');
-    expect(tierBtn).toHaveAttribute('title', 'Needs 5 Sworn. You have 4.');
+    expect(tierBtn).toHaveAttribute('title', 'Need 5 Sworn; have 4');
   });
 
   it('leaves unresolved tiers tentatively enabled (null preview = not disabled)', async () => {

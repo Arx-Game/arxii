@@ -152,12 +152,12 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
               className="text-sm text-muted-foreground"
               data-testid="technique-form-locked"
             >
-              {label(form)} at thread level {form.unlock_thread_level}
+              {label(form)}, at thread level {form.unlock_thread_level}
             </p>
           ))}
           {technique.next_perk && (
             <p className="text-sm text-muted-foreground" data-testid="technique-next-perk">
-              {technique.next_perk.name} at thread level {technique.next_perk.min_level}
+              {technique.next_perk.name}, at thread level {technique.next_perk.min_level}
             </p>
           )}
         </div>

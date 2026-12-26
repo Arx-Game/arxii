@@ -285,10 +285,10 @@ export function DamageProfilesEditor({
               disabled={disabled}
             >
               <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="None" />
+                <SelectValue placeholder="None (untyped)" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">None</SelectItem>
+                <SelectItem value="">None (untyped)</SelectItem>
                 {damageTypes.map((dt) => (
                   <SelectItem key={dt.id} value={String(dt.id)}>
                     {dt.name}
@@ -387,7 +387,7 @@ export function AppliedConditionsEditor({
             />
           </div>
           <div className="w-24 space-y-1">
-            <Label className="text-xs text-muted-foreground">Rounds (blank for no limit)</Label>
+            <Label className="text-xs text-muted-foreground">Rounds (blank=∞)</Label>
             <Input
               type="number"
               min={1}
@@ -444,7 +444,7 @@ export function RemovedConditionsEditor({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <Label className="text-sm font-medium">Removed Conditions</Label>
+        <Label className="text-sm font-medium">Removed Conditions (Dispel)</Label>
         <Button
           type="button"
           variant="outline"
@@ -486,7 +486,7 @@ export function RemovedConditionsEditor({
             </Select>
           </div>
           <div className="w-20 space-y-1">
-            <Label className="text-xs text-muted-foreground">Minimum success level</Label>
+            <Label className="text-xs text-muted-foreground">Min SL</Label>
             <Input
               type="number"
               min={0}

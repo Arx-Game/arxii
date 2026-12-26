@@ -1268,7 +1268,7 @@ describe('YourTurn — flee declaration', () => {
 
     expect(screen.getByTestId('flee-declared-badge')).toBeInTheDocument();
     expect(screen.getByTestId('flee-declared-badge')).toHaveTextContent(
-      'Fleeing at the end of the round'
+      'Fleeing: resolves at end of round'
     );
     // Flee button should be hidden when already declared.
     expect(screen.queryByTestId('flee-btn')).not.toBeInTheDocument();

@@ -150,7 +150,8 @@ const MAGE_SCARS_URL = '/api/magic/mage-scars';
  */
 export async function getSoulTetherDetail(relationshipId: number): Promise<SoulTetherDetail> {
   const res = await apiFetch(`${SOUL_TETHER_URL}/${relationshipId}/`);
-  if (!res.ok) throw new Error(`Failed to load the soul tether`);
+  if (!res.ok)
+    throw new Error(`Failed to load soul-tether detail for relationship ${relationshipId}`);
   return res.json() as Promise<SoulTetherDetail>;
 }
 
@@ -161,7 +162,7 @@ export async function getSoulTetherDetail(relationshipId: number): Promise<SoulT
  */
 export async function getPendingStageAdvanceOffers(): Promise<PaginatedPendingStageAdvanceOfferList> {
   const res = await apiFetch(`${SOUL_TETHER_URL}/stage-advance/pending/`);
-  if (!res.ok) throw new Error('Failed to load corruption offers');
+  if (!res.ok) throw new Error('Failed to load pending stage-advance offers');
   return res.json() as Promise<PaginatedPendingStageAdvanceOfferList>;
 }
 
@@ -222,7 +223,7 @@ export async function respondToStageAdvance(
   });
 
   if (!res.ok) {
-    await readErrorDetail(res, 'Failed to answer the corruption offer');
+    await readErrorDetail(res, 'Failed to respond to stage-advance offer');
   }
 
   return res.json() as Promise<StageAdvanceBonusResult>;
@@ -295,7 +296,7 @@ export async function fetchCharacterGifts(characterId: number): Promise<Characte
  */
 export async function getPendingStageAdvanceOffer(id: number): Promise<PendingStageAdvanceOffer> {
   const res = await apiFetch(`${SOUL_TETHER_URL}/stage-advance/pending/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load the corruption offer`);
+  if (!res.ok) throw new Error(`Failed to load stage-advance offer ${id}`);
   return res.json() as Promise<PendingStageAdvanceOffer>;
 }
 
@@ -351,7 +352,7 @@ export async function getThreadHubSummary(characterSheetId: number): Promise<Thr
  */
 export async function getThread(id: number): Promise<Thread> {
   const res = await apiFetch(`${THREADS_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load the thread`);
+  if (!res.ok) throw new Error(`Failed to load thread ${id}`);
   return res.json() as Promise<Thread>;
 }
 
@@ -404,7 +405,7 @@ export async function patchThreadNarrative(id: number, body: PatchThreadRequest)
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    await readErrorDetail(res, `Failed to update the thread`);
+    await readErrorDetail(res, `Failed to update thread ${id}`);
   }
   return res.json() as Promise<Thread>;
 }
@@ -419,7 +420,7 @@ export async function retireThread(id: number): Promise<void> {
     method: 'DELETE',
   });
   if (!res.ok) {
-    await readErrorDetail(res, `Failed to retire the thread`);
+    await readErrorDetail(res, `Failed to retire thread ${id}`);
   }
 }
 
@@ -439,7 +440,7 @@ export async function crossXPLock(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    await readErrorDetail(res, `Failed to cross the XP lock`);
+    await readErrorDetail(res, `Failed to cross XP lock on thread ${threadId}`);
   }
   return res.json() as Promise<CrossXPLockResponse>;
 }
@@ -484,7 +485,7 @@ async function getImbuingRitualId(): Promise<number> {
   const imbuing = rituals.find((r) => r.is_imbuing);
 
   if (!imbuing) {
-    throw new Error('Imbuing is not available on this server.');
+    throw new Error('Imbuing ritual not found; ensure the Ritual seed exists on this server');
   }
 
   _imbuingRitualIdCache = imbuing.id;
@@ -609,7 +610,7 @@ export async function acceptTeachingOffer(offerId: number): Promise<AcceptTeachi
     body: JSON.stringify({}),
   });
   if (!res.ok) {
-    await readErrorDetail(res, `Failed to accept the teaching offer`);
+    await readErrorDetail(res, `Failed to accept teaching offer ${offerId}`);
   }
   return res.json() as Promise<AcceptTeachingOfferResponse>;
 }
@@ -953,7 +954,7 @@ export async function getNextPathOptions(): Promise<PathOptions> {
  */
 export async function getTechnique(id: number): Promise<Technique> {
   const res = await apiFetch(`${TECHNIQUES_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load the technique`);
+  if (!res.ok) throw new Error(`Failed to load technique ${id}`);
   return res.json() as Promise<Technique>;
 }
 
@@ -1011,7 +1012,7 @@ export async function authorTechnique(
     body: JSON.stringify(design),
   });
   if (!res.ok) {
-    await readErrorDetail(res, 'Failed to create the technique');
+    await readErrorDetail(res, 'Failed to author technique');
   }
   return res.json() as Promise<Technique & { breakdown: TechniqueCostBreakdown }>;
 }
@@ -1071,7 +1072,7 @@ export interface CharacterAnimaRecord {
  */
 export async function getCharacterAnima(characterId: number): Promise<CharacterAnimaRecord | null> {
   const res = await apiFetch(`${CHARACTER_ANIMA_URL}?character=${characterId}`);
-  if (!res.ok) throw new Error(`Failed to load anima`);
+  if (!res.ok) throw new Error(`Failed to load anima for character ${characterId}`);
   const data = (await res.json()) as { results?: CharacterAnimaRecord[] } | CharacterAnimaRecord[];
   // Handle both paginated (results array) and bare array responses.
   const list: CharacterAnimaRecord[] = Array.isArray(data)
