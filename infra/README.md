@@ -1054,6 +1054,13 @@ Delete the scratch bucket afterwards.
 
 - **The newest dump:** `restore.sh` with no `--key` looks under both `db/` and
   `recent/` and takes the later one.
+  It stops when that dump is smaller than half of the largest one there. It
+  names both dumps with their sizes, and it has stopped and dropped nothing.
+- **After a server was built again:** the new server dumps its new, empty game
+  into the same bucket within six hours. That dump is now the newest one, and
+  it is what the size check above is there to refuse. Name the last dump from
+  before the loss with `--key`, which is always taken. Do the same when the
+  loss was inside the data, because a damaged game can have an ordinary size.
 - **A dump that is still current:** `restore.sh --key` restores any dump by
   name, for example `--key monthly/2026-11/arxii-20261101T033012Z.sql.gz`.
 - **A Linode dump expired or deleted in the last 30 days** (1 day for one from
