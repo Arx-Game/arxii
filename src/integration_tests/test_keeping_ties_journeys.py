@@ -418,7 +418,7 @@ class KeepingTies(JourneyCase):
         self.assertEqual(self.her_side().tier, 0)
         points.total_earned = 30
         points.save(update_fields=["total_earned"])
-        self.assertIn("Tier 1 with Hobb.", advance(first))
+        self.assertIn("You reach tier 1 with Hobb.", advance(first))
         self.assertEqual(self.her_side().tier, 1)
         points.refresh_from_db()
         self.assertEqual(points.current_available, 20)

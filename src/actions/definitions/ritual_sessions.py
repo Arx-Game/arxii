@@ -278,7 +278,7 @@ class DeclineRitualSessionAction(_SessionAction):
                 success=True,
                 message=(
                     f"You declined session #{session_id}. The session is dissolved because "
-                    "too few people are left to hold it."
+                    "too few people are left."
                 ),
             )
         return ActionResult(success=True, message=f"You declined ritual session #{session_id}.")

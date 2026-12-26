@@ -399,7 +399,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if not request_type_str or not justification:
             return ActionResult(
                 success=False,
-                message="Choose to add or remove a distinction, and give your reason.",
+                message="Choose to add or remove a distinction. Give your reason.",
             )
 
         type_map = {

@@ -510,7 +510,7 @@ class TransferFoodAction(Action):
 
         msg = f"Transferred {result.landed} food from {source.name} to {target.name}."
         if result.overflow > 0:
-            msg += f" ({result.overflow} lost to overflow — granary full)."
+            msg += f" ({result.overflow} lost because the granary is full)."
 
         return ActionResult(
             success=True,
