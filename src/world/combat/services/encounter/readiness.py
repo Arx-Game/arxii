@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from core.outgoing import sent_on_commit
-from world.combat.constants import CombatManeuver, OpponentStatus, PaceMode, ParticipantStatus
+from world.combat.constants import (
+    CombatManeuver,
+    OpponentStatus,
+    PaceMode,
+    ParticipantStatus,
+    SustainedKind,
+)
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -179,9 +185,9 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
       declare nothing until it is done.
 
     The player whom the opening cast struck is waited for as well, until they join
-    (``opponent_yet_to_join``), but not when everybody else flees: a flight strikes nobody, no
-    compulsion may pick them as a target, and a flight is the only way out of a fight that
-    they never join.
+    (``opponent_yet_to_join``), but not when everybody else flees or holds a ritual together.
+    Neither strikes anybody, no compulsion may pick them as a target, a flight is the only way
+    out of a fight that they never join, and a ritual has to end before its performer can flee.
 
     The answer is False while a fighter decides an Audere Majora crossing, which
     ``resolve_round`` refuses to run through.
@@ -206,7 +212,7 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     )
     if settled != set(able_ids):
         return False
-    if opponent_yet_to_join(encounter) is not None and not _everybody_flees(encounter, able_ids):
+    if opponent_yet_to_join(encounter) is not None and not _nobody_strikes(encounter, able_ids):
         return False
     seated = CombatParticipant.objects.filter(
         encounter=encounter, status=ParticipantStatus.ACTIVE
@@ -216,13 +222,20 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     )
 
 
-def _everybody_flees(encounter: CombatEncounter, able_ids: list[int]) -> bool:
+def _nobody_strikes(encounter: CombatEncounter, able_ids: list[int]) -> bool:
+    """Whether every one of these fighters flees this round or holds a ritual together."""
     fleeing = CombatRoundAction.objects.filter(
         participant_id__in=able_ids,
         round_number=encounter.round_number,
         maneuver=CombatManeuver.FLEE,
     )
-    return fleeing.count() == len(able_ids)
+    in_a_ritual = SustainedAction.objects.filter(
+        participant_id__in=able_ids,
+        sustained_kind=SustainedKind.RITUAL,
+        resolves_round__gte=encounter.round_number,
+    )
+    harmless = {row.participant_id for rows in (fleeing, in_a_ritual) for row in rows}
+    return harmless == set(able_ids)
 
 
 def opponent_yet_to_join(encounter: CombatEncounter) -> CombatOpponent | None:

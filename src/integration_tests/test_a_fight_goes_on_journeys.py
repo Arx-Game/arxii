@@ -1208,6 +1208,34 @@ class AFightACastBegan(_TheYard):
         self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
 
     @tag("regression")
+    def test_a_caster_who_began_a_ritual_can_flee_when_the_target_never_joins(self) -> None:
+        """Regression for a ritual that kept its performer in such a fight for good. It ends
+        when a later round resolves, and no round resolved without a flight, which a fighter
+        who holds a ritual cannot declare."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        ritual = RitualFactory(
+            execution_kind=RitualExecutionKind.SERVICE,
+            service_function_path="behaviors.tests.test_packages.dummy_hook",
+            hedge_accessible=True,
+        )
+        RitualCheckConfigFactory(ritual=ritual, sustained_rounds=1)
+        self.begin_with_a_cast()
+
+        with self.commits():
+            performed = self.api(self.account_of(self.wynn)).post(
+                f"/api/magic/rituals/perform/?character_sheet={self.wynn_pk}",
+                {"ritual_id": ritual.pk, "kwargs": {}, "components": []},
+                format="json",
+            )
+        self.assertEqual(performed.status_code, 200, performed.content)
+
+        self.assertFalse(SustainedAction.objects.exists())
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assertEqual(struck.health, struck.max_health)
+        self.flees(self.wynn, "Success")
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
     def test_a_compulsion_never_strikes_a_player_who_has_not_joined(self) -> None:
         """Regression for a flight that a compulsion replaced with an attack on the target,
         who had not joined the fight."""
