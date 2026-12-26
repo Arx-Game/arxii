@@ -1297,8 +1297,8 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   the answer is listed under on the life page),
   resolves every name against existing rows (`_one`: unknown or ambiguous is
   an error), marks a row `create`, `skip` (slug exists, or the slug repeats
-  in the table) or `error`; `table_digest` hashes exactly what the preview
-  showed; the create POST re-parses, refuses a stale digest, any error row, or a username
+  in the table) or `error`; `table_digest` hashes every column of every row as
+  it was read, so an edit after the preview is refused; the create POST re-parses, refuses a stale digest, any error row, or a username
   that is already another account's contributor (an operator with no contributor is linked
   to one on the spot, #5001), then `_create_rows` writes
   everything in one `transaction.atomic()` (distinction, effects, offer
