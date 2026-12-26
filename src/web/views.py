@@ -5,7 +5,6 @@ import logging
 from pathlib import Path
 import re
 
-from django.conf import settings
 from django.http import HttpResponse, HttpResponseRedirect
 from django.views import View
 
@@ -59,26 +58,14 @@ class SecurityTxtView(View):
     head = get
 
 
-def _built_page() -> str:
-    """The page of the newest build, or the last collected one while a build runs.
-
-    A deployment builds in the live release, and Vite empties its folder before it writes. The
-    copy ``collectstatic`` made of the build before is complete until then, files included.
-    """
-    try:
-        return INDEX_PATH.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        collected = Path(settings.STATIC_ROOT) / "dist" / "index.html"
-        return collected.read_text(encoding="utf-8")
-
-
 class FrontendAppView(View):
     """Serve the compiled React application."""
 
     def get(self, request, *args, **kwargs):
         """Serve the React index.html with proper static file URLs."""
         try:
-            html = _built_page()
+            with INDEX_PATH.open(encoding="utf-8") as f:
+                html = f.read()
 
             # The build is made for the site root and served from /static/dist/, so
             # every root path the built page links (its scripts, its stylesheet,

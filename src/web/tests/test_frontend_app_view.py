@@ -11,7 +11,7 @@ import re
 import tempfile
 from unittest.mock import patch
 
-from django.test import TestCase, override_settings, tag
+from django.test import TestCase
 
 SOURCE_INDEX = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
 
@@ -86,26 +86,3 @@ class FrontendAppViewPathTests(TestCase):
         for path in public:
             self.assertIn(f"/static/dist{path}", linked)
             self.assertNotIn(path, linked)
-
-    @tag("regression")
-    def test_a_visitor_gets_the_last_page_while_a_deployment_builds_the_next(self):
-        """Regression for the play before the first players: a build empties its folder first.
-
-        The deployment builds in the live release, so for some seconds the built page is gone.
-        The copy that collectstatic made of the page before it, and its files, are still there.
-        """
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        collected = Path(directory.name) / "collected"
-        (collected / "dist").mkdir(parents=True)
-        (collected / "dist" / "index.html").write_text(BUILT_INDEX, encoding="utf-8")
-        emptied = Path(directory.name) / "dist" / "index.html"
-
-        with (
-            patch("web.views.INDEX_PATH", emptied),
-            override_settings(STATIC_ROOT=str(collected)),
-        ):
-            response = self.client.get("/families/12")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("/static/dist/assets/index-abc123.js", response.content.decode())
