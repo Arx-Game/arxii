@@ -374,13 +374,17 @@ Key service functions for scene round lifecycle:
   A single cheap room-bound query short-circuits ordinary rooms. Rescue (the bleed-out cleared via
   `remove_condition`/`perform_treatment`) before either trigger leaves no acute-peril instance, so
   `resolve_abandonment` no-ops — rescue beats the check.
-- `maybe_finish_empty_scene(room, *, leaving=None)` (#1361): the scene-lifecycle
+- `maybe_finish_empty_scene(room, *, leaving=None, played_only=False)` (#1361): the scene-lifecycle
   sibling of `resolve_solo_abandoned_victims` — finishes the room's active
   `Scene` (via `finish_scene_full`) once no PC other than `leaving` remains in
-  `room.contents`. Wired into `Room.at_object_leave` (movement) and
-  `Character.at_post_unpuppet` (disconnect, after Evennia's own base-class
-  relocation — see typeclasses/characters.py — has already removed the
-  character from the room). **Skips** any scene with a live (`completed_at`/
+  `room.contents`. With `played_only`, nobody without a session counts. Wired
+  into `Room.at_object_leave` (walking out), which ends an empty scene at once.
+  A character who leaves the game (`Character.at_post_unpuppet`) starts
+  `finish_empty_scene_after_wait(room, left)`, which asks after
+  `EMPTY_SCENE_WAIT_SECONDS`; `wait_on_scenes_left_running` starts the same wait
+  at server start for every running scene but an active event's.
+  `end_scene_left_to_a_stranger(room, arriving)` ends a private scene that
+  everybody has left when somebody comes in who was no part of it. **Skips** any scene with a live (`completed_at`/
   `concluded_at` is null) `CombatEncounter` or `Battle` attached — that
   scene's lifecycle belongs to the encounter/battle outcome, not room
   emptiness, and such scenes lack the account/participant data

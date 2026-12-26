@@ -633,6 +633,7 @@ class Character(ObjectParent, DefaultCharacter):
         """
         sessions = list(self.sessions.all())
         joining = self._entry_session(sessions, kwargs)
+        self._end_scene_left_by_others(sessions)
         self._send_entry_room_state(joining)
 
         self._run_entry_step("become", self._announce_become, joining)
@@ -675,6 +676,19 @@ class Character(ObjectParent, DefaultCharacter):
                     joining.ndb.text_frame_options = previous
 
         self._run_entry_step("look", send_entry_look, joining)
+
+    def _end_scene_left_by_others(self, sessions: list) -> None:
+        """A private scene everybody has left does not take in a stranger who enters the game.
+
+        Before the snapshot, which shows the room's scene. Another window of somebody who is
+        already there is no arrival.
+        """
+        if self.location is None or len(sessions) > 1:
+            return
+        from world.player_submissions.services import run_safely
+        from world.scenes.round_services import end_scene_left_to_a_stranger
+
+        run_safely("end_scene_left", lambda: end_scene_left_to_a_stranger(self.location, self))
 
     def _send_entry_room_state(self, joining) -> None:
         """Send the required room snapshot and report a refusal to the joining session."""

@@ -16,7 +16,7 @@ from twisted.internet.task import Clock
 from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from integration_tests.harness import ComesAndGoes
 from server.conf.at_server_startstop import at_server_start
 from world.character_sheets.factories import MoodOptionFactory
@@ -28,6 +28,9 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.models import ConditionInstance
+from world.events.constants import EventStatus
+from world.events.factories import EventFactory
+from world.events.services import invite_persona
 from world.game_clock.task_registry import clear_registry
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -53,12 +56,15 @@ from world.missions.factories import (
     MissionParticipantFactory,
     MissionTemplateFactory,
 )
-from world.missions.models import MissionInstance, MissionTemplate
+from world.missions.models import MissionGiver, MissionInstance, MissionTemplate
+from world.roster.factories import RosterFactory
+from world.roster.models.choices import RosterType
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Scene
+from world.stealth.constants import UNSEEN_PRESENCE_MARKER
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -198,6 +204,12 @@ class NewcomerFirstMission(ComesAndGoes):
         invalidate_active_scene_cache(self.yard)
         return scene.pk
 
+    def a_private_scene_with_a_line(self, line: str) -> int:
+        """A private scene in the yard in which Tamsin has said ``line``."""
+        scene_id = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
+        self.telnet(self.tamsin, line)
+        return scene_id
+
     def restart(self) -> None:
         """The server starts again: what the rooms and the timers held in memory is gone."""
         for call in self.clock.getDelayedCalls():
@@ -279,6 +291,10 @@ class NewcomerFirstMission(ComesAndGoes):
                 ConditionInstanceFactory(target=self.wren, condition=shroud)
                 self.assertTrue(ConditionInstance.objects.filter(target=self.wren).exists())
             with self.subTest(hidden=hidden):
+                # The room itself tells her that somebody unseen is there, so the refusal
+                # is no way to find out.
+                looked = self.telnet(self.tamsin, "look")
+                self.assertIs(UNSEEN_PRESENCE_MARKER in looked, hidden)
                 pending_actions._LAST_ACTED.clear()
                 self.assertIn(AREA_REFUSAL, self.telnet(self.tamsin, "cast Sweep"))
                 refused = self.web_cast(scene_id)
@@ -348,8 +364,7 @@ class NewcomerFirstMission(ComesAndGoes):
         self.yard.room_profile.save()
         self.arrive(self.tamsin)
         self.arrive(self.wren)
-        scene_id = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
-        self.telnet(self.tamsin, "pose hides the key under the third stone.")
+        scene_id = self.a_private_scene_with_a_line("pose hides the key under the third stone.")
         self.assertIn("third stone", self.lines_read_by(self.tamsin, scene_id))
 
         self.leave(self.tamsin)
@@ -359,22 +374,95 @@ class NewcomerFirstMission(ComesAndGoes):
         self.assertNotIn("third stone", self.lines_read_by(self.wren, scene_id))
         self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
 
-        # Somebody who only listened was part of it, before a restart and after one.
-        self.arrive(self.tamsin)
-        shared = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
-        self.telnet(self.tamsin, "pose tells Wren of the key.")
+        # Entering the game there is no more than walking in, after a restart as before one.
         self.leave(self.wren)
+        self.arrive(self.tamsin)
+        self.assertEqual(self.tamsin.location, self.yard)
+        log = self.a_private_scene_with_a_line("pose tells the wall of the key.")
+        self.leave(self.tamsin)
+        self.restart()
+        self.arrive(self.wren)
+        self.telnet(self.wren, "pose sits down.")
+        self.assertNotIn("tells the wall", self.lines_read_by(self.wren, log))
+        self.assertFalse(Scene.objects.get(pk=log).is_active)
+
+    @tag("regression")
+    def test_who_was_part_of_a_private_scene_finds_it_running(self) -> None:
+        """Regression for a private scene ended by somebody who was part of it, when nobody
+        else was there for a moment."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
+
+        with self.subTest("somebody who only listened, and lost the connection too"):
+            scene_id = self.a_private_scene_with_a_line("pose tells Wren of the key.")
+            self.leave(self.wren)
+            self.leave(self.tamsin)
+            self.arrive(self.wren)
+            self.assertTrue(self.scene_runs(scene_id))
+            self.arrive(self.tamsin)
+
+        with self.subTest("an owner who said nothing, back after a restart"):
+            SceneParticipationFactory(
+                scene=Scene.objects.get(pk=scene_id), account=self.account_of(self.wren)
+            )
+            self.leave(self.wren)
+            self.leave(self.tamsin)
+            self.restart()
+            self.arrive(self.wren)
+            self.assertTrue(self.scene_runs(scene_id))
+
+        with self.subTest("a story character a GM puts there, whom nobody plays"):
+            self.leave(self.wren)
+            npc = self.make_player("Old Maud", room=self.make_room("The Loft"))
+            npc.sheet_data.roster_entry.roster = RosterFactory(
+                name="NPCs", roster_type=RosterType.NPC
+            )
+            npc.sheet_data.roster_entry.save()
+            npc.move_to(self.yard, quiet=True)
+            self.assertTrue(self.scene_runs(scene_id))
+            self.arrive(self.wren)
+
+        with self.subTest("a scene that kept no line has nothing to read"):
+            self.walk(self.wren, "alley")
+            quiet = self.a_scene_in_the_yard(ScenePrivacyMode.PRIVATE)
+            self.arrive(self.tamsin)
+            self.leave(self.tamsin)
+            self.walk(self.wren, "yard")
+            self.assertTrue(Scene.objects.get(pk=quiet).is_active)
+
+    @tag("regression")
+    def test_a_restart_leaves_a_running_event_its_scene(self) -> None:
+        """Regression for the scene of a running event ended by a server start. The event
+        cannot be started again, so it had no scene from then on."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        event = EventFactory(
+            location=self.yard.room_profile, status=EventStatus.SCHEDULED, is_public=False
+        )
+        invite_persona(event, self.wren.sheet_data.primary_persona)
+        staff = self.api(AccountFactory(username="warden", is_staff=True))
+        started = staff.post(f"/api/events/{event.pk}/start/")
+        self.assertEqual(started.status_code, 200, started.content)
+        scene_id = Scene.objects.get(event=event).pk
+
+        self.restart()
+        self.clock.advance(120)
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+
+        # A guest who comes late, when all the others have just lost their connection.
+        self.arrive(self.tamsin)
+        self.telnet(self.tamsin, "pose lights the candles.")
         self.leave(self.tamsin)
         self.arrive(self.wren)
-        self.assertTrue(self.scene_runs(shared), "one of the two came back, and it ended")
-        self.leave(self.wren)
-        self.restart()
-        self.arrive(self.wren)
-        self.assertTrue(self.scene_runs(shared), "a listener came back, and it ended")
-        self.leave(self.wren)
-        self.restart()
-        self.walk(self.make_player("Ash", room=self.alley), "yard")
-        self.assertFalse(Scene.objects.get(pk=shared).is_active)
+        self.walk(self.wren, "yard")
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+
+        completed = staff.post(f"/api/events/{event.pk}/complete/")
+        self.assertEqual(completed.status_code, 200, completed.content)
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
 
     # -- 4. a step that asks for a woven thread -----------------------------------
 
@@ -402,3 +490,23 @@ class NewcomerFirstMission(ComesAndGoes):
         self.walk(self.tamsin, "alley")
 
         self.assertEqual(self.journal()["An Errand in the Alley"]["status"], MissionStatus.ACTIVE)
+
+    def test_a_mission_from_a_place_switched_off_still_counts(self) -> None:
+        """One mission from a place at a time, also when staff has switched that place off."""
+        self.walk(self.tamsin, "alley")
+        self.assertIn("An Errand in the Alley", self.journal())
+        alley = MissionGiver.objects.get(name="alley")
+        alley.is_active = False
+        alley.save()
+        yard = MissionGiverFactory(name="yard", giver_kind=GiverKind.ROOM_TRIGGER, target=self.yard)
+        yard.templates.add(MissionTemplate.objects.get(pk=self.loom))
+
+        self.walk(self.tamsin, "yard")
+        self.assertNotIn("The Loom", self.journal())
+
+        errand = MissionInstance.objects.get(template__name="An Errand in the Alley")
+        errand.status = MissionStatus.ABANDONED
+        errand.save()
+        self.walk(self.tamsin, "alley")
+        self.walk(self.tamsin, "yard")
+        self.assertIn("The Loom", self.journal())

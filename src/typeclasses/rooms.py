@@ -141,24 +141,21 @@ class Room(ObjectParent, DefaultRoom):
             **kwargs: Arbitrary keyword arguments.
         """
         super().at_object_receive(obj, source_location, **kwargs)
-        self._end_scene_left_by_others(obj, came_back=source_location is None)
+        self._end_scene_left_by_others(obj)
         # Before the lists go out: each one says whether its reader runs the scene.
         self._give_scene_to_table_gm(obj)
         self._broadcast_room_state(exclude=obj)
         self._echo_public_gossip(obj)
         self._echo_hub_tidings(obj)
 
-    def _end_scene_left_by_others(self, obj, *, came_back: bool) -> None:
-        """A private scene that waits here for people who left does not take in a stranger."""
+    def _end_scene_left_by_others(self, obj) -> None:
+        """A private scene everybody has left does not take in a stranger who walks in."""
         if not obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
             return
         from world.player_submissions.services import run_safely
-        from world.scenes.round_services import end_waiting_scene_for_a_stranger
+        from world.scenes.round_services import end_scene_left_to_a_stranger
 
-        run_safely(
-            "end_waiting_scene",
-            lambda: end_waiting_scene_for_a_stranger(self, obj, came_back=came_back),
-        )
+        run_safely("end_scene_left", lambda: end_scene_left_to_a_stranger(self, obj))
 
     def _give_scene_to_table_gm(self, obj) -> None:
         """Make a table's GM a GM of the scene running here once a member is here with them.

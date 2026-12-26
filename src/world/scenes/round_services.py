@@ -789,32 +789,36 @@ def _finish_scene_still_empty(room: ObjectDB, wait: EmptySceneWait) -> None:  # 
     )
 
 
-def end_waiting_scene_for_a_stranger(
-    room: ObjectDB,  # noqa: OBJECTDB_PARAM
-    arriving: ObjectDB,  # noqa: OBJECTDB_PARAM
-    *,
-    came_back: bool,
-) -> None:
-    """End the private scene that waits in ``room`` if ``arriving`` was no part of it.
+def end_scene_left_to_a_stranger(room: ObjectDB, arriving: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+    """End the private scene in ``room`` if ``arriving`` is alone there and no part of it.
 
     One pose makes its writer a participant, who may read the whole log. The people who left
-    are not there to see who comes in, so a stranger gets a scene of their own. Part of it
-    was whoever left the game here during the wait, and whoever may read a line of it. After
-    a server start, ``came_back`` (they enter the game in this room) stands for the first.
+    are not there to see who comes in, so a stranger gets a scene of their own. Part of it are
+    its participants, whoever left the game here during the wait, a guest of its event, and
+    whoever may read a line of it. A scene with no line kept holds nothing to read, and goes on.
+
+    Asked when somebody plays ``arriving``: on walking in, and on entering the game. An NPC a
+    GM puts here is nobody's eyes until somebody plays it.
     """
-    wait = room.ndb.empty_scene_wait
-    if wait is None or (came_back if wait.left is None else arriving.pk in wait.left):
-        return
-    from world.roster.selectors import get_account_for_character  # noqa: PLC0415
+    from world.events.services import get_visible_events  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.models import Interaction  # noqa: PLC0415
 
-    scene = get_active_scene(room)
-    if scene is None or scene.is_public:
+    account = arriving.active_account if arriving.sessions.all() else None
+    if account is None:
         return
-    account = get_account_for_character(arriving)
+    scene = get_active_scene(room)
+    if scene is None or scene.is_viewable_by(account):
+        return
+    wait = room.ndb.empty_scene_wait
+    if wait is not None and wait.left is not None and arriving.pk in wait.left:
+        return
+    if scene.event_id is not None:
+        persona = arriving.sheet_data.primary_persona
+        if get_visible_events(persona).filter(pk=scene.event_id).exists():
+            return
     lines = Interaction.objects.filter(scene=scene)
-    if not lines.readable_by(account, in_scenes=[scene.pk]).exists():
+    if lines.exists() and not lines.readable_by(account, in_scenes=[scene.pk]).exists():
         maybe_finish_empty_scene(room, leaving=arriving, played_only=True)
 
 
@@ -822,11 +826,14 @@ def wait_on_scenes_left_running() -> None:
     """At server start: give every running scene's room the wait, then end it if empty.
 
     A server that stops takes its timers with it, so without this a scene nobody comes back
-    to would run for ever. Players who do come back are in the room when the wait ends.
+    to would run for ever. Players who do come back are in the room when the wait ends. The
+    scene of a running event is left to the event, which cannot be started a second time.
     """
+    from world.events.constants import EventStatus  # noqa: PLC0415
     from world.scenes.models import Scene  # noqa: PLC0415
 
-    for scene in Scene.objects.filter(is_active=True, location__isnull=False):
+    left_running = Scene.objects.filter(is_active=True, location__isnull=False)
+    for scene in left_running.exclude(event__status=EventStatus.ACTIVE):
         finish_empty_scene_after_wait(scene.room, None)
 
 
