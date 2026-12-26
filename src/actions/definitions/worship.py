@@ -29,7 +29,7 @@ def _rite_favor_sentences(outcome, being_name: str) -> list[str]:
             earned += f", and {outcome.favor_owed_paid} base favor paid what you owe"
         return [f"{earned}."]
     if outcome.favor_capped:
-        return [f"{being_name} has already rewarded this rite from you this week."]
+        return [f"{being_name} has already marked this rite of yours this week."]
     return []
 
 
@@ -789,8 +789,7 @@ def _closing_message(outcome: ClosingOutcome, being: str, *, awaiting: bool) -> 
     if not outcome.resolved:
         message = (
             f"You close your pledge with {outcome.rite.name}: {outcome.outcome_name}. "
-            f"{being} has not accepted it yet. You may try once more within the time "
-            "limit."
+            f"{being} has not accepted it yet; you may try once more within the span."
         )
     else:
         message = (

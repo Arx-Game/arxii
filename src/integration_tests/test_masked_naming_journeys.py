@@ -990,6 +990,6 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
 
         told = self.told(f"network plant {post.pk} about Stag = The Stag sold the key.")
 
-        self.assertIn("You plant the lie.", told)
+        self.assertIn("The lie is seeded.", told)
         secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret
         self.assertEqual(secret.subject_persona_id, self.stag.pk)

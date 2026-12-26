@@ -91,8 +91,8 @@ class StartSceneAction(Action):
             if capture.pending_consent_count:
                 plural = "s" if capture.pending_consent_count != 1 else ""
                 message += (
-                    f" ({capture.pending_consent_count} other player{plural} must agree "
-                    "before their earlier poses join the scene.)"
+                    f" ({capture.pending_consent_count} other{plural} asked to include "
+                    "their earlier poses.)"
                 )
             return ActionResult(success=True, message=message)
 
@@ -195,7 +195,7 @@ def _resolve_gm_grant_target(
     if target_account is None:
         return ActionResult(
             success=False,
-            message="No player is playing that character.",
+            message="That character has no controlling account.",
         )
 
     try:
@@ -420,9 +420,7 @@ class TruncatePrecaptureAction(Action):
         if not actor_owns_scene(actor, scene):
             return ActionResult(
                 success=False,
-                message=(
-                    "Only the scene's owner or staff can remove poses captured before it started."
-                ),
+                message="Only the scene's owner or staff can truncate its captured poses.",
             )
 
         interaction_id = kwargs.get("interaction_id")
@@ -451,9 +449,7 @@ class TruncatePrecaptureAction(Action):
 
         return ActionResult(
             success=True,
-            message=(
-                f"You dropped {count} pose(s) from before the scene. The scene now starts later."
-            ),
+            message=f"Dropped {count} pre-scene pose(s); the scene now starts later.",
         )
 
     @staticmethod

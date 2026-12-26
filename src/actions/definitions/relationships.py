@@ -356,7 +356,7 @@ class SetTieAllocationAction(BaseRelationshipAction):
         try:
             ap_amount = int(kwargs.get("ap_amount", 0))
         except (TypeError, ValueError):
-            return ActionResult(success=False, message="Enter a number of AP.")
+            return ActionResult(success=False, message="Invalid AP value.")
         side = self._relationship(sheet, target_persona, target_companion, side)
         try:
             set_allocation(side=side, ap_amount=ap_amount)
@@ -411,7 +411,7 @@ class AdvanceRelationshipTierAction(BaseRelationshipAction):
             )
         return ActionResult(
             success=True,
-            message=f"You reach tier {receipt.tier_claimed} with {self._side_name(actor, side)}.",
+            message=f"Tier {receipt.tier_claimed} with {self._side_name(actor, side)}.",
             data={
                 "relationship_id": side.pk,
                 "capstone_id": receipt.pk,
@@ -493,7 +493,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
         try:
             valence = 1 if int(kwargs.get("valence", 0)) > 0 else -1
         except (TypeError, ValueError):
-            return ActionResult(success=False, message="Choose whether your regard warms or cools.")
+            return ActionResult(success=False, message="Invalid valence value.")
 
         interaction = kwargs.get("interaction")
         if interaction is None:

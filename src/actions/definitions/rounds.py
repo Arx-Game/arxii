@@ -250,8 +250,7 @@ class StartRoundAction(Action):
         scene = _Scene.objects.active_for_room(room).first()
         if scene is None or not actor_can_administer_scene(actor, scene):
             return None, (
-                "Only the scene's GM or an owner can choose the round mode at the start. "
-                "Start a scene first."
+                "Only a scene GM/owner can choose the round mode at start (start a scene first)."
             )
 
         rnd = SceneRound.objects.create(
@@ -358,7 +357,7 @@ class SetRoundModeAction(Action):
         if scene is None:
             return ActionResult(
                 success=False,
-                message="You need an active scene here to set the round mode. Start one first.",
+                message="Mode ordering needs an active scene here; start one first.",
             )
 
         if not actor_can_administer_scene(actor, scene):
@@ -592,7 +591,7 @@ class ForceResolveRoundAction(Action):
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
 
         if rnd.status != RoundStatus.DECLARING:
-            return ActionResult(success=False, message="The round is not open for declarations.")
+            return ActionResult(success=False, message="The round is not gathering declarations.")
 
         refusal = _danger_round_refusal(actor, rnd)
         if refusal is not None:

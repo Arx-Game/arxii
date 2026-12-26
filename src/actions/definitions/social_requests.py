@@ -44,7 +44,7 @@ _DEFAULT_AMOUNT = FeedAmount.DRINK
 # The one pull input a social verb never takes: the emergency draw is a combat mechanic.
 _COMBAT_ONLY_PULL_INPUT = "beseech"
 _NOT_IN_A_SCENE = "You are not in an active scene."
-_NO_IDENTITY = "You have no character."
+_NO_IDENTITY = "You have no character identity."
 
 
 @dataclass
@@ -290,7 +290,7 @@ class _FeedingRequestAction(_SocialRequestAction):
         result = super().execute(actor, context, **kwargs)
         if result.success and mode != _DEFAULT_AMOUNT:
             result.message += (
-                "\n|x(For a player character, how deeply you feed is decided in the scene.)|n"
+                "\n|x(Feeding depth on a player character resolves through the scene.)|n"
             )
         return result
 

@@ -111,9 +111,7 @@ class ResonanceHistoryAction(Action):
         grants = resonance_grant_history_for_sheet(sheet, resonance=resonance, limit=HISTORY_LIMIT)
         if not grants:
             scope = f" for {resonance.name}" if resonance else ""
-            return ActionResult(
-                success=True, message=f"You have not received any resonance{scope} yet."
-            )
+            return ActionResult(success=True, message=f"No resonance grants{scope} yet.")
         header = (
             f"|wYour resonance history ({resonance.name}):|n"
             if resonance

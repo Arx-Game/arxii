@@ -181,7 +181,7 @@ class KudosForAPose(_TheLanternAtSupper):
                 CLAIM, {"claim_category_id": category_id, "amount": amount}, format="json"
             )
 
-        self.refused(claim(fair.pk, 3), "You do not have enough kudos for that.")
+        self.refused(claim(fair.pk, 3), "Insufficient kudos for this conversion.")
         self.refused(claim(dear.pk, 2), "Invalid amount for this conversion rate.")
         self.refused(claim(closed.pk, 1), "Invalid or inactive claim category.")
         self.refused(claim(99999, 1), "Invalid or inactive claim category.")

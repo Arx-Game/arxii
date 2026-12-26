@@ -140,7 +140,7 @@ class HiringAnNPC(JourneyCase):
             self.telnet(self.ysmay, "hire Old Marta"),
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
-        self.assertIn("You are speaking with Barkeep", told)
+        self.assertIn("Speaking with Barkeep", told)
         self.assertIn("rapport 0", told)
         self.assertIn("Carry a letter", told)
         self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
@@ -216,7 +216,7 @@ class HiringAnNPC(JourneyCase):
         )
         told = self.telnet(self.ysmay, f"hire accept {summons.pk}")
         run = MissionInstance.objects.get(source_offer=self.letter)
-        self.assertIn(f"You accept the mission (run #{run.pk}).", told)
+        self.assertIn(f"Mission accepted (instance #{run.pk}).", told)
         self.assertEqual(run.accepted_as_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(OfferSummons.objects.get(pk=summons.pk).status, SummonsStatus.ACCEPTED)
         self.assertIn(
@@ -778,7 +778,7 @@ class RunningASpyNetwork(JourneyCase):
             self.assertIn("They resist your charms.", self.telnet(self.hobb, "network flip"))
         with force_check_outcome(self.win):
             self.assertIn(
-                "They secretly work for you now.",
+                "Their loyalties quietly change hands. They are yours now.",
                 self.telnet(self.hobb, "network flip"),
             )
         self.assertEqual(
@@ -810,7 +810,7 @@ class RunningASpyNetwork(JourneyCase):
             ConsentMode.EVERYONE,
         )
         self.assertIn(
-            "You plant the lie. The next report they collect will include it.",
+            "The lie is seeded. Their next collection will carry it.",
             self.telnet(self.hobb, lie),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)

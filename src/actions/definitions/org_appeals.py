@@ -44,7 +44,7 @@ from world.societies.exceptions import (
     NotOrganizationMemberError,
 )
 
-_MSG_NO_CHARACTER_IDENTITY = "You have no character."
+_MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
 _MSG_TITLE_REQUIRED = "An appeal needs a title."
 _MSG_BODY_REQUIRED = "An appeal needs a body."
 _MSG_ALREADY_OPEN = "You already have an open appeal with that organization."
@@ -350,7 +350,7 @@ class ListAppealsAction(Action):
         )
         if not appeals:
             return ActionResult(
-                success=True, message=f"{organization.name} has no appeals that you can see."
+                success=True, message=f"No visible appeals for {organization.name}."
             )
         lines = [f"Appeals to {organization.name}:"]
         lines.extend(

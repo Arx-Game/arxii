@@ -57,8 +57,7 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         told = self.telnet(self.ysmay, "org invite Hobb in The Lantern Guild")
         self.assertIn("You invite Hobb to join The Lantern Guild.", told)
         invited = (
-            "Ysmay invites you to join The Lantern Guild. "
-            "Type 'accept org' to join or 'deny org' to refuse."
+            "Ysmay invites you to join The Lantern Guild. accept org to join, deny org to refuse."
         )
         self.assertTold(self.hobb, invited)
 

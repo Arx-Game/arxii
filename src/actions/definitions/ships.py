@@ -219,7 +219,7 @@ class UpgradeShipAction(Action):
         except ShipError as exc:
             return ActionResult(success=False, message=exc.user_message)
         except ValueError:
-            return ActionResult(success=False, message="You cannot make that upgrade.")
+            return ActionResult(success=False, message="That upgrade is not valid.")
         return ActionResult(
             success=True,
             message=f"{stat.label} upgrade to level {target_level} begins (project #{project.pk}).",

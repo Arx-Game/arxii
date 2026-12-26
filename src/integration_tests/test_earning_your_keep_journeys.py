@@ -491,7 +491,7 @@ class ClaimingRewards(JourneyCase):
             KudosPointsData.objects.get(account=self.account_of(self.ysmay)).total_claimed, 50
         )
         self.assertIn(
-            "You do not have enough kudos for that.",
+            "Insufficient kudos for this conversion.",
             self.telnet(self.ysmay, f"kudos claim {category.pk} amount=500"),
         )
         self.assertIn("'99999' not found.", self.telnet(self.ysmay, "kudos claim 99999 amount=10"))
@@ -514,8 +514,7 @@ class ClaimingRewards(JourneyCase):
         self.assertIn("Your nominations this week (they cannot see these):", told)
         self.assertIn("(none)", told)
         self.assertIn(
-            "You made the nomination. They will not learn who nominated them. "
-            "It settles at the end of the week.",
+            "Nominated. They will not know who; it settles at week's end.",
             self.telnet(self.ysmay, f"nominate pose={pose.pk}"),
         )
         row = Nomination.objects.get(nominator=self.account_of(self.ysmay))
@@ -1207,7 +1206,7 @@ class LearningAGift(JourneyCase):
 
         # The meter is hers to look at and to train against.
         told = self.telnet(self.ysmay, "train technique")
-        self.assertIn("Techniques you are training:", told)
+        self.assertIn("Your in-progress technique meters:", told)
         self.assertIn(
             f"Soulsight: 0/{meter.total_required} (teacher: {tenure_of(self.hobb).display_name})",
             told,
@@ -1325,7 +1324,7 @@ class CatchingUpOnTidings(JourneyCase):
             room_profile=profile, feature_kind=ensure_notice_board_kind()
         )
         self.assertIn(
-            "There is no local news worth repeating today.",
+            "The local tidings are quiet; nothing worth repeating today.",
             self.telnet(self.ysmay, "tidings local"),
         )
         deed = LegendEntryFactory(title="crowned the tourney")

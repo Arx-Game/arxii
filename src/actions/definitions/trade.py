@@ -353,7 +353,7 @@ class UnstageTradeItemAction(Action):
         if actor_sheet is None:
             return ActionResult(success=False, message=_NO_SHEET_MESSAGE)
         if stake.offered_by_sheet_id != actor_sheet.pk:
-            return ActionResult(success=False, message="You can only unstage your own items.")
+            return ActionResult(success=False, message="That's not yours to unstage.")
 
         try:
             unstake_item(stake)
@@ -443,7 +443,7 @@ class ConfirmTradeAction(Action):
 
         return ActionResult(
             success=True,
-            message="You have confirmed. The other side has not confirmed yet.",
+            message="Confirmed. Waiting on the other side.",
             data={"session_id": session.pk, "completed": False},
         )
 

@@ -590,8 +590,8 @@ def _burden_line(actor: ObjectDB) -> str:
     load = carried_load(actor)
     capacity = carry_capacity(actor)
     if band is EncumbranceBand.ENCUMBERED:
-        return f"|yYou are laden ({load}/{capacity}). Moving will tire you.|n"
+        return f"|yYou are laden ({load}/{capacity}) — moving will tire you.|n"
     return (
-        f"|rYou are massively overloaded ({load}/{capacity}). Every step is very "
-        "tiring. If you tire out, you will not be able to move at all.|n"
+        f"|rYou are massively overloaded ({load}/{capacity}) — every step costs "
+        "dearly, and if you tire out you will not be able to move at all.|n"
     )

@@ -173,7 +173,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
 
         refunded = self.web(self.ysmay, "refund_thread_perk", holding_id=owned["holding_id"]).detail
         self.assertTrue(refunded.success, refunded.message)
-        self.assertEqual(refunded.message, "You get 4 perk points back.")
+        self.assertEqual(refunded.message, "4 perk points come back.")
         after = self.read_list()
         self.assertEqual(after["points"], {"earned": 12, "spent": 0, "free": 12})
         self.assertEqual(after["owned"], [])
@@ -200,7 +200,7 @@ class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
         self.watch(self.ysmay)
 
         before = self.telnet(self.ysmay, "threads perks Strand")
-        self.assertIn("12 perk points earned, 0 perk points spent, 12 perk points free", before)
+        self.assertIn("12 perk points earned · 0 perk points spent · 12 perk points free", before)
         self.assertIn("Owned", before)
         self.assertIn("Available", before)
         self.assertIn(f"<perk one> [number {self.perk_one.pk}] - 4 perk points", before)
@@ -221,7 +221,7 @@ class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
         self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
 
         refunded = self.telnet(self.ysmay, "threads perk refund Strand = <perk one>")
-        self.assertIn("You get 4 perk points back", refunded)
+        self.assertIn("4 perk points come back", refunded)
         self.assertIn("12 perk points free", self.telnet(self.ysmay, "threads perks Strand"))
 
     def test_an_unknown_perk_is_refused_in_words(self) -> None:

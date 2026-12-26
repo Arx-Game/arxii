@@ -480,7 +480,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         result = self._train_on_the_web(self.third)
         self.assertTrue(result.success, result.message)
-        self.assertEqual(result.message, "Your training pays off. You have learned Ash Step!")
+        self.assertEqual(result.message, "Your training pays off — you've learned Ash Step!")
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet).exists())
         self._assert_ap(STARTING_AP - 1)
@@ -489,7 +489,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         with force_check_outcome(self.success):
             told = strip_ansi(self.telnet(self.ysmay, "train technique Ash Step=1"))
-        self.assertIn("You have learned Ash Step!", told)
+        self.assertIn("you've learned Ash Step!", told)
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self._assert_ap(STARTING_AP - 1)
 

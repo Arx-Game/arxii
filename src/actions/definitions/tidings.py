@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from world.tidings.services import PublicFeedItem
 
 _EMPTY = "There are no tidings circulating in your circles right now."
-_LOCAL_EMPTY = "There is no local news worth repeating today."
+_LOCAL_EMPTY = "The local tidings are quiet; nothing worth repeating today."
 
 # PLACEHOLDER flavor headers (Apostate rewrite pass; keep dash-free).
 _BOARD_HEADER = "|wPinned to the notice board:|n"

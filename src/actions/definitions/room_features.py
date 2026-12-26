@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_NOT_STANDING = "You don't have standing to build here."
-_MSG_WRONG_MECHANISM = "A project cannot install this kind of feature."
+_MSG_WRONG_MECHANISM = "This feature kind cannot be installed via a project."
 _MSG_NOT_AN_UPGRADE = "That would not be an upgrade."
 
 #: Placeholder tuning — content pass owns real per-kind values later.
@@ -230,8 +230,8 @@ class StartRoomFeatureProjectAction(Action):
         """
         if target_level > feature_kind.max_level:
             return (
-                f"Level {target_level} is too high. The highest level for this kind of "
-                f"feature is {feature_kind.max_level}."
+                f"Level {target_level} exceeds this feature kind's maximum of "
+                f"{feature_kind.max_level}."
             )
         if existing is None:
             if feature_kind.install_mechanism != RoomFeatureInstallMechanism.PROJECT:
