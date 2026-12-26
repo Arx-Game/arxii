@@ -27,15 +27,19 @@ send_problems() {
     problems+=("a heartbeat check stopped with an error, so the checks after it did not run (journalctl -u arxii-heartbeat)")
   fi
   # Disk warnings go along with any other alert, and otherwise when due.
+  local with_disks=""
   if [ -n "${disk_due}" ] || [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
     if [ "${{ '{#' }}disk_problems[@]}" -gt 0 ]; then
       problems=("${disk_problems[@]}" "${problems[@]}")
-      touch "${disk_stamp}" || true
+      with_disks=1
     fi
   fi
   if [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
     local IFS=$'\n'
-    /usr/local/sbin/arxii-alert "${problems[*]}"
+    # Recorded only once it arrived, so a failed post is tried again next run.
+    if ARXII_ALERT_STRICT=1 /usr/local/sbin/arxii-alert "${problems[*]}" && [ -n "${with_disks}" ]; then
+      touch "${disk_stamp}" || true
+    fi
   fi
 }
 trap send_problems EXIT

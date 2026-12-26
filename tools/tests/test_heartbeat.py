@@ -26,7 +26,7 @@ DF = """#!/usr/bin/env bash
 case " $* " in *" -i "*) cat "$STUB/inodes" ;; *) cat "$STUB/space" ;; esac
 """
 SYSTEMCTL = "#!/usr/bin/env bash\nexit 1\n"  # no unit is in a failed state
-CURL = '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$STUB/curl.$$"\n'
+CURL = '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$STUB/curl.$$"\n[[ -z "${CURL_FAILS:-}" ]]\n'
 
 
 def render(text: str, variables: dict[str, str]) -> str:
@@ -165,6 +165,15 @@ def test_a_disk_warning_is_posted_once_a_day_and_the_check_recovers_between(box:
 
     yesterday = time.time() - 25 * 3600
     os.utime(box.root / "disk-warned", (yesterday, yesterday))
+    assert message(box.beat(full)).startswith("disk /")
+
+
+def test_a_disk_warning_that_did_not_arrive_is_posted_again_at_the_next_run(box: Box):
+    """Regression for a failed post being recorded as sent, silencing the disk for a day."""
+    full = disk(ROOT_DISK, 80)
+
+    box.beat(full, CURL_FAILS="1")
+
     assert message(box.beat(full)).startswith("disk /")
 
 
