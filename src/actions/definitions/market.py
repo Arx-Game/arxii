@@ -8,6 +8,7 @@ REST (read-only); every mutation converges here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
@@ -31,6 +32,13 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 _MSG_NO_PERSONA = "You have no active character."
+
+
+class OrderedWork(StrEnum):
+    """The work a buyer can order at a shop: what ``CraftTarget`` can name a target for."""
+
+    FACET_ATTACH = CraftingRecipeKind.FACET_ATTACH.value
+    STYLE_ATTACH = CraftingRecipeKind.STYLE_ATTACH.value
 
 
 def _active_persona(actor: ObjectDB):
@@ -504,7 +512,7 @@ class SetServiceOfferAction(_MarketAction):
     icon: str = "hammer"
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "recipe_kind": Choice(CraftingRecipeKind, label="service"),
+        "recipe_kind": Choice(OrderedWork, label="service"),
         "fee": Number(minimum=0),
     }
 
