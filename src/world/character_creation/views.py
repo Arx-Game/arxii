@@ -1339,7 +1339,7 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         story_title = (request.data.get("story_title") or "").strip()
         if table_id is None or not story_title:
             return Response(
-                {"detail": "Pick a table and give the story a title."},
+                {"detail": "target_table and story_title are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         table = GMTable.objects.filter(pk=table_id).first()

@@ -406,7 +406,7 @@ class EventInvitationViewSet(
         response_str = request.data.get("response", "").strip().lower()
         if response_str not in RSVP_VERB_TO_RESPONSE:
             return Response(
-                {"detail": "Answer with accept or decline."},
+                {"detail": "response must be 'accept' or 'decline'."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         invitation = self.get_object()

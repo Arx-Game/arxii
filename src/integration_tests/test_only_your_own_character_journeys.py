@@ -58,9 +58,9 @@ class OnlyYourOwnCharacter(JourneyCase):
     def assert_answered_as_missing(self, response: Response, field: str, named: int) -> None:
         """The request was refused as if what ``field`` names were not there."""
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertEqual(list(response.json()), [field])
-        self.assertRegex(response.json()[field][0], r"^That [a-z ]+ was not found\.$")
-        self.assertNotIn(str(named), response.json()[field][0])
+        self.assertEqual(
+            response.json(), {field: [f'Invalid pk "{named}" - object does not exist.']}
+        )
 
     # -- wills ------------------------------------------------------------------
 

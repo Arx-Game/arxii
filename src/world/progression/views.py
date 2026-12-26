@@ -175,7 +175,7 @@ class ClaimKudosView(ActingPersonaMixin, APIView):
 
         if claim_category_id is None or amount is None:
             return Response(
-                {"detail": "Pick what to claim and how much."},
+                {"detail": "claim_category_id and amount are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -183,7 +183,7 @@ class ClaimKudosView(ActingPersonaMixin, APIView):
             amount = int(amount)
         except (TypeError, ValueError):
             return Response(
-                {"detail": "The amount must be a whole number."},
+                {"detail": "amount must be an integer."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

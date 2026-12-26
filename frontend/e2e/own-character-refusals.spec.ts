@@ -198,8 +198,9 @@ test('an executor: a player who no longer has the character is refused', async (
   const answered = page.waitForResponse((r) => r.url().endsWith('/api/estates/executors/'));
   await page.getByRole('button', { name: 'Hobb', exact: true }).last().click();
   const answer = await answered;
+  const { will } = answer.request().postDataJSON() as { will: number };
   expect(answer.status()).toBe(400);
-  expect(await answer.json()).toEqual({ will: ['That will was not found.'] });
+  expect(await answer.json()).toEqual({ will: [`Invalid pk "${will}" - object does not exist.`] });
 
   await page.getByText('No executors named.').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('executor-2-refused.png') });
@@ -227,7 +228,7 @@ test('a first will: a player who no longer has the character is refused', async 
   const answer = await answered;
   expect(answer.status()).toBe(400);
   expect(await answer.json()).toEqual({
-    character_sheet: ['That character was not found.'],
+    character_sheet: [`Invalid pk "${seed.perrin_id}" - object does not exist.`],
   });
 
   await expect(testament).toHaveValue('All to the ravens.');
@@ -250,7 +251,7 @@ test('a tab left open after the character changed hands is refused', async ({ br
   await page.getByPlaceholder('Search characters…').first().fill('Hobb');
   await page.getByRole('button', { name: 'Hobb', exact: true }).first().click();
   await page.getByRole('button', { name: 'Add bequest' }).click();
-  const line = page.getByText('That will was not found.');
+  const line = page.getByText('object does not exist');
   await expect(line).toBeVisible();
   console.log('will says:', await line.innerText());
   await line.scrollIntoViewIfNeeded();

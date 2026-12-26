@@ -14,7 +14,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
-from web.api.exceptions import plain_errors
 from web.api.mixins import ActingPersonaMixin
 from world.mechanics.models import ModifierTarget
 from world.relationships.constants import TieAudience
@@ -448,7 +447,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
         """Wrap DRF's field-dict validation errors into the same honest write shape (#3957
         review) — a caller reads one ``message``, not a per-field error tree.
         """
-        first_field_errors = next(iter(plain_errors(serializer.errors).values()))
+        first_field_errors = next(iter(serializer.errors.values()))
         return self._error_response(str(first_field_errors[0]))
 
     @extend_schema(request=DeclareWriteSerializer, responses=TieWriteResultSerializer)

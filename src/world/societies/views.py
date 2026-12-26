@@ -405,7 +405,7 @@ class OrganizationMembershipOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyMo
         response_str = response_str.strip().lower() if isinstance(response_str, str) else ""
         if response_str not in {_OFFER_RESPONSE_ACCEPT, _OFFER_RESPONSE_DECLINE}:
             return Response(
-                {"detail": "Answer with accept or decline."},
+                {"detail": "response must be 'accept' or 'decline'."},
                 status=400,
             )
 
