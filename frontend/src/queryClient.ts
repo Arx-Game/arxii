@@ -25,7 +25,9 @@ export function keptAnswersAreForAnother(): void {
  * restart of the server too.
  */
 function throwUnlessShown(_error: unknown, { state }: Pick<Query, 'state'>): boolean {
-  return state.data === undefined || state.dataUpdatedAt < switchedAt;
+  if (state.data === undefined) return true;
+  // An error from before the switch says nothing about the new character, who is asked for next.
+  return state.dataUpdatedAt < switchedAt && state.errorUpdatedAt >= switchedAt;
 }
 
 export const queryClient = new QueryClient({

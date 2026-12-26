@@ -10,6 +10,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ErrorBoundary } from 'react-error-boundary';
 import { Provider } from 'react-redux';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/components/AuthProvider';
 import type { AccountData } from '@/evennia_replacements/types';
 import { CharactersBand } from '@/home/hall/CharactersBand';
+import { WorldBand } from '@/home/hall/WorldBand';
 import { OrgBooksPage } from '@/org_books/pages/OrgBooksPage';
 import { TrainingCard } from '@/progression/components/advancement/TrainingCard';
 import { queryClient } from '@/queryClient';
@@ -84,8 +86,8 @@ let saved: MyRosterEntry | null;
 let asked: string[];
 /** Set to hold the next training answer back until it is called. */
 let holdTraining: { release?: () => void } | null;
-/** The books do not get through, as during a restart of the server. */
-let booksCutOff: boolean;
+/** The books and the Crier do not get through, as during a restart of the server. */
+let cutOff: boolean;
 
 function account(): AccountData {
   return {
@@ -153,7 +155,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (path === '/api/currency/org-books/4/') {
     asked.push(`books ${character}`);
-    if (booksCutOff) throw new TypeError('Failed to fetch');
+    if (cutOff) throw new TypeError('Failed to fetch');
     // Only Aria belongs to the house.
     return character === '42'
       ? json(BOOKS)
@@ -179,6 +181,13 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         : []
     );
   }
+  if (path === '/api/narrative/gemits/') {
+    asked.push(`crier ${character}`);
+    if (cutOff) throw new TypeError('Failed to fetch');
+    const body = character === '42' ? 'The gates are shut.' : 'The gates are open.';
+    return json({ results: [{ id: 1, body, sent_at: '2026-12-25T20:00:00Z' }] });
+  }
+  if (path.startsWith('/api/clock')) return json(null);
   return json([]);
 }
 
@@ -222,7 +231,7 @@ beforeEach(() => {
   saved = ARIA;
   asked = [];
   holdTraining = null;
-  booksCutOff = false;
+  cutOff = false;
   sessionStorage.clear();
   queryClient.clear();
   store.dispatch(resetGame());
@@ -363,7 +372,7 @@ describe('a tab that changes its character (#5831)', () => {
     expect(await screen.findByText(/House Coffers/)).toBeInTheDocument();
     await settled();
 
-    booksCutOff = true;
+    cutOff = true;
     await act(() => queryClient.invalidateQueries({ queryKey: ['org-books'] }));
     // The page hears of a failed read one turn after the read has ended.
     await act(() => new Promise((resolve) => setTimeout(resolve)));
@@ -373,6 +382,48 @@ describe('a tab that changes its character (#5831)', () => {
     await user.click(card('Bianca'));
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
     expect(screen.queryByText(/House Coffers/)).not.toBeInTheDocument();
+    expect(asked).toEqual(['books 42', 'books 42', 'books 43']);
+    queryClient.setDefaultOptions(defaults);
+  });
+
+  // Regression for a Hall that a switch replaced with "Something went wrong": the Crier had
+  // failed to read again for the character before, and the server was back.
+  it('shows the Hall to the next character once the server is back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false } });
+    const user = userEvent.setup();
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter>
+              <CharactersBand characters={ROSTER} />
+              <ErrorBoundary fallback={<p>Something went wrong</p>}>
+                <WorldBand />
+              </ErrorBoundary>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </Provider>
+    );
+    expect(await screen.findByText('The gates are shut.')).toBeInTheDocument();
+    await settled();
+
+    cutOff = true;
+    await act(() => queryClient.refetchQueries({ queryKey: ['narrative', 'gemits'] }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.getByText('The gates are shut.')).toBeInTheDocument();
+    cutOff = false;
+
+    await user.click(card('Bianca'));
+    expect(await screen.findByText('The gates are open.')).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(asked.filter((each) => each.startsWith('crier'))).toEqual([
+      'crier 42',
+      'crier 42',
+      'crier 43',
+    ]);
     queryClient.setDefaultOptions(defaults);
   });
 
