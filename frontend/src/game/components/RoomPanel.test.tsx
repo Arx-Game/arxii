@@ -232,7 +232,7 @@ describe('RoomPanel Primum', () => {
     expect(screen.getByText('Draw out')).toBeInTheDocument();
     expect(screen.getByLabelText('Fire Primum (Massive)')).toBeChecked();
     expect(screen.getByText('Check: Harvesting')).toBeInTheDocument();
-    expect(screen.getByText('Costs 2 AP')).toBeInTheDocument();
+    expect(screen.getByText('Cost: 2 AP')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Harvest' }));
 
     expect(

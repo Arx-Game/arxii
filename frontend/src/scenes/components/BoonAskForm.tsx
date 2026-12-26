@@ -248,7 +248,7 @@ export function BoonAskForm({
             Cancel
           </Button>
           <Button size="sm" disabled={!canConfirm} onClick={handleConfirm}>
-            Make the ask
+            Ask
           </Button>
         </div>
       </div>

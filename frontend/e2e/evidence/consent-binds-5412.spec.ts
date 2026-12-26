@@ -212,7 +212,7 @@ test('Ysmay: her Privacy page shows her settings and no request waits for her', 
 
   // 5. The Privacy page for Ysmay's character.
   await page.goto('/profile/privacy');
-  await page.getByRole('combobox').filter({ hasText: 'Select tenure' }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Select character' }).click();
   await page.getByRole('option', { name: new RegExp(ysmay.name) }).click();
   const row = (category: string): Locator =>
     page.getByTestId('category-row').filter({ has: page.getByText(category, { exact: true }) });

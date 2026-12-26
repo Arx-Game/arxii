@@ -76,7 +76,7 @@ describe('BoonAskForm', () => {
 
     await waitFor(() => expect(screen.getByText('Fair')).toBeInTheDocument());
     fireEvent.click(screen.getByText('Fair'));
-    fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ask$/i }));
 
     expect(onConfirm).toHaveBeenCalledWith({ kind: 'money', sum_tier: 'fair' });
     expect(fetchBoonOptions).toHaveBeenCalledWith(7, 3);
@@ -122,7 +122,7 @@ describe('BoonAskForm', () => {
 
     fireEvent.change(screen.getByLabelText('material category'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Great' }));
-    fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ask$/i }));
 
     expect(onConfirm).toHaveBeenCalledWith({
       kind: 'material',
@@ -154,7 +154,7 @@ describe('BoonAskForm', () => {
     expect(screen.queryByText('a locked strongbox')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('a silver signet ring'));
-    fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ask$/i }));
 
     expect(onConfirm).toHaveBeenCalledWith({ kind: 'held_item', item_instance_id: 11 });
   });
@@ -182,7 +182,7 @@ describe('BoonAskForm', () => {
     expect(screen.queryByText('a silver signet ring')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('a locked strongbox'));
-    fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ask$/i }));
 
     expect(onConfirm).toHaveBeenCalledWith({ kind: 'vault_item', item_instance_id: 12 });
   });
@@ -200,7 +200,7 @@ describe('BoonAskForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'A held item' }));
     await waitFor(() => expect(screen.getByText('No known items.')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /make the ask/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^ask$/i })).toBeDisabled();
   });
 
   it('confirms a deed ask with the entered text', async () => {
@@ -219,7 +219,7 @@ describe('BoonAskForm', () => {
     fireEvent.change(screen.getByPlaceholderText('Deed'), {
       target: { value: 'Guard the gate' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /make the ask/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ask$/i }));
 
     expect(onConfirm).toHaveBeenCalledWith({ kind: 'deed', deed_text: 'Guard the gate' });
   });

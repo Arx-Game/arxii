@@ -165,7 +165,7 @@ export function EntranceTechniqueAttachment({
           className="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground hover:bg-accent/80"
         >
           <Wand2 className="h-3 w-3" />
-          {attachedTechnique?.name ?? `Technique #${value.techniqueId}`}
+          {attachedTechnique?.name ?? 'Attached technique'}
           <X className="ml-1 h-3 w-3" />
         </button>
       )}
