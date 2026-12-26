@@ -2724,7 +2724,7 @@ Physical, social and mental fatigue: what an action costs and how it comes back.
 `src/world/fatigue/`. See [fatigue.md](fatigue.md).
 
 ### Action Points
-The weekly budget of time and effort that actions spend. Code in `src/world/action_points/`.
+The pool of time and effort that actions spend, regained daily and weekly. Code in `src/world/action_points/`.
 See [action_points.md](action_points.md).
 
 ### Codex
@@ -6283,7 +6283,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
 
 ### Currency & Org Economy (#923–#932, #930 active collection)
 Purses, treasuries, organization income, debts, physical coin, favor tokens and the org vault.
-Money moves only through `transfer` in `src/world/currency/`. See [currency.md](currency.md).
+Money moves through `transfer` in `src/world/currency/`. See [currency.md](currency.md).
 
 ### Predicates (shared rule engine)
 Structural rule-tree evaluator + leaf-resolver registry. Consumers: missions

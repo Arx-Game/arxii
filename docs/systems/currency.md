@@ -9,14 +9,15 @@ Related: [items.md](items.md), [market.md](market.md), [societies.md](societies.
 
 ## Ledger money
 
-`transfer` is the single point where money moves. A transfer with no source is a mint and one
-with no destination is a sink. It refuses a non-positive amount, a transfer with neither side,
-two sources or two destinations, and insufficient funds, and it row-locks both sides. Never
-write a balance directly. A caller with several payments in one transaction calls `lock_holders`
-first. It locks every purse and treasury in one order, so two people who pay each other at the
-same moment both pay.
+`transfer` is the audited way to move money, and new code uses it. A transfer with no source is a
+mint and one with no destination is a sink. It refuses a non-positive amount, a transfer with
+neither side, two sources or two destinations, and insufficient funds, and it row-locks both
+sides. Edict upkeep, crisis pay-offs and payouts, bribes, fines and confiscation still write
+balances directly and leave no transfer row. A caller with several payments in one transaction
+calls `lock_holders` first. It locks every purse and treasury in one order, so two people who pay
+each other at the same moment both pay.
 
-Every movement leaves a `CurrencyTransfer` row. Each side records the holder's kind and name
+Every transfer leaves a `CurrencyTransfer` row. Each side records the holder's kind and name
 when first saved, so deleting a character or organization keeps its money history: the holder
 foreign keys go null and the snapshot stays (#4467).
 
@@ -95,12 +96,14 @@ what the automatic sale charges (`world/items/services/org_materials.py`). Both 
 
 `run_weekly_economy` runs on the Sunday rollover, in this order: dormancy stamps, loan
 interest, territory streams, income pooling, material production, asset income, debt service
-withheld from the pools, obligations, contracts, wages, businesses. The order matters. A house
-nobody plays is marked dormant first, so its pools stop that week. Debts take their cut before
+withheld from the pools, obligations, contracts, wages, businesses. The order matters. A house nobody plays is marked dormant first: its pools, material production and loan
+interest stand still. Debts take their cut before
 tithes are worked out (#4435). Each row's failure is isolated.
 
-Obligations (tithes, taxes, dues) are a percent of declared income not yet settled. An org that
-collects nothing declares nothing, so it owes nothing more, though loan interest still accrues.
+Obligations (tithes, taxes, dues) are a percent of declared income not yet settled. A played org
+that collects nothing declares nothing, so it owes no more tithes, though loan interest still
+accrues. An org that cannot afford an obligation settles nothing that week and tries again the
+next.
 
 Two cron bands around the income pass run the purse drain of the "Somehow Always Broke"
 distinction (ADR-0150): `snapshot_purse_drains` records each balance before income, and
@@ -155,6 +158,6 @@ withdrawing builds a new object in the recipient's inventory.
 `VaultTransit` row each. `resolve_vault_transit` ("Deliver the Take") deposits them, except the
 ones the carrier chooses to keep. Keeping one books no vault event: the gap between the tally
 and the deposits is the clue. It takes both the carrier's choice and `can_embezzle_from`: the
-carrier must be a played character, and the highest-ranked played members above them must all
-admit them in the `embezzlement` consent category. With no such member above, nobody can
-object. The whole delivery fails if a carried item has been passed on.
+carrier must be a played character, and the highest-ranked other played members, even if they
+rank below the carrier, must all admit them in the `embezzlement` consent category. Only when no
+other member is played can nobody object. The whole delivery fails if a carried item has been passed on.

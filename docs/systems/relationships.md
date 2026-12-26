@@ -45,7 +45,8 @@ Net Affection moves the difficulty of a social action against a character
 `depth_threshold` rungs of `RelationshipTier`: each band crossed is one step easier or harder, and
 no affection is Normal.
 
-A condition with `exploitable_tiers` also eases checks rolled against its bearer, social or not.
+A condition with `exploitable_tiers` also eases targeted scene actions against its bearer, social
+or not. The largest such value counts; they do not stack. Other checks are unaffected.
 The seeded Smitten condition has it, together with a defense penalty and extra damage from one
 damage type.
 

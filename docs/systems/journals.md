@@ -37,9 +37,9 @@ a tie: a tie needs the subject's consent, and writing about someone must not.
 
 ## Writing and responding
 
-The five actions (`create_journal_entry`, `respond_to_journal`, `edit_journal_entry`,
-`set_journal_disposition`, `set_retort_consent`) wrap `services.py`. The web viewset and telnet
-`journal write|respond|edit|disposition|consent` both run them.
+The actions in `actions/definitions/journals.py` wrap `services.py`. The web viewset and telnet
+`journal write|reflect|respond|edit|disposition|consent` both run them, and `journal/public write`
+makes a public entry.
 
 - Telnet also has `journal` (your five latest entries) and `journal disposition <entry>=<value>`
   (one entry's fate after death).
@@ -97,7 +97,7 @@ not this.)
 
 Endpoints under `/api/journals/entries/`:
 
-- `GET` with the filters `author`, `writer`, `tag`, `about`, `about_persona`, `kind`,
+- `GET` with the filters `author` (sheet id), `writer` (part of the writer's name), `tag`, `about`, `about_persona`, `kind`,
   `post_mortem=1`, `since=<iso time>`, `black_only=1` (staff only; ignored for others) and
   `deceased`.
 - The stream answers `visited_at` (the reader's mark before this request) and

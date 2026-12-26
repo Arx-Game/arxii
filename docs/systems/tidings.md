@@ -17,7 +17,8 @@ there and a member of `FeedItemKind` (the API serializer validates the kind agai
 
 ## Who sees what
 
-An item reaches a society scope. An empty scope gives an empty feed.
+An item reaches a society scope. An empty scope gives no society items, though a civic hub still
+lists birthdays.
 
 | Item | Source | Scoped to |
 |------|--------|-----------|

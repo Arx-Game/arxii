@@ -348,8 +348,9 @@ Right-clicking a persona on the web asks the server for the menu
 (`GET /api/actions/characters/<id>/personas/<pid>/menu/`, `actions.persona_menu.build_persona_menu`).
 The server composes it and the client only draws it.
 
-- Each item's availability is that action's own `check_availability()`, never a second gate in
-  the menu.
+- Most items take their availability from the action's `check_availability()`. The menu works out
+  Look, Treat, Mute and Block itself, and leaves out items that a block, mute or consent setting
+  closes.
 - When Look is unavailable (the target is concealed, elsewhere, or the face named is not the one
   worn), the menu has the same shape as for a person who is not there. Listing Challenge or a
   scene action would tell the viewer that the person is nearby.
