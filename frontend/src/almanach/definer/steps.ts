@@ -50,20 +50,18 @@ export function fittingTemplates(
 /**
  * Whether the definer may take `row` as their seat: what the server asks of it when the house
  * is filed (`validate_claim_fits_draft`), less the realm, since the page lists one realm only.
- * `titles` is undefined until it is loaded; until then a named kind of family is not known to
- * fit.
+ * A title needs a charter to found the house on. `titles`, which brings them, is undefined
+ * until it is loaded, and until then no title is known to have one.
  */
 export function canClaim(
   row: LadderRow,
   upbringing: OriginTemplate | null,
   titles: ClaimableTitle[] | undefined
 ): boolean {
-  const kindFits =
-    !upbringing?.claimable_kind_ids?.length ||
-    fittingTemplates(
-      titles?.find((title) => title.id === row.title_id),
-      upbringing
-    ).length > 0;
+  const charters = fittingTemplates(
+    titles?.find((title) => title.id === row.title_id),
+    upbringing
+  );
   // A row internal to another rung's chain (`chain_top_id !== title_id`) is never claimed by
   // itself, whether or not it is named yet: `comes_with` cannot gate this, because it reads ""
   // for an undefined chain top (#3983 final review I5).
@@ -72,7 +70,7 @@ export function canClaim(
     row.claimable &&
     row.state === STATES.unclaimed &&
     (TIER_RANK[row.tier] ?? 0) <= permittedRank(upbringing?.max_claim_tier) &&
-    kindFits
+    charters.length > 0
   );
 }
 

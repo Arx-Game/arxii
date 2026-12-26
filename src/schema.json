@@ -52052,8 +52052,8 @@ components:
           nullable: true
         not_yet_implemented:
           type: boolean
-          description: Whether this Beginnings has no active route yet, so Lineage
-            cannot be finished.
+          description: 'Whether no character can be finished here yet: it has no active
+            route or no species.'
           readOnly: true
       required:
       - allowed_base_species_ids

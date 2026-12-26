@@ -319,11 +319,11 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return visible_grant_entry_ids(self, obj)
 
     def get_not_yet_implemented(self, obj: Beginnings) -> bool:
-        """Whether this Beginnings has no active route yet, so Lineage cannot be finished."""
-        # Derived on every read (#5197), so the mark goes when a route is authored. False
-        # where the view gave no list of routed Beginnings (a nested payload).
-        routed = self.context.get("routed_beginning_ids")
-        return routed is not None and obj.pk not in routed
+        """Whether no character can be finished here yet: it has no active route or no species."""
+        # Derived on every read (#5197), so the mark goes when staff write what is missing.
+        # False where the view gave no list of the finishable ones (a nested payload).
+        finishable = self.context.get("finishable_beginning_ids")
+        return finishable is not None and obj.pk not in finishable
 
 
 class StartingAreaSerializer(serializers.ModelSerializer):

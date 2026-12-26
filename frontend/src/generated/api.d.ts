@@ -31614,7 +31614,7 @@ export interface components {
       /** @description Ids of the granted codex entries the reader may open. */
       readonly codex_entry_ids: number[];
       readonly heritage: components['schemas']['HeritageAnchor'] | null;
-      /** @description Whether this Beginnings has no active route yet, so Lineage cannot be finished. */
+      /** @description Whether no character can be finished here yet: it has no active route or no species. */
       readonly not_yet_implemented: boolean;
     };
     /** @description Serializer for Beginnings options. */

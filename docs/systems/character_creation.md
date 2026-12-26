@@ -1049,7 +1049,7 @@ new character a gift on the Path; `?beginning_id=` tests that Beginning's Tradit
 never narrows the list), `GET /api/character-creation/traditions/` (true when the Tradition
 offers no gift on the Path named by `?path_id=`, or on any Path when none is named), and
 `GET /api/character-creation/beginnings/` (true when the Beginnings has no active
-`OriginTemplate`). A marked row is still served and still selectable. The first two read
+`OriginTemplate` or allows no species). A marked row is still served and still selectable. The first two read
 `cg_catalog.cg_gift_offerings()` once per list; see `docs/systems/magic.md`.
 
 ### Lookup Data
