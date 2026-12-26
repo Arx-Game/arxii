@@ -2648,7 +2648,7 @@ conductable across combat rounds rather than firing the instant it's invoked —
 default) is today's fire-immediately behavior, unchanged for every existing ritual. This
 is the PC-side sibling of `world.combat`'s telegraphed-wind-up mechanism (ADR-0161): the
 combat-domain model (`world.combat.models.SustainedAction`) and its declaration/erosion/
-maturation machinery are documented in full in `docs/systems/INDEX.md`'s combat section
+maturation machinery are documented in [combat.md](combat.md#wind-ups-and-held-actions)
 and `docs/architecture/combat-resolution-loop.md` — this entry covers only the ritual-side
 seam.
 
@@ -2669,7 +2669,7 @@ seam.
   ACTIVE `CombatParticipant` in a DECLARING encounter, `ritual.check_config_or_none
   .sustained_rounds > 0`, `kwargs` is empty, and the performer isn't already holding an
   earlier round's commitment. When it fires, it rolls the absorption budget (the same
-  Concentration-check helper the TECHNIQUE side uses — see INDEX.md), creates a
+  Concentration-check helper the TECHNIQUE side uses — see combat.md), creates a
   `SustainedAction(sustained_kind=RITUAL, declared_action=None)` — null because a
   ritual is invoked through `PerformRitualAction`, not the combat round-declaration
   seam a TECHNIQUE commitment clones from — and returns a success `ActionResult`
@@ -5572,8 +5572,8 @@ lose the character holding half or more of the pool's weight read "WARNING: HIGH
 character loss", any less "Warning: risk of character loss". Only a lethal context shows it.
 
 **Deferred certain death.** Soulfray's `character_loss` consequence under Audere no
-longer kills synchronously - see the "Soulfray" note below, `docs/systems/INDEX.md`'s
-Vitals section, `docs/architecture/runtime-modifiers-audere.md`'s "Certain Death
+longer kills synchronously - see the "Soulfray" note below,
+[vitals.md](vitals.md#certain-death-and-deferred-death), `docs/architecture/runtime-modifiers-audere.md`'s "Certain Death
 Deferral" section, and ADR-4098.
 
 ### Manifesting a bound entity (#4118)
@@ -6257,9 +6257,8 @@ effects consume, by walking its applied conditions' reactive-trigger flow steps 
 `create_obstacle_on_condition`-family (pair) or `move_position_on_condition`-family
 (single) handler; this is exposed on available combat actions
 (`actions/player_interface.py` → `RoundActionSerializer.position_target_shape`) so the
-frontend picker knows whether to collect one point or two. See `docs/systems/INDEX.md`'s
-Combat section ("Cast-position targeting") for the full declaration → resolver →
-condition-handler wiring, including the shared-conditions root-cause fix
+frontend picker knows whether to collect one point or two. See
+[combat.md](combat.md#choosing-a-destination) for the rules. The wiring includes the shared-conditions root-cause fix
 (`_stamp_cast_positions` stamps the FKs onto the `ConditionInstance` before
 `CONDITION_APPLIED` fires, replacing the old post-hoc `_apply_position_params_to_instances`
 helper and also fixing the non-combat live path). **Non-combat web casting still has no

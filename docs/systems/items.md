@@ -145,7 +145,7 @@ Its quality, facets and fittings use the ordinary item paths; a faceted piece co
 however many slots it fills (`CharacterEquipmentHandler.item_facets_for`), and so does a
 weapon's covenant role bonus for weapon damage (`covenant_role_bonus`; armor stays per slot,
 as its soak is summed per worn row). It is struck like
-any equipped Unarmed weapon (see the Strike in `docs/systems/INDEX.md`), listed before bare
+any equipped Unarmed weapon (see [the basic Strike](combat.md#the-basic-strike)), listed before bare
 hands; the room hears it named with no article ("Hobb strikes Bandit with Khati Claws.").
 The owner and staff read it on the character sheet's Physical section in its own Natural
 weapons block (the sheet payload's `natural_weapons`, see docs/systems/character_sheets.md),

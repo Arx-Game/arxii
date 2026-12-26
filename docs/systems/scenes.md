@@ -593,7 +593,7 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `taunt` resolver (`world/scenes/taunt_resolver.py`, registered through `register_resolver`)
   lays the designated Taunted on the target at the taunter's success level once the roll
   lands, for a player character's answer and for an NPC resolved at once. See
-  `docs/systems/INDEX.md`, "One Taunt".
+  [combat.md](combat.md#social-maneuvers).
 - **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
   2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
   interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,
