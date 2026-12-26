@@ -205,8 +205,8 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
               {offer && (
                 <p className="text-xs text-muted-foreground" data-testid="pact-accept-note">
                   The pact is signed only if you accept it and the rite ends in Success or better.
-                  If you close without accepting, there is no pact and no later offer. The pledge
-                  gives its reward and answer either way.
+                  If you close without accepting, there is no pact, and you can take the pledge
+                  again. The pledge gives its reward and answer either way.
                 </p>
               )}
               <details

@@ -588,7 +588,7 @@ function BattleDeclarationSection({
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="x"
+              placeholder="Change in x"
               value={repositionDx}
               onChange={(e) => setRepositionDx(e.target.value)}
               aria-label="Change in x"
@@ -597,7 +597,7 @@ function BattleDeclarationSection({
             <input
               type="number"
               className={SELECT_CLASS}
-              placeholder="y"
+              placeholder="Change in y"
               value={repositionDy}
               onChange={(e) => setRepositionDy(e.target.value)}
               aria-label="Change in y"
