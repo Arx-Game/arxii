@@ -387,6 +387,25 @@ class NewcomerFirstMission(ComesAndGoes):
         self.assertFalse(Scene.objects.get(pk=log).is_active)
 
     @tag("regression")
+    def test_who_left_before_a_private_scene_began_is_no_part_of_it(self) -> None:
+        """Regression for a private scene that took in somebody who had left the game in its
+        room before it began. One pose of theirs, and they read all that was said."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
+        self.leave(self.wren)
+
+        scene_id = self.a_private_scene_with_a_line("pose hides the key under the third stone.")
+        self.leave(self.tamsin)
+        self.arrive(self.wren)
+        self.telnet(self.wren, "pose looks around.")
+
+        self.assertNotIn("third stone", self.lines_read_by(self.wren, scene_id))
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
+    @tag("regression")
     def test_who_was_part_of_a_private_scene_finds_it_running(self) -> None:
         """Regression for a private scene ended by somebody who was part of it, when nobody
         else was there for a moment."""

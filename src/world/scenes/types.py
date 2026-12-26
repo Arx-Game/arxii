@@ -28,6 +28,18 @@ class SceneLog:
     dramatic_moment_counts: dict[int, int] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class EmptySceneWait:
+    """The mark on a room whose scene ends soon if nobody comes back. Kept in memory."""
+
+    scene_id: int
+    # The characters who left the game in the room while this scene ran.
+    left: frozenset[int]
+    # Then only somebody with a session holds the scene: a server that was killed took
+    # nobody off the grid, so a character can stand there with nobody playing it.
+    after_server_start: bool
+
+
 class PersonaPayload(TypedDict):
     """Persona data embedded in interaction payloads."""
 

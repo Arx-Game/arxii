@@ -28,6 +28,7 @@ from world.scenes.models import (
     SceneRound,
     SceneRoundParticipant,
 )
+from world.scenes.types import EmptySceneWait
 from world.vitals.services import tick_round_for_targets
 
 if TYPE_CHECKING:
@@ -747,19 +748,10 @@ def resolve_solo_abandoned_victims(
 EMPTY_SCENE_WAIT_SECONDS = 120
 
 
-@dataclass(frozen=True)
-class EmptySceneWait:
-    """The mark on a room whose scene may end soon.
-
-    ``left`` holds the characters who left the game there. It is None after a server start,
-    which does not know them. Then only somebody with a session holds the scene: a server that
-    was killed took nobody off the grid, so a character can stand there with nobody playing it.
-    """
-
-    left: frozenset[int] | None
-
-
-def finish_empty_scene_after_wait(room: ObjectDB, left: ObjectDB | None) -> None:  # noqa: OBJECTDB_PARAM
+def finish_empty_scene_after_wait(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    left: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+) -> None:
     """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
 
     A lost connection or a page loaded again must not end the scene at once. The wait is
@@ -767,17 +759,28 @@ def finish_empty_scene_after_wait(room: ObjectDB, left: ObjectDB | None) -> None
     timer does nothing. The timer dies with the server, and the next start arms it again
     (``wait_on_scenes_left_running``, with ``left`` None).
     """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is None:
+        return
     before = room.ndb.empty_scene_wait
-    known = before.left if before is not None else frozenset()
-    if left is None or known is None:
-        wait = EmptySceneWait(left=None)
-    else:
-        wait = EmptySceneWait(left=known | {left.pk})
+    if before is not None and before.scene_id != scene.pk:
+        before = None  # they left before this scene began
+    wait = EmptySceneWait(
+        scene_id=scene.pk,
+        left=(before.left if before is not None else frozenset())
+        | ({left.pk} if left is not None else frozenset()),
+        after_server_start=left is None or (before is not None and before.after_server_start),
+    )
     room.ndb.empty_scene_wait = wait
     delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, wait)
 
 
-def _finish_scene_still_empty(room: ObjectDB, wait: EmptySceneWait) -> None:  # noqa: OBJECTDB_PARAM
+def _finish_scene_still_empty(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the wait was started for
+    wait: EmptySceneWait,
+) -> None:
     if room.ndb.empty_scene_wait is not wait:
         return
     del room.ndb.empty_scene_wait
@@ -785,16 +788,19 @@ def _finish_scene_still_empty(room: ObjectDB, wait: EmptySceneWait) -> None:  # 
 
     run_safely(
         "finish_empty_scene",
-        lambda: maybe_finish_empty_scene(room, played_only=wait.left is None),
+        lambda: maybe_finish_empty_scene(room, played_only=wait.after_server_start),
     )
 
 
-def end_scene_left_to_a_stranger(room: ObjectDB, arriving: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+def end_scene_left_to_a_stranger(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    arriving: ObjectDB,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+) -> None:
     """End the private scene in ``room`` if ``arriving`` is alone there and no part of it.
 
     One pose makes its writer a participant, who may read the whole log. The people who left
     are not there to see who comes in, so a stranger gets a scene of their own. Part of it are
-    its participants, whoever left the game here during the wait, a guest of its event, and
+    its participants, whoever left the game here while it ran, a guest of its event, and
     whoever may read a line of it. A scene with no line kept holds nothing to read, and goes on.
 
     Asked when somebody plays ``arriving``: on walking in, and on entering the game. An NPC a
@@ -811,7 +817,7 @@ def end_scene_left_to_a_stranger(room: ObjectDB, arriving: ObjectDB) -> None:  #
     if scene is None or scene.is_viewable_by(account):
         return
     wait = room.ndb.empty_scene_wait
-    if wait is not None and wait.left is not None and arriving.pk in wait.left:
+    if wait is not None and wait.scene_id == scene.pk and arriving.pk in wait.left:
         return
     if scene.event_id is not None:
         persona = arriving.sheet_data.primary_persona

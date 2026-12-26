@@ -1692,9 +1692,9 @@ wait_on_scenes_left_running() -> None
 # Called when somebody who plays a character walks in (Room.at_object_receive) or enters the
 # game (Character.at_post_puppet). A pose makes its writer a participant, who reads the whole
 # log, so a stranger who is alone in the room of a private scene ends it. No stranger is a
-# participant, whoever left the game there during the wait (the mark on the room holds them),
-# a guest of the scene's event, or whoever may read a line of it. A public scene and a scene
-# with no line kept go on.
+# participant, whoever left the game there while the scene ran (EmptySceneWait, the mark on
+# the room, names the scene and holds them), a guest of the scene's event, or whoever may read
+# a line of it. A public scene and a scene with no line kept go on.
 end_scene_left_to_a_stranger(room, arriving) -> None
 ```
 
