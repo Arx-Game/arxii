@@ -252,7 +252,12 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     Every refusal comes before the first payment, the buyer's means for the whole price
     included, because a rollback does not restore a purse in memory (ADR-0008, #5757).
     """
-    from world.currency.services import require_funds, transfer  # noqa: PLC0415
+    from world.currency.services import (  # noqa: PLC0415
+        get_or_create_treasury,
+        lock_holders,
+        require_funds,
+        transfer,
+    )
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     # Two buyers at once: the second waits here and then reads the sale.
@@ -266,6 +271,9 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     # A trade of the same piece at once: it locks this row too, so one of the two waits.
     instance = ItemInstance.objects.select_for_update().get(pk=listing.item_instance_id)
     _check_seller_can_hand_over(listing, buyer)
+    cut = _host_cut(listing.stall, listing.price)
+    treasury = get_or_create_treasury(listing.stall.host_org) if cut else None
+    lock_holders(_purse(buyer), _purse(listing.seller_persona), *([treasury] if treasury else []))
     require_funds(_purse(buyer), listing.price)
     hand_item_over(instance, buyer.character_sheet, event=None)
     leave_contents(
@@ -274,15 +282,9 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
         stays=lambda inner: inner.holder_character_sheet_id != buyer.character_sheet_id,
     )
 
-    cut = _host_cut(listing.stall, listing.price)
     if listing.price > cut:
         _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
-    if cut:
-        from world.currency.models import OrganizationTreasury  # noqa: PLC0415
-
-        treasury, _ = OrganizationTreasury.objects.get_or_create(
-            organization=listing.stall.host_org
-        )
+    if treasury is not None:
         transfer(
             amount=cut,
             reason=f"stall cut: {listing.stall.name}",

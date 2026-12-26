@@ -13,7 +13,10 @@ export const tradeKeys = {
   open: (characterId: number | null) => [...tradeKeys.all, 'open', characterId] as const,
 };
 
-/** Read again all that a finished swap moved: the things held, the things worn, the purse. */
+/**
+ * Read again all that a finished swap moved: the things held, the things worn, the purse. A
+ * purchase and a commission on the market page move the same three.
+ */
 export function readSwapAgain(queryClient: QueryClient): void {
   readAgain(queryClient, inventoryKeys.all);
   readAgain(queryClient, ['equipped']);

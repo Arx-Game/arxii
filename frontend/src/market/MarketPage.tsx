@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
+import { readSwapAgain } from '@/trade/queries';
 import {
   dispatchMarketAction,
   finishingPassesQuery,
@@ -131,8 +132,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
       runMarketAction(characterId!, key, { listing_id: listing.id }),
     onSuccess: ({ message, data }, purchase) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-      void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
+      readSwapAgain(queryClient);
       if (purchase.key === 'market_buy_stock') return toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
       // The form that opens is the answer; the message gives the telnet line for it.
@@ -296,7 +296,7 @@ function FinishWareForm({
     onSuccess: (message) => {
       toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      readSwapAgain(queryClient);
       onFinished();
     },
     onError: (error: Error) => toast.error(error.message),

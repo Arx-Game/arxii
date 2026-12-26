@@ -76,7 +76,7 @@ with the seller (`holding.leave_contents`). What in it already belongs to the bu
 **A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls
 `prepare_craft` (every check of the work), takes the fee and then calls `perform_craft`.
-`purchase_ware` asks `currency.services.require_funds` for the whole price before it pays
+`purchase_ware` locks every purse it pays from and to (`currency.services.lock_holders`), then asks `currency.services.require_funds` for the whole price before it pays
 the seller and the stall's host in two transfers. A buyer whose crafter is short of action
 points or anima reads a line about the crafter, without the crafter's numbers (#5775).
 
