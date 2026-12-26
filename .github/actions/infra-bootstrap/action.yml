@@ -2,7 +2,7 @@ name: 'Infra bootstrap'
 description: >-
   Shared setup steps for the infra buttons (standup.yml, rehearse.yml; #2236
   review — previously byte-identical steps duplicated in both workflows).
-  Installs OpenTofu + Python + ansible-core + the project's Galaxy
+  Installs OpenTofu + Python + ansible-core + the project's Ansible
   collections, then writes the admin SSH private key to a 0600 file. The
   calling workflow MUST run actions/checkout BEFORE this action — a local
   composite action (referenced by path, `./.github/actions/...`) only
@@ -34,16 +34,10 @@ runs:
         set -euo pipefail
         # Pin major.minor; bump deliberately (not a floating latest).
         pip install --quiet "ansible-core==2.18.*"
-        # galaxy.ansible.com occasionally serves a malformed versions reply
-        # (2026-09-03: a v3 body with no `data` key, which ansible-core
-        # surfaces as "KeyError: 'results'"), and a single such reply used
-        # to fail the whole deploy. Three attempts with backoff. --no-cache
-        # so a bad reply is never written to the galaxy response cache and
-        # replayed by the retry; the runner is fresh, so the cache buys
-        # nothing anyway.
+        # The collections come from GitHub (see requirements.yml). Three attempts
+        # with a pause between them, so one dropped connection does not stop a deploy.
         for attempt in 1 2 3; do
-          if ansible-galaxy collection install --no-cache \
-               -r infra/ansible/requirements.yml; then
+          if ansible-galaxy collection install -r infra/ansible/requirements.yml; then
             break
           fi
           if [ "$attempt" -eq 3 ]; then
