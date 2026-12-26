@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { PageBoundary } from './components/PageBoundary';
 import { GMRoute } from './components/GMRoute';
 import { GuestOnlyRoute } from './components/GuestOnlyRoute';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -406,7 +406,7 @@ function App() {
           with the fallback. Catching inside Layout keeps the chrome alive;
           the root boundary remains the last resort. The path is its reset key, so
           an error on one page is gone on the next (#5788). */}
-      <ErrorBoundary resetKeys={[pathname]}>
+      <PageBoundary resetKeys={[pathname]}>
         <Routes>
           {/* #5137 — `/` is the Hall for every signed-in account, connected to
               the world or not (GatefoldPage), so there is no second Hall
@@ -1471,7 +1471,7 @@ function App() {
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-      </ErrorBoundary>
+      </PageBoundary>
       <CheckWheel />
       <Toaster />
       <DuelChallengeNotifier />

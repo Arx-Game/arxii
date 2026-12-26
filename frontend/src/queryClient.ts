@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, type Query } from '@tanstack/react-query';
 import { ApiError } from '@/lib/errors';
 
 /**
@@ -13,6 +13,23 @@ function retryTransientOnly(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
+/** When this tab last changed its character. What it read before then was for the old one. */
+let switchedAt = 0;
+export function keptAnswersAreForAnother(): void {
+  switchedAt = Date.now();
+}
+
+/**
+ * What `throwOnError: true` means here: a read that fails replaces the page only while the
+ * character has nothing to look at. A page that polls keeps what it already read, through a
+ * restart of the server too.
+ */
+function throwUnlessShown(_error: unknown, { state }: Pick<Query, 'state'>): boolean {
+  if (state.data === undefined) return true;
+  // An error from before the switch says nothing about the new character, who is asked for next.
+  return state.dataUpdatedAt < switchedAt && state.errorUpdatedAt >= switchedAt;
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -21,3 +38,12 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Every hook that says `throwOnError: true` gets the rule above.
+const withDefaults = queryClient.defaultQueryOptions.bind(queryClient);
+queryClient.defaultQueryOptions = ((options: Parameters<typeof withDefaults>[0]) => {
+  const defaulted = withDefaults(options);
+  return defaulted.throwOnError === true
+    ? { ...defaulted, throwOnError: throwUnlessShown }
+    : defaulted;
+}) as typeof queryClient.defaultQueryOptions;
