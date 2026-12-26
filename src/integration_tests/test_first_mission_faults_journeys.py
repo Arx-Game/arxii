@@ -38,10 +38,14 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     EffectTypeFactory,
     GiftFactory,
+    ResonanceFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     ThreadFactory,
+    ThreadPerkFactory,
 )
+from world.magic.services.creation_personalization import apply_creation_personalizations
+from world.magic.types.personalization import TechniquePersonalizationPick
 from world.missions.constants import (
     ExternalAct,
     GiverKind,
@@ -351,6 +355,40 @@ class NewcomerFirstMission(ComesAndGoes):
         self.walk(self.tamsin, "alley")
         self.assertFalse(Scene.objects.get(pk=kept).is_active)
 
+    @tag("regression")
+    def test_a_wait_ends_no_scene_but_its_own_and_is_not_cut_short(self) -> None:
+        """Regression for the wait of an empty room ending a scene that began meanwhile, and
+        for a scene lost to a page loaded again because the other person walked out."""
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
+
+        with self.subTest("the other one walks out while her page loads"):
+            scene_id = self.a_scene_in_the_yard()
+            self.telnet(self.tamsin, "feel Angry")
+            self.leave(self.tamsin)
+            self.walk(self.wren, "alley")
+            self.assertTrue(self.scene_runs(scene_id))
+            self.arrive(self.tamsin)
+            self.assertIn("angry", self.telnet(self.tamsin, "feel"))
+
+        with self.subTest("the same, and she does not come back"):
+            self.walk(self.wren, "yard")
+            self.leave(self.tamsin)
+            self.walk(self.wren, "alley")
+            self.clock.advance(120)
+            self.assertFalse(self.scene_runs(scene_id))
+
+        with self.subTest("staff end the scene, and another begins in the empty room"):
+            self.arrive(self.tamsin)
+            ended = self.a_scene_in_the_yard()
+            self.leave(self.tamsin)
+            staff = self.api(AccountFactory(username="warden", is_staff=True))
+            self.assertEqual(staff.post(f"/api/scenes/{ended}/finish/").status_code, 200)
+            begun = self.a_scene_in_the_yard()
+            self.clock.advance(120)
+            self.assertTrue(self.scene_runs(begun))
+
     def lines_read_by(self, character, scene_id: int) -> str:
         response = self.api_as(character).get(f"/api/interactions/?scene={scene_id}")
         self.assertEqual(response.status_code, 200, response.content)
@@ -495,9 +533,16 @@ class NewcomerFirstMission(ComesAndGoes):
     # -- 4. a step that asks for a woven thread -----------------------------------
 
     @tag("regression")
-    def test_the_thread_to_her_gift_is_not_a_thread_she_wove(self) -> None:
+    def test_the_threads_of_creation_are_no_threads_she_wove(self) -> None:
         """Regression for the step that asks for a woven thread ending the moment it was
-        given, on the Gift thread every new character starts with."""
+        given, on the Gift thread every new character starts with, or on the thread a perk
+        picked in creation comes with."""
+        perk = ThreadPerkFactory(target_kind=TargetKind.TECHNIQUE)
+        apply_creation_personalizations(
+            self.tamsin.sheet_data,
+            [TechniquePersonalizationPick(technique_id=self.sweep_id, perk_id=perk.pk)],
+            resonance=ResonanceFactory(name="Wrath"),
+        )
         self.hand_out(self.loom, self.tamsin)
         self.assertEqual(self.journal()["The Loom"]["status"], MissionStatus.ACTIVE)
         self.assertEqual(self.journal()["The Loom"]["current_node_key"], "start")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 from typing import TYPE_CHECKING
 
@@ -24,6 +24,7 @@ from world.scenes.constants import (
 )
 from world.scenes.models import (
     PendingSuddenHarm,
+    Scene,
     SceneActionDeclaration,
     SceneRound,
     SceneRoundParticipant,
@@ -748,6 +749,15 @@ def resolve_solo_abandoned_victims(
 EMPTY_SCENE_WAIT_SECONDS = 120
 
 
+def _wait_of(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    scene: Scene,
+) -> EmptySceneWait | None:
+    """The mark on ``room``, unless it is about a scene before this one."""
+    wait = room.ndb.empty_scene_wait
+    return wait if wait is not None and wait.scene_id == scene.pk else None
+
+
 def finish_empty_scene_after_wait(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
     left: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character of any typeclass
@@ -764,9 +774,7 @@ def finish_empty_scene_after_wait(
     scene = get_active_scene(room)
     if scene is None:
         return
-    before = room.ndb.empty_scene_wait
-    if before is not None and before.scene_id != scene.pk:
-        before = None  # they left before this scene began
+    before = _wait_of(room, scene)
     wait = EmptySceneWait(
         scene_id=scene.pk,
         left=(before.left if before is not None else frozenset())
@@ -781,14 +789,37 @@ def _finish_scene_still_empty(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the wait was started for
     wait: EmptySceneWait,
 ) -> None:
-    if room.ndb.empty_scene_wait is not wait:
-        return
-    # The mark stays: a scene that goes on still has to know who left the game during it.
     from world.player_submissions.services import run_safely  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+    scene = get_active_scene(room)
+    if scene is None or _wait_of(room, scene) is not wait:
+        return
+    room.ndb.empty_scene_wait = replace(wait, running=False)
     run_safely(
         "finish_empty_scene",
         lambda: maybe_finish_empty_scene(room, played_only=wait.after_server_start),
+    )
+
+
+def finish_scene_walked_out_of(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    leaving: ObjectDB,  # noqa: OBJECTDB_PARAM - whatever leaves a room
+) -> None:
+    """End ``room``'s scene at once when ``leaving`` was the last one there.
+
+    While a wait runs, somebody else may be back in a moment, so the wait decides.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is None:
+        return
+    wait = _wait_of(room, scene)
+    if wait is not None and wait.running:
+        return
+    maybe_finish_empty_scene(
+        room, leaving=leaving, played_only=wait is not None and wait.after_server_start
     )
 
 
@@ -816,8 +847,8 @@ def end_scene_left_to_a_stranger(
     scene = get_active_scene(room)
     if scene is None or scene.is_viewable_by(account):
         return
-    wait = room.ndb.empty_scene_wait
-    if wait is not None and wait.scene_id == scene.pk and arriving.pk in wait.left:
+    wait = _wait_of(room, scene)
+    if wait is not None and arriving.pk in wait.left:
         return
     if scene.event_id is not None:
         persona = arriving.sheet_data.primary_persona
@@ -836,7 +867,6 @@ def wait_on_scenes_left_running() -> None:
     scene of a running event is left to the event, which cannot be started a second time.
     """
     from world.events.constants import EventStatus  # noqa: PLC0415
-    from world.scenes.models import Scene  # noqa: PLC0415
 
     left_running = Scene.objects.filter(is_active=True, location__isnull=False)
     for scene in left_running.exclude(event__status=EventStatus.ACTIVE):
@@ -855,9 +885,9 @@ def maybe_finish_empty_scene(
     is puppeting does. With ``played_only`` nobody without a session counts.
 
     Mirrors ``resolve_solo_abandoned_victims``'s early-return and
-    exclude-the-departing-id pattern (#1361). Called from ``Room.at_object_leave``
-    (movement — fires before the mover actually leaves ``room.contents``, hence
-    ``leaving``), which ends an empty scene at once, and from
+    exclude-the-departing-id pattern (#1361). Called through
+    ``finish_scene_walked_out_of`` from ``Room.at_object_leave`` (movement — fires
+    before the mover actually leaves ``room.contents``, hence ``leaving``), and from
     ``finish_empty_scene_after_wait`` (a character who left the game, or a server
     start), which has nobody to leave out.
     """

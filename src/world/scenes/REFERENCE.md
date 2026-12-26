@@ -378,8 +378,9 @@ Key service functions for scene round lifecycle:
   sibling of `resolve_solo_abandoned_victims` — finishes the room's active
   `Scene` (via `finish_scene_full`) once no PC other than `leaving` remains in
   `room.contents`. With `played_only`, nobody without a session counts. Wired
-  into `Room.at_object_leave` (walking out), which ends an empty scene at once.
-  A character who leaves the game (`Character.at_post_unpuppet`) starts
+  into `Room.at_object_leave` (walking out) through
+  `finish_scene_walked_out_of(room, leaving)`, which ends an empty scene at once
+  unless the wait below is running. A character who leaves the game (`Character.at_post_unpuppet`) starts
   `finish_empty_scene_after_wait(room, left)`, which asks after
   `EMPTY_SCENE_WAIT_SECONDS`; `wait_on_scenes_left_running` starts the same wait
   at server start for every running scene but an active event's.

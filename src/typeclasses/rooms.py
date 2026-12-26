@@ -241,9 +241,9 @@ class Room(ObjectParent, DefaultRoom):
         resolve_unattended_plummets(self, departing=obj)
         # #1361: a departure may leave this room's active scene empty — finish it
         # immediately rather than leaving it open indefinitely.
-        from world.scenes.round_services import maybe_finish_empty_scene
+        from world.scenes.round_services import finish_scene_walked_out_of
 
-        maybe_finish_empty_scene(self, leaving=obj)
+        finish_scene_walked_out_of(self, obj)
         # #2356: remove a departing character from the room's speaker queue.
         if obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
             from world.scenes.models import Persona

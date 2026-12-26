@@ -1667,8 +1667,8 @@ from world.scenes.round_services import maybe_finish_empty_scene
 # Skips a scene with a live CombatEncounter/Battle attached (that scene's
 # lifecycle belongs to the encounter/battle outcome, not room emptiness — and
 # such scenes lack the account/participant data finish_scene_full needs).
-# Called from Room.at_object_leave (walking out), which ends an empty scene at once,
-# and from finish_empty_scene_after_wait once its wait is over.
+# Called from Room.at_object_leave (walking out) through finish_scene_walked_out_of, and
+# from finish_empty_scene_after_wait once its wait is over.
 maybe_finish_empty_scene(room, *, leaving=None, played_only=False) -> None
 ```
 
@@ -1676,15 +1676,20 @@ maybe_finish_empty_scene(room, *, leaving=None, played_only=False) -> None
 from world.scenes.round_services import (
     end_scene_left_to_a_stranger,
     finish_empty_scene_after_wait,
+    finish_scene_walked_out_of,
     wait_on_scenes_left_running,
 )
 
 # A character who leaves the game (a lost connection, a page loaded again, quitting) does
 # not end the scene at once: maybe_finish_empty_scene is asked about the room after
 # EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a mark on the room, so
-# only the latest departure's timer counts. The mark stays when the scene goes on, because
-# it holds who left the game during that scene. No table.
+# only the latest departure's timer counts, and only for the scene it was started for. The
+# mark stays when the scene goes on, because it holds who left the game during that scene.
+# A server start forgets it. No table.
 finish_empty_scene_after_wait(room, left) -> None
+# Walking out ends an empty scene at once. While a wait runs, the wait decides instead:
+# somebody whose page is loading may be back in a moment.
+finish_scene_walked_out_of(room, leaving) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
 # gets the wait again, and only a character with a session holds it there (a killed server
 # leaves characters on the grid). A scene nobody comes back to then ends. The scene of an

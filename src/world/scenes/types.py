@@ -30,9 +30,10 @@ class SceneLog:
 
 @dataclass(frozen=True)
 class EmptySceneWait:
-    """The mark on a room whose scene ends soon if nobody comes back. Kept in memory.
+    """The mark on a room whose scene somebody left by leaving the game. Kept in memory.
 
-    It stays when the scene goes on, because ``left`` holds for as long as the scene runs.
+    It stays when the wait is over and the scene goes on, because ``left`` holds for as long
+    as the scene runs.
     """
 
     scene_id: int
@@ -41,6 +42,8 @@ class EmptySceneWait:
     # Then only somebody with a session holds the scene: a server that was killed took
     # nobody off the grid, so a character can stand there with nobody playing it.
     after_server_start: bool
+    # The two minutes are not over yet.
+    running: bool = True
 
 
 class PersonaPayload(TypedDict):
