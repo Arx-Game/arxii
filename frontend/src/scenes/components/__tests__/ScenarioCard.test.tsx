@@ -62,10 +62,12 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
+const SCENE = makeSceneDetail({ id: 7 });
+
 describe('ScenarioCard', () => {
   it('renders nothing when there is no running scenario instance', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: null }) });
-    const { container } = render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    const { container } = render(<ScenarioCard scene={SCENE} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -73,19 +75,19 @@ describe('ScenarioCard', () => {
     useSceneScenarioQuery.mockReturnValue({
       data: buildPayload({ viewer_is_participant: false }),
     });
-    const { container } = render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    const { container } = render(<ScenarioCard scene={SCENE} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('renders nothing when the query returns null (denied or no scene)', () => {
     useSceneScenarioQuery.mockReturnValue({ data: null });
-    const { container } = render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    const { container } = render(<ScenarioCard scene={SCENE} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('renders the paused notice while a fight has the scenario paused', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ is_paused: true }) });
-    render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    render(<ScenarioCard scene={SCENE} />);
     expect(screen.getByTestId('scenario-card-paused')).toHaveTextContent(
       'A fight is underway. The scenario continues when it ends.'
     );
@@ -93,7 +95,7 @@ describe('ScenarioCard', () => {
 
   it('renders GroupBeatCard with the running instance for a participant', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: 55 }) });
-    render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    render(<ScenarioCard scene={SCENE} />);
     expect(screen.getByTestId('group-beat-card-stub')).toHaveTextContent(
       'instance:55 room:scene-7'
     );
@@ -101,7 +103,7 @@ describe('ScenarioCard', () => {
 
   it('Regression for #5686: an ending stays after the run is gone, until Continue', async () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: 55 }) });
-    const { rerender } = render(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    const { rerender } = render(<ScenarioCard scene={SCENE} />);
     const ending: EndedMission = {
       instanceId: 55,
       templateName: 'PLACEHOLDER The Weir',
@@ -122,7 +124,7 @@ describe('ScenarioCard', () => {
     useSceneScenarioQuery.mockReturnValue({
       data: buildPayload({ instance_id: null, viewer_is_participant: false }),
     });
-    rerender(<ScenarioCard scene={makeSceneDetail({ id: 7 })} />);
+    rerender(<ScenarioCard scene={SCENE} />);
     expect(screen.getByTestId('scenario-card')).toHaveTextContent(
       'PLACEHOLDER the weir is mended.'
     );

@@ -23,13 +23,7 @@ function line(overrides: Partial<Interaction> & { id: number }): Interaction {
   return makeInteraction({
     persona: { ...ALISE, thumbnail_url: '' },
     content: 'A word with you.',
-    mode: 'pose',
     timestamp: `2026-07-11T00:00:0${overrides.id}Z`,
-    scene: 1,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
     ...overrides,
   });
 }
