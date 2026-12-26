@@ -2035,6 +2035,10 @@ class OpeningASceneRoom(JourneyCase):
         boss.save(update_fields=["health"])
         self.assertEqual(check_and_advance_boss_phase(boss).phase_number, 2)
         self.assertIsNone(check_and_advance_boss_phase(boss))
+        boss.health = boss.max_health * 3 // 10
+        boss.save(update_fields=["health"])
+        self.assertEqual(check_and_advance_boss_phase(boss).phase_number, 3)
+        self.assertIsNone(check_and_advance_boss_phase(boss))
 
     def test_a_room_is_spun_up_entered_left_and_closed(self) -> None:
         self.assertIn(
