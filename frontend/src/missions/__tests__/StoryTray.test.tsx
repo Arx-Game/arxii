@@ -147,6 +147,30 @@ describe('StoryTray', () => {
   });
 });
 
+// Regression for "learn the anima ritual", which sent the player away from its teacher: a
+// step done by an act in the world has no option to pick and no place of its own.
+describe('a step that follows the character and offers no choice', () => {
+  it('does not say that the mission goes on in another place', async () => {
+    useJournalMock.mockReturnValue({
+      data: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...ACTIVE_ENTRY, compass_rooms: [], compass_anywhere: true }],
+      },
+      isLoading: false,
+    });
+    useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
+    render(withProviders(<StoryTray roomKey="Academy" />));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'The Merchant Debt' }));
+
+    expect(screen.queryByText(/another place/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('beat-not-here')).toHaveTextContent(
+      'There is no choice to make here. This step ends when the character does what it asks.'
+    );
+  });
+});
+
 describe('BeatCard', () => {
   beforeEach(() => {
     resolveMutate.mockClear();

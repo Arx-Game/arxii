@@ -122,6 +122,19 @@ describe('WelcomePanel', () => {
     expect(screen.queryByText(/have a character yet/)).not.toBeInTheDocument();
   });
 
+  // Regression for the front page, which read the same before and after staff answered.
+  it.each([
+    ['submitted', 'Wrenna submitted and awaiting review.'],
+    ['revisions_requested', 'Wrenna sent back for revisions.'],
+  ])('says where a %s application stands', (status, line) => {
+    mockUseDraft.mockReturnValue({ data: { id: 9 } as CharacterDraft });
+    mockUseDraftApplication.mockReturnValue({ data: { id: 3, draft_name: 'Wrenna', status } });
+    store.dispatch(setAccount({ ...mockAccount }));
+    renderWithProviders(<WelcomePanel />);
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
   // #5207: the application line was shown for any draft, submitted or not.
   it('offers to continue a draft that was never submitted, with no application line', () => {
     mockUseDraft.mockReturnValue({ data: { id: 9 } as CharacterDraft });
