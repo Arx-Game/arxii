@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { StakeRow } from '../../components/stakes/StakeRow';
-import { makeBeat, makeStake, makeTemplate } from './fixtures';
+import { makeStakedBeat, makeStake, makeTemplate } from './fixtures';
 import { toast } from 'sonner';
 
 vi.mock('../../queries', () => ({
@@ -72,7 +72,7 @@ describe('StakeRow', () => {
     makeMutationMocks();
     const stake = makeStake({ template: 5 });
 
-    renderWithProviders(<StakeRow stake={stake} beat={makeBeat()} />);
+    renderWithProviders(<StakeRow stake={stake} beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId(`stake-template-${stake.id}`)).toHaveTextContent('Courtly disfavor');
     expect(screen.getByTestId(`stub-branch-columns-${stake.id}`)).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('StakeRow', () => {
     makeMutationMocks();
     const stake = makeStake({ template: null });
 
-    renderWithProviders(<StakeRow stake={stake} beat={makeBeat()} />);
+    renderWithProviders(<StakeRow stake={stake} beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId(`stake-template-${stake.id}`)).toHaveTextContent('Custom stake');
   });
@@ -93,7 +93,7 @@ describe('StakeRow', () => {
     mockTemplates([]);
     const { update } = makeMutationMocks();
     const stake = makeStake({ severity: 1, player_summary: 'Old summary' });
-    const beat = makeBeat();
+    const beat = makeStakedBeat();
 
     renderWithProviders(<StakeRow stake={stake} beat={beat} />);
 
@@ -119,7 +119,7 @@ describe('StakeRow', () => {
     mockTemplates([]);
     const { del } = makeMutationMocks();
     const stake = makeStake();
-    const beat = makeBeat();
+    const beat = makeStakedBeat();
 
     renderWithProviders(<StakeRow stake={stake} beat={beat} />);
     await user.click(screen.getByTestId(`stake-delete-${stake.id}`));
@@ -136,7 +136,7 @@ describe('StakeRow', () => {
     });
     const stake = makeStake();
 
-    renderWithProviders(<StakeRow stake={stake} beat={makeBeat()} />);
+    renderWithProviders(<StakeRow stake={stake} beat={makeStakedBeat()} />);
     await user.click(screen.getByTestId(`stake-save-${stake.id}`));
 
     expect(toast.error).toHaveBeenCalledWith('column LOSS already has branch "surrendered"');
@@ -147,7 +147,7 @@ describe('StakeRow', () => {
     makeMutationMocks();
     const stake = makeStake();
 
-    renderWithProviders(<StakeRow stake={stake} beat={makeBeat()} disabled />);
+    renderWithProviders(<StakeRow stake={stake} beat={makeStakedBeat()} disabled />);
 
     expect(screen.getByTestId(`stake-save-${stake.id}`)).toBeDisabled();
     expect(screen.getByTestId(`stake-delete-${stake.id}`)).toBeDisabled();

@@ -6,6 +6,11 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { WorldBuilderArea, WorldBuilderAreaManager, WorldBuilderRoom } from '../../types';
 import { AreaPage } from '../AreaPage';
 import type { LatticeProps } from '../Lattice';
+import {
+  makeWorldBuilderArea,
+  makeWorldBuilderAreaManager,
+  makeWorldBuilderRoom,
+} from '@/test/utils/worldBuilderFixtures';
 
 vi.mock('../../queries', () => ({
   useRegionMapsQuery: vi.fn(() => ({ data: [] })),
@@ -36,90 +41,23 @@ vi.mock('../Lattice', () => ({
 
 const { useAreaManagerQuery, useWorldBuilderAreasQuery } = await import('../../queries');
 
-function makeArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
-  return {
-    id: 1,
-    name: 'Central Ward',
-    slug: null,
-    level: 30,
-    level_display: 'Ward',
-    origin: 'authored',
-    parent: null,
-    children_count: 1,
-    grid_x: null,
-    grid_y: null,
-    realm: null,
-    climate: null,
-    dominant_society: null,
-    effective_climate: null,
-    art_url: null,
-    description: '',
-    color: '',
-    permit_eligibility: 'open' as const,
-    ...overrides,
-  };
-}
-
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
-    id: 100,
+function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
+  return makeWorldBuilderRoom({
     name: 'City Center',
-    description: '',
-    is_public: true,
-    is_social_hub: false,
     is_outdoor: true,
     enclosure: 'open_air',
-    size_name: null,
     grid_x: null,
     grid_y: null,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
-    published_at: null,
-    needs_prose: false,
-    art_url: null,
-    stats: [],
-    area_id: 1,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
     ...overrides,
-  };
+  });
 }
 
-function makeManager(
+function areaManager(
   area: WorldBuilderArea,
   rooms: WorldBuilderRoom[] = []
 ): WorldBuilderAreaManager {
-  return {
+  return makeWorldBuilderAreaManager({
     area,
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
     breadcrumb: [
       {
         id: area.id,
@@ -131,21 +69,25 @@ function makeManager(
       },
     ],
     rooms,
-    resonances: [],
-    exits: [],
-  };
+  });
 }
 
-const ward = makeArea({ id: 1, name: 'Central Ward', level: 30, children_count: 1 });
-const foyer = makeArea({ id: 2, name: 'The Grand Foyer', level: 10, parent: 1, children_count: 0 });
-const cityCenter = makeRoom({ id: 100, name: 'City Center', area_id: 1, published_at: null });
-const foyerUnpublishedRoom = makeRoom({
+const ward = makeWorldBuilderArea();
+const foyer = makeWorldBuilderArea({
+  id: 2,
+  name: 'The Grand Foyer',
+  level: 10,
+  parent: 1,
+  children_count: 0,
+});
+const cityCenter = unplacedRoom({ id: 100, name: 'City Center', area_id: 1, published_at: null });
+const foyerUnpublishedRoom = unplacedRoom({
   id: 200,
   name: 'Gallery Stair',
   area_id: 2,
   published_at: null,
 });
-const foyerPublishedRoom = makeRoom({
+const foyerPublishedRoom = unplacedRoom({
   id: 201,
   name: 'Fountain Court',
   area_id: 2,
@@ -181,7 +123,7 @@ describe('AreaPage', () => {
 
   it('renders children (sub-areas and direct rooms) as ledger rows, and both as Lattice tiles', () => {
     mockQueries({
-      areaManagers: { 1: makeManager(ward, [cityCenter]) },
+      areaManagers: { 1: areaManager(ward, [cityCenter]) },
       wardChildren: [foyer],
     });
 
@@ -202,7 +144,7 @@ describe('AreaPage', () => {
   });
 
   it('descends into a child area on click', async () => {
-    mockQueries({ areaManagers: { 1: makeManager(ward, []) }, wardChildren: [foyer] });
+    mockQueries({ areaManagers: { 1: areaManager(ward, []) }, wardChildren: [foyer] });
     const onDescend = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={onDescend} onOpenAreaDoc={vi.fn()} />);
@@ -212,7 +154,7 @@ describe('AreaPage', () => {
   });
 
   it('opens a direct room as a room document on click', async () => {
-    mockQueries({ areaManagers: { 1: makeManager(ward, [cityCenter]) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(ward, [cityCenter]) }, wardChildren: [] });
     const onDescend = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={onDescend} onOpenAreaDoc={vi.fn()} />);
@@ -224,8 +166,8 @@ describe('AreaPage', () => {
   it("shows a BUILDING child's own room total alongside its unpublished count", () => {
     mockQueries({
       areaManagers: {
-        1: makeManager(ward, []),
-        2: makeManager(foyer, [foyerUnpublishedRoom, foyerPublishedRoom]),
+        1: areaManager(ward, []),
+        2: areaManager(foyer, [foyerUnpublishedRoom, foyerPublishedRoom]),
       },
       wardChildren: [foyer],
     });
@@ -237,7 +179,7 @@ describe('AreaPage', () => {
   });
 
   it('calls onOpenAreaDoc from the ✎ Edit affordance', async () => {
-    mockQueries({ areaManagers: { 1: makeManager(ward, []) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(ward, []) }, wardChildren: [] });
     const onOpenAreaDoc = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={vi.fn()} onOpenAreaDoc={onOpenAreaDoc} />);
@@ -248,7 +190,7 @@ describe('AreaPage', () => {
 
   it('skips the ledger entirely for a BUILDING-level area — rooms belong to the lattice', () => {
     mockQueries({
-      areaManagers: { 2: makeManager(foyer, [foyerUnpublishedRoom]) },
+      areaManagers: { 2: areaManager(foyer, [foyerUnpublishedRoom]) },
       wardChildren: [],
     });
 
@@ -261,7 +203,7 @@ describe('AreaPage', () => {
 
   it('opens a Lattice room tile as a room document', async () => {
     mockQueries({
-      areaManagers: { 2: makeManager(foyer, [foyerUnpublishedRoom]) },
+      areaManagers: { 2: areaManager(foyer, [foyerUnpublishedRoom]) },
       wardChildren: [],
     });
     const onDescend = vi.fn();
@@ -273,7 +215,7 @@ describe('AreaPage', () => {
   });
 
   it('passes highlightRoomId through to the Lattice as highlightTileId', () => {
-    mockQueries({ areaManagers: { 1: makeManager(ward, [cityCenter]) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(ward, [cityCenter]) }, wardChildren: [] });
 
     renderWithProviders(
       <AreaPage areaId={1} onDescend={vi.fn()} onOpenAreaDoc={vi.fn()} highlightRoomId={100} />
@@ -284,7 +226,7 @@ describe('AreaPage', () => {
 
   it('opens a Lattice area tile at its own level', async () => {
     mockQueries({
-      areaManagers: { 1: makeManager(ward, []) },
+      areaManagers: { 1: areaManager(ward, []) },
       wardChildren: [foyer],
     });
     const onDescend = vi.fn();

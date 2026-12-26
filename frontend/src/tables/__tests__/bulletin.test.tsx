@@ -42,6 +42,7 @@ vi.mock('@/stories/queries', () => ({
 
 import * as queries from '../queries';
 import * as storiesQueries from '@/stories/queries';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -62,21 +63,8 @@ function createWrapper() {
 // Fixture helpers
 // ---------------------------------------------------------------------------
 
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 3,
-    story_count: 2,
-    viewer_role: 'member',
-    ...overrides,
-  };
+function memberTable(overrides: Partial<GMTable> = {}): GMTable {
+  return makeGMTable({ member_count: 3, story_count: 2, viewer_role: 'member', ...overrides });
 }
 
 function makeReply(overrides: Partial<TableBulletinReply> = {}): TableBulletinReply {
@@ -132,7 +120,7 @@ describe('TableBulletin', () => {
   });
 
   it('renders Table-Wide section button', () => {
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('tab', { name: /table-wide/i })).toBeInTheDocument();
@@ -149,7 +137,7 @@ describe('TableBulletin', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof storiesQueries.useStoryList>);
 
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('tab', { name: /table-wide/i })).toBeInTheDocument();
@@ -158,21 +146,21 @@ describe('TableBulletin', () => {
   });
 
   it('shows empty state when no posts', () => {
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.getByText(/no posts in this section yet/i)).toBeInTheDocument();
   });
 
   it('shows New Post button for GM', () => {
-    const table = makeTable({ viewer_role: 'gm' });
+    const table = memberTable({ viewer_role: 'gm' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('button', { name: /\+ new post/i })).toBeInTheDocument();
   });
 
   it('hides New Post button for member', () => {
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.queryByRole('button', { name: /\+ new post/i })).not.toBeInTheDocument();
@@ -190,7 +178,7 @@ describe('TableBulletin', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof storiesQueries.useStoryList>);
 
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     const storyTab = screen.getByRole('tab', { name: /who am i\?/i });
@@ -216,7 +204,7 @@ describe('TableBulletin', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useBulletinPosts>);
 
-    const table = makeTable({ viewer_role: 'member' });
+    const table = memberTable({ viewer_role: 'member' });
     render(<TableBulletin table={table} />, { wrapper: createWrapper() });
 
     expect(screen.getByText('Session Recap')).toBeInTheDocument();

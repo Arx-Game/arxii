@@ -3,8 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { WorldBuilderArea, WorldBuilderAreaManager, WorldBuilderRoom } from '../../types';
+import type { WorldBuilderRoom } from '../../types';
 import { IndexRail } from '../IndexRail';
+import {
+  makeWorldBuilderArea,
+  makeWorldBuilderAreaManager,
+  makeWorldBuilderRoom,
+} from '@/test/utils/worldBuilderFixtures';
 
 interface MockAccount {
   is_staff?: boolean;
@@ -40,129 +45,47 @@ const {
   useUnfiledRoomsQuery,
 } = await import('../../queries');
 
-function makeArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
-  return {
-    id: 1,
-    name: 'Central Ward',
-    slug: null,
-    level: 30,
-    level_display: 'Ward',
-    origin: 'authored',
-    parent: null,
-    children_count: 1,
-    grid_x: null,
-    grid_y: null,
-    realm: null,
-    climate: null,
-    dominant_society: null,
-    effective_climate: null,
-    art_url: null,
-    description: '',
-    color: '',
-    permit_eligibility: 'open' as const,
-    ...overrides,
-  };
-}
-
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
+function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
+  return makeWorldBuilderRoom({
     id: 200,
     name: 'Gallery Stair',
-    description: '',
-    is_public: true,
-    is_social_hub: false,
-    is_outdoor: false,
     enclosure: 'roofed',
-    size_name: null,
     grid_x: null,
     grid_y: null,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
-    published_at: null,
-    needs_prose: false,
-    art_url: null,
-    stats: [],
     area_id: 2,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
     ...overrides,
-  };
+  });
 }
 
-function makeManager(
-  area: WorldBuilderArea,
-  rooms: WorldBuilderRoom[] = []
-): WorldBuilderAreaManager {
-  return {
-    area,
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
-    breadcrumb: [
-      {
-        id: area.id,
-        name: area.name,
-        level: area.level,
-        level_display: area.level_display,
-        grid_x: area.grid_x,
-        grid_y: area.grid_y,
-      },
-    ],
-    rooms,
-    resonances: [],
-    exits: [],
-  };
-}
-
-const ward = makeArea({ id: 1, name: 'Central Ward', level: 30, children_count: 1 });
-const foyer = makeArea({ id: 2, name: 'The Grand Foyer', level: 10, parent: 1, children_count: 0 });
-const unpublishedRoom = makeRoom({
+const ward = makeWorldBuilderArea();
+const foyer = makeWorldBuilderArea({
+  id: 2,
+  name: 'The Grand Foyer',
+  level: 10,
+  parent: 1,
+  children_count: 0,
+});
+const unpublishedRoom = unplacedRoom({
   id: 200,
   name: 'Gallery Stair',
   area_id: 2,
   published_at: null,
 });
-const publishedRoom = makeRoom({
+const publishedRoom = unplacedRoom({
   id: 201,
   name: 'Fountain Court',
   area_id: 2,
   published_at: '2026-01-01T00:00:00Z',
 });
 // A square that sits directly on the ward, beside its building (rooms live at any level).
-const wardSquare = makeRoom({
+const wardSquare = unplacedRoom({
   id: 202,
   name: 'Sentry Post',
   area_id: 1,
   published_at: null,
 });
 // A ward with neither buildings nor squares: the rail says what to plot on it.
-const emptyWard = makeArea({ id: 3, name: 'Eastern Ward', level: 30, children_count: 0 });
+const emptyWard = makeWorldBuilderArea({ id: 3, name: 'Eastern Ward', children_count: 0 });
 
 function mockQueries() {
   vi.mocked(useUnfiledRoomsQuery).mockReturnValue({ data: [] } as never);
@@ -178,15 +101,59 @@ function mockQueries() {
   vi.mocked(useAreaManagerQuery).mockImplementation((areaId) => {
     if (areaId === 2) {
       return {
-        data: makeManager(foyer, [unpublishedRoom, publishedRoom]),
+        data: makeWorldBuilderAreaManager({
+          area: foyer,
+          breadcrumb: [
+            {
+              id: foyer.id,
+              name: foyer.name,
+              level: foyer.level,
+              level_display: foyer.level_display,
+              grid_x: foyer.grid_x,
+              grid_y: foyer.grid_y,
+            },
+          ],
+          rooms: [unpublishedRoom, publishedRoom],
+        }),
         isLoading: false,
       } as never;
     }
     if (areaId === 1) {
-      return { data: makeManager(ward, [wardSquare]), isLoading: false } as never;
+      return {
+        data: makeWorldBuilderAreaManager({
+          area: ward,
+          breadcrumb: [
+            {
+              id: ward.id,
+              name: ward.name,
+              level: ward.level,
+              level_display: ward.level_display,
+              grid_x: ward.grid_x,
+              grid_y: ward.grid_y,
+            },
+          ],
+          rooms: [wardSquare],
+        }),
+        isLoading: false,
+      } as never;
     }
     if (areaId === 3) {
-      return { data: makeManager(emptyWard, []), isLoading: false } as never;
+      return {
+        data: makeWorldBuilderAreaManager({
+          area: emptyWard,
+          breadcrumb: [
+            {
+              id: emptyWard.id,
+              name: emptyWard.name,
+              level: emptyWard.level,
+              level_display: emptyWard.level_display,
+              grid_x: emptyWard.grid_x,
+              grid_y: emptyWard.grid_y,
+            },
+          ],
+        }),
+        isLoading: false,
+      } as never;
     }
     return { data: undefined, isLoading: false } as never;
   });
@@ -359,7 +326,12 @@ describe('IndexRail', () => {
   });
 
   it('offers the continents already on the ladder and links the picked one (#4242)', async () => {
-    const continent = makeArea({ id: 9, name: 'Catenys', level: 70, level_display: 'Continent' });
+    const continent = makeWorldBuilderArea({
+      id: 9,
+      name: 'Catenys',
+      level: 70,
+      level_display: 'Continent',
+    });
     vi.mocked(useWorldBuilderAreasQuery).mockImplementation(
       (params = {}) =>
         (params.hasParent === false

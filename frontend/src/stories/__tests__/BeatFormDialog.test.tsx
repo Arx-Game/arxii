@@ -201,6 +201,7 @@ import * as gmAdjudicationQueries from '@/gm-adjudication/queries';
 import * as gmQueries from '@/gm/queries';
 import * as missionsApi from '@/missions/api';
 import { toast } from 'sonner';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -529,40 +530,20 @@ describe('BeatFormDialog', () => {
 
   it('editing an npc_regard_at_least beat pre-populates both fields', () => {
     setupMocks();
-    const existingBeat = {
+    const existingBeat = makeBeat({
       id: 6,
       episode: 42,
-      predicate_type: 'npc_regard_at_least' as const,
+      predicate_type: 'npc_regard_at_least',
       required_npc_sheet: 42,
       required_standing: 5,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
       internal_description: 'NPC must regard the character well',
       player_hint: 'An NPC regard threshold',
-      player_resolution_text: undefined,
-      order: 1,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
-    };
+    });
 
     renderWithProviders(<BeatFormDialog {...defaultProps} beat={existingBeat} />);
 
@@ -729,38 +710,19 @@ describe('BeatFormDialog', () => {
 
   it('renders in edit mode pre-populated', () => {
     setupMocks();
-    const existingBeat = {
+    const existingBeat = makeBeat({
       id: 5,
       episode: 42,
-      predicate_type: 'character_level_at_least' as const,
+      predicate_type: 'character_level_at_least',
       required_level: 7,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
       internal_description: 'Must be at least level 7',
       player_hint: 'A level threshold',
-      player_resolution_text: undefined,
-      order: 1,
-      agm_eligible: false,
-      deadline: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
-    };
+    });
 
     renderWithProviders(<BeatFormDialog {...defaultProps} beat={existingBeat} />);
 
@@ -942,41 +904,21 @@ describe('BeatFormDialog', () => {
 
   it('prefills kind / advances / risk from an existing beat on edit', () => {
     setupMocks();
-    const existingBeat = {
+    const existingBeat = makeBeat({
       id: 6,
       episode: 42,
-      predicate_type: 'gm_marked' as const,
-      kind: 'requirement' as const,
+      kind: 'requirement',
       advances: false,
-      risk: 'high' as const,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
+      risk: 'high',
       internal_description: 'A requirement beat',
       player_hint: '',
-      player_resolution_text: undefined,
       order: 2,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
-    };
+    });
 
     renderWithProviders(<BeatFormDialog {...defaultProps} beat={existingBeat} />);
 
@@ -1067,43 +1009,23 @@ describe('BeatFormDialog', () => {
   // inside the staged-templates editor, threading the beat's own risk.
   // -------------------------------------------------------------------------
 
-  function makeFinderSituationBeat(overrides: Record<string, unknown> = {}) {
-    return {
+  function makeFinderSituationBeat(overrides: Partial<Beat> = {}) {
+    return makeBeat({
       id: 7,
       episode: 42,
-      predicate_type: 'gm_marked' as const,
-      kind: 'situation' as const,
+      kind: 'situation',
       advances: false,
-      risk: 'high' as const,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
+      risk: 'high',
       internal_description: 'A staged beat',
       player_hint: '',
-      player_resolution_text: undefined,
       order: 2,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
       ...overrides,
-    };
+    });
   }
 
   it('renders the finder inside the Session prep block and threads the beat risk (#3564)', async () => {

@@ -48,6 +48,7 @@ vi.mock('sonner', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -92,39 +93,6 @@ const episode: EpisodeList = {
   updated_at: '2026-01-01T00:00:00Z',
 } as EpisodeList;
 
-function makeBeat(overrides: Partial<Beat> = {}): Beat {
-  return {
-    id: 200,
-    episode: 100,
-    episode_title: 'The Reckoning',
-    chapter_title: 'Act I',
-    story_id: 1,
-    story_title: 'Who Am I?',
-    predicate_type: 'gm_marked',
-    outcome: 'unsatisfied',
-    visibility: 'hinted',
-    internal_description: 'The villain escapes or is captured',
-    player_hint: 'Confront the villain',
-    player_resolution_text: undefined,
-    order: 1,
-    required_level: undefined,
-    required_achievement: undefined,
-    required_condition_template: undefined,
-    required_codex_entry: undefined,
-    referenced_story: undefined,
-    referenced_milestone_type: undefined,
-    referenced_chapter: undefined,
-    referenced_episode: undefined,
-    required_points: undefined,
-    agm_eligible: false,
-    deadline: undefined,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-04-19T00:00:00Z',
-    can_mark: false,
-    ...overrides,
-  } as Beat;
-}
-
 // ---------------------------------------------------------------------------
 // Mock harness
 // ---------------------------------------------------------------------------
@@ -143,7 +111,7 @@ const noopMutation = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any;
 
-function setup({ beats = [makeBeat()] }: SetupOptions = {}) {
+function setup({ beats = [makeBeat({ id: 200, episode: 100, story_id: 1 })] }: SetupOptions = {}) {
   vi.mocked(queries.useChapterList).mockReturnValue({
     data: paginated([chapter]),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -195,7 +163,7 @@ describe('StoryAuthorTree "Stakes" chevron wiring (#3561)', () => {
 
   it('renders the StakesPanel stub for the right beat after clicking the chevron', async () => {
     const user = userEvent.setup();
-    setup({ beats: [makeBeat({ id: 321 })] });
+    setup({ beats: [makeBeat({ episode: 100, story_id: 1, id: 321 })] });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
     await expandEpisode(user);
