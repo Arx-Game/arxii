@@ -11,7 +11,7 @@ serializer to land on the created ``GMPrompt.interaction``.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 from django.urls import reverse
@@ -19,6 +19,7 @@ from rest_framework import status
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from evennia_extensions.factories import AccountFactory
+from world.checks.test_helpers import make_check_result
 from world.gm.models import GMPrompt
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -40,14 +41,6 @@ from world.scenes.tests.cast_test_helpers import (
 def _actor_user(character):
     """Return the account already selected for ``character``."""
     return character.db_account
-
-
-def _make_check_mock(success_level: int) -> MagicMock:
-    return MagicMock(
-        success_level=success_level,
-        outcome=None,
-        outcome_name="Success" if success_level > 0 else "Failure",
-    )
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -112,7 +105,7 @@ class EntranceTechniqueRestDispatchTests(CastScenarioMixin):
             scene=self.scene,
         )
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(3)):
+        with patch("actions.services.perform_check", return_value=make_check_result(3)):
             response = self._post(
                 {
                     "scene": self.scene.pk,
@@ -131,7 +124,7 @@ class EntranceTechniqueRestDispatchTests(CastScenarioMixin):
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(3)):
+        with patch("actions.services.perform_check", return_value=make_check_result(3)):
             response = self._post(
                 {
                     "scene": self.scene.pk,

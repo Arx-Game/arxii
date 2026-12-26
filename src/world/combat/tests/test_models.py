@@ -295,13 +295,11 @@ class CombatTechniqueIntegrationTests(TestCase):
 
     def test_combat_technique_resolution_importable(self) -> None:
         """Smoke test: CombatTechniqueResolution importable and constructible."""
-        from unittest.mock import MagicMock
-
-        from world.checks.types import CheckResult
+        from world.checks.test_helpers import make_check_result
         from world.combat.types import CombatTechniqueResolution
 
         res = CombatTechniqueResolution(
-            check_result=MagicMock(spec=CheckResult),
+            check_result=make_check_result(0),
             damage_results=[],
             applied_conditions=[],
             pull_flat_bonus=0,

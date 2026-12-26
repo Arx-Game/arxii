@@ -17,6 +17,7 @@ from evennia import create_object
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.models import CharacterSheet
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -46,17 +47,11 @@ from world.vitals.models import CharacterVitals
 
 def make_enhanced_result(action_key: str = "persuade") -> EnhancedSceneActionResult:
     """Build a minimal EnhancedSceneActionResult for mocking resolution outcomes."""
-    from unittest.mock import MagicMock  # noqa: PLC0415
 
     from actions.constants import ResolutionPhase  # noqa: PLC0415
     from actions.types import PendingActionResolution, StepResult  # noqa: PLC0415
-    from world.checks.test_helpers import make_check_double_recordable  # noqa: PLC0415
 
-    check_result = MagicMock()
-    check_result.outcome_name = "Success"
-    check_result.success_level = 1
-    check_result.outcome = None
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

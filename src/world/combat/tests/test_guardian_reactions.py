@@ -35,12 +35,12 @@ test_interpose_damage_path.py.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CombatManeuver, RiskLevel
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
@@ -64,9 +64,9 @@ def _make_vitals(participant, health: int = 100, max_health: int = 100) -> Chara
 
 def _clean_block_result(
     character: object, check_type: object, *args: object, **kwargs: object
-) -> SimpleNamespace:
+) -> CheckResult:
     """A roll result as ``perform_check`` returns one: it always names the check it rolled."""
-    return SimpleNamespace(success_level=2, outcome=None, check_type=check_type)
+    return make_check_result(2, check_type=check_type)
 
 
 @tag("postgres")  # apply_condition (capability grant) uses DISTINCT ON (PG-only)
@@ -132,7 +132,6 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
         """
         from evennia import create_object
 
-        from world.checks.types import CheckResult
         from world.conditions.factories import (
             ConditionCapabilityEffectFactory,
             ConditionTemplateFactory,
@@ -207,17 +206,7 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
 
         def _fake_perform_check(character, check_type, *args, **kwargs):
             captured_check_types.append(check_type.name)
-            return CheckResult(
-                check_type=check_type,
-                outcome=success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(success.success_level, outcome=success, check_type=check_type)
 
         from world.combat.services import apply_damage_to_participant
 
@@ -391,7 +380,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
 
         def _fake_perform_check(character, check_type, *args, **kwargs):
             captured_check_types.append(check_type)
-            return SimpleNamespace(success_level=2, outcome=None, check_type=check_type)
+            return make_check_result(2, check_type=check_type)
 
         with patch(
             "world.combat.services.perform_check",
@@ -445,7 +434,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
 
         def _fake_perform_check(character, check_type, *args, **kwargs):
             rolls.append({"check_type": check_type, **kwargs})
-            return SimpleNamespace(success_level=2, outcome=None, check_type=check_type)
+            return make_check_result(2, check_type=check_type)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check):
             apply_damage_to_participant(ally_participant, 40)

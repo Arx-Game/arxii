@@ -21,7 +21,8 @@ from django.test import TestCase, tag
 from actions.factories import ActionTemplateFactory
 from integration_tests.game_content.clash import ClashContent
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import (
     ClashActionSlot,
     ClashFlavor,
@@ -997,33 +998,16 @@ class AudereDuringClashTests(TestCase):
         mock from shadowing the clash check's forced outcome.
         """
         from world.checks.test_helpers import _consume_forced_outcome
-        from world.checks.types import CheckResult
 
-        fallback_result = CheckResult(
-            check_type=self.resilience_check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        fallback_result = make_check_result(
+            outcome.success_level, outcome=outcome, check_type=self.resilience_check_type
         )
 
         def _smart_perform_check(*args: object, **kwargs: object) -> CheckResult:
             forced = _consume_forced_outcome()
             if forced is not None:
-                return CheckResult(
-                    check_type=self.resilience_check_type,
-                    outcome=forced,
-                    chart=None,
-                    roller_rank=None,
-                    target_rank=None,
-                    rank_difference=0,
-                    trait_points=0,
-                    aspect_bonus=0,
-                    total_points=0,
+                return make_check_result(
+                    forced.success_level, outcome=forced, check_type=self.resilience_check_type
                 )
             return fallback_result
 

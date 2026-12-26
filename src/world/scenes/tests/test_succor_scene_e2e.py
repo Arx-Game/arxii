@@ -45,7 +45,7 @@ from django.test import TestCase, override_settings, tag
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.mechanics.succor_shared import SUCCOR_CHALLENGE_NAME
 from world.scenes.models import SceneActionDeclaration, SceneRoundParticipant
 from world.species.factories import ensure_sunlight_exposure_content
@@ -178,22 +178,11 @@ class SuccorSceneE2ETests(SeededLevelLadderMixin, TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_succor_blocks_sunlight_exposure_round_tick_damage(self, mock_check) -> None:
         """A clean-block graded outcome leaves the vampire's round-tick DoT fully covered."""
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
         from world.vitals.services import tick_round_for_targets
 
         clean = CheckOutcomeFactory(name="CleanSceneShelter", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=clean,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(clean.success_level, outcome=clean)
 
         health_before = self._vitals().health
         tick_round_for_targets([self.vampire], timing="end")

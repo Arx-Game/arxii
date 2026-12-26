@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
+from world.checks.test_helpers import make_check_result
 from world.combat.interpose_content import INTERPOSE_CHALLENGE_NAME
 from world.combat.services import apply_interpose_outcome, dispatch_interpose
 from world.mechanics.constants import ResolutionType
@@ -46,8 +47,7 @@ def _make_result(
     success_level: int,
 ) -> ChallengeResolutionResult:
     """Build a stub ChallengeResolutionResult for apply_interpose_outcome tests."""
-    check_result = MagicMock()
-    check_result.success_level = success_level
+    check_result = make_check_result(success_level)
 
     consequence = MagicMock()
 

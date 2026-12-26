@@ -26,7 +26,7 @@ from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
-from world.checks.test_helpers import make_check_double_recordable
+from world.checks.test_helpers import make_check_result
 from world.conditions.services import apply_condition, has_condition
 from world.magic.factories import (
     BerserkConditionTemplateFactory,
@@ -39,12 +39,7 @@ from world.scenes.factories import PersonaFactory, SceneFactory
 
 def _make_pending_resolution(*, success: bool = True) -> PendingActionResolution:
     """Minimal PendingActionResolution so the mocked check chain has a main_result."""
-    check_result = MagicMock()
-    check_result.success_level = 1 if success else -1
-    check_result.outcome = None
-    check_result.outcome_name = "Success" if success else "Failure"
-    check_result.outcome = None
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1 if success else -1)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,
@@ -203,7 +198,7 @@ class RestoreSenseConsentE2ETests(TestCase):
         # The talk-down check (consent template) and the remove-condition check both
         # succeed so the effect fires.
         mock_resolve.return_value = _make_pending_resolution(success=True)
-        mock_check.return_value = MagicMock(success_level=1, outcome=None)
+        mock_check.return_value = make_check_result(1)
 
         apply_condition(self.target_character, self.berserk)
         self.assertTrue(

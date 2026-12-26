@@ -11,7 +11,7 @@ from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactor
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.combat.aftermath import build_aftermath_digest, render_aftermath_digest
 from world.combat.beat_wiring import install_encounter_beat_trigger, wire_encounter_beat_triggers
 from world.combat.constants import (
@@ -94,17 +94,7 @@ class BuildAftermathDigestTests(_CompletionSeamTestBase):
             EncounterOutcome.DEFEAT, encounter.risk_level
         )
 
-        forced = CheckResult(
-            check_type=rule.check_type,
-            outcome=tier,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        forced = make_check_result(tier.success_level, outcome=tier, check_type=rule.check_type)
         with patch(
             "world.checks.consequence_resolution.perform_check",
             return_value=forced,

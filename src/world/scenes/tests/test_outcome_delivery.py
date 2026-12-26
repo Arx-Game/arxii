@@ -8,6 +8,7 @@ production entry points (``respond_to_action_request``, ``_resolve_treatment_req
 on commit, via ``deliver_outcome_interaction``.
 """
 
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
@@ -21,8 +22,7 @@ from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.factories import CheckTypeFactory
-from world.checks.types import CheckResult as RealCheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionInstanceFactory, TreatmentTemplateFactory
 from world.conditions.types import TreatmentOutcome
 from world.magic.factories import TechniqueFactory
@@ -44,19 +44,8 @@ from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 
 
 def _pending_resolution_with_chart(chart: object, outcome: object) -> PendingActionResolution:
-    """A PendingActionResolution whose check_result is a REAL CheckResult, so the wheel
-    can read its chart's bands (not a MagicMock)."""
-    check_result = RealCheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=outcome,
-        chart=chart,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    """A PendingActionResolution whose roll was on ``chart``, so the wheel can read its bands."""
+    check_result = replace(make_check_result(outcome.success_level, outcome=outcome), chart=chart)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,
@@ -71,16 +60,8 @@ def _pending_resolution_with_chart(chart: object, outcome: object) -> PendingAct
 def _pending_resolution_partial_success() -> PendingActionResolution:
     """A chart-less resolution whose outcome is a Partial Success -- success_level 0, so
     the old wording rendered it as "Failure (Partial Success)"."""
-    check_result = RealCheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=CheckOutcomeFactory(name="Partial Success", success_level=0),
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
+    check_result = make_check_result(
+        0, outcome=CheckOutcomeFactory(name="Partial Success", success_level=0)
     )
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
@@ -147,10 +128,9 @@ class _ScenePipelineTestCase(TestCase):
     def _accept(
         self, *, delivery: str = "", mock_resolve: MagicMock, outcome: object = None
     ) -> None:
-        """Accept an intimidate request; ``outcome`` is the stored outcome of its one roll.
+        """Accept an intimidate request; ``outcome`` is the outcome of its one roll.
 
-        A roll with no stored outcome has no text line, so a test that reads the line gives
-        the roll a saved ``CheckOutcome``.
+        A test that reads the roll's text line gives a named ``CheckOutcome``.
         """
         from world.scenes.tests.test_action_services import _make_pending_resolution
 

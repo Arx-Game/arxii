@@ -14,6 +14,7 @@ from actions.constants import ActionTargetType
 from evennia_extensions.factories import ObjectDBFactory
 from flows.constants import EventName
 from flows.events.payloads import TechniqueCastPayload, TechniquePreCastPayload
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -107,7 +108,7 @@ class AnimaDeductionTest(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -128,7 +129,7 @@ class AnimaDeductionTest(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -167,7 +168,7 @@ class EventEmissionTest(TestCase):
         svc_mod.emit_event = capturing
         try:
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -198,7 +199,7 @@ class EventEmissionTest(TestCase):
         svc_mod.emit_event = capturing
         try:
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -249,7 +250,7 @@ class ReactiveScarCancelTest(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             result = resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -290,7 +291,7 @@ class ReactiveScarCancelTest(TestCase):
         svc_mod.emit_event = capturing
         try:
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -332,7 +333,7 @@ class MishapTest(TestCase):
             patch.object(svc_mod, "select_mishap_pool", return_value=MagicMock()) as mock_select,
             patch.object(svc_mod, "_resolve_mishap", side_effect=capturing_mishap),
         ):
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -381,7 +382,7 @@ class FlatBonusPullCheckTest(TestCase):
         participant.character_sheet.character.combat_pulls.invalidate()
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -424,7 +425,7 @@ class FullHappyPathTest(TestCase):
         svc_mod.emit_event = capturing
         try:
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 result = resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -463,7 +464,7 @@ class CombatTargetPrerequisitesTest(TestCase):
         technique.target_prerequisites.add(prereq)
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             with self.assertRaises(InvalidCastTarget):
                 resolve_combat_technique(
                     participant=participant,
@@ -482,7 +483,7 @@ class CombatTargetPrerequisitesTest(TestCase):
         ObjectPropertyFactory(object=opponent.objectdb, property=prereq.property)
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -513,7 +514,7 @@ class CombatTargetPrerequisitesTest(TestCase):
         technique.target_prerequisites.add(prereq)
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             with self.assertRaises(InvalidCastTarget):
                 resolve_combat_technique(
                     participant=participant,
@@ -541,7 +542,7 @@ class CombatTargetPrerequisitesTest(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -627,7 +628,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             result = resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -710,7 +711,7 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
         ThreadFactory(owner=subject_sheet, level=110, as_covenant_role_thread=role)
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             result = resolve_combat_technique(
                 participant=participant,
                 action=action,
@@ -777,7 +778,7 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
         ThreadFactory(owner=subject_sheet, level=5)
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
+            mock_perform.return_value = make_check_result(2)
             result = resolve_combat_technique(
                 participant=participant,
                 action=action,

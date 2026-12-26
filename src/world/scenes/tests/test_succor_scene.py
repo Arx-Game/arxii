@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.mechanics.constants import ResolutionType
 from world.scenes.constants import RoundStatus, SceneRoundMode, SceneRoundParticipantStatus
 from world.scenes.factories import SceneRoundFactory, SceneRoundParticipantFactory
@@ -142,7 +143,7 @@ class SceneSuccorCoverCachingSurvivesResolutionSweepTests(TestCase):
         # SceneActionDeclaration.succor_resolution field default (None) nor the
         # no-cover fallback (1.0), so caching it proves a real resolution happened.
         fake_result = MagicMock()
-        fake_result.check_result = MagicMock(success_level=0, outcome=None)
+        fake_result.check_result = make_check_result(0)
         fake_result.resolution_type = ResolutionType.PERSONAL
 
         def _fake_dispatch(*args, **kwargs):
