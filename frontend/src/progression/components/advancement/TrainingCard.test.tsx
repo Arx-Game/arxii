@@ -124,7 +124,7 @@ describe('TrainingCard', () => {
     });
     renderWithProviders(<TrainingCard />);
     expect(screen.getByTestId('training-mentor-line')).toHaveTextContent(
-      'Mentor: Drusa Kell · waiting for Drusa Kell to agree'
+      'Mentor: Drusa Kell waiting for Drusa Kell to agree'
     );
   });
 

@@ -162,10 +162,7 @@ XP = OwnedOutput(
         # The model methods the seams call; they are the writers, not deciders.
         "world/progression/models/",
     ),
-    grandfathered={
-        # cross_thread_xp_lock spends XP by writing total_spent by hand.
-        "world/magic/services/threads.py": 1,
-    },
+    grandfathered={},
 )
 
 RESONANCE = OwnedOutput(
@@ -271,14 +268,11 @@ CONDITIONS = OwnedOutput(
     allowed=("world/conditions/",),
     grandfathered={
         "world/areas/positioning/plummet.py": 2,
-        "world/combat/services/upkeep/upkeep.py": 2,
-        "world/game_clock/tasks.py": 1,
         "world/magic/services/corruption.py": 1,
-        "world/magic/services/effect_handlers.py": 1,
         "world/magic/services/resonance_environment.py": 2,
-        "world/magic/services/soul_tether.py": 3,
+        "world/magic/services/soul_tether.py": 2,
         "world/vitals/aging.py": 1,
-        "world/vitals/services.py": 2,
+        "world/vitals/services.py": 1,
     },
 )
 

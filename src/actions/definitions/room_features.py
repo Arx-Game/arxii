@@ -13,8 +13,6 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.utils import timezone
-
 from actions.base import Action
 from actions.definitions.doors import ExitHere
 from actions.definitions.state_refusals import cannot_now
@@ -41,7 +39,7 @@ if TYPE_CHECKING:
 
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_NOT_STANDING = "You don't have standing to build here."
-_MSG_WRONG_MECHANISM = "This feature kind cannot be installed via a project."
+_MSG_WRONG_MECHANISM = "A project cannot install this kind of feature."
 _MSG_NOT_AN_UPGRADE = "That would not be an upgrade."
 
 #: Placeholder tuning — content pass owns real per-kind values later.
@@ -232,8 +230,8 @@ class StartRoomFeatureProjectAction(Action):
         """
         if target_level > feature_kind.max_level:
             return (
-                f"Level {target_level} exceeds this feature kind's maximum of "
-                f"{feature_kind.max_level}."
+                f"Level {target_level} is too high. The highest level for this kind of "
+                f"feature is {feature_kind.max_level}."
             )
         if existing is None:
             if feature_kind.install_mechanism != RoomFeatureInstallMechanism.PROJECT:
@@ -247,11 +245,9 @@ class StartRoomFeatureProjectAction(Action):
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.projects.constants import (  # noqa: PLC0415
-            CompletionMode,
             ProjectKind,
-            ProjectStatus,
         )
-        from world.projects.models import Project  # noqa: PLC0415
+        from world.projects.services import open_project  # noqa: PLC0415
         from world.room_features.models import (  # noqa: PLC0415
             RoomFeatureInstance,
             RoomFeatureProgressionDetails,
@@ -274,14 +270,10 @@ class StartRoomFeatureProjectAction(Action):
         if rejection is not None:
             return ActionResult(success=False, message=rejection)
 
-        now = timezone.now()
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.ROOM_FEATURE_PROGRESSION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
+            lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
             description=f"Install/upgrade {feature_kind.name} to level {target_level}",
         )
@@ -458,6 +450,7 @@ class StartDefenseInstallationAction(Action):
         persona: Any, target_level: int, kwargs: dict
     ) -> tuple[Any, str | None]:
         """Resolve the exit bars target; returns ``(target_exit_profile, rejection)``."""
+        from world.apartments.doors import exits_bars_go_on  # noqa: PLC0415
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.room_features.services import can_modify_room_features  # noqa: PLC0415
 
@@ -468,8 +461,11 @@ class StartDefenseInstallationAction(Action):
             return None, _MSG_NOT_STANDING
 
         target_exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
-        existing = ExitBarsDetails.objects.filter(exit_profile=target_exit_profile).active().first()
-        if existing is not None and target_level <= existing.level:
+        halves = exits_bars_go_on(exit_obj, persona)
+        raised = ExitBarsDetails.objects.filter(
+            exit_profile_id__in=[each.pk for each in halves], level__gte=target_level
+        ).active()
+        if raised.count() == len(halves):
             return None, _MSG_NOT_AN_UPGRADE
         return target_exit_profile, None
 
@@ -530,11 +526,9 @@ class StartDefenseInstallationAction(Action):
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.projects.constants import (  # noqa: PLC0415
-            CompletionMode,
             ProjectKind,
-            ProjectStatus,
         )
-        from world.projects.models import Project  # noqa: PLC0415
+        from world.projects.services import open_project  # noqa: PLC0415
         from world.room_features.models import DefenseProgressionDetails  # noqa: PLC0415
 
         defense_kind = _DEFENSE_KINDS[kwargs["kind"]]
@@ -571,14 +565,10 @@ class StartDefenseInstallationAction(Action):
 
         reaction_damage_amount = kwargs.get("damage") or 0
 
-        now = timezone.now()
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.ROOM_DEFENSE_INSTALLATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
+            lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
             description=f"Install/upgrade {defense_kind} to level {target_level}",
         )

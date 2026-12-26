@@ -308,11 +308,10 @@ class AnAcceptedOfferTheTreatmentRefuses(JourneyCase):
         self.seed_social_engagement()
 
     def accept(self, offer: SceneActionRequest):
-        return self.api(self.account_of(self.sefa)).post(
+        return self.api_as(self.sefa).post(
             reverse("sceneactionrequest-respond", args=[offer.pk]),
             {"decision": "accept"},
             format="json",
-            headers={"X-Character-ID": str(self.sefa.pk)},
         )
 
     def test_the_refusal_reaches_her_and_the_offer_stays_open(self) -> None:

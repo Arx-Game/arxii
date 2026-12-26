@@ -594,7 +594,7 @@ Delivered:
   individually even though `RosterViewSet` already hid the *shelf* from non-staff —
   now excludes `RosterType.NPC` entries from the general queryset (staff and the
   entry's own tenure holder still see them).
-- **Frontend**: a "My NPCs" block on `GMDashboardPage` (own NPC tenures, name + sheet
+- **Frontend**: an "NPCs" block on `GMDashboardPage` (own NPC tenures, name + sheet
   link) plus a mint dialog dispatching `mint_story_npc`.
 - **Deferred** (stated, not an oversight): no self-service release/retire action to
   free a cap slot yet — staff ends the `RosterTenure` in admin. Mid-weight statting

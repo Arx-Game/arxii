@@ -60,13 +60,7 @@ export function EventEditForm({ event }: EventEditFormProps) {
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-2">
         <Label htmlFor="event-name">Event Name *</Label>
-        <Input
-          id="event-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="The Duchess's Coronation Ball"
-          required
-        />
+        <Input id="event-name" value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
 
       <div className="space-y-2">
@@ -75,7 +69,6 @@ export function EventEditForm({ event }: EventEditFormProps) {
           id="event-desc"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="What is this event about?"
           rows={3}
         />
       </div>

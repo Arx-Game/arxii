@@ -320,7 +320,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
           />
           <div className="grid min-h-[4rem] gap-1" aria-live="polite">
             {searchTerm.trim().length < 2 && (
-              <p className="font-body text-xs italic text-muted-foreground">
+              <p className="font-serif text-xs italic text-muted-foreground">
                 Type at least 2 characters…
               </p>
             )}
@@ -352,7 +352,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
               </button>
             ))}
           </div>
-          <p className="text-right font-body text-xs italic text-muted-foreground">
+          <p className="text-right font-serif text-xs italic text-muted-foreground">
             searches every room inside your warrant
           </p>
         </DialogContent>

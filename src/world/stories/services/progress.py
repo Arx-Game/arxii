@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.stories.constants import StoryOwner
+from world.stories.types import StoryStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -60,10 +61,30 @@ def advance_progress_to_episode(
 
     All three progress models have the same (current_episode,
     last_advanced_at auto_now) shape. This wrapper keeps callers free of
-    isinstance checks.
+    isinstance checks. A story placed on an episode starts to run here.
     """
     progress.current_episode = target_episode
     progress.save(update_fields=["current_episode", "last_advanced_at"])
+    activate_running_story(progress.story)
+
+
+def activate_running_story(story: Story) -> None:
+    """Make an inactive story ACTIVE once it runs: it has a GM and stands on an episode (#5764).
+
+    Called at the two moments that can complete the pair, whichever comes last: the story is
+    placed on an episode (``advance_progress_to_episode``) or gets its GM
+    (``tables.assign_story_to_table``). A Global story is run by staff and needs no table. A
+    story that ended or was called off keeps its status.
+    """
+    if story.status != StoryStatus.INACTIVE:
+        return
+    if story.primary_table_id is None and story.owner != StoryOwner.GLOBAL:
+        return
+    progress = get_active_progress_for_story(story)
+    if progress is None or progress.current_episode_id is None:
+        return
+    story.status = StoryStatus.ACTIVE
+    story.save(update_fields=["status", "updated_at"])
 
 
 def create_character_progress(

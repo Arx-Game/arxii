@@ -83,12 +83,11 @@ See `references/design.md` for
 the full design: phase-detection table, CI watch cadence, bail conditions,
 cross-issue overlap detection, token scopes, distribution model.
 
-## Screenshots on an issue or PR
+## Pictures of a changed screen
 
-`just shot-post <issue-or-pr> <png>...` (`tools/shot_post.sh`, #5310) pushes the
-images to `refs/evidence/<n>/<stamp>`, which touches no branch, and comments with
-links by commit SHA. On a PR number it also writes them into the PR body under a
-`## Screenshots` heading. Take the PNGs from the running app with `just shot`. See
+CI takes them (ADR-5745). A PR that changes a screen adds or changes a spec in
+`frontend/e2e/evidence/`; the `frontend-e2e` job runs it and links a page with its
+pictures in the job summary. `just shot` is for looking at a page locally. See
 `references/evidence-screenshots-not-in-main.md`.
 
 ## Updating

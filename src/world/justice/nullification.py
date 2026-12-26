@@ -17,11 +17,7 @@ from world.justice.models import AccusationCrimeClaim, AccusationNullification
 if TYPE_CHECKING:
     from world.secrets.models import Secret
 
-# Authored-by-agent prose — PLACEHOLDER for Apostate's rewrite.
-_AUTHORSHIP_CONTENT = (
-    "PLACEHOLDER The scandal was manufactured — stitched together and fed to the "
-    "rumor mill by {framer}."
-)
+_AUTHORSHIP_CONTENT = "{framer} made up this scandal and spread it."
 
 
 def nullify_accusation(secret: Secret) -> AccusationNullification:
@@ -35,8 +31,9 @@ def nullify_accusation(secret: Secret) -> AccusationNullification:
        (already-minted heat decays out on its own — the mud takes time to dry).
     4. **The falseness becomes a fact** — when the accusation has an author, mint an
        ACTION_ANCHORED authorship secret *about the framer* (granted to NO ONE) and
-       plant its own, harder counter-clue in the hubs where the rumor circulated —
-       the author-unmask trail that arms the consent-gated denounce/backfire.
+       plant its own, harder counter-clue in the hubs where the rumor circulated,
+       from its hottest area on, up to ``ACCUSATION_CLUE_HUB_CAP`` hubs in all — the
+       author-unmask trail that arms the consent-gated denounce/backfire.
     """
     from world.secrets.models import SecretGossip  # noqa: PLC0415
     from world.secrets.services import reverse_secret_exposure  # noqa: PLC0415
@@ -47,7 +44,9 @@ def nullify_accusation(secret: Secret) -> AccusationNullification:
 
     reverse_secret_exposure(secret)
 
-    gossip_rows = list(SecretGossip.objects.filter(secret=secret))
+    # Hottest first: the authorship trail has a few hubs to lie in, and fills them from the
+    # area where the rumor was loudest (#5710).
+    gossip_rows = list(SecretGossip.objects.filter(secret=secret).order_by("-heat", "pk"))
     for row in gossip_rows:
         if row.heat:
             row.heat = 0
@@ -85,7 +84,7 @@ def _mint_authorship_secret(secret: Secret, reaches: list) -> Secret | None:
         subject_persona=secret.author_persona,
         provenance=SecretProvenance.ACTION_ANCHORED,
         level=SecretLevel.WHISPERS,
-        content=_AUTHORSHIP_CONTENT.format(framer=secret.author_persona),
+        content=_AUTHORSHIP_CONTENT.format(framer=secret.author_persona.name),
     )
     # The framer's level, plus one for each grade of the charge above the first (#5405).
     level = get_character_path_level(framer_sheet.character) + max(0, secret.level - 1)

@@ -206,7 +206,8 @@ NPC/automated by design tenet (#2378).
   Full compensating reputation reversal (`secrets.reverse_secret_exposure`), gossip heat
   zeroed, the claim retracted (`AccusationCrimeClaim.retracted_at` — no further accrual;
   existing heat decays), and the falseness minted as an ACTION_ANCHORED **authorship
-  secret about the framer** (granted to no one) with its own counter-clue — the
+  secret about the framer** (granted to no one) with its own counter-clue, in three hubs at
+  most across every area the rumor reached, the hottest area first (#5710) — the
   author-unmask trail, at the framer's level plus one for each grade of the charge above the
   first (#5405).
 - **Denounce** (`denounce.py`, `models.DenounceRecord`): the consent-gated backfire.
@@ -249,8 +250,14 @@ history in that area — a count of prior TRIED, non-acquitted cases
 past re-exile, both terminal kinds) climbs organically across repeat offenses
 rather than resetting to 0 on every fresh capture.
 
-**The trial waits on the captive** (`initiate_trial`) — argument checks by the accused
-plus helpers (`submit_exculpatory`; a threshold releases outright; a manufactured
+**The trial waits on the captive** (`initiate_trial`) — an argument check by the accused.
+The service also rolls one for each of its `helpers`, but nothing fills that list: the trial
+request takes no helper, because nothing asks a character whether they will speak (#5690).
+Others help beforehand, with evidence (`submit_exculpatory`: a character submits once in a
+case, real or manufactured, whatever face they wear, and a player's other characters submit
+nothing for the one who is accused, though the accused may; real evidence carries a fixed
+weight; a manufactured submission is worth what the submitter's "Forge Evidence" check comes to,
+#5728; a threshold releases outright; a manufactured
 submission later exposed backfires on the SUBMITTER, never the accused). A FULL
 verdict's sentence (`_apply_sentence`) scales with prosecution weight through
 `_default_kind_and_amount`'s bands (FINE → HUMILIATION → EXILE/BRIG_TERM → terminal),
@@ -260,6 +267,8 @@ EXECUTION/BANISHMENT unless the terminal conditions independently hold (max weig
 an exhausted case, `failed_outs >= EXECUTION_MIN_FAILED_OUTS`), and even then
 `sentences.terminal_kind_for` downgrades EXECUTION to BANISHMENT for a PC who hasn't
 opted into lethal consequences (ADR-0233 amends ADR-0023's scope note for this fork).
+Evidence and the trial lock the case's row and then read its status (`_lock_open_case`), so
+evidence that comes while the trial is heard is refused.
 `initiate_trial` hands the resolved case to `sentences.schedule_sentence` and fires
 `notifications.notify_verdict_safely`.
 
@@ -276,7 +285,7 @@ here when the scar system exposes a minting API) atop a TEMPORARY reputational
 layer that fades at `HUMILIATION_TERM_DAYS` — the prestige hit (restored by
 `sentence_sweep_tick`'s restore leg, below) plus a persona-scoped examine/profile
 explanation, `active_humiliation_mark`, surfaced as `PersonaSerializer
-.humiliation_mark` (`world/scenes/serializers.py`) with neutral PLACEHOLDER copy
+.humiliation_mark` (`world/scenes/serializers.py`) with neutral copy
 (`constants.HUMILIATION_MARK_EXPLANATION` — never what the humiliation was, same
 rule as `apply_humiliation`). BRIG_TERM holds until `JusticeCase.sentence_ends_at`
 with a best-effort brig-visitation advert (`notifications.notify_brig_visitation`, OOC
@@ -403,8 +412,9 @@ seeded but INERT (substituted for `BRIG_TERM` at consult time) pending TehomCD's
 substrate; **magical-detection wiring** for `is_magically_concealed` (TehomCD, seam
 above); **the humiliation brand itself** — `mint_humiliation_brand` is a documented
 no-op seam pending TehomCD's scar-minting API (#2378 follow-up, ADR-0236); **realm
-sentencing-ladder content, execution-method prose, and every PLACEHOLDER copy string
-in the sentencing paths above** (lore/Apostate pass); **humiliation prose
+sentencing-ladder content, execution-method prose, and the lines players read in the
+sentencing paths above** (lore/Apostate pass: `HUMILIATION_MARK_EXPLANATION` and the
+sentence, verdict and imprisonment notices in `world/justice/notifications.py`); **humiliation prose
 specifically** stays Apostate-authored only — the mechanics hooks (`apply_humiliation`,
 `HUMILIATION_MARK_EXPLANATION`) are neutral by design and never narrative.
 

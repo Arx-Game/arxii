@@ -20,7 +20,8 @@ start and the spend are added: finalize writes it and the waiting sheet shows it
 Tradition, style or Path changes: a style the Tradition does not teach is cleared, points
 allocated to a skill the draft is no longer offered (another style's skill, or an affinity
 skill the Tradition does not teach) are dropped, and points on the Path's skill beyond
-what it can still take above its start are trimmed.
+what it can still take above its start are trimmed. ``drop_unoffered_tradition`` clears the
+Tradition itself when a changed beginning does not offer it (#5773).
 """
 
 from __future__ import annotations
@@ -119,6 +120,29 @@ def taught_styles(draft: CharacterDraft) -> QuerySet[CombatStyle]:
     if draft.selected_tradition_id is None:
         return CombatStyle.objects.none()
     return CombatStyle.objects.filter(taught_by__pk=draft.selected_tradition_id).order_by("name")
+
+
+def tradition_is_offered(draft: CharacterDraft) -> bool:
+    """Whether the draft's beginning offers the Tradition it holds (#5773)."""
+    from world.character_creation.offers import slate_state  # noqa: PLC0415
+
+    beginning, tradition = draft.selected_beginnings, draft.selected_tradition
+    if beginning is None or tradition is None or not tradition.is_active:
+        return False
+    return slate_state(beginning, tradition) is not None
+
+
+def drop_unoffered_tradition(draft: CharacterDraft) -> None:
+    """Clear a Tradition the draft's beginning does not offer, and what hangs on it (#5773).
+
+    Called when the starting realm, the beginning or the species changes. The card the
+    Tradition carried leaves in ``reconcile_offer_picks``, which every draft save runs.
+    """
+    if draft.selected_tradition_id is None or tradition_is_offered(draft):
+        return
+    draft.selected_tradition = None
+    draft.save(update_fields=["selected_tradition"])
+    reconcile_magic_training(draft)
 
 
 def reconcile_magic_training(draft: CharacterDraft) -> None:

@@ -228,7 +228,7 @@ function card(group: Locator, name: string) {
 function stepEntry(page: Page) {
   return page
     .locator('details.entry')
-    .filter({ has: page.locator('.entry-name', { hasText: 'Your Resonance' }) });
+    .filter({ has: page.locator('.entry-name', { hasText: /^Resonance$/ }) });
 }
 
 /**
@@ -357,13 +357,13 @@ test.describe('what gives a character strength', () => {
     }
     await expect(step.locator('.strength-skipped')).toHaveCount(0);
     await shot(step, 'built-screen1-first-pick-step-open.png');
-    // The frame around the step: the funnel entry "Your Resonance", open, with its heading and
+    // The frame around the step: the funnel entry "Resonance", open, with its heading and
     // its place in the funnel, and the step inside it.
     const frame = page
       .locator('ul[aria-label="Gift steps"] > li')
-      .filter({ has: page.locator('.entry-name', { hasText: 'Your Resonance' }) });
+      .filter({ has: page.locator('.entry-name', { hasText: /^Resonance$/ }) });
     await expect(frame.locator('details.entry')).toHaveAttribute('open', '');
-    await expect(frame.locator('.entry-name')).toHaveText('Your Resonance');
+    await expect(frame.locator('.entry-name')).toHaveText('Resonance');
     // The Resonance is the last step: creation asks for no Anima Check (#5394).
     await expect(frame.locator('.entry-tag')).toContainText('Step 4 of 4');
     await expect(frame.locator('.strength-step')).toBeVisible();
@@ -401,9 +401,11 @@ test.describe('what gives a character strength', () => {
     // resonances of their own. Each named one is offered above.
     await expect(outwards(page).locator('[aria-pressed="true"]')).toHaveCount(0);
     await expect(slider).toBeDisabled();
-    // She chose a side and has not picked from it yet: the step does not tell her there is
-    // no second pick.
-    await expect(step.locator('.strength-skipped')).toHaveCount(0);
+    // She chose a side and has not picked from it yet: the step asks for the pick (#5746) and
+    // does not tell her there is no second one.
+    await expect(step.locator('.strength-skipped')).toHaveText(
+      'Pick a resonance for hurting them.'
+    );
     await page.waitForTimeout(1000); // time for a save, were one going to be sent
     const afterSide = (await savedDraft(page, seed)).draft_data.gift_resonance_weights ?? [];
     expect(afterSide, 'only the feeling is saved').toHaveLength(1);
@@ -422,7 +424,7 @@ test.describe('what gives a character strength', () => {
     await slider.fill('2');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 8 · ${seed.outward_name} 2`
+      `${seed.feeling_name} 8 ${seed.outward_name} 2`
     );
     const mostlyOrange = await plate(page);
     // Mostly the feeling's colour, with streaks of the second (dark) one.
@@ -459,7 +461,7 @@ test.describe('what gives a character strength', () => {
     await expect(card(outwards(page), seed.outward_name)).toHaveAttribute('aria-pressed', 'true');
     await expect(step.locator('input[type="range"]')).toHaveValue('2');
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 8 · ${seed.outward_name} 2`
+      `${seed.feeling_name} 8 ${seed.outward_name} 2`
     );
 
     // A4: an even split reads Primal.
@@ -467,7 +469,7 @@ test.describe('what gives a character strength', () => {
     await step.locator('input[type="range"]').fill('5');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 5 · ${seed.outward_name} 5`
+      `${seed.feeling_name} 5 ${seed.outward_name} 5`
     );
     await expect(step.locator('.strength-named')).toContainText('Primal');
     await expect(step.locator('.strength-named')).toContainText('Abyssal');
@@ -480,7 +482,7 @@ test.describe('what gives a character strength', () => {
     await step.locator('input[type="range"]').fill('8');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 2 · ${seed.outward_name} 8`
+      `${seed.feeling_name} 2 ${seed.outward_name} 8`
     );
     await expect(step.locator('.strength-named')).toHaveText('Abyssal, with a Primal side');
     await expect(step.locator('.strength-said')).toHaveText(
@@ -515,7 +517,7 @@ test.describe('what gives a character strength', () => {
     saved = draftSaved(page);
     await card(outwards(page), 'Bene').click();
     expect((await saved).status()).toBe(200);
-    await expect(step.locator('.strength-pts')).toHaveText(`${seed.feeling_name} 7 · Bene 3`);
+    await expect(step.locator('.strength-pts')).toHaveText(`${seed.feeling_name} 7 Bene 3`);
     await expect(step.locator('.strength-named')).toHaveText('Primal, with a Celestial side');
     await expect(step.locator('.strength-said')).toHaveText(
       'Most of your strength comes from what you feel.'
@@ -651,7 +653,7 @@ test.describe('what gives a character strength', () => {
     const rows = picker.getByRole('button');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText(seed.usual_name);
-    await expect(rows.nth(0)).toContainText('your usual');
+    await expect(rows.nth(0)).toContainText('usual');
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
     await expect(rows.nth(1)).toContainText('Stronger here than');
@@ -909,7 +911,7 @@ test.describe('what gives a character strength', () => {
     const rows = picker.getByRole('button');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText(seed.usual_name);
-    await expect(rows.nth(0)).toContainText('your usual');
+    await expect(rows.nth(0)).toContainText('usual');
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
     await expect(rows.nth(1)).toContainText('Blazing');

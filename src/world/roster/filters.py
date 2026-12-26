@@ -19,7 +19,7 @@ from world.roster.services.gallery import can_manage_gallery, gallery_q, hidden_
 class RosterEntryFilterSet(django_filters.FilterSet):
     """Filter roster entries by related character attributes."""
 
-    gender = django_filters.CharFilter(method="filter_gender")
+    gender = django_filters.CharFilter(field_name="character_sheet__gender__key")
     char_class = django_filters.CharFilter(method="filter_char_class")
     name = django_filters.CharFilter(
         field_name="character_sheet__character__db_key",
@@ -42,13 +42,6 @@ class RosterEntryFilterSet(django_filters.FilterSet):
         if realm is None:
             return queryset.none()
         return queryset.filter(character_sheet__true_profile__origin_realm=realm)
-
-    def filter_gender(
-        self, queryset: QuerySet[RosterEntry], name: str, value: str
-    ) -> QuerySet[RosterEntry]:
-        return queryset.filter(
-            character_sheet__gender__display_name__icontains=value,
-        )
 
     def filter_char_class(
         self, queryset: QuerySet[RosterEntry], name: str, value: str

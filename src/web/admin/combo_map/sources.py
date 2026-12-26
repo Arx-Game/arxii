@@ -538,6 +538,14 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         label=_named(),
     ),
     SetterSource(
+        "condition interaction",
+        ConditionConditionInteraction,
+        "result_condition",
+        _fixed("on the bearer, when two conditions merge or one transforms"),
+        label=_interaction_label,
+        related=("condition", "other_condition"),
+    ),
+    SetterSource(
         "damage interaction",
         ConditionDamageInteraction,
         "applies_condition",
@@ -1022,7 +1030,6 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
         "condition",
         "names the enhancement's source; nothing checks a condition-sourced one",
     ),
-    ExcludedField(ConditionConditionInteraction, "result_condition", _UNREAD),
     ExcludedField(CompanionAbility, "conditions_applied", _UNREAD),
     ExcludedField(CompanionAbility, "grants_property", _UNREAD),
     ExcludedField(CompanionAbility, "effect_properties", _UNREAD),

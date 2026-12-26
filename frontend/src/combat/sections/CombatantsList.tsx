@@ -75,7 +75,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ConditionBadge } from '../components/ConditionBadge';
 import { combatKeys, useRegistryDispatch } from '../queries';
-import { isDispatchFailure } from '../types';
+import { isDispatchFailure, shownLabel } from '../types';
 import type { EncounterDetail, Participant, Opponent } from '../types';
 import type { components } from '@/generated/api';
 
@@ -187,7 +187,10 @@ function AllyMenu({ participant, encounterId, characterId }: AllyMenuProps) {
     try {
       const result = await mutateAsync({
         registryKey,
-        kwargs: { ally_participant_id: participant.id },
+        kwargs: {
+          ally_participant_id: participant.id,
+          ...shownLabel('ally_participant_id', participant.character_name),
+        },
       });
       if (isDispatchFailure(result)) {
         toast.error(result.message ?? `Failed to ${label.toLowerCase()}.`);
@@ -391,7 +394,10 @@ function OpponentRow({
 
   async function handleManeuver(registryKey: string, label: string) {
     try {
-      const result = await mutateAsync({ registryKey, kwargs: { opponent_id: opponent.id } });
+      const result = await mutateAsync({
+        registryKey,
+        kwargs: { opponent_id: opponent.id, ...shownLabel('opponent_id', opponent.name) },
+      });
       if (isDispatchFailure(result)) {
         toast.error(result.message ?? `Failed to ${label.toLowerCase()}.`);
       }
@@ -701,9 +707,7 @@ export function CombatantsList({
         aria-expanded={!collapsed}
         data-testid="combatants-list-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Combatants
-        </span>
+        <span className="section-label">Combatants</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',
@@ -721,9 +725,7 @@ export function CombatantsList({
           {/* PC section */}
           {participants.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Players
-              </p>
+              <p className="section-label">Players</p>
               {participants.map((p) => (
                 <ParticipantRow
                   key={p.id}
@@ -742,9 +744,7 @@ export function CombatantsList({
           {/* NPC section */}
           {opponents.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Opponents
-              </p>
+              <p className="section-label">Opponents</p>
               {opponents.map((o) => (
                 <OpponentRow
                   key={o.id}

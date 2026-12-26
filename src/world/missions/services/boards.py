@@ -15,14 +15,19 @@ second eligibility predicate.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
+from django.db import transaction
 from django.utils import timezone
+from django.utils.timesince import timeuntil
 
 from world.missions.services.visibility import template_visible_to
 from world.scenes.services import MissingPrimaryPersonaError, persona_for_character
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
@@ -51,8 +56,8 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
 
     Filters the giver's ``templates`` pool through
     :func:`template_visible_to` — the SAME gate trigger dispatch and the
-    NPC-offer path use. No cooldown check, no grant, no announce: this is
-    pure preview. Capped at :data:`MAX_BOARD_POSTINGS`.
+    NPC-offer path use. No grant, no announce: this is pure preview.
+    Capped at :data:`MAX_BOARD_POSTINGS`.
 
     A GM's StoryScenario template is excluded outright regardless of its
     visibility flag (#3565) - it is reached only through its beat, never a
@@ -60,8 +65,11 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
     attaches it to a giver.
 
     Returns an empty list when the character has no eligible templates
-    (RESTRICTED + failing predicate, or all inactive).
+    (RESTRICTED + failing predicate, or all inactive), and while they wait out this board's
+    cooldown (#5780).
     """
+    if waits_for_board(giver, character) is not None:
+        return []
     try:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
@@ -84,6 +92,19 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
     ]
 
 
+def waits_for_board(giver: MissionGiver, character: ObjectDB) -> datetime | None:
+    """When ``character``, who took a mission from ``giver``, may take the next; None if now."""
+    from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
+
+    return (
+        MissionGiverCooldown.objects.filter(
+            giver=giver, character_id=character.pk, available_at__gt=timezone.now()
+        )
+        .values_list("available_at", flat=True)
+        .first()
+    )
+
+
 class BoardTakeError(Exception):
     """Typed error for a failed board take (ineligible / not on board / inactive).
 
@@ -94,35 +115,58 @@ class BoardTakeError(Exception):
     # Class-level constants — avoid inline string literals in raise
     # statements (TRY003/EM101).
     _MSG_UNAVAILABLE = "That board is not available."
+    _MSG_ELSEWHERE = "Go to the board to take a posting from it."
     _MSG_NOT_ON_BOARD = "That posting is not on this board."
     _MSG_INELIGIBLE = "You are not eligible for that posting."
 
     UNAVAILABLE: str = _MSG_UNAVAILABLE
+    ELSEWHERE: str = _MSG_ELSEWHERE
     NOT_ON_BOARD: str = _MSG_NOT_ON_BOARD
     INELIGIBLE: str = _MSG_INELIGIBLE
+
+    @classmethod
+    def waiting(cls, available_at: datetime) -> BoardTakeError:
+        """The refusal while the character waits, with the time that is left.
+
+        The time is rounded up to the last unit named, so a player who comes back then may take.
+        """
+        now = timezone.now()
+        left = available_at - now
+        unit = timedelta(minutes=1)
+        if left > timedelta(weeks=1):
+            unit = timedelta(days=1)
+        elif left > timedelta(days=1):
+            unit = timedelta(hours=1)
+        left = -(-left // unit) * unit
+        # ``timeuntil`` names two units at most, so above a month it would leave days out.
+        named = (
+            f"{left.days} days"
+            if left > timedelta(days=30)
+            else timeuntil(now + left, now, depth=2).replace("\xa0", " ")
+        )
+        return cls(f"You took a posting from this board recently. Come back in {named}.")
 
     def __init__(self, user_message: str) -> None:
         self.user_message = user_message
         super().__init__(user_message)
 
 
-# Default re-offer cooldown when a taken template carries no cooldown of its own.
-# Mirrors trigger_dispatch._DEFAULT_COOLDOWN so the two paths stay in sync.
-_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
-
-
+@transaction.atomic
 def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) -> MissionInstance:
     """Re-run eligibility for ``template_id`` on ``giver``, then grant.
 
     The preview list from :func:`postings_for_giver` is stale the instant
     it's rendered (cooldowns, level changes, …). This function re-checks:
 
-    1. The giver is active and kind BOARD.
-    2. The template is in the giver's pool (not a random pk) and active.
-    3. ``template_visible_to`` still passes for this character.
+    1. The giver is active and kind BOARD, and in the room the character is in.
+    2. The character is not still waiting out this board's ``MissionGiverCooldown``,
+       as trigger dispatch checks (#5034).
+    3. The template is in the giver's pool (not a random pk) and active.
+    4. ``template_visible_to`` still passes for this character.
 
     On success, grants via ``staff_assign_mission`` (the same primitive
-    trigger dispatch uses) and writes a ``MissionGiverCooldown``.
+    trigger dispatch uses) and writes a ``MissionGiverCooldown`` of the
+    template's own ``cooldown``; zero leaves the board open (#5780).
 
     Args:
         giver: The BOARD-kind giver to take from.
@@ -133,15 +177,24 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
         The started ``MissionInstance``.
 
     Raises:
-        BoardTakeError: Template not on this board, not eligible, giver
-            inactive, or not a BOARD-kind giver.
+        BoardTakeError: Template not on this board, not eligible, board on
+            cooldown or in another room, giver inactive, or not a BOARD-kind giver.
     """
     from world.missions.constants import GiverKind  # noqa: PLC0415
-    from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
+    from world.missions.models import MissionGiver, MissionGiverCooldown  # noqa: PLC0415
     from world.missions.services.run import staff_assign_mission  # noqa: PLC0415
 
     if not giver.is_active or giver.giver_kind != GiverKind.BOARD:
         raise BoardTakeError(BoardTakeError.UNAVAILABLE)
+    room_id = character.db_location_id
+    if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
+        raise BoardTakeError(BoardTakeError.ELSEWHERE)
+    # Two takes at once: the second waits here, and then finds the first one's cooldown.
+    # A posting with no wait writes none, so it can be taken again, at once too (#5780).
+    MissionGiver.objects.select_for_update().filter(pk=giver.pk).values_list("pk").get()
+    open_again_at = waits_for_board(giver, character)
+    if open_again_at is not None:
+        raise BoardTakeError.waiting(open_again_at)
     template = giver.templates.filter(
         pk=template_id, is_active=True, story_scenario__isnull=True
     ).first()
@@ -154,7 +207,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     if not template_visible_to(template, character, persona=persona):
         raise BoardTakeError(BoardTakeError.INELIGIBLE)
     instance = staff_assign_mission(template, character, persona=persona)
-    available_at = timezone.now() + (template.cooldown or _DEFAULT_COOLDOWN)
+    available_at = timezone.now() + template.cooldown
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )
@@ -167,4 +220,5 @@ __all__ = (
     "BoardTakeError",
     "postings_for_giver",
     "take_from_board",
+    "waits_for_board",
 )

@@ -24,6 +24,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatCoppers } from '@/lib/currency';
+import { inventoryKeys } from '@/inventory/hooks/useInventory';
+import { readAgain } from '@/lib/readAgain';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { Button } from '@/components/ui/button';
 import { NPCInteractionDialog } from '@/npc_services/components/NPCInteractionDialog';
@@ -161,6 +163,8 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
           }}
           onConcluded={() => {
             queryClient.invalidateQueries({ queryKey: orgBooksKeys.books(orgId) });
+            // A collection puts the house's rare stones in the collector's pack (#5775).
+            readAgain(queryClient, inventoryKeys.all);
           }}
         />
       )}
@@ -228,7 +232,7 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
 
       <SectionCard title="Debts">
         {books.debts.length === 0 ? (
-          <EmptyRows label="The house owes no one. Enjoy it while it lasts." />
+          <EmptyRows label="No debts." />
         ) : (
           <Table>
             <TableHeader>
@@ -346,7 +350,7 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
 
       <SectionCard title="Recent ledger">
         {books.ledger.length === 0 ? (
-          <EmptyRows label="No movements yet." />
+          <EmptyRows label="No entries yet." />
         ) : (
           <Table>
             <TableHeader>

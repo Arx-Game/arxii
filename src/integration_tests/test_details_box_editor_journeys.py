@@ -82,11 +82,10 @@ class _RookWithATail(JourneyCase):
         CharacterFormValueFactory(form=body, trait=self.tail, option=barbed)
 
     def call(self, character, method: str, url: str, body: dict | None = None):
-        client = self.api(self.account_of(character))
-        header = {"HTTP_X_CHARACTER_ID": str(character.pk)}
+        client = self.api_as(character)
         if method == "get":
-            return client.get(url, **header)
-        return client.post(url, body or {}, format="json", **header)
+            return client.get(url)
+        return client.post(url, body or {}, format="json")
 
     # The name Wren types: the face Rook wears now, never his real name under another face.
     worn_name = "Rook"

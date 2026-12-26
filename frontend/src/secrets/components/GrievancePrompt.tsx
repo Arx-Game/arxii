@@ -15,7 +15,7 @@ export function GrievancePrompt({ secretId }: { secretId: number }) {
   const submit = useSubmitGrievanceMutation();
 
   if (submit.isSuccess) {
-    return <p className="text-sm italic text-muted-foreground">Your grievance is registered.</p>;
+    return <p className="text-sm italic text-muted-foreground">Grievance recorded.</p>;
   }
 
   if (!open) {
@@ -32,7 +32,7 @@ export function GrievancePrompt({ secretId }: { secretId: number }) {
 
   return (
     <div className="space-y-2 rounded-md border border-dashed p-2">
-      <p className="text-sm font-medium">How does this land on your regard for them?</p>
+      <p className="text-sm font-medium">How does this change your regard for them?</p>
       <div className="flex flex-wrap gap-2">
         {(options ?? []).map((option) => (
           <button

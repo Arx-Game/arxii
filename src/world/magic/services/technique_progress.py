@@ -86,8 +86,14 @@ def contribute_to_technique_progress(
     Returns:
         The minted CharacterTechnique if the meter filled, None otherwise.
 
+    Every refusal comes before the spend (#5765): a rollback does not put the cached action
+    points back (ADR-0008).
+
     Raises:
         WeeklyTrainingCapExceeded: If the weekly cap is already reached.
+        MagicError, ValueError: The session would finish the meter and the technique cannot be
+            learned (``enforce_can_learn``), or the learner is short of action points.
+        TechniqueProgress.DoesNotExist: Another session finished the meter first.
     """
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
@@ -97,6 +103,9 @@ def contribute_to_technique_progress(
         game_week = get_current_game_week()
 
     config = get_gift_acquisition_config()
+
+    # Held to the end of the session, so two sessions on one meter take turns.
+    progress = TechniqueProgress.objects.select_for_update().get(pk=progress.pk)
 
     # 1. Compute effective weekly cap.
     if progress.is_cross_path and config.cross_path_cap_divisor > 1:
@@ -120,6 +129,9 @@ def contribute_to_technique_progress(
     # 4. Clamp the dev-point contribution to remaining weekly allowance.
     clamped = min(dev_points, effective_cap - weekly.points_contributed)
 
+    # 4b. A session that would finish the meter asks first whether the technique can be learned.
+    _enforce_can_finish(progress, clamped)
+
     # 5. Compute AP to spend (with Unbound surcharge).
     if ap_to_spend is None:
         ap_base = clamped
@@ -133,7 +145,9 @@ def contribute_to_technique_progress(
     if not pool.can_afford(ap_to_spend_actual):
         msg = f"Insufficient action points (need {ap_to_spend_actual}, have {pool.current})."
         raise MagicError(msg)
-    pool.spend(ap_to_spend_actual)
+    if not pool.spend(ap_to_spend_actual):
+        msg = f"Insufficient action points (need {ap_to_spend_actual})."
+        raise MagicError(msg)
 
     # 7. Update weekly tracker.
     weekly.points_contributed += clamped
@@ -141,6 +155,26 @@ def contribute_to_technique_progress(
 
     # 8. Add to meter (atomic) and mint on full.
     return credit_technique_progress(progress, clamped)
+
+
+def _scaled_points(progress: TechniqueProgress, points: int) -> int:
+    """What ``points`` add to the meter, at the learn rate of the learner's main affinity."""
+    from world.magic.services.drift import learn_rate_percent  # noqa: PLC0415
+
+    scaled = points * learn_rate_percent(progress.character_sheet) // 100
+    # A positive award is never scaled down to nothing: a slow learner still learns something.
+    return max(scaled, 1) if points > 0 else scaled
+
+
+def _enforce_can_finish(progress: TechniqueProgress, points: int) -> None:
+    """If ``points`` would fill the meter, raise the reason the technique cannot be learned."""
+    from world.magic.services.technique_acquisition import enforce_can_learn  # noqa: PLC0415
+
+    if progress.points_accumulated + _scaled_points(progress, points) < progress.total_required:
+        return
+    enforce_can_learn(
+        progress.character_sheet, progress.technique, starting=False, check_prerequisites=False
+    )
 
 
 def _mint_if_full(sheet: CharacterSheet, progress: TechniqueProgress):
@@ -181,11 +215,9 @@ def credit_technique_progress(progress: TechniqueProgress, points: int):
 
     Returns the minted ``CharacterTechnique`` if the meter filled, else None.
     """
-    from world.magic.services.drift import learn_rate_percent  # noqa: PLC0415
-
     progress = TechniqueProgress.objects.select_for_update().get(pk=progress.pk)
-    scaled = points * learn_rate_percent(progress.character_sheet) // 100
-    # A positive award is never scaled down to nothing: a slow learner still learns something.
-    progress.points_accumulated += max(scaled, 1) if points > 0 else scaled
+    # Before the meter moves, so a refusal leaves the cached meter as it was (#5765).
+    _enforce_can_finish(progress, points)
+    progress.points_accumulated += _scaled_points(progress, points)
     progress.save(update_fields=["points_accumulated", "updated_at"])
     return _mint_if_full(progress.character_sheet, progress)

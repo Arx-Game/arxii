@@ -1,6 +1,7 @@
 import type { PlayerMail, MailFormData, RosterTenureOption } from './types';
 import type { PaginatedResponse } from '@/shared/types';
 import { apiFetch } from '@/evennia_replacements/api';
+import { readErrorDetail } from '@/lib/errors';
 
 export async function fetchMail(page = 1): Promise<PaginatedResponse<PlayerMail>> {
   const res = await apiFetch(`/api/roster/mail/?page=${page}`);
@@ -16,7 +17,7 @@ export async function sendMail(data: MailFormData): Promise<void> {
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    throw new Error('Failed to send mail');
+    await readErrorDetail(res, 'Failed to send mail');
   }
 }
 

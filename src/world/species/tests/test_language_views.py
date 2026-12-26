@@ -24,12 +24,12 @@ from world.roster.factories import (
 from world.roster.models import RosterEntry, RosterTenure
 from world.roster.services.selection import set_selected_entry
 from world.scenes.models import Persona
-from world.species.language_constants import FLUENT_GRANT_VALUE, Fluency, fluency_band
-from world.species.models import Language
-from world.species.tests.test_language_comprehension import (
+from world.species.factories import (
     make_language_with_target,
     make_understanding_condition,
 )
+from world.species.language_constants import FLUENT_GRANT_VALUE, Fluency, fluency_band
+from world.species.models import Language
 from world.traits.models import CharacterTraitValue, Trait, TraitCategory, TraitType
 
 URL = "/api/species/my-languages/"

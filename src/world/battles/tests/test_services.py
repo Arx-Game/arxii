@@ -1,6 +1,6 @@
 """Tests for battle disconnect-pause service functions (#1899).
 
-Covers: maybe_pause_battle_for_disconnect and its large-scale exception.
+Covers: settle_battle_pause and its large-scale exception.
 """
 
 from django.test import TestCase
@@ -11,53 +11,39 @@ from world.battles.constants import (
 )
 from world.battles.factories import BattleFactory, BattleParticipantFactory, BattleSideFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_player_character
 
 
-class MaybePauseBattleForDisconnectTests(TestCase):
-    def test_pauses_small_battle(self) -> None:
-        from world.battles.services import maybe_pause_battle_for_disconnect
-
-        battle = BattleFactory()
-        side = BattleSideFactory(battle=battle)
-        sheet = CharacterSheetFactory()
-        BattleParticipantFactory(
-            battle=battle, side=side, character_sheet=sheet, status=BattleParticipantStatus.ACTIVE
-        )
-
-        maybe_pause_battle_for_disconnect(sheet)
-
-        battle.refresh_from_db()
-        assert battle.is_paused is True
-
+class SettleBattlePauseTests(TestCase):
     def test_no_active_participant_is_a_noop(self) -> None:
-        from world.battles.services import maybe_pause_battle_for_disconnect
+        from world.battles.services import settle_battle_pause
 
-        sheet = CharacterSheetFactory()
-        maybe_pause_battle_for_disconnect(sheet)  # No BattleParticipant row — must not raise.
+        sheet = make_player_character(CharacterSheetFactory())
+        settle_battle_pause(sheet, leaving=True)  # No BattleParticipant row — must not raise.
 
     def test_concluded_battle_is_not_paused(self) -> None:
         from django.utils import timezone
 
-        from world.battles.services import maybe_pause_battle_for_disconnect
+        from world.battles.services import settle_battle_pause
 
         battle = BattleFactory(concluded_at=timezone.now())
         side = BattleSideFactory(battle=battle)
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         BattleParticipantFactory(
             battle=battle, side=side, character_sheet=sheet, status=BattleParticipantStatus.ACTIVE
         )
 
-        maybe_pause_battle_for_disconnect(sheet)
+        settle_battle_pause(sheet, leaving=True)
 
         battle.refresh_from_db()
         assert battle.is_paused is False
 
     def test_large_scale_battle_not_mid_crossing_is_not_paused(self) -> None:
-        from world.battles.services import maybe_pause_battle_for_disconnect
+        from world.battles.services import settle_battle_pause
 
         battle = BattleFactory()
         side = BattleSideFactory(battle=battle)
-        disconnecting_sheet = CharacterSheetFactory()
+        disconnecting_sheet = make_player_character(CharacterSheetFactory())
         BattleParticipantFactory(
             battle=battle,
             side=side,
@@ -73,13 +59,13 @@ class MaybePauseBattleForDisconnectTests(TestCase):
                 status=BattleParticipantStatus.ACTIVE,
             )
 
-        maybe_pause_battle_for_disconnect(disconnecting_sheet)
+        settle_battle_pause(disconnecting_sheet, leaving=True)
 
         battle.refresh_from_db()
         assert battle.is_paused is False
 
     def test_large_scale_battle_mid_crossing_is_paused_anyway(self) -> None:
-        from world.battles.services import maybe_pause_battle_for_disconnect
+        from world.battles.services import settle_battle_pause
         from world.magic.factories import wire_audere_power_multipliers
         from world.magic.tests.majora_fixtures import build_crossing_world
 
@@ -87,6 +73,7 @@ class MaybePauseBattleForDisconnectTests(TestCase):
         (_character, disconnecting_sheet, _threshold, _prospect, _puissant, _offer) = (
             build_crossing_world(5, "_battlepause")
         )
+        make_player_character(disconnecting_sheet)
         battle = BattleFactory()
         side = BattleSideFactory(battle=battle)
         BattleParticipantFactory(
@@ -103,7 +90,7 @@ class MaybePauseBattleForDisconnectTests(TestCase):
                 status=BattleParticipantStatus.ACTIVE,
             )
 
-        maybe_pause_battle_for_disconnect(disconnecting_sheet)
+        settle_battle_pause(disconnecting_sheet, leaving=True)
 
         battle.refresh_from_db()
         assert battle.is_paused is True

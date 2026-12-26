@@ -14,11 +14,7 @@ export function SectionHeading({
   className?: string;
   children: ReactNode;
 }) {
-  return (
-    <h3 className={cn('text-xs font-semibold uppercase text-muted-foreground', className)}>
-      {children}
-    </h3>
-  );
+  return <h3 className={cn('section-label', className)}>{children}</h3>;
 }
 
 export function Notice({ children }: { children: ReactNode }) {

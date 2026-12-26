@@ -69,6 +69,8 @@ channel, and frozen on each message as `author_tenure`.
   counts, for eligibility, access or delivery alike: the true character's first
   post would tell the room who the face is.
 
+A join from the website offers the tab's character (`acting_persona`, #5593), and
+nobody when that character is not eligible. Otherwise
 `default_tenure_for` pre-fills the choice: the account's puppet when it is
 eligible, else `PlayerData.selected_entry`'s tenure when no puppet is up. There
 is no stored account-wide default. Posting needs a subscription

@@ -75,7 +75,7 @@ export function DifficultyWord({
     >
       {word}
       {gap !== null ? (
-        <span className="font-mono text-xs font-normal opacity-90">({formatGap(gap)})</span>
+        <span className="text-xs font-normal opacity-90">({formatGap(gap)})</span>
       ) : null}
     </span>
   );

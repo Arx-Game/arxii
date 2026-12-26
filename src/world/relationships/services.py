@@ -610,6 +610,11 @@ def credit_scene_depth(scene: Scene) -> int:
 # -- tiers ---------------------------------------------------------------------
 
 
+def tier_claim_cost(tier_number: int) -> int:
+    """The XP that claiming ``tier_number`` costs; ``advance_tier`` charges it."""
+    return get_growth_config().xp_per_tier * tier_number
+
+
 def advance_tier(
     *, side: CharacterRelationship, journal_entry: JournalEntry
 ) -> RelationshipCapstone:
@@ -629,7 +634,7 @@ def advance_tier(
         raise CapstoneEntryInvalidError
     if RelationshipCapstone.objects.filter(journal_entry=journal_entry).exists():
         raise CapstoneEntryInvalidError
-    cost = get_growth_config().xp_per_tier * nxt.tier_number
+    cost = tier_claim_cost(nxt.tier_number)
     with transaction.atomic():
         spend_xp_for_character(side.source, cost, f"Relationship tier {nxt.tier_number}")
         receipt = RelationshipCapstone.objects.create(

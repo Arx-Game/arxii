@@ -947,7 +947,7 @@ class MajorGiftTechniqueRequirement(AbstractClassLevelRequirement):
     )
 
     def is_met_by_character(self, character: ObjectDB) -> tuple[bool, str]:
-        """Count CharacterTechnique rows for one major gift (never summed across gifts)."""
+        """Count known techniques of one major gift (never summed; training is not counted)."""
         from world.magic.constants import GiftKind  # noqa: PLC0415
         from world.magic.models import CharacterGift  # noqa: PLC0415
         from world.magic.services.gift_acquisition import (  # noqa: PLC0415
@@ -965,7 +965,7 @@ class MajorGiftTechniqueRequirement(AbstractClassLevelRequirement):
                     False,
                     f"Need {minimum} techniques of {self.gift.name}, don't hold it",
                 )
-            count = count_techniques_for_gift(sheet, owned)
+            count = count_techniques_for_gift(sheet, owned, learned_only=True)
             if count >= minimum:
                 return True, f"Knows {count} techniques of {self.gift.name}"
             return (
@@ -987,7 +987,7 @@ class MajorGiftTechniqueRequirement(AbstractClassLevelRequirement):
         best_count = -1
         best_name = ""
         for link in major_links:
-            count = count_techniques_for_gift(sheet, link.gift)
+            count = count_techniques_for_gift(sheet, link.gift, learned_only=True)
             if count >= minimum:
                 return True, f"Knows {count} techniques of {link.gift.name}"
             if count > best_count:

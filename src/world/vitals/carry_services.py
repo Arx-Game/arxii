@@ -113,28 +113,32 @@ def _broadcast_waking(carrier: ObjectDB, text: str, *, carried: ObjectDB | str) 
     location.msg_contents(text, mapping={"carrier": carrier, "carried": carried}, exclude=excluded)
 
 
-def carried_body_follow(carrier: ObjectDB) -> None:
+def carried_body_follow(carrier: ObjectDB) -> ObjectDB | None:
     """Bring the carried body along after the carrier moves (at_post_move hook).
 
     Releases the carry instead when the carried character can act again —
-    nobody gets carried awake.
+    nobody gets carried awake. Returns the body if it moved: the carrier's arrival
+    settles its covenant vows.
     """
+    from typeclasses.characters import WITH_CARRIER_KWARG  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
     carrier_sheet = carrier.character_sheet
     if carrier_sheet is None:
-        return
+        return None
     bodies = carrier_sheet.cached_carried_bodies
     if not bodies:
-        return
+        return None
     link = bodies[0]
     if can_act(link.carried):
         link.delete()
-        return
+        return None
     carried_obj = link.carried.character
     if carried_obj is None or carrier.location is None:
-        return
-    carried_obj.move_to(carrier.location, quiet=True)
+        return None
+    if not carried_obj.move_to(carrier.location, quiet=True, **{WITH_CARRIER_KWARG: True}):
+        return None
+    return carried_obj
 
 
 def _consent_blocks_body_handling(

@@ -44,12 +44,12 @@ def start_building_renovation(
 ) -> Project:
     """Open a ``BUILDING_RENOVATION`` project re-pointing *building* to *target_kind*.
 
-    Owner-gated. Threshold is the flat ``RENOVATION_THRESHOLD`` (PLACEHOLDER
+    For the owner or a trustee. Threshold is the flat ``RENOVATION_THRESHOLD`` (PLACEHOLDER
     pending the economy pass); funding flows through the standard contribution
     pipe. Refuses a no-op renovation (target is the building's current kind).
 
     Args:
-        persona: The funding persona (project owner). Must own the building.
+        persona: The funding persona (project owner). The building's owner or a trustee.
         building: The Building being re-classified.
         target_kind: The admin-authored ``BuildingKind`` to re-point to on
             completion. Must differ from the building's current kind.
@@ -58,18 +58,16 @@ def start_building_renovation(
         The newly created Project.
 
     Raises:
-        RoomBuildError: If *persona* does not own the building, or *target_kind*
+        RoomBuildError: If *persona* is neither owner nor trustee, or *target_kind*
             is already the building's current kind.
     """
     from world.buildings.models import BuildingRenovationDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -82,15 +80,11 @@ def start_building_renovation(
         msg = "The building is already of that kind."
         raise RoomBuildError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_RENOVATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=RENOVATION_THRESHOLD,
             description=f"Renovate {building} into {target_kind}",
         )

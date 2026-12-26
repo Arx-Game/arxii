@@ -178,8 +178,8 @@ class AmbiguousDebtorError(LookupError):
         super().__init__(f"Authority-org resolution matched {count} organizations")
         self.count = count
         self.user_message = (
-            "The representative needs to know whose books this lands on — "
-            "you keep the books for more than one house."
+            "You keep the books for more than one house. "
+            "The representative needs to know which house this is for."
             if count
             else "You don't hold the spending authority for any house's books."
         )
@@ -299,7 +299,7 @@ def _resolve_authority_org(persona: Persona):
 
     orgs = [
         membership.organization
-        for membership in persona.organization_memberships.select_related("organization")
+        for membership in persona.organization_memberships.active().select_related("organization")
         if can_spend_treasury(get_or_create_treasury(membership.organization), persona)
     ]
     if len(orgs) != 1:
@@ -419,15 +419,12 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     if not succeeded:
         return EffectResult(
             kind=OfferKind.COURT_GRANT.value,
-            message="Your master is unmoved — this is not the time to ask for more.",
+            message="Your master refuses. This is not the time to ask for more.",
             payload={"offer_pk": offer.pk, "ceiling": ceiling},
         )
 
     raised = raise_court_pact_grant(pact=pact, new_cap=ceiling)
-    message = (
-        "Your master grants you greater strength — your cap now stands at "
-        f"{raised.granted_pull_cap}."
-    )
+    message = f"Your master grants you greater strength. Your cap is now {raised.granted_pull_cap}."
     return EffectResult(
         kind=OfferKind.COURT_GRANT.value,
         object_pk=raised.pk,
@@ -470,7 +467,7 @@ def run_collection(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     except ValidationError:
         return EffectResult(
             kind=OfferKind.COLLECTION.value,
-            message="The strongboxes hold nothing worth a collector's boots.",
+            message="The strongboxes hold nothing worth sending a collector for.",
             payload={"offer_pk": offer.pk, "organization_pk": organization.pk},
         )
     result = dispatch.collection
@@ -491,23 +488,13 @@ def run_collection(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
             "banked after the usual leakage."
         )
     if dispatch.debt_principal_paid > 0:
-        message += (
-            f" PLACEHOLDER: {format_coppers(dispatch.debt_principal_paid)} "
-            "went to the house's creditors."
-        )
+        message += f" {format_coppers(dispatch.debt_principal_paid)} went to the house's creditors."
     if dispatch.allowance.member_count > 0:
-        message += (
-            f" PLACEHOLDER: allowances went out to {dispatch.allowance.member_count} members."
-        )
+        message += f" Allowances went out to {dispatch.allowance.member_count} members."
     if dispatch.material_allowance.total_by_category:
-        message += (
-            " PLACEHOLDER: raw materials were shared out to "
-            f"{dispatch.material_allowance.member_count} members."
-        )
+        message += f" Raw materials went out to {dispatch.material_allowance.member_count} members."
     if dispatch.auto_sold > 0:
-        message += (
-            f" PLACEHOLDER: surplus stores were sold off for {format_coppers(dispatch.auto_sold)}."
-        )
+        message += f" Extra stores were sold off for {format_coppers(dispatch.auto_sold)}."
     return EffectResult(
         kind=OfferKind.COLLECTION.value,
         object_label=f"Collection for {organization.name}",
@@ -545,15 +532,13 @@ def run_improvement(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     character = persona.character_sheet.character
     result = improve_org_domain(organization=organization, character=character)
     if result.gross_raised:
-        message = (
-            "The investment takes; the income lines run richer, and the clerks mind their sums."
-        )
+        message = "The investment works. Income is up, and the clerks are keeping careful count."
     elif result.graft_cracked:
         message = (
-            "No new coin found, but the crackdown bites; less leaks from the books this season."
+            "You found no new coin, but the crackdown worked. Less money goes missing this season."
         )
     else:
-        message = "The ledgers resist; nothing comes of the effort this time."
+        message = "Your work on the ledgers comes to nothing this time."
     return EffectResult(
         kind=OfferKind.IMPROVEMENT.value,
         object_label=f"Domain investment for {organization.name}",
@@ -1147,7 +1132,7 @@ def _run_course_session(  # noqa: PLR0913 - one session's inputs, all already re
 
     outcome = check_result.outcome_name
     if applied == 0:
-        said = f"{outcome}. You learn nothing this session; {course.session_ap_cost} AP spent."
+        said = f"{outcome}. You learn nothing this session. You spent {course.session_ap_cost} AP."
     elif new_value > old_value:
         said = f"{outcome}. {skill.name} rises from {old_value} to {new_value}."
     else:
@@ -1231,7 +1216,7 @@ def run_styling_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     except DjangoValidationError:
         return EffectResult(
             kind=OfferKind.STYLING.value,
-            message=f"You can't afford it — {details.price_coppers} coppers.",
+            message=f"You can't afford it. The price is {details.price_coppers} coppers.",
             payload={"offer_pk": offer.pk},
         )
 
@@ -1309,7 +1294,7 @@ def run_profile_recording_offer(offer: NPCServiceOffer, persona: Persona) -> Eff
     except DjangoValidationError:
         return EffectResult(
             kind=OfferKind.PROFILE_RECORDING.value,
-            message=f"You can't afford it — {details.price_coppers} coppers.",
+            message=f"You can't afford it. The price is {details.price_coppers} coppers.",
             payload={"offer_pk": offer.pk},
         )
 

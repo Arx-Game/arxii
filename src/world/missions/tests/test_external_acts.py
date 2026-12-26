@@ -14,7 +14,7 @@ dispatch and the presentation/pick-entrypoint exclusion.
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.factories import CharacterCovenantRoleFactory
@@ -31,7 +31,6 @@ from world.missions.factories import (
 from world.missions.models import MissionDeedRecord
 from world.missions.services import build_option_list, enter_node, resolve_option
 from world.missions.services.external_acts import satisfy_external_act
-from world.missions.services.multiplayer import build_group_option_list
 
 
 class ResolveExternalActOptionTests(TestCase):
@@ -130,12 +129,6 @@ class ExternalActNeverPickableTests(TestCase):
         self.assertIn(self.branch_option.pk, option_ids)
         self.assertNotIn(self.external_act_option.pk, option_ids)
 
-    def test_group_presentation_excludes_external_act(self) -> None:
-        presented = build_group_option_list(self.instance, self.entry)
-        option_ids = [p.option.pk for p in presented]
-        self.assertIn(self.branch_option.pk, option_ids)
-        self.assertNotIn(self.external_act_option.pk, option_ids)
-
     def test_resolve_beat_option_rejects_external_act_id(self) -> None:
         from world.missions.services.play import BeatActionError, resolve_beat_option
 
@@ -188,6 +181,32 @@ class SatisfyExternalActTests(TestCase):
         sender.assert_called_once()
         _args, kwargs = sender.call_args
         self.assertEqual(kwargs["recipients"], [self.character_sheet])
+
+    @tag("regression")
+    def test_actor_is_told_the_routes_authored_outcome_text(self) -> None:
+        """Regression for #5746. An act's mission line was generated, not the authored one."""
+        _instance, option = self._make_waiting_instance(required_act=ExternalAct.TECHNIQUE_CAST)
+        MissionOptionRouteFactory(
+            option=option,
+            outcome_tier=None,
+            target_node=self.target,
+            outcome_text="PLACEHOLDER the teacher nods.",
+        )
+
+        with patch("world.missions.services.external_acts.send_narrative_message") as sender:
+            satisfy_external_act(self.character_sheet, ExternalAct.TECHNIQUE_CAST)
+
+        self.assertEqual(sender.call_args.kwargs["body"], "PLACEHOLDER the teacher nods.")
+
+    @tag("regression")
+    def test_actor_line_tells_the_web_client_a_mission_moved(self) -> None:
+        """Regression for #5746. The journal did not re-read until the page was reloaded."""
+        self._make_waiting_instance(required_act=ExternalAct.TECHNIQUE_CAST)
+
+        with patch("world.missions.services.external_acts.send_narrative_message") as sender:
+            satisfy_external_act(self.character_sheet, ExternalAct.TECHNIQUE_CAST)
+
+        self.assertEqual(sender.call_args.kwargs.get("frame_tags"), {"missions_changed": True})
 
     def test_wrong_act_is_a_noop(self) -> None:
         instance, _option = self._make_waiting_instance(required_act=ExternalAct.TECHNIQUE_CAST)

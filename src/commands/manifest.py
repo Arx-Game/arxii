@@ -19,9 +19,8 @@ class CmdManifest(DispatchCommand):
     Bare `manifest` lists your techniques that bring someone, with their options.
     `manifest <technique>=<option>` chooses what that technique brings.
 
-    An option is a being you hold a patronage with, or one of your own companions of
-    the kind the technique can bring. Options whose bond does not hold are listed
-    with the reason and cannot be chosen.
+    An option is a being you hold a patronage with, or one of your own companions of the kind
+    the technique can bring. An option you cannot choose is listed with the reason.
     """
 
     key = "manifest"

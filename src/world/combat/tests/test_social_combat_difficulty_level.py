@@ -72,8 +72,8 @@ class SocialCombatDifficultyLevelTests(TestCase):
 
         self.assertGreater(high_difficulty, low_difficulty)
         # An ephemeral opponent has no sheet, so it resists as its level's baseline: level
-        # 20's 170 less level 1's 18.
-        self.assertEqual(high_difficulty - low_difficulty, 170 - 18)
+        # 20's 170 and the three tier jumps of 24 at levels 6, 11 and 16, less level 1's 18.
+        self.assertEqual(high_difficulty - low_difficulty, 170 + 3 * 24 - 18)
 
 
 class SocialCombatSubtleVerbTests(TestCase):

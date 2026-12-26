@@ -211,7 +211,7 @@ the starter gets truncate/cutoff controls.
 
 **What shipped:**
 
-- **Capture:** `capture_prescene_interactions(scene, room)` (`world/scenes/precapture_services.py`),
+- **Capture:** `capture_prescene_interactions(scene, room, starter)` (`world/scenes/precapture_services.py`),
   called from `StartSceneAction.execute()`'s new-scene branch (the one seam telnet + web share).
   A present author's unattached poses (bounded to a 24h `PRECAPTURE_WINDOW` implementation
   constant) attach immediately; everyone else gets a `PrecaptureConsentRequest`.

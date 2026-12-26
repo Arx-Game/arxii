@@ -531,9 +531,10 @@ class ReviewVariations(BossFightScenarioCase):
 
     def enchanted_strike_modifiers(self, *, pulled: int) -> list[tuple[int, int]]:
         """The evasion tank's enchanted Strike, every roll a Success: the modifier points each
-        roll was handed, as ``(check type, points)`` in the order they were rolled. ``pulled`` is
-        the flat bonus of a pull committed this round through the tank's vow thread (0 commits
-        none)."""
+        roll of the attack was handed, as ``(check type, points)`` in the order they were rolled.
+        ``pulled`` is the flat bonus of a pull committed this round through the tank's vow thread
+        (0 commits none). Whom the boss goes for is not fixed, and a pull boosts the tank's
+        own defense as well, so the defense roll is left out."""
         ensure_maneuver_effects()
         tank = self.tank("evasion")
         if not hasattr(self, "sword"):
@@ -570,7 +571,12 @@ class ReviewVariations(BossFightScenarioCase):
             tank.combat_pulls.invalidate()
         with force_every_check_outcome(CheckOutcome.objects.get(name=SUCCESS)) as rolled:
             resolve_round(self.encounter())
-        return [(call.check_type.pk, call.extra_modifiers or 0) for call in rolled.calls]
+        defenses = set(boss.threat_pool.entries.values_list("defense_check_type_id", flat=True))
+        return [
+            (call.check_type.pk, call.extra_modifiers or 0)
+            for call in rolled.calls
+            if call.check_type.pk not in defenses
+        ]
 
     @tag("regression")
     def test_a_pull_counts_once_on_an_enchanted_strike(self) -> None:

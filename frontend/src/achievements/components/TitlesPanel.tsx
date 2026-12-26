@@ -22,13 +22,13 @@ export function TitlesPanel({ personaId }: Props) {
   const { data: titles, isLoading } = usePersonaTitles(personaId);
 
   if (isLoading) {
-    return <Ledger>Reading their titles…</Ledger>;
+    return <Ledger>Loading…</Ledger>;
   }
 
   if (!titles || titles.length === 0) {
     return (
       <p className="refsheet-ledger" data-testid="titles-empty-state">
-        No title yet, earned or granted.
+        No titles yet.
       </p>
     );
   }

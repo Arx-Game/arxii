@@ -21,6 +21,7 @@ from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
+from world.codex.serializers import VisibleEntryIdField
 
 if TYPE_CHECKING:
     from web.api.mixins import ActingPersonaMixin
@@ -195,7 +196,7 @@ class ResonanceSerializer(serializers.ModelSerializer):
     """Serializer for Resonance records."""
 
     affinity_name = serializers.CharField(source="affinity.name", read_only=True)
-    codex_entry_id = serializers.IntegerField(read_only=True, allow_null=True)
+    codex_entry_id = VisibleEntryIdField(read_only=True, allow_null=True)
 
     class Meta:
         model = Resonance
@@ -530,7 +531,7 @@ class GiftSerializer(serializers.ModelSerializer):
 
     def get_resonances(self, obj) -> list[dict]:
         """Get resonances using cached property."""
-        return ResonanceSerializer(obj.cached_resonances, many=True).data
+        return ResonanceSerializer(obj.cached_resonances, many=True, context=self.context).data
 
     def get_techniques(self, obj) -> list[dict]:
         """Get techniques using cached property."""
@@ -1512,22 +1513,35 @@ class ThreadSerializer(serializers.ModelSerializer):
 
         The action wraps the ``weave_thread`` service (still the source of truth)
         so the web POST path runs through the same ``action.run()`` machinery as
-        telnet. Eligibility failures surface as a 400 with the action's message.
+        telnet. The web sends one request, so it performs the Rite of Weaving too.
+        Eligibility failures surface as a 400 with the action's message.
         """
+        from actions.definitions.ritual import (  # noqa: PLC0415
+            carried_components,
+            perform_rite_and_finish,
+        )
         from actions.definitions.threads import WeaveThreadAction  # noqa: PLC0415
+        from world.magic.constants import WEAVING_RITUAL_NAME  # noqa: PLC0415
+        from world.magic.models import Ritual  # noqa: PLC0415
 
         character_sheet = _acting_sheet_of(self)
         target = validated_data.pop("_target")
         validated_data.pop("target_id", None)
         validated_data.pop("target_persona_id", None)
 
-        result = WeaveThreadAction().run(
-            actor=character_sheet.character,
-            target_kind=validated_data["target_kind"],
-            target=target,
-            resonance=validated_data["resonance"],
-            name=validated_data.get("name", ""),
-            description=validated_data.get("description", ""),
+        actor = character_sheet.character
+        result = perform_rite_and_finish(
+            actor,
+            Ritual.objects.filter(name__iexact=WEAVING_RITUAL_NAME).first(),
+            lambda: WeaveThreadAction().run(
+                actor=actor,
+                target_kind=validated_data["target_kind"],
+                target=target,
+                resonance=validated_data["resonance"],
+                name=validated_data.get("name", ""),
+                description=validated_data.get("description", ""),
+            ),
+            components=carried_components(actor),
         )
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})
@@ -1603,7 +1617,9 @@ class RitualSerializer(serializers.ModelSerializer):
         source="author_account", read_only=True, allow_null=True
     )
     check_config = serializers.SerializerMethodField()
+    name = serializers.CharField(source="player_name", read_only=True)
     is_imbuing = serializers.SerializerMethodField()
+    begun_on_covenant_page = serializers.SerializerMethodField()
     viewer_can_edit = serializers.SerializerMethodField()
 
     class Meta:
@@ -1625,8 +1641,26 @@ class RitualSerializer(serializers.ModelSerializer):
             "min_participants",
             "max_participants",
             "is_imbuing",
+            "begun_on_covenant_page",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance: Ritual) -> dict:
+        """Send the form the page draws, not the row's authored blob (#5765).
+
+        The view passes the character the requester acts as once, as ``acting_sheet``.
+        """
+        from world.magic.services.ritual_form import ritual_form  # noqa: PLC0415
+
+        data = super().to_representation(instance)
+        data["input_schema"] = ritual_form(instance, self.context.get("acting_sheet"))
+        return data
+
+    def get_begun_on_covenant_page(self, obj: Ritual) -> bool:
+        """True for a rite that has its own button on the covenant's page (#5765)."""
+        from world.magic.services.ritual_form import COVENANT_PAGE_SERVICES  # noqa: PLC0415
+
+        return obj.service_function_path in COVENANT_PAGE_SERVICES
 
     def get_check_config(self, obj: Ritual) -> dict | None:
         """Return nested check_config when present, else None."""
@@ -3564,7 +3598,7 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
     participant count summary, and the requesting user's role in this session.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_name = serializers.SerializerMethodField()
     participant_count = serializers.SerializerMethodField()
@@ -3636,7 +3670,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     plus session_kwargs and a summary of session_references.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_id = serializers.SerializerMethodField()
     initiator_name = serializers.SerializerMethodField()
@@ -3697,6 +3731,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             entry: dict[str, object] = {"kind": ref.kind}
             if ref.ref_covenant_id is not None:
                 entry["ref_covenant_id"] = ref.ref_covenant_id
+                # Decides which roles the invited one may pick; only members may read the
+                # covenant itself (#5765).
+                entry["covenant_type"] = ref.ref_covenant.covenant_type
             if ref.ref_covenant_role_id is not None:
                 entry["ref_covenant_role_id"] = ref.ref_covenant_role_id
             if ref.ref_organization_id is not None:
@@ -3705,12 +3742,10 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         return result
 
     def get_participant_fields(self, obj: object) -> list[dict[str, object]]:
-        """Return the ritual's authored participant_fields blob (or [])."""
-        schema = getattr(obj.ritual, "input_schema", None)  # noqa: GETATTR_LITERAL
-        if not isinstance(schema, dict):
-            return []
-        fields = schema.get("participant_fields", [])
-        return fields if isinstance(fields, list) else []
+        """What each participant chooses, ready to draw (``ritual_form``)."""
+        from world.magic.services.ritual_form import participant_fields  # noqa: PLC0415
+
+        return participant_fields(obj.ritual)
 
 
 # Error messages for RitualSessionDraftSerializer.
@@ -3722,7 +3757,7 @@ _ERR_REFERENCE_SPEC_INVALID = (
     "'ref_covenant_role_id', or 'ref_organization_id'."
 )
 _ERR_EXPIRES_AT_IN_PAST = "expires_at must be in the future."
-_ERR_NO_ACTIVE_CHARACTER = "You must have an active character to draft a ritual session."
+_ERR_NO_ACTIVE_CHARACTER = "Choose a character before you begin this ritual."
 _ERR_REQUEST_CONTEXT_REQUIRED = "Request context is required."
 
 
@@ -3848,17 +3883,13 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         request = self.context.get("request")
         if request is None:
             raise serializers.ValidationError(_ERR_REQUEST_CONTEXT_REQUIRED)
-        user = request.user
-        owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
-        if not owned_ids:
+        # The character the request acts as begins it: the form was drawn for that one
+        # (#5765). With none, it is refused. Another character is never chosen.
+        view = self.context.get("view")
+        persona = None if view is None else view.acting_persona
+        if persona is None:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
-        # Pick the first active sheet for the initiator.
-        # The spec does not require explicit initiator selection — the user's
-        # active character is implicit. If a user has multiple active tenures,
-        # the caller should specify via context; for now, take the lowest PK.
-        initiator_sheet = CharacterSheet.objects.filter(pk__in=owned_ids).order_by("pk").first()
-        if initiator_sheet is None:
-            raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
+        initiator_sheet = persona.character_sheet
         if attrs.get("expires_at") is None:
             attrs["expires_at"] = timezone.now() + _dt.timedelta(hours=24)
         expires_at = attrs["expires_at"]

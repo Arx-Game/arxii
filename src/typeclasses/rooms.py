@@ -115,20 +115,31 @@ class Room(ObjectParent, DefaultRoom):
                 continue
         return sentients
 
-    def _broadcast_room_state(self, exclude=None) -> None:
+    def _broadcast_room_state(self, exclude=None, leaving=None) -> None:
         """Send ``room_state`` updates to room occupants.
 
         Args:
             exclude: Object to omit from notifications.
+            leaving: Somebody or something on its way out, still in ``contents`` while the
+                move runs: it is not sent the list, and the list leaves it out (#5774).
         """
         room_state = self.scene_state
         if room_state is None:
             return
         for obj in self.sentient_contents:
-            if obj is exclude:
+            if obj is exclude or obj is leaving:
                 continue
             if hasattr(obj, "send_room_state"):
-                obj.send_room_state()
+                obj.send_room_state(leaving=leaving)
+
+    def at_object_delete(self) -> bool:
+        """Nobody comes back to a room that is gone, so its scene waits for nobody."""
+        if not super().at_object_delete():
+            return False
+        from world.scenes.round_services import end_scene_of_deleted_room
+
+        end_scene_of_deleted_room(self)
+        return True
 
     def at_object_receive(self, obj, source_location, **kwargs):
         """Notify occupants when an object enters.
@@ -139,9 +150,37 @@ class Room(ObjectParent, DefaultRoom):
             **kwargs: Arbitrary keyword arguments.
         """
         super().at_object_receive(obj, source_location, **kwargs)
+        self._end_scene_left_by_others(obj)
+        # Before the lists go out: each one says whether its reader runs the scene.
+        self._give_scene_to_table_gm(obj)
         self._broadcast_room_state(exclude=obj)
         self._echo_public_gossip(obj)
         self._echo_hub_tidings(obj)
+
+    def _end_scene_left_by_others(self, obj) -> None:
+        """A private scene everybody has left does not take in a stranger who walks in."""
+        if not obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
+            return
+        from world.player_submissions.services import run_safely
+        from world.scenes.round_services import end_scene_left_to_a_stranger
+
+        run_safely("end_scene_left", lambda: end_scene_left_to_a_stranger(self, obj))
+
+    def _give_scene_to_table_gm(self, obj) -> None:
+        """Make a table's GM a GM of the scene running here once a member is here with them.
+
+        Asked at every arrival, because either of the two may come second. A room with no
+        scene stops at the cached lookup.
+        """
+        if not obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
+            return
+        from world.player_submissions.services import run_safely
+        from world.scenes.interaction_services import get_active_scene
+        from world.scenes.scene_admin_services import enroll_present_table_gms
+
+        scene = get_active_scene(self)
+        if scene is not None:
+            run_safely("table_gm_on_enter", lambda: enroll_present_table_gms(scene, self))
 
     def _echo_public_gossip(self, obj) -> None:
         """Let a character arriving at a social hub overhear its public gossip (#1572).
@@ -197,7 +236,7 @@ class Room(ObjectParent, DefaultRoom):
             **kwargs: Arbitrary keyword arguments.
         """
         super().at_object_leave(obj, target_location, **kwargs)
-        self._broadcast_room_state(exclude=obj)
+        self._broadcast_room_state(leaving=obj)
         # #1479 Task 8: a departure may remove the last potential rescuer from a
         # downed victim in this room — resolve their abandonment fate immediately.
         from world.scenes.round_services import resolve_solo_abandoned_victims
@@ -211,9 +250,9 @@ class Room(ObjectParent, DefaultRoom):
         resolve_unattended_plummets(self, departing=obj)
         # #1361: a departure may leave this room's active scene empty — finish it
         # immediately rather than leaving it open indefinitely.
-        from world.scenes.round_services import maybe_finish_empty_scene
+        from world.scenes.round_services import finish_scene_walked_out_of
 
-        maybe_finish_empty_scene(self, leaving=obj)
+        finish_scene_walked_out_of(self, obj)
         # #2356: remove a departing character from the room's speaker queue.
         if obj.is_typeclass(_CHARACTER_TYPECLASS, exact=False):
             from world.scenes.models import Persona

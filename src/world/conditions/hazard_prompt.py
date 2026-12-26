@@ -50,18 +50,18 @@ def observe_hazard(
     """One sweep observation: count a health drop; auto-flee when the guard trips.
 
     Returns True when the flee callback ran and reported success. Never flees
-    on the first damage instance, while an endure window holds, or after the
-    player has responded to the prompt.
+    on the first damage instance, while an endure window holds, or after any other
+    answer to the prompt. Toughing it out answers for its window only: harm is counted
+    from the end of it (#5712).
     """
     state = ensure_hazard_prompt(instance)
     health = _target_health(instance)
-    if health < state.last_health_snapshot:
+    enduring = state.endured_until is not None and state.endured_until > timezone.now()
+    if health < state.last_health_snapshot and not enduring:
         state.damage_observations += 1
     state.last_health_snapshot = health
     state.save(update_fields=["damage_observations", "last_health_snapshot"])
-    if state.responded_at is not None:
-        return False
-    if state.endured_until is not None and state.endured_until > timezone.now():
+    if enduring or (state.responded_at is not None and state.endured_until is None):
         return False
     if state.damage_observations < auto_flee_after:
         return False
@@ -70,8 +70,7 @@ def observe_hazard(
         # location, CASCADE-deleting this state row — only mark responded when
         # the row still exists (e.g. the refuge merely downgraded the hazard).
         if HazardResponseState.objects.filter(pk=state.pk).exists():
-            state.responded_at = timezone.now()
-            state.save(update_fields=["responded_at"])
+            _answered(state)
         return True
     return False
 
@@ -81,16 +80,23 @@ def mark_endured(instance: ConditionInstance, *, until: datetime) -> HazardRespo
     state = ensure_hazard_prompt(instance)
     state.responded_at = timezone.now()
     state.endured_until = until
-    state.save(update_fields=["responded_at", "endured_until"])
+    state.damage_observations = 0
+    state.save(update_fields=["responded_at", "endured_until", "damage_observations"])
     return state
 
 
 def mark_responded(instance: ConditionInstance) -> HazardResponseState:
     """Record that the player answered the prompt (retreat/cover/shade)."""
     state = ensure_hazard_prompt(instance)
-    state.responded_at = timezone.now()
-    state.save(update_fields=["responded_at"])
+    _answered(state)
     return state
+
+
+def _answered(state: HazardResponseState) -> None:
+    """An answer with no window: it holds for as long as the condition does."""
+    state.responded_at = timezone.now()
+    state.endured_until = None
+    state.save(update_fields=["responded_at", "endured_until"])
 
 
 def _target_health(instance: ConditionInstance) -> int:

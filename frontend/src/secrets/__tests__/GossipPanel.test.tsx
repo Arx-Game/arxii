@@ -39,7 +39,7 @@ describe('GossipPanel', () => {
   it('prompts to pick a character when none is active', () => {
     mockRows([]);
     render(<GossipPanel viewerId={null} />);
-    expect(screen.getByText(/choose a character to work the rumor mill/i)).toBeInTheDocument();
+    expect(screen.getByText('No character selected.')).toBeInTheDocument();
   });
 
   it('lists spreadable gossip with its heat', () => {

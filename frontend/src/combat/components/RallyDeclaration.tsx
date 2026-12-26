@@ -58,9 +58,7 @@ export function RallyDeclaration({
   const eases = (picked ?? declaredAlly)?.rally_eases ?? null;
   return (
     <div className="space-y-1.5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Social action
-      </p>
+      <p className="section-label">Social action</p>
       {declaredAlly !== null && (
         <div
           className="rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"

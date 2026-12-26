@@ -75,12 +75,33 @@ def combatant_name(combatant: Combatant) -> str:
 
 
 def is_stopped(combatant: Combatant) -> bool:
-    """True when ``combatant`` can no longer go on this round (defeated, downed, fled)."""
+    """True when ``combatant`` can no longer go on this round (defeated, downed, fled).
+
+    Players who fight each other each have a body in the fight, a ``CombatOpponent`` of its
+    own (a duel's mirror, or the row a hostile cast made), and the blows land there. So a
+    player's seat is also asked about that body.
+    """
     if isinstance(combatant, CombatOpponent):
         return combatant.status != OpponentStatus.ACTIVE
+    from world.combat.services.encounter.participant import is_beaten  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    return combatant.status != ParticipantStatus.ACTIVE or not can_act(combatant.character_sheet)
+    return (
+        combatant.status != ParticipantStatus.ACTIVE
+        or not can_act(combatant.character_sheet)
+        or is_beaten(combatant.encounter, combatant.character_sheet)
+    )
+
+
+def say_stopped(combatant: Combatant) -> None:
+    """Tell the room that ``combatant``'s attack falls away: "{name} is stopped before striking."
+
+    Nothing is said of one who fled: the room has read that they left.
+    """
+    if combatant.status in (OpponentStatus.FLED, ParticipantStatus.FLED):
+        return
+    line = STOPPED_BEFORE_STRIKING_NARRATION.format(name=combatant_name(combatant))
+    _say(combatant.encounter, line)
 
 
 def _position_of(combatant: Combatant) -> Position | None:
@@ -318,7 +339,7 @@ def fire_waiting_strikes(  # noqa: PLR0913 - the resolve loop's check seams ride
             result.outcomes.append(outcome)
         if is_stopped(mover):
             result.mover_stopped = True
-            _say(encounter, STOPPED_BEFORE_STRIKING_NARRATION.format(name=combatant_name(mover)))
+            say_stopped(mover)
             break
     return result
 

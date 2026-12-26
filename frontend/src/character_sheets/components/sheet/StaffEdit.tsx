@@ -10,6 +10,7 @@
  */
 
 import { useContext, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { History, Pencil } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -291,10 +292,12 @@ function ProseHistory({
       {rows.map((version) => (
         <span key={version.id} className="flex flex-col gap-1 border-b pb-2 last:border-0">
           <span className="text-xs opacity-70">
-            {new Date(version.created_at).toLocaleString()}
-            {version.ic_date_display ? ` · ${version.ic_date_display}` : ''}
-            {version.era_display_name ? ` · ${version.era_display_name}` : ''}
-            {version.staff_edited ? ' · staff' : ''}
+            <LabelParts>
+              {new Date(version.created_at).toLocaleString()}
+              {version.ic_date_display}
+              {version.era_display_name}
+              {version.staff_edited ? 'staff' : null}
+            </LabelParts>
           </span>
           <span className="line-clamp-3 whitespace-pre-wrap">{version.text || '—'}</span>
           <span>

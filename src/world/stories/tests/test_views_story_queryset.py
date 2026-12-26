@@ -6,7 +6,7 @@ Verifies the queryset scoping rules added in Wave 1:
 - CHARACTER-owned: visible to the character sheet's owner.
 - Active StoryParticipation: visible to participants.
 - Owned stories (M2M): visible to owners.
-- GLOBAL owner: visible to any authenticated user.
+- GLOBAL owner: no rule of its own; a private one is listed for whoever takes part (#5788).
 - PUBLIC privacy: visible to any authenticated user (for apply-to-participate).
 - GROUP owner + no membership: not enumerable by non-members.
 """
@@ -176,9 +176,21 @@ class StoryQuerysetScopeTest(APITestCase):
 
     # --- GLOBAL owner ---------------------------------------------------------
 
-    def test_any_user_sees_global_story(self):
-        ids = self._ids(self.outsider_account)
-        assert self.global_story.pk in ids
+    @tag("regression")
+    def test_a_world_story_follows_its_privacy(self):
+        """Regression for #5788. The list named private stories whose page refuses the reader."""
+        public_world_story = StoryFactory(owner=StoryOwner.GLOBAL, privacy=StoryPrivacy.PUBLIC)
+        StoryParticipationFactory(
+            story=self.global_story, character=self.participant_char.sheet_data, is_active=True
+        )
+        for account, listed in (
+            (self.outsider_account, {public_world_story.pk}),
+            (self.participant_account, {public_world_story.pk, self.global_story.pk}),
+        ):
+            ids = self._ids(account)
+            assert ids & {public_world_story.pk, self.global_story.pk} == listed
+            opened = self.client.get(reverse("story-detail", args=[self.global_story.pk]))
+            assert (opened.status_code == status.HTTP_200_OK) == (self.global_story.pk in ids)
 
     # --- PUBLIC privacy -------------------------------------------------------
 

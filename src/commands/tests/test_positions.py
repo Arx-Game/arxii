@@ -97,7 +97,7 @@ class CmdPositionTests(TestCase):
 
         messages = self._run(caller, "sky")
 
-        assert any("cannot enter" in m.lower() for m in messages)
+        assert any("can't take up a position there" in m for m in messages)
         assert position_of(caller) is None
 
     def test_placed_actor_targeting_non_adjacent_position_surfaces_action_error(self):

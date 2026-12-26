@@ -16,8 +16,8 @@ from commands.syntax.forms import Form
 class CmdDeed(DispatchCommand):
     """Record or spread word of deeds your persona knows.
 
-    The effort is low, medium or high (medium when left out), and the specialization is a
-    Performance form usable for telling tales. The pose is what you do while you tell it.
+    The effort is low, medium or high, and medium if you leave it out. The specialization is
+    a kind of Performance used for telling tales. The pose is what you do while you tell it.
 
     Examples:
         deed spread The Sinking of the Argent

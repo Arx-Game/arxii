@@ -367,7 +367,9 @@ class ReactToUnauthorizedEntryTests(TestCase):
         react_to_unauthorized_entry(intruder, room)
 
         vitals.refresh_from_db()
-        assert vitals.health == 85
+        # 15 reads as damage level 1.42, and a gap of 0.92 to a level 1 intruder's toughness
+        # (0.5) takes 26.25 percent off: 15 x 0.7375 is 11.06.
+        assert vitals.health == 100 - 11
 
     def test_alarm_message_is_identity_transparent(self):
         """``RoomAlarmDetails`` is identity-transparent (ADR-0083): neither the
@@ -408,7 +410,7 @@ class ReactToUnauthorizedEntryTests(TestCase):
 
     def test_alarm_notifies_tenant_when_no_ownership_row(self):
         """A tenant-only room (no LocationOwnership row anywhere in the cascade --
-        the shape of a StartingArea.grants_residence_tenancy home) still delivers
+        the shape of an apartment bedroom) still delivers
         the alarm notification to the tenant persona (#2177 whole-branch review,
         Important #1).
         """

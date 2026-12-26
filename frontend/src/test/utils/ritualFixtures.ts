@@ -20,6 +20,8 @@ export function makeRitual(overrides: Partial<RitualWithSchema> = {}): RitualWit
     participation_rule: 'FORMATION',
     min_participants: null,
     max_participants: null,
+    is_imbuing: false,
+    begun_on_covenant_page: false,
     ...overrides,
   };
 }

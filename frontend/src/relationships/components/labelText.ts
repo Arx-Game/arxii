@@ -5,7 +5,7 @@
  * sheet, the plate on the tie page, the labels block under it, and the picker's
  * pending pill. Public awareness is UNMARKED by ruling — a marker is something the
  * reader has to be told, and "everyone may know this" is the resting state — so the
- * separator only ever appears where there is a marker to put after it.
+ * brackets only ever appear where there is a marker to put in them.
  *
  * `former` wins over awareness: a label that has ended is no longer a secret being
  * kept, it is a thing that happened, and that is the only fact worth printing.
@@ -21,9 +21,9 @@ export interface LabelLike {
 
 /** The chip's text: bare for public, and the marker only where there is one. */
 export function labelText(label: LabelLike): string {
-  if (label.is_former) return `${label.type_name} · former`;
-  if (label.awareness === 'clandestine') return `${label.type_name} · Clandestine`;
-  if (label.awareness === 'private') return `${label.type_name} · Private`;
+  if (label.is_former) return `${label.type_name} (former)`;
+  if (label.awareness === 'clandestine') return `${label.type_name} (Clandestine)`;
+  if (label.awareness === 'private') return `${label.type_name} (Private)`;
   return label.type_name;
 }
 
@@ -44,7 +44,7 @@ export function labelTagClass(label: LabelLike, valence?: string | null): string
   return parts.join(' ');
 }
 
-/** ` · mutual` where the other side holds the counterpart, and nothing otherwise. */
+/** ` (mutual)` where the other side holds the counterpart, and nothing otherwise. */
 export function mutualSuffix(label: LabelLike): string {
-  return label.is_mutual && !label.is_former ? ' · mutual' : '';
+  return label.is_mutual && !label.is_former ? ' (mutual)' : '';
 }

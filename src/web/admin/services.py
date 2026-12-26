@@ -820,7 +820,7 @@ _OWNER_ROW_LISTS: tuple[tuple[type, tuple[str, ...]], ...] = (
         ("cached_stages", "cached_check_modifiers", "cached_damage_dealt_modifiers"),
     ),
     (ConditionStage, ("cached_check_modifiers", "cached_damage_dealt_modifiers")),
-    (CharacterSheet, ("cached_character_class_levels", "current_level")),
+    (CharacterSheet, ("cached_character_class_levels",)),
 )
 
 
@@ -828,7 +828,8 @@ def _forget_rolled_back_rows() -> None:
     """Drop every cached row list and table read after an import rolled back.
 
     A replace deletes rows, which leaves their shared instances with no pk, and an owner's
-    list then prunes them although the rollback kept the rows.
+    list then prunes them although the rollback kept the rows. The lists are popped by hand,
+    as ``core.row_caches.forget_rows_after_rollback`` does and for its reason.
     """
     for model, names in _OWNER_ROW_LISTS:
         for instance in model.get_all_cached_instances():

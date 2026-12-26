@@ -263,7 +263,15 @@ class OfferSummonsSerializer(serializers.ModelSerializer):
             "created_at",
             "resolved_at",
         ]
-        read_only_fields = ["id", "status", "created_at", "resolved_at", "role_name", "offer_label"]
+        read_only_fields = [
+            "id",
+            "status",
+            "created_by",
+            "created_at",
+            "resolved_at",
+            "role_name",
+            "offer_label",
+        ]
 
 
 class OfferSummonsCreateSerializer(serializers.Serializer):

@@ -146,8 +146,8 @@
   Spec C) alongside the #1514 Evennia `home`, and accepts org-derived owner/tenant
   standing — not only a direct `LocationTenancy` row — by minting a personal tenancy
   first (`grant_tenancy`) when the persona's only standing comes from a shared
-  family/org/Academy grant. `end_tenancy` clears `current_residence` when the ended
-  tenancy was the declared residence. `CmdHome`'s `home/set` switch was consolidated
+  family/org/Academy grant. `end_tenancy` clears `current_residence` when none of the
+  character's personas may live in that room any more (#5677). `CmdHome`'s `home/set` switch was consolidated
   onto the same `SetPrimaryHomeAction` seam `room/home` and the web "Set as Home" button
   use (previously a duplicated, drifted hand-rolled check).
 - **Room aura tagging (a room's declared magical character):** `room/aura <resonance>` /
@@ -156,10 +156,12 @@
   the same aura a resident's residence trickle reads. Gated by `IsRoomTenantPrerequisite`,
   widened to owner-OR-tenant standing (previously a direct tenancy row only); tagging
   additionally requires the caller has claimed that resonance.
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (an authored
-  per-area toggle) auto-grants a starting-room `LocationTenancy` at CG finalization,
-  which auto-defaults both Evennia `home` and `current_residence` — a new character
-  reaches the trickle gate with no manual player step.
+- **Apartment rooms (#5819):** every approved character gets a bedroom of their own in
+  their Beginning's apartment building, which becomes their home; nobody is a tenant of the
+  starting room. Built: the grant, mission grants, door rules and absent residents' doors.
+  Knocking, the Visitor's Entry, the Homes list on the sheet, a mission step that leads
+  home, and leaving apartment halls and bedrooms out of room searches and pickers are
+  built.
 - See `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the full
   declare→tag→tick mechanism, including the intentional emergent synergy where a
   Sanctum's Ritual of Homecoming writes the same `LocationValueModifier` row shape onto
@@ -197,6 +199,12 @@ defenses:
 - **Not built here (remaining #1515 scope):** windows-as-egress, and any
   ownership-role-gated *installation rights* beyond the existing owner/tenant Project
   gate (see "Ownership design notes" below).
+
+## Built (2026-12-25, #5866, a whole grid from one table)
+
+- The Import Data page takes a city's areas, rooms and exits as one pasted table, previews every
+  row and makes them all or none (`web/admin/import_hub/grid.py`). It adds only. The rooms are
+  drafts unless staff tick the box that opens them. The Atlas stays the place to edit them.
 
 ## Built (2026-07-17, epic #2436 slice 1 / #2448 — grid identity + export/import)
 
@@ -483,6 +491,11 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   verified as a non-gap in the #2989 spec's anti-reinvention ledger.
   Servant-carried message-carrying stays out of scope: player-to-player messaging is
   the built IC missive system (#3289, #2989 ratified amendment).
+- **Deed and way in for every new building — BUILT (#5766).** A house granted at creation,
+  built on a permit or bought gives its owner the deed and an exit pair to a street of its
+  ward (`handover_services.hand_over_building`); in a ward with no street it waits for staff
+  to publish one. **Not built:** the exit goes to a street of the ward, not to the very site
+  where the permit was used, because the construction project does not keep the site.
 - **Property purchase / construction economy — BUILT-MVP (#2991).** `BuildingListing` +
   `purchase_building()` is the coin front door onto the existing `LocationOwnership`
   cascade: staff/content-curated sale inventory only (mirrors `PropertyGrantProfile`'s

@@ -13,14 +13,14 @@ from unittest.mock import patch
 
 from allauth.account.adapter import DefaultAccountAdapter
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.registration.factories import AccountInviteFactory
-from world.registration.models import AccountInvite, AccountMailFailure, get_registration_config
+from world.registration.models import AccountMailFailure, get_registration_config
 
 User = get_user_model()
 
@@ -167,12 +167,39 @@ class SignupJourneyTests(TestCase):
         self.assertEqual(no_invite_response.status_code, revoked_response.status_code)
         self.assertEqual(no_invite_response._json_body, revoked_response._json_body)
 
-    def test_account_invite_survives_and_is_queryable_after_journey(self):
-        """Sanity check the invite row itself is untouched by a rejected attempt."""
-        invite = AccountInviteFactory(invited_by=self.staff, email="untouched@example.com")
-        self._signup(
-            username="wrong_email_probe", email="probe@example.com", invite_token=invite.token
+    #: Tokens PostgreSQL cannot be asked about, as they stand in the JSON of the request.
+    UNSTORABLE_TOKENS = {"NUL": r"abc\u0000def", "lone surrogate": r"abc\ud800def"}
+
+    def _signup_with_raw_token(self, *, username: str, token: str) -> object:
+        """Sign up with ``token`` spelled as a JSON escape, which no Python encoder writes."""
+        body = (
+            f'{{"username": "{username}", "email": "{username}@example.com", '
+            f'"password": "TestPass123!", "invite_token": "{token}"}}'
         )
-        self.assertTrue(
-            AccountInvite.objects.filter(pk=invite.pk, redeemed_at__isnull=True).exists()
+        return self.client.generic(
+            "POST", self.signup_url, body.encode(), content_type="application/json"
         )
+
+    @tag("regression")
+    def test_a_token_the_database_cannot_hold_is_refused_like_any_other(self):
+        """Regression for #5751. A NUL or a lone surrogate in the token answered 500."""
+        bad = self._signup(username="bad_token", email="bad@example.com", invite_token="nope")
+        for name, token in self.UNSTORABLE_TOKENS.items():
+            with self.subTest(token=name):
+                response = self._signup_with_raw_token(username="odd_token", token=token)
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+                self.assertEqual(json.loads(response.content), bad._json_body)
+                self.assertFalse(User.objects.filter(username="odd_token").exists())
+
+    @tag("regression")
+    def test_open_registration_ignores_a_token_the_database_cannot_hold(self):
+        """Regression for #5751. With registration open the same tokens answered 500 too."""
+        config = get_registration_config()
+        config.registration_open = True
+        config.save(update_fields=["registration_open"])
+        for number, (name, token) in enumerate(self.UNSTORABLE_TOKENS.items()):
+            with self.subTest(token=name):
+                username = f"open_odd_{number}"
+                response = self._signup_with_raw_token(username=username, token=token)
+                self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+                self.assertTrue(User.objects.filter(username=username).exists())

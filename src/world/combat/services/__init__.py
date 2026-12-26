@@ -290,7 +290,6 @@ from world.combat.services.encounter.completion import (
     cleanup_completed_encounter,
     complete_encounter,
     end_encounter,
-    maybe_pause_encounter_for_disconnect,
 )
 from world.combat.services.encounter.completion_counters import (
     _increment_completion_counters,
@@ -834,7 +833,6 @@ __all__ = [
     "join_and_declare_taunt",
     "join_encounter",
     "leave_encounter",
-    "maybe_pause_encounter_for_disconnect",
     "maybe_resolve_on_ready",
     "minimum_break_bar_threshold",
     "own_opponent_level",

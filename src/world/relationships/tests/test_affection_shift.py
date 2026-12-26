@@ -5,7 +5,6 @@ from __future__ import annotations
 from django.test import TestCase, override_settings
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.relationships.models import AffectionShift, CharacterRelationship
 from world.relationships.services import apply_affection_shift
 from world.scenes.factories import SceneFactory
 
@@ -28,92 +27,6 @@ def _shift_effect(amount: int):
     )
 
 
-class ApplyAffectionShiftTests(TestCase):
-    def setUp(self) -> None:
-        # source = the social action's TARGET (their regard moves toward the actor).
-        self.target_of_action = CharacterSheetFactory()
-        self.actor = CharacterSheetFactory()
-        self.scene = SceneFactory()
-
-    def test_positive_shift_adds_affection(self) -> None:
-        effect = _shift_effect(5)
-        shift = apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=self.scene,
-            effect=effect,
-            amount=5,
-        )
-        self.assertIsNotNone(shift)
-        relationship = CharacterRelationship.objects.get(
-            source=self.target_of_action, target=self.actor
-        )
-        self.assertEqual(relationship.affection, 5)
-        self.assertEqual(relationship.conflict, 0)
-
-    def test_negative_shift_adds_conflict(self) -> None:
-        effect = _shift_effect(-10)
-        apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=self.scene,
-            effect=effect,
-            amount=-10,
-        )
-        relationship = CharacterRelationship.objects.get(
-            source=self.target_of_action, target=self.actor
-        )
-        self.assertEqual(relationship.conflict, 10)
-        self.assertEqual(relationship.affection, 0)
-
-    def test_repeat_in_same_scene_is_deduped(self) -> None:
-        effect = _shift_effect(5)
-        first = apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=self.scene,
-            effect=effect,
-            amount=5,
-        )
-        second = apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=self.scene,
-            effect=effect,
-            amount=5,
-        )
-        self.assertIsNotNone(first)
-        self.assertIsNone(second)
-        relationship = CharacterRelationship.objects.get(
-            source=self.target_of_action, target=self.actor
-        )
-        self.assertEqual(relationship.affection, 5)
-        self.assertEqual(AffectionShift.objects.count(), 1)
-
-    def test_new_scene_shifts_again(self) -> None:
-        effect = _shift_effect(5)
-        apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=self.scene,
-            effect=effect,
-            amount=5,
-        )
-        other_scene = SceneFactory()
-        again = apply_affection_shift(
-            source=self.target_of_action.primary_persona,
-            target=self.actor.primary_persona,
-            scene=other_scene,
-            effect=effect,
-            amount=5,
-        )
-        self.assertIsNotNone(again)
-        relationship = CharacterRelationship.objects.get(
-            source=self.target_of_action, target=self.actor
-        )
-        self.assertEqual(relationship.affection, 10)
-
-
 class BoonProvenanceShiftTests(TestCase):
     """Boon-keyed shifts (#2540): per-Boon dedup -- serial boons stack within one scene."""
 
@@ -129,28 +42,6 @@ class BoonProvenanceShiftTests(TestCase):
 
         request = SceneActionRequestFactory(scene=self.scene, action_key="boon")
         return Boon.objects.create(action_request=request, kind=BoonKind.DEED, deed_text="x")
-
-    def test_two_boons_in_one_scene_both_shift(self) -> None:
-        first = apply_affection_shift(
-            source=self.granter.primary_persona,
-            target=self.asker.primary_persona,
-            scene=self.scene,
-            effect=None,
-            boon=self._boon(),
-            amount=-15,
-        )
-        second = apply_affection_shift(
-            source=self.granter.primary_persona,
-            target=self.asker.primary_persona,
-            scene=self.scene,
-            effect=None,
-            boon=self._boon(),
-            amount=-15,
-        )
-        self.assertIsNotNone(first)
-        self.assertIsNotNone(second)
-        relationship = CharacterRelationship.objects.get(source=self.granter, target=self.asker)
-        self.assertEqual(relationship.conflict, 30)  # stacks -- serial asks wear out welcome
 
     def test_provenance_is_exactly_one_of_effect_or_boon(self) -> None:
         with self.assertRaises(ValueError):

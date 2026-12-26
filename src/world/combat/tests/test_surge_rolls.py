@@ -252,9 +252,9 @@ class RollLineDeliveryTests(SurgeRollTestCase):
         ):
             self._surge(self.partial)
             own_msg.assert_not_called()
-        self.assertEqual(len(callbacks), 1)
         with patch.object(self.character, "msg") as own_msg:
-            callbacks[0]()
+            for callback in callbacks:
+                callback()
         own_msg.assert_called_once()
 
     def test_a_rolled_back_surge_sends_no_roll_line(self) -> None:

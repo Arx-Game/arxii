@@ -111,8 +111,7 @@ class ManageTrainingAction(Action):
         return ActionResult(
             success=False,
             message=(
-                "Invalid or missing operation. "
-                f"Expected '{_OPERATION_ADD}', '{_OPERATION_UPDATE}', or '{_OPERATION_REMOVE}'."
+                f"Choose '{_OPERATION_ADD}', '{_OPERATION_UPDATE}', or '{_OPERATION_REMOVE}'."
             ),
         )
 
@@ -138,7 +137,7 @@ class ManageTrainingAction(Action):
 
         ap_amount = kwargs.get(_KWARG_AP_AMOUNT)
         if ap_amount is None:
-            return ActionResult(success=False, message="ap_amount is required.")
+            return ActionResult(success=False, message="Say how many AP to spend.")
 
         if has_skill:
             skill = skill_cls.objects.get(pk=skill_id)
@@ -309,10 +308,7 @@ class AnswerMentoringAction(Action):
         if answer is None:
             return ActionResult(
                 success=False,
-                message=(
-                    f"Invalid or missing answer. Expected '{_ANSWER_ACCEPT}', "
-                    f"'{_ANSWER_DECLINE}', or '{_ANSWER_STOP}'."
-                ),
+                message=(f"Answer '{_ANSWER_ACCEPT}', '{_ANSWER_DECLINE}', or '{_ANSWER_STOP}'."),
             )
         allocation = TrainingAllocation.objects.filter(
             pk=kwargs.get(_KWARG_ALLOCATION_ID), mentor__isnull=False
@@ -414,8 +410,8 @@ class PurchaseUnlockAction(Action):
         return ActionResult(
             success=False,
             message=(
-                "Invalid or missing unlock_type. "
-                f"Expected '{self._UNLOCK_TYPE_CLASS_LEVEL}', "
+                "Choose a kind of unlock: "
+                f"'{self._UNLOCK_TYPE_CLASS_LEVEL}', "
                 f"'{self._UNLOCK_TYPE_THREAD_XP_LOCK}', "
                 f"'{self._UNLOCK_TYPE_SKILL_BREAKTHROUGH}', or "
                 f"'{self._UNLOCK_TYPE_LANGUAGE_BREAKTHROUGH}'."
@@ -815,7 +811,10 @@ class ListTrainingAction(Action):
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from world.action_points.models import ActionPointConfig  # noqa: PLC0415
-        from world.skills.services import skills_at_boundary  # noqa: PLC0415
+        from world.skills.services import (  # noqa: PLC0415
+            remaining_weekly_training_ap,
+            skills_at_boundary,
+        )
 
         allocations = list(
             TrainingAllocation.objects.filter(character_id=actor.pk).select_related(
@@ -823,10 +822,10 @@ class ListTrainingAction(Action):
             )
         )
         gated_skill_ids = {prospect.skill.pk for prospect in skills_at_boundary(actor)}
-        total_ap = sum(allocation.ap_amount for allocation in allocations)
         weekly_budget = ActionPointConfig.get_weekly_regen()
-        remaining = max(0, weekly_budget - total_ap)
-        lines = [f"Weekly training budget: {total_ap}/{weekly_budget} AP used ({remaining} left)"]
+        remaining = remaining_weekly_training_ap(actor.pk)
+        used = weekly_budget - remaining
+        lines = [f"Weekly training budget: {used}/{weekly_budget} AP used ({remaining} left)"]
         if not allocations:
             lines.append("No training allocations set.")
         else:
@@ -888,7 +887,7 @@ class ListMentoringRequestsAction(Action):
                 for row in rows.students
             )
         if not lines:
-            lines.append("Nobody has asked you to teach, and you teach nobody.")
+            lines.append("You have no requests to teach and no students.")
         return ActionResult(success=True, message="\n".join(lines))
 
 
@@ -1076,6 +1075,7 @@ def _render_xp_balance(character: Any) -> list[str]:
         ExperiencePointsData,
         XPTransaction,
     )
+    from world.progression.selectors import character_xp_ledger  # noqa: PLC0415
     from world.roster.selectors import get_account_for_character  # noqa: PLC0415
 
     account = get_account_for_character(character)
@@ -1083,8 +1083,10 @@ def _render_xp_balance(character: Any) -> list[str]:
         return ["XP available: 0 (no active character on the roster)", ""]
 
     points = ExperiencePointsData.objects.filter(account=account).first()
-    available = points.current_available if points else 0
-    lines = [f"XP available: {available}"]
+    locked = character_xp_ledger(character.sheet_data).locked
+    available = locked + (points.current_available if points else 0)
+    suffix = f" ({locked} locked from creation)" if locked else ""
+    lines = [f"XP available: {available}{suffix}"]
 
     recent = XPTransaction.objects.filter(account=account)[:_RECENT_XP_TRANSACTION_COUNT]
     if recent:
@@ -1162,7 +1164,9 @@ def _render_skill_breakthroughs(
                 f"[skill] {prospect.skill.name} breakthrough to {rating}: {prospect.xp_cost} XP"
             )
         else:
-            lines.append(f"[skill] {prospect.skill.name} at threshold {rating}: not yet authored")
+            lines.append(
+                f"[skill] {prospect.skill.name} at threshold {rating}: no breakthrough exists yet"
+            )
     return lines
 
 

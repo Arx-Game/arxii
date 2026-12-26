@@ -29,6 +29,7 @@ from django.contrib.contenttypes.models import ContentType
 from evennia.objects.models import ObjectDB
 from rest_framework.test import APITestCase
 
+from web.api.test_helpers import ApiClientMixin
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import cleanup_completed_encounter
 from world.conditions.factories import (
@@ -54,7 +55,7 @@ _PENDING_URL = "/api/magic/audere/pending/"
 _RESPOND_URL = "/api/magic/audere/respond/"
 
 
-class TestAudereOfferPipeline(APITestCase):
+class TestAudereOfferPipeline(ApiClientMixin, APITestCase):
     """Cast → pending offer → API inbox → accept → encounter cleanup."""
 
     @classmethod
@@ -132,10 +133,8 @@ class TestAudereOfferPipeline(APITestCase):
         # ------------------------------------------------------------------
         # Step 2 — the owning account sees the offer with the live advisory
         # ------------------------------------------------------------------
-        self.client.force_authenticate(user=self.account)
-        # The tab plays this character; the respond endpoint reads it from the header.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
-        response = self.client.get(_PENDING_URL)
+        client = self.api_as(self.character)
+        response = client.get(_PENDING_URL)
         self.assertEqual(response.status_code, 200, response.content)
         rows = [row for row in response.data["results"] if row["id"] == offer.pk]
         self.assertEqual(len(rows), 1)
@@ -146,7 +145,7 @@ class TestAudereOfferPipeline(APITestCase):
         # ------------------------------------------------------------------
         pre_accept_modifier = self.engagement.intensity_modifier
         pre_accept_maximum = self.anima.maximum
-        response = self.client.post(
+        response = client.post(
             _RESPOND_URL,
             {"offer_id": offer.pk, "accept": True},
             format="json",

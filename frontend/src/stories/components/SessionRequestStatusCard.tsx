@@ -20,8 +20,8 @@ interface SessionRequestStatusCardProps {
 
 /** What the player is told about a pending session, by its request status. */
 function sessionStatusLabel(status: string | undefined): string {
-  if (status === 'open') return 'Session pending: your GM has been notified';
-  if (status === 'scheduled') return 'Session scheduled: your GM is finalising the event';
+  if (status === 'open') return 'Session pending: the GM has been notified';
+  if (status === 'scheduled') return 'Session scheduled: the GM is finalising the event';
   if (status === 'resolved') return 'Session resolved';
   return 'Episode ready: GM scheduling required';
 }
@@ -72,7 +72,7 @@ export function SessionRequestStatusCard({ activeEntry }: SessionRequestStatusCa
       <h3 className="text-sm font-semibold">Session Status</h3>
       <p className="mt-1 text-sm text-foreground">{statusLabel}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        No action needed on your part right now. Your GM will reach out to schedule a session.
+        Your GM will contact you to schedule a session.
       </p>
     </div>
   );

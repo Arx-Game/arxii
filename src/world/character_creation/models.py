@@ -10,7 +10,6 @@ Models for the staged character creation flow:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -18,7 +17,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Prefetch
-from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -105,7 +103,7 @@ if TYPE_CHECKING:
     from world.character_creation.questionnaire import BundledDistinction, DerivedAnchor
     from world.forms.models import HeightBand
     from world.skills.models import SkillPointBudget
-    from world.societies.houses.models import HouseTemplate
+    from world.societies.houses.models import HouseClaim, HouseTemplate
     from world.species.models import Species
 
 logger = logging.getLogger(__name__)
@@ -231,14 +229,6 @@ class StartingArea(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         choices=AccessLevel.choices,
         default=AccessLevel.ALL,
         help_text="Who can select this area in character creation",
-    )
-    grants_residence_tenancy = models.BooleanField(
-        default=True,
-        help_text="Whether finalizing a character here grants a LocationTenancy at the "
-        "starting room (#2036) — auto-defaulting current_residence via "
-        "maybe_default_residence, so the daily residence-trickle gate is reachable with "
-        "zero manual player step. An authored per-area toggle: not every starting area "
-        "need be residence-backed (e.g. a staff testing area with no real dorm room).",
     )
 
     objects = NaturalKeyManager()
@@ -1498,7 +1488,7 @@ class CharacterDraft(SharedMemoryModel):
     In-progress character creation state.
 
     Stores all staged data as JSON, allowing players to leave and return
-    without losing progress. Drafts expire after 2 months of account inactivity.
+    without losing progress.
     """
 
     # Stage enum imported from constants.py for easier external access
@@ -1805,15 +1795,10 @@ class CharacterDraft(SharedMemoryModel):
         return f"Draft: {name} ({account_name})"
 
     @property
-    def is_expired(self) -> bool:
-        """Check if draft has expired due to account inactivity."""
-        # Staff drafts don't expire
-        if self.account and self.account.is_staff:
-            return False
-
-        # Expire after 2 months of no updates
-        expiry_threshold = timezone.now() - timedelta(days=60)
-        return self.updated_at < expiry_threshold
+    def is_under_review(self) -> bool:
+        """Submitted or being read by staff: read-only for its player (#5773)."""
+        application = DraftApplication.objects.filter(draft=self).first()
+        return application is not None and application.is_locked
 
     def resolve_family_path(self) -> str:
         """The effective family path: the single allowed one, else the chosen one, else your own.
@@ -1844,11 +1829,43 @@ class CharacterDraft(SharedMemoryModel):
         after the card is drawn.
         """
         path = self.resolve_family_path()
-        if path == FamilyPath.NAMED:
-            return str(self.draft_data.get("new_family_name", "")).strip()
         if path == FamilyPath.NONE:
             return self._tarot_surname()
-        return self.family.name if self.family else ""
+        if path != FamilyPath.NAMED and self.family:
+            return self.family.name
+        return self.defined_family_name()
+
+    def defined_family_name(self) -> str:
+        """The name of the family or of the house this draft defines, "" when it defines none.
+
+        The one place it is worked out (#5773): approval makes the row, so until then the
+        surname, the waiting sheet and the staff summary have only the name.
+        """
+        if self.resolve_family_path() == FamilyPath.NAMED:
+            return str(self.draft_data.get("new_family_name", "")).strip()
+        house = self.defined_house()
+        return house.house_name if house is not None else ""
+
+    def house_claim_in_use(self) -> HouseClaim | None:
+        """The house claim that stands in for a family on this draft, whatever its status.
+
+        A claim counts on the claimed path and only while no family is picked: a player
+        who joins another family, or takes another path, has left the house (#5773).
+        """
+        from world.societies.houses.models import HouseClaim  # noqa: PLC0415
+
+        if self.family_id is not None or self.resolve_family_path() != FamilyPath.CLAIMED:
+            return None
+        return HouseClaim.objects.filter(draft=self).first()
+
+    def defined_house(self) -> HouseClaim | None:
+        """The house this draft defines as its family: pending or approved, never refused."""
+        from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
+
+        claim = self.house_claim_in_use()
+        if claim is None or claim.status == HouseClaimStatus.REJECTED:
+            return None
+        return claim
 
     def _tarot_surname(self) -> str:
         from world.tarot.models import TarotCard  # noqa: PLC0415
@@ -2465,8 +2482,14 @@ class CharacterDraft(SharedMemoryModel):
         return not self.get_stage_validation_errors().get(self.Stage.PATH, [])
 
     def _check_allocation_ceiling(self, values: Iterable[int], maximum: int, noun: str) -> None:
-        """No single allocation may exceed the character-generation ceiling."""
+        """No single allocation may exceed the character-generation ceiling or be below 0.
+
+        The budget sums the values, so one below 0 would pay for the others (#5034).
+        """
         for value in values:
+            if value < 0:
+                msg = f"{noun} value ({value}) is below 0."
+                raise serializers.ValidationError(msg)
             if value > maximum:
                 msg = f"{noun} value ({value}) exceeds maximum allowed ({maximum})."
                 raise serializers.ValidationError(msg)
@@ -2908,20 +2931,20 @@ class DraftApplication(SharedMemoryModel):
 
     @cached_property
     def cached_comments(self) -> list:
-        """
-        Get comments with prefetch support.
+        """The application's thread, oldest first, with each comment's author.
 
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query with author select_related.
-
-        To invalidate: del instance.cached_comments
+        Cleared when a comment is saved or deleted, through
+        ``DraftApplicationComment.related_cache_fields``. A queryset ``update`` or
+        ``delete`` on comments does not clear it.
         """
         return list(self.comments.select_related("author"))
 
 
-class DraftApplicationComment(SharedMemoryModel):
+class DraftApplicationComment(RelatedCacheClearingMixin, SharedMemoryModel):
     """A comment or status change event in an application's conversation thread."""
+
+    #: Clears ``DraftApplication.cached_comments``, which outlives the request (#5746).
+    related_cache_fields: ClassVar[list[str]] = ["application"]
 
     application = models.ForeignKey(
         DraftApplication,

@@ -42,6 +42,25 @@ def _revalidate_combo_upgrades(
             action.save(update_fields=["combo_upgrade_id"])
 
 
+def drop_broken_combo(action: CombatRoundAction, acted: set[int]) -> None:
+    """Take back ``action``'s combo when a partner was stopped before their turn (#5770).
+
+    ``acted`` holds the participants who have had their turn. A partner's part that can no
+    longer happen earns nobody the rider; one who acted and fell afterwards has done theirs.
+    """
+    from world.combat.services.rounds.waiting_strikes import is_stopped  # noqa: PLC0415
+
+    encounter = action.participant.encounter
+    for available in detect_available_combos(encounter, action.round_number):
+        partners = [match.participant for match in available.slot_matches]
+        if available.combo.pk != action.combo_upgrade_id or action.participant not in partners:
+            continue
+        if any(each.pk not in acted and is_stopped(each) for each in partners):
+            action.combo_upgrade = None
+            action.save(update_fields=["combo_upgrade_id"])
+        return
+
+
 def upgrade_action_to_combo(
     action: CombatRoundAction,
     combo: ComboDefinition,

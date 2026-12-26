@@ -123,7 +123,7 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
         <DropdownMenuTrigger
           className="flex min-w-0 max-w-full items-center gap-1.5 rounded px-2 py-1 text-sm font-medium ring-1 ring-primary/40 hover:bg-accent disabled:opacity-50"
           disabled={setActive.isPending}
-          title="Switch which identity you are presenting as"
+          title="Switch identity"
         >
           <span className="truncate">{worn.name}</span>
           <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>

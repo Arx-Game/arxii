@@ -84,7 +84,7 @@ describe('SettleAuraDialog', () => {
     vi.mocked(api.getSettlingRite).mockResolvedValue(reading());
     renderDialog();
 
-    expect(await screen.findByText('Settling your aura')).toBeInTheDocument();
+    expect(await screen.findByText('Settling the aura')).toBeInTheDocument();
     expect(api.getSettlingRite).toHaveBeenCalledWith(55);
     const journal = await screen.findByTestId('rite-reflection-1');
     expect(journal).toHaveTextContent('Disown your Domination');
@@ -102,14 +102,12 @@ describe('SettleAuraDialog', () => {
     renderDialog();
 
     const offering = await screen.findByTestId('rite-offering-501');
-    expect(offering).toHaveTextContent('Iron collar · a keepsake of Fury');
+    expect(offering).toHaveTextContent('Iron collar (a keepsake of Fury)');
     expect(offering).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('rite-roll')).toHaveTextContent(
-      'Roll: Composure, +2 from your worn focus. A full success carries out every reflection in full'
+      'Roll: Composure, +2 from the worn focus. A full success carries out every reflection.'
     );
-    expect(screen.getByTestId('rite-roll')).toHaveTextContent(
-      'The offering is spent whatever the roll.'
-    );
+    expect(screen.getByTestId('rite-roll')).toHaveTextContent('The offering is always spent.');
     expect(screen.getByTestId('rite-perform')).toBeEnabled();
   });
 
@@ -164,7 +162,7 @@ describe('SettleAuraDialog', () => {
     renderDialog();
 
     expect(await screen.findByTestId('rite-no-offering')).toHaveTextContent(
-      'You carry nothing that counts as the offering.'
+      'You carry no offering.'
     );
     expect(screen.getByTestId('rite-perform')).toBeDisabled();
   });
@@ -205,10 +203,10 @@ describe('SettleAuraDialog', () => {
   });
 
   it('names how an offering counts: tied, a facet, or a keepsake', () => {
-    expect(offeringLabel(THREAD)).toBe('Dawn-gold Thread · tied to Dawnlight');
+    expect(offeringLabel(THREAD)).toBe('Dawn-gold Thread (tied to Dawnlight)');
     expect(offeringLabel({ ...THREAD, mode: 'facet' })).toBe(
-      'Dawn-gold Thread · bears a facet of Dawnlight'
+      'Dawn-gold Thread (bears a facet of Dawnlight)'
     );
-    expect(offeringLabel(COLLAR)).toBe('Iron collar · a keepsake of Fury');
+    expect(offeringLabel(COLLAR)).toBe('Iron collar (a keepsake of Fury)');
   });
 });

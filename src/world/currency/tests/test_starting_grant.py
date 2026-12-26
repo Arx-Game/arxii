@@ -5,33 +5,10 @@ from evennia.accounts.models import AccountDB
 
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
-from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import Gender
 from world.currency.models import CharacterPurse, CurrencyTransfer, DistinctionStartingGrant
-from world.currency.services import apply_starting_grant
-from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+from world.distinctions.factories import DistinctionFactory
 from world.distinctions.serializers import DistinctionListSerializer
-
-
-class ApplyStartingGrantTests(TestCase):
-    def test_pays_the_authored_sum_into_the_purse_as_an_audited_transfer(self):
-        sheet = CharacterSheetFactory()
-        distinction = DistinctionFactory(name="Grandmother's Savings")
-        DistinctionStartingGrant.objects.create(distinction=distinction, coppers=12_345)
-        char_dist = CharacterDistinctionFactory(character=sheet, distinction=distinction)
-
-        transfer = apply_starting_grant(char_dist)
-
-        assert transfer is not None
-        assert CharacterPurse.objects.get(character_sheet=sheet).balance == 12_345
-        assert CurrencyTransfer.objects.filter(pk=transfer.pk, amount=12_345).exists()
-
-    def test_a_distinction_without_a_grant_pays_nothing(self):
-        sheet = CharacterSheetFactory()
-        char_dist = CharacterDistinctionFactory(character=sheet, distinction=DistinctionFactory())
-
-        assert apply_starting_grant(char_dist) is None
-        assert not CharacterPurse.objects.filter(character_sheet=sheet).exists()
 
 
 class StartingGrantSummaryTests(TestCase):

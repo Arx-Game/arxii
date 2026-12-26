@@ -201,7 +201,7 @@ HUMILIATION_PRESTIGE_HIT = 50  # PLACEHOLDER magnitudes (spec #2378)
 # 2026-08-27 ruling 5) — neutral by design, same rule as apply_humiliation:
 # never what the humiliation was, only that it happened. Dan (Apostate)
 # authors the real copy personally.
-HUMILIATION_MARK_EXPLANATION = "PLACEHOLDER: their recent disgrace precedes them."
+HUMILIATION_MARK_EXPLANATION = "They were disgraced recently."
 # Breach of exile: crime slug minted when an exiled persona is caught back
 # inside the exiling area, and the heat-weight bonus that crime carries.
 BREACH_OF_EXILE_CRIME_SLUG = "breach-of-exile"

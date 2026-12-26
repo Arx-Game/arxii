@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
+from web.api.exceptions import plain_errors
 from web.api.mixins import ActingPersonaMixin
 from world.mechanics.models import ModifierTarget
 from world.relationships.constants import TieAudience
@@ -209,12 +210,8 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
                 "allocation",
             )
             .prefetch_related(
-                # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-                # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly
-                # as a bare string does. Contained because every reader re-prefetches on
-                # the queryset it reads from; never read .labels.all() off a side this
-                # queryset did not load.
-                Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
+                # All labels of a side stay on it, and a write to a label drops them (ADR-5771).
+                Prefetch(  # noqa: PREFETCH_STRING - every label of a side, not a narrowed list
                     "labels",
                     queryset=RelationshipLabel.objects.select_related(
                         "type", "type__counterpart", "replaced__type", "declared_by_tenure"
@@ -269,12 +266,8 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
                 "allocation",
             )
             .prefetch_related(
-                # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-                # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly
-                # as a bare string does. Contained because every reader re-prefetches on
-                # the queryset it reads from; never read .labels.all() off a side this
-                # queryset did not load.
-                Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
+                # All labels of a side stay on it, and a write to a label drops them (ADR-5771).
+                Prefetch(  # noqa: PREFETCH_STRING - every label of a side, not a narrowed list
                     "labels",
                     queryset=RelationshipLabel.objects.select_related(
                         "type", "type__counterpart", "replaced__type", "declared_by_tenure"
@@ -381,6 +374,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
             "labels": row["labels"],
             "depth": row["depth"],
             "next_tier_threshold": row["next_tier_threshold"],
+            "next_tier_cost": row["next_tier_cost"],
             "breakdown": row["breakdown"],
             "summary": side.summary,
             "ap_this_week": row["ap_this_week"],
@@ -454,7 +448,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
         """Wrap DRF's field-dict validation errors into the same honest write shape (#3957
         review) — a caller reads one ``message``, not a per-field error tree.
         """
-        first_field_errors = next(iter(serializer.errors.values()))
+        first_field_errors = next(iter(plain_errors(serializer.errors).values()))
         return self._error_response(str(first_field_errors[0]))
 
     @extend_schema(request=DeclareWriteSerializer, responses=TieWriteResultSerializer)

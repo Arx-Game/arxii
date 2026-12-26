@@ -18,14 +18,15 @@
  * explains nothing (Decision 8).
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow, stageEyebrow } from '../folio';
+import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow } from '../folio';
 import {
   useCGExplanations,
   useCGCombatStyles,
@@ -55,7 +56,7 @@ import type { GlimpseAxisStep } from '@/magic/components/glimpse/glimpseTypes';
 import { GlimpseSection } from './gift/GlimpseSection';
 import { AXIS_DISPLAY_NAME, draftGlimpseMemory } from './gift/glimpseParts';
 import { MagicTrainingBlock } from './gift/MagicTrainingBlock';
-import { StrengthStep } from './gift/StrengthStep';
+import { PENDING_SIDE_ID, StrengthStep } from './gift/StrengthStep';
 import { StyleStep } from './gift/StyleStep';
 import { heaviestFirst, strengthPicksComplete } from '../resonanceWeights';
 import { hasMagicTraining, isTrainingSpent, trainingHeading } from './gift/magicTraining';
@@ -145,15 +146,16 @@ function schoolingPickName(
  * free and the CG points never move because of it.
  *
  * The cards are the server's list of what the Glimpse gave the draft (`glimpse_cards`
- * on the chapter's offers). While that list is being fetched again after a click, the
- * card printed on the answer itself (the catalogue's) stands in, so the row does not
- * read "no card" for the length of a request.
+ * on the chapter's offers). For an answer picked since that list was read, the card
+ * printed on the answer itself (the catalogue's) stands in, so the row does not read
+ * "no card" for the length of a request. An answer in `read`, the answers the list was
+ * read for, never gets it: the list has said that it gives none.
  */
 function glimpseRailRows(
   memory: GlimpseMemory,
   answers: GlimpseTagOption[],
   cards: GlimpseCard[] | undefined,
-  isRefreshing: boolean,
+  read: Set<number>,
   copy: CGExplanations | undefined
 ): RecordRow[] {
   const asked = (step: GlimpseAxisStep) =>
@@ -172,7 +174,7 @@ function glimpseRailRows(
       continue;
     }
     const given = cards?.find((card) => card.axis === step.axis)?.name;
-    const card = given ?? (isRefreshing || !cards ? answer.offers[0]?.name : undefined);
+    const card = given ?? (read.has(answer.id) ? undefined : answer.offers[0]?.name);
     rows.push(
       card
         ? { label, value: card }
@@ -236,6 +238,8 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const resonanceWeights = draftData.gift_resonance_weights ?? [];
   const creationPoints = draft.resonance_creation_points;
   const selectedTechniqueIds = draftData.selected_technique_ids ?? [];
+  // A side pressed with no resonance picked for it (#5746): the draft cannot hold it.
+  const [sidePending, setSidePending] = useState(false);
 
   const completion = {
     tradition: draft.selected_tradition != null,
@@ -243,7 +247,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     techniques: selectedTechniqueIds.length > 0,
     // The step is done only when the picks obey the rule: one feeling, at most one second
     // pick, every creation point placed (#5231). A draft saved under the old rule is not.
-    resonance: strengthPicksComplete(resonanceWeights, resonances, creationPoints),
+    resonance: !sidePending && strengthPicksComplete(resonanceWeights, resonances, creationPoints),
   };
 
   // The Gift step's rail/gloss value needs the gift's name, which the draft
@@ -303,24 +307,29 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   // picked (the tradition step's own SchoolingStances, #3675): the same "How
   // you came to it" line the tradition step itself asks.
   const schoolingName = schoolingPickName(draft.selected_tradition, draftDistinctions);
-  const traditionValue = draft.selected_tradition
-    ? [draft.selected_tradition.name, schoolingName].filter(Boolean).join(' · ')
-    : undefined;
+  const traditionValue = draft.selected_tradition ? (
+    <LabelParts>
+      {draft.selected_tradition.name}
+      {schoolingName}
+    </LabelParts>
+  ) : undefined;
 
   // The Glimpse's rows (#5292): the card each part's answer gave, from the chapter's
   // own list of what the Glimpse gave this draft. The answers are read from the draft,
   // so a click shows at once.
-  const { data: glimpseOffersData, isFetching: glimpseCardsRefreshing } = useDraftOffers(
+  const { data: glimpseOffersData, dataUpdatedAt: cardsReadAt } = useDraftOffers(
     draft.id,
     'glimpse'
   );
   const { data: glimpseTags } = useGlimpseTags(draft.selected_path?.id);
   const glimpseAnswerIds = new Set(draft.draft_data.glimpse_tag_ids ?? []);
+  const [cardsRead, setCardsRead] = useState({ at: 0, answers: new Set<number>() });
+  if (cardsReadAt !== cardsRead.at) setCardsRead({ at: cardsReadAt, answers: glimpseAnswerIds });
   const glimpseRows = glimpseRailRows(
     draftGlimpseMemory(draft),
     (glimpseTags ?? []).filter((tag) => glimpseAnswerIds.has(tag.id)),
     glimpseOffersData?.glimpse_cards,
-    glimpseCardsRefreshing,
+    cardsRead.answers,
     copy
   );
 
@@ -344,7 +353,26 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     defaultValues: { glimpse_story: draftData.glimpse_story ?? '' },
   });
   const { register } = form;
-  useStageFormSave<GiftFormValues>(draft.id, form, onRegisterBeforeLeave);
+  // Leaving with a side still unpicked would drop it, so she is held on the line saying so.
+  const sidePendingRef = useRef(sidePending);
+  sidePendingRef.current = sidePending;
+  const registerBeforeLeave = useCallback(
+    (save: BeforeLeave) =>
+      onRegisterBeforeLeave?.(async (options) => {
+        const saved = await save(options);
+        if (options?.quiet || !sidePendingRef.current) return saved;
+        const line = document.getElementById(PENDING_SIDE_ID);
+        line?.closest('details')?.setAttribute('open', '');
+        line?.focus();
+        return false;
+      }),
+    [onRegisterBeforeLeave]
+  );
+  useStageFormSave<GiftFormValues>(
+    draft.id,
+    form,
+    onRegisterBeforeLeave ? registerBeforeLeave : undefined
+  );
 
   const rail = (
     <RecordRail
@@ -357,7 +385,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         ...glimpseRows,
         record.points,
       ]}
-      ledger={stageEyebrow(draft.current_stage)}
     />
   );
 
@@ -419,11 +446,11 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         <FunnelStep
           n={4}
           total={stepCount}
-          name="Your Resonance"
+          name="Resonance"
           value={resonanceName}
           done={completion.resonance}
           gated={!completion.techniques}
-          gateReason="Choose your techniques first"
+          gateReason="Choose techniques first"
           open={completion.techniques && (!completion.resonance || resonancePicked)}
         >
           <StrengthStep
@@ -433,6 +460,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
             budget={creationPoints}
             copy={copy}
             onChange={handleResonanceWeights}
+            onSidePending={setSidePending}
           />
         </FunnelStep>
 

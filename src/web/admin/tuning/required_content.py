@@ -1575,6 +1575,80 @@ def _probe_default_rows() -> ProbeResult:
     )
 
 
+#: The mark every row of migrations 0227 and 0233 carries (#5747). No other placeholder uses it.
+_STUB_MARK = "[PLACEHOLDER]"
+
+
+def _probe_first_steps_placeholders() -> ProbeResult:
+    """No marked placeholder is left where a new player walks (#5747).
+
+    Consumer: a player's page, which shows these names and texts as they are stored. Each
+    mission, room, exit and placed NPC that still holds the mark is listed with the page that
+    edits it, until staff write over the last marked text in it.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from world.missions.models import MissionTemplate  # noqa: PLC0415
+    from world.npc_services.models import NPCRole, NPCServiceOffer  # noqa: PLC0415
+
+    marked_in_mission = Q()
+    for path in (
+        "name",
+        "summary",
+        "epilogue",
+        "nodes__flavor_text",
+        "nodes__options__authored_ic_framing",
+        "nodes__options__routes__outcome_text",
+    ):
+        marked_in_mission |= Q(**{f"{path}__contains": _STUB_MARK})
+    # Each kind: its rows, the column its name is in, and the admin page that edits it.
+    found = (
+        (
+            "Mission",
+            MissionTemplate.objects.filter(marked_in_mission),
+            "name",
+            "arxii_missiontemplate",
+        ),
+        (
+            "Room or exit",
+            ObjectDB.objects.filter(
+                Q(db_key__contains=_STUB_MARK)
+                | Q(display_data__permanent_description__contains=_STUB_MARK),
+                Q(room_profile__isnull=False) | Q(db_destination__isnull=False),
+            ),
+            "db_key",
+            "objects_objectdb",
+        ),
+        (
+            "NPC role placed as",
+            NPCRole.objects.filter(functionaries__name_override__contains=_STUB_MARK),
+            "functionaries__name_override",
+            "arxii_npcrole",
+        ),
+        (
+            "NPC offer",
+            NPCServiceOffer.objects.filter(label__contains=_STUB_MARK),
+            "label",
+            "arxii_npcserviceoffer",
+        ),
+    )
+    flagged = tuple(
+        FlaggedRow(text=f"{kind} #{pk}: {name}", url=reverse(f"admin:{page}_change", args=[pk]))
+        for kind, rows, column, page in found
+        for pk, name in rows.order_by("pk").distinct().values_list("pk", column)
+    )
+    return ProbeResult(
+        present=not flagged,
+        missing=tuple(row.text for row in flagged),
+        detail=f"{len(flagged)} row(s) a new player sees still say {_STUB_MARK}."
+        if flagged
+        else "",
+        flagged=flagged,
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
     """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
@@ -2376,13 +2450,13 @@ def _probe_audere_offer_copy() -> ProbeResult:
 
 
 def _probe_personalization_copy() -> ProbeResult:
-    """Every make-it-yours panel key exists and is authored over its PLACEHOLDER (#4099).
+    """Every make-it-yours panel key exists and has authored text (#4099).
 
     Mirrors `_probe_audere_ultimate_copy` above - same `_PLACEHOLDER_MARK`, different
     source of the marker. There is no seed-data migration for `PERSONALIZATION_COPY_KEYS`
     (controller ruling: `check_migration_seed_data` forbids one, and authored content
     lives in the database only) - `CGExplanationsSerializer.to_dict()` fills a missing or
-    blank key with the marker at read time instead, so this probe reads the raw
+    blank key with a stock label or nothing at read time instead, so this probe reads the raw
     `CGExplanation` rows directly rather than that filled dict: a key with no row at all
     is "missing" here exactly like a key whose row still carries the marker text, and
     both report the same panel-line-unwritten consequence to staff.
@@ -2850,7 +2924,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
 
     from world.conditions.constants import ControlLossFiresOn  # noqa: PLC0415
     from world.conditions.models import ConditionInstance, ControlLossTrigger  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
     from world.species.models import SpeciesGiftGrant  # noqa: PLC0415
 
@@ -2872,7 +2946,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
         # primary-key one-to-one onto ObjectDB), so the sheet id matches the instance's
         # ``target_id`` with no join.
         carries = ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             condition_id=condition_id,
             target_id=OuterRef("character_id"),
             resolved_at__isnull=True,
@@ -4078,6 +4152,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
     )
     from world.justice.constants import (  # noqa: PLC0415
+        FORGE_EVIDENCE_CHECK_NAME,
         GATHER_EVIDENCE_CHECK_NAME,
         SCRUTINIZE_EVIDENCE_CHECK_NAME,
     )
@@ -4600,6 +4675,17 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "CheckType.DoesNotExist instead of producing evidence for the deed."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(GATHER_EVIDENCE_CHECK_NAME,)),
+        ),
+        ContentDependency(
+            key="forge-evidence-check-type",
+            label="Forge Evidence check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/justice/pipeline.py submit_exculpatory()",
+            consequence=(
+                "Evidence manufactured for somebody held for trial rolls nothing. "
+                "Every forgery counts 4, however good its forger is."
+            ),
+            probe=NamedRowsProbe(label="CheckType", names=(FORGE_EVIDENCE_CHECK_NAME,)),
         ),
         ContentDependency(
             key="scrutinize-evidence-check-type",
@@ -6347,15 +6433,16 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Game clock (IC time anchor)",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/game_clock/views.py:55 ClockViewSet.list(); "
-                "world/events/services.py:46 derive_ic_time_from_real(); "
-                "world/conditions/services.py:698 _compute_ingame_time_expires()"
+                "world/game_clock/views.py ClockViewSet.list(); "
+                "world/events/services.py create_event(); "
+                "world/conditions/services.py _compute_ingame_time_expires()"
             ),
             consequence=(
-                "GET /api/clock/ answers 503 NOT_CONFIGURED, the Hall's Time plate "
-                "reads 'Time is currently frozen', and every IC-date reader (event "
-                "scheduling, in-game-time condition expiry, journals) gets None and "
-                "skips. Seed it once through Django admin (add is allowed only while "
+                "GET /api/clock/ answers 503 NOT_CONFIGURED, and the Hall's Time plate "
+                "reads 'Time is currently frozen'. A new event stores its real-world date "
+                "as its in-game date. A condition that lasts for in-game hours never "
+                "expires. A journal entry is saved with no in-game date. "
+                "Seed it once through Django admin (add is allowed only while "
                 "no row exists) or POST /api/clock/adjust/ as staff."
             ),
             probe=AnyRowProbe(label="GameClock"),
@@ -7376,6 +7463,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="CheckOutcome",
         ),
         ContentDependency(
+            key="first-steps-placeholders",
+            label="Placeholders on a new player's road",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/migrations/0227 and 0233 (placeholder missions, rooms and exits)",
+            consequence=(
+                f"New players read {_STUB_MARK} in their first missions, in the rooms they lead "
+                "to and on the anima ritual teacher."
+            ),
+            probe=CustomProbe(fn=_probe_first_steps_placeholders),
+            admin_model="MissionTemplate",
+        ),
+        ContentDependency(
             key="dismay-condition",
             label="Dismay condition set on the quirk configuration",
             tier=DependencyTier.REQUIRED,
@@ -8086,7 +8185,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Make-it-yours panel lines",
             tier=DependencyTier.TUNING,
             consumer="frontend/src/character-creation/components/gift/PersonalizationPanel.tsx",
-            consequence="Players see PLACEHOLDER text on the Gift stage's make-it-yours panel.",
+            consequence="Players see stock labels and no explanations on the Gift stage's "
+            "make-it-yours panel.",
             probe=CustomProbe(fn=_probe_personalization_copy),
             admin_model="CGExplanation",
         ),

@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.factories import CheckTypeFactory
-from world.checks.modifier_models import ModifierValue
+from world.checks.modifier_models import ModifierSizeFraction, ModifierValue
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionModifierEffectFactory,
@@ -26,7 +26,6 @@ from world.magic.factories import (
     TechniqueFactory,
     TechniqueMoraleEffectFactory,
 )
-from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.condition_application import apply_technique_conditions
 from world.magic.services.modifier_sizing import (
@@ -99,9 +98,8 @@ class SizedBuffLandsTests(TestCase):
             target_kind=ConditionTargetKind.ALLY,
             modifier_size=ModifierSize.LARGE,
         )
-        CastPowerLevel.objects.create(min_power=0, level=1)
-        CastPowerLevel.objects.create(min_power=16, level=6)
-        CastOutcomeLevelShift.objects.create(success_level=2, level_shift=2)
+        # The seeded cast rows put power 0 at level 1 and 16 to 29 at level 6, and a success
+        # level of 2 casts two levels higher.
         for level, value in ((1, 3), (6, 10), (8, 13)):
             ModifierValue.objects.create(
                 lane=ModifierLane.CHECK, level=level, size=ModifierSize.LARGE, value=value
@@ -173,6 +171,8 @@ class SizedBuffLandsTests(TestCase):
 
     def test_a_level_below_every_value_row_keeps_the_flat_value(self) -> None:
         ModifierValue.objects.filter(level=1).delete()
+        # With no override and no size fraction, nothing gives level 1 a value.
+        ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
 
         self.cast(power=0)
 

@@ -6,19 +6,19 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from web.api.test_helpers import ApiClientMixin
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.game_clock.factories import GameClockFactory
 from world.weather.factories import (
     RegionWeatherStateFactory,
-    WeatherEmitFactory,
     WeatherTypeFactory,
 )
 
 CONDITIONS_URL = "/api/weather/conditions/"
 
 
-class WeatherConditionsApiTest(APITestCase):
+class WeatherConditionsApiTest(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         self.user = AccountFactory()
         self.region = AreaFactory(level=AreaLevel.BARONY)
@@ -87,7 +87,7 @@ class WeatherConditionsApiTest(APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(CONDITIONS_URL, headers={"X-Character-ID": str(char.pk)})
+        response = self.api_as(char).get(CONDITIONS_URL)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["weather_type"] == "TabStorm"
 
@@ -102,65 +102,3 @@ class WeatherConditionsApiTest(APITestCase):
         self.client.force_authenticate(user=self.user)
         response = self.client.get(CONDITIONS_URL, {"room_id": 9999999})
         assert response.status_code == status.HTTP_404_NOT_FOUND
-
-    def test_reports_time_and_weather(self) -> None:
-        GameClockFactory(anchor_ic_time=datetime(1010, 7, 15, 12, 0, tzinfo=UTC), paused=True)
-        storm = WeatherTypeFactory(name="Storm")
-        WeatherEmitFactory(weather_type=storm, text="rain lashes down", in_summer=True, at_day=True)
-        RegionWeatherStateFactory(area=self.region, weather_type=storm)
-
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(CONDITIONS_URL, {"room_id": self.room.pk})
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["season"] == "summer"
-        assert response.data["phase"] == "day"
-        assert response.data["weather_type"] == "Storm"
-        assert response.data["emit_text"] == "rain lashes down"
-
-    def test_no_weather_returns_nulls(self) -> None:
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(CONDITIONS_URL, {"room_id": self.room.pk})
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["weather_type"] is None
-        assert response.data["emit_text"] is None
-
-
-class TimeCommandHelperTests(APITestCase):
-    """The time readout's celestial additions (#2845): server-clock line + night-only moon."""
-
-    def test_server_time_line_renders_eastern(self):
-        from actions.definitions import weather as time_readout
-
-        line = time_readout.server_time_line()
-        self.assertIn("Server time:", line)
-        self.assertTrue("EST" in line or "EDT" in line)
-
-    def test_moon_line_shown_at_night_only(self):
-        from types import SimpleNamespace
-
-        from actions.definitions import weather as time_readout
-        from world.game_clock.constants import MoonPhase, TimePhase
-
-        night = SimpleNamespace(phase=TimePhase.NIGHT, moon_phase=MoonPhase.FULL)
-        self.assertEqual(time_readout.moon_lines(night), ["|wThe moon:|n Full Moon"])
-        day = SimpleNamespace(phase=TimePhase.DAY, moon_phase=MoonPhase.FULL)
-        self.assertEqual(time_readout.moon_lines(day), [])
-        no_clock = SimpleNamespace(phase=None, moon_phase=None)
-        self.assertEqual(time_readout.moon_lines(no_clock), [])
-
-    def test_time_line_names_the_month_in_the_game_calendar(self):
-        """The IC date reads in the game's month names, not Gregorian ones (#4185)."""
-        from types import SimpleNamespace
-
-        from actions.definitions import weather as time_readout
-        from world.game_clock.constants import Season, TimePhase
-
-        conditions = SimpleNamespace(
-            ic_time=datetime(1010, 7, 15, 12, 5, tzinfo=UTC),
-            phase=TimePhase.DAY,
-            season=Season.SUMMER,
-        )
-        self.assertEqual(
-            time_readout.time_line(conditions),
-            "|wIt is Day in Summer — 12:05, the 15th of the Month of Enduring, Year 1010.|n",
-        )

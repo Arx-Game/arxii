@@ -92,9 +92,7 @@ export function DeedsLogCard({ deeds, personaId }: Props) {
                     {formatDate(deed.created_at)}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  Base legend: <span className="font-mono">{deed.base_value}</span>
-                </div>
+                <div className="text-xs text-muted-foreground">Base legend: {deed.base_value}</div>
                 {personaId !== null && <DeedAccounts personaId={personaId} deedId={deed.id} />}
               </li>
             ))}

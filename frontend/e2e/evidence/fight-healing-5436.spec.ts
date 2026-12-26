@@ -42,10 +42,10 @@ const CONDITION_NAME = 'Field wound';
 
 /** The four wounds as the demo lists them, in the order the list shows them. */
 const WOUNDS = [
-  { name: 'Major wound', detail: 'Round 2 · Size 45', amount: '33' },
-  { name: 'Major wound', detail: 'Round 2 · Size 41', amount: '30' },
-  { name: 'Round 1 injuries', detail: 'Round 1 · Size 21', amount: '14' },
-  { name: 'Round 3 injuries', detail: 'Round 3 · Size 8', amount: 'Heals next round' },
+  { name: 'Major wound', detail: 'Size 45 in round 2', amount: '33' },
+  { name: 'Major wound', detail: 'Size 41 in round 2', amount: '30' },
+  { name: 'Round 1 injuries', detail: 'Size 21 in round 1', amount: '14' },
+  { name: 'Round 3 injuries', detail: 'Size 8 in round 3', amount: 'Heals next round' },
 ];
 
 async function logIn(page: Page, username: string) {

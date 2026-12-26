@@ -123,7 +123,7 @@ def award_crafting_fame(  # noqa: PLR0913 — credit pair + scaling context
             f"{verb} a {tier.name.lower()} {item_label}".strip(),
             source_type,
             value,
-            description=f"PLACEHOLDER — {tier.name}-quality work worthy of note.",
+            description=f"A work of {tier.name.lower()} quality.",
         )
         if item_instance is not None:
             item_instance.legend_deeds.add(entry)

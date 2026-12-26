@@ -13,7 +13,9 @@ already-warmed cache without an extra query.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from unittest import mock
+
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory
 from world.roster.factories import RosterEntryFactory
@@ -25,6 +27,7 @@ from world.scenes.factories import (
     PersonaFactory,
 )
 from world.scenes.interaction_services import create_interaction, write_target_personas
+from world.scenes.models import InteractionTargetPersona
 from world.scenes.reaction_toggle_services import (
     toggle_interaction_favorite,
     toggle_interaction_reaction,
@@ -153,6 +156,24 @@ class BulkCreateWriteSiteCacheTests(TestCase):
             [p.pk for p in interaction.cached_target_personas],
             [persona.pk],
         )
+
+    @tag("regression")
+    def test_targets_read_while_they_are_written(self) -> None:
+        """Regression for #5370. A feed read that kept the pose's targets while they were being
+        written left the pose with none."""
+        interaction = InteractionFactory()
+        persona = PersonaFactory()
+        rows = InteractionTargetPersona.objects
+        write = rows.bulk_create
+
+        def read_then_write(new_rows: list[InteractionTargetPersona]) -> list:
+            self.assertEqual(interaction.cached_target_personas, [])
+            return write(new_rows)
+
+        with mock.patch.object(rows, "bulk_create", side_effect=read_then_write):
+            write_target_personas(interaction, [persona])
+
+        self.assertEqual([p.pk for p in interaction.cached_target_personas], [persona.pk])
 
     def test_write_target_personas_called_twice_accumulates_without_doubling(self) -> None:
         interaction = InteractionFactory()

@@ -190,7 +190,7 @@ frontend/src/magic/
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ Header: "Your Threads"            [Weave New]  [Browse Teachers] │
+│ Header: "Threads"                 [Weave New]  [Browse Teachers] │
 ├─────────────────────────────────────────────────────────────┤
 │ Resonance Balances                                          │
 │  ┌─────┐ ┌─────┐ ┌─────┐ ...   (one card per claimed res)   │

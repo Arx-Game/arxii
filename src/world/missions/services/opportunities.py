@@ -7,7 +7,8 @@ Groups:
     'something stirs here' flavor line (previewing their pool would
     spoil the draw + need side-effect surgery).
   - your organizations: MISSION offers on NPCRoles whose faction_affiliation
-    is an org the character's persona belongs to, capped per org.
+    is an org the character's persona belongs to, when an NPC of that role
+    would offer it to them now (``npc_would_offer``).
 
 No accept-from-panel — discovery points you AT the world; acceptance stays
 at the giver/board (the tab is the map, not the door).
@@ -185,8 +186,8 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
         return []
-    from world.npc_services.constants import OfferKind  # noqa: PLC0415
-    from world.npc_services.models import NPCServiceOffer  # noqa: PLC0415
+    from world.npc_services.models import NPCRole  # noqa: PLC0415
+    from world.npc_services.services import missions_offered_by  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     org_ids = set(
@@ -196,23 +197,19 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     )
     if not org_ids:
         return []
-    offers = NPCServiceOffer.objects.filter(
-        role__faction_affiliation_id__in=org_ids,
-        kind=OfferKind.MISSION,
-        is_active=True,
-    ).select_related("role", "role__faction_affiliation")
-    rows: list[OpportunityRow] = []
-    for offer in offers:
-        org_name = offer.role.faction_affiliation.name if offer.role.faction_affiliation else ""
-        rows.append(
-            OpportunityRow(
-                name=offer.label,
-                summary="",
-                pointer=f"Seek out {offer.role.name}" + (f" ({org_name})" if org_name else ""),
-                source_flavor="Your organization has work",
-            )
+    return [
+        OpportunityRow(
+            name=offer.label,
+            summary="",
+            pointer=f"Seek out {offer.role.name} ({offer.role.faction_affiliation.name})",
+            source_flavor="Your organization has work",
         )
-    return rows
+        for offer in missions_offered_by(
+            NPCRole.objects.filter(faction_affiliation_id__in=org_ids, is_active=True),
+            persona=persona,
+            character=cast("Character", character),
+        )
+    ]
 
 
 __all__ = (

@@ -140,5 +140,10 @@ def complete_instanced_room(room: ObjectDB) -> None:
 
 
 def _has_meaningful_data(room: ObjectDB) -> bool:
-    """Check if this room has data worth preserving."""
-    return Scene.objects.filter(location_id=room.pk).exists()
+    """Check if this room has data worth preserving: a scene, or a fight that names it."""
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
+
+    return (
+        Scene.objects.filter(location_id=room.pk).exists()
+        or CombatEncounter.objects.filter(room_id=room.pk).exists()
+    )

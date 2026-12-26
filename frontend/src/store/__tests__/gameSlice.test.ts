@@ -150,13 +150,11 @@ const createSceneSummary = (
   id: number,
   name: string,
   description: string = '',
-  is_owner: boolean = false,
   has_unseen_observer: boolean = false
 ): SceneSummary => ({
   id,
   name,
   description,
-  is_owner,
   has_unseen_observer,
 });
 
@@ -1178,7 +1176,7 @@ describe('gameSlice', () => {
     describe('setting scene', () => {
       it('sets scene for existing session', () => {
         const initialState = createStateWithSession('TestCharacter', {});
-        const scene = createSceneSummary(42, 'Epic Battle', 'A fierce combat ensues', true);
+        const scene = createSceneSummary(42, 'Epic Battle', 'A fierce combat ensues');
 
         const result = reducer(
           initialState,
@@ -1233,7 +1231,6 @@ describe('gameSlice', () => {
           id: 999,
           name: 'The Grand Finale',
           description: 'Everything comes together in an epic conclusion',
-          is_owner: true,
           has_unseen_observer: false,
         };
 
@@ -1243,18 +1240,6 @@ describe('gameSlice', () => {
         );
 
         expect(result.sessions['TestCharacter'].scene).toEqual(scene);
-      });
-
-      it('handles scene with is_owner false', () => {
-        const initialState = createStateWithSession('TestCharacter', {});
-        const scene = createSceneSummary(1, 'Joined Scene', 'A scene I joined', false);
-
-        const result = reducer(
-          initialState,
-          setSessionScene({ character: 'TestCharacter', scene })
-        );
-
-        expect(result.sessions['TestCharacter'].scene?.is_owner).toBe(false);
       });
 
       it('handles scene with empty description', () => {
@@ -1448,7 +1433,7 @@ describe('gameSlice', () => {
               [createRoomStateObject('#100', 'Door')],
               [createRoomStateObject('#200', 'North')]
             ),
-            scene: createSceneSummary(1, 'Battle', 'An epic battle', true),
+            scene: createSceneSummary(1, 'Battle', 'An epic battle'),
             sceneInteractions: [],
             threadLastSeen: { room: 5 },
             sceneBaselineId: null,

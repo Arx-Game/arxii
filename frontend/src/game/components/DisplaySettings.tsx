@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { PlayPreferences } from '../playPreferences';
 import { usePlayPreferences } from '../playPreferences';
 import { Switch } from '@/components/ui/switch';
+import { SANS, SERIF } from '@/fonts';
 
 interface DisplaySettingsProps {
   accountId?: number | null;
@@ -19,9 +20,7 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
     );
     document.documentElement.style.setProperty(
       '--play-prose-family',
-      preferences.proseFamily === 'serif'
-        ? 'ui-serif, Georgia, serif'
-        : 'ui-sans-serif, system-ui, sans-serif'
+      (preferences.proseFamily === 'serif' ? SERIF : SANS).join(', ')
     );
     document.documentElement.dataset.playDensity = preferences.density;
     document.documentElement.style.setProperty(
@@ -36,7 +35,7 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
       <div className="mt-2 space-y-2 pb-1">
         {storageWarning && (
           <p className="rounded bg-muted px-2 py-1 text-muted-foreground" role="status">
-            Preferences are active for this tab but could not be saved in this browser.
+            Settings could not be saved in this browser.
           </p>
         )}
         <label className="flex min-h-11 items-center justify-between gap-2">
@@ -64,9 +63,9 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
         </label>
         {preferences.limitMeasure && (
           <label className="flex min-h-11 items-center justify-between gap-2">
-            Measure{' '}
+            Line width{' '}
             <input
-              aria-label="Reading measure"
+              aria-label="Line width"
               className="h-11"
               type="range"
               min="72"

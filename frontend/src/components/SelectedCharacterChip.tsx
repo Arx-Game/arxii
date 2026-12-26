@@ -63,7 +63,7 @@ function getInitials(name: string): string {
  *
  * The chip deliberately carries NO clear-selection control (Apostate ruling,
  * 2026-08-28: "step away" next to Enter-the-world read as logout). Clearing
- * lives with the character list — the Hall's "Your Characters" band gains a
+ * lives with the character list — the Hall's "Characters" band gains a
  * "Clear Active Character" control in slice 2. Ruled vocabulary (2026-10-13):
  * "Log Out Account" = account; "Disconnect Character" = the character leaves
  * the grid, the account stays signed in and selected (telnet's "quit");
@@ -71,10 +71,10 @@ function getInitials(name: string): string {
  *
  * Portrait-forward restyle (#3412 slice 2, Direction B "Commonplace Book" —
  * ratified 2026-08-28): the portrait is the load-bearing state signal, so it
- * grows to `h-11`; the name takes the Cinzel identity voice
+ * grows to `h-11`; the name takes the identity voice
  * (`.theme-heading`); a data-voice sub-line under the name spells out the
  * worn persona and presence state; the primary action is the folio's squared
- * button (no radius, tracked uppercase). All colors flow through realm tokens
+ * button (no radius). All colors flow through realm tokens
  * — no literals — so the chip holds in every realm and dark mode by
  * construction.
  *
@@ -121,12 +121,15 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
         <AvatarFallback className="rounded-none text-sm">{getInitials(entry.name)}</AvatarFallback>
       </Avatar>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden leading-tight">
-        <span className="theme-heading truncate text-sm font-semibold [font-variant:small-caps]">
-          {entry.name}
-        </span>
-        <span className="truncate font-body text-xs text-muted-foreground">
+        <span className="theme-heading truncate text-sm font-semibold">{entry.name}</span>
+        <span className="truncate font-serif text-xs text-muted-foreground">
           as {wornName}
-          {onGamePage ? '' : ` · ${presence}`}
+          {!onGamePage && (
+            <>
+              {' '}
+              <span className="ml-2">{presence}</span>
+            </>
+          )}
         </span>
         <PersonaSwitcher
           characterSheetId={entry.character_id}
@@ -137,7 +140,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
         asChild
         variant="default"
         size="sm"
-        className="min-w-0 shrink-0 rounded-none px-2 text-[0.65rem] uppercase tracking-normal sm:px-3 sm:text-sm sm:tracking-[0.08em]"
+        className="min-w-0 shrink-0 rounded-none px-2 text-xs sm:px-3 sm:text-sm"
       >
         <Link to="/game">
           <DoorOpen className="h-3.5 w-3.5" />
@@ -149,7 +152,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
   );
 }
 
-const DISCONNECT_BUTTON = 'rounded-none uppercase tracking-[0.08em]';
+const DISCONNECT_BUTTON = 'rounded-none';
 
 /**
  * "Disconnect Character" (#4321): a plain button when there is nothing to

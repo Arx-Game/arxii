@@ -23,7 +23,11 @@ from world.conditions.services import get_effective_capability_value
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models.techniques import Technique
+    from world.magic.models.techniques import (
+        StyleCapabilityRequirement,
+        Technique,
+        TechniqueCapabilityRequirement,
+    )
 
 
 def style_capability_requirements(character_sheet: CharacterSheet) -> list:
@@ -32,13 +36,6 @@ def style_capability_requirements(character_sheet: CharacterSheet) -> list:
     Empty when the character has no path (pre-awakening, NPCs) or their path
     authors no style — both are unrestricted, matching the pre-#2700 behaviour
     for a character outside the path system.
-
-    ``character_sheet`` is passed straight through to ``current_path_for_character``,
-    which filters on ``pk`` alone. That is deliberate: despite the annotation, live
-    callers pass either a ``CharacterSheet`` or the ``Character`` itself
-    (``actions/player_interface.py:661`` passes the Character), and the two share a
-    primary key — ``CharacterSheet`` is a pk-shared OneToOne on ``ObjectDB``. Reaching
-    for ``.character`` here would crash the Character-passing callers.
     """
     from world.progression.selectors import current_path_for_character  # noqa: PLC0415
 
@@ -68,11 +65,23 @@ def performable_techniques(
     requirements are read once, every technique's requirements in one query, and each
     capability's effective value once, so the query count does not grow per technique.
     """
-    from world.magic.models import TechniqueCapabilityRequirement  # noqa: PLC0415
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     if character_sheet is None or is_dead(character_sheet) or not techniques:
         return []
+    unmet = unmet_requirements(character_sheet, techniques)
+    return [technique for technique in techniques if technique.pk not in unmet]
+
+
+def unmet_requirements(
+    character_sheet: CharacterSheet, techniques: list[Technique]
+) -> dict[int, TechniqueCapabilityRequirement | StyleCapabilityRequirement]:
+    """The first requirement the character misses for each technique, by technique id.
+
+    A technique whose requirements are all met has no entry.
+    """
+    from world.magic.models import TechniqueCapabilityRequirement  # noqa: PLC0415
+
     style_requirements = style_capability_requirements(character_sheet)
     by_technique: dict[int, list] = {}
     for req in TechniqueCapabilityRequirement.objects.filter(
@@ -81,15 +90,17 @@ def performable_techniques(
         by_technique.setdefault(req.technique_id, []).append(req)
     values: dict[int, int] = {}
 
-    def meets(req) -> bool:
+    def misses(req) -> bool:
         if req.capability_id not in values:
             values[req.capability_id] = get_effective_capability_value(
                 character_sheet, req.capability
             )
-        return values[req.capability_id] >= req.minimum_value
+        return values[req.capability_id] < req.minimum_value
 
-    return [
-        technique
+    first_missed = {
+        technique.pk: next(
+            filter(misses, [*by_technique.get(technique.pk, []), *style_requirements]), None
+        )
         for technique in techniques
-        if all(meets(req) for req in [*by_technique.get(technique.pk, []), *style_requirements])
-    ]
+    }
+    return {pk: req for pk, req in first_missed.items() if req is not None}

@@ -4,6 +4,7 @@ from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from web.api.test_helpers import ApiClientMixin
 from world.covenants.factories import CharacterCovenantRoleFactory, CovenantRoleFactory
 from world.roster.services.selection import set_selected_entry
 
@@ -843,7 +844,7 @@ class CharacterCovenantRoleRankFieldTests(CovenantsViewTestCase):
         self.assertNotIn("is_leadership", response.data.get("covenant_role", {}))
 
 
-class CovenantRankViewSetTests(CovenantsViewTestCase):
+class CovenantRankViewSetTests(ApiClientMixin, CovenantsViewTestCase):
     """Tests for /api/covenants/ranks/ CRUD and custom actions."""
 
     @classmethod
@@ -1018,11 +1019,8 @@ class CovenantRankViewSetTests(CovenantsViewTestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
         # A tab that plays the manager says so in its header, and her rank counts.
-        as_manager = client.post(
-            "/api/covenants/ranks/",
-            body,
-            format="json",
-            headers={"X-Character-ID": str(manager_sheet.pk)},
+        as_manager = self.api_as(manager_sheet.character).post(
+            "/api/covenants/ranks/", body, format="json"
         )
         self.assertEqual(as_manager.status_code, status.HTTP_201_CREATED)
 
@@ -1244,6 +1242,7 @@ class InductionDraftAuthzApiTests(TestCase):
         )
         client = APIClient()
         client.force_authenticate(user=account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(sheet.pk))
         return client, sheet
 
     def _build_request_body(self, *, ritual, invitee_sheet, covenant) -> dict:

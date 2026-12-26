@@ -15,7 +15,6 @@ from world.areas.grid_services import (
     exits_from_rooms,
     place_room_on_grid,
     promote_to_authored,
-    stranded_rooms,
     suggest_fixture_key,
 )
 
@@ -221,63 +220,6 @@ class ExitsForRoomsTests(TestCase):
         from_a = set(exits_from_rooms(room_ids).values_list("db_key", flat=True))
         self.assertIn("portal", from_a)
         self.assertNotIn("return portal", from_a)
-
-
-class StrandedRoomsTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.area = AreaFactory()
-        cls.entry = create_room(area=cls.area, name="Entry").objectdb
-        cls.middle = create_room(area=cls.area, name="Middle").objectdb
-        cls.leaf = create_room(area=cls.area, name="Leaf").objectdb
-        cls.entry_middle = create_exit_pair(
-            name="north",
-            aliases=(),
-            reverse_name="south",
-            reverse_aliases=(),
-            room_a=cls.entry,
-            room_b=cls.middle,
-        )
-        cls.middle_leaf = create_exit_pair(
-            name="east",
-            aliases=(),
-            reverse_name="west",
-            reverse_aliases=(),
-            room_a=cls.middle,
-            room_b=cls.leaf,
-        )
-
-    def _room_ids(self) -> set[int]:
-        return {self.entry.pk, self.middle.pk, self.leaf.pk}
-
-    def test_fully_connected_graph_has_no_stranded_rooms(self) -> None:
-        orphaned = stranded_rooms(anchor_room_id=self.entry.pk, room_ids=self._room_ids())
-        self.assertEqual(orphaned, set())
-
-    def test_dropping_middle_room_strands_leaf(self) -> None:
-        orphaned = stranded_rooms(
-            anchor_room_id=self.entry.pk,
-            room_ids=self._room_ids(),
-            drop_room_id=self.middle.pk,
-        )
-        self.assertEqual(orphaned, {self.leaf.pk})
-
-    def test_dropping_connecting_exit_strands_leaf(self) -> None:
-        forward, backward = self.middle_leaf
-        orphaned = stranded_rooms(
-            anchor_room_id=self.entry.pk,
-            room_ids=self._room_ids(),
-            drop_exit_ids=frozenset({forward.pk, backward.pk}),
-        )
-        self.assertEqual(orphaned, {self.leaf.pk})
-
-    def test_dropping_anchor_room_returns_empty(self) -> None:
-        orphaned = stranded_rooms(
-            anchor_room_id=self.entry.pk,
-            room_ids=self._room_ids(),
-            drop_room_id=self.entry.pk,
-        )
-        self.assertEqual(orphaned, set())
 
 
 class PromoteToAuthoredRoomTests(TestCase):

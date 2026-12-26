@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.techniques.kindled_deed import award_unrolled
 from world.combat.types import ActionOutcome
@@ -40,10 +41,7 @@ def declare_use_item(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot use item: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:

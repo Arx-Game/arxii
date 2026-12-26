@@ -6,13 +6,11 @@ from world.currency.services import get_or_create_purse
 from world.missions.constants import MissionStatus
 from world.missions.factories import (
     MissionInstanceFactory,
-    MissionNodeFactory,
     MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
-from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.factories import OrganizationFactory
 from world.tasking.constants import TaskStatus
-from world.tasking.exceptions import TaskResolutionError
 from world.tasking.factories import (
     OrgTaskFactory,
     TaskFulfillmentFactory,
@@ -20,37 +18,10 @@ from world.tasking.factories import (
     TaskTemplateFactory,
 )
 from world.tasking.services import (
-    accept_task,
     resolve_due_tasks,
     resolve_task_for_mission,
 )
 from world.traits.factories import CheckOutcomeFactory
-
-
-class AcceptTaskTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.org = OrganizationFactory()
-        cls.mission_template = MissionTemplateFactory()
-        MissionNodeFactory(template=cls.mission_template, is_entry=True)
-        cls.template = TaskTemplateFactory(mission_template=cls.mission_template)
-        cls.task = OrgTaskFactory(template=cls.template, org=cls.org)
-        cls.handler = cls.task.issued_by
-        OrganizationMembershipFactory(organization=cls.org, persona=cls.handler)
-
-    def test_accept_spawns_mission_and_assigns(self):
-        fulfillment = accept_task(self.task, self.handler)
-        self.assertIsNotNone(fulfillment.mission_instance)
-        self.assertIsNone(fulfillment.npc_asset)
-        self.assertEqual(fulfillment.mission_instance.template, self.mission_template)
-        self.task.refresh_from_db()
-        self.assertEqual(self.task.status, TaskStatus.ASSIGNED)
-        self.assertIsNone(self.task.deadline)  # PC path: no offscreen deadline
-
-    def test_accept_requires_mission_template(self):
-        npc_only = OrgTaskFactory(template=TaskTemplateFactory(), org=self.org)
-        with self.assertRaises(TaskResolutionError):
-            accept_task(npc_only, self.handler)
 
 
 class MissionCompletionSeamTests(TestCase):

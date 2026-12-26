@@ -28,6 +28,7 @@ from world.worship.models import WorshippedBeing
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.pacts.types import PactCard
     from world.scenes.models import Persona
 
@@ -73,8 +74,36 @@ KINSPERSON = NamedRow(Kinsperson, lambda _actor: Kinsperson.objects.all())
 
 def _standing_org_pacts(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
     return OrgPact.objects.filter(dissolved_at__isnull=True).select_related(
-        "kind", "party_a", "party_b"
+        "kind", "party_a", "party_b", "proposed_by"
     )
+
+
+def _shown_org_pacts(sheet: CharacterSheet | None, pacts: Any) -> list[OrgPact]:
+    """The pacts a character is shown: one waiting on an org they lead is left out when a
+    block or mute closes its proposer to them (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.societies.models import OrganizationMembership  # noqa: PLC0415
+
+    pacts = list(pacts)
+    if sheet is None:
+        return pacts
+    # The face that holds the rank, as the proposal itself is judged (``propose_org_pact``).
+    leading = list(
+        OrganizationMembership.objects.filter(
+            persona__character_sheet=sheet,
+            left_at__isnull=True,
+            exiled_at__isnull=True,
+            rank__can_manage_ranks=True,
+        ).select_related("persona")
+    )
+    hidden = closed_waiting_ids(
+        (pact.pk, pact.proposed_by, row.persona)
+        for pact in pacts
+        if pact.ratified_at is None
+        for row in leading
+        if row.organization_id == pact.party_b_id
+    )
+    return [pact for pact in pacts if pact.pk not in hidden]
 
 
 def _unratified_org_pacts(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
@@ -157,7 +186,7 @@ class ListPactsAction(_PactAction):
                 being_lines.extend(_card_lines(card))
         blocks = ["\n".join(being_lines)] if being_lines else []
         lines = []
-        for pact in _standing_org_pacts(actor)[:20]:
+        for pact in _shown_org_pacts(sheet, _standing_org_pacts(actor)[:20]):
             state = "standing" if pact.ratified_at else "awaiting ratification"
             lines.append(
                 f"  #{pact.pk} {pact.kind.name}: {pact.party_a.name} & "

@@ -19,7 +19,7 @@ export function TenantedRoomsCard({ rooms }: Props) {
       </CardHeader>
       <CardContent>
         {rooms.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This persona tenants no rooms.</p>
+          <p className="text-sm text-muted-foreground">No rooms.</p>
         ) : (
           <ul className="space-y-4 text-sm">
             {rooms.map((room) => (

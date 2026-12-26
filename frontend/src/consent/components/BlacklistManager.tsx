@@ -64,7 +64,7 @@ function BlacklistManagerInner({ tenureId, categoryId }: Props) {
 
       <div className="space-y-1">
         <Input
-          placeholder="Search character to bar..."
+          placeholder="Search character to blacklist..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"

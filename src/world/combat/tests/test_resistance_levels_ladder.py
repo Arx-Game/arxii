@@ -9,8 +9,10 @@ from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory
+from world.checks.modifier_models import ModifierLevelBaseline
 from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import OpponentTier
 from world.combat.factories import CombatOpponentFactory, OpponentTierTemplateFactory
@@ -86,6 +88,7 @@ class AttackerBaseLevelLadderTests(TestCase):
         """Regression for #5350. With no baseline rows an attack's level read as 0, so every
         attack looked like a level 0 one and nothing said why. An undefined level is an error,
         and ``Action.run`` logs it and refuses in the shared line."""
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
         with self.assertRaises(ModifierConfigError):
             attacker_base_level(self.sheet, self.check_type)
 
@@ -107,6 +110,7 @@ class ToughnessLadderTests(TestCase):
     def test_a_character_on_a_ladder_with_no_rows_has_no_toughness_not_0(self) -> None:
         """Regression for #5350. With no baseline rows her own level's share of toughness read
         as 0 levels, so she was as soft as a level 0 target and nothing said why."""
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
         sheet = CharacterSheetFactory()
 
         with self.assertRaises(ModifierConfigError):

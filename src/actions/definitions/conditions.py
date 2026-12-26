@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
@@ -41,9 +42,9 @@ if TYPE_CHECKING:
     from world.conditions.types import BreakFreeResult
 
 _NO_SCENE_MSG = "You are not in an active scene."
-_NO_IDENTITY_MSG = "You have no character identity."
-_TARGET_NO_IDENTITY_MSG = "{} has no character identity."
-_INVALID_CANDIDATE_MSG = "Invalid candidate number."
+_NO_IDENTITY_MSG = "You need a character to do that."
+_TARGET_NO_IDENTITY_MSG = "{} has no character."
+_INVALID_CANDIDATE_MSG = "There is no treatment with that number."
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
 _NO_WOUNDS_MSG = "None."
 
@@ -89,6 +90,7 @@ class OfferTreatmentAction(Action):
         from world.conditions.services import get_treatment_candidates  # noqa: PLC0415
         from world.scenes.action_services import create_action_request  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.request_prompts import awaiting_note  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         scene = get_active_scene(actor.location)
@@ -127,24 +129,28 @@ class OfferTreatmentAction(Action):
             TARGET_EFFECT_CONDITION,
             TARGET_EFFECT_WOUND,
         )
-        request = create_action_request(
-            scene=scene,
-            initiator_persona=active_persona_for_sheet(helper_sheet),
-            target_persona=target_persona,
-            action_key=TreatConditionAction.key,
-            treatment=treatment,
-            target_condition_instance=(target_effect if is_condition_target else None),
-            target_pending_alteration=(target_effect if not is_condition_target else None),
-            target_wound=candidate["wound"],
-            thread_used=candidate.get("bond_thread"),
+        try:
+            request = create_action_request(
+                scene=scene,
+                initiator_persona=active_persona_for_sheet(helper_sheet),
+                target_persona=target_persona,
+                action_key=TreatConditionAction.key,
+                treatment=treatment,
+                target_condition_instance=(target_effect if is_condition_target else None),
+                target_pending_alteration=(target_effect if not is_condition_target else None),
+                target_wound=candidate["wound"],
+                thread_used=candidate.get("bond_thread"),
+            )
+        except ValidationError as exc:
+            # A block or mute, said as a closed social action is (#5846).
+            return ActionResult(success=False, message=" ".join(exc.messages))
+        offered = (
+            f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
+            f"with {treatment.name}. {awaiting_note(request)}"
         )
         return ActionResult(
             success=True,
-            message=(
-                f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
-                f"with {treatment.name}. "
-                f"Awaiting their response (request #{request.pk})."
-            ),
+            message=offered.rstrip(),
             data={"request_id": request.pk},
         )
 
@@ -210,6 +216,13 @@ class HeldNudge(Shape):
 
         return held_nudges(actor)
 
+    def _shown(self, actor: ObjectDB) -> list[ConditionInstance]:
+        """The held ones that are listed. One that is not is still answered by its name or
+        number (#5846), and never picked or offered for the actor."""
+        from world.conditions.consent import shown_nudges  # noqa: PLC0415
+
+        return shown_nudges(actor, self._held(actor))
+
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
@@ -223,7 +236,7 @@ class HeldNudge(Shape):
         return best_named(text, self._held(actor), lambda each: [condition_display_name(each)])
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return self._held(actor)
+        return self._shown(actor)
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         held_id = id_kwarg(raw_id)
@@ -236,11 +249,11 @@ class OnlyNudge(HeldNudge):
     several held nothing is offered."""
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        held = self._held(actor)
-        return held if len(held) == 1 else []
+        shown = self._shown(actor)
+        return shown if len(shown) == 1 else []
 
     def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
-        return None if self._held(actor) else RefusalReason.NO_PENDING_OFFER
+        return None if self._shown(actor) else RefusalReason.NO_PENDING_OFFER
 
 
 @dataclass
@@ -259,10 +272,10 @@ class ListNudgesAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.conditions.consent import held_nudges  # noqa: PLC0415
+        from world.conditions.consent import held_nudges, shown_nudges  # noqa: PLC0415
         from world.conditions.serializers import condition_display_name  # noqa: PLC0415
 
-        held = held_nudges(actor)
+        held = shown_nudges(actor, held_nudges(actor))
         if not held:
             return cannot_now(RefusalReason.NO_PENDING_OFFER)
         lines = [f"- {condition_display_name(instance)}" for instance in held]
@@ -297,7 +310,7 @@ class TreatConditionAction(Action):
         """
         return ActionResult(
             success=False,
-            message="Use the scene treatment request flow to treat another character.",
+            message="To treat another character, send a treatment request in the scene.",
         )
 
 
@@ -484,7 +497,7 @@ class TakeBreathAction(Action):
             return ActionResult(success=False, message="You aren't holding your breath.")
         names = ", ".join(template.name for template in ended)
         verb = "ends" if len(ended) == 1 else "end"
-        return ActionResult(success=True, message=f"You take a breath; {names} {verb}.")
+        return ActionResult(success=True, message=f"You take a breath. {names} {verb}.")
 
 
 take_breath = TakeBreathAction()
@@ -600,7 +613,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
         persona_id, target = target, None
     if target is None:
         if persona_id is None:
-            return None, "You must specify a target."
+            return None, "Name a target."
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
             return None, not_found(str(persona_id)).user_message
@@ -804,8 +817,8 @@ class RallyAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
-            NOT_IN_ACTIVE_ROUND_MESSAGE,
             _active_combat_participant,
+            not_in_round_message,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
@@ -813,7 +826,7 @@ class RallyAction(Action):
             actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
         )
         if fighting is not None and fighting.encounter.status != RoundStatus.DECLARING:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         if fighting is not None and kwargs.get("ally_participant_id") is not None:
             return _declare_rally_in_fight(fighting, kwargs)
 

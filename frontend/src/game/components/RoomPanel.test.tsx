@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, screen, act, within } from '@testing-library/react';
+import { fireEvent, screen, act, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -23,10 +23,22 @@ vi.mock('@/combat/queries', () => ({
 
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
-    connect: mockConnect,
+    reconnect: mockConnect,
     requestRoomState: mockRequestRoomState,
     send: mockSend,
   }),
+}));
+
+const mockStartScene = vi.fn((..._args: unknown[]) => new Promise(() => {}));
+vi.mock('@/scenes/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/scenes/queries')>()),
+  startScene: (...args: unknown[]) => mockStartScene(...args),
+}));
+
+vi.mock('@/scenes/components/HighlightReel', () => ({
+  HighlightReel: ({ sceneId, canGm }: { sceneId: string; canGm?: boolean }) => (
+    <p>{`highlights of ${sceneId}, gm ${String(canGm)}`}</p>
+  ),
 }));
 
 const renderEmptyRoom = (character: string | null) =>
@@ -48,9 +60,6 @@ describe('RoomPanel location recovery', () => {
     renderEmptyRoom('Aria');
 
     expect(screen.getByText('Location not confirmed yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('Connected as Aria, but the game has not confirmed your location yet.')
-    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh location' }));
     expect(mockRequestRoomState).toHaveBeenCalledWith('Aria');
     fireEvent.click(screen.getByRole('button', { name: 'Re-enter as Aria' }));
@@ -71,9 +80,6 @@ describe('RoomPanel location recovery', () => {
     renderEmptyRoom(null);
 
     expect(screen.getByText('Choose a character to enter the world')).toBeInTheDocument();
-    expect(
-      screen.getByText('Select a character above to see room information.')
-    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
   });
 
@@ -83,13 +89,13 @@ describe('RoomPanel location recovery', () => {
       setRoomStateResyncStatus({
         character: 'Aria',
         status: 'failure',
-        error: 'Room state refresh failed. Retry.',
+        error: 'Room refresh failed. Retry.',
       })
     );
 
     renderEmptyRoom('Aria');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Room state refresh failed. Retry.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Room refresh failed. Retry.');
     expect(screen.getByRole('link', { name: 'Return to Hall' })).toBeInTheDocument();
   });
 });
@@ -114,7 +120,7 @@ describe('RoomPanel Primum', () => {
     });
   });
 
-  it('lists what the viewer senses under "You sense"', () => {
+  it('lists what the viewer senses under "Sensed"', () => {
     renderWithProviders(
       <RoomPanel
         character="Aria"
@@ -130,7 +136,7 @@ describe('RoomPanel Primum', () => {
       />
     );
 
-    expect(screen.getByText('You sense')).toBeInTheDocument();
+    expect(screen.getByText('Sensed')).toBeInTheDocument();
     expect(screen.getByText('Fire Primum: Massive')).toBeInTheDocument();
   });
 
@@ -172,7 +178,7 @@ describe('RoomPanel Primum', () => {
       />
     );
 
-    expect(screen.queryByText('You sense')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sensed')).not.toBeInTheDocument();
   });
 
   it('draws out the picked Primum and keeps the answer when the lair empties', async () => {
@@ -224,9 +230,9 @@ describe('RoomPanel Primum', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Harvest Primum' }));
     expect(screen.getByText('Draw out')).toBeInTheDocument();
-    expect(screen.getByLabelText('Fire Primum · Massive')).toBeChecked();
+    expect(screen.getByLabelText('Fire Primum (Massive)')).toBeChecked();
     expect(screen.getByText('Check: Harvesting')).toBeInTheDocument();
-    expect(screen.getByText('Costs 2 AP')).toBeInTheDocument();
+    expect(screen.getByText('Cost: 2 AP')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Harvest' }));
 
     expect(
@@ -279,5 +285,39 @@ describe('RoomPanel Primum', () => {
 
     expect(screen.queryByText('Draw out')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+});
+
+describe('RoomPanel scene (#5778)', () => {
+  const room = {
+    id: 1,
+    name: 'The Lantern',
+    description: '',
+    thumbnail_url: null,
+    characters: [],
+    objects: [],
+    exits: [],
+    is_owner: false,
+    is_public: true,
+    hub: null,
+  };
+
+  // Regression for #5778: the name that was sent held the character's own name.
+  it('starts a scene without a name, so the server names it after the room', async () => {
+    renderWithProviders(<RoomPanel character="Aria" room={room} scene={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /start scene/i }));
+    await waitFor(() => expect(mockStartScene).toHaveBeenCalledWith(1));
+  });
+
+  it("shows the running scene's highlights, with the scene's own GM flag", () => {
+    const scene = {
+      id: 5,
+      name: 'Supper',
+      description: '',
+      viewer_can_gm: true,
+      has_unseen_observer: false,
+    };
+    renderWithProviders(<RoomPanel character="Aria" room={room} scene={scene} />);
+    expect(screen.getByText('highlights of 5, gm true')).toBeInTheDocument();
   });
 });

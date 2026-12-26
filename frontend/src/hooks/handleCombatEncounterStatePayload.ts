@@ -1,3 +1,4 @@
+import { refreshEncounter } from '@/combat/encounterRefresh';
 import { combatKeys } from '@/combat/queries';
 import { magicKeys } from '@/magic/queries';
 import { readAgain } from '@/lib/readAgain';
@@ -20,7 +21,10 @@ export interface CombatEncounterStatePayload {
  * lines a round pushes arrive before it commits.
  */
 export function handleCombatEncounterStatePayload(payload: CombatEncounterStatePayload) {
-  void queryClient.invalidateQueries({ queryKey: combatKeys.encounter(payload.encounter_id) });
+  refreshEncounter(combatKeys.encounter(payload.encounter_id));
+  // A fight that has just begun is one no page here knows yet, the page of the player whom the
+  // opening cast struck included: ask again which fight each open scene holds.
+  void queryClient.invalidateQueries({ queryKey: [...combatKeys.all, 'encounters-for-scene'] });
   // The round's rolls (a Strike's hit and damage rolls, #4858) for this encounter: the
   // turn panel's Last Outcome refetches whoever's ready-up or GM advance resolved it.
   void queryClient.invalidateQueries({

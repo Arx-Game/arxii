@@ -87,6 +87,31 @@ describe('DuelChallengeNotifier', () => {
     expect(toastCustomMock).toHaveBeenCalledTimes(1);
   });
 
+  // Regression for an alert that closed by itself after a few seconds and never came back.
+  it('keeps the toast open until the challenge is answered', () => {
+    mockUseDuelChallengeInbox.mockReturnValue({ data: [challenge(1)], isLoading: false });
+
+    render(<DuelChallengeNotifier />);
+
+    expect(toastCustomMock.mock.calls[0][1]).toEqual({ duration: Infinity });
+  });
+
+  // Regression for the same alert: open for good, it has to go when the challenge does.
+  it('closes the toast of a challenge that is no longer pending', () => {
+    toastCustomMock.mockReturnValueOnce('toast-1').mockReturnValueOnce('toast-2');
+    mockUseDuelChallengeInbox.mockReturnValue({
+      data: [challenge(1), challenge(2)],
+      isLoading: false,
+    });
+    const { rerender } = render(<DuelChallengeNotifier />);
+
+    mockUseDuelChallengeInbox.mockReturnValue({ data: [challenge(2)], isLoading: false });
+    rerender(<DuelChallengeNotifier />);
+
+    expect(toastDismissMock).toHaveBeenCalledTimes(1);
+    expect(toastDismissMock).toHaveBeenCalledWith('toast-1');
+  });
+
   it('fires a second toast for a genuinely new second challenge id', () => {
     mockUseDuelChallengeInbox.mockReturnValue({ data: [challenge(1)], isLoading: false });
     const { rerender } = render(<DuelChallengeNotifier />);

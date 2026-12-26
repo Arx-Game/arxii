@@ -110,19 +110,12 @@ modifier_target = ModifierTarget.objects.get(name="ap_daily_regen", category__na
 
 ## Cron Integration
 
-Daily and weekly regeneration are triggered by cron jobs that iterate over all `ActionPointPool` records:
+Regeneration is batch work in `world.game_clock.tasks`, over every `ActionPointPool` record.
 
-```python
-# Daily cron (per game day):
-for pool in ActionPointPool.objects.all():
-    pool.apply_daily_regen()
-
-# Weekly cron:
-for pool in ActionPointPool.objects.all():
-    pool.apply_weekly_regen()
-```
-
-`apply_daily_regen()` also updates `last_daily_regen` timestamp for tracking.
+- Daily: the `ap.daily_regen` job calls `batch_ap_daily_regen`, which also stamps
+  `last_daily_regen`.
+- Weekly: `weekly_rollover_task` calls `batch_ap_weekly_regen`. It is the only weekly payer
+  (#5828).
 
 ---
 

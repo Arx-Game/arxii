@@ -6,6 +6,7 @@
  * `/api/weather/conditions/`. Renders nothing until there's something to show.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useAppSelector } from '@/store/hooks';
 
 import { useWeatherConditions } from '../queries';
@@ -59,19 +60,11 @@ export function WeatherWidget() {
       title={tooltip || undefined}
       aria-label="Local time and weather"
     >
-      {timeLabel && <span>{timeLabel}</span>}
-      {moonLabel && (
-        <>
-          {timeLabel && <span aria-hidden>·</span>}
-          <span>{moonLabel}</span>
-        </>
-      )}
-      {data.weather_type && (
-        <>
-          {(timeLabel || moonLabel) && <span aria-hidden>·</span>}
-          <span className="text-foreground">{data.weather_type}</span>
-        </>
-      )}
+      <LabelParts>
+        {timeLabel}
+        {moonLabel}
+        {data.weather_type && <span className="text-foreground">{data.weather_type}</span>}
+      </LabelParts>
     </div>
   );
 }

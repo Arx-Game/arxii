@@ -24,7 +24,7 @@ class CovertMembershipSecretTests(TestCase):
         self.assertTrue(secret.subject_aware)
         # Base rank is tier 5 — a low-level member is level-1 uncommon knowledge.
         self.assertEqual(secret.level, 1)
-        self.assertIn("PLACEHOLDER", secret.content)
+        self.assertIn("is secretly a member of", secret.content)
 
     def test_promotion_raises_secret_level(self):
         membership = join_organization(self.org, self.persona)

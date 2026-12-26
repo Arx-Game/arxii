@@ -1,5 +1,5 @@
 /**
- * MyClaimRow — a single AGM claim row in the My AGM Claims page.
+ * MyClaimRow — a single AGM claim row in the AGM Claims page.
  *
  * Wave 7: AGM perspective.
  *

@@ -220,7 +220,7 @@ describe('EndorsementControl — kind="pose"', () => {
       />,
       { wrapper: createWrapper() }
     );
-    expect(screen.getByTestId('pose-pick-waiting')).toHaveTextContent('Grief · waiting for Alice');
+    expect(screen.getByTestId('pose-pick-waiting')).toHaveTextContent('Grief waiting for Alice');
     expect(screen.getByTestId('pose-pick-waiting')).toHaveClass('border-dashed');
     expect(screen.queryByRole('button', { name: /^endorse/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /retract/i })).toBeNull();
@@ -250,7 +250,7 @@ describe('EndorsementControl — kind="pose"', () => {
       />,
       { wrapper: createWrapper() }
     );
-    expect(screen.getByTestId('pose-pick-waiting')).toHaveTextContent('Mercy · waiting for Alice');
+    expect(screen.getByTestId('pose-pick-waiting')).toHaveTextContent('Mercy waiting for Alice');
     expect(screen.getByTestId('pose-pick-withdraw')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /retract/i })).toBeNull();
   });

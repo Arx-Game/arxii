@@ -132,10 +132,10 @@ describe('ChangeMyGMDialog — button label', () => {
     setupDefaultMocks();
   });
 
-  it('shows "Change my GM" when story has a primary_table', () => {
+  it('shows "Change GM" when story has a primary_table', () => {
     const story = makeStory({ primary_table: 5 });
     render(<ChangeMyGMDialog story={story} />, { wrapper: createWrapper() });
-    expect(screen.getByTestId('change-gm-button')).toHaveTextContent('Change my GM');
+    expect(screen.getByTestId('change-gm-button')).toHaveTextContent('Change GM');
   });
 
   it('shows "Offer to a GM" when story has primary_table=null', () => {

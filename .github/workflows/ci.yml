@@ -512,6 +512,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          # On a PR this is the merge commit; its first parent is main, for the diff below.
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
         with:
           version: 12.15.0
@@ -523,6 +526,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Install Chromium
+        id: chromium
         # The download is sometimes refused for a while (#5310): three tries, 20 s apart.
         run: |
           for attempt in 1 2 3; do
@@ -540,6 +544,44 @@ jobs:
           name: frontend-e2e-results
           path: frontend/test-results
           retention-days: 7
+      # The pictures of a changed screen (#5745, ADR-5745). Only the specs in
+      # e2e/evidence/ that this PR adds or changes run, and the steps are skipped when
+      # there is none. They run after a failed step above too: a reviewer wants the
+      # pictures most when something is wrong.
+      - name: Pick the evidence specs this PR adds or changes
+        id: evidence
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.chromium.outcome == 'success' }}
+        env:
+          EVIDENCE_SPECS_FILE: ${{ runner.temp }}/evidence-specs
+        run: >-
+          python3 ../tools/evidence_specs.py --base HEAD^1 --head HEAD
+          --output "$EVIDENCE_SPECS_FILE" >> "$GITHUB_OUTPUT"
+      - name: Take the evidence pictures
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' && steps.evidence.outputs.count != '0' }}
+        timeout-minutes: 10
+        env:
+          EVIDENCE_SPECS_FILE: ${{ runner.temp }}/evidence-specs
+        run: pnpm exec playwright test --config e2e.evidence.config.ts
+      # One HTML file, not a zip, so GitHub shows it in the browser. With `archive: false`
+      # the artifact is named after the file, and the reviewer workflow looks for that name.
+      - name: Upload the evidence pictures
+        id: evidence-page
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' && steps.evidence.outputs.count != '0' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: frontend/test-results/evidence-pictures.html
+          archive: false
+          retention-days: 30
+      - name: Link the evidence pictures in the job summary
+        if: ${{ !cancelled() && steps.evidence-page.outputs.artifact-url != '' }}
+        env:
+          PAGE_URL: ${{ steps.evidence-page.outputs.artifact-url }}
+        run: |
+          {
+            echo "### Evidence pictures"
+            echo
+            echo "[Open the pictures](${PAGE_URL}). Sign in to GitHub first; they are kept for 30 days."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Aggregator mirroring `backend`: the REQUIRED check named "frontend" always
   # runs and reports success when the frontend jobs were skipped (no frontend

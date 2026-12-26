@@ -37,8 +37,7 @@ vi.mock('../queries', async (importOriginal) => ({
 }));
 
 function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingSheetPayload {
-  return makeCharacterSheet({
-    id: null,
+  const sheet = makeCharacterSheet({
     identity: {
       name: 'Wren',
       fullname: 'Wren Marrow',
@@ -104,6 +103,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       },
     ],
     magic: {
+      magic_check: null,
       gifts: [{ name: 'Pyromancy', description: '', resonances: [], techniques: [] }],
       motif: null,
       anima_ritual: null,
@@ -136,6 +136,26 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       ],
       reputations: [],
     },
+    secrets: [
+      {
+        id: -1,
+        level: 'Personal',
+        content: 'She deserted once.',
+        provenance: '',
+        found_at: null,
+        can_grieve: false,
+        subject: 'Wren Marrow',
+        category: 'Shame',
+        consequences: 'Scandal',
+        author: '',
+        anchored_to: [],
+      },
+    ],
+  });
+  return {
+    ...sheet,
+    id: null,
+    staff_edit: null,
     awaiting: { status: 'submitted', status_label: 'Submitted' },
     purse: { balance: 250 },
     carried: [
@@ -154,23 +174,8 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
         temporary_sources: [],
       },
     ],
-    secrets: [
-      {
-        id: -1,
-        level: 'Personal',
-        content: 'She deserted once.',
-        provenance: '',
-        found_at: null,
-        can_grieve: false,
-        subject: 'Wren Marrow',
-        category: 'Shame',
-        consequences: 'Scandal',
-        author: '',
-        anchored_to: [],
-      },
-    ],
     ...overrides,
-  }) as WaitingSheetPayload;
+  };
 }
 
 function renderPage(path = '/characters/create/sheet') {

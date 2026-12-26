@@ -116,6 +116,11 @@ def _always_success_factory(success):
     return _always_success
 
 
+def _readers(send) -> set:
+    """Everybody a patched ``send_narrative_message`` was asked to tell."""
+    return {sheet for call in send.call_args_list for sheet in call.kwargs["recipients"]}
+
+
 class GroupResolutionProseTest(TestCase):
     def test_joint_each_actor_gets_their_own_story(self) -> None:
         instance, holder, p2, opt, success = _group_joint_in_room("joint-prose")
@@ -129,10 +134,12 @@ class GroupResolutionProseTest(TestCase):
         ):
             submit_group_pick(instance, holder, option_id=opt.pk)
             submit_group_pick(instance, p2, option_id=opt.pk)  # last pick resolves JOINT
-            self.assertEqual(send.call_count, 2)
+            # Players who read the same text share one message.
+            self.assertEqual(_readers(send), {holder.sheet_data, p2.sheet_data})
             stir.assert_called_once()
 
-    def test_group_vote_only_winner_gets_story(self) -> None:
+    def test_group_vote_everybody_gets_the_story(self) -> None:
+        """The issue's rule (#5780): everybody reads the text staff wrote for what happened."""
         instance, holder, p2, opt_a, opt_b, *_ = _group_vote_in_room("vote-prose")
         with (
             patch("world.missions.services.multiplayer.send_narrative_message") as send,
@@ -143,6 +150,7 @@ class GroupResolutionProseTest(TestCase):
             cast_group_vote(instance, holder, option_id=opt_a.pk)
             cast_group_vote(instance, p2, option_id=opt_a.pk)  # all voted -> resolve
             self.assertEqual(send.call_count, 1)
+            self.assertEqual(_readers(send), {holder.sheet_data, p2.sheet_data})
             stir.assert_called_once()
 
     def test_cron_sweep_emits_prose(self) -> None:

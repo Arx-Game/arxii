@@ -10,17 +10,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
-from django.db.models import Prefetch
 
 from actions.constants import ActionTargetType
 from flows.consts import FlowActionChoices
 from flows.models.flows import FlowStepDefinition
-from flows.models.triggers import TriggerDefinition
 from world.conditions.models import ConditionTemplate
 from world.magic.models.techniques import ConditionTargetKind, Technique
 from world.magic.services.hostility import is_technique_hostile
 from world.mechanics.services import prerequisites_met
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Persona
 
 # protective_flavor() return values (#2207) — named constants rather than bare
 # strings so callers (e.g. declare_interpose) compare against an identifier,
@@ -42,6 +40,11 @@ _PROTECTIVE_FLAVOR_BY_HANDLER: dict[str, str] = {
 
 class InvalidCastTarget(ValidationError):
     """Raised when a technique's target list violates cardinality or relationship rules."""
+
+    @property
+    def user_message(self) -> str:
+        """The sentence for the player, read as ``MagicError.user_message`` is."""
+        return " ".join(self.messages)
 
 
 def _check_cardinality(
@@ -91,6 +94,18 @@ def _target_meets_prerequisites(technique: Technique, caster_od, persona: Person
     return prerequisites_met(prereqs, caster_od, target_od)
 
 
+def _defaults_to_caster(technique: Technique) -> bool:
+    """True when the technique, cast with nobody named, lands on the caster (#5777).
+
+    A heal or a ward for one ally: the caster is an ally of her own, and the cast is paid for,
+    so it never lands on nobody. An attack with nobody named still strikes nobody.
+    """
+    return (
+        technique.target_type == ActionTargetType.SINGLE
+        and derive_target_relationship(technique) == ConditionTargetKind.ALLY
+    )
+
+
 def _check_target_prerequisites(
     technique: Technique,
     initiator_persona: Persona,
@@ -98,7 +113,8 @@ def _check_target_prerequisites(
 ) -> None:
     """Enforce target_prerequisites for explicit (SELF/SINGLE) targets — raises on failure.
 
-    For target_type=SELF, the caster IS the target — but the real call site
+    For target_type=SELF, the caster IS the target (as she is for a technique for one ally
+    cast with nobody named, ``_defaults_to_caster``) — but the real call site
     (world/scenes/cast_services.py) conventionally omits an explicit target for a SELF
     cast, so target_personas is []. Check initiator_persona directly against the
     prerequisites in that case rather than relying on target_personas being populated.
@@ -122,9 +138,10 @@ def _check_target_prerequisites(
     caster_od = initiator_persona.character_sheet.character
     msg = "Target does not meet this technique's targeting requirement."
 
-    if technique.target_type == ActionTargetType.SELF and not _target_meets_prerequisites(
-        technique, caster_od, initiator_persona
-    ):
+    lands_on_caster = technique.target_type == ActionTargetType.SELF or (
+        not target_personas and _defaults_to_caster(technique)
+    )
+    if lands_on_caster and not _target_meets_prerequisites(technique, caster_od, initiator_persona):
         raise InvalidCastTarget(msg)
 
     for persona in target_personas:
@@ -217,12 +234,10 @@ def protective_condition_and_flavor(technique: Technique) -> tuple[ConditionTemp
     installs Aegis Field / Mirror Ward / Phase Step (see
     `world/magic/effect_palette_content.py`); no new authored field is introduced.
 
-    Traverses one batched query (select_related + nested Prefetch, no N+1 — the
-    prefetch-string lint hook requires the Prefetch()+to_attr form, see
-    `tools/lint_prefetch_string.py`): for each of the technique's applied conditions,
-    walks that condition's reactive triggers, then each trigger's flow's
-    CALL_SERVICE_FUNCTION steps, matching the step's `variable_name` (a dotted
-    service-function path) against the known handler families.
+    Reads the triggers and their steps with one prefetch, no N+1: for each of the
+    technique's applied conditions, walks that condition's reactive triggers, then each
+    trigger's flow's CALL_SERVICE_FUNCTION steps, matching the step's `variable_name` (a
+    dotted service-function path) against the known handler families.
 
     Returns the ``(ConditionTemplate, flavor)`` of the FIRST matching step
     encountered — authored techniques carry at most one protective handler in
@@ -238,24 +253,16 @@ def protective_condition_and_flavor(technique: Technique) -> tuple[ConditionTemp
     applied_conditions = technique.condition_applications.select_related(
         "condition"
     ).prefetch_related(
-        Prefetch(
-            "condition__reactive_triggers",
-            queryset=TriggerDefinition.objects.select_related("flow_definition").prefetch_related(
-                Prefetch(
-                    "flow_definition__steps",
-                    queryset=FlowStepDefinition.objects.filter(
-                        action=FlowActionChoices.CALL_SERVICE_FUNCTION,
-                    ),
-                    to_attr="cached_call_service_steps",
-                )
-            ),
-            to_attr="cached_reactive_triggers",
-        )
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
+        "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
 
     for applied in applied_conditions:
-        for trigger in applied.condition.cached_reactive_triggers:
-            for step in trigger.flow_definition.cached_call_service_steps:
+        for trigger in applied.condition.reactive_triggers.all():
+            # Every step is kept, for every later reader, and the kind is looked at here.
+            for step in trigger.flow_definition.steps.all():
+                if step.action != FlowActionChoices.CALL_SERVICE_FUNCTION:
+                    continue
                 function_name = step.variable_name.rsplit(".", 1)[-1]
                 flavor = _PROTECTIVE_FLAVOR_BY_HANDLER.get(function_name)
                 if flavor is not None:
@@ -352,15 +359,11 @@ def protective_magnitude(condition_template: ConditionTemplate) -> ProtectiveMag
     """
     triggers = condition_template.reactive_triggers.select_related(
         "flow_definition"
-    ).prefetch_related(
-        Prefetch(
-            "flow_definition__steps",
-            queryset=FlowStepDefinition.objects.filter(action=FlowActionChoices.MODIFY_PAYLOAD),
-            to_attr="cached_modify_payload_steps",
-        )
-    )
+    ).prefetch_related("flow_definition__steps")  # noqa: PREFETCH_STRING - ADR-5789
     for trigger in triggers:
-        for step in trigger.flow_definition.cached_modify_payload_steps:
+        for step in trigger.flow_definition.steps.all():
+            if step.action != FlowActionChoices.MODIFY_PAYLOAD:
+                continue
             magnitude = _protective_magnitude_from_step(step)
             if magnitude is not None:
                 return magnitude
@@ -399,15 +402,13 @@ def position_target_shape(technique: Technique) -> str:
     """
     step_paths: list[str] = []
     applications = technique.condition_applications.select_related("condition").prefetch_related(
-        Prefetch(
-            "condition__reactive_triggers__flow_definition__steps",
-            to_attr="prefetched_shape_steps",
-        )
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
+        "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
     for applied in applications:
         for trigger in applied.condition.reactive_triggers.all():
             step_paths.extend(
-                step.variable_name or "" for step in trigger.flow_definition.prefetched_shape_steps
+                step.variable_name or "" for step in trigger.flow_definition.steps.all()
             )
     joined = " ".join(step_paths)
     if any(handler in joined for handler in _PAIR_HANDLERS):
@@ -417,70 +418,28 @@ def position_target_shape(technique: Technique) -> str:
     return POSITION_SHAPE_NONE
 
 
-def _collect_scene_personas(scene: Scene) -> list[Persona]:
-    """Return the deduplicated list of personas present in the scene.
-
-    Mirrors the scene serializers' persona list but called from a service layer
-    context where importing a serializer would introduce a circular dependency and
-    would be architecturally inappropriate. The logic is simple enough (one query +
-    in-Python dedup) that inlining it is cleaner than calling a serializer staticmethod.
-
-    One query is issued (select_related the persona chain); filtering is then
-    done in Python to avoid queries-in-loops.
-    """
-    interactions = list(
-        scene.interactions.select_related(
-            "persona__character_sheet",
-        )
-    )
-    seen: dict[int, Persona] = {}
-    for interaction in interactions:
-        persona = interaction.persona
-        if persona is None or persona.pk in seen:
-            continue
-        seen[persona.pk] = persona
-    return list(seen.values())
-
-
-def _eligible_area_personas(
-    *,
-    relationship: ConditionTargetKind,
-    initiator_persona: Persona,
-    scene_personas: list[Persona],
-) -> list[Persona]:
-    """Return the set of scene personas eligible for an AREA or FILTERED_GROUP cast.
-
-    - SELF relationship → only the initiator (unconditionally).
-    - ENEMY or ALLY relationship → all scene personas except the initiator.
-    """
-    if relationship == ConditionTargetKind.SELF:
-        # Self-targeting AoE affects only the caster, even if they have no
-        # Interaction in the scene yet.
-        return [initiator_persona]
-    # ALLY and ENEMY both expand to all OTHER personas in the scene.
-    return [
-        p for p in scene_personas if p.character_sheet_id != initiator_persona.character_sheet_id
-    ]
-
-
 def resolve_targets(
     *,
     technique: Technique,
     initiator_persona: Persona,
-    scene: Scene,
     supplied_personas: list[Persona],
 ) -> list[Persona]:
     """Expand a technique's target_type into a concrete list of Persona targets.
 
     Resolution rules:
     - SELF       → [initiator_persona]
-    - SINGLE     → supplied_personas[:1]  (cardinality validated upstream)
-    - AREA       → all scene personas matching the technique's derived relationship
-                   (SELF→only caster; ALLY/ENEMY→all others in the scene)
-    - FILTERED_GROUP → supplied_personas intersected with the AREA-eligible set
+    - SINGLE     → supplied_personas[:1]  (cardinality validated upstream); with nobody
+                   supplied, [initiator_persona] for a technique for an ally, else nobody
+    - AREA       → the caster alone for a SELF relationship; otherwise everybody else the
+                   caster can see in the room
+    - FILTERED_GROUP → the supplied personas, the caster included when picked, except by a
+                   technique aimed at enemies. ``request_technique_cast`` has refused a pick
+                   the caster cannot see
 
-    One query is issued to enumerate scene personas (via _collect_scene_personas);
-    all subsequent filtering is done in Python.
+    Who the caster can see is ``PersonSeen``, the rule the target picker and the people-here
+    list read, so who is offered and who is reached are the same (#5774). A person who has
+    not posed is there; one who has left, or is hidden from the caster, is not; and somebody
+    masked is there as the face they wear.
     """
     target_type = technique.target_type
 
@@ -488,23 +447,54 @@ def resolve_targets(
         return [initiator_persona]
 
     if target_type == ActionTargetType.SINGLE:
+        if not supplied_personas and _defaults_to_caster(technique):
+            return [initiator_persona]
         return supplied_personas[:1]
 
-    # AREA and FILTERED_GROUP both need the scene's eligible set.
     relationship = derive_target_relationship(technique)
-    scene_personas = _collect_scene_personas(scene)
-    eligible = _eligible_area_personas(
-        relationship=relationship,
-        initiator_persona=initiator_persona,
-        scene_personas=scene_personas,
-    )
+    caster_sheet_id = initiator_persona.character_sheet_id
+    if relationship == ConditionTargetKind.SELF:
+        # Self-targeting AoE affects only the caster.
+        reached = [initiator_persona]
+    elif target_type == ActionTargetType.AREA:
+        reached = [
+            p
+            for p in _personas_in_view(initiator_persona)
+            if p.character_sheet_id != caster_sheet_id
+        ]
+    else:
+        reached = [
+            p
+            for p in supplied_personas
+            if p.character_sheet_id != caster_sheet_id or relationship != ConditionTargetKind.ENEMY
+        ]
     if technique.cached_target_prerequisites:
         caster_od = initiator_persona.character_sheet.character
-        eligible = [p for p in eligible if _target_meets_prerequisites(technique, caster_od, p)]
+        reached = [p for p in reached if _target_meets_prerequisites(technique, caster_od, p)]
+    return reached
 
-    if target_type == ActionTargetType.AREA:
-        return eligible
 
-    # FILTERED_GROUP: supplied_personas ∩ eligible (preserve supply order, filter by pk set).
-    eligible_ids = {p.pk for p in eligible}
-    return [p for p in supplied_personas if p.pk in eligible_ids]
+def _personas_in_view(initiator_persona: Persona) -> list[Persona]:
+    """The face each person the caster can see here is wearing, the caster's own included."""
+    from actions.inputs.shapes import PersonSeen  # noqa: PLC0415
+
+    caster = initiator_persona.character_sheet.character
+    return [person.persona for person in PersonSeen().offered(caster, {}) or []]
+
+
+def personas_out_of_view(initiator_persona: Persona, picked: list[Persona]) -> list[Persona]:
+    """Those of ``picked`` the caster cannot see here now: gone, hidden, or a face not worn."""
+    from actions.inputs.shapes import PersonSeen  # noqa: PLC0415
+    from actions.types import PersonInput  # noqa: PLC0415
+
+    caster = initiator_persona.character_sheet.character
+    seen = PersonSeen()
+    return [
+        persona
+        for persona in picked
+        if not seen.admits(
+            caster,
+            PersonInput(character=persona.character_sheet.character, persona=persona),
+            {},
+        )
+    ]

@@ -18,7 +18,7 @@ export function NpcResponseCard({ interaction, excerpt, npcName, onPoseAs }: Npc
   return (
     <Card data-testid="npc-response-card">
       <CardHeader className="pb-2">
-        <CardTitle className="font-display text-base">{interaction.content}</CardTitle>
+        <CardTitle className="font-serif text-base">{interaction.content}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {paragraphs.length > 0 && (

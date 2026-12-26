@@ -116,7 +116,7 @@ class DeclareActionCapabilityGatingTests(FightSetup, TestCase):
         apply_condition(target=participant.character_sheet.character, condition=condition)
 
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type_attack)
-        with self.assertRaisesRegex(ValueError, "dead or incapacitated"):
+        with self.assertRaisesRegex(ValueError, "You are in no state to act"):
             declare_action(
                 participant,
                 focused_action=technique,

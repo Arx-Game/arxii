@@ -131,6 +131,10 @@ def resolve_groups(
         return [draft.served_house] if draft.served_house_id else []
     if source == AnchorSource.OWN_FAMILY:
         org = house_for_family(draft.family)
+        if org is None:
+            # A house the player defines sits on its title once approval has built it (#5773).
+            claim = draft.defined_house()
+            org = claim.title.house if claim is not None else None
         return [org] if org else []
     return []
 
@@ -174,7 +178,10 @@ def is_answered(
     if slot.kind == QuestionKind.PERSON:
         return bool(answers.figures.get(slot.id))
     # GROUP: an anchor, plus a stance when the question offers any
-    has_anchor = anchor_for(slot, draft, answers) is not None
+    has_anchor = anchor_for(slot, draft, answers) is not None or (
+        # A house the player defines is their family before it is built (#5773).
+        slot.anchor_source == AnchorSource.OWN_FAMILY and draft.defined_house() is not None
+    )
     if not choice_ids_by_slot.get(slot.id):
         return has_anchor
     return has_anchor and valid_pick
@@ -420,7 +427,14 @@ def derived_anchors(draft: CharacterDraft) -> dict[int, DerivedAnchor | None]:
         AnchorSource.OWN_FAMILY: house_for_family(draft.family),
         AnchorSource.SERVED_HOUSE: draft.served_house,
     }
-    return {slot_id: _derived_anchor_payload(org_by_source[source]) for slot_id, source in slots}
+    payloads = {source: _derived_anchor_payload(org) for source, org in org_by_source.items()}
+    house = draft.defined_house()
+    if house is not None:
+        # Named only, like the waiting sheet's family: approval makes the row (#5773).
+        payloads[AnchorSource.OWN_FAMILY] = DerivedAnchor(
+            id=-1, name=house.house_name, influence=None
+        )
+    return {slot_id: payloads[source] for slot_id, source in slots}
 
 
 def _derived_anchor_payload(org: Organization | None) -> DerivedAnchor | None:

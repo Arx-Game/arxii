@@ -743,19 +743,24 @@ describe('GMEncounterControls — remove opponent', () => {
 // ---------------------------------------------------------------------------
 
 describe('GMEncounterControls — manual round control', () => {
-  it('shows Begin Round only in MANUAL pace + between_rounds status', () => {
-    render(
-      <GMEncounterControls
-        sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual', status: 'between_rounds' })}
-        viewerCanGm={false}
-      />,
-      { wrapper: createWrapper() }
-    );
+  // Regression for #5753. The button was hidden on the default pace, Timed, so a GM on the
+  // web could not open round one.
+  it.each(['timed', 'ready', 'manual'] as const)(
+    'shows Begin Round between rounds on %s pace',
+    (pace_mode) => {
+      render(
+        <GMEncounterControls
+          sceneId={5}
+          encounter={makeEncounter({ pace_mode, status: 'between_rounds' })}
+          viewerCanGm={false}
+        />,
+        { wrapper: createWrapper() }
+      );
 
-    expect(screen.getByTestId('begin-round-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('resolve-round-btn')).not.toBeInTheDocument();
-  });
+      expect(screen.getByTestId('begin-round-btn')).toBeInTheDocument();
+      expect(screen.queryByTestId('resolve-round-btn')).not.toBeInTheDocument();
+    }
+  );
 
   it('shows Resolve Round only in MANUAL pace + declaring status', () => {
     render(
@@ -771,11 +776,11 @@ describe('GMEncounterControls — manual round control', () => {
     expect(screen.queryByTestId('begin-round-btn')).not.toBeInTheDocument();
   });
 
-  it('hides both round-control buttons outside MANUAL pace', () => {
+  it('hides both round-control buttons while a round is open outside MANUAL pace', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'timed', status: 'between_rounds' })}
+        encounter={makeEncounter({ pace_mode: 'timed', status: 'declaring' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }

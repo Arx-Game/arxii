@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Swords, Zap, AlertTriangle, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -12,9 +12,7 @@ import {
   useCastableTechniques,
   useAvailableActionsQuery,
   availableActionsKeys,
-  fetchPeopleHere,
-  peopleHereKeys,
-  toastDispositionMessage,
+  usePeopleHereQuery,
 } from '../actionQueries';
 import { sceneKeys } from '../queries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
@@ -23,7 +21,7 @@ import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftConjureRow } from './GiftConjureRow';
 import { ActionResultNotes } from './ActionResultNotes';
 import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
-import { showActionResultNotes } from './showActionResultNotes';
+import { showActionResponse } from './showActionResultNotes';
 import {
   CastFocusLines,
   CastKindledLine,
@@ -38,6 +36,7 @@ import { useCastPullSelection } from '../hooks/useCastPullSelection';
 import { DEFAULT_EFFORT, takesAim, takesThreadPull, useActionSetUp } from '../hooks/useActionSetUp';
 import { ActionSetUpFields, EffortField } from './ActionSetUpFields';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
+import { actionListKey, actionRoute, asksSomeone } from '../actionRoute';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -76,14 +75,16 @@ interface Props {
 interface ActionSetUp {
   action: PlayerAction;
   targetIds: number[];
+  /** The technique that boosts the action, when the player picked one (#5777). */
+  enhancement?: AvailableEnhancement;
   /** Structured-ask payload (#2540), for a boon whose ask form is already filled in. */
   boon?: BoonAskPayload;
 }
 
-interface PendingWarning {
-  enhancement: AvailableEnhancement;
-  actionKey: string;
-  techniqueId: number;
+/** An action the player has picked, with the technique that boosts it, before its target. */
+interface PickedAction {
+  action: PlayerAction;
+  enhancement?: AvailableEnhancement;
 }
 
 /**
@@ -168,7 +169,7 @@ function TechniqueFormPicker({
               }`}
             >
               {form.variant_id === null ? 'base form' : `${form.name} (${form.resonance_name})`}
-              {form.is_default && ' \u2022 default'}
+              {form.is_default && ' (default)'}
             </button>
           );
         })}
@@ -181,15 +182,14 @@ export function ActionPanel({ sceneId }: Props) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [expandedAction, setExpandedAction] = useState<string | null>(null);
-  const [pendingWarning, setPendingWarning] = useState<PendingWarning | null>(null);
-  const [targetingAction, setTargetingAction] = useState<PlayerAction | null>(null);
+  const [pendingWarning, setPendingWarning] = useState<Required<PickedAction> | null>(null);
+  const [targetingAction, setTargetingAction] = useState<PickedAction | null>(null);
   // The action whose check card is showing; it rolls on the click after the card (#5373).
   const [confirmingAction, setConfirmingAction] = useState<PlayerAction | null>(null);
   // #2540: a boon dispatch held open while the asker specifies the structured ask.
-  const [boonAskState, setBoonAskState] = useState<{
-    action: PlayerAction;
-    targetId: number;
-  } | null>(null);
+  const [boonAskState, setBoonAskState] = useState<(PickedAction & { targetId: number }) | null>(
+    null
+  );
   // #4333: a Call on favor choice for the next action's check; rolls when it resolves.
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
   // The context of the next roll from this panel (#5381): a goal, a like or a struggle and a
@@ -229,7 +229,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   const queryClient = useQueryClient();
 
-  // Shared by performCast, performAction and resolveChallenge: every action outcome path
+  // Shared by performCast, performAction and resolveAtOnce: every action outcome path
   // re-reads the same set of caches (#2158, #5363).
   function invalidateActionOutcomeQueries() {
     refreshActionOutcome(queryClient, sceneId, characterId);
@@ -246,19 +246,18 @@ export function ActionPanel({ sceneId }: Props) {
   const initiatorPersonaId = actingPersonaId(activeEntry);
 
   const { data, isLoading } = useAvailableActionsQuery(characterId, { enabled: open });
-  // Moves, stunts and GM placements live on the map and combat panels (#4675).
-  const panelActions = (data?.results ?? []).filter((a) => !isMapOnlyAction(a));
-  // A challenge approach (a wall's climb, a door's lock) resolves through the dispatch
-  // seam, never a scene action request: it has no target to ask (#4606).
-  const { mutateAsync: dispatchChallenge } = useDispatchPlayerAction(characterId ?? 0);
+  // Moves, stunts and GM placements live on the map and combat panels (#4675), and a fight's
+  // techniques on the turn panel (#5777).
+  const panelActions = (data?.results ?? []).filter(
+    (a) => !isMapOnlyAction(a) && actionRoute(a) !== 'turn'
+  );
+  // An action that asks nobody (a wall's climb, a capability used on a door, setting the
+  // stage) resolves through the dispatch seam, never a scene action request (#4606, #5777).
+  const { mutateAsync: dispatchAction } = useDispatchPlayerAction(characterId ?? 0);
 
   // The people she sees here, listed by the server: the candidates when a targeted action is
   // selected. The browser never decides who may be targeted.
-  const { data: peopleHere } = useQuery({
-    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
-    queryFn: () => fetchPeopleHere(characterId!),
-    enabled: open && characterId !== null && characterId > 0,
-  });
+  const { data: peopleHere } = usePeopleHereQuery(characterId, open);
 
   // Castable techniques for the standalone cast flow.
   const { data: castableTechniques = [], isLoading: isCastLoading } = useCastableTechniques(
@@ -283,8 +282,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   // What the action being set up goes out with (#1275, #1919, #5381): the effort, the thread
   // pull asked about its target, and what it is for. The composer's attached action uses the
-  // same hook, so both send the same fields. The effort also applies to an action with no
-  // target, which goes out from the list.
+  // same hook, so both send the same fields.
   const setUp = useActionSetUp({
     characterId,
     sceneId,
@@ -390,8 +388,7 @@ export function ActionPanel({ sceneId }: Props) {
         return;
       }
       invalidateActionOutcomeQueries();
-      toastDispositionMessage(data);
-      showActionResultNotes(data.result);
+      showActionResponse(data);
       setOpen(false);
       setTargetingAction(null);
       setActionSetUp(null);
@@ -409,25 +406,9 @@ export function ActionPanel({ sceneId }: Props) {
     return action.action_template?.name.toLowerCase() ?? action.display_name.toLowerCase();
   }
 
-  function stableId(action: PlayerAction): string {
-    return [
-      action.ref.backend,
-      action.ref.challenge_instance_id ?? '',
-      action.ref.approach_id ?? '',
-      action.ref.registry_key ?? '',
-      action.ref.position_id ?? '',
-      action.ref.feature_id ?? '',
-    ].join('-');
-  }
-
   // ------------------------------------------------------------------------
   // Action invocation flow
   // ------------------------------------------------------------------------
-
-  // How hard the initiator pushes (#1275), as every action from this panel sends it.
-  const effortField = {
-    effort_level: setUp.effortLevel !== DEFAULT_EFFORT ? setUp.effortLevel : undefined,
-  };
 
   function commitAction(
     action: PlayerAction,
@@ -456,18 +437,23 @@ export function ActionPanel({ sceneId }: Props) {
       ...(extras.boon !== undefined ? { boon: extras.boon } : {}),
       ...(extras.pull !== undefined ? { pull: extras.pull } : {}),
       ...(extras.aim !== undefined ? { aim: extras.aim } : {}),
-      effort_level: effortField.effort_level,
+      effort_level: setUp.effortLevel !== DEFAULT_EFFORT ? setUp.effortLevel : undefined,
       ...(invocation ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line } : {}),
       ...checkContextFields(checkContext),
     });
   }
 
-  function resolveChallenge(action: PlayerAction) {
-    dispatchChallenge({ ref: action.ref, kwargs: {} })
+  function resolveAtOnce(action: PlayerAction) {
+    dispatchAction({ ref: action.ref, kwargs: {} })
       .then((result) => {
         if (isDispatchFailure(result)) {
           toast.error(result.message ?? 'That did not work.');
           return;
+        }
+        // A challenge or a capability writes its result into the scene. One declared for a
+        // fight's round has no result yet, and a registry action has only its own words.
+        if ((result.deferred || action.ref.backend === 'registry') && result.message) {
+          toast.success(result.message);
         }
         invalidateActionOutcomeQueries();
         queryClient.invalidateQueries({ queryKey: sceneKeys.detail(sceneId) }).catch(() => {});
@@ -485,8 +471,8 @@ export function ActionPanel({ sceneId }: Props) {
 
   function handleActionClick(action: PlayerAction) {
     // An action that rolls shows its check card first and rolls on the next click (#5373).
-    // A targeted one shows it in the target picker.
-    if (action.check_card && action.target_spec === null) {
+    // One done to somebody shows it in the target picker.
+    if (action.check_card && !asksSomeone(action)) {
       setConfirmingAction(action);
       return;
     }
@@ -495,38 +481,32 @@ export function ActionPanel({ sceneId }: Props) {
 
   function rollAction(action: PlayerAction) {
     setConfirmingAction(null);
-    if (action.ref.backend === 'challenge') {
-      resolveChallenge(action);
-      return;
-    }
-    // Targeted actions: open the picker.  Non-targeted: commit immediately.
-    if (action.target_spec !== null) {
-      setTargetingAction(action);
+    if (asksSomeone(action)) {
+      askForTarget({ action });
     } else {
-      commitAction(action);
+      resolveAtOnce(action);
     }
+  }
+
+  // The target picker is a popover of its own, so the panel makes way for it and opens again
+  // on the action's card.
+  function askForTarget(picked: PickedAction) {
+    setTargetingAction(picked);
+    setOpen(false);
   }
 
   function handleEnhancementClick(action: PlayerAction, enhancement: AvailableEnhancement) {
     if (enhancement.soulfray_warning) {
-      setPendingWarning({
-        enhancement,
-        actionKey: action.ref.registry_key ?? actionKeyFor(action),
-        techniqueId: enhancement.technique_id,
-      });
+      setPendingWarning({ action, enhancement });
     } else {
-      commitAction(action, { technique_id: enhancement.technique_id });
+      askForTarget({ action, enhancement });
     }
   }
 
   function handleWarningConfirm() {
     if (!pendingWarning) return;
-    performAction.mutate({
-      action_key: pendingWarning.actionKey,
-      technique_id: pendingWarning.techniqueId,
-      effort_level: effortField.effort_level,
-      ...checkContextFields(checkContext),
-    });
+    // The warning is accepted, so the boosted action asks for its target as any other does.
+    askForTarget(pendingWarning);
     setPendingWarning(null);
   }
 
@@ -542,7 +522,7 @@ export function ActionPanel({ sceneId }: Props) {
     if (!targetingAction || ids.length === 0) return;
     // #2540: a boon needs its structured ask specified before dispatch — hold the
     // action and open the ask form instead of committing on target pick.
-    if (BOON_ACTION_KEYS.includes(targetingAction.ref.registry_key ?? '')) {
+    if (BOON_ACTION_KEYS.includes(targetingAction.action.ref.registry_key ?? '')) {
       if (ids.length !== 1) {
         // A boon asks exactly one target for a specific thing — a multi-select
         // has no single ask form to open, so block instead of falling through
@@ -552,16 +532,15 @@ export function ActionPanel({ sceneId }: Props) {
         toast.error('A boon can only be asked of one target at a time.');
         return;
       }
-      setBoonAskState({ action: targetingAction, targetId: ids[0] });
+      setBoonAskState({ ...targetingAction, targetId: ids[0] });
       setTargetingAction(null);
       return;
     }
-    beginActionSetUp({ action: targetingAction, targetIds: ids });
+    beginActionSetUp({ ...targetingAction, targetIds: ids });
     setTargetingAction(null);
   }
 
   // The target is known, so the action's Context can offer what depends on it (#5381).
-  // The target picker is a popover of its own, and a press in it closes this one.
   function beginActionSetUp(next: ActionSetUp) {
     setUp.reset();
     performAction.reset();
@@ -571,13 +550,14 @@ export function ActionPanel({ sceneId }: Props) {
 
   function handleSetUpCommit() {
     if (!actionSetUp) return;
-    const { action, targetIds, boon } = actionSetUp;
+    const { action, enhancement, targetIds, boon } = actionSetUp;
     const fields = setUp.requestFields({ withAim: takesAim(action) });
     if ('error' in fields) return;
     commitAction(action, {
       ...(targetIds.length === 1
         ? { target_persona_id: targetIds[0] }
         : { target_persona_ids: targetIds }),
+      ...(enhancement !== undefined ? { technique_id: enhancement.technique_id } : {}),
       ...(boon !== undefined ? { boon } : {}),
       ...(fields.pull !== undefined ? { pull: fields.pull } : {}),
       ...(fields.aim !== undefined ? { aim: fields.aim } : {}),
@@ -598,6 +578,7 @@ export function ActionPanel({ sceneId }: Props) {
     if (!boonAskState) return;
     beginActionSetUp({
       action: boonAskState.action,
+      enhancement: boonAskState.enhancement,
       targetIds: [boonAskState.targetId],
       boon: payload,
     });
@@ -707,11 +688,18 @@ export function ActionPanel({ sceneId }: Props) {
     } else {
       setCastTargetPersonaId(ids[0] ?? null);
     }
-    setCastPickingTarget(false);
+    closeCastTargetPicker();
   }
 
-  function handleCastTargetCancel() {
+  function openCastTargetPicker() {
+    setCastPickingTarget(true);
+    setOpen(false);
+  }
+
+  // The cast has not gone out yet, so the panel opens again on it (#5777).
+  function closeCastTargetPicker() {
     setCastPickingTarget(false);
+    setOpen(true);
   }
 
   // ------------------------------------------------------------------------
@@ -757,6 +745,11 @@ export function ActionPanel({ sceneId }: Props) {
           side="top"
           align="end"
           collisionPadding={8}
+          // A target picker opens as this panel closes. Handing the focus back to the panel's
+          // button would read as a press outside the picker and close it at once (#5777).
+          onCloseAutoFocus={(event) => {
+            if (targetingAction !== null || castPickingTarget) event.preventDefault();
+          }}
           className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
         >
           <div className="space-y-4">
@@ -771,6 +764,14 @@ export function ActionPanel({ sceneId }: Props) {
                 data-testid="action-set-up"
               >
                 <p className="text-xs font-medium">{actionSetUp.action.display_name}</p>
+                {actionSetUp.enhancement && (
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="action-set-up-technique"
+                  >
+                    Technique: {actionSetUp.enhancement.technique_name}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground" data-testid="action-set-up-target">
                   {actionSetUp.targetIds.length === 1 ? 'Target:' : 'Targets:'}{' '}
                   {actionSetUp.targetIds
@@ -837,9 +838,10 @@ export function ActionPanel({ sceneId }: Props) {
               <div className="space-y-1.5">
                 {panelActions.map((action) => {
                   const actionKey = actionKeyFor(action);
-                  const hasEnhancements = action.enhancements.length > 0;
+                  // A technique boosts only an action done to somebody.
+                  const hasEnhancements = asksSomeone(action) && action.enhancements.length > 0;
                   const isExpanded = expandedAction === actionKey;
-                  const stable = stableId(action);
+                  const stable = actionListKey(action);
                   return (
                     <div key={stable}>
                       <div className="flex items-center gap-1">
@@ -880,7 +882,7 @@ export function ActionPanel({ sceneId }: Props) {
                         )}
                       </div>
                       {confirmingAction !== null &&
-                        stableId(confirmingAction) === stable &&
+                        actionListKey(confirmingAction) === stable &&
                         confirmingAction.check_card && (
                           <div className="mt-1.5" data-testid="action-confirm-card">
                             <CheckCard
@@ -1136,8 +1138,8 @@ export function ActionPanel({ sceneId }: Props) {
                             disabled={performCast.isPending}
                           />
                           <span>
-                            Hold this ward into Soulfray (fee{' '}
-                            {selectedTechnique.reactive_anima_cost} anima per fire)
+                            Hold this ward into Soulfray. Cost:{' '}
+                            {selectedTechnique.reactive_anima_cost} anima each time it fires
                           </span>
                         </label>
                       )}
@@ -1149,15 +1151,13 @@ export function ActionPanel({ sceneId }: Props) {
                           selectedTechnique.target_type;
                         if (cardinality === 'self') {
                           // SELF: no picker — cast resolves on the caster.
-                          return (
-                            <p className="text-xs text-muted-foreground">Targets: self (auto)</p>
-                          );
+                          return <p className="text-xs text-muted-foreground">Targets: self</p>;
                         }
                         if (cardinality === 'area') {
                           // AREA: backend auto-expands; no picker needed.
                           return (
                             <p className="text-xs text-muted-foreground">
-                              Targets: all eligible in scene (area cast)
+                              Targets: everyone eligible
                             </p>
                           );
                         }
@@ -1172,7 +1172,7 @@ export function ActionPanel({ sceneId }: Props) {
                               <span className="text-xs text-muted-foreground">Targets:</span>
                               <button
                                 type="button"
-                                onClick={() => setCastPickingTarget(true)}
+                                onClick={openCastTargetPicker}
                                 className={`rounded px-2 py-0.5 text-xs ${
                                   castTargetPersonaIds.length > 0 || castPickingTarget
                                     ? 'bg-primary text-primary-foreground'
@@ -1203,7 +1203,7 @@ export function ActionPanel({ sceneId }: Props) {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setCastPickingTarget(true)}
+                              onClick={openCastTargetPicker}
                               className={`rounded px-2 py-0.5 text-xs ${
                                 castTargetPersonaId !== null || castPickingTarget
                                   ? 'bg-primary text-primary-foreground'
@@ -1314,11 +1314,11 @@ export function ActionPanel({ sceneId }: Props) {
         </PopoverContent>
       </Popover>
 
-      {targetingAction && targetingAction.target_spec && (
+      {targetingAction?.action.target_spec && (
         <TargetPicker
-          spec={targetingAction.target_spec}
-          card={targetingAction.check_card}
-          actionName={targetingAction.display_name}
+          spec={targetingAction.action.target_spec}
+          card={targetingAction.action.check_card}
+          actionName={targetingAction.action.display_name}
           candidates={candidates}
           onConfirm={handleTargetConfirm}
           onCancel={handleTargetCancel}
@@ -1345,7 +1345,7 @@ export function ActionPanel({ sceneId }: Props) {
           }
           candidates={candidates}
           onConfirm={handleCastTargetConfirm}
-          onCancel={handleCastTargetCancel}
+          onCancel={closeCastTargetPicker}
         />
       )}
     </div>

@@ -58,13 +58,11 @@ class SanctificationLeaderNotCovenantMemberError(SanctificationError):
 
 
 class SanctificationLeaderRankNotAuthorizedError(SanctificationLeaderNotCovenantMemberError):
-    user_message = (
-        "You are an active covenant member, but your rank doesn't have ritual-leadership authority."
-    )
+    user_message = "Your covenant rank does not let you lead this ritual."
 
 
 class SanctificationRoomNotOwnedError(SanctificationError):
-    user_message = "No owner is recognized for this room; cannot found a Sanctum here."
+    user_message = "This room has no owner, so you cannot found a Sanctum here."
 
 
 class SanctificationRoomAlreadyHasFeatureError(SanctificationError):
@@ -76,7 +74,7 @@ class SanctificationLeaderNotPresentError(SanctificationError):
 
 
 class SanctificationFounderHasPersonalSanctumError(SanctificationError):
-    user_message = "You already have a Personal Sanctum; dissolve the existing one first."
+    user_message = "You already have a Personal Sanctum. Dissolve it first."
 
 
 class DissolutionError(ValueError):
@@ -92,7 +90,7 @@ class DissolutionAlreadyDissolvedError(DissolutionError):
 
 
 class AbsorbError(ValueError):
-    user_message: str = "Cannot absorb from this Sanctum."
+    user_message: str = "You cannot absorb from this Sanctum."
 
 
 class AbsorbNotPhysicallyPresentError(AbsorbError):
@@ -100,7 +98,7 @@ class AbsorbNotPhysicallyPresentError(AbsorbError):
 
 
 class AbsorbNothingPendingError(AbsorbError):
-    user_message = "The well is empty; nothing to absorb."
+    user_message = "The well is empty. There is nothing to absorb."
 
 
 # ---------------------------------------------------------------------------
@@ -174,10 +172,10 @@ def sanctification_fizzle_detail(success_level: int) -> str:
     """
     if success_level <= CRITICAL_FAILURE_SUCCESS_LEVEL:
         return (
-            "The ritual recoils — the rite goes wrong, the gathered power scatters "
-            "and sours, and no Sanctum takes shape."
+            "The rite goes badly wrong. The gathered power scatters and sours, "
+            "and no Sanctum takes shape."
         )
-    return "The ritual fails to take hold; the Sanctum was not created."
+    return "The ritual fails to take hold. The Sanctum was not created."
 
 
 @dataclass(frozen=True)

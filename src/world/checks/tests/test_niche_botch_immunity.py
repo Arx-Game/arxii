@@ -5,7 +5,8 @@ The modifier route shares ``_apply_outcome_guarantees``' one floor with the cove
 room; the roller's own breakdown carries a value-0 "Cannot botch: <source>" line.
 
 Not ``setUpTestData``: factories create Evennia ``ObjectDB`` instances (``DbHolder``, not
-deepcopyable), same rationale as ``test_outcome_guarantees.py``.
+deepcopyable). The rule itself is a property in
+``integration_tests/fuzz/test_outcome_guarantee_properties.py``; these are its odd corners.
 """
 
 from __future__ import annotations
@@ -32,7 +33,6 @@ from world.checks.services import (
     collect_check_modifiers,
     is_botch_immune,
     perform_check,
-    record_consequence_outcome,
 )
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import ModifierContribution
@@ -116,51 +116,6 @@ class NicheBotchImmunityTests(TestCase):
         with force_check_outcome(self.outcomes[forced_level]):
             return perform_check(self.character, check_type, situation_ctx=situation_ctx)
 
-    def test_category_immunity_raises_a_botch_to_failure(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-
-        self.assertEqual(self._roll(self.riding, -2).outcome, self.outcomes[-1])
-
-    def test_type_immunity_raises_a_botch_to_failure(self) -> None:
-        target = self._target(target_scope_check_type=self.riding)
-        self._distinction(target, name="Horse Whisperer")
-
-        self.assertEqual(self._roll(self.riding, -2).outcome, self.outcomes[-1])
-
-    def test_a_check_outside_the_scope_keeps_its_botch(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-
-        self.assertEqual(self._roll(self.etiquette, -2).outcome, self.outcomes[-2])
-
-    def test_a_non_botch_is_unchanged(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-
-        self.assertEqual(self._roll(self.riding, -1).outcome, self.outcomes[-1])
-        self.assertEqual(self._roll(self.riding, 1).outcome, self.outcomes[1])
-
-    def test_an_inactive_target_is_ignored(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-        target.is_active = False
-        target.save()
-
-        self.assertEqual(self._roll(self.riding, -2).outcome, self.outcomes[-2])
-
-    def test_a_net_zero_total_is_not_immune(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-        shaken = ConditionTemplateFactory(name="Niche Shaken")
-        ConditionModifierEffectFactory(condition=shaken, modifier_target=target, value=-1)
-        ConditionInstanceFactory(target=self.character, condition=shaken)
-
-        self.assertEqual(self._roll(self.riding, -2).outcome, self.outcomes[-2])
-        breakdown = collect_check_modifiers(self.sheet, self.riding)
-        kinds = [c.source_kind for c in breakdown.contributions]
-        self.assertNotIn(ModifierSourceKind.BOTCH_IMMUNITY, kinds)
-
     def test_the_verdict_is_the_flat_sum_even_when_a_sized_source_prices_higher(self) -> None:
         """A sized +1 distinction priced at 10 by the check lane's table, against a -1
         condition: the spec sum (flat 1 - 1 = 0) says not immune, though the lane-priced
@@ -205,36 +160,6 @@ class NicheBotchImmunityTests(TestCase):
         self.assertEqual(len(line.source_label), MODIFIER_SOURCE_LABEL_MAX_LENGTH)
         self.assertTrue(line.source_label.startswith("Cannot botch: xxx"))
 
-    def test_a_recorded_outcome_keeps_the_line_and_still_sums_to_its_total(self) -> None:
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-        breakdown = collect_check_modifiers(
-            self.sheet,
-            self.riding,
-            extra_contributions=[
-                ModifierContribution(
-                    source_kind=ModifierSourceKind.EFFORT, source_label="Effort", value=3
-                )
-            ],
-        )
-
-        outcome = record_consequence_outcome(
-            self.sheet,
-            self.riding,
-            None,
-            None,
-            breakdown,
-            combat_interaction=InteractionFactory(),
-        )
-
-        rows = list(outcome.modifiers.all())
-        self.assertIn(
-            ("Cannot botch: Born in the Saddle", 0),
-            [(row.source_label, row.value) for row in rows],
-        )
-        self.assertEqual(sum(row.value for row in rows), outcome.modifier_total)
-        self.assertEqual(outcome.modifier_total, 3)
-
     def test_vow_and_modifier_immunity_give_one_floor_and_the_vow_still_announces(self) -> None:
         target = self._target(target_check_category=self.wilderness)
         self._distinction(target, name="Born in the Saddle")
@@ -264,22 +189,6 @@ class NicheBotchImmunityTests(TestCase):
         lines = [call.kwargs["text"][0] for call in told.call_args_list if "text" in call.kwargs]
         self.assertEqual([line for line in lines if line.startswith(f"{perk.name}:")], lines)
         self.assertEqual(len(lines), 1)
-
-    def test_breakdown_names_the_source_at_value_zero(self) -> None:
-        plain = collect_check_modifiers(self.sheet, self.riding)
-        target = self._target(target_check_category=self.wilderness)
-        self._distinction(target, name="Born in the Saddle")
-
-        breakdown = collect_check_modifiers(self.sheet, self.riding)
-
-        lines = [
-            (c.source_label, c.value)
-            for c in breakdown.contributions
-            if c.source_kind == ModifierSourceKind.BOTCH_IMMUNITY
-        ]
-        self.assertEqual(lines, [("Cannot botch: Born in the Saddle", 0)])
-        self.assertEqual(breakdown.total, plain.total)
-        self.assertEqual(breakdown.extra_modifiers_total, plain.extra_modifiers_total)
 
 
 class BotchImmunityModifierLineTests(TestCase):

@@ -9,6 +9,8 @@
  * the draft having a selected Beginning.
  */
 
+import { LabelParts } from '@/components/LabelParts';
+import { countNoun } from '../utils';
 import { CodexLine, Entry, EntryDoors, EntryList, Paragraphs } from '../folio';
 import {
   useCGExplanations,
@@ -27,17 +29,21 @@ interface TraditionPickerProps {
 }
 
 /**
- * The refund/cost bite appended to a tradition's state line, if any:
- * `refund` is the carried drawback's `cost_per_rank` (negative = the player
- * is refunded points, positive = the tradition costs points to join).
+ * The refund or cost of the carried drawback, if any: `refund` is its `cost_per_rank`
+ * (negative = the player is refunded points, positive = the tradition costs points to join).
  */
 function bite(refund: number): string {
   if (refund === 0) return '';
-  return refund < 0 ? ` · Awards ${-refund}` : ` · ${refund}`;
+  return refund < 0 ? `Awards ${-refund}` : countNoun(refund, 'CG point');
 }
 
-function tagFor(tradition: Tradition): string {
-  return `${tradition.state_line}${bite(tradition.refund)}`;
+function tagFor(tradition: Tradition) {
+  return (
+    <LabelParts>
+      {tradition.state_line}
+      {bite(tradition.refund)}
+    </LabelParts>
+  );
 }
 
 /**
@@ -50,41 +56,41 @@ function TeachesWell({ tradition, copy }: { tradition: Tradition; copy?: CGExpla
   if (gifts.length === 0 && affinities.length === 0) return null;
   return (
     <p className="ledger-line">
-      {copy?.gift_teaches_well ?? 'Teaches well'}
-      {gifts.length > 0 && (
-        <>
-          {' · '}
-          {copy?.gift_teaches_well_gifts ?? 'Gifts:'}{' '}
-          <span className="tags">
-            {gifts.map((name) => (
-              <span key={name} className="tag">
-                {name}
-              </span>
-            ))}
-          </span>
-        </>
-      )}
-      {affinities.length > 0 && (
-        <>
-          {' · '}
-          {copy?.gift_teaches_well_affinities ?? 'Affinity:'}{' '}
-          <span className="tags">
-            {affinities.map((name) => (
-              <span key={name} className="tag">
-                {name}
-              </span>
-            ))}
-          </span>
-        </>
-      )}
+      <LabelParts>
+        {copy?.gift_teaches_well ?? 'Teaches well'}
+        {gifts.length > 0 && (
+          <>
+            {copy?.gift_teaches_well_gifts ?? 'Gifts:'}{' '}
+            <span className="tags">
+              {gifts.map((name) => (
+                <span key={name} className="tag">
+                  {name}
+                </span>
+              ))}
+            </span>
+          </>
+        )}
+        {affinities.length > 0 && (
+          <>
+            {copy?.gift_teaches_well_affinities ?? 'Affinity:'}{' '}
+            <span className="tags">
+              {affinities.map((name) => (
+                <span key={name} className="tag">
+                  {name}
+                </span>
+              ))}
+            </span>
+          </>
+        )}
+      </LabelParts>
     </p>
   );
 }
 
-/** "A", "A and B", "A, B and C": the names a Tradition teaches, read as a sentence part. */
+/** "A", "A and B", "A, B, and C": the names a Tradition teaches, read as a sentence part. */
 function joinNames(names: string[]): string {
   if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
 }
 
 /** The affinity skills a Tradition's teachers teach (#5326). Nothing when the list is empty. */
@@ -126,7 +132,7 @@ export function TraditionPicker({ draft, beginningId }: TraditionPickerProps) {
   }
 
   if (!traditions || traditions.length === 0) {
-    return <p className="ledger-line">No traditions are available for this beginning.</p>;
+    return <p className="ledger-line">No traditions for this Beginning.</p>;
   }
 
   return (
@@ -159,7 +165,7 @@ export function TraditionPicker({ draft, beginningId }: TraditionPickerProps) {
             {isChosen && tradition.schooling.length > 0 && (
               <div className="field">
                 <label>
-                  {(copy?.gift_schooling_label ?? 'How you came to {tradition}').replace(
+                  {(copy?.gift_schooling_label ?? 'Schooling in {tradition}').replace(
                     '{tradition}',
                     tradition.name
                   )}

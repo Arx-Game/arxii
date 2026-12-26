@@ -69,7 +69,7 @@ describe('ClassUnlocksCard', () => {
     setupMocks();
     renderWithProviders(<ClassUnlocksCard />);
     expect(screen.getByText('Warrior Level 2')).toBeInTheDocument();
-    expect(screen.getByText('Warrior → level 2')).toBeInTheDocument();
+    expect(screen.getByText('Warrior to level 2')).toBeInTheDocument();
   });
 
   it('flags the exact zero-cost tuning gap from #3045 as "cost unset", never inventing a number', () => {

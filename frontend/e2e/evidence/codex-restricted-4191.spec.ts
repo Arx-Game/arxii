@@ -232,7 +232,7 @@ test.describe('The Codex restricted reading (#4191) on the production bundle', (
     await expect(page.getByText('Where the Shroud Thins')).toBeVisible();
     await expect(page.getByText('Researching')).toBeVisible();
     await expect(page.getByText('Ilsavet du Verane')).toHaveCount(0);
-    await expect(page.getByLabel('Character knowledge scope')).toHaveCount(0);
+    await expect(page.getByLabel('Character', { exact: true })).toHaveCount(0);
     await expectToneReaches(page);
     await page.screenshot({ path: shot('02-player-subject-1280.png'), fullPage: true });
   });
@@ -242,7 +242,7 @@ test.describe('The Codex restricted reading (#4191) on the production bundle', (
     await mockCodex(page, 'two');
     await page.goto(`/codex?subject=${SUBJECT_ID}`);
     await expect(page.getByText('Where the Shroud Thins')).toBeVisible();
-    await expect(page.getByLabel('Character knowledge scope')).toBeVisible();
+    await expect(page.getByLabel('Character', { exact: true })).toBeVisible();
     await expect(card(page, 'The Pale Road').getByText('Corwen Hale')).toBeVisible();
     await expectToneReaches(page);
     await page.screenshot({ path: shot('03-two-characters-subject-1280.png'), fullPage: true });

@@ -102,16 +102,16 @@ export function AttachFacetDialog({ open, onOpenChange, itemInstanceId }: Attach
         onSuccess: (result) => {
           if (result.attached) {
             const parts = [
-              `${result.outcome_name} → ${result.quality_tier?.name ?? 'unknown'} quality`,
+              `${result.outcome_name}: ${result.quality_tier?.name ?? 'unknown'} quality`,
             ];
             if (result.consequence_label) parts.push(result.consequence_label);
-            toast.success(parts.join(' · '));
+            toast.success(parts.join('. '));
             setSelectedFacetId('');
             setChosenOptional([]);
           } else {
-            const failParts = ['Your attempt failed; no facet attached.'];
+            const failParts = ['The facet was not attached.'];
             if (result.consequence_label) failParts.push(result.consequence_label);
-            toast.error(failParts.join(' · '));
+            toast.error(failParts.join(' '));
           }
         },
         onError: (err) => {
@@ -122,6 +122,8 @@ export function AttachFacetDialog({ open, onOpenChange, itemInstanceId }: Attach
   }
 
   const currentFacets = itemFacetsQuery.data ?? [];
+  const facetName = (id: number) =>
+    facetsQuery.data?.find((facet) => facet.id === id)?.name ?? 'Unknown facet';
 
   const renderCraftMutation = () => {
     if (craftMutation.isPending) {
@@ -130,7 +132,7 @@ export function AttachFacetDialog({ open, onOpenChange, itemInstanceId }: Attach
     if (quoteQuery.data != null && !quoteQuery.data.affordable) {
       return "Can't afford";
     }
-    return 'Attach (quality set by your Enchanting skill)';
+    return 'Attach';
   };
 
   return (
@@ -150,13 +152,13 @@ export function AttachFacetDialog({ open, onOpenChange, itemInstanceId }: Attach
                     key={row.id}
                     className="flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-sm"
                   >
-                    <span>Facet #{row.facet}</span>
+                    <span>{facetName(row.facet)}</span>
                     {/* Inherent facets are the archetype's own identity (#3776) and the
                         service refuses to detach them, so no remove affordance. */}
                     {!row.is_inherent && (
                       <button
                         type="button"
-                        aria-label={`Remove facet ${row.facet}`}
+                        aria-label={`Remove facet ${facetName(row.facet)}`}
                         onClick={() => handleRemoveFacet(row.id)}
                         className="ml-1 opacity-60 hover:opacity-100"
                       >

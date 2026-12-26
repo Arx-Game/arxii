@@ -30,7 +30,6 @@ from integration_tests.test_charged_rooms_journeys import (
     CARD_HARMS,
     FORCED,
     HARMED,
-    HARMED_BY,
     PRIMAL_WARNING,
     RALLY_MISSED,
     RALLY_SPENT,
@@ -239,23 +238,15 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
                 technique=technique,
             )
             body["technique_id"] = technique.pk
-        created = self.api(self.account_of(orrin)).post(
-            reverse("sceneactionrequest-list"),
-            body,
-            format="json",
-            headers={"X-Character-ID": str(orrin.pk)},
-        )
+        created = self.api_as(orrin).post(reverse("sceneactionrequest-list"), body, format="json")
         self.assertEqual(created.status_code, 201, created.data)
         return created.data["id"]
 
     def accepted(self, request_id: int) -> dict:
         """Vesna accepts; the result she is answered with."""
         with self.captureOnCommitCallbacks(execute=True):
-            accepted = self.api(self.account_of(self.target)).post(
-                reverse(RESPOND_URL, args=[request_id]),
-                {"decision": "accept"},
-                format="json",
-                headers={"X-Character-ID": str(self.target.pk)},
+            accepted = self.api_as(self.target).post(
+                reverse(RESPOND_URL, args=[request_id]), {"decision": "accept"}, format="json"
             )
         self.assertEqual(accepted.status_code, 200, accepted.data)
         self.assertIsNone(accepted.json()["result"]["fizzle_note"])
@@ -272,7 +263,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
         self.accepted(asked)
 
         self.assertPlaceLines(orrin, since, resisted("Failure", HARMED))
-        self.assertEqual(self.health(orrin), 40)
+        self.assertEqual(self.health(orrin), 50 - 2)
         self.assertEqual(self.corruption(orrin), 0)
         self.assertEqual(self.fatigue(orrin) - before, 3)
 
@@ -306,7 +297,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
 
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertPlaceLines(orrin, since, resisted("Failure", HARMED))
-        self.assertEqual(self.health(orrin), 40)
+        self.assertEqual(self.health(orrin), 50 - 2)
         self.assertEqual(self.fatigue(orrin) - before, 3)
 
     def test_a_primal_pull_on_a_celestial_cast_forces_the_abyss_into_that_cast(self) -> None:
@@ -331,11 +322,6 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
 
 
 # Fights ----------------------------------------------------------------------------------
-
-#: In a fight the level tables are seeded, so a flat harm meets the caster's toughness like any
-#: hit (#5424). Harm of 10 reads back as level 1, and a level 20 caster is far past the 2 levels
-#: of gap where mitigation tops out at 80 percent, so 10 less 80 percent is 2.
-HARMED_IN_A_FIGHT = f"{HARMED_BY} 2 damage."
 
 
 class _OrrinAtTheSecondStageInAFight(_PlaceFightCase):
@@ -367,7 +353,7 @@ class PayingACombatPullInAPlace(_OrrinAtTheSecondStageInAFight):
             result = self.web(orrin, "combat_pull", pull_tier=1, pull_thread_ids=[self.strand.pk])
 
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED_IN_A_FIGHT))
+        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED))
         self.assertEqual(self.health(orrin), 50 - 2)
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.status, RoundStatus.DECLARING)
@@ -490,10 +476,7 @@ class RallyingSomeoneInAFight(_PlaceFightCase):
         result = self.ordinary_rally(sefa, self.pulled)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(
-            result.detail.message,
-            "Cannot rally: encounter status is 'Between Rounds', expected 'Declaring'.",
-        )
+        self.assertEqual(result.detail.message, "The fight is between rounds.")
         self.assertFalse(self.seat(self.helper).exists())
 
     def test_a_helper_a_gm_removed_reads_that_refusal(self) -> None:
@@ -567,7 +550,7 @@ class AJoustInAPlace(_AbyssalPlace):
         self.assertEqual(penalties, {orrin.pk: -15, hollis.pk: -5})
         self.assertPlaceLines(orrin, marks[orrin.pk], resisted("Failure", HARMED))
         self.assertPlaceLines(hollis, marks[hollis.pk], resisted("Failure", UNCHANGED))
-        self.assertEqual((self.health(orrin), self.health(hollis)), (40, 50))
+        self.assertEqual((self.health(orrin), self.health(hollis)), (50 - 2, 50))
 
 
 class _CompelledMiraInAPlace(ResonanceCacheIsolationMixin, _PlaceWorld, _CompelledMira):

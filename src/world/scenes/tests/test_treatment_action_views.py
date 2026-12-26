@@ -18,6 +18,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from actions.errors import TARGET_MISSING_MESSAGE
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import TreatmentTargetKind
@@ -299,7 +300,7 @@ class TreatConditionActionViewTests(TestCase):
         del payload["target_persona"]
         response = self.client.post(self.url, payload, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "target_persona" in response.data
+        assert response.data == {"detail": TARGET_MISSING_MESSAGE}
 
     @patch("world.conditions.services._scene_participant", return_value=True)
     @patch("world.conditions.services._thread_anchors_to_character", return_value=True)

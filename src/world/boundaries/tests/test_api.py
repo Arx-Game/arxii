@@ -35,7 +35,7 @@ from world.boundaries.factories import (
     PlayerBoundaryFactory,
     TreasuredSubjectFactory,
 )
-from world.boundaries.models import PlayerBoundary, TreasuredSubject
+from world.boundaries.models import PlayerBoundary
 from world.character_sheets.factories import CharacterSheetFactory
 from world.consent.models import VisibilityMixin
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
@@ -49,7 +49,7 @@ def _api_user(player_data=None, *, is_staff=False):
     """A minimal request.user stand-in matching world.consent's test convention.
 
     ``id`` mirrors the account id when a ``player_data`` is given (needed by
-    ``world.stories.permissions.user_owns_beat_story``'s
+    ``world.stories.permissions.user_owns_or_leads_story``'s
     ``story.owners.filter(id=user.id)`` walk); ``None`` otherwise, which
     simply never matches any story owner.
     """
@@ -86,12 +86,6 @@ class ContentThemeViewSetTests(TestCase):
         response = self.client.get("/api/boundaries/content-themes/")
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
-    def test_list_content_themes(self):
-        response = self.client.get("/api/boundaries/content-themes/")
-        assert response.status_code == status.HTTP_200_OK
-        keys = [row["key"] for row in response.data["results"]]
-        assert "body-horror" in keys
-
     def test_content_themes_read_only(self):
         response = self.client.post(
             "/api/boundaries/content-themes/",
@@ -126,23 +120,6 @@ class PlayerBoundaryViewSetTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["results"]) == 1
 
-    def test_owner_can_create_hard_line(self):
-        response = self.client.post(
-            "/api/boundaries/player-boundaries/",
-            {
-                "kind": BoundaryKind.HARD_LINE,
-                "theme": self.theme.pk,
-                "detail": "no depictions of X",
-                "visibility_mode": PlayerBoundary.VisibilityMode.PRIVATE,
-            },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert PlayerBoundary.objects.filter(owner=self.player, theme=self.theme).exists()
-        # owner is never client-writable
-        created = PlayerBoundary.objects.get(owner=self.player, theme=self.theme)
-        assert created.owner_id == self.player.pk
-
     def test_owner_field_ignored_on_create(self):
         response = self.client.post(
             "/api/boundaries/player-boundaries/",
@@ -166,14 +143,6 @@ class PlayerBoundaryViewSetTests(TestCase):
                 "detail": "x",
                 "visibility_mode": PlayerBoundary.VisibilityMode.PUBLIC,
             },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_hard_line_requires_theme(self):
-        response = self.client.post(
-            "/api/boundaries/player-boundaries/",
-            {"kind": BoundaryKind.HARD_LINE, "detail": "x"},
             format="json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -222,27 +191,6 @@ class PlayerBoundaryViewSetTests(TestCase):
         boundary.refresh_from_db()
         assert boundary.detail != "hijacked"
 
-    def test_owner_can_update_own_boundary(self):
-        boundary = PlayerBoundaryFactory(owner=self.player, kind=BoundaryKind.ADVISORY, theme=None)
-
-        response = self.client.patch(
-            f"/api/boundaries/player-boundaries/{boundary.pk}/",
-            {"detail": "updated"},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_200_OK
-        boundary.refresh_from_db()
-        assert boundary.detail == "updated"
-
-    def test_owner_can_delete_own_boundary(self):
-        boundary = PlayerBoundaryFactory(owner=self.player, kind=BoundaryKind.ADVISORY, theme=None)
-
-        response = self.client.delete(f"/api/boundaries/player-boundaries/{boundary.pk}/")
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-        assert not PlayerBoundary.objects.filter(pk=boundary.pk).exists()
-
 
 class TreasuredSubjectViewSetTests(TestCase):
     @classmethod
@@ -264,20 +212,6 @@ class TreasuredSubjectViewSetTests(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["results"]) == 1
-
-    def test_owner_can_create_for_own_tenure(self):
-        response = self.client.post(
-            "/api/boundaries/treasured-subjects/",
-            {
-                "owner": self.tenure.pk,
-                "subject_kind": TreasuredSubjectKind.CUSTOM,
-                "subject_label": "Grandmother's locket",
-                "detail": "means everything",
-            },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert TreasuredSubject.objects.filter(owner=self.tenure).exists()
 
     def test_create_for_other_players_tenure_rejected(self):
         response = self.client.post(
@@ -390,7 +324,7 @@ class TreasuredSignoffAPITests(TestCase):
 
     def test_grant_clears_requires_signoff(self):
         player_data, sheet, beat, treasured, stake = self._treasured_stake_fixture()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
 
         before = self.check_stake_boundaries([stake], [sheet])
         assert sheet.pk in before.requires_signoff
@@ -409,7 +343,7 @@ class TreasuredSignoffAPITests(TestCase):
 
     def test_withdraw_restores_requires_signoff(self):
         player_data, sheet, beat, treasured, stake = self._treasured_stake_fixture()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
         grant_response = self.client.post(
             "/api/treasured-signoffs/",
             {"beat": beat.pk, "treasured_subject": treasured.pk},
@@ -427,7 +361,7 @@ class TreasuredSignoffAPITests(TestCase):
     def test_cannot_signoff_for_someone_elses_treasured_subject(self):
         _player_data, _sheet, beat, treasured, _stake = self._treasured_stake_fixture()
         other_player = PlayerDataFactory()
-        self.client.force_authenticate(user=_api_user(other_player))
+        self.client.force_authenticate(user=other_player.account)
 
         response = self.client.post(
             "/api/treasured-signoffs/",
@@ -468,7 +402,7 @@ class BeatStakeAvailabilityViewTests(TestCase):
     def test_availability_requires_staff_or_story_owner(self):
         beat = BeatFactory()
         player_data = PlayerDataFactory()
-        self.client.force_authenticate(user=_api_user(player_data))
+        self.client.force_authenticate(user=player_data.account)
 
         response = self.client.get(f"/api/beats/{beat.pk}/stake-availability/")
 

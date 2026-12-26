@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from world.items.market.models import (
@@ -21,16 +22,24 @@ from world.items.market.models import (
     StockListing,
     WareListing,
 )
-from world.items.services.holding import set_item_holder
+from world.items.services.holding import can_hand_over, hand_item_over, leave_contents
+from world.items.services.materialize import create_item_for_character, require_name_fits
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
     from world.currency.models import CharacterPurse
-    from world.items.crafting.services import CraftRunResult
+    from world.items.crafting.services import CraftRunResult, PreparedCraft
     from world.items.models import ItemInstance, ItemTemplate, MaterialCategory
     from world.scenes.models import Persona
+
+
+_ALREADY_SOLD_MSG = "That piece has already sold."
+_CRAFTER_SPENT_MSG = (
+    "The crafter has too little energy left for this work. You have not been charged."
+)
 
 
 class MarketServiceError(Exception):
@@ -61,7 +70,7 @@ def _host_cut(stall: MarketStall, price: int) -> int:
     """Route the host org's cut into its treasury; returns the cut amount."""
     if stall.host_org_id is None or stall.cut_percent <= 0:
         return 0
-    return price * stall.cut_percent // 100
+    return min(price, price * stall.cut_percent // 100)
 
 
 # --- Standing-based service gating (#2995) -------------------------------------
@@ -144,14 +153,12 @@ def _check_regard_gate(
 
 @transaction.atomic
 def purchase_stock(*, listing: StockListing, buyer: Persona) -> tuple[ItemInstance, int]:
-    """Buy from an NPC stall: mint an instance of the template, sink the coin.
+    """Buy from an NPC stall: the goods go into the buyer's pack, the coin is sunk.
 
     Returns ``(instance, charged_price)`` — the price actually charged, after
     the stall's ``shopkeeper_persona`` regard band (#2995), which may differ
     from ``listing.price``. Anonymous stalls (no shopkeeper) are unaffected.
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-
     if not listing.is_active:
         msg = f"stock listing {listing.pk} inactive"
         raise MarketServiceError(msg, user_message="That stock is no longer sold.")
@@ -159,10 +166,7 @@ def purchase_stock(*, listing: StockListing, buyer: Persona) -> tuple[ItemInstan
     _check_regard_gate(shopkeeper, buyer, listing.min_regard)
     price = _regard_adjusted_price(listing.price, _shopkeeper_regard(shopkeeper, buyer))
     _pay(buyer, None, price, f"market stock: {listing.template.name}")
-    instance = ItemInstance.objects.create(
-        template=listing.template,
-        holder_character_sheet=buyer.character_sheet,
-    )
+    instance = create_item_for_character(listing.template, buyer.character_sheet)
     MarketSale.objects.create(
         kind=MarketSale.SaleKind.STOCK,
         buyer_persona=buyer,
@@ -186,7 +190,8 @@ def list_ware(  # noqa: PLR0913 — keyword-only listing parameters
 
     Rules: the seller must hold the item and be credited as its crafter
     (the stall sells *your* work), and the ware must still be unfinished
-    (no custom prose) — the finishing pass is the buyer's.
+    (no custom prose) — the finishing pass is the buyer's. A piece is listed
+    once (``WareListing.item_instance`` is one-to-one).
     """
     if item_instance.holder_character_sheet_id != seller.character_sheet_id:
         msg = "seller does not hold the instance"
@@ -204,6 +209,17 @@ def list_ware(  # noqa: PLR0913 — keyword-only listing parameters
     if stall.owner_persona_id is not None and stall.owner_persona_id != seller.pk:
         msg = "not the stall owner"
         raise MarketServiceError(msg, user_message="That stall is not yours.")
+    earlier = WareListing.objects.filter(item_instance=item_instance).first()
+    if earlier is not None:
+        msg = f"instance {item_instance.pk} already on ware listing {earlier.pk}"
+        raise MarketServiceError(
+            msg,
+            user_message=(
+                _ALREADY_SOLD_MSG
+                if earlier.sold_at is not None
+                else "That piece is already listed."
+            ),
+        )
     return WareListing.objects.create(
         stall=stall,
         item_instance=item_instance,
@@ -214,35 +230,67 @@ def list_ware(  # noqa: PLR0913 — keyword-only listing parameters
     )
 
 
+def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
+    """Refuse the sale of a piece the seller no longer has (#5757).
+
+    The seller must own it and carry it: one left on the floor or given away is gone from
+    the stall too.
+    """
+    if not can_hand_over(
+        listing.item_instance, listing.seller_persona.character_sheet, buyer.character_sheet
+    ):
+        msg = f"seller of ware listing {listing.pk} no longer has the piece"
+        raise MarketServiceError(msg, user_message="The seller no longer has that piece.")
+
+
 @transaction.atomic
 def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
-    """Buy an unfinished ware: transfer item + coin, mint the finishing pass."""
-    from world.currency.services import transfer  # noqa: PLC0415
+    """Buy an unfinished ware: transfer item + coin, mint the finishing pass.
 
+    Only the piece is sold: what is kept in it stays with the seller, except what already
+    belongs to the buyer, which goes along.
+    Every refusal comes before the first payment, the buyer's means for the whole price
+    included, because a rollback does not restore a purse in memory (ADR-0008, #5757).
+    """
+    from world.currency.services import (  # noqa: PLC0415
+        get_or_create_treasury,
+        lock_holders,
+        require_funds,
+        transfer,
+    )
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
+    # Two buyers at once: the second waits here and then reads the sale.
+    listing = WareListing.objects.select_for_update().get(pk=listing.pk)
     if listing.sold_at is not None:
         msg = f"ware listing {listing.pk} already sold"
-        raise MarketServiceError(msg, user_message="That piece has already sold.")
+        raise MarketServiceError(msg, user_message=_ALREADY_SOLD_MSG)
     if listing.seller_persona_id == buyer.pk:
         msg = "buying own listing"
         raise MarketServiceError(msg, user_message="It is already yours.")
-
+    # A trade of the same piece at once: it locks this row too, so one of the two waits.
+    instance = ItemInstance.objects.select_for_update().get(pk=listing.item_instance_id)
+    _check_seller_can_hand_over(listing, buyer)
     cut = _host_cut(listing.stall, listing.price)
-    _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
-    if cut:
-        from world.currency.models import OrganizationTreasury  # noqa: PLC0415
+    treasury = get_or_create_treasury(listing.stall.host_org) if cut else None
+    lock_holders(_purse(buyer), _purse(listing.seller_persona), *([treasury] if treasury else []))
+    require_funds(_purse(buyer), listing.price)
+    hand_item_over(instance, buyer.character_sheet, event=None)
+    leave_contents(
+        instance,
+        listing.seller_persona.character_sheet.character,
+        stays=lambda inner: inner.holder_character_sheet_id != buyer.character_sheet_id,
+    )
 
-        treasury, _ = OrganizationTreasury.objects.get_or_create(
-            organization=listing.stall.host_org
-        )
+    if listing.price > cut:
+        _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
+    if treasury is not None:
         transfer(
             amount=cut,
             reason=f"stall cut: {listing.stall.name}",
             from_purse=_purse(buyer),
             to_treasury=treasury,
         )
-
-    instance = listing.item_instance
-    set_item_holder(instance, buyer.character_sheet)
 
     listing.sold_at = timezone.now()
     listing.save(update_fields=["sold_at"])
@@ -269,7 +317,9 @@ def finish_ware(
 
     The prose is the player's own (design tenet — never generated). Open
     style/facet slots are exercised separately through the normal crafting
-    actions; this pass covers identity.
+    actions; this pass covers identity. The piece may have a new owner by now, so words
+    that somebody else wrote on it stay, and a piece somebody else is the designer of is
+    refused whole, their words and their credit together (``DesignAlreadyWritten``).
     """
     if finishing_pass.buyer_persona_id != actor.pk:
         msg = "not the pass holder"
@@ -281,6 +331,11 @@ def finish_ware(
         msg = "empty finishing"
         raise MarketServiceError(msg, user_message="Give the piece a name, a description, or both.")
     instance = finishing_pass.listing.item_instance
+    if instance.designer_character_sheet_id not in (None, actor.character_sheet_id):
+        from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
+
+        raise DesignAlreadyWritten
+    _check_commission_words(instance, actor, name=name, description=description)
     if name:
         instance.custom_name = name
     if description:
@@ -302,6 +357,23 @@ def finish_ware(
     finishing_pass.consumed_at = timezone.now()
     finishing_pass.save(update_fields=["consumed_at"])
     return instance
+
+
+def still_nameable(passes: QuerySet[FinishingPass], buyer: Persona) -> QuerySet[FinishingPass]:
+    """The ``passes`` whose piece ``finish_ware`` would still let ``buyer`` write on.
+
+    It leaves out a piece somebody else is the designer of, and one with no designer whose
+    name and description are both written already.
+    """
+    another = Q(listing__item_instance__designer_character_sheet__isnull=False) & ~Q(
+        listing__item_instance__designer_character_sheet=buyer.character_sheet_id
+    )
+    no_blank = (
+        Q(listing__item_instance__designer_character_sheet__isnull=True)
+        & ~Q(listing__item_instance__custom_name="")
+        & ~Q(listing__item_instance__custom_description="")
+    )
+    return passes.exclude(another).exclude(no_blank)
 
 
 @transaction.atomic
@@ -335,6 +407,7 @@ def _check_commission_words(
     """Refuse text that would overwrite someone else's design (#4512)."""
     from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
 
+    require_name_fits(name)
     if name and not _may_write(instance, buyer, current=instance.custom_name):
         raise DesignAlreadyWritten
     if description and not _may_write(instance, buyer, current=instance.custom_description):
@@ -365,6 +438,37 @@ def _write_commission_words(
         sync_item_object_key(instance)
 
 
+def _prepare_order(
+    offer: CraftingServiceOffer,
+    buyer: Persona,
+    buyer_character: ObjectDB,
+    item_instance: ItemInstance,
+    target: object,
+) -> PreparedCraft:
+    """Check the ordered work, and refuse it in words meant for the buyer (#5775)."""
+    from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
+    from world.items.crafting.services import prepare_craft  # noqa: PLC0415
+    from world.items.exceptions import CrafterSpent  # noqa: PLC0415
+
+    crafter_sheet = offer.crafter_persona.character_sheet
+    try:
+        return prepare_craft(
+            # The column is a plain string once loaded from the database; the recipe registry
+            # is keyed by the enum (found by running a real commission, #4512).
+            kind=CraftingRecipeKind(offer.recipe_kind),
+            crafter_account=buyer_character.account,
+            crafter_character=crafter_sheet.character,
+            room=offer.shop_room.objectdb,
+            item_instance=item_instance,
+            target=target,
+        )
+    except CrafterSpent as exc:
+        if buyer.character_sheet_id == crafter_sheet.pk:
+            raise  # a crafter who orders from their own shop reads their own numbers
+        msg = f"crafter of offer {offer.pk} is short of action points or anima"
+        raise MarketServiceError(msg, user_message=_CRAFTER_SPENT_MSG) from exc
+
+
 @transaction.atomic
 def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedication ride along (#4512)
     *,
@@ -382,8 +486,18 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     Arx 1's loop made honest: the buyer must stand in the shop (crafting is
     station-anchored there), supplies the item and target, pays the fee up
     front (charged even on a failed roll — the smith worked either way);
-    the crafter's character rolls the check and gets the crafter credit. Works
-    with the crafter offline.
+    the crafter's character rolls the check and gets the crafter credit.
+
+    Works with the crafter offline or elsewhere (#5757). The work is done at the shop: its
+    station is the one required and worn, and what a botch does to a place it does there.
+    The roll is still the crafter's, made with their skill, threads and present condition,
+    and a recipe's action points and anima come from them. Its materials come from the
+    buyer, who holds the item. Work that goes wrong does nothing to a crafter nobody is
+    playing: nobody is hurt because their player is away (#5664).
+
+    A refused order costs nothing: every check of the work comes before the fee is paid.
+    When the crafter has too few action points or too little anima, the buyer reads that it
+    is the crafter who is short, and none of the crafter's numbers (#5775).
 
     The buyer may also write the piece's ``name`` and ``description`` and
     ``dedicate_to`` one other character (#4512). The buyer is credited as designer
@@ -395,8 +509,8 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     Returns ``(result, charged_fee)`` — the fee actually charged, after the
     crafter's regard band (#2995; a no-op when ``crafter_persona`` is a PC).
     """
-    from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
-    from world.items.crafting.services import run_crafting_recipe  # noqa: PLC0415
+    from world.items.crafting.services import perform_craft  # noqa: PLC0415
+    from world.roster.services.presence import session_count  # noqa: PLC0415
 
     if item_instance.destroyed_at is not None:
         msg = "item is no longer in play"
@@ -422,19 +536,11 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
         validate_dedication(item_instance, by_sheet=buyer.character_sheet, to=dedicate_to)
     fee = _regard_adjusted_price(offer.fee, _shopkeeper_regard(offer.crafter_persona, buyer))
 
-    crafter_sheet = offer.crafter_persona.character_sheet
-    crafter_character = crafter_sheet.character
-    _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
-
-    result = run_crafting_recipe(
-        # The column is a plain string once loaded from the database; the recipe registry
-        # is keyed by the enum (found by running a real commission, #4512).
-        kind=CraftingRecipeKind(offer.recipe_kind),
-        crafter_account=buyer_character.account,
-        crafter_character=crafter_character,
-        item_instance=item_instance,
-        target=target,
-    )
+    prepared = _prepare_order(offer, buyer, buyer_character, item_instance, target)
+    if fee:
+        _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
+    crafter = offer.crafter_persona.character_sheet.character
+    result = perform_craft(prepared, spare_crafter=session_count(crafter) == 0)
     _write_commission_words(item_instance, buyer, name=name, description=description)
     if dedicate_to is not None:
         from world.items.services.dedication import dedicate_item  # noqa: PLC0415

@@ -9,11 +9,19 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from world.stories.constants import BeatVisibility
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
+
+from world.character_sheets.models import CharacterSheet
+from world.gm.models import GMTable
+from world.gm.services import played_sheet_ids, tables_seating
+from world.stories.constants import BeatVisibility, StoryOwner
 from world.stories.models import (
     BeatCompletion,
     EpisodeResolution,
+    GroupStoryProgress,
     Story,
+    StoryProgress,
 )
 from world.stories.permissions import (
     VIEWER_ROLE_LEAD_GM,
@@ -21,6 +29,7 @@ from world.stories.permissions import (
     VIEWER_ROLE_PLAYER,
     VIEWER_ROLE_STAFF,
 )
+from world.stories.services.progress import get_active_progress_for_story
 from world.stories.types import (
     AnyStoryProgress,
     StoryLogBeatEntry,
@@ -60,6 +69,40 @@ def serialize_story_log(
     return sorted([*beat_entries, *episode_entries], key=_sort_key)
 
 
+def story_log_progress(
+    story: Story, user: AbstractBaseUser | AnonymousUser
+) -> AnyStoryProgress | None:
+    """The run whose log ``user`` reads: the active one, else the one that ended (#5833).
+
+    An ended story keeps its progress rows, inactive. A player reads it by the same rule as
+    while it ran: a Group story takes a seat at the table of the run, so among several ended
+    runs it is the latest one at a table where the player sits. With no such seat the latest
+    run is returned all the same, and the seat check then refuses.
+    """
+    progress = get_active_progress_for_story(story)
+    if progress is not None:
+        return progress
+    if story.owner == StoryOwner.CHARACTER:
+        return story.progress_records.filter(character_sheet_id=story.character_sheet_id).first()
+    if story.owner == StoryOwner.GROUP:
+        runs = story.group_progress_records.order_by("-last_advanced_at", "-pk")
+        seated = runs.filter(gm_table__in=tables_seating(played_sheet_ids(user)))
+        return seated.first() or runs.first()
+    return None
+
+
+def _run_of(progress: AnyStoryProgress | None) -> dict[str, CharacterSheet | GMTable]:
+    """The filter that keeps the rows of one run: a character's, or a table's.
+
+    A Global run is everybody's, so it filters nothing, as a story with no run does.
+    """
+    if isinstance(progress, StoryProgress):
+        return {"character_sheet": progress.character_sheet}
+    if isinstance(progress, GroupStoryProgress):
+        return {"gm_table": progress.gm_table}
+    return {}
+
+
 def _collect_beat_entries(
     *,
     story: Story,
@@ -70,11 +113,9 @@ def _collect_beat_entries(
         beat__episode__chapter__story=story,
     ).select_related("beat", "beat__episode", "beat__episode__chapter")
 
-    # For players, scope to their own character's completions.
-    if viewer_role == VIEWER_ROLE_PLAYER and progress is not None:
-        character_sheet = progress.character_sheet
-        if character_sheet is not None:
-            completions_qs = completions_qs.filter(character_sheet=character_sheet)
+    # For players, scope to the completions of their own run.
+    if viewer_role == VIEWER_ROLE_PLAYER:
+        completions_qs = completions_qs.filter(**_run_of(progress))
 
     is_privileged = viewer_role in _PRIVILEGED_ROLES
 
@@ -121,11 +162,9 @@ def _collect_episode_entries(
         "chosen_transition__target_episode__chapter",
     )
 
-    # For players, scope to their own character's resolutions.
-    if viewer_role == VIEWER_ROLE_PLAYER and progress is not None:
-        character_sheet = progress.character_sheet
-        if character_sheet is not None:
-            resolutions_qs = resolutions_qs.filter(character_sheet=character_sheet)
+    # For players, scope to the resolutions of their own run.
+    if viewer_role == VIEWER_ROLE_PLAYER:
+        resolutions_qs = resolutions_qs.filter(**_run_of(progress))
 
     is_privileged = viewer_role in _PRIVILEGED_ROLES
 

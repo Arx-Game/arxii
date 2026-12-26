@@ -713,8 +713,8 @@ rows. `ObjectProperty` is a `PopsParentRowsMixin`, so every write to it drops th
 The three `properties` many-to-manys are plain auto-through tables with no `save()` on write, so
 each writer calls `forget_listed_properties(...)` after it writes: the admin `save_related` of
 `ConditionTemplateAdmin` (template and its stages), `ConditionStageAdmin` and `PersonaAdmin`, the
-power builder's condition property ticks and the Soulfray stage builder. A new writer of any of
-the three does the same; a bare `.add()` or `.set()` leaves a list already read stale.
+power builder's condition property ticks and the Soulfray stage builder. Since ADR-5789 every edit
+of the relation drops the lists by itself, so a new writer need not call it.
 
 **When it reads.** The facts are read only when an opponent-scoped target exists
 (`opponent_targets_exist(targets)`); with none in the game no opponent is looked at.

@@ -314,7 +314,9 @@ char_xp.award_xp(25)       # Awards XP
   no-overdraft rule deliberately skips it.
 - **`transferable=False` — a real locked pool**, written once by
   `award_cg_conversion_xp` for unspent CG points. This one is drawn from, so the
-  no-overdraft invariant applies to it.
+  no-overdraft invariant applies to it. A purchase for that character draws on it
+  first and on the account's XP for the rest (#5828); `CharacterXPLedger.locked` is
+  what is left of it.
 
 Read the ledger through `selectors.character_xp_ledger(sheet) -> CharacterXPLedger`
 (`earned` / `spent` / `locked`) rather than aggregating the rows again — that
@@ -519,20 +521,22 @@ reads that ledger, read a number nobody was feeding. Do not write a sixth by han
 ```python
 from world.progression.services import spend_xp_for_character
 
-# Debits the account pool, stamps XPTransaction.character, and credits the
-# character's lifetime spend. Returns None for a free (amount <= 0) purchase.
+# Pays from the character's locked XP first and the account pool for the rest, with a
+# record of each part. Returns the account's XPTransaction, or None when the account
+# paid nothing (a free purchase, or one the locked XP covered).
 spend_xp_for_character(sheet, xp_cost, "Unlocked Duelist 4", gm=None)
 ```
 
-Raises `InsufficientXPError` (carrying `required`/`available`, so a caller can phrase
-its own refusal) or `NoAccountForCharacterError` (the sheet has no current roster tenure; the
+Raises `InsufficientXPError` (carrying `required`/`available`, the latter the locked and
+account XP together, so a caller can phrase its own refusal) or `NoAccountForCharacterError` (the sheet has no current roster tenure; the
 paying account is `account_for_sheet(sheet)`, never `character.account`, which Evennia clears
 when the player stops puppeting, #4132) — both from
 `world.progression.exceptions`, both carrying `user_message`. Current callers:
 `spend_xp_on_unlock` (class levels), `world.skills.services.purchase_skill_breakthrough`,
 `world.species.language_progression.purchase_language_breakthrough` (#4090),
 `world.magic.services.gift_acquisition.spend_xp_on_gift_unlock`,
-`world.magic.services.threads.accept_thread_weaving_unlock`, and
+`world.magic.services.threads.accept_thread_weaving_unlock`,
+`world.magic.services.threads.cross_thread_xp_lock`, and
 `world.distinctions.services.approve_sheet_update_request`.
 
 ### Path and Technique Requirements (#2538, #4097)
@@ -893,7 +897,8 @@ materially different query from `eligible_advanced_paths_for` (see "Path Selecto
 
 ### Per-Character XP Ledger (#3748)
 - `GET /api/character-sheets/{id}/xp-ledger/` — what this character earned and what was
-  spent on them. **Owner-only** (`_check_ownership`): XP is the player's business, not
+  spent on them. **Owner-only** (`_check_ownership`: whoever plays the character now, and
+  staff, #5766): XP is the player's business, not
   something a visitor reads off a public sheet. Lives on the sheet viewset, not
   `/api/progression/`, because the question is per-character; the account dashboard above
   stays the account-wide view.
@@ -921,7 +926,8 @@ clear_path_intent(sheet)
 ```
 
 These are the single mutation seam shared by the web `PathIntentViewSet` (`PUT` / `DELETE`) and
-the telnet `CmdPathIntent` via `SetPathIntentAction` / `ClearPathIntentAction`.
+the telnet `CmdPathIntent` via `SetPathIntentAction` / `ClearPathIntentAction`. The answer says
+"Path" once when the path's name already begins with "Path of".
 
 ---
 
@@ -996,7 +1002,7 @@ XP locks and breakthroughs") for the language-breakthrough purchase's mechanics
 (`purchase_language_breakthrough`, #4090).
 
 `progression unlocks` also prepends the caller's **XP balance** (`ExperiencePointsData
-.current_available`) and last-5 `XPTransaction` rows (#2122) — the only telnet display of
+.current_available` plus the character's locked XP, named apart when there is any, #5828) and last-5 `XPTransaction` rows (#2122) — the only telnet display of
 account XP; previously it only leaked into failed-purchase error text. Account lookup mirrors
 `CmdKudos._show_balance`'s pattern exactly (`get_account_for_character`, `world.roster
 .selectors`), so a stray character with no active tenure reports a zero balance rather than

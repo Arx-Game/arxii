@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  NO_DESCRIPTION,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -45,8 +46,8 @@ function choiceErrorMessage(error: unknown, more = false): string {
   if (error instanceof TargetMenuFetchError && error.status === 429) {
     const wait = error.retryAfterSeconds;
     return wait === null
-      ? 'Too many choice requests. Close and try again shortly.'
-      : `Too many choice requests. Try again in ${Math.ceil(wait)} seconds.`;
+      ? 'Too many requests. Try again shortly.'
+      : `Too many requests. Try again in ${Math.ceil(wait)} seconds.`;
   }
   return more
     ? 'Could not load more choices. Try again.'
@@ -55,41 +56,26 @@ function choiceErrorMessage(error: unknown, more = false): string {
 
 function chooserPresentation(
   entry: TargetMenuEntry,
-  inputs: TargetMenuEntry['inputs'],
   targetLabel?: string
-) {
+): { title: string; description?: string; submitLabel: string } {
   if (entry.key === 'give') {
     return {
       title: 'Give item',
-      description: 'Choose who to hand this to.',
       submitLabel: 'Give',
     };
   }
   if (entry.key === 'put_in') {
     return {
       title: 'Put item in…',
-      description: targetLabel
-        ? `${targetLabel} is already selected.`
-        : 'Choose a container from your inventory.',
+      description: targetLabel ? `${targetLabel} is already selected.` : undefined,
       submitLabel: 'Put In',
     };
   }
   if (entry.key === 'use_item') {
-    const asksForTarget = inputs.some((input) => input.name === 'use_target');
-    const asksForOption = inputs.some((input) => input.name === 'option_id');
-    let description: string;
-    if (asksForTarget) {
-      description = 'Choose a target for this item.';
-    } else if (asksForOption) {
-      description = 'Choose an option for this item.';
-    } else {
-      description = 'Choose an available option before continuing.';
-    }
-    return { title: targetLabel ? `Use ${targetLabel}` : 'Use', description, submitLabel: 'Use' };
+    return { title: targetLabel ? `Use ${targetLabel}` : 'Use', submitLabel: 'Use' };
   }
   return {
     title: entry.label,
-    description: 'Choose an available option before continuing.',
     submitLabel: 'Continue',
   };
 }
@@ -181,7 +167,7 @@ export function TargetMenuInputs({
       const pageEntry = page.entries.find((candidate) => candidate.key === entry.key);
       if (!pageEntry) {
         setNextCandidateCursor(null);
-        setLoadMoreError('No more choices are available. Close and reopen the menu.');
+        setLoadMoreError('No more choices. Reopen the menu.');
         return;
       }
       setCandidatePages((previous) => {
@@ -222,14 +208,16 @@ export function TargetMenuInputs({
     choiceLabel = `Choose ${requiredInputs.map((input) => inputLabel(input.name).toLowerCase()).join(' and ')}`;
   }
 
-  const presentation = chooserPresentation(effectiveEntry, requiredInputs, refreshed?.label);
+  const presentation = chooserPresentation(effectiveEntry, refreshed?.label);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent {...(presentation.description ? {} : NO_DESCRIPTION)} className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{presentation.title}</DialogTitle>
-          <DialogDescription>{presentation.description}</DialogDescription>
+          {presentation.description ? (
+            <DialogDescription>{presentation.description}</DialogDescription>
+          ) : null}
           <ChoiceReadStatus isLoading={isLoading} error={error} activeEntry={activeEntry} />
         </DialogHeader>
         <div className="space-y-4">
@@ -368,7 +356,7 @@ function ChoiceReadStatus({
       {isLoading ? <p role="status">Loading current choices…</p> : null}
       {error ? <p role="alert">{choiceErrorMessage(error)}</p> : null}
       {!isLoading && !error && !activeEntry ? (
-        <p role="alert">These choices are no longer available. Close and reopen the menu.</p>
+        <p role="alert">These choices changed. Reopen the menu.</p>
       ) : null}
     </>
   );
@@ -430,14 +418,14 @@ function ChoiceAvailability({
   candidates: TargetMenuCandidate[];
   nextCursor: string | null;
 }) {
+  if (isLoading || error || !activeEntry || requiredCount === 0 || eligibleCount > 0) return null;
+  const text =
+    candidates.flatMap((candidate: TargetMenuCandidate) => candidate.reasons).join(' ') ||
+    (nextCursor === null ? 'No choices.' : '');
+  if (!text) return null;
   return (
-    <>
-      {!isLoading && !error && activeEntry && requiredCount > 0 && eligibleCount === 0 ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {candidates.flatMap((candidate: TargetMenuCandidate) => candidate.reasons).join(' ') ||
-            (nextCursor !== null ? 'More choices may be available.' : 'No choices are available.')}
-        </p>
-      ) : null}
-    </>
+    <p role="status" className="text-sm text-muted-foreground">
+      {text}
+    </p>
   );
 }

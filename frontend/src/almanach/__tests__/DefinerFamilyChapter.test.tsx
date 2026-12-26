@@ -113,7 +113,7 @@ const headMotherSpouse = () => [
 ];
 
 /** A fixture with no spouse, for tests that don't need the full
- * head+mother+spouse scenario (the "family you may define" count). */
+ * head+mother+spouse scenario (the "family slots" count). */
 const headMotherOnly = () => [
   kin({ key: 'head', name: 'Estuosa', relation: 'head' }),
   kin({ key: 'mother', name: 'Fiamma', relation: 'mother', is_deceased: true }),
@@ -197,7 +197,7 @@ test('a ward household row carries a holder; a position row is an open slot with
   expect(shape.family.nodes.some((node) => node.name === 'Master-at-arms')).toBe(false);
 });
 
-test('the rendered tree shows "your character" on the definer row and the mother\'s (RIP) mark', () => {
+test('the rendered tree shows "player character" on the definer row and the mother\'s (RIP) mark', () => {
   const { container } = renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherSpouse())}
@@ -211,7 +211,7 @@ test('the rendered tree shows "your character" on the definer row and the mother
     />
   );
 
-  expect(screen.getByText('your character')).toBeInTheDocument();
+  expect(screen.getByText('player character')).toBeInTheDocument();
   expect(screen.getByText('(RIP)')).toBeInTheDocument();
   // The definer plate's own relation vocabulary, not `FamilyChapter`'s
   // structural depth-based words.
@@ -232,9 +232,9 @@ test('the rendered tree shows "your character" on the definer row and the mother
   expect(topLevelNames).toEqual(['Fiamma']);
 });
 
-// I4 — the definer's own panel gets a "you are" seg (head/child/sibling/
+// I4 — the definer's own panel gets a "place in the house" seg (head/child/sibling/
 // spouse "of the head") writing `founder_relation`; heir/younger stays.
-test(`the definer's own panel offers a "you are" seg writing founder_relation`, async () => {
+test(`the definer's own panel offers a "place in the house" seg writing founder_relation`, async () => {
   const set = vi.fn();
   renderWithProviders(
     <DefinerFamilyChapter
@@ -250,7 +250,7 @@ test(`the definer's own panel offers a "you are" seg writing founder_relation`, 
   );
 
   await userEvent.click(screen.getByRole('button', { name: 'Marisol' }));
-  const placeSeg = screen.getByRole('group', { name: 'Your place in the house' });
+  const placeSeg = screen.getByRole('group', { name: 'Place in the house' });
   // The draft's own founder_relation ('child', from `baseDraft`) is pressed.
   expect(within(placeSeg).getByRole('button', { name: 'child' })).toHaveAttribute(
     'aria-pressed',
@@ -279,7 +279,7 @@ test('the definer relation dialog never offers grandparent', () => {
   );
 });
 
-test('the "family you may define" row falls back to the named kin count', () => {
+test('the "family slots" row falls back to the named kin count', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
@@ -296,13 +296,13 @@ test('the "family you may define" row falls back to the named kin count', () => 
     />
   );
 
-  const defineField = screen.getByText('family you may define').closest('.field');
+  const defineField = screen.getByText('family slots').closest('.field');
   expect(defineField).toHaveTextContent('2');
   const onRecordField = screen.getByText('on record').closest('.field');
   expect(onRecordField).toHaveTextContent('3');
 });
 
-test('the "family you may define" row reads "N · M named" once the template carries starting_kin_slots', () => {
+test('the "family slots" row reads "N · M named" once the template carries starting_kin_slots', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
@@ -316,7 +316,7 @@ test('the "family you may define" row reads "N · M named" once the template car
     />
   );
 
-  const defineField = screen.getByText('family you may define').closest('.field');
+  const defineField = screen.getByText('family slots').closest('.field');
   expect(defineField).toHaveTextContent('5 · 2 named');
 });
 

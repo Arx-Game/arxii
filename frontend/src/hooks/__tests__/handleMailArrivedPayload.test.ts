@@ -28,7 +28,8 @@ describe('handleMailArrivedPayload', () => {
     );
   });
 
-  it('invalidates the unread mail-count query', () => {
+  // Regression for #5796: the list refreshes too, not only the number.
+  it('invalidates the mail list and the unread count', () => {
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
 
     const payload: MailArrivedPayload = {
@@ -39,7 +40,7 @@ describe('handleMailArrivedPayload', () => {
 
     handleMailArrivedPayload(payload);
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: mailKeys.unreadCount() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: mailKeys.all });
 
     invalidateSpy.mockRestore();
   });

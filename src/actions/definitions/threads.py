@@ -175,6 +175,7 @@ class WeaveThreadAction(Action):
             RelationshipBondNotOwned,
             RelationshipTierTooLow,
             TechniqueNotOwned,
+            ThreadAnchorTakenError,
             WeavingUnlockMissing,
         )
         from world.magic.services import weave_thread  # noqa: PLC0415
@@ -200,6 +201,7 @@ class WeaveThreadAction(Action):
             RelationshipBondNotOwned,
             RelationshipTierTooLow,
             TechniqueNotOwned,
+            ThreadAnchorTakenError,
         ) as exc:
             return ActionResult(success=False, message=exc.user_message)
 

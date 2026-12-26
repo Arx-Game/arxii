@@ -7,6 +7,7 @@ import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { extractErrorMessage } from '@/lib/errors';
 import { useTreatmentCandidates } from '../queries';
 import { createActionRequest, TREAT_CONDITION_ACTION_KEY } from '@/scenes/actionQueries';
+import { showActionResponse } from '@/scenes/components/showActionResultNotes';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { WoundOption } from '@/vitals/components/WoundPicker';
 import { selectedWoundId } from '@/vitals/woundLabels';
@@ -106,7 +107,7 @@ function WoundTreatmentGroup({
         ))}
       </div>
       {chosen !== null && chosen.bond_thread !== null && (
-        <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
+        <p className="text-xs italic text-muted-foreground">Requires a bond thread</p>
       )}
       <Button
         size="sm"
@@ -164,13 +165,14 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
     },
     onSuccess: (response) => {
       setOfferedRequestId(response.request_id ?? null);
+      showActionResponse(response);
       refreshActionOutcome(queryClient, sceneId, characterId);
     },
   });
 
   // No target selected — muted prompt rather than a fetch.
   if (targetPersonaId === null) {
-    return <p className="text-xs text-muted-foreground">Select a target to offer treatment.</p>;
+    return <p className="text-xs text-muted-foreground">Choose a target.</p>;
   }
 
   if (isLoading) {
@@ -213,7 +215,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
               </p>
               <p className="truncate text-xs text-muted-foreground">on {effectName ?? 'target'}</p>
               {candidate.bond_thread !== null && (
-                <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
+                <p className="text-xs italic text-muted-foreground">Requires a bond thread</p>
               )}
             </div>
             <Button
@@ -230,7 +232,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
 
       {offeredRequestId !== null && offerTreatment.isSuccess && (
         <p className="text-xs text-muted-foreground" data-testid="treat-offer-confirmation">
-          Offered: awaiting response (request #{offeredRequestId})
+          Offer sent.
         </p>
       )}
 

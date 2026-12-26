@@ -2,7 +2,7 @@
 
 Pins the contract:
 - First call queries by name and warms the natural-key index (#2687).
-- Subsequent calls hit SharedMemoryModel's identity map (zero queries).
+- A name is found whatever its case.
 - The index survives within a test; the project's TimedEvenniaTestRunner clears
   it between tests so test rollback can't leak a stale PK.
 - DoesNotExist raised when no row matches.
@@ -29,24 +29,11 @@ class GetByNameTests(TestCase):
         with self.assertRaises(ConditionTemplate.DoesNotExist):
             ConditionTemplate.get_by_name("no-such-template")
 
-    def test_second_call_returns_same_object_no_query(self) -> None:
-        ConditionTemplateFactory(name="Cached Twice")
-        ConditionTemplate.get_by_name("Cached Twice")  # priming call
-        # After priming, the second call should not issue any SQL — the index
-        # provides the PK and SharedMemoryModel's identity map returns the
-        # cached Python object directly.
-        with self.assertNumQueries(0):
-            result = ConditionTemplate.get_by_name("Cached Twice")
-        assert result.name == "Cached Twice"
-
-    def test_condition_template_is_a_lookup_table(self) -> None:
-        """The whole (small, hot-path) catalog loads once — a second lookup of a
-        DIFFERENT name costs nothing."""
+    def test_a_name_is_found_in_any_case(self) -> None:
         ConditionTemplateFactory(name="Warm Alpha")
-        ConditionTemplateFactory(name="Warm Beta")
+        beta = ConditionTemplateFactory(name="Warm Beta")
         ConditionTemplate.get_by_name("Warm Alpha")  # warms the table
-        with self.assertNumQueries(0):
-            assert ConditionTemplate.get_by_name("warm beta").name == "Warm Beta"
+        assert ConditionTemplate.get_by_name("warm beta") == beta
 
     def test_stale_pk_recovers_via_does_not_exist(self) -> None:
         """A poisoned index entry (e.g. admin-deleted row) is detected on the

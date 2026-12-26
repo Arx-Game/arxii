@@ -93,7 +93,7 @@ export function CatalogSuggestionDialog({
           <DialogTitle>Suggest a catalog entry</DialogTitle>
         </DialogHeader>
         <div className="space-y-1">
-          <Label htmlFor="suggestion-proposal-kind">What kind of addition?</Label>
+          <Label htmlFor="suggestion-proposal-kind">Kind</Label>
           <select
             id="suggestion-proposal-kind"
             data-testid="suggestion-proposal-kind"
@@ -113,7 +113,7 @@ export function CatalogSuggestionDialog({
           <Input
             id="suggestion-kind"
             data-testid="suggestion-kind"
-            placeholder="e.g. Chase"
+
             value={kindRef}
             onChange={(e) => setKindRef(e.target.value)}
           />
@@ -123,7 +123,7 @@ export function CatalogSuggestionDialog({
           <Textarea
             id="suggestion-text"
             data-testid="suggestion-text"
-            placeholder="What should staff add or change?"
+
             value={proposalText}
             onChange={(e) => setProposalText(e.target.value)}
           />

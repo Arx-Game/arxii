@@ -20,7 +20,7 @@ export interface CharacterCardDrawerProps {
   /** The viewer's active character's RosterEntry id, for the FriendButton. */
   viewerEntryId: number | null;
   /** Fired with the persona's name; caller sets composer mode + closes. */
-  onWhisper: (name: string) => void;
+  onWhisper: (persona: PoseUnitAvatarClickPersona) => void;
   /** The viewer's active character (dispatch target for "Send a missive"). */
   viewerCharacterId?: number | null;
   /** The face the viewer wears now; the missive's default sender. */
@@ -102,7 +102,7 @@ export function CharacterCardDrawer({
 
   const handleWhisper = () => {
     if (!persona) return;
-    onWhisper(persona.name);
+    onWhisper(persona);
     onClose();
   };
 
@@ -127,7 +127,7 @@ export function CharacterCardDrawer({
             socialRank={entry.character.social_rank}
           />
           <CharacterLink id={match.id} className="text-sm underline">
-            Full profile →
+            Full profile
           </CharacterLink>
         </div>
       );
@@ -140,7 +140,7 @@ export function CharacterCardDrawer({
             <p className="whitespace-pre-line text-sm">{menu.description}</p>
           </section>
         )}
-        <p className="mt-4 text-sm text-muted-foreground">This face isn't on the public roster.</p>
+        <p className="mt-4 text-sm text-muted-foreground">Not on the public roster.</p>
       </>
     );
   };

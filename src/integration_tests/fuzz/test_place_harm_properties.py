@@ -9,7 +9,9 @@ Failure the step's botch harm.
 A later ruling says how the harm is dealt, in the maintainer's words: "it should be a condition
 that inflicts abyssal damage". The pairing names a harm condition, the step's harm is the
 severity it is applied at, and its trigger deals that severity once. A pairing with no harm
-condition, a blank step harm and an unknown damage type name each deal nothing.
+condition, a blank step harm and an unknown damage type name each deal nothing. "The normal damage
+rules" are ``mitigate_flat_damage``, the one place a flat amount meets toughness (#5424): these
+properties read what an amount comes to from it, and the journeys pin its numbers.
 
 Rule 8, in the maintainer's words: "probably only move one level up with a spectacular success
 or a rally." The levels are the second stage, the first stage and Fortified. The spec's result
@@ -33,6 +35,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.combat.services.damage_level import mitigate_flat_damage
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     UNCONSCIOUS_CONDITION_NAME,
@@ -174,10 +177,10 @@ class PlaceHarmNeverKills(HypothesisTestCase):
     ) -> None:
         """Rule 7: "knock out, but not kill, most likely".
 
-        Every check the harm leads to is forced to fail, the worst the dice can do. Health
-        loses the step's harm for the result and stops at 1, death is never marked and nobody
-        starts bleeding out, and harm that reaches the floor still knocks the character out.
-        The harm condition never stays on the character.
+        Every check the harm leads to is forced to fail, the worst the dice can do. Health loses
+        what the step's harm for the result comes to through toughness and stops at 1, death is
+        never marked and nobody starts bleeding out, and harm that reaches the floor still knocks
+        the character out. The harm condition never stays on the character.
         """
         _empty_caches()
         seed_survivability_content()
@@ -222,15 +225,16 @@ class PlaceHarmNeverKills(HypothesisTestCase):
                 severe=True,
                 fatigue_charged=0,
             )
+            landed = mitigate_flat_damage(amount or 0, sheet, damage_type=None)
             with force_every_check_outcome(_outcome(-1)):
                 lost = harm_from_place(sheet.character, resisted)
             before = expected_health
             if deals:
-                expected_health = max(before - (amount or 0), 1)
+                expected_health = max(before - landed, 1)
 
             vitals.refresh_from_db()
             # What the place reports is the health actually lost, which the stop at 1 health
-            # can cut. Nothing in this world soaks or resists the damage.
+            # can cut. Nothing in this world resists one type of damage more than another.
             self.assertEqual(lost, before - expected_health)
             self.assertEqual(vitals.health, expected_health)
             self.assertGreaterEqual(vitals.health, 1)

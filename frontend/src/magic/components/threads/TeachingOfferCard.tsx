@@ -11,7 +11,8 @@
  *  - [Accept Offer] button — disabled when effective_xp_cost_for_viewer is null
  */
 import { Button } from '@/components/ui/button';
-import type { ThreadWeavingTeachingOffer } from '../../types';
+import { TARGET_KIND_LABELS } from '../../targetKinds';
+import type { TargetKind, ThreadWeavingTeachingOffer } from '../../types';
 
 interface TeachingOfferCardProps {
   offer: ThreadWeavingTeachingOffer;
@@ -37,7 +38,8 @@ export function TeachingOfferCard({ offer, onAccept }: TeachingOfferCardProps) {
 
           {/* Unlock description */}
           <p className="text-sm text-muted-foreground" data-testid="teaching-offer-unlock">
-            Unlock: {offer.unlock_target_kind} &mdash; {offer.unlock_display_name}
+            Unlock: {offer.unlock_display_name} (
+            {TARGET_KIND_LABELS[offer.unlock_target_kind as TargetKind]})
           </p>
 
           {/* Pitch */}

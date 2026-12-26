@@ -71,7 +71,7 @@ describe('DreamspacePanel', () => {
     mockDreamState({ is_dreamside: true, wake_blocked: true });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     expect(screen.getByRole('button', { name: 'Wake' })).toBeDisabled();
-    expect(screen.getByText(/lost in the dream/i)).toBeInTheDocument();
+    expect(screen.getByText(/cannot wake until the danger passes/i)).toBeInTheDocument();
   });
 
   it('dispatches dreamwalk with the chosen target', () => {
@@ -88,7 +88,7 @@ describe('DreamspacePanel', () => {
     mockDreamState({ is_dreamside: true, can_descend: false });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     expect(screen.getByRole('button', { name: /descend/i })).toBeDisabled();
-    expect(screen.getByText(/no deeper dream to descend/i)).toBeInTheDocument();
+    expect(screen.getByText(/no deeper dream/i)).toBeInTheDocument();
   });
 
   it('dispatches descend when a deeper dream is available, naming the destination', () => {
@@ -103,7 +103,7 @@ describe('DreamspacePanel', () => {
     mockDreamState({ is_dreamside: true, can_ascend: false });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     expect(screen.getByRole('button', { name: 'Ascend' })).toBeDisabled();
-    expect(screen.getByText(/cannot find your way back/i)).toBeInTheDocument();
+    expect(screen.getByText(/cannot go back from here/i)).toBeInTheDocument();
   });
 
   it('dispatches ascend when available', () => {
@@ -116,7 +116,7 @@ describe('DreamspacePanel', () => {
   it('shows an empty-dream state when no one shares it', () => {
     mockDreamState({ is_dreamside: true, co_dreamers: [] });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
-    expect(screen.getByText(/alone in this dream/i)).toBeInTheDocument();
+    expect(screen.getByText(/no one else is here/i)).toBeInTheDocument();
   });
 
   it('names the dreamwalk host when the walker arrived via dreamwalk', () => {

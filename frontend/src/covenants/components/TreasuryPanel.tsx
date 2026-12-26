@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCoppers } from '@/lib/currency';
+import { Refusal } from '@/covenants/components/Refusal';
+import { useRefusal } from '@/covenants/useRefusal';
 import { useDepositCovenantFunds, useWithdrawCovenantFunds } from '@/covenants/queries';
 
 export interface TreasuryPanelProps {
@@ -45,7 +47,7 @@ export function TreasuryPanel({
   actorCharacterId,
 }: TreasuryPanelProps) {
   const [amountText, setAmountText] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { refusal, send } = useRefusal();
   const deposit = useDepositCovenantFunds(covenantId, actorCharacterId ?? 0);
   const withdraw = useWithdrawCovenantFunds(covenantId, actorCharacterId ?? 0);
 
@@ -58,22 +60,12 @@ export function TreasuryPanel({
 
   function handleDeposit() {
     if (amount === null || actorCharacterId === null) return;
-    setError(null);
-    deposit.mutate(amount, {
-      onSuccess: () => setAmountText(''),
-      onError: (err) =>
-        setError(err instanceof Error ? err.message : 'Failed to deposit covenant funds.'),
-    });
+    send(deposit, amount, () => setAmountText(''));
   }
 
   function handleWithdraw() {
     if (amount === null || actorCharacterId === null) return;
-    setError(null);
-    withdraw.mutate(amount, {
-      onSuccess: () => setAmountText(''),
-      onError: (err) =>
-        setError(err instanceof Error ? err.message : 'Failed to withdraw covenant funds.'),
-    });
+    send(withdraw, amount, () => setAmountText(''));
   }
 
   return (
@@ -111,11 +103,7 @@ export function TreasuryPanel({
             {withdraw.isPending ? 'Withdrawing…' : 'Withdraw'}
           </Button>
         </div>
-        {error && (
-          <p className="text-sm text-destructive" data-testid="treasury-error">
-            {error}
-          </p>
-        )}
+        <Refusal text={refusal} testId="treasury-error" />
       </CardContent>
     </Card>
   );

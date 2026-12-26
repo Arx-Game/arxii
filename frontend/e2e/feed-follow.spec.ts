@@ -170,7 +170,7 @@ test.describe('the text fills the story pane', () => {
   });
 });
 
-test.describe('a typed quit leaves the world', () => {
+test.describe('a session the server ends on purpose', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockRestRoutes(page);
@@ -194,6 +194,22 @@ test.describe('a typed quit leaves the world', () => {
     // The first reconnect used to fire a second later and re-puppet.
     await page.waitForTimeout(2500);
     expect(connections).toHaveLength(1);
+  });
+
+  // Regression for #5679: a staff `boot` was undone by the first reconnect.
+  test('a staff boot leaves the game, says why, and the client does not come back', async ({
+    page,
+  }) => {
+    const connections = await reachReadySession(page, { scene: false });
+    const line = 'Staff ended this session. Reason given: Shouting';
+
+    connections[0].route.send(JSON.stringify(['session_ended', [], { message: line }]));
+    await connections[0].route.close({ code: 1000, reason: 'boot' });
+
+    await expect(page).toHaveURL(/\/$/);
+    await page.waitForTimeout(2500);
+    expect(connections).toHaveLength(1);
+    await expect(page.getByText(line)).toBeVisible();
   });
 
   test('a normal close with no such reason still reconnects', async ({ page }) => {

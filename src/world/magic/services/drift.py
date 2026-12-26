@@ -452,7 +452,7 @@ def _settle_part_way(aura: CharacterAura, fraction: Decimal) -> dict[int, Decima
         if target > 0:
             blended.append(AffinityShare(affinity=share.affinity, percent=target))
     set_settled_shares(aura, blended)
-    aura.__dict__.pop("cached_shares", None)
+    del aura.cached_shares
     return {share.affinity_id: share.settled_percent for share in aura.cached_shares}
 
 

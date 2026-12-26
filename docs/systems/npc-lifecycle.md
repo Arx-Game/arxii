@@ -177,7 +177,7 @@ carries, a skill's rating included).
   skipped, not invented.
 - **Cross-GM preset library** (a shared/reusable preset catalog visible
   across every GM) was considered at spec review and closed as premature —
-  the #3426 "My NPCs" list already covers self-reuse and #2001's custody
+  the #3426 "NPCs" list already covers self-reuse and #2001's custody
   system already protects story assets; revisit if multiple GMs start
   running recurring casts that would benefit from sharing presets.
 

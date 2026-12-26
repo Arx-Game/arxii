@@ -223,9 +223,33 @@ def _route_player_action(
     from_telnet: bool,
     labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
-    """Send an action whose references are settled to its backend."""
+    """Send an action whose references are settled to its backend, then resolve a fight's
+    round if nobody is left to wait for."""
     sheet = _get_character_sheet(character)
+    result = _send_to_backend(character, sheet, ref, kwargs, from_telnet=from_telnet, labels=labels)
+    if sheet is not None:
+        # The one place that asks after a player acted whether their fight's round can
+        # resolve (#5753). Ready, a maneuver that makes its fighter ready at once (Flee,
+        # Guard, Taunt, ...) and a set-off (#4154) all come through here, so no action asks
+        # on its own. The fight is read after the action ran: a Taunt from outside joins it.
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            ask_after_a_choice,
+        )
 
+        ask_after_a_choice(sheet)
+    return result
+
+
+def _send_to_backend(  # noqa: PLR0913 - the dispatch's own parts
+    character: ObjectDB,
+    sheet: CharacterSheet | None,
+    ref: ActionRef,
+    kwargs: dict[str, Any],
+    *,
+    from_telnet: bool,
+    labels: Mapping[str, str] | None,
+) -> DispatchResult:
+    """Run or declare the action on the backend its ref names."""
     # Step 1: get the active round context (None if not in an active round).
     # We pass the sheet; fall back gracefully if no sheet (REGISTRY still works).
     ctx = get_active_round_context(sheet) if sheet is not None else None
@@ -274,7 +298,6 @@ def _route_player_action(
         # Attempt presence-gated resolution: once every present ACTIVE participant has
         # declared, the social round resolves automatically.
         _maybe_resolve_scene_round(ctx)
-        _maybe_resolve_combat_round_on_ready(ctx)
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
@@ -283,7 +306,21 @@ def _route_player_action(
 def _require_declaring_round(ctx: RoundContext | None) -> None:
     """COMBAT: only surfaced during a DECLARING round; no round = invalid ref."""
     if ctx is None or not ctx.is_declaration_open:
-        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+        raise ActionDispatchError(
+            ActionDispatchError.UNKNOWN_ACTION_REF, user_message=_fight_moment_of(ctx)
+        )
+
+
+def _fight_moment_of(ctx: RoundContext | None) -> str | None:
+    """What the fight of a closed combat round is doing, or None outside a fight (#5848)."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+        fight_moment_sentence,
+    )
+
+    if not isinstance(ctx, CombatRoundContext):
+        return None
+    return fight_moment_sentence(ctx.participant.encounter.status)
 
 
 def _web_dispatch_kwargs(
@@ -727,7 +764,6 @@ def _declare_world_interaction(
                 resolved_challenge_instance=instance,
             )
         ctx.record_declaration(sheet, _avail_to_player_action(avail), {})
-    _maybe_resolve_combat_round_on_ready(ctx)
     return DispatchResult(backend=ActionBackend.WORLD_INTERACTION, deferred=True)
 
 
@@ -843,22 +879,6 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         from world.scenes.round_services import maybe_resolve_scene_round  # noqa: PLC0415
 
         maybe_resolve_scene_round(ctx.scene_round)
-
-
-def _maybe_resolve_combat_round_on_ready(ctx: RoundContext | None) -> None:
-    """Resolve a READY-pace fight now if this object action was the last to be ready (#4154).
-
-    A declared object action (a set-off) counts as ready, so the setter may be the last
-    participant the round waits on; this runs the same check ``ReadyAction`` does.
-    """
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-
-    if isinstance(ctx, CombatRoundContext):
-        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
-            maybe_resolve_on_ready,
-        )
-
-        maybe_resolve_on_ready(ctx.participant.encounter)
 
 
 def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:
@@ -1195,7 +1215,7 @@ def _combat_actions(
         volatile_cast_targets(combat_round.participant, techniques) if combat_round else {}
     )
     for technique in techniques:
-        if not technique_performable(character, technique):
+        if not technique_performable(sheet, technique):
             continue
         template = technique.action_template  # guaranteed non-None: filtered above
         # #2014, #5394: a caster with a Path rolls the shared magic check, and one with
@@ -1458,7 +1478,9 @@ def _clash_contribution_actions(
     for clash in active_clashes:
         opponent_name = clash.npc_opponent.name
         flavor_label = clash.get_flavor_display()
-        progress_summary = f"Progress: {clash.progress} / {clash.pc_win_threshold} (PC target)"
+        progress_summary = (
+            f"Progress: {clash.progress} of the {clash.pc_win_threshold} your side needs"
+        )
 
         display_name = f"Commit to {flavor_label}: {opponent_name}"
         description = (

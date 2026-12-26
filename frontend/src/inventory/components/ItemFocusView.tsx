@@ -216,9 +216,7 @@ function ItemFocusBody({ item, className }: ItemFocusBodyProps) {
 
         {facetLabels.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Facets
-            </h4>
+            <h4 className="section-label">Facets</h4>
             <div className="flex flex-wrap gap-1.5">
               {facetLabels.map((label) => (
                 <span

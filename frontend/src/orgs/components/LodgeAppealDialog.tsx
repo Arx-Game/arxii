@@ -76,7 +76,7 @@ export function LodgeAppealDialog({ orgId, orgName }: { orgId: number; orgName: 
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="appeal-body">Your appeal</Label>
+            <Label htmlFor="appeal-body">Appeal</Label>
             <Textarea
               id="appeal-body"
               value={body}

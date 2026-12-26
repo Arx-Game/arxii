@@ -131,7 +131,7 @@ export function FacetPicker({
               </Command.Item>
             ))}
             {asking && nearItems.length > 0 && (
-              <Command.Group heading="Did you mean" forceMount>
+              <Command.Group heading="Similar facets" forceMount>
                 {nearItems.map((facet) => (
                   <Command.Item
                     key={`near-${facet.id}`}

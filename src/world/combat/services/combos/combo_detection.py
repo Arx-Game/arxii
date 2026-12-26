@@ -56,6 +56,7 @@ def _prefetch_clash_state(
     """
     from world.combat.constants import ClashStatus  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     # Include both ACTIVE and RESOLVED clashes: the window combo is available
     # even after the LOCK resolves, as long as the boss_held window condition
@@ -72,6 +73,7 @@ def _prefetch_clash_state(
     if opponent_objectdb_ids:
         active_window_condition_template_ids = set(
             ConditionInstance.objects.filter(
+                in_force_q(),
                 target_id__in=opponent_objectdb_ids,
             ).values_list("condition_id", flat=True)
         )

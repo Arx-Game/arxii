@@ -31,7 +31,7 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.targeting import InvalidCastTarget
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.cast_services import request_technique_cast
-from world.scenes.factories import InteractionFactory, PersonaFactory
+from world.scenes.factories import PersonaFactory
 from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
     attach_behavior_altering_condition,
@@ -236,10 +236,6 @@ class TestFilteredGroupBenignCast(CastScenarioMixin):
             current=20,
             maximum=30,
         )
-        # Add all three non-caster personas to the scene via Interaction rows so
-        # _collect_scene_personas finds them.
-        InteractionFactory(persona=cls.target, scene=cls.scene)
-        InteractionFactory(persona=cls.third_ally, scene=cls.scene)
 
     def _make_filtered_group_ally_technique(self):
         """FILTERED_GROUP, ALLY condition, non-hostile, no behavior-altering."""
@@ -263,8 +259,10 @@ class TestFilteredGroupBenignCast(CastScenarioMixin):
         technique, condition_tmpl = self._make_filtered_group_ally_technique()
         grant_technique(self.caster, technique)
 
-        # All characters in the scene so _collect_scene_personas finds them.
+        # Everybody is in the room, where the caster can see and pick them (#5774).
         for persona in (self.caster, self.target, self.third_ally):
+            persona.character_sheet.active_persona = persona
+            persona.character_sheet.save(update_fields=["active_persona"])
             char = persona.character_sheet.character
             char.location = self.scene.room
             char.save()
@@ -282,6 +280,11 @@ class TestFilteredGroupBenignCast(CastScenarioMixin):
 
         target_char = self.target.character_sheet.character
         third_char = self.third_ally.character_sheet.character
+        caster_char = self.caster.character_sheet.character
+        self.assertTrue(
+            get_active_conditions(caster_char, condition=condition_tmpl).exists(),
+            "caster (in supplied list) must receive the ALLY condition.",
+        )
         self.assertTrue(
             get_active_conditions(target_char, condition=condition_tmpl).exists(),
             "target (in supplied list) must receive the ALLY condition.",
@@ -378,6 +381,10 @@ class TestFilteredGroupDeferredCases(CastScenarioMixin):
         )
         attach_behavior_altering_condition(technique)
         grant_technique(self.caster, technique)
+        for persona in (self.caster, self.target):
+            persona.character_sheet.active_persona = persona
+            persona.character_sheet.save(update_fields=["active_persona"])
+            persona.character_sheet.character.location = self.scene.room
 
         cast = request_technique_cast(
             scene=self.scene,

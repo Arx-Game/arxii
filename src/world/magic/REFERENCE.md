@@ -459,8 +459,8 @@ serializer (`_RemovedConditionSpecSerializer`), admin (`TechniqueRemovedConditio
   a `TechniqueProgress` meter instead of minting immediately (#2711); the learner
   fills the meter via `contribute_to_technique_progress` in subsequent sessions.
   When `ap_cost == 0`, mints `CharacterTechnique` immediately (the meter-completion
-  path or a free grant). Runs gift-owned → duplicate → prerequisite → cap →
-  (meter-or-mint) → announce. **Prerequisite gate (#4097 fix round 2):** calls
+  path or a free grant). Runs gift-owned → duplicate → prerequisite → cap (all in
+  `enforce_can_learn`, #5765) → (meter-or-mint) → announce. **Prerequisite gate (#4097 fix round 2):** calls
   `gift_acquisition.enforce_technique_prerequisites` (same gate `charge_and_learn`
   uses), skipped for `origin=AcquisitionOrigin.GM_GRANT` (deliberate GM fiat) and
   for `completing_progress=True` (a meter-fill mint — the check already ran at
@@ -1354,15 +1354,13 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   resonance). `residence_trickle_tick()` then writes a waiting trickle (`TrickleAccrual`, harvested by
   an anima ritual since #5308) daily for the intersection of
   (aura-tagged resonances on `current_residence`) ∩ (the sheet's claimed resonances) —
-  `get_residence_resonances()` above. `end_tenancy()` clears `current_residence` when the ended
-  tenancy was the declared residence — a character shouldn't keep trickling from a room they no
-  longer have standing in.
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (BooleanField, default
-  True) — an authored per-area toggle — drives `_grant_cg_residence_tenancy()`
-  (`world/character_creation/services.py`, called from `finalize_character`): grants a
-  `LocationTenancy` at the starting room for areas that author it, which auto-defaults both
-  Evennia `home` and `current_residence` via `maybe_default_residence()`. A new character can
-  reach the trickle gate with zero manual player action (the "Academy auto-residence" story).
+  `get_residence_resonances()` above. `end_tenancy()` clears `current_residence` when none of
+  the character's personas may live in that room any more, and the tick pays nothing for a
+  residence that a sold deed or an ended organization lease has left behind (#5677).
+- **Zero-manual-step CG on-ramp:** approval gives a new character an apartment room where their
+  Beginning has a site (#5819, `docs/systems/apartments.md`). The room becomes their Evennia
+  `home` and `current_residence`, so they can reach the trickle gate with no manual step. Nobody
+  becomes a tenant of the starting room.
 - **Intentional emergent synergy — sanctum Homecoming satisfies the same gate:** the Ritual of
   Homecoming (`perform_homecoming_ritual` → `apply_homecoming_gain`, `services/sanctum_rituals.py`
   / `services/sanctum_lvm.py`) grows a Sanctum's consecrated resonance by writing/incrementing a

@@ -53,6 +53,7 @@ export function makeTie(overrides: Partial<Tie> = {}): Tie {
     ],
     depth: 340,
     next_tier_threshold: 500,
+    next_tier_cost: 21,
     breakdown: {
       tier: 2,
       scenes: 48,

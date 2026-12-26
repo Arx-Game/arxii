@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona, Scene
 
 
-def _action_display_name(action_key: str) -> str:
+def action_display_name(action_key: str) -> str:
     """The registry's player-facing name for an action, the one its buttons show (#5363).
 
     An unregistered key (an authored social action) has no registry name and shows as sent.
@@ -690,7 +690,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
 
     def get_action_name(self, obj: SceneActionRequest) -> str:
         """Player-facing name of the action (the consent prompt's "wants to use X")."""
-        return _action_display_name(obj.action_key)
+        return action_display_name(obj.action_key)
 
     def get_technique_name(self, obj: SceneActionRequest) -> str | None:
         """Human label for the enhancing technique (#892 — ConsentPrompt display)."""
@@ -1293,7 +1293,7 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
 
     def get_action_name(self, obj: SceneActionTarget) -> str:
         """Player-facing name of the action (mirrors the request serializer)."""
-        return _action_display_name(obj.action_request.action_key)
+        return action_display_name(obj.action_request.action_key)
 
     def get_technique_name(self, obj: SceneActionTarget) -> str | None:
         """Human label for the enhancing technique (mirrors the request serializer)."""

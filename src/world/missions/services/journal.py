@@ -38,6 +38,7 @@ from django.db.models import Count
 from world.missions.constants import MissionStatus, NodeLocationMode
 from world.missions.models import MissionDeedRecord, MissionOption, MissionParticipant
 from world.missions.types import JournalDeed, JournalEntry, JournalInvite, JournalSummons
+from world.stories.constants import BeatVisibility
 
 # #2047 — statuses in which a run is narratable (tale can be written).
 _TERMINAL_STATUSES = frozenset(
@@ -51,6 +52,7 @@ _TERMINAL_STATUSES = frozenset(
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.missions.models import MissionInstance, MissionNode
 
 
@@ -126,15 +128,17 @@ def _pending_invites_for(character: ObjectDB) -> tuple[JournalInvite, ...]:
     ``_append_pending_invites`` query (commands/missions.py).
     """
     from world.missions.models import MissionInvite  # noqa: PLC0415
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
 
     rows = (
         MissionInvite.objects.filter(
             target_persona__character_sheet=character.sheet_data,
             response=MissionInvite.Response.PENDING,
         )
-        .select_related("instance__template", "target_persona")
+        .select_related("instance__template", "target_persona", "invited_by")
         .order_by("invited_at")
     )
+    hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in rows)
     return tuple(
         JournalInvite(
             invite_id=row.pk,
@@ -143,6 +147,7 @@ def _pending_invites_for(character: ObjectDB) -> tuple[JournalInvite, ...]:
             invited_as=row.target_persona.name,
         )
         for row in rows
+        if row.pk not in hidden
     )
 
 
@@ -179,7 +184,7 @@ def _participant_counts(instance_ids: list[int]) -> dict[int, int]:
     """Bulk count participants per instance (one query for the whole journal, #2049).
 
     Drives the frontend's solo-vs-group card routing — mirrors the telnet
-    ``_is_group_beat`` check (participants.count() > 1).
+    ``is_group_beat`` check (participants.count() > 1).
     """
     if not instance_ids:
         return {}
@@ -284,9 +289,9 @@ def _source_beat_story_title(instance: MissionInstance) -> str | None:
 
 
 def _source_beat_hint(instance: MissionInstance) -> str | None:
-    """The player_hint for the instance's source_beat, or None (#2048)."""
+    """The player_hint for the instance's source_beat, or None (#2048), as for a Secret beat."""
     beat = instance.source_beat
-    if beat is None:
+    if beat is None or beat.visibility == BeatVisibility.SECRET:
         return None
     return beat.player_hint or None
 
@@ -305,7 +310,7 @@ def _journal_entry_for(  # noqa: PLR0913
     instance = part.instance
     current = instance.current_node
     compass_rooms, compass_anywhere = _compass_for(
-        instance, current, options_by_node.get(current.pk, []) if current else []
+        instance, current, options_by_node.get(current.pk, []) if current else [], part.character
     )
     project = instance.target_project
     target_project_name = None
@@ -334,7 +339,7 @@ def _journal_entry_for(  # noqa: PLR0913
         is_contract_holder=part.is_contract_holder,
         deeds=tuple(node_deeds),
         summary=instance.template.summary,
-        epilogue=(instance.template.epilogue if instance.status == MissionStatus.COMPLETE else ""),
+        epilogue=instance.closing_text,
         current_node_flavor=current.flavor_text if current is not None else "",
         compass_rooms=compass_rooms,
         compass_anywhere=compass_anywhere,
@@ -353,7 +358,9 @@ def _journal_entry_for(  # noqa: PLR0913
     )
 
 
-def _node_default_compass(instance: MissionInstance, node: MissionNode) -> tuple[list[str], bool]:
+def _node_default_compass(
+    instance: MissionInstance, node: MissionNode, sheet: CharacterSheet
+) -> tuple[list[str], bool]:
     """Room names + anywhere-flag for a node's own location default."""
     names: list[str] = []
     anywhere = False
@@ -368,8 +375,10 @@ def _node_default_compass(instance: MissionInstance, node: MissionNode) -> tuple
     elif node.location_mode == NodeLocationMode.AREA:
         if node.target_area_id is not None:
             names = [node.target_area.name]
+    elif node.location_mode == NodeLocationMode.HOME and sheet.current_residence_id is not None:
+        names = [sheet.current_residence.objectdb.db_key]
     else:
-        # NodeLocationMode.ROOMS
+        # NodeLocationMode.ROOMS, and HOME for a character with no home
         names = [room.objectdb.db_key for room in node.locations.all()]
     return names, anywhere
 
@@ -378,6 +387,7 @@ def _compass_for(
     instance: MissionInstance,
     node: MissionNode | None,
     options: list[MissionOption],
+    sheet: CharacterSheet,
 ) -> tuple[tuple[str, ...], bool]:
     """Resolve the publicly-knowable places for ``instance``'s current beat.
 
@@ -403,7 +413,7 @@ def _compass_for(
         # gated override rooms are never leaked by the journal
 
     if inherits_node_default:
-        default_names, anywhere = _node_default_compass(instance, node)
+        default_names, anywhere = _node_default_compass(instance, node, sheet)
         names.extend(default_names)
 
     deduped = tuple(dict.fromkeys(names))

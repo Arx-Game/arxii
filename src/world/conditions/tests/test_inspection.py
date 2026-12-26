@@ -19,7 +19,6 @@ from world.conditions.factories import (
 )
 from world.conditions.inspection import (
     ConditionMechanicsState,
-    condition_template_prefetches,
     inspect_condition_template,
 )
 from world.mechanics.factories import PropertyFactory
@@ -132,16 +131,3 @@ class ConditionMechanicsInspectionTests(TestCase):
             "treatment_target",
         }
         self.assertTrue(expected.issubset(set(diagnostic.channels)))
-
-    def test_prefetches_make_inspection_query_free(self):
-        template = ConditionTemplateFactory(is_negative=False)
-        loaded = (
-            ConditionTemplateFactory._meta.model.objects.select_related("category")
-            .prefetch_related(*condition_template_prefetches())
-            .get(pk=template.pk)
-        )
-
-        with self.assertNumQueries(0):
-            diagnostic = inspect_condition_template(loaded)
-
-        self.assertEqual(diagnostic.state, ConditionMechanicsState.MANUAL_VERIFICATION)

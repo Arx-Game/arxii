@@ -133,7 +133,7 @@ describe('MyAGMClaimsPage', () => {
   it('renders page heading', async () => {
     mockAllEmpty();
     render(<MyAGMClaimsPage />, { wrapper: createWrapper() });
-    expect(screen.getByText('My AGM Claims')).toBeInTheDocument();
+    expect(screen.getByText('AGM Claims')).toBeInTheDocument();
   });
 
   it('renders all status tabs', async () => {

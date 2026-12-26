@@ -231,6 +231,13 @@ def make_cast_pull_fixture(
 # ---------------------------------------------------------------------------
 
 
+def stand_in_room(persona, room):
+    """Put the persona's character in ``room``, where others can see the face it wears."""
+    persona.character_sheet.active_persona = persona
+    persona.character_sheet.save(update_fields=["active_persona"])
+    persona.character_sheet.character.location = room
+
+
 class CastScenarioMixin(TestCase):
     """Shared fixture: check system, room, scene, two personas with anima + vitals.
 
@@ -238,6 +245,9 @@ class CastScenarioMixin(TestCase):
     ``_setup_cast_scenario(cls, room_key=...)`` from their own
     ``setUpTestData``).  The ``setUp`` / ``tearDown`` pair patches
     ``award_kudos`` for the duration of each test method.
+
+    Both personas stand in the scene's room, because a cast reaches only somebody the caster
+    can see there (#5774).
 
     Class attributes set:
         cls.scene        — SceneFactory instance in the cast room
@@ -262,6 +272,8 @@ class CastScenarioMixin(TestCase):
 
         cls.caster = PersonaFactory()
         cls.target = PersonaFactory()
+        for persona in (cls.caster, cls.target):
+            stand_in_room(persona, room)
 
         # Anima so use_technique can deduct costs without crashing.
         CharacterAnimaFactory(

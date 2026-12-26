@@ -70,7 +70,7 @@ vi.mock('@/components/MyTenureSelect', () => ({
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       >
-        <option value="">Select tenure</option>
+        <option value="">Select character</option>
         <option value="1">Aria</option>
         <option value="2">Bram</option>
       </select>
@@ -178,6 +178,7 @@ function setupDefaultMocks() {
   vi.mocked(queries.useConsentPreference).mockReturnValue({
     data: mockPreferenceWithId,
     isLoading: false,
+    refetch: vi.fn().mockResolvedValue({ data: mockPreferenceWithId }),
   } as unknown as ReturnType<typeof queries.useConsentPreference>);
 
   vi.mocked(queries.useCreatePreference).mockReturnValue({
@@ -316,11 +317,13 @@ describe('PrivacyPage', () => {
     // Change first select (Romantic row) to "allowlist"
     fireEvent.change(selects[0], { target: { value: 'allowlist' } });
 
-    expect(upsertMutate).toHaveBeenCalledWith({
-      preference: mockPreferenceWithId.id,
-      category: mockCategories[0].id,
-      mode: 'allowlist',
-    });
+    await waitFor(() =>
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: mockPreferenceWithId.id,
+        category: mockCategories[0].id,
+        mode: 'allowlist',
+      })
+    );
   });
 
   // -------------------------------------------------------------------------
@@ -337,11 +340,13 @@ describe('PrivacyPage', () => {
     const selects = screen.getAllByTestId('mock-select');
     fireEvent.change(selects[0], { target: { value: 'all_but_blacklist' } });
 
-    expect(upsertMutate).toHaveBeenCalledWith({
-      preference: mockPreferenceWithId.id,
-      category: mockCategories[0].id,
-      mode: 'all_but_blacklist',
-    });
+    await waitFor(() =>
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: mockPreferenceWithId.id,
+        category: mockCategories[0].id,
+        mode: 'all_but_blacklist',
+      })
+    );
   });
 
   it('deletes the rule (reverts to inherited) when choosing Inherit (#2170)', async () => {
@@ -362,7 +367,7 @@ describe('PrivacyPage', () => {
     expect(deleteMutate).toHaveBeenCalledWith({ id: 42, preferenceId: mockPreferenceWithId.id });
   });
 
-  it('an asking category offers Ask me / Always allow / Never and both lists (#4187)', async () => {
+  it('an asking category offers Ask first / Always allow / Never and both lists (#4187)', async () => {
     setupDefaultMocks();
     renderWithProviders(<PrivacyPage />);
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
@@ -370,19 +375,19 @@ describe('PrivacyPage', () => {
     const row = screen.getByText('Makeovers & Styling').closest('[data-testid="category-row"]');
     expect(row).not.toBeNull();
     const labels = Array.from(row!.querySelectorAll('option')).map((o) => o.textContent);
-    expect(labels).toEqual(['Default (Ask me)', 'Ask me', 'Always allow', 'Never']);
-    expect(row!.textContent).toMatch(/allow list skip the ask/i);
+    expect(labels).toEqual(['Default (Ask first)', 'Ask first', 'Always allow', 'Never']);
+    expect(row!.textContent).toMatch(/allow list are not asked/i);
   });
 
-  it('a social category does not offer Ask me (#4187)', async () => {
+  it('a social category does not offer Ask first (#4187)', async () => {
     setupDefaultMocks();
     renderWithProviders(<PrivacyPage />);
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
     await waitFor(() => screen.getByText('Hostile'));
     const row = screen.getByText('Hostile').closest('[data-testid="category-row"]');
     const labels = Array.from(row!.querySelectorAll('option')).map((o) => o.textContent);
-    expect(labels).not.toContain('Ask me');
-    expect(labels).not.toContain('Ask me each time');
+    expect(labels).not.toContain('Ask first');
+    expect(labels).not.toContain('Ask each time');
     expect(labels).toContain('Allowlist only');
   });
 
@@ -392,7 +397,7 @@ describe('PrivacyPage', () => {
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
     await waitFor(() => screen.getByText('Romantic'));
     // The rivals mode is selectable in the per-category picker.
-    expect(screen.getAllByText('My declared rivals').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Declared rivals').length).toBeGreaterThan(0);
   });
 
   it('calls useAddBlacklist when barring a character under all_but_blacklist mode', async () => {
@@ -416,7 +421,7 @@ describe('PrivacyPage', () => {
 
     fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
 
-    await waitFor(() => romanticRow().getByPlaceholderText('Search character to bar...'));
+    await waitFor(() => romanticRow().getByPlaceholderText('Search character to blacklist...'));
 
     const zaraButton = await romanticRow().findByRole('button', { name: 'Zara' });
     await userEvent.click(zaraButton);
@@ -529,7 +534,7 @@ describe('PrivacyPage', () => {
       renderTreeWithRules([{ id: 8, category: 41, mode }]);
       await waitFor(() => screen.getByText('Intimidate'));
       expect(
-        within(rowOf('Intimidate')).getByPlaceholderText('Search character to bar...')
+        within(rowOf('Intimidate')).getByPlaceholderText('Search character to blacklist...')
       ).toBeInTheDocument();
     }
   );
@@ -653,6 +658,7 @@ describe('PrivacyPage', () => {
     vi.mocked(queries.useConsentPreference).mockReturnValue({
       data: mockPreferenceNoId,
       isLoading: false,
+      refetch: vi.fn().mockResolvedValue({ data: mockPreferenceNoId }),
     } as unknown as ReturnType<typeof queries.useConsentPreference>);
 
     createMutateAsync.mockResolvedValue({ id: 99, tenure: 1, allow_social_actions: true });
@@ -668,6 +674,112 @@ describe('PrivacyPage', () => {
     await waitFor(() => {
       expect(createMutateAsync).toHaveBeenCalledWith({ tenure: 1 });
       expect(updateMutate).toHaveBeenCalledWith({ id: 99, body: { allow_social_actions: false } });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // A player with no saved settings (#5839)
+  // -------------------------------------------------------------------------
+
+  describe('with no saved settings', () => {
+    function withNoRow(saved: { id?: number } = mockPreferenceNoId) {
+      const mocks = setupDefaultMocks();
+      vi.mocked(queries.useConsentPreference).mockReturnValue({
+        data: mockPreferenceNoId,
+        isLoading: false,
+        refetch: vi.fn().mockResolvedValue({ data: saved }),
+      } as unknown as ReturnType<typeof queries.useConsentPreference>);
+      mocks.createMutateAsync.mockResolvedValue({ id: 99, tenure: 1, allow_social_actions: true });
+      return mocks;
+    }
+
+    async function openPage() {
+      renderWithProviders(<PrivacyPage />);
+      fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
+      return waitFor(() => screen.getAllByTestId('mock-select'));
+    }
+
+    it('draws each category with its default and writes nothing', async () => {
+      const { createMutateAsync, upsertMutate, updateMutate } = withNoRow();
+
+      const selects = await openPage();
+
+      expect(selects).toHaveLength(3);
+      expect(within(selects[0]).getByText('Default (Everyone)')).toBeInTheDocument();
+      expect(within(selects[2]).getByText('Default (Ask first)')).toBeInTheDocument();
+      expect(createMutateAsync).not.toHaveBeenCalled();
+      expect(upsertMutate).not.toHaveBeenCalled();
+      expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    it('lists the barred person and lets them back in without saving a row', async () => {
+      const { createMutateAsync, removeBlacklistMutate } = withNoRow();
+      vi.mocked(queries.useBlacklist).mockImplementation(
+        (_tenure, categoryId) =>
+          ({
+            data: {
+              count: categoryId === 20 ? 1 : 0,
+              results:
+                categoryId === 20
+                  ? [{ id: 7, blocked_tenure: 2, blocked_tenure_name: 'Hobb', category: 20 }]
+                  : [],
+            },
+            isLoading: false,
+          }) as unknown as ReturnType<typeof queries.useBlacklist>
+      );
+      await openPage();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove Hobb from blacklist' }));
+
+      expect(removeBlacklistMutate).toHaveBeenCalledWith({
+        id: 7,
+        ownerTenureId: 1,
+        categoryId: 20,
+      });
+      expect(createMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('makes one row for two quick changes', async () => {
+      const { createMutateAsync, upsertMutate } = withNoRow();
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+      fireEvent.change(selects[1], { target: { value: 'rivals' } });
+
+      await waitFor(() => expect(upsertMutate).toHaveBeenCalledTimes(2));
+      expect(createMutateAsync).toHaveBeenCalledTimes(1);
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: 99,
+        category: 10,
+        mode: 'allowlist',
+      });
+      expect(upsertMutate).toHaveBeenCalledWith({ preference: 99, category: 20, mode: 'rivals' });
+    });
+
+    it('shuts a category while the row is being saved', async () => {
+      const { createMutateAsync } = withNoRow();
+      createMutateAsync.mockReturnValue(new Promise(() => {}));
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+
+      await waitFor(() => expect(selects[0]).toBeDisabled());
+      expect(selects[1]).toBeEnabled();
+    });
+
+    it('uses a row that was made since the page was read', async () => {
+      const { createMutateAsync, upsertMutate } = withNoRow({ id: 12 });
+      const selects = await openPage();
+
+      fireEvent.change(selects[0], { target: { value: 'allowlist' } });
+
+      await waitFor(() => expect(upsertMutate).toHaveBeenCalledTimes(1));
+      expect(upsertMutate).toHaveBeenCalledWith({
+        preference: 12,
+        category: 10,
+        mode: 'allowlist',
+      });
+      expect(createMutateAsync).not.toHaveBeenCalled();
     });
   });
 });

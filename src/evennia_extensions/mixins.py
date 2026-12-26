@@ -14,6 +14,8 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db import transaction
 from django.utils.functional import cached_property as django_cached_property
 
+from evennia_extensions.cached_property import PoppedCachedProperty
+
 _DEFERRED_RELATED_CACHE_FIELD = object()
 
 
@@ -22,16 +24,21 @@ def clear_django_cached_properties(obj) -> None:
 
     The single implementation behind ``CachedPropertiesMixin.clear_cached_properties``
     and ``Account.clear_cached_properties`` — walk the MRO, find both descriptor
-    kinds, pop their names from the instance ``__dict__``.
+    kinds, pop their names from the instance ``__dict__``. A ``PoppedCachedProperty``
+    drops its own value, so a read of it already in progress does not put the old rows
+    back (#5370).
     """
-    names = [
-        name
+    cached = [
+        (name, attr)
         for klass in type(obj).__mro__
         for name, attr in klass.__dict__.items()
         if isinstance(attr, (functools_cached_property, django_cached_property))
     ]
-    for name in names:
-        obj.__dict__.pop(name, None)
+    for name, attr in cached:
+        if isinstance(attr, PoppedCachedProperty):
+            attr.drop(obj)
+        else:
+            obj.__dict__.pop(name, None)
 
 
 def _clear_again(objects: list[object]) -> None:

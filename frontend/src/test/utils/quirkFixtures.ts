@@ -3,7 +3,12 @@
 import type { Quirk } from '@/quirks/types';
 
 /** An active like that only its own player can read. */
-export function makeQuirk(overrides: Partial<Quirk> = {}): Quirk {
+export function makeQuirk(
+  overrides: Omit<Partial<Quirk>, 'public_reach'> & {
+    // A private row sends an empty string; the schema types only the two words.
+    public_reach?: Quirk['public_reach'] | '';
+  } = {}
+): Quirk {
   return {
     id: 1,
     kind: 'like',
@@ -17,5 +22,5 @@ export function makeQuirk(overrides: Partial<Quirk> = {}): Quirk {
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
     ...overrides,
-  };
+  } as Quirk;
 }

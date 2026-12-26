@@ -116,7 +116,7 @@ describe('MyStoryOffersPage', () => {
 
   it('renders page heading', () => {
     render(<MyStoryOffersPage />, { wrapper: createWrapper() });
-    expect(screen.getByText('My Story Offers')).toBeInTheDocument();
+    expect(screen.getByText('Story Offers')).toBeInTheDocument();
   });
 
   it('renders Pending and Decided tabs', () => {

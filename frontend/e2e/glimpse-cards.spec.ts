@@ -396,7 +396,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await expect(tone.locator('.lead-in')).toHaveCount(0);
     // A part with no explanation keeps its lead-in.
     const trigger = page.locator('fieldset.part', { has: page.locator('#glimpse-axis-trigger') });
-    await expect(trigger.locator('.lead-in')).toHaveText('The Circumstances Around Your Glimpse:');
+    await expect(trigger.locator('.lead-in')).toHaveText('The Circumstances Around the Glimpse:');
     await shot(page, info, 'stage-explanation-under-tone.png', tone);
     seen("Tone's explanation on the stage", await tone.locator('p.explain').innerText());
     seen("Tone's lead-in lines", await tone.locator('.lead-in').count());
@@ -506,7 +506,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await page.goto(`/characters/${seed.later_entry_id}`);
     await page.getByRole('button', { name: 'Magic', exact: true }).click();
     // A Glimpse left for later reads as unwritten, with no line about memory.
-    await expect(page.getByText('You have not looked into your own aura yet.')).toBeVisible();
+    await expect(page.getByText('No Glimpse yet.')).toBeVisible();
     await expect(page.getByText('No memory of the Glimpse.')).toHaveCount(0);
     await expect(page.getByText('Blacked out during the Glimpse.')).toHaveCount(0);
     await shot(page, info, 'sheet-later-unwritten.png');
@@ -527,7 +527,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     const confirm = dialog.getByTestId('glimpse-confirm');
     await expect(confirm).toContainText('Trigger: Crisis');
     await expect(confirm).toContainText('Tone: Wonder');
-    await expect(confirm).toContainText('These answers are final.');
+    await expect(confirm).toContainText('Answers are final.');
     await shot(page, info, 'sheet-confirm-answers.png', dialog);
     await dialog.getByTestId('glimpse-confirm-save').click();
     await expect(confirm).toHaveCount(0);
@@ -566,7 +566,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     ]);
 
     // After the story is written, a part left unanswered is still open and gives its card.
-    await dialog.getByLabel('Your Story').fill('It began with the bells.');
+    await dialog.getByLabel('Story', { exact: true }).fill('It began with the bells.');
     await dialog.getByTestId('glimpse-save-story').click();
     await expect.poll(async () => (await sheet()).magic.aura.can_finish_glimpse).toBe(true);
     await dialog.getByText('Consequence: what did it leave behind?').click();
@@ -670,10 +670,10 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     const editor = page.getByTestId('glimpse-editor-dialog');
     await expect(editor.getByText('Trigger: what was happening?')).toBeVisible();
     await expect(editor.getByText('Consequence: what did it leave behind?')).toBeVisible();
-    await expect(editor.getByText('The Reflection: what did you see in yourself?')).toHaveCount(0);
+    await expect(editor.getByText('The Reflection: what was seen within?')).toHaveCount(0);
     await expect(editor.getByText('Tone: how did it feel?')).toHaveCount(0);
     // The Choosing's one answer is another path's, so this character is not asked it.
-    await expect(editor.getByText('The Choosing: how did it claim you?')).toHaveCount(0);
+    await expect(editor.getByText('The Choosing: how did it take hold?')).toHaveCount(0);
     await shot(page, info, 'sheet-blacked-out-editor.png');
     const blackedOut = await write();
     expect(blackedOut.status()).toBe(400);

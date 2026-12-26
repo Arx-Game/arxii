@@ -22,6 +22,8 @@ cost, and the finished sheet holds it.
 
 from __future__ import annotations
 
+from django.test import tag
+
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import FinalTouchesPrompt, OfferArrival, OfferChapter
 from world.character_creation.factories import DistinctionOfferFactory
@@ -95,6 +97,26 @@ class TheEnemyACardStartsYouWith(FinalizationTestMixin, JourneyCase):
             self._draft_url(), {"draft_data": {"enemy": enemy}}, format="json"
         )
         self.assertEqual(response.status_code, 200, response.content)
+
+    @tag("regression")
+    def test_an_enemy_named_before_how_badly_is_chosen_is_saved_with_the_page(self) -> None:
+        """Regression for a stage that saved nothing the player typed from the moment they
+        named an enemy until they chose how badly. An unfinished answer pays nothing."""
+        self.assertEqual(self._sync(self.grudge_offer).status_code, 200)
+        before = self._payload()
+        enemy = {"kind": "person", "organization_id": None, "name": "Marrow", "degree": ""}
+
+        response = self.client.patch(
+            self._draft_url(),
+            {"draft_data": {"enemy": enemy, "background": "Born on a barge."}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        saved = self._payload()
+        self.assertEqual(saved["draft_data"]["enemy"]["name"], "Marrow")
+        self.assertEqual(saved["draft_data"]["background"], "Born on a barge.")
+        self.assertEqual(saved["cg_points_spent"], before["cg_points_spent"])
 
     def test_an_enemy_counts_only_while_a_card_asks_for_one(self) -> None:
         before = self._payload()

@@ -12,10 +12,12 @@ if TYPE_CHECKING:
 
 
 def get_dream_space(*, room: ObjectDB) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
-    """Return the dream room for a physical waking room.
+    """Return the dream room perceived from ``room``.
 
-    Returns the DreamReflection's dream_room if one exists and is active;
-    falls back to the liminal dream room (#2287) if not.
+    A room of the dream itself (a reflection's dream room or deeper dream, where
+    ``descend`` and ``ascend`` put a dreamer) is perceived as it is. A waking room
+    gives its DreamReflection's dream_room if one exists and is active, and the
+    liminal dream room (#2287) if not.
 
     Returns an **ObjectDB** deliberately, even though `DreamReflection.dream_room`
     is a RoomProfile since #2608: three of the four callers (`look` perception,
@@ -25,17 +27,23 @@ def get_dream_space(*, room: ObjectDB) -> ObjectDB | None:  # noqa: OBJECTDB_PAR
     back the profile would push a `.objectdb` hop onto the majority.
 
     Args:
-        room: An ObjectDB room instance (the physical waking room) — the
-            caller almost always holds ``character.location``.
+        room: An ObjectDB room instance — the caller almost always holds
+            ``character.location``.
 
     Returns:
         The ObjectDB dream room to perceive, or None on an unseeded database.
     """
+    from django.db.models import Q  # noqa: PLC0415
+
     from world.dreams.models import DreamReflection  # noqa: PLC0415
 
     reflection = DreamReflection.objects.for_waking_room(room)
     if reflection is not None:
         return reflection.dream_room.objectdb
+    if DreamReflection.objects.filter(
+        Q(dream_room_id=room.pk) | Q(descent_target_id=room.pk), is_active=True
+    ).exists():
+        return room
     from world.vitals.services import get_dream_room  # noqa: PLC0415
 
     return get_dream_room()
@@ -51,6 +59,30 @@ def _character_location(sheet: CharacterSheet | None) -> ObjectDB | None:
     return character.location
 
 
+def active_dreamwalk_of(sheet: CharacterSheet) -> DreamwalkPresence | None:
+    """The stored dreamwalk of ``sheet``, with its host, or None.
+
+    Always reads the row. ``sheet.dreamwalk_presence`` stays remembered on the shared sheet
+    after the row is gone (#5710), so nothing reads the walk through it.
+    """
+    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
+
+    return DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
+
+
+def dreamwalk_host_of(sheet: CharacterSheet) -> CharacterSheet | None:
+    """The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.
+
+    The stored walk outlasts a host who wakes, and then the walker is back in their own dream.
+    """
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    presence = active_dreamwalk_of(sheet)
+    if presence is None or not perceives_dreamside(presence.host):
+        return None
+    return presence.host
+
+
 def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
     """The dreamspace this sheet perceives, honouring an active dreamwalk.
 
@@ -59,14 +91,11 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
     dream-engagement wake gate) must route through here so telnet and web
     never disagree.
     """
-    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
-    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
-
     if sheet is None:
         return None
-    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
-    if presence is not None and perceives_dreamside(presence.host):
-        host_location = _character_location(presence.host)
+    host = dreamwalk_host_of(sheet)
+    if host is not None:
+        host_location = _character_location(host)
         if host_location is not None:
             return get_dream_space(room=host_location)
     own_location = _character_location(sheet)
@@ -78,16 +107,17 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
 def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     """Other dreamside sheets resolving to the same dreamspace as ``sheet``.
 
-    Resolves the anchor sheet (the host being dreamwalked to, or ``sheet``
-    itself when not walking), then a single query for every sheet anchored
-    on it (the anchor plus anyone dreamwalking to the anchor) — no queries
-    in a loop.
+    Resolves the anchor sheet (the dreaming host being dreamwalked to, or ``sheet``
+    itself when not walking or once that host has woken, #5710), then a single
+    query for every sheet anchored on it (the anchor plus anyone dreamwalking
+    to the anchor) — no queries in a loop.
 
     Also includes dreamside sheets sharing the anchor's *waking* room
     (#3003 finding 3) — two characters asleep in the same physical room share
     a dreamspace automatically, no dreamwalk needed (see ``DreamwalkAction``'s
     docstring and ``docs/systems/dreams.md``). That same-room membership is
-    only well-defined when the room has a real ``DreamReflection``: the
+    only well-defined when the room has a real ``DreamReflection`` or is itself
+    the dream room perceived: the
     liminal placeholder fallback (``ensure_dream_room``) is shared by every
     unreflected sleeper in the game, so "same dreamspace" there would be
     unbounded — this is the real constraint the anchor/presence-only query
@@ -96,18 +126,19 @@ def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     from django.db.models import Q  # noqa: PLC0415
 
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.dreams.models import DreamReflection, DreamwalkPresence  # noqa: PLC0415
+    from world.dreams.models import DreamReflection  # noqa: PLC0415
     from world.vitals.services import perceives_dreamside  # noqa: PLC0415
 
     target = dreamspace_for(sheet)
     if target is None:
         return []
-    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
-    anchor = presence.host if presence is not None else sheet
+    anchor = dreamwalk_host_of(sheet) or sheet
     filters = Q(pk=anchor.pk) | Q(dreamwalk_presence__host=anchor)
 
     anchor_location = _character_location(anchor)
-    if anchor_location is not None and DreamReflection.objects.for_waking_room(anchor_location):
+    if anchor_location is not None and (
+        target.pk == anchor_location.pk or DreamReflection.objects.for_waking_room(anchor_location)
+    ):
         filters |= Q(character__db_location_id=anchor_location.pk)
 
     candidates = CharacterSheet.objects.filter(filters).exclude(pk=sheet.pk)
@@ -147,9 +178,7 @@ def announce_dreamwalk_arrival(walker: CharacterSheet) -> None:
 
 def end_dreamwalk(sheet: CharacterSheet) -> ObjectDB | None:
     """Clear any dreamwalk and return the host's location (the wake escape lever)."""
-    from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
-
-    presence = DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
+    presence = active_dreamwalk_of(sheet)
     if presence is None:
         return None
     destination = _character_location(presence.host)
@@ -172,18 +201,12 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     reintroduce a query-per-row scan — and they reuse the existing bond
     logic rather than re-deriving Thread/soul-tether rules in bulk.
 
-    The "active" predicate mirrors the canonical one in
-    ``world.conditions.services.get_active_conditions`` (kept in sync with
-    ``world.conditions.handlers.is_active_at`` per that module's own comment):
-    a condition counts as active if it is not suppressed, OR its temporary
-    suppression window has already lapsed.
+    Which conditions count is ``world.conditions.services.in_force_q``.
     """
-    from django.db.models import Q  # noqa: PLC0415
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.vitals.constants import (  # noqa: PLC0415
         SLEEPING_CONDITION_NAME,
         CharacterLifeState,
@@ -193,10 +216,7 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
         ConditionInstance.objects.filter(
             condition__name__in=(SLEEPING_CONDITION_NAME, UNCONSCIOUS_CONDITION_NAME),
         )
-        .filter(
-            Q(is_suppressed=False)
-            | Q(suppressed_until__isnull=False, suppressed_until__lt=timezone.now())
-        )
+        .filter(in_force_q())
         .values_list("target_id", flat=True)
     )
     candidates = (

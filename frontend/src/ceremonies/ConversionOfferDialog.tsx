@@ -52,8 +52,7 @@ export function ConversionOfferDialog({ offer, open, onOpenChange }: ConversionO
           <DialogTitle>A conversion is offered to {offer.presented_being_name}</DialogTitle>
           <DialogDescription>
             {offer.honoree_name} is named to convert to {offer.presented_being_name} at{' '}
-            {offer.ceremony_location_name}. Accepting makes the conversion public; declining leaves
-            the rite unanswered.
+            {offer.ceremony_location_name}. Accepting makes the conversion public.
           </DialogDescription>
         </DialogHeader>
 
@@ -73,7 +72,7 @@ export function ConversionOfferDialog({ offer, open, onOpenChange }: ConversionO
             data-testid="conversion-offer-respond-error"
             className="rounded-md border border-red-600/60 bg-red-950/40 p-3 text-sm font-medium text-red-200"
           >
-            {respond.error?.message || 'Your answer did not land; please try again.'}
+            {respond.error?.message || 'Your answer was not sent. Try again.'}
           </div>
         ) : null}
 

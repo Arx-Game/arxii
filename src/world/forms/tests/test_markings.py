@@ -1,9 +1,7 @@
-"""Body markings (#2985): grant seam, layer-walk visibility, show/conceal.
+"""Body markings (#2985): what a viewer may not see, and the copy from a draft.
 
-The journey: grant → covered by clothing → hidden from observers (self/staff see
-ground truth) → show bares it (the covering layers are worn open) → dressing
-re-closes them → conceal tucks it away by hand. Markings hold no state; the
-worn layers do. Plus the disguise-overlay leak guard.
+What clothes and a disguise keep from other viewers. Baring, covering and the garments that
+hide nothing are in ``integration_tests/test_baring_a_marking_journeys.py``.
 """
 
 from django.test import TestCase, tag
@@ -12,8 +10,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.forms.constants import MarkingKind, MarkingSource
 from world.forms.factories import CharacterFormFactory
 from world.forms.models import (
-    CharacterForm,
-    CharacterFormState,
     DetailsBox,
     FormMarking,
     FormType,
@@ -48,37 +44,6 @@ def _wear(sheet, region, *, revealing=False, layer=EquipmentLayer.BASE):
     return instance
 
 
-class GrantMarkingTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.sheet = CharacterSheetFactory()
-
-    def test_grant_creates_true_form_and_state_when_absent(self):
-        assert not CharacterForm.objects.filter(character=self.sheet).exists()
-        marking = grant_marking(
-            self.sheet,
-            body_region=BodyRegion.TORSO,
-            kind=MarkingKind.TATTOO,
-            name="a coiled serpent tattoo",
-            source=MarkingSource.CHARGEN,
-        )
-        form = CharacterForm.objects.get(character=self.sheet, form_type=FormType.TRUE)
-        assert marking.form_id == form.pk
-        state = CharacterFormState.objects.get(character=self.sheet)
-        assert state.active_form_id == form.pk
-
-    def test_grant_reuses_existing_true_form(self):
-        form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
-        marking = grant_marking(
-            self.sheet,
-            body_region=BodyRegion.FACE,
-            kind=MarkingKind.SCAR,
-            name="a duelist's scar",
-        )
-        assert marking.form_id == form.pk
-        assert CharacterForm.objects.filter(character=self.sheet).count() == 1
-
-
 class MarkingVisibilityTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -92,10 +57,6 @@ class MarkingVisibilityTests(TestCase):
             name="a coiled serpent tattoo",
         )
 
-    def test_bare_skin_shows_marking(self):
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
-
     def test_nonrevealing_garment_conceals(self):
         _wear(self.sheet, BodyRegion.TORSO)
         assert visible_markings_for(self.character, observer=self.observer) == []
@@ -104,36 +65,6 @@ class MarkingVisibilityTests(TestCase):
         _wear(self.sheet, BodyRegion.TORSO)
         visible = visible_markings_for(self.character, observer=self.character)
         assert self.marking in visible
-
-    def test_revealing_garment_exposes_marking(self):
-        _wear(self.sheet, BodyRegion.TORSO, revealing=True)
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
-
-    def test_revealing_cut_silhouette_exposes_marking(self):
-        """A plunging cut bares the skin even on a non-revealing template (#2985)."""
-        from world.items.models import Silhouette, WearFamily
-
-        worn = _wear(self.sheet, BodyRegion.TORSO)
-        assert visible_markings_for(self.character, observer=self.observer) == []
-        plunging = Silhouette.objects.create(
-            name="plunging bodice",
-            wear_family=WearFamily.TORSO_GARMENT,
-            exposes_beneath=True,
-        )
-        worn.silhouette = plunging
-        worn.save(update_fields=["silhouette"])
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
-
-    def test_garment_elsewhere_does_not_conceal(self):
-        _wear(self.sheet, BodyRegion.LEFT_LEG)
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
-
-    def test_no_form_returns_empty(self):
-        stranger = CharacterSheetFactory().character
-        assert visible_markings_for(stranger, observer=self.observer) == []
 
     def test_unpierced_overlay_presents_overlay_markings(self):
         """A disguise never leaks the real form's markings (#2985 leak guard)."""
@@ -216,104 +147,6 @@ class KitCoveredMarkingTests(TestCase):
     @staticmethod
     def _key(marking):
         return marking_detail_key(marking.pk)
-
-
-class ShowConcealMarkingTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.sheet = CharacterSheetFactory()
-        cls.character = cls.sheet.character
-        cls.observer = CharacterSheetFactory().character
-        cls.marking = grant_marking(
-            cls.sheet,
-            body_region=BodyRegion.TORSO,
-            kind=MarkingKind.BRAND,
-            name="a crescent brand",
-        )
-        cls.shirt = _wear(cls.sheet, BodyRegion.TORSO)
-
-    def test_show_bares_concealed_marking(self):
-        from actions.definitions.fashion import RevealAction
-        from world.items.models import EquippedItem
-
-        result = RevealAction().run(actor=self.character, marking_id=self.marking.pk)
-        assert result.success, result.message
-        # The state lives on the covering garment, not the marking.
-        assert EquippedItem.objects.filter(
-            item_instance=self.shirt, opened_at__isnull=False
-        ).exists()
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
-
-    def test_show_rejects_uncovered_marking(self):
-        from actions.definitions.fashion import RevealAction
-
-        bare = grant_marking(
-            self.sheet,
-            body_region=BodyRegion.FACE,
-            kind=MarkingKind.SCAR,
-            name="a duelist's scar",
-        )
-        result = RevealAction().run(actor=self.character, marking_id=bare.pk)
-        assert not result.success
-
-    def test_show_rejects_foreign_marking(self):
-        from actions.definitions.fashion import RevealAction
-
-        other = grant_marking(
-            CharacterSheetFactory(),
-            body_region=BodyRegion.TORSO,
-            kind=MarkingKind.TATTOO,
-            name="someone else's ink",
-        )
-        result = RevealAction().run(actor=self.character, marking_id=other.pk)
-        assert not result.success
-
-    def test_conceal_closes_the_shown_marking_back_up(self):
-        from actions.definitions.fashion import CoverUpAction, RevealAction
-
-        RevealAction().run(actor=self.character, marking_id=self.marking.pk)
-        result = CoverUpAction().run(actor=self.character, marking_id=self.marking.pk)
-        assert result.success, result.message
-        assert visible_markings_for(self.character, observer=self.observer) == []
-
-    def test_conceal_honest_when_nothing_covers(self):
-        from actions.definitions.fashion import CoverUpAction
-
-        bare = grant_marking(
-            self.sheet,
-            body_region=BodyRegion.FACE,
-            kind=MarkingKind.RUNE,
-            name="a pale rune",
-        )
-        result = CoverUpAction().run(actor=self.character, marking_id=bare.pk)
-        assert not result.success
-
-    def test_dressing_recloses_the_opened_layers(self):
-        from actions.definitions.fashion import RevealAction
-        from world.items.services.equip import equip_item
-
-        RevealAction().run(actor=self.character, marking_id=self.marking.pk)
-        template = ItemTemplateFactory()
-        TemplateSlotFactory(
-            template=template, body_region=BodyRegion.TORSO, equipment_layer=EquipmentLayer.OUTER
-        )
-        cloak = ItemInstanceFactory(template=template, holder_character_sheet=self.sheet)
-        equip_item(
-            character_sheet=self.sheet,
-            item_instance=cloak,
-            body_region=BodyRegion.TORSO,
-            equipment_layer=EquipmentLayer.OUTER,
-        )
-        assert visible_markings_for(self.character, observer=self.observer) == []
-
-    def test_show_body_region_works_for_markings_too(self):
-        from actions.definitions.fashion import RevealAction
-
-        result = RevealAction().run(actor=self.character, body_region=BodyRegion.TORSO)
-        assert result.success, result.message
-        visible = visible_markings_for(self.character, observer=self.observer)
-        assert self.marking in visible
 
 
 class DraftMarkingMaterializationTests(TestCase):

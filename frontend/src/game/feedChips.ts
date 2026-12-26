@@ -79,7 +79,7 @@ export const KIND_LABELS: Record<FeedKind, string> = {
   whisper: 'Whispers',
   action: 'Actions and outcomes',
   arrive: 'Arrivals and departures',
-  move: 'Your own movement',
+  move: 'Own movement',
   ambience: 'Ambient flavour',
   vision: 'Visions',
   look: 'Look results',

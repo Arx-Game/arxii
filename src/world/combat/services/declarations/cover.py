@@ -11,6 +11,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
@@ -38,10 +39,7 @@ def declare_cover(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot cover: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:

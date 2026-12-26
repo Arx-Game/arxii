@@ -13,11 +13,11 @@ export function ForcedEscapeBanner() {
     <div
       role="alert"
       className={cn(
-        'rounded-md border px-4 py-3 text-center text-lg font-semibold tracking-wide',
+        'rounded-md border px-4 py-3 text-center text-lg font-semibold',
         'animate-pulse border-red-600/70 bg-red-950/50 text-red-200'
       )}
     >
-      You cannot win this fight; you must run.
+      You cannot win this fight. Run.
     </div>
   );
 }

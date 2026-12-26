@@ -128,7 +128,6 @@ export function AuthorSecretDialog({ subjectId, secret, trigger }: AuthorSecretD
               onChange={(e) => setContent(e.target.value)}
               rows={4}
               className="resize-y"
-              placeholder="The secret itself, as narrated."
             />
           </div>
           <div className="space-y-2">
@@ -170,7 +169,6 @@ export function AuthorSecretDialog({ subjectId, secret, trigger }: AuthorSecretD
               onChange={(e) => setConsequences(e.target.value)}
               rows={3}
               className="resize-y"
-              placeholder="What happens if it surfaces."
             />
           </div>
           <div className="flex items-center gap-2">

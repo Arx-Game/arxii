@@ -53,14 +53,12 @@ export function WhisperReceiverPicker({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Whisper to…</DialogTitle>
-          <DialogDescription>
-            {targetName} hears this. Choose anyone else who should overhear it.
-          </DialogDescription>
+          <DialogDescription>{targetName} hears this.</DialogDescription>
         </DialogHeader>
 
         {candidates.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground" data-testid="whisper-picker-empty">
-            No one else is present to overhear.
+            No one else is here.
           </p>
         ) : (
           <ul className="max-h-64 space-y-2 overflow-y-auto" data-testid="whisper-picker-list">

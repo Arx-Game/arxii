@@ -113,7 +113,7 @@ class _ACrowdedAura(_Attested):
 
     def shares_of(self, character) -> dict[str, Decimal]:
         """Her aura as her own sheet shows it, by affinity name."""
-        response = self.rest(character).get(AURAS_URL, {"character": character.sheet_data.pk})
+        response = self.api_as(character).get(AURAS_URL, {"character": character.sheet_data.pk})
         self.assertEqual(response.status_code, 200, response.content)
         return {
             row["affinity_name"]: Decimal(row["percent"]) for row in response.json()[0]["shares"]

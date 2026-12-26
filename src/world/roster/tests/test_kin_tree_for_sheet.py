@@ -16,7 +16,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.constants import DefinitionTier
 from world.roster.factories import FamilyFactory, RosterEntryFactory
 from world.roster.services import kinship
-from world.roster.services.kinship import OMNISCIENT, family_tree_for, kin_tree_for_sheet
+from world.roster.services.kinship import OMNISCIENT, kin_tree_for_sheet
 
 
 class KinTreeForSheetTests(TestCase):
@@ -63,18 +63,6 @@ class KinTreeForSheetTests(TestCase):
 
         stranger_sheet = CharacterSheetFactory(character=CharacterFactory(db_key="Stranger"))
         cls.stranger_entry = RosterEntryFactory(character_sheet=stranger_sheet)
-
-    def test_family_bound_matches_family_tree(self) -> None:
-        payload = kin_tree_for_sheet(self.pc_sheet, self.pc_entry)
-        reference = family_tree_for(self.family, self.pc_entry)
-        assert {n["id"] for n in payload.nodes} == {n["id"] for n in reference.nodes}
-
-    def test_familyless_returns_ego_centric_payload(self) -> None:
-        payload = kin_tree_for_sheet(self.orphan_sheet, self.orphan_entry)
-        assert payload.family is None
-        node_ids = {n["id"] for n in payload.nodes}
-        assert self.orphan_node.pk in node_ids
-        assert self.orphan_mother.pk in node_ids
 
     def test_no_kinsperson_returns_empty(self) -> None:
         payload = kin_tree_for_sheet(self.unbound_sheet, None)

@@ -35,6 +35,7 @@ from evennia.objects.models import ObjectDB
 
 from world.items.exceptions import InsufficientMaterials
 from world.items.models import ItemInstance
+from world.items.trade.services import take_off_the_table
 
 if TYPE_CHECKING:
     pass  # no TYPE_CHECKING-only imports needed right now
@@ -161,7 +162,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
     Follows the codebase's canonical SharedMemoryModel mutation pattern (ADR-0008):
     mutate the Python attribute, then ``.save(update_fields=)``; a depleted instance goes
     through ``destroy_consumed_item_instance`` (soft- or hard-delete, never a bare
-    ``.delete()``).
+    ``.delete()``). A stack that is only lowered leaves an open trade too (#5758).
     Never uses ``F("quantity") - n`` with ``.update()`` — that would leave
     in-memory cached instances stale.
 
@@ -175,6 +176,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
 
     from world.items.services.usage import destroy_consumed_item_instance  # noqa: PLC0415
 
+    lowered: list[ItemInstance] = []
     with transaction.atomic():
         for inst, amount in allocations:
             if inst.natural_weapon_gift_id is not None:
@@ -188,6 +190,9 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
                 destroy_consumed_item_instance(inst, note="Consumed as a material.")
             else:
                 inst.save(update_fields=["quantity"])
+                lowered.append(inst)
+        # A stack that paid twice can be lowered first and used up after.
+        take_off_the_table(*(inst for inst in lowered if inst.quantity))
 
 
 @contextmanager

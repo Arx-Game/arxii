@@ -53,14 +53,12 @@ it('is collapsed by default and seals the featured moment until revealed', async
 
   // Section header appears, but the sealed cards stay hidden while collapsed.
   const header = await screen.findByRole('button', { name: /Highlight Reel/ });
-  expect(
-    screen.queryByRole('button', { name: /Top moment of this scene/ })
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Reveal top moment/ })).not.toBeInTheDocument();
 
   // Open the section: sealed featured + index entries appear, but no pose content yet.
   await userEvent.click(header);
-  expect(screen.getByRole('button', { name: /Top moment of this scene/ })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Moment #1/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Reveal top moment/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Reveal moment 1/ })).toBeInTheDocument();
   expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
   expect(mockFetchInteraction).not.toHaveBeenCalled();
 });
@@ -72,7 +70,7 @@ it('reveals a pose only when its sealed card is opened', async () => {
   renderReel();
 
   await userEvent.click(await screen.findByRole('button', { name: /Highlight Reel/ }));
-  await userEvent.click(screen.getByRole('button', { name: /Top moment of this scene/ }));
+  await userEvent.click(screen.getByRole('button', { name: /Reveal top moment/ }));
 
   await waitFor(() => expect(mockFetchInteraction).toHaveBeenCalledWith(11));
   expect(await screen.findByTestId('pose-unit')).toHaveTextContent('pose 11');

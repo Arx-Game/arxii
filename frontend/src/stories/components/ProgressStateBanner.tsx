@@ -8,7 +8,9 @@
  * in-session" context surface; the actual run-control actions are F2.
  *
  * DATA SOURCE:
- *   useMyActiveStories() → GET /api/stories/my-active/, keyed by story_id
+ *   `progress`, the entry the server puts on the story for its Lead GM and staff
+ *   (#5764), who take no part in the story and so are not in their own dashboard.
+ *   Without it, useMyActiveStories() → GET /api/stories/my-active/, keyed by story_id
  *   across the three owner arrays. Each entry now carries the authoritative
  *   `progress_status` (the backbone ProgressStatus pointer state:
  *   active/waiting_for_gm/resting/completed — ledger (e)) alongside the
@@ -117,12 +119,13 @@ function statusCopy(entry: MyActiveStoryEntry): string {
 interface ProgressStateBannerProps {
   storyId: number;
   owner: StoryOwner;
+  progress?: MyActiveStoryEntry | null;
 }
 
-export function ProgressStateBanner({ storyId, owner }: ProgressStateBannerProps) {
-  const { data, isLoading } = useMyActiveStories();
+export function ProgressStateBanner({ storyId, owner, progress }: ProgressStateBannerProps) {
+  const { data, isLoading } = useMyActiveStories({ optional: true });
 
-  if (isLoading) {
+  if (isLoading && !progress) {
     return (
       <div
         className="mb-4 h-12 animate-pulse rounded-md border border-border bg-muted/40"
@@ -132,11 +135,10 @@ export function ProgressStateBanner({ storyId, owner }: ProgressStateBannerProps
     );
   }
 
-  const entry: MyActiveStoryEntry | undefined = data
-    ? [...data.character_stories, ...data.group_stories, ...data.global_stories].find(
-        (e) => e.story_id === storyId
-      )
-    : undefined;
+  const mine = data
+    ? [...data.character_stories, ...data.group_stories, ...data.global_stories]
+    : [];
+  const entry = progress ?? mine.find((e) => e.story_id === storyId);
 
   // No active-progress row for this story (UNASSIGNED, not started, or not
   // among the GM's active stories). Calm note — NOT an error.

@@ -23,17 +23,24 @@ several more options for customizing the Guest account system.
 """
 
 import contextlib
+from functools import partial
+from typing import Any
 
 from django.conf import settings
 from django.utils.functional import cached_property
 import evennia
 from evennia.accounts.accounts import DefaultAccount, DefaultGuest
-from evennia.utils.utils import make_iter
+from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils import logger
+from evennia.utils.utils import lazy_property, make_iter
 
 from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
+from core.outgoing import send
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
+from evennia_extensions.ban_list import REFUSED_LINE, is_banned
+from evennia_extensions.nicks import NickHandler
 
 TELNET_BLOCKED_BY_2FA_MESSAGE = (
     "This account refuses telnet sign-in while two-factor authentication is on. "
@@ -113,6 +120,11 @@ class Account(DefaultAccount):
     """
 
     @classmethod
+    def is_banned(cls, **kwargs) -> bool:
+        """Evennia asks here before it makes an account on telnet; the one ban check answers."""
+        return is_banned(kwargs.get("username", ""), kwargs.get("ip", ""))
+
+    @classmethod
     def authenticate(cls, username, password, ip="", **kwargs):
         """Telnet password sign-in, with the opt-in 2FA block (#3591, ADR-0266).
 
@@ -131,6 +143,11 @@ class Account(DefaultAccount):
         """
         from allauth.mfa.utils import is_mfa_enabled
 
+        if cls.is_banned(username=username, ip=ip):
+            # Evennia would count this as a failed password, and after a few of those it turns
+            # the address away for five minutes, which ``unban`` could not lift (#5679).
+            logger.log_sec(f"Sign-in refused (banned): {username} (IP: {ip}).")
+            return None, [REFUSED_LINE]
         account, errors = super().authenticate(username, password, ip=ip, **kwargs)
         if account is None:
             return account, errors
@@ -142,6 +159,15 @@ class Account(DefaultAccount):
                 account.at_failed_login(session)
             return None, [TELNET_BLOCKED_BY_2FA_MESSAGE]
         return account, errors
+
+    def msg(self, *args: Any, **kwargs: Any) -> None:
+        """Send a message to the account's sessions, on commit inside ``sent_on_commit``."""
+        send(partial(super().msg, *args, **kwargs))
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
 
     @property
     def player_data(self):
@@ -188,33 +214,6 @@ class Account(DefaultAccount):
         from world.roster.models import RosterEntry
 
         return frozenset(RosterEntry.objects.for_account(self).character_ids())
-
-    @cached_property
-    def cached_primary_persona_ids(self) -> list[int]:
-        """IDs of PRIMARY personas this account is currently playing.
-
-        Cached on the AccountDB instance — Evennia's identity map shares
-        the same Account object across requests in a process, so this list
-        survives the request boundary. Used by visibility filters and
-        serializer contexts that need the caller's persona set.
-
-        Invalidation: any RosterTenure save (create, ``end_date`` mutation,
-        any other change) clears this cache automatically via
-        ``RosterTenure.related_cache_fields``. The PRIMARY-persona invariant
-        is one-per-sheet for life, so persona-type changes are not a normal
-        churn surface; if a future code path mutates ``persona_type`` on a
-        sheet that already has an active tenure, that path needs to clear
-        this cache explicitly via ``account.clear_cached_properties()``.
-        """
-        from world.roster.selectors import played_by
-        from world.scenes.constants import PersonaType
-        from world.scenes.models import Persona
-
-        return list(
-            Persona.objects.filter(played_by(self), persona_type=PersonaType.PRIMARY)
-            .values_list("id", flat=True)
-            .distinct()
-        )
 
     @cached_property
     def cached_roster_entries(self) -> list:
@@ -265,8 +264,8 @@ class Account(DefaultAccount):
     def cached_persona_ids(self) -> list[int]:
         """Every persona id, of any ``PersonaType``, on a sheet this account plays.
 
-        Distinct from ``cached_primary_persona_ids``: interaction visibility has to
-        recognise a mask or established persona as the viewer's own. Cleared by
+        Interaction visibility and event hosting have to recognise a mask or
+        established persona as the viewer's own. Cleared by
         tenure saves and by ``Persona`` save/delete
         (``Persona.related_cache_fields``).
         """
@@ -414,7 +413,7 @@ class Account(DefaultAccount):
             ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
         ).exists()
         if not has_offer:
-            return False, "No open seance is calling you back."
+            return False, "There is no open seance for this character."
         return True, ""
 
     def _broadcast_puppet_changed(self, session, character) -> None:
@@ -530,6 +529,8 @@ class Account(DefaultAccount):
                     {
                         "type": TextFrameType.LIFECYCLE.value,
                         "event": LifecycleEvent.SWITCH.value,
+                        # This session alone is told whom it now plays (#5844).
+                        "character_name": character.key,
                     },
                 )
             )
@@ -540,7 +541,7 @@ class Account(DefaultAccount):
         # limit), so the session is the only trustworthy success signal.
         self.puppet_object(session, character)
         if session.puppet is not character:
-            return False, f"Unable to control {character.name}."
+            return False, f"You can't control {character.name}."
         return True, f"Now controlling {character.name}."
 
     def unpuppet_object(self, session) -> None:
@@ -681,7 +682,14 @@ class Account(DefaultAccount):
             # A refusal (retired, locked, a lock failure) is the reason login
             # stopped, so it goes out as the error frame the web client surfaces;
             # a lifecycle frame is dropped there as a milestone note (#3933).
-            session.msg(command_error={"error": message, "command": "puppet"})
+            # Named, because a window opened for another character is still asking for it (#5759).
+            session.msg(
+                command_error={
+                    "error": message,
+                    "command": "puppet",
+                    "character_name": character.key,
+                }
+            )
             return
         session.msg(
             (
@@ -712,8 +720,6 @@ class Account(DefaultAccount):
         )
 
         # Log the creation (copied from base implementation)
-        from evennia.utils import logger
-
         logger.log_sec(
             f"Character Created: {character} (Caller: {self}, IP: {kwargs.get('ip')}).",
         )
@@ -733,3 +739,8 @@ class Guest(DefaultGuest):
     This class is used for guest logins. Unlike Accounts, Guests and their
     characters are deleted after disconnection.
     """
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)

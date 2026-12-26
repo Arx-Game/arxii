@@ -1,15 +1,13 @@
 """The standoff grade preview counts social contributions the way its roll does (#4594)."""
 
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.constants import ModifierLane, ModifierSourceKind
+from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
-from world.checks.modifier_models import ModifierTaper
 from world.checks.services import collect_check_modifiers
 from world.checks.types import ModifierContribution
 from world.conditions.factories import (
@@ -31,12 +29,6 @@ class GradePreviewTapersTests(TestCase):
                 condition=condition, check_type=cls.check_type, modifier_value=10
             )
             ConditionInstanceFactory(target=cls.sheet.character, condition=condition)
-        ModifierTaper.objects.create(
-            lane=ModifierLane.CHECK,
-            source_kind=ModifierSourceKind.CONDITION,
-            ratio=Decimal("0.8750"),
-            floor=Decimal("0.6667"),
-        )
 
     def test_the_preview_extra_matches_the_rolls_tapered_total(self) -> None:
         social = [

@@ -14,6 +14,7 @@
  * with none still falls back to the plain background paragraph.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -91,8 +92,10 @@ export function OriginsSection({ story, background, isMyCharacter }: OriginsSect
                 <CardContent className="space-y-2 text-sm">
                   {personRows.map((person) => (
                     <p key={person.slot_id}>
-                      <span className="font-medium">{person.figure_name}</span>
-                      {person.value && ` · ${person.value}`}
+                      <LabelParts>
+                        <span className="font-medium">{person.figure_name}</span>
+                        {person.value}
+                      </LabelParts>
                     </p>
                   ))}
                   {row.choice_name && <p className="font-medium">{row.choice_name}</p>}

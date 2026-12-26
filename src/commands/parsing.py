@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 import re
 from typing import TYPE_CHECKING
 
@@ -12,11 +12,10 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
 
-# Matches comma-separated @name tokens at the start of text, e.g. "@bob,@carol waves"
-_TARGET_PREFIX_RE = re.compile(
-    r"^(@[\w-]+(?:\s*,\s*@[\w-]+)*)\s+(.*)",
-    re.DOTALL,
-)
+# One word of an ``@`` target, read when no full name of somebody here fits.
+_TARGET_WORD_RE = re.compile(r"[\w-]+")
+# What joins two targets: "@bob, @carol waves".
+_NEXT_TARGET_RE = re.compile(r"\s*,\s*@")
 
 _WHOLE_NUMBER_RE = re.compile(r"\d+", re.ASCII)
 _SIGNED_WHOLE_NUMBER_RE = re.compile(r"[+-]?\d+", re.ASCII)
@@ -72,6 +71,52 @@ def choice_refusal(name: str, choices: Sequence[str]) -> str:
     return f"'{name}' must be one of: {', '.join(choices)}."
 
 
+def _name_at(text: str, start: int, names: Iterable[str]) -> str | None:
+    """The target the line names from ``start``, as typed, or None when no name is there.
+
+    The longest of ``names`` that the line spells out in full, in any case, ending where a
+    word does ("Ser Aldric" is not spelled by "Ser Aldrics"); else one word.
+    """
+    longest = ""
+    for name in names:
+        end = start + len(name)
+        spelled = text[start:end]
+        if (
+            len(name) > len(longest)
+            and spelled.lower() == name.lower()
+            and _TARGET_WORD_RE.match(text, end) is None
+        ):
+            longest = spelled
+    if longest:
+        return longest
+    word = _TARGET_WORD_RE.match(text, start)
+    return word.group() if word else None
+
+
+def read_target_list(text: str, names: Sequence[str]) -> tuple[str, list[str]] | None:
+    """Split a leading ``@name, @name`` list off ``text``: the rest of the line, and the names.
+
+    ``names`` are the full names somebody here answers to; ``_name_at`` says how each target
+    is read. The list ends at a space, so ``@Bob's sword`` and ``@Bob`` alone open with no
+    list and give None. The web composer reads a line the same way
+    (``frontend/src/game/composerLine.ts``).
+    """
+    read: list[str] = []
+    found: tuple[str, list[str]] | None = None
+    start = 1 if text.startswith("@") else None
+    while start is not None:
+        name = _name_at(text, start, names)
+        if name is None:
+            break
+        read.append(name)
+        end = start + len(name)
+        if text[end : end + 1].isspace():
+            found = (text[end:].strip(), list(read))
+        joined = _NEXT_TARGET_RE.match(text, end)
+        start = joined.end() if joined else None
+    return found
+
+
 def parse_targets_from_text(
     text: str,
     location: ObjectDB,
@@ -80,14 +125,14 @@ def parse_targets_from_text(
 ) -> tuple[str, list[ObjectDB]]:
     """Extract @name targets from the start of command text.
 
-    Parses comma-separated @name tokens at the beginning of the text.
-    Resolves each name against characters in the location.
+    Parses comma-separated @name tokens at the beginning of the text. A target is the
+    longest name of somebody here that the line spells out in full, so
+    ``@Ser Aldric nods.`` addresses Ser Aldric (#5703). When no full name fits, ``@`` reads
+    one word (letters, digits, underscores and hyphens).
 
-    Known limitation: multi-word character names (e.g. "Crucible Mundi")
-    cannot be parsed from ``@Crucible Mundi`` because the space terminates
-    the token. The frontend autocomplete inserts single-token names that
-    work correctly; manual typing of multi-word @targets is not supported.
-    Hyphens and underscores are accepted within tokens (``@Crucible-Mundi``).
+    Only people the viewer perceives, by names the viewer may know, count as somebody here
+    (``name_search.names_here``). A match takes the whole name off the line, so matching
+    anyone else would tell the viewer, by the missing words, that the person is there.
 
     A leading ``@@`` is an escape (#4346): the text keeps one ``@`` and targets
     nobody, so ``@@everyone`` reads "@everyone" instead of losing the word. It
@@ -107,26 +152,16 @@ def parse_targets_from_text(
     if text.startswith("@@"):
         return text[1:], []
 
-    match = _TARGET_PREFIX_RE.match(text)
-    if not match:
-        return text, []
-
-    target_part = match.group(1)
-    remaining = match.group(2).strip()
-
-    # Parse comma-separated @names
-    target_names = [
-        name.strip().lstrip("@") for name in target_part.split(",") if name.strip().startswith("@")
-    ]
-
-    # Resolve names against room contents (case-insensitive) — shared with the REST
-    # submit-pose `target_names` field so a directed pose resolves identically
-    # regardless of which surface sent it (#2156).
+    # The names resolve through the helper the REST submit-pose `target_names` field uses, so
+    # a directed pose reaches the same people whichever surface sent it (#2156).
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
+    from world.scenes.name_search import names_here  # noqa: PLC0415
 
-    targets = resolve_characters_by_name(target_names, location, viewer=viewer)
-
-    return remaining, targets
+    listed = read_target_list(text, names_here(viewer, location))
+    if listed is None:
+        return text, []
+    remaining, target_names = listed
+    return remaining, resolve_characters_by_name(target_names, location, viewer=viewer)
 
 
 def parse_key_values(rest: str, *, multiword_keys: frozenset[str]) -> dict[str, str]:

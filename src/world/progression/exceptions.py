@@ -183,7 +183,7 @@ class InsufficientXPError(XPSpendError):
     def __init__(self, *, required: int, available: int) -> None:
         self.required = required
         self.available = available
-        self.user_message = f"Need {required} XP, have {available}."
+        self.user_message = f"You need {required} XP and have {available}."
         super().__init__(self.user_message)
 
 

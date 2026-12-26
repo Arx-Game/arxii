@@ -9,7 +9,7 @@ export function detailPath(item: InboxItem): string {
     case 'player_report':
       return `/staff/player-reports/${item.source_pk}`;
     case 'character_application':
-      return `/staff/applications/${item.source_pk}`;
+      return `/staff/roster-applications/${item.source_pk}`;
     case 'gm_application':
       return `/staff/gm-applications/${item.source_pk}`;
     case 'system_error':

@@ -280,7 +280,7 @@ with a socket and another session it offers "This connection" / "Every
 connection" (never a prompt when there is only one session). **Clear Active
 Character** = drop the selection entirely (state 2.5 → 2): logged in on the
 account with no character — the control lives with the character list (the
-Hall's "Your Characters" band), NOT in the header chip. Use case: browsing
+Hall's "Characters" band), NOT in the header chip. Use case: browsing
 journals/events while certain nothing gets posted as the wrong character.
 _Avoid_: step away (retired — read as logout when placed next to "Enter the
 world"); Log out / Logout (read as leaving the world, renamed 2026-10-13);
@@ -333,9 +333,9 @@ diverge.
 **the Hall**:
 PLACEHOLDER name for the state-2 logged-in home surface — mounts at `/` for any
 authed account (visitors keep the pre-login Gatefold, byte-identical). Built in
-the Commonplace Book idiom (ADR-0245): the "Your Characters" band (portrait
+the Commonplace Book idiom (ADR-0245): the "Characters" band (portrait
 cards, per-character tidings `CountChip`s, `PersonaTiles`, select-on-click,
-"Clear Active Character"), "Your Attention" (OOC mail + per-character pending
+"Clear Active Character"), "Needs Attention" (OOC mail + per-character pending
 groups), and "The World" (clock, upcoming occasions, the Crier tidings skim).
 Naming is deliberately unfinished — Apostate's to finalize; don't treat "the
 Hall" as a canon term to build further copy/UI around until ratified. Not

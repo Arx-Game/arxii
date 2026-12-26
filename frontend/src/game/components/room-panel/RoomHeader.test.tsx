@@ -58,3 +58,29 @@ describe('RoomHeader combat/battle badges', () => {
     expect(screen.queryByTestId('room-header-battle-badge')).not.toBeInTheDocument();
   });
 });
+
+describe('who sees the End button (#5778)', () => {
+  function renderScene(scene: Partial<typeof SCENE> & { viewer_can_gm?: boolean }) {
+    render(
+      <MemoryRouter>
+        <RoomHeader
+          name="The Hall"
+          scene={{ ...SCENE, ...scene }}
+          onStartScene={vi.fn()}
+          onEndScene={vi.fn()}
+          isStartPending={false}
+          isEndPending={false}
+        />
+      </MemoryRouter>
+    );
+    return screen.queryByRole('button', { name: 'End' });
+  }
+
+  it('shows it to a GM who does not own the scene', () => {
+    expect(renderScene({ is_owner: false, viewer_can_gm: true })).toBeInTheDocument();
+  });
+
+  it('reads the server\u2019s flag and works nothing out from the owner', () => {
+    expect(renderScene({ is_owner: true, viewer_can_gm: false })).toBeNull();
+  });
+});

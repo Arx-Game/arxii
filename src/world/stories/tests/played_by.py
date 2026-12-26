@@ -2,7 +2,10 @@
 
 from evennia_extensions.models import PlayerData
 from typeclasses.accounts import Account
+from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.events.factories import EventFactory, EventHostFactory
+from world.events.models import Event
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterEntry
 from world.roster.services.selection import set_selected_entry
@@ -21,3 +24,12 @@ def play_as(account: Account, sheet: CharacterSheet, *, select: bool = False) ->
     if select:
         set_selected_entry(player_data, entry)
     return entry
+
+
+def event_hosted_by(account: Account, **event_fields: object) -> Event:
+    """An event whose primary host is a character ``account`` plays."""
+    sheet = CharacterSheetFactory()
+    play_as(account, sheet)
+    event = EventFactory(**event_fields)
+    EventHostFactory(event=event, persona=sheet.primary_persona)
+    return event

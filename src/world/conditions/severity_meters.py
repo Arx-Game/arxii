@@ -111,10 +111,12 @@ def move_grip(instance, event, amount, *, role=""):
     from world.conditions.services import (  # noqa: PLC0415
         _emit_stage_advanced,
         _invalidate_condition_handler,
+        _resolve_deferred_death_on_expiry,
         get_ic_now,
     )
 
     previous = instance.current_stage
+    was_faded = instance.resolved_at is not None
     effects = []
     instance.severity, instance.current_stage = move(
         instance, event, amount, role=role, effects=effects
@@ -133,4 +135,6 @@ def move_grip(instance, event, amount, *, role=""):
         close_grip(instance)
     if previous != instance.current_stage:
         _emit_stage_advanced(instance, previous)
+    if instance.resolved_at is not None and not was_faded:
+        _resolve_deferred_death_on_expiry(instance.target, instance.condition)
     return effects

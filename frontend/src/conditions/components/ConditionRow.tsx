@@ -1,7 +1,7 @@
 /**
  * One of the acting character's conditions (#3771): its chip, "<name> · <stage>", and a
  * Break Free button where the server says one would roll (`can_break_free`). Used by the
- * "Your conditions" panel and the combat turn.
+ * "Conditions" panel and the combat turn.
  *
  * A feeling she carries (#5614, `is_feeling`) reads "<name> · Depth 2/3" and then her
  * reason, and a condition she may calm herself of (`can_calm`) has a Calm button.
@@ -10,6 +10,7 @@
  * and its meter. The row holds the dialog itself, because the combat rail's deep-link host
  * is not mounted outside a fight.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -91,8 +92,10 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
         onClick={() => setDetailOpen(true)}
         data-testid={`condition-detail-${condition.id}`}
       >
-        {condition.name}
-        {detail ? ` · ${detail}` : ''}
+        <LabelParts>
+          {condition.name}
+          {detail}
+        </LabelParts>
       </button>
       {condition.feeling_reason && (
         <span

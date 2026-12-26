@@ -115,7 +115,7 @@ test('header fits a 400px viewport with and without a selected character', async
   );
   expect(nameFits).toBe(false);
   const selectedPersona = page
-    .getByText('as Anastasia of House Longfellow the Magnificent · Not in the world', {
+    .getByText('as Anastasia of House Longfellow the Magnificent Not in the world', {
       exact: true,
     })
     .first();

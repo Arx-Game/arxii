@@ -8,7 +8,7 @@ from django.db.models import QuerySet
 from django.http import Http404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from web.api.mixins import ActingPersonaMixin
+from world.apartments.services import homes_of
 from world.character_creation.services import (
     clear_origin_slot,
     set_origin_slot,
@@ -43,6 +44,7 @@ from world.character_sheets.services import (
     can_edit_character_sheet,
     can_edit_npc_sheet,
     can_staff_edit_sheet,
+    plays_character_now,
     restore_profile_text_version,
     staff_edit_sheet,
 )
@@ -78,6 +80,15 @@ def _spendable_stat_rows(sheet: CharacterSheet, cap: int | None) -> list[dict]:
     ]
 
 
+class CharacterHomeSerializer(serializers.Serializer):
+    """One of a character's homes."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    where = serializers.CharField()
+    is_house = serializers.BooleanField()
+
+
 class CharacterSheetViewSet(
     ActingPersonaMixin, StaffSheetRowsMixin, RetrieveModelMixin, GenericViewSet
 ):
@@ -85,7 +96,7 @@ class CharacterSheetViewSet(
 
     Returns character sheet data for a single character. The response
     includes a `can_edit` flag based on whether the requesting user is
-    the original creator or staff.
+    the character's present player or staff.
     """
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -114,6 +125,17 @@ class CharacterSheetViewSet(
             raise Http404
         return sheet
 
+    @extend_schema(responses={200: CharacterHomeSerializer(many=True)})
+    @action(detail=True, methods=[HTTPMethod.GET], pagination_class=None)
+    def homes(self, request: Request, pk: int | None = None) -> Response:
+        """The character's homes (#5819): house buildings owned and bedrooms held.
+
+        For anyone who may open the sheet, and only what the primary persona holds, so
+        no disguise or other face is tied to the character.
+        """
+        sheet = self.get_object()
+        return Response(CharacterHomeSerializer(homes_of(sheet.primary_persona), many=True).data)
+
     def _check_ownership(self, sheet: CharacterSheet) -> None:
         """404 if the requesting user can't edit this sheet.
 
@@ -127,14 +149,9 @@ class CharacterSheetViewSet(
     def _check_current_player(self, sheet: CharacterSheet) -> None:
         """404 unless the requesting account is the one playing this character now (#4441).
 
-        Consent is a play-time choice, so it follows the current tenure, not the original
-        creator that ``_check_ownership`` allows.
+        ``_check_ownership`` without its staff arm: consent is the player's own to give.
         """
-        from world.roster.services.activity import current_roster_entry  # noqa: PLC0415
-
-        entry = current_roster_entry(sheet)
-        tenure = entry.current_tenure if entry is not None else None
-        if tenure is None or tenure.player_data.account != self.request.user:
+        if not plays_character_now(self.request.user, sheet.roster_entry_or_none):
             raise Http404
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="set-origin-slot")

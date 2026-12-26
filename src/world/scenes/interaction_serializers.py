@@ -18,6 +18,7 @@ from world.magic.services.pose_marks import (
     PoseViewer,
     act_marks_payload,
     pending_picks_payload,
+    picks_hidden_from_poser,
 )
 from world.quirks.constants import EntryKind
 from world.scenes.constants import (
@@ -885,6 +886,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
           author (the "target" of the reaction) — anyone else's read is unaffected.
         - **mute**: one-way, applies to every viewer's own read regardless of whose pose it is.
         """
+        if not rows:
+            return rows
         viewer_player = self._viewer_player()
         if viewer_player is None:
             return rows
@@ -1146,7 +1149,21 @@ class InteractionListSerializer(serializers.ModelSerializer):
     def get_pending_picks(self, obj: Interaction) -> list[PendingPickPayload]:
         """The picks waiting for the poser, shown only to the endorser, the poser, the scene's
         GM and staff (#5327), from the one builder the live frame shares."""
-        return pending_picks_payload(obj, self._pose_viewer())
+        return pending_picks_payload(obj, self._pose_viewer(), hidden=self._hidden_picks())
+
+    def _hidden_picks(self) -> set[int]:
+        """The picks a block or mute keeps from the poser, worked out once for the page."""
+        cache_key = "_hidden_picks_cache"
+        if cache_key not in self.context:
+            self.context[cache_key] = picks_hidden_from_poser(
+                self._page_rows(), self._pose_viewer()
+            )
+        return self.context[cache_key]
+
+    def _page_rows(self) -> list[Interaction]:
+        """The interactions of the page this row is on, or this row alone."""
+        rows = (self.instance,) if self.parent is None else self.parent.instance or ()
+        return [row for row in rows if row is not None]
 
     def _pending_requests_by_interaction(self) -> "dict[int, list[SceneActionRequest]]":
         """The pending action requests the rows of this page show, resolved once for the page."""
@@ -1156,15 +1173,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
                 pending_requests_by_interaction,
             )
 
-            if self.parent is not None:
-                rows = list(self.parent.instance or [])
-            elif self.instance is not None:
-                rows = [self.instance]
-            else:
-                rows = []
-            self.context[cache_key] = pending_requests_by_interaction(
-                [row for row in rows if row is not None]
-            )
+            self.context[cache_key] = pending_requests_by_interaction(self._page_rows())
         return self.context[cache_key]
 
     def get_pending_actions(self, obj: Interaction) -> list[PendingActionPayload]:
@@ -1282,7 +1291,34 @@ class InteractionDetailSerializer(InteractionListSerializer):
         return self._comprehended_content(obj)
 
 
+class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
+    """A line the signed-in player may read (#5695).
+
+    Any other line gets the same words as one that does not exist, so the answer never says which
+    it is. A player may have heard that line live, so the words are true for both.
+    ``InteractionQuerySet.markable_by`` is the gate, shared with telnet's pose numbers.
+    """
+
+    default_error_messages = {"does_not_exist": "You can't react to that line or favorite it."}
+
+    def to_internal_value(self, data: Any) -> Interaction:
+        line = super().to_internal_value(data)
+        request = self.context["request"]
+        rows = Interaction.objects.filter(pk=line.pk)
+        may_read = rows.markable_by(
+            request.user,
+            # The line's own time, so one older than the feed's 90 days is still found.
+            since=line.timestamp.isoformat(),
+            in_scenes=Scene.objects.filter(pk=line.scene_id) if line.scene_id else None,
+        ).exists()
+        if not may_read:
+            self.fail("does_not_exist", pk_value=data)
+        return line
+
+
 class InteractionFavoriteSerializer(serializers.ModelSerializer):
+    serializer_related_field = ReadableInteractionField
+
     class Meta:
         model = InteractionFavorite
         fields = ["id", "interaction", "created_at"]
@@ -1290,6 +1326,8 @@ class InteractionFavoriteSerializer(serializers.ModelSerializer):
 
 
 class InteractionReactionSerializer(serializers.ModelSerializer):
+    serializer_related_field = ReadableInteractionField
+
     class Meta:
         model = InteractionReaction
         fields = ["id", "interaction", "emoji", "created_at"]
@@ -1416,14 +1454,6 @@ class PoseSubmitSerializer(
 
         return value
 
-    def validate_scene_id(self, value: int | None) -> int | None:
-        if value is None:
-            return None
-        if not Scene.objects.filter(pk=value).exists():
-            msg = "Scene not found."
-            raise serializers.ValidationError(msg)
-        return value
-
     def validate_content(self, value: str) -> str:
         if not value.strip():
             msg = "Pose content cannot be blank."
@@ -1439,65 +1469,23 @@ class PoseSubmitSerializer(
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_action_link_ids(self, value: list[int]) -> list[int]:
-        """Confirm all supplied IDs reference ACTION-mode Interactions."""
-        if not value:
-            return value
-        valid_pks = set(
-            Interaction.objects.filter(
-                pk__in=value,
-                mode=InteractionMode.ACTION,
-            ).values_list("pk", flat=True)
-        )
-        invalid = set(value) - valid_pks
-        if invalid:
-            msg = f"These IDs are not valid ACTION-mode Interactions: {sorted(invalid)}"
-            raise serializers.ValidationError(msg)
-        return value
-
     def validate(self, attrs: dict) -> dict:
-        """Cross-field: persona must own the action_link_ids (same character);
-
-        persona's character must be co-located with a located scene (#2156).
-        """
+        """Cross-field: the persona must have written every line in ``action_link_ids``."""
         self._validate_action_link_ownership(attrs)
-        self._validate_actor_co_located(attrs)
         return attrs
 
     def _validate_action_link_ownership(self, attrs: dict) -> None:
-        """All action_link_ids must belong to the same persona as this pose."""
-        action_link_ids = attrs.get("action_link_ids")
-        persona_id = attrs.get("persona_id")
-        if not action_link_ids or persona_id is None:
-            return
-        try:
-            persona = Persona.objects.get(pk=persona_id)
-        except Persona.DoesNotExist:
-            return  # surfaced by validate_persona_id
-        wrong_persona = Interaction.objects.filter(pk__in=action_link_ids).exclude(persona=persona)
-        if wrong_persona.exists():
-            raise serializers.ValidationError(
-                {
-                    "action_link_ids": (
-                        "All action_link_ids must belong to the same persona as the pose."
-                    )
-                }
-            )
+        """Each linked id must be an action line this persona wrote.
 
-    def _validate_actor_co_located(self, attrs: dict) -> None:
-        """Persona's character must be co-located with a located scene (#2156)."""
-        scene_id = attrs.get("scene_id")
-        persona_id = attrs.get("persona_id")
-        if scene_id is None or persona_id is None:
+        One answer for every other id, so it never says what somebody else's line is (#5695).
+        """
+        linked = set(attrs.get("action_link_ids") or [])
+        if not linked:
             return
-        # Field validators (validate_scene_id / validate_persona_id) already guarantee
-        # these rows exist by the time cross-field validation runs.
-        scene = Scene.objects.get(pk=scene_id)
-        persona = Persona.objects.get(pk=persona_id)
-        if scene.location is None:
-            return
-        actor_room = persona.character_sheet.character.location
-        if actor_room is None or actor_room.pk != scene.location_id:
+        own = Interaction.objects.filter(
+            pk__in=linked, mode=InteractionMode.ACTION, persona_id=attrs["persona_id"]
+        ).values_list("pk", flat=True)
+        if linked - set(own):
             raise serializers.ValidationError(
-                {"scene_id": "Your character is not present in this scene's room."}
+                {"action_link_ids": "A pose can only be linked to its own persona's actions."}
             )

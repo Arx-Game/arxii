@@ -79,9 +79,7 @@ describe('IdentityStage', () => {
         queryClient,
       });
 
-      expect(screen.getByTestId('identity-name')).toHaveTextContent(
-        'No first name yet; it is asked on the first page.'
-      );
+      expect(screen.getByTestId('identity-name')).toHaveTextContent('No first name yet.');
       expect(screen.queryByText('Name', { selector: 'dt' })).toBeNull();
     });
   });
@@ -210,7 +208,7 @@ describe('IdentityStage', () => {
       // The first name is asked on the Origin leaf (#4874); here it is a line, not a field.
       expect(screen.queryByLabelText('First name')).toBeNull();
       expect(screen.getByTestId('identity-name')).toHaveTextContent('Sharlotte');
-      expect(screen.getByRole('heading', { name: 'CG selections' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Selections' })).toBeInTheDocument();
       expect(screen.getAllByText('Sharlotte').length).toBeGreaterThan(0);
     });
   });

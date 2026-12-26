@@ -70,11 +70,11 @@ class NoncombatCastTelnetE2ETests(TestCase):
         self.character.db_location = self.room
         self.character.save()
 
-        # anima_cost=20 ensures effective_cost > 0 even with the unengaged social-safety
-        # bonus (+10 control) applied by _get_social_safety_bonus(). Without this, the
-        # delta formula floors at 0 and deduct_anima is called with 0 — no deduction.
+        # Intensity 11 meets her control (1, plus the unengaged social-safety bonus of 10), so
+        # the seeded multiplier at gap 0 is 1 and the cast costs its full 20 anima.
         self.technique = TechniqueFactory(
             anima_cost=20,
+            intensity=11,
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(),

@@ -62,7 +62,9 @@ NAME="${REPO##*/}"
 # A challenge never makes the PR wait again once any challenge comment said
 # verdict=satisfied or the PR is approved: the CI check stops challenging at the
 # same point, so a later "open" comment is stale and needs no answer.
-# A challenge whose unproven items are ALL `BLOCKED` (none `OPEN`) needs no answer:
+# A `WAITING` item needs one too: the pictures CI took are opened in the next round,
+# which only an answer starts (#5745).
+# A challenge whose unproven items are ALL `BLOCKED` needs no answer:
 # the skill says not to spend a round on it but to list it in the PR body, so waking
 # the session for it only loops (#4882, a challenge blocked on secrets setup).
 poll() {
@@ -90,7 +92,7 @@ poll() {
            and ($approved | not)
            and ($challenge.value.body | test("verdict=open"))
            and $challenge.key > $answered_at
-           and (($challenge.value.body | test("\\*\\*: OPEN\\b"))
+           and (($challenge.value.body | test("\\*\\*: (OPEN|WAITING)\\b"))
                 or ($challenge.value.body | test("\\*\\*: BLOCKED\\b") | not))
         then "NEEDS_ANSWER evidence challenge open"
       elif .mergeQueueEntry != null then "WAITING queued \(.mergeQueueEntry.state) position \(.mergeQueueEntry.position)"

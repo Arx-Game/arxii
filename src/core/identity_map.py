@@ -17,6 +17,8 @@ from __future__ import annotations
 from django.db.models import Model
 from evennia.utils.idmapper.models import SharedMemoryModel
 
+from core.prefetched_lists import forget_parents, keys_of, put_back_relations
+
 #: SharedMemoryModel.delete() marks the Python object deleted; a typeclassed row then
 #: refuses its own attributes. A rolled-back delete must clear it.
 _DELETED_FLAG = "_is_deleted"
@@ -39,6 +41,20 @@ def _unlink_one_to_one_targets(row: Model, kept_relations: dict[str, object]) ->
         reverse = field.remote_field
         if reverse.is_cached(target) and reverse.get_cached_value(target) is row:
             reverse.delete_cached_value(target)
+
+
+def copy_column_onto_held_rows(model: type[SharedMemoryModel], field: str) -> None:
+    """Give every row of ``model`` this process holds the value the table now has.
+
+    For a write made as one ``UPDATE`` with an ``F()`` expression, which changes the table
+    and never the identity-mapped rows. Without this a reader sees the old value, and the
+    next save writes it back over the new one (#5557, #5828).
+    """
+    held = {row.pk: row for row in model.get_all_cached_instances()}
+    if not held:
+        return
+    for pk, value in model.objects.filter(pk__in=held).values_list("pk", field):
+        setattr(held[pk], field, value)
 
 
 class CacheGuard:
@@ -82,10 +98,14 @@ class CacheGuard:
     def restore(self) -> None:
         for row, values, relations in self._kept.values():
             _unlink_one_to_one_targets(row, relations)
+            shown_with = keys_of(row)
             if _DELETED_FLAG not in values:
                 row.__dict__.pop(_DELETED_FLAG, None)
             row.__dict__.update(values)
-            row._state.fields_cache = dict(relations)  # noqa: SLF001
+            put_back_relations(row, relations)
+            if keys_of(row) != shown_with:
+                # A page read meanwhile sorted the row under the parent it was moved to.
+                forget_parents(row, shown_with)
         for row in self._unsaved.values():
             model = type(row)
             if (

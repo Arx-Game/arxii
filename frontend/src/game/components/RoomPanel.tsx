@@ -1,8 +1,11 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { HighlightReel } from '@/scenes/components/HighlightReel';
 import { startScene, finishScene } from '@/scenes/queries';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSessionScene, type RoomStateResyncStatus } from '@/store/gameSlice';
@@ -37,11 +40,11 @@ import { HolySiteBlock } from './room-panel/HolySiteBlock';
 import { ObjectsList } from './room-panel/ObjectsList';
 import { NpcGiversBlock } from './room-panel/NpcGiversBlock';
 import { RoomEditorPanel } from './room-panel/RoomEditorPanel';
+import { ApartmentBlock } from './room-panel/ApartmentBlock';
 import { HubTidingsPanel } from './room-panel/HubTidingsPanel';
 import { BoardPanel } from '@/boards/components/BoardPanel';
 import { useBoardForRoomQuery } from '@/boards/queries';
 import { RoomAuraPicker } from './room-panel/RoomAuraPicker';
-import { SceneHighlightsPanel } from './room-panel/SceneHighlightsPanel';
 import { PrimumPanel } from './room-panel/PrimumPanel';
 import { PrayDialog } from '@/worship/components/PrayDialog';
 import type { PrayerTarget } from '@/worship/types';
@@ -122,12 +125,6 @@ function RoomLocationRecovery({
   const locationTitle = character
     ? 'Location not confirmed yet'
     : 'Choose a character to enter the world';
-  let locationCopy = 'Select a character above to see room information.';
-  if (character) {
-    locationCopy = isConnected
-      ? `Connected as ${character}, but the game has not confirmed your location yet.`
-      : `${character} is selected, but the game connection is not ready.`;
-  }
   let retryLabel = 'Reconnect';
   if (status === 'pending') retryLabel = 'Refreshing location…';
   else if (isConnected) retryLabel = 'Refresh location';
@@ -141,10 +138,7 @@ function RoomLocationRecovery({
       className="flex flex-col gap-3 p-4 text-sm"
       role={status === 'failure' ? 'alert' : 'status'}
     >
-      <div>
-        <h3 className="font-semibold">{locationTitle}</h3>
-        <p className="mt-1 text-muted-foreground">{locationCopy}</p>
-      </div>
+      <h3 className="font-semibold">{locationTitle}</h3>
       {character && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -174,11 +168,10 @@ function RoomLocationRecovery({
           </Link>
         </div>
       )}
-      {status !== 'idle' && (
+      {status !== 'idle' && status !== 'pending' && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          {status === 'pending' && 'Waiting for the location response…'}
           {status === 'success' && 'Location refreshed.'}
-          {status === 'partial' && 'Location arrived, but confirmation was lost. Try again.'}
+          {status === 'partial' && 'The location may be out of date. Try again.'}
           {status === 'failure' && (error ?? 'Location refresh failed. Try again.')}
         </p>
       )}
@@ -190,6 +183,7 @@ function TenancyAction({
   characterId,
   isOwner,
   buildingId,
+  canManage,
   isTenant,
   isPrimaryHome,
   setHomePending,
@@ -198,30 +192,40 @@ function TenancyAction({
   characterId: number;
   isOwner: boolean;
   buildingId?: number | null;
+  /** Owner or trustee: who the building page answers. */
+  canManage?: boolean;
   isTenant?: boolean;
   isPrimaryHome?: boolean;
   setHomePending: boolean;
   onSetHome: () => void;
 }) {
   const [builderOpen, setBuilderOpen] = useState(false);
-  if (isOwner && buildingId != null) {
-    return (
-      <div className="border-b p-2">
-        <Button variant="outline" size="sm" className="w-full" onClick={() => setBuilderOpen(true)}>
-          Manage Building
-        </Button>
-        <BuildingBuilderDialog
-          buildingId={buildingId}
-          characterId={characterId}
-          open={builderOpen}
-          onOpenChange={setBuilderOpen}
-        />
-      </div>
-    );
-  }
-  if (isTenant && !isPrimaryHome) {
-    return (
-      <div className="border-b p-2">
+  const manages = (isOwner || canManage) && buildingId != null;
+  // A trustee may also live here, so keeps the home button beside the builder's.
+  const offersHome = isTenant && !isPrimaryHome && !(isOwner && manages);
+  if (!manages && !offersHome) return null;
+  return (
+    <div className="flex flex-col gap-2 border-b p-2">
+      {manages && (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setBuilderOpen(true)}
+          >
+            Manage Building
+          </Button>
+          <BuildingBuilderDialog
+            buildingId={buildingId}
+            characterId={characterId}
+            isOwner={isOwner}
+            open={builderOpen}
+            onOpenChange={setBuilderOpen}
+          />
+        </>
+      )}
+      {offersHome && (
         <Button
           variant="outline"
           size="sm"
@@ -231,10 +235,9 @@ function TenancyAction({
         >
           Set as Home
         </Button>
-      </div>
-    );
-  }
-  return null;
+      )}
+    </div>
+  );
 }
 
 export function RoomPanel({
@@ -250,7 +253,7 @@ export function RoomPanel({
   viewerPersonaId = null,
   viewerThumbnailUrl = null,
 }: RoomPanelProps) {
-  const { send, connect, requestRoomState } = useGameSocket();
+  const { send, reconnect, requestRoomState } = useGameSocket();
   const dispatch = useAppDispatch();
   const storeAccountId = useAppSelector((state) => state.auth.account?.id ?? null);
   const accountId = suppliedAccountId ?? storeAccountId;
@@ -288,8 +291,9 @@ export function RoomPanel({
   const start = useMutation({
     mutationFn: () => {
       if (!room || !character) throw new Error('No room or character');
-      const name = `${character} scene at ${room.name} on ${new Date().toISOString().slice(0, 10)}`;
-      return startScene(room.id, name);
+      // The server names it after the room. The character's own name must never be sent: she
+      // may be wearing a mask (#5778).
+      return startScene(room.id);
     },
     onSuccess: (data: SceneSummary) => {
       if (character) {
@@ -307,6 +311,12 @@ export function RoomPanel({
     },
   });
 
+  // Takes the tab up again: the saved choice goes before the socket (#5844).
+  const takeUp = async (name: string) => {
+    const entry = myRosterEntry((each) => each.name === name);
+    await (entry ? dispatch(switchTabCharacter(entry, reconnect)) : reconnect(name));
+  };
+
   if (!room || !character) {
     return (
       <RoomLocationRecovery
@@ -315,7 +325,7 @@ export function RoomPanel({
         status={roomStateResyncStatus}
         error={roomStateResyncError}
         requestRoomState={requestRoomState}
-        connect={connect}
+        connect={takeUp}
         send={send}
       />
     );
@@ -375,10 +385,23 @@ export function RoomPanel({
           characterId={characterId}
           isOwner={room.is_owner}
           buildingId={forRoom.data?.building_id}
+          canManage={forRoom.data?.can_manage}
           isTenant={forRoom.data?.is_tenant}
           isPrimaryHome={forRoom.data?.is_primary_home_here}
           setHomePending={setHome.isPending}
           onSetHome={() => setHome.mutate()}
+        />
+      )}
+
+      {characterId != null && forRoom.data && (
+        <ApartmentBlock
+          characterId={characterId}
+          entries={forRoom.data.visitor_entries}
+          residentRoom={forRoom.data.resident_room}
+          onDone={() => {
+            queryClient.invalidateQueries({ queryKey: buildingKeys.forRoom(room.id) });
+            send(character, 'look');
+          }}
         />
       )}
 
@@ -390,7 +413,9 @@ export function RoomPanel({
       {(room.decorations?.length || room.comfort_level != null) && (
         <section className="border-b px-3 py-2" aria-label="Room details">
           {room.decorations && room.decorations.length > 0 && (
-            <p className="text-xs text-muted-foreground">{room.decorations.join(' · ')}</p>
+            <p className="text-xs text-muted-foreground">
+              <LabelParts>{room.decorations}</LabelParts>
+            </p>
           )}
           {room.comfort_level != null && (
             <p className="mt-1 text-xs text-muted-foreground">Comfort {room.comfort_level}/10</p>
@@ -398,7 +423,7 @@ export function RoomPanel({
         </section>
       )}
 
-      {scene && <SceneHighlightsPanel sceneId={scene.id} />}
+      {scene && <HighlightReel sceneId={String(scene.id)} canGm={scene.viewer_can_gm} />}
 
       {room.primum && (
         <PrimumPanel primum={room.primum} charge={room.charge} characterId={characterId ?? null} />

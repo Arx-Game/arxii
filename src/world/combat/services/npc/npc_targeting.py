@@ -221,10 +221,13 @@ def _targetable_participants(encounter: CombatEncounter) -> list[CombatParticipa
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    candidates = CombatParticipant.objects.filter(
-        encounter=encounter,
-        status=ParticipantStatus.ACTIVE,
-    ).select_related("character_sheet__character")
+    # In a fixed order: with no threat yet, the first of them is the one attacked, and the
+    # database hands rows back in any order it likes once they were written to.
+    candidates = (
+        CombatParticipant.objects.filter(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        .select_related("character_sheet__character")
+        .order_by("pk")
+    )
     return [p for p in candidates if can_act(p.character_sheet)]
 
 
@@ -236,16 +239,16 @@ def _concealed_participant_ids(participants: list[CombatParticipant]) -> set[int
     to record a detection on, so any active concealment hides the fighter from them.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     by_character = {p.character_sheet.character.pk: p.pk for p in participants}
     if not by_character:
         return set()
     concealed = (
         ConditionInstance.objects.filter(
+            in_force_q(),
             target_id__in=by_character,
             condition__category__conceals_from_perception=True,
-            is_suppressed=False,
-            resolved_at__isnull=True,
         )
         .values_list("target_id", flat=True)
         .distinct()

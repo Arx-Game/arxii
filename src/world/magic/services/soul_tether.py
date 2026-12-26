@@ -22,6 +22,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from flows.constants import EventName
@@ -81,14 +82,22 @@ def get_soul_tether_config() -> SoulTetherConfig:
 # Internal helpers
 # =============================================================================
 
-_MSG_SINEATER_GATE = "Sineater must be Celestial- or Primal-affinity primary."
+_MSG_SINEATER_GATE = "The Sineater's strongest affinity must be Celestial or Primal."
 _MSG_SINNER_GATE = "A Sinner needs some Abyss in her aura or corruption on a resonance."
-_MSG_DUPLICATE_TETHER = "An active Soul Tether already exists between these characters."
-_MSG_NO_ACTIVE_TETHER = "No active Soul Tether exists between these characters."
+_MSG_DUPLICATE_TETHER = "These two characters already have a Soul Tether."
+_MSG_NO_ACTIVE_TETHER = "These two characters have no Soul Tether."
 _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters you play."
 _MSG_NOT_IN_SAME_SCENE = "Both characters must be in the same scene to perform Sineating."
-_MSG_RESONANCE_NOT_ACCRUED = "Resonance specified is not one the Sinner accrues."
-_MSG_PER_SCENE_CAP_REACHED = "Per-scene Sineating cap reached for this bond."
+_MSG_RESONANCE_NOT_ACCRUED = "That resonance is not in the Sinner's aura."
+_MSG_PER_SCENE_CAP_REACHED = "You cannot take on any more from this Sinner in this scene."
+_MSG_NOT_IN_SINNERS_AURA = (
+    "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
+    "Cancel this ritual and begin again with one that is."
+)
+
+#: The Sinner's own pick, in the participant_kwargs of an invited Sinner or, when the Sineater
+#: named one for them on telnet, in the session_kwargs.
+SINNER_RESONANCE_KEY = "sinner_resonance_id"
 
 
 def _resolve_primary_affinity(sheet: CharacterSheet) -> Affinity | None:
@@ -415,6 +424,63 @@ def _weave_sineater_thread(
     )
 
 
+def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet) -> Resonance:
+    """The resonance the Sinner's half of this tether runs on, which a rescue draws down.
+
+    Raises ``RescueValidationError`` in words when the bond is not whole.
+    """
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    bond = CharacterRelationship.objects.filter(
+        source=sinner_sheet,
+        target=sineater_sheet,
+        is_soul_tether=True,
+        soul_tether_role=SoulTetherRole.SINNER,
+    ).first()
+    capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
+    if capstone is None:
+        msg = "This Soul Tether is not complete yet."
+        raise RescueValidationError(msg)
+    thread = Thread.objects.filter(
+        owner=sinner_sheet,
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        target_capstone=capstone,
+        retired_at__isnull=True,
+    ).first()
+    if thread is None:
+        msg = "The Soul Tether is missing its resonance thread."
+        raise RescueValidationError(msg)
+    return thread.resonance
+
+
+def rescuable_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
+    """The Sinners this Sineater could be asked to pull back now (#5765).
+
+    A tether binds the people, so a Sinner is here whatever face they wear (ADR-5403-D).
+    """
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    # The live thread of the Sinner's half of each whole bond, as ``bond_resonance`` reads one.
+    threads = Thread.objects.filter(
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        retired_at__isnull=True,
+        owner=F("target_capstone__relationship__source"),
+        target_capstone__is_ritual_capstone=True,
+        target_capstone__relationship__target=sineater_sheet,
+        target_capstone__relationship__is_soul_tether=True,
+        target_capstone__relationship__soul_tether_role=SoulTetherRole.SINNER,
+    ).select_related("owner__character")
+    bound = {thread.owner: thread.resonance_id for thread in threads}
+    far_gone = set(
+        ConditionInstance.objects.filter(
+            target_id__in=[sinner.pk for sinner in bound],
+            current_stage__stage_order__gte=_RESCUE_MIN_STAGE,
+        ).values_list("target_id", "condition__corruption_resonance_id")
+    )
+    return [sinner for sinner, resonance in bound.items() if (sinner.pk, resonance) in far_gone]
+
+
 def ensure_sineater_thread(
     sineater_sheet: CharacterSheet,
     sinner_sheet: CharacterSheet,
@@ -644,11 +710,14 @@ def dissolve_soul_tether(
         #    because Trigger.source_condition has on_delete=CASCADE.
         if not _sinner_has_other_active_tethers(sinner_sheet, exclude_outgoing_id=outgoing.pk):
             from world.conditions.models import ConditionInstance  # noqa: PLC0415
+            from world.conditions.services import end_conditions  # noqa: PLC0415
 
-            ConditionInstance.objects.filter(
-                target=sinner_sheet.character,
-                condition__name="Soul Tether Active",
-            ).delete()
+            end_conditions(
+                ConditionInstance.objects.filter(
+                    target=sinner_sheet.character,
+                    condition__name="Soul Tether Active",
+                )
+            )
 
             # Invalidate the Sinner's in-memory TriggerHandler so the
             # cascade-deleted Trigger rows leave the cache on commit (#964).
@@ -926,8 +995,9 @@ def perform_soul_tether_rescue(
     Tether bond.
 
     Gates (in order, each raises RescueValidationError on failure):
-    1. Sinner has Corruption stage >= 3 in the given resonance.
-    2. Active Soul Tether exists between Sineater and Sinner.
+    1. Active Soul Tether exists between Sineater and Sinner. This comes first, so a refusal
+       tells nobody the corruption of a character they have no tether with.
+    2. Sinner has Corruption stage >= 3 in the given resonance.
     3. Both characters are in the same scene (scene must not be None).
     4. Sineater is not in an active CharacterEngagement.
     5. No prior rescue this scene for this (sineater, sinner) pair.
@@ -975,13 +1045,7 @@ def perform_soul_tether_rescue(
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
     with transaction.atomic():
-        # 1. Gate: Sinner must be at corruption stage 3+
-        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
-        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
-            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
-            raise RescueValidationError(msg)
-
-        # 2. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
+        # 1. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
         #    target is Sinner). The Sineater-side relationship has soul_tether_role=SINEATER.
         relationship: CharacterRelationship | None = CharacterRelationship.objects.filter(
             source=sineater_sheet,
@@ -990,7 +1054,13 @@ def perform_soul_tether_rescue(
             soul_tether_role=SoulTetherRole.SINEATER,
         ).first()
         if relationship is None:
-            msg = "No active Soul Tether exists between these characters."
+            msg = "These two characters have no Soul Tether."
+            raise RescueValidationError(msg)
+
+        # 2. Gate: Sinner must be at corruption stage 3+
+        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
+        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
+            msg = "Only a Sinner at corruption stage 3 or higher can be rescued."
             raise RescueValidationError(msg)
 
         # 2b. Gate: a fallen Sineater carries no one's sins (#5177).
@@ -1002,7 +1072,7 @@ def perform_soul_tether_rescue(
 
         # 4. Gate: Sineater must not be in active engagement.
         if CharacterEngagement.objects.filter(character=sineater_sheet).exists():
-            msg = "Rescue ritual cannot be performed during combat."
+            msg = "You cannot perform a rescue ritual during combat."
             raise RescueValidationError(msg)
 
         # 5. Gate: One rescue per (sineater, sinner) pair per scene.
@@ -1011,7 +1081,7 @@ def perform_soul_tether_rescue(
             sinner_sheet=sinner_sheet,
             scene=scene,
         ).exists():
-            msg = "Rescue ritual already performed for this Sinner this scene."
+            msg = "A rescue ritual has already been performed for this Sinner in this scene."
             raise RescueValidationError(msg)
 
         # 6. Compute costs for this stage.
@@ -1024,7 +1094,7 @@ def perform_soul_tether_rescue(
             resonance=resonance,
         )
         if sineater_resonance.balance < resonance_cost:
-            msg = "Sineater has insufficient resonance for the ritual cost."
+            msg = "The Sineater does not have enough resonance to pay for the ritual."
             raise RescueValidationError(msg)
 
         # 8. Roll Magical Endurance check.
@@ -1400,10 +1470,10 @@ _STRAIN_SEVERITY_PER_UNIT: int = 1
 STAGE_ADVANCE_OFFER_TTL: timedelta = timedelta(seconds=60)
 
 #: Safe error message constants for StageAdvanceBonusError (Task 1.7).
-_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "No pending stage-advance offer found."
-_MSG_STAGE_ADVANCE_OFFER_EXPIRED = "This stage-advance prompt expired before you could respond."
+_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "There is no request for your help waiting."
+_MSG_STAGE_ADVANCE_OFFER_EXPIRED = "That request for help expired before you answered."
 _MSG_STAGE_ADVANCE_OFFER_STALE = (
-    "This stage-advance prompt expired; you are no longer in the same scene."
+    "That request for help expired because you are no longer in the same scene."
 )
 
 
@@ -1593,7 +1663,14 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     if sinner_location is None:
         return
 
-    # 5. Find a Sineater partner in the same room.
+    # 5. Find a Sineater partner in the same room. One across a block or mute is passed over,
+    #    and another who stands here is asked in their place (#5846).
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    closed = closed_request_targets(
+        sender_sheet=sinner_sheet, target_sheets=[tether.target for tether in tethers]
+    )
+    tethers = [tether for tether in tethers if tether.target not in closed]
     sineater_sheet = _find_sineater_in_location(tethers, sinner_location)
     if sineater_sheet is None:
         return  # No Sineater in scene — resist check proceeds normally (7.4 path).
@@ -1617,7 +1694,7 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     #     in-memory offer is the only state left (ephemeral; no inbox entry for the UI).
     from world.magic.models.soul_tether import PendingStageAdvanceOffer  # noqa: PLC0415
 
-    relationship = tethers[0]  # First active tether (matches _find_sineater_in_location logic).
+    relationship = next(tether for tether in tethers if tether.target == sineater_sheet)
     shared_scene = shared_active_scene(sinner_sheet, sineater_sheet)
     if shared_scene is not None:
         current_stage_obj = instance.current_stage
@@ -1643,13 +1720,13 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     target_stage_name = target_stage.name if target_stage is not None else "next stage"
 
     sineater_objectdb = sineater_sheet.character
+    sinner_name = sinner_sheet.character.get_display_name(sineater_objectdb)
     sineater_objectdb.msg(
-        f"|ySOUL TETHER — Stage Advance Alert|n\n"
-        f"{sinner_sheet} is resisting a corruption advance "
+        f"|yYour Sinner needs you.|n {sinner_name}'s corruption is rising "
         f"from {current_stage_name} to {target_stage_name}. "
-        f"You may commit up to {max_hollow} Hollow units to support them. "
-        f"Use |w@soul-tether-bonus {offer.offer_id} <units>|n to commit. "
-        f"(Offer ID: {offer.offer_id})"
+        f"You can spend up to {max_hollow} Hollow to soften it. "
+        f"To help, type |wsineater brace {sinner_name} sins=<number>|n. "
+        f"To refuse, use sins=0."
     )
 
 
@@ -1851,6 +1928,18 @@ def resolve_stage_advance_prompt_from_db(
 _BILATERAL_PARTICIPANT_COUNT = 2
 
 
+def _picked_resonance(pk: int | None) -> Resonance | None:
+    """The resonance a session names, None when it names none; an unknown one is refused."""
+    from world.magic.exceptions import RequiredReferenceMissingError  # noqa: PLC0415
+
+    if pk is None:
+        return None
+    try:
+        return Resonance.objects.get(pk=pk)
+    except (Resonance.DoesNotExist, TypeError, ValueError) as exc:
+        raise RequiredReferenceMissingError from exc
+
+
 def accept_soul_tether_via_session(*, session: Any) -> Any:
     """Dispatched on Soul Tether BILATERAL fire (Slice B §4.15).
 
@@ -1861,15 +1950,17 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
     Reads exactly two ACCEPTED participants, maps each to their role, then
     delegates to accept_soul_tether with the canonical initiator/partner shape.
 
-    Session kwargs:
-        "resonance_id" (int): PK of the Resonance the Sinner's Thread will
-            channel. Required; raises RequiredReferenceMissingError if absent
-            or invalid.
+    Session kwargs (each resonance is a PK):
+        "resonance_id": the pick of the one who began, for the half of the bond that is
+            theirs. A Sinner who begins must make it.
+        "sinner_resonance_id", "sineater_resonance_id": a resonance the one who began named
+            for a half outright (telnet's ``resonance=`` and ``channel=``).
         "ritual_components" (list): Component items (validated by caller).
             Optional; defaults to [].
-        "sineater_resonance_id" (int): PK of the Resonance the Sineater's own Thread
-            will channel (#5177). Optional; defaults to the Sineater's strongest
-            resonance of their main affinity.
+
+    A Sinner who was invited gives theirs as they accept, as "sinner_resonance_id" in their
+    own participant_kwargs, and that wins over one named for them. The Sineater's half falls
+    back to their strongest resonance of their main affinity (#5177).
 
     NOTE (Slice B scope): resonance comes from session_kwargs as a scalar ID
     value. The frontend draft dialog (Phase 9) will populate it via the session
@@ -1878,19 +1969,18 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
 
     Raises:
         RequiredReferenceMissingError: If participant count != 2, any
-            participant lacks a valid soul_tether_role choice, or resonance_id
-            is missing/invalid.
+            participant lacks a valid soul_tether_role choice, or a resonance
+            is missing for the Sinner or invalid.
         BilateralRoleConflictError: If both participants chose the same role.
         SoulTetherFormationError: Either participant was invited, or invited the other,
-            under a face that is not their own (#5479).
+            under a face that is not their own (#5479), or the resonance for the Sinner's
+            half is not in their aura, where Sineating would then always be refused (#5765).
     """
     from world.magic.constants import ParticipantState  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
         BilateralRoleConflictError,
         RequiredReferenceMissingError,
     )
-    from world.magic.models.affinity import Resonance  # noqa: PLC0415
-    from world.magic.types.soul_tether import SoulTetherRole as SoulTetherRoleEnum  # noqa: PLC0415
 
     valid_roles = {SoulTetherRoleEnum.SINNER, SoulTetherRoleEnum.SINEATER}
 
@@ -1905,41 +1995,43 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
         raise SoulTetherFormationError
 
     # 2. Map each participant's declared role to their CharacterSheet.
-    role_to_sheet: dict[str, Any] = {}
+    by_role: dict[str, Any] = {}
     for p in participants:
         role = p.participant_kwargs.get("soul_tether_role")
         if role not in valid_roles:
             raise RequiredReferenceMissingError
-        if role in role_to_sheet:
+        if role in by_role:
             raise BilateralRoleConflictError
-        role_to_sheet[role] = p.character_sheet
+        by_role[role] = p
 
-    # 3. Extract session-level scalar kwargs.
-    resonance_id: int | None = session.session_kwargs.get("resonance_id")
-    if resonance_id is None:
+    # 3. Which resonance each half channels. The one who began picked for their own half.
+    sinner = by_role[SoulTetherRoleEnum.SINNER]
+    sineater_sheet = by_role[SoulTetherRoleEnum.SINEATER].character_sheet
+    named = session.session_kwargs
+    own_pick = named.get("resonance_id")
+    if session.initiator_id == sineater_sheet.pk:
+        resonance = _picked_resonance(
+            sinner.participant_kwargs.get(SINNER_RESONANCE_KEY) or named.get(SINNER_RESONANCE_KEY)
+        )
+        sineater_resonance = _picked_resonance(named.get("sineater_resonance_id") or own_pick)
+    else:
+        resonance = _picked_resonance(own_pick)
+        sineater_resonance = _picked_resonance(named.get("sineater_resonance_id"))
+    if resonance is None:
         raise RequiredReferenceMissingError
-    try:
-        resonance = Resonance.objects.get(pk=resonance_id)
-    except Resonance.DoesNotExist as exc:
-        raise RequiredReferenceMissingError from exc
+    if not CharacterResonance.objects.filter(
+        character_sheet=sinner.character_sheet, resonance=resonance
+    ).exists():
+        raise SoulTetherFormationError(_MSG_NOT_IN_SINNERS_AURA)
 
-    ritual_components: list[Any] = session.session_kwargs.get("ritual_components", [])
-
-    # The Sineater's own thread resonance is optional; absent falls back to their default.
-    sineater_resonance: Resonance | None = None
-    sineater_resonance_id: int | None = session.session_kwargs.get("sineater_resonance_id")
-    if sineater_resonance_id is not None:
-        try:
-            sineater_resonance = Resonance.objects.get(pk=sineater_resonance_id)
-        except Resonance.DoesNotExist as exc:
-            raise RequiredReferenceMissingError from exc
+    ritual_components: list[Any] = named.get("ritual_components", [])
 
     # 4. Build the accept_soul_tether call using its initiator/partner + sinner_role shape.
     #    We treat the sinner as the "initiator" (arbitrary — the function uses sinner_role
     #    to resolve which sheet is which, not the argument name).
     return accept_soul_tether(
-        initiator_sheet=role_to_sheet[SoulTetherRoleEnum.SINNER],
-        partner_sheet=role_to_sheet[SoulTetherRoleEnum.SINEATER],
+        initiator_sheet=sinner.character_sheet,
+        partner_sheet=sineater_sheet,
         sinner_role=SoulTetherRoleEnum.SINNER,
         resonance=resonance,
         ritual_components=ritual_components,

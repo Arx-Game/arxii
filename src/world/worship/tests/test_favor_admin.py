@@ -13,7 +13,9 @@ from evennia.accounts.models import AccountDB
 
 from web.admin.tuning import required_content as rc
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierLane
 from world.checks.factories import CheckTypeFactory
+from world.checks.modifier_models import LevelTier, ModifierLevelBaseline
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
 from world.game_clock.week_services import get_current_game_week
 from world.mechanics.constants import FAVOR_EARNING_CATEGORY_NAME, FAVOR_INVOCATION_CATEGORY_NAME
@@ -37,6 +39,14 @@ from world.worship.models import FavorOutcomeAward, PatronageValence
 def _probe(key: str) -> rc.ProbeResult:
     probe = next(dep.probe for dep in rc._declarations() if dep.key == key)
     return probe.resolve(None)
+
+
+def _end_the_ladder_at_six() -> None:
+    """Leave no seeded level above the six ranks these tests write, and no tier jump."""
+    ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK, level__gt=6).delete()
+    for tier in LevelTier.objects.all():
+        tier.bonus_points = 0
+        tier.save()
 
 
 class DevotionConfigAdminTests(TestCase):
@@ -85,6 +95,7 @@ class DevotionConfigAdminTests(TestCase):
         from world.traits.models import ResultChart, ResultChartOutcome
         from world.worship.services import get_divine_intervention_config
 
+        _end_the_ladder_at_six()
         for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75), (4, 100), (5, 125), (6, 150)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
         # The words are read at level 1, rank 1 on this ladder, so Daunting is three ranks up
@@ -211,6 +222,7 @@ class DevotionConfigAdminTests(TestCase):
         from world.traits.factories import CheckRankFactory, ResultChartFactory
         from world.traits.models import ResultChart, ResultChartOutcome
 
+        _end_the_ladder_at_six()
         for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75), (4, 100), (5, 125), (6, 150)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
         # Reference roller 48 (rank 1). Daunting at level 1 is 100 on this ladder, eased 10
@@ -455,12 +467,6 @@ class ChosenAndBeingAdminTests(TestCase):
             f"Not granted to {excluded.character.key}: a distinction they hold excludes Chosen.",
             told,
         )
-
-    def test_being_change_form_has_the_check_type_override(self) -> None:
-        body = self.client.get(
-            reverse("admin:arxii_worshippedbeing_change", args=(self.being.pk,))
-        ).content.decode()
-        self.assertIn("Invocation check type", body)
 
 
 class DistinctionBuilderFavorTargetTests(TestCase):

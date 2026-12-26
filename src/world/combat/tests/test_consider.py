@@ -562,6 +562,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         response = client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -575,6 +576,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         response = client.get(url)
         self.assertNotIn("success_level", response.data)
@@ -586,6 +588,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         first = client.get(url)
         second = client.get(url)

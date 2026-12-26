@@ -280,11 +280,13 @@ operating the change.
 <details>
 <summary>[what is in this PR and what is deferred, in one line]</summary>
 
-- **In scope:** <what this PR delivers>. The approved spec ships as one PR that
-  closes this issue; number the items here as build order inside that PR, not as
-  child issues. Split into `Slice N of #M` children only when the parts can be
-  built in parallel (independent files, none needing another's output); say so
-  here if you do (ADR-5072).
+- **In scope:** <what this PR delivers>. Number the items as build order inside
+  one PR, not as child issues. `Slice N of #M` children are for parts that are
+  built in parallel, or the last resort for a change over the size limit; say so
+  here if you use them (ADR-5804).
+- **Expected size:** <number of files, tests and docs included>. Above 40, cut the
+  scope before posting.
+- **Left out:** <what the promise of this spec holds without, one line each>
 - **Deferred:** <out-of-scope items> — verify each deferral's premise against code
   before filing it as an issue (a deferral is a proposed future surface); file
   design-open items as `needs-design` questions, not asserted work.

@@ -14,6 +14,22 @@ if TYPE_CHECKING:
     from world.magic.models import Ritual, Tradition
 
 
+def summonable_traditions(character_sheet: CharacterSheet) -> list[Tradition]:
+    """The traditions whose tutor ``summon_ghost_tutor`` would call for this character (#5765).
+
+    Her own, while staff have it switched on and no tutor of it answers her already.
+    """
+    from world.magic.models import GhostTutelage  # noqa: PLC0415
+
+    tutored = GhostTutelage.objects.filter(character_sheet=character_sheet)
+    rows = (
+        character_sheet.character_traditions.filter(left_at__isnull=True, tradition__is_active=True)
+        .exclude(tradition_id__in=tutored.values("tradition_id"))
+        .select_related("tradition")
+    )
+    return [row.tradition for row in rows]
+
+
 def summon_ghost_tutor(
     *,
     character_sheet: CharacterSheet,

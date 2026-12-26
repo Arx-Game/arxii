@@ -1,5 +1,6 @@
 """PersonaViewSet visibility: OOC system/narrator personas are hidden (#643)."""
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -7,7 +8,8 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.scenes.factories import PersonaFactory
+from world.scenes.constants import ScenePrivacyMode
+from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
 from world.scenes.models import Persona
 
 
@@ -73,3 +75,40 @@ class PersonaFilterByCharacterSheetTestCase(APITestCase):
         returned_ids = {row["id"] for row in response.data["results"]}
         assert wanted.id in returned_ids
         assert unwanted.id not in returned_ids
+
+
+class PersonaFilterBySceneTestCase(APITestCase):
+    """``?scene=<pk>`` names who spoke in a scene, so it answers whom the scene is open to."""
+
+    def setUp(self) -> None:
+        self.participant = AccountFactory()
+        self.speaker = PersonaFactory()
+        self.private = SceneFactory(
+            privacy_mode=ScenePrivacyMode.PRIVATE, participants=[self.participant]
+        )
+        self.public = SceneFactory()
+        for scene in (self.private, self.public):
+            InteractionFactory(scene=scene, persona=self.speaker)
+
+    def speakers(self, scene) -> set[int]:
+        response = self.client.get(reverse("persona-list"), {"scene": scene.pk})
+        assert response.status_code == status.HTTP_200_OK, response.data
+        return {row["id"] for row in response.data["results"]}
+
+    @tag("regression")
+    def test_a_private_scene_names_nobody_to_an_outsider(self) -> None:
+        """Regression for #5034. The list named who spoke in a private scene to any player."""
+        self.client.force_authenticate(user=AccountFactory())
+        assert self.speakers(self.private) == set()
+
+    @tag("regression")
+    def test_a_private_scene_names_nobody_signed_out(self) -> None:
+        """Regression for #5034. The same list answered a visitor who was not signed in."""
+        assert self.speakers(self.private) == set()
+
+    def test_the_people_a_scene_is_open_to_still_read_its_speakers(self) -> None:
+        assert self.speakers(self.public) == {self.speaker.pk}
+        self.client.force_authenticate(user=self.participant)
+        assert self.speakers(self.private) == {self.speaker.pk}
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
+        assert self.speakers(self.private) == {self.speaker.pk}

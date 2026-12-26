@@ -45,12 +45,16 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
+SUMMONS_NOT_FOUND_MSG = "That summons was not found."
+
+
 @dataclass(frozen=True)
 class SummonsResult:
-    """Result of responding to a summons."""
+    """Result of responding to a summons. ``not_found`` marks one that is not theirs to answer."""
 
     success: bool
     message: str
+    not_found: bool = False
     risk_tier: int | None = None
     stake_summaries: tuple[str, ...] = ()
     instance_pk: int | None = None
@@ -102,6 +106,9 @@ def respond_to_summons(
 ) -> SummonsResult:
     """Accept or decline a summons (#2050).
 
+    Only the character it was sent to may answer, through any of their faces. Anyone else
+    is told it was not found, and nothing changes (#5690).
+
     Accept: builds an ephemeral :class:`InteractionSession` internally (role
     from ``summons.offer.role``, persona = target) and delegates to
     ``resolve_offer`` → ``issue_mission``. The risk-ack gate and eligibility
@@ -109,6 +116,9 @@ def respond_to_summons(
 
     Decline: sets DECLINED + calls :func:`record_summons_refusal`.
     """
+    if summons.target_persona.character_sheet_id != character.sheet_data.pk:
+        return SummonsResult(success=False, message=SUMMONS_NOT_FOUND_MSG, not_found=True)
+
     if summons.status != SummonsStatus.PENDING:
         return SummonsResult(
             success=False,
@@ -206,7 +216,7 @@ def _risk_prompt_message(exc) -> str:  # type: ignore[no-untyped-def]
     if exc.stake_summaries:
         lines.append("Stakes:")
         lines.extend(f"  - {s}" for s in exc.stake_summaries)
-    lines.append("Re-run with 'hire accept <summons-id> confirm' to acknowledge.")
+    lines.append("To accept the risk, type 'hire accept <summons-id> confirm'.")
     return "\n".join(lines)
 
 

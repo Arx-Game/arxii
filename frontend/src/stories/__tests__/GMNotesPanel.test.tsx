@@ -8,7 +8,7 @@
  * Covers:
  *  - given storyId, renders the timestamped notes list from useStoryNotes
  *    (each row shows the note body, its created_at formatted, and the
- *    author_account the schema provides)
+ *    author_name the schema provides)
  *  - loading state while pending; empty state when there are no notes
  *  - append form (textarea + submit button); submitting a non-empty body
  *    calls useCreateStoryNote().mutate with { story: storyId, body }
@@ -54,14 +54,14 @@ const NOTES: StoryNote[] = [
   {
     id: 2,
     story: 3,
-    author_account: 42,
+    author_name: 'marrow',
     body: 'Second note — newest first per API ordering.',
     created_at: '2026-05-15T12:00:00Z',
   },
   {
     id: 1,
     story: 3,
-    author_account: null,
+    author_name: null,
     body: 'First note about the villain motivation.',
     created_at: '2026-05-14T09:30:00Z',
   },
@@ -130,8 +130,9 @@ describe('GMNotesPanel — Task E5', () => {
     expect(screen.getByText('Second note — newest first per API ordering.')).toBeInTheDocument();
     expect(screen.getByText('First note about the villain motivation.')).toBeInTheDocument();
 
-    // author_account surfaced (numeric id when present)
-    expect(screen.getByText(/42/)).toBeInTheDocument();
+    // Regression for #5833: each note was signed "Account #12", not with the GM's name.
+    expect(screen.getByText('marrow')).toBeInTheDocument();
+    expect(screen.queryByText(/Account #/)).not.toBeInTheDocument();
 
     // created_at rendered (formatted relative time — at minimum a time element
     // carrying the ISO timestamp via dateTime attr)
@@ -222,7 +223,7 @@ describe('GMNotesPanel — Task E5', () => {
 
     mutateMock.mockImplementation((_vars: unknown, callbacks: Record<string, unknown>) => {
       const cb = callbacks as { onSuccess?: (data: unknown) => void };
-      cb.onSuccess?.({ id: 99, story: 3, author_account: 42, body: 'x', created_at: 'now' });
+      cb.onSuccess?.({ id: 99, story: 3, author_name: 'marrow', body: 'x', created_at: 'now' });
     });
 
     renderWithProviders(<GMNotesPanel storyId={3} />);

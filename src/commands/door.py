@@ -9,7 +9,19 @@ intruder path gated only on having a character sheet.
 
 from __future__ import annotations
 
-from actions.definitions.doors import BreakExitAction, LockAction, PickLockAction, UnlockAction
+from actions.definitions.apartments import (
+    AllowDoorForcingAction,
+    ForbidDoorForcingAction,
+    ListVisitorEntriesAction,
+    VisitAction,
+)
+from actions.definitions.doors import (
+    BreakExitAction,
+    KnockAction,
+    LockAction,
+    PickLockAction,
+    UnlockAction,
+)
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
@@ -35,6 +47,24 @@ class CmdUnlock(ArxCommand):
     forms = (Form("<exit>", UnlockAction),)
 
 
+class CmdKnock(ArxCommand):
+    """Knock at an exit, so the room behind it hears."""
+
+    key = "knock"
+    locks = _CMD_ALL
+    action = KnockAction()
+    forms = (Form("<exit>", KnockAction),)
+
+
+class CmdVisit(ArxCommand):
+    """Go into an apartment room you have a key to, from outside its building."""
+
+    key = "visit"
+    locks = _CMD_ALL
+    action = VisitAction()
+    forms = (Form("", ListVisitorEntriesAction), Form("<room>", VisitAction))
+
+
 class CmdPick(ArxCommand):
     """Pick the lock on an exit in your current room."""
 
@@ -51,3 +81,21 @@ class CmdBreak(ArxCommand):
     locks = _CMD_ALL
     action = BreakExitAction()
     forms = (Form("<exit>", BreakExitAction),)
+
+
+class CmdAllowForcing(ArxCommand):
+    """Let others try to pick or break your apartment door."""
+
+    key = "door allow"
+    locks = _CMD_ALL
+    action = AllowDoorForcingAction()
+    forms = (Form("<exit>", AllowDoorForcingAction),)
+
+
+class CmdForbidForcing(ArxCommand):
+    """Stop anyone picking or breaking your apartment door."""
+
+    key = "door forbid"
+    locks = _CMD_ALL
+    action = ForbidDoorForcingAction()
+    forms = (Form("<exit>", ForbidDoorForcingAction),)

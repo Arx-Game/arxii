@@ -41,9 +41,7 @@ export function ReputationListCard({ reputation, wantedSocietyIds }: Props) {
       </CardHeader>
       <CardContent>
         {reputation.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No societies have a recorded opinion of this persona yet.
-          </p>
+          <p className="text-sm text-muted-foreground">No reputation yet.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {reputation.map((entry) => (

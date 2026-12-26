@@ -4,8 +4,6 @@ The journeys (``integration_tests/test_quirks_and_rumors_journeys.py``) run on t
 PostgreSQL tier only, so these are what proves the services on the SQLite tier.
 """
 
-from unittest.mock import patch
-
 from django.test import TestCase
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -94,17 +92,6 @@ class WritingAQuirk(QuirkCase):
         self.assertEqual(quirk.name, "Flattery")
         self.assertEqual(Quirk.objects.get(pk=quirk.pk).name, "Flattery")
 
-    def test_a_quirk_is_hidden_and_taken_up_again(self) -> None:
-        quirk = create_quirk(
-            character=self.sheet, kind=QuirkKind.STRUGGLE, name="Flattery", visibility=WELL_KNOWN
-        )
-        update_quirk(quirk, status=QuirkStatus.HIDDEN)
-        self.assertEqual(quirk.status, QuirkStatus.HIDDEN)
-        # It keeps who could see it, for when it is active again.
-        self.assertTrue(quirk.is_well_known)
-        update_quirk(quirk, status=QuirkStatus.ACTIVE)
-        self.assertEqual(Quirk.objects.get(pk=quirk.pk).status, QuirkStatus.ACTIVE)
-
 
 class MakingARumor(QuirkCase):
     def _rumor(self, level: int = SecretLevel.UNCOMMON_KNOWLEDGE) -> Quirk:
@@ -149,25 +136,6 @@ class MakingARumor(QuirkCase):
             SecretKnowledge.objects.filter(roster_entry=self.hobb_entry, secret=secret).exists()
         )
 
-    def test_an_edit_rewrites_the_rumor(self) -> None:
-        quirk = self._rumor()
-        update_quirk(quirk, name="Rising to a dare", description="")
-        secret = Secret.objects.get(pk=quirk.rumor_secret_id)
-        self.assertEqual(secret.content, f"{self.name}: Rising to a dare")
-
-    def test_private_or_well_known_lets_go_of_the_secret(self) -> None:
-        for choice in (PRIVATE, WELL_KNOWN):
-            with self.subTest(choice=choice):
-                quirk = self._rumor()
-                secret_id = quirk.rumor_secret_id
-                grant_secret_knowledge(
-                    roster_entry=self.hobb_entry, secret=Secret.objects.get(pk=secret_id)
-                )
-                update_quirk(quirk, visibility=choice)
-                self.assertIsNone(Quirk.objects.get(pk=quirk.pk).rumor_secret_id)
-                self.assertFalse(Secret.objects.filter(pk=secret_id).exists())
-                self.assertFalse(SecretKnowledge.objects.filter(secret_id=secret_id).exists())
-
     def test_a_secret_someone_holds_leverage_on_is_kept(self) -> None:
         quirk = self._rumor()
         secret = Secret.objects.get(pk=quirk.rumor_secret_id)
@@ -192,6 +160,12 @@ class MakingARumor(QuirkCase):
         )
         self.assertFalse(Quirk.objects.get(pk=quirk.pk).is_shareable)
 
+    def test_an_edit_rewrites_the_rumor(self) -> None:
+        quirk = self._rumor()
+        update_quirk(quirk, name="Rising to a dare", description="")
+        secret = Secret.objects.get(pk=quirk.rumor_secret_id)
+        self.assertEqual(secret.content, f"{self.name}: Rising to a dare")
+
 
 class DeletingAQuirk(QuirkCase):
     def test_a_quirk_with_no_record_is_deleted_with_its_rumor(self) -> None:
@@ -203,15 +177,6 @@ class DeletingAQuirk(QuirkCase):
         delete_quirk(quirk)
         self.assertFalse(Quirk.objects.exists())
         self.assertFalse(Secret.objects.filter(pk=secret_id).exists())
-
-    def test_a_quirk_with_a_record_is_refused_and_can_be_hidden(self) -> None:
-        quirk = create_quirk(character=self.sheet, kind=QuirkKind.LIKE, name="Being admired")
-        with patch("world.quirks.services.entry_has_record", return_value=True):
-            with self.assertRaises(QuirkError):
-                delete_quirk(quirk)
-        self.assertTrue(Quirk.objects.filter(pk=quirk.pk).exists())
-        update_quirk(quirk, status=QuirkStatus.INACTIVE)
-        self.assertEqual(Quirk.objects.get(pk=quirk.pk).status, QuirkStatus.INACTIVE)
 
 
 class TheVisibilityChoice(TestCase):

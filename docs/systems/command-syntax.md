@@ -165,7 +165,11 @@ input the action requires (`thread imbue`), as the usage line prints it without 
 
 **Finding by name and the numbered list** (`_pick`): a typed name finds the rows called exactly
 that (any case), else the rows with a name it starts, else the rows with a name that has a word it
-starts (`best_named`; `get coin` finds "Brass Coin"). One match is taken. Several
+starts (`best_named`; `get coin` finds "Brass Coin"). A fight's opponents and allies and the
+target of a scene cast are found this way too, so `combat mark thug` finds "Wharf Thug" and
+`cast ... at bram` finds Bram Holloway; a person answers only to the names that reach them for the
+one typing (`names_reaching`), and a face of the scene that nobody here wears now answers only to
+its whole name. One match is taken. Several
 are refused with the numbered list, `More than one match for 'flame' (please narrow target):`
 and a line ` 2-flame` for each match, numbered 1 to N across all of them. `2-flame` (or
 Evennia's `flame-2`) binds the second row printed. Only what `named` returns is counted, so a
@@ -208,7 +212,7 @@ A thing the actor cannot see or reach reads "not found." and one that is seen bu
 reads "not a valid target.". A missing state (no vote open, no domain run) is "That cannot be
 done now." plus a reason, never "Choose a target first.", which is only for a target left out.
 
-Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in four groups:
+Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in five groups:
 
 - `COOLDOWN`, `SPENT_THIS_TURN`, `CLOSED`, `LACKS_PROPERTY` and `PROPERTY_BELOW`. An act tried again
   too soon is "That cannot be done now." with `COOLDOWN` ("<act> is still on cooldown for <N>
@@ -222,6 +226,8 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
   "Moving needs mobility.", "Handling things needs working hands.", "Speaking needs a
   voice.", "Looking needs sight.", "Following speech needs hearing." and "Doing that needs
   awareness."
+- `MISSION_ALREADY_HELD`, for a research lead whose mission the character has held: "That is not
+  a valid target. You have already been on <mission>." (#5710).
 
 A new reason is a new member and its template, never a line at the raise site.
 

@@ -34,6 +34,7 @@
  * force this open.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { toast } from 'sonner';
@@ -110,9 +111,9 @@ const TIER_OPTIONS: { value: OpponentTier; label: string }[] = [
 ];
 
 const PACE_OPTIONS: { value: PaceMode; label: string }[] = [
-  { value: 'timed', label: 'Timed — auto-resolves on a timer' },
-  { value: 'ready', label: 'Ready — resolves once everyone is ready' },
-  { value: 'manual', label: 'Manual — GM controls each round' },
+  { value: 'timed', label: 'Timed (ends on a timer)' },
+  { value: 'ready', label: 'Ready (ends when all are ready)' },
+  { value: 'manual', label: 'Manual (GM ends the round)' },
 ];
 
 /** Sentinel Select value for "clear the escalation curve" (#3552): a curve id is
@@ -182,7 +183,7 @@ function StartEncounterCard({ sceneId }: { sceneId: number }) {
       className="space-y-2 rounded-md border border-border bg-card p-3"
       data-testid="start-encounter-card"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Combat</p>
+      <p className="section-label">Combat</p>
       <Select
         value={paceMode}
         onValueChange={(v) => setPaceMode(v as PaceMode)}
@@ -223,11 +224,11 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
   const removeParticipant = useRemoveParticipant(encounter.id);
   const removeOpponent = useRemoveOpponent(encounter.id);
 
-  // Manual round control is only meaningful in MANUAL pace — TIMED resolves on
-  // its own timer, READY resolves once every participant readies up.
-  const isManual = encounter.pace_mode === 'manual';
-  const canBegin = isManual && encounter.status === 'between_rounds';
-  const canResolve = isManual && encounter.status === 'declaring';
+  // A fight with a GM waits between rounds on every pace until the GM opens the next
+  // one (#5753). Resolving by hand is for MANUAL pace: TIMED resolves on its own timer,
+  // READY once everyone who can act is ready.
+  const canBegin = encounter.status === 'between_rounds';
+  const canResolve = encounter.pace_mode === 'manual' && encounter.status === 'declaring';
 
   // Unlike encounter.participants (prefetch-scoped to ACTIVE server-side),
   // encounter.opponents carries every status (defeated/fled/removed included) —
@@ -280,9 +281,7 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
       className="space-y-3 rounded-md border border-border bg-card p-3"
       data-testid="gm-encounter-controls"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        GM Controls
-      </p>
+      <p className="section-label">GM Controls</p>
 
       <div className="flex flex-wrap gap-2">
         <AddOpponentDialog encounterId={encounter.id} positions={encounter.position_nodes ?? []} />
@@ -300,7 +299,7 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       <EncounterSettingsRow encounter={encounter} />
 
-      {isManual && (canBegin || canResolve) && (
+      {(canBegin || canResolve) && (
         <div className="flex gap-2">
           {canBegin && (
             <Button
@@ -327,7 +326,7 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       {encounter.participants.length > 0 && (
         <div className="space-y-1" data-testid="gm-participants-list">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Participants</p>
+          <p className="section-label">Participants</p>
           {encounter.participants.map((p) => (
             <div
               key={p.id}
@@ -351,7 +350,7 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       {activeOpponents.length > 0 && (
         <div className="space-y-1" data-testid="gm-opponents-list">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Opponents</p>
+          <p className="section-label">Opponents</p>
           {activeOpponents.map((o) => (
             <div
               key={o.id}
@@ -430,7 +429,7 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
 
   return (
     <div className="space-y-2 rounded-md border border-border/60 bg-muted/20 p-2">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Settings</p>
+      <p className="section-label">Settings</p>
       <div className="flex flex-wrap gap-2">
         <div className="space-y-1">
           <Label className="text-[10px]">Stakes</Label>
@@ -467,7 +466,7 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
         <div className="space-y-1">
           <Label className="text-[10px]">Pace</Label>
           <Select value={encounter.pace_mode} onValueChange={handlePaceChange}>
-            <SelectTrigger data-testid="encounter-pace-select" className="h-8 w-32 text-xs">
+            <SelectTrigger data-testid="encounter-pace-select" className="h-8 w-56 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -486,13 +485,13 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
             <SelectTrigger data-testid="encounter-curve-select" className="h-8 w-40 text-xs">
               <SelectValue>
                 {encounter.escalation_curve == null
-                  ? 'None (does not escalate)'
+                  ? 'None'
                   : (encounter.escalation_curve_name ?? 'Curve')}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NONE_CURVE} className="text-xs">
-                None (does not escalate)
+                None
               </SelectItem>
               {(curves.data ?? []).map((curve) => (
                 <SelectItem key={curve.id} value={String(curve.id)} className="text-xs">
@@ -690,16 +689,13 @@ function FreehandOpponentForm({
             onChange={(e) => setPersonaId(e.target.value ? Number(e.target.value) : null)}
             data-testid="add-opponent-named-npc"
           >
-            <option value="">None: a new opponent</option>
+            <option value="">None</option>
             {namedNpcs.map((p) => (
               <option key={p.id} value={String(p.id)}>
                 {p.name}
               </option>
             ))}
           </select>
-          <p className="text-xs text-muted-foreground">
-            A named NPC your story uses stands as themselves, with the tier you pick.
-          </p>
         </div>
       )}
 
@@ -709,7 +705,7 @@ function FreehandOpponentForm({
           id="opponent-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Goblin Raider"
+
           data-testid="add-opponent-name"
         />
       </div>
@@ -744,8 +740,11 @@ function FreehandOpponentForm({
           data-testid="add-opponent-defaults-preview"
         >
           <p>
-            Health {defaults.max_health} · Soak {defaults.soak_value}
-            {defaults.probing_threshold !== null ? ` · Probing ${defaults.probing_threshold}` : ''}
+            <LabelParts>
+              {`Health ${defaults.max_health}`}
+              {`Soak ${defaults.soak_value}`}
+              {defaults.probing_threshold !== null && `Probing ${defaults.probing_threshold}`}
+            </LabelParts>
           </p>
           {!defaults.stakes_ok && (
             <p className="mt-1 text-amber-500" data-testid="add-opponent-stakes-warning">
@@ -1121,7 +1120,7 @@ function StartLethalDuelDialog({ sceneId }: { sceneId: number }) {
       },
       {
         onSuccess: () => {
-          toast.success(`Lethal duel proposed — awaiting ${selected.name}'s response.`);
+          toast.success(`Lethal duel proposed. Waiting for ${selected.name}.`);
           handleOpenChange(false);
         },
         onError: () => {
@@ -1144,11 +1143,6 @@ function StartLethalDuelDialog({ sceneId }: { sceneId: number }) {
         <DialogHeader>
           <DialogTitle>Start Lethal Duel</DialogTitle>
         </DialogHeader>
-        <p className="text-xs text-muted-foreground">
-          Proposes a climactic one-on-one fight to the death against a significant named antagonist.
-          The targeted player must accept before the duel begins — this does not force the fight
-          open.
-        </p>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="lethal-duel-target-search">Target PC</Label>
@@ -1191,7 +1185,7 @@ function StartLethalDuelDialog({ sceneId }: { sceneId: number }) {
               id="lethal-duel-opponent-name"
               value={opponentName}
               onChange={(e) => setOpponentName(e.target.value)}
-              placeholder="The Widow Ashgrave"
+
               data-testid="lethal-duel-opponent-name"
             />
           </div>

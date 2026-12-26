@@ -59,7 +59,6 @@ const upcomingEvent: EventListItem = {
 const gemit: Gemit = {
   id: 1,
   body: 'A tower falls in the Ward.',
-  sender_account: null,
   related_era: null,
   related_story: null,
   sent_at: '2026-08-20T12:00:00Z',

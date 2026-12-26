@@ -19,16 +19,15 @@ function capitalized(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** "one-handed melee, thrown · hits with Agility", or undefined with nothing to say. */
+/** "one-handed melee, thrown (hits with Agility)", or undefined with nothing to say. */
 export function attacksLine(style: StyleProfileFields): string | undefined {
-  const parts = [
-    lower(style.weapon_kinds).join(', '),
-    style.hit_stat_name ? `hits with ${capitalized(style.hit_stat_name)}` : '',
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
+  const weapons = lower(style.weapon_kinds).join(', ');
+  const hits = style.hit_stat_name ? `hits with ${capitalized(style.hit_stat_name)}` : '';
+  if (weapons && hits) return `${weapons} (${hits})`;
+  return weapons || hits || undefined;
 }
 
-/** "evasion · light armor or robe, 3 of 10 counts" ("all of it counts" at 10). */
+/** "evasion (light armor or robe, 3 of 10 counts)" ("all of it counts" at 10). */
 export function defendsLine(style: StyleProfileFields): string {
   const share =
     style.armor_share_tenths >= 10
@@ -36,5 +35,5 @@ export function defendsLine(style: StyleProfileFields): string {
       : `${style.armor_share_tenths} of 10 counts`;
   const armor = lower(style.armor_kinds).join(' or ');
   const worn = armor ? [armor, share].join(', ') : share;
-  return `${style.defense_style_display.toLowerCase()} · ${worn}`;
+  return `${style.defense_style_display.toLowerCase()} (${worn})`;
 }

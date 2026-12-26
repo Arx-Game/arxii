@@ -970,11 +970,8 @@ def _lands_payload(house: Organization, titles: list[Title]) -> dict:
             )
         )
     )
-    # A through-table query, not prefetch_related: Domain is identity-mapped
-    # (SharedMemoryModel), and a bare prefetch_related string caches on the
-    # shared instance's _prefetched_objects_cache, stale for whoever else
-    # reads that same Domain next (see houses.services.particles_for_families
-    # for the same call).
+    # One query on the join table: only the names are wanted, and nothing is kept on the
+    # shared Domain.
     land_shapes_by_domain: dict[int, list[str]] = defaultdict(list)
     shape_rows = Domain.land_shapes.through.objects.filter(
         domain_id__in=[d.pk for d in domains]

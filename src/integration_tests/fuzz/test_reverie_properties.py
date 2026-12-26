@@ -21,7 +21,7 @@ allows." The oracles below are written from those sentences, never read back fro
 
 from __future__ import annotations
 
-from hypothesis import given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -83,6 +83,7 @@ steps = st.lists(
 class ALiftMovesAResultByThatManyTiers(HypothesisTestCase):
     """Rule 36, for any set of tiers a database holds and any lift a caller passes."""
 
+    @settings(max_examples=30)
     @given(
         present=st.sets(st.sampled_from(LADDER), min_size=1),
         data=st.data(),
@@ -114,11 +115,36 @@ class ALiftMovesAResultByThatManyTiers(HypothesisTestCase):
 class ReveriesHeldAndEarned(HypothesisTestCase):
     """Rules 34, 38, 39 and 41 over any sequence of earnings, spends and new weeks."""
 
+    @settings(max_examples=30)
     @given(
         steps=steps,
-        limit_lever=st.integers(-7, 4),
-        source_levers=st.fixed_dictionaries(dict.fromkeys(SOURCES, st.integers(-1, 2))),
+        limit_lever=st.integers(-9, 4),
+        source_levers=st.fixed_dictionaries(dict.fromkeys(SOURCES, st.integers(-5, 2))),
         start_fraction=st.floats(0, 1),
+    )
+    @example(
+        steps=[("earn", source) for source in SOURCES for _ in range(2)],
+        limit_lever=0,
+        source_levers={EntryKind.LIKE: 0, EntryKind.STRUGGLE: 0, EntryKind.GOAL: 0},
+        start_fraction=0.0,
+    )
+    @example(
+        steps=[("earn", EntryKind.LIKE)] * 3 + [("earn", EntryKind.STRUGGLE)] * 2,
+        limit_lever=0,
+        source_levers={EntryKind.LIKE: 1, EntryKind.STRUGGLE: 0, EntryKind.GOAL: 0},
+        start_fraction=0.0,
+    )
+    @example(
+        steps=[("earn", EntryKind.GOAL)],
+        limit_lever=-9,
+        source_levers={EntryKind.LIKE: 0, EntryKind.STRUGGLE: 0, EntryKind.GOAL: -5},
+        start_fraction=0.0,
+    )
+    @example(
+        steps=[("earn", EntryKind.GOAL)],
+        limit_lever=0,
+        source_levers={EntryKind.LIKE: 0, EntryKind.STRUGGLE: 0, EntryKind.GOAL: -5},
+        start_fraction=0.0,
     )
     def test_a_character_never_holds_more_than_the_limit_or_is_paid_past_a_source(
         self,

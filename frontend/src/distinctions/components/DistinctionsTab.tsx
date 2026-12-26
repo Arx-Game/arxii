@@ -35,17 +35,17 @@ export function DistinctionsTab({ characterId, payload: given }: Props) {
   const isLoading = !given && query.isLoading;
 
   if (isLoading) {
-    return <Ledger>Reading their distinctions…</Ledger>;
+    return <Ledger>Loading…</Ledger>;
   }
 
   const distinctions = payload?.distinctions ?? [];
 
-  // One quiet line rather than a card apologising for an empty section. A character
+  // One line rather than a card. A character
   // genuinely can hold none, and a new one usually does.
   if (distinctions.length === 0) {
     return (
       <p className="refsheet-ledger" data-testid="distinctions-empty-state">
-        Nothing set them apart yet.
+        No distinctions yet.
       </p>
     );
   }

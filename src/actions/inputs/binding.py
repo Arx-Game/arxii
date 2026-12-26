@@ -136,12 +136,24 @@ def find_named(
     Raises:
         InputRefused: On a name that finds nothing or several things.
     """
-    if shape.needs_room and actor.location is None:
-        raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    _refuse_closed(shape, actor)
     found = _pick(shape, actor, typed, {}, typed)
     if not shape.admits(actor, found, {}):
         raise not_found(typed)
     return found
+
+
+def _refuse_closed(
+    shape: Shape,
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> None:
+    """Refuse before anything is looked up when ``shape`` cannot be read for the actor now: it
+    needs a room she is not in, or it says why itself (``Shape.closed_to``)."""
+    if shape.needs_room and actor.location is None:
+        raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    reason = shape.closed_to(actor)
+    if reason is not None:
+        raise InputRefused(reason)
 
 
 def _with_text_keys(action: Action, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -587,8 +599,7 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
         if kind.optional and default is None:
             return _ABSENT
         return _default_or_missing(actor, kind, default, bound)
-    if shape.needs_room and actor.location is None:
-        raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    _refuse_closed(shape, actor)
     found = _found_and_admitted(actor, shape, name, raw, sent, bound, labels)
     # An object a caller passed in process is bound as a typed name or an id would be; what a
     # name or an id found is already that value.
@@ -700,7 +711,7 @@ def _numbered_list(shape: Shape, typed: str, matches: list[Any]) -> str:
     typed name finds, so the numbers read 1 to N whatever the rows are called. Each row prints
     its own label, the name a player types for it.
     """
-    lines = [f"More than one match for '{typed}' (please narrow target):"]
+    lines = [f"More than one match for '{typed}' (name the target more exactly):"]
     lines.extend(f" {number}-{shape.label(match)}" for number, match in enumerate(matches, 1))
     return "\n".join(lines)
 
@@ -756,8 +767,7 @@ def _default_or_missing(
     bound: dict[str, Any],
 ) -> object:
     """The input's default shape's first entry, else the line that asks for a target."""
-    if (default or kind.shape).needs_room and actor.location is None:
-        raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    _refuse_closed(default or kind.shape, actor)
     offered = default.offered(actor, bound) if default is not None else None
     if offered:
         return offered[0]

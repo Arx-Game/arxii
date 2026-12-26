@@ -14,6 +14,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from evennia_extensions.factories import CharacterFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import set_size_worths
@@ -325,30 +326,24 @@ class GroupMissionInvocationTests(MissionInvocationBase):
         )
 
 
-class FavorInvocationApiTests(MissionInvocationBase):
+class FavorInvocationApiTests(ApiClientMixin, MissionInvocationBase):
     """The web path: the picker endpoint and the resolve endpoint, as a player."""
 
     def setUp(self) -> None:
-        from rest_framework.test import APIClient
-
         from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 
         super().setUp()
         self.character = _pc()
         self.sheet = self.character.sheet_data
         entry = RosterEntryFactory(character_sheet=self.sheet)
-        tenure = RosterTenureFactory(roster_entry=entry, end_date=None)
-        self.character_header = {"X-Character-ID": str(self.sheet.pk)}
-        self.client = APIClient()
-        self.client.force_authenticate(tenure.player_data.account)
+        RosterTenureFactory(roster_entry=entry, end_date=None)
+        self.client = self.api_as(self.character)
         make_chosen(self.sheet, self.being, favor=44)
         template, self.option, _ = self._check_graph("api-invoke")
         self.instance = staff_assign_mission(template, self.character)
 
     def test_invocation_options_endpoint(self) -> None:
-        response = self.client.get(
-            "/api/worship/beings/invocation-options/", headers=self.character_header
-        )
+        response = self.client.get("/api/worship/beings/invocation-options/")
         self.assertEqual(response.status_code, 200, response.content)
         (ombrin,) = response.json()["beings"]
         self.assertEqual(
@@ -385,7 +380,6 @@ class FavorInvocationApiTests(MissionInvocationBase):
                     "invoke_line": "[player line]",
                 },
                 format="json",
-                headers=self.character_header,
             )
         self.assertEqual(response.status_code, 200, response.content)
         invocation = response.json()["invocation"]
@@ -401,7 +395,6 @@ class FavorInvocationApiTests(MissionInvocationBase):
             f"/api/missions/journal/{self.instance.pk}/resolve/",
             {"option_id": self.option.pk, "invoke_being_id": stranger.pk},
             format="json",
-            headers=self.character_header,
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("You have no favor with River Spirit to call on.", str(response.json()))

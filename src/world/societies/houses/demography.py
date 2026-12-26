@@ -42,13 +42,12 @@ _SECONDS_PER_IC_MONTH = IC_DAYS_PER_MONTH * 24 * 60 * 60
 def ic_months_between(start: datetime, end: datetime) -> float:
     """In-character months from ``start`` to ``end`` (real datetimes). Zero when no
     game clock exists: with no clock no in-character time passes."""
-    from world.game_clock.services import get_ic_date_for_real_time  # noqa: PLC0415
+    from world.game_clock.services import get_ic_elapsed  # noqa: PLC0415
 
-    ic_start = get_ic_date_for_real_time(start)
-    ic_end = get_ic_date_for_real_time(end)
-    if ic_start is None or ic_end is None:
+    elapsed = get_ic_elapsed(start, end)
+    if elapsed is None:
         return 0.0
-    return max(0.0, (ic_end - ic_start).total_seconds() / _SECONDS_PER_IC_MONTH)
+    return elapsed.total_seconds() / _SECONDS_PER_IC_MONTH
 
 
 def population_now(domain: Domain, *, at: datetime | None = None) -> int:
@@ -63,23 +62,16 @@ def population_now(domain: Domain, *, at: datetime | None = None) -> int:
 
 
 def populations_now(domains: Iterable[Domain], *, at: datetime | None = None) -> dict[int, int]:
-    """``population_now`` for many holdings with one clock read and one dials read:
+    """``population_now`` for many holdings with one read of the dials and the open events:
     the realm graph calls this once per realm, never the single form per row."""
-    from world.game_clock.models import GameClock  # noqa: PLC0415
-
     moment = at if at is not None else timezone.now()
-    clock = GameClock.get_active()
     rate = DominionConfig.load().population_rate_pct_per_month / 100
     # A regional event over the land cuts the capacity the people fall toward; the
     # row is the only state, so every read sees the same cut (#5069 slice 4).
     multipliers = active_capacity_multipliers(now=moment)
     figures: dict[int, int] = {}
     for domain in domains:
-        months = 0.0
-        if clock is not None:
-            ic_then = clock.get_ic_now(real_now=domain.population_rebased_at)
-            ic_now = clock.get_ic_now(real_now=moment)
-            months = max(0.0, (ic_now - ic_then).total_seconds() / _SECONDS_PER_IC_MONTH)
+        months = ic_months_between(domain.population_rebased_at, moment)
         if months <= 0:
             figures[domain.pk] = domain.population
             continue

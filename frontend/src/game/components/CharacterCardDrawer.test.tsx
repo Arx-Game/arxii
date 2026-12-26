@@ -71,9 +71,6 @@ function liveTenure(): RosterEntryData['tenures'][number] {
     end_date: null,
     applied_date: '2026-01-01',
     approved_date: '2026-01-01',
-    approved_by: null,
-    tenure_notes: '',
-    photo_folder: '',
   };
 }
 
@@ -163,7 +160,7 @@ describe('CharacterCardDrawer', () => {
       expect(screen.getByRole('button', { name: /\+ friend alice/i })).toBeInTheDocument();
     });
 
-    it('fires onWhisper with the persona name and closes the drawer', () => {
+    it('fires onWhisper with the persona and closes the drawer', () => {
       const onWhisper = vi.fn();
       const onClose = vi.fn();
       renderWithProviders(
@@ -175,7 +172,7 @@ describe('CharacterCardDrawer', () => {
         />
       );
       fireEvent.click(screen.getByRole('button', { name: /whisper/i }));
-      expect(onWhisper).toHaveBeenCalledWith('Alice');
+      expect(onWhisper).toHaveBeenCalledWith(PERSONA);
       expect(onClose).toHaveBeenCalled();
     });
 
@@ -241,7 +238,7 @@ describe('CharacterCardDrawer', () => {
           onWhisper={vi.fn()}
         />
       );
-      expect(screen.getByText(/this face isn't on the public roster/i)).toBeInTheDocument();
+      expect(screen.getByText(/not on the public roster/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /\+ friend alice/i }));
       expect(mutate).toHaveBeenCalledWith({
         friend: undefined,

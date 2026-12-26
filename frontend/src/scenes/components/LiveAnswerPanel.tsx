@@ -34,7 +34,7 @@ export function LiveAnswerPanel({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading the rite…</p>;
+  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (error || !panel) {
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -75,13 +75,6 @@ export function LiveAnswerPanel({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Rolled:</span>
         <Badge>{panel.outcome_tier_name}</Badge>
-        <span className="text-muted-foreground">
-          · Showing {panel.being_name}&apos;s answers at {panel.outcome_tier_name} and below
-          {blocked
-            ? ''
-            : ` · ${panel.being_name} has not answered ${panel.subject_name} live this game week`}
-          {' · a closing rite never raises this prompt'}
-        </span>
       </div>
       {blocked && (
         <p role="status" className="text-sm font-medium">
@@ -89,7 +82,7 @@ export function LiveAnswerPanel({
         </p>
       )}
       {panel.answers.length === 0 && (
-        <p className="text-sm text-muted-foreground">No answers written at this roll or below.</p>
+        <p className="text-sm text-muted-foreground">No answers at this roll.</p>
       )}
       {panel.answers.map((option) => {
         const value = `answer-${option.id}`;
@@ -122,7 +115,7 @@ export function LiveAnswerPanel({
                 <span className="block">{option.answer_text || option.delay_text}</span>
                 {option.onlooker_line && (
                   <span className="block text-xs text-muted-foreground">
-                    onlooker_line: {option.onlooker_line}
+                    Onlookers: {option.onlooker_line}
                   </span>
                 )}
               </span>
@@ -151,12 +144,6 @@ export function LiveAnswerPanel({
           </div>
         );
       })}
-      {!panel.may_adapt && panel.answers.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          <b>Rule:</b> an edit control appears here only for a GM level with &quot;may adapt
-          answers&quot;; this GM&apos;s level has none.
-        </p>
-      )}
       {panel.miracles.map((miracle) => {
         const value = `${MIRACLE}-${miracle.id}`;
         const off = miracle.reason !== '';
@@ -181,9 +168,7 @@ export function LiveAnswerPanel({
             <span className="flex-1 space-y-1">
               <b>Miracle: {miracle.name}</b>
               <span className="block text-xs text-muted-foreground">
-                {off
-                  ? `Shown greyed: ${miracle.reason}`
-                  : 'An allowed miracle is sent from this panel and counts as this week’s live answer.'}
+                {off ? miracle.reason : 'Counts as this week’s live answer.'}
               </span>
             </span>
           </label>

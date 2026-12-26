@@ -163,9 +163,7 @@ def gear_condition(name: str, **fields: Any) -> ConditionTemplate:
 
 def conditions_of(case: JourneyCase, character: ObjectDB) -> list[dict[str, Any]]:
     """The condition list the web client shows this character."""
-    response = case.api(case.account_of(character)).get(
-        "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(character.pk)
-    )
+    response = case.api_as(character).get("/api/conditions/character/")
     case.assertEqual(response.status_code, 200, response.content)
     return response.json()
 
@@ -346,9 +344,7 @@ class AMantleAtLevelThree(JourneyCase):
         self.telnet(self.ysmay, "wear Ember Mantle")
         self.assertEqual(names_of(self, self.ysmay), ["Ember-touched"])
 
-        retired = self.api(self.account_of(self.ysmay)).delete(
-            f"/api/magic/threads/{self.thread.pk}/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        retired = self.api_as(self.ysmay).delete(f"/api/magic/threads/{self.thread.pk}/")
 
         self.assertEqual(retired.status_code, 204, retired.content)
         self.assertEqual(names_of(self, self.ysmay), [])
@@ -528,9 +524,7 @@ class WhoSeesTheCloaksName(_TheCellar):
     """The fight's payload shows the cloak's name to the one who wears it and to nobody else."""
 
     def seen_by(self, viewer: ObjectDB, wearer: ObjectDB) -> list[str]:
-        response = self.api(self.account_of(viewer)).get(
-            f"/api/combat/{self.encounter.pk}/", HTTP_X_CHARACTER_ID=str(viewer.pk)
-        )
+        response = self.api_as(viewer).get(f"/api/combat/{self.encounter.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         participant = CombatParticipant.objects.get(
             encounter=self.encounter, character_sheet=wearer.sheet_data

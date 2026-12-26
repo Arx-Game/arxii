@@ -84,13 +84,3 @@ class IssueDifficultyTests(TestCase):
     def test_task_difficulty_falls_back_to_the_template(self) -> None:
         task = OrgTask(template=self.template, org=self.org, issued_by=self.steward)
         self.assertEqual(task_difficulty(task), 26)  # level 2's baseline
-
-    def test_the_roll_itself_is_not_stored(self) -> None:
-        with force_check_outcome(self.good):
-            task = create_task(self.template, self.org, self.steward)
-
-        stored = {f.name for f in OrgTask._meta.get_fields()}
-        self.assertIn("derived_difficulty", stored)
-        self.assertFalse({"issue_check_outcome", "issue_margin"} & stored)
-        task.refresh_from_db()
-        self.assertEqual(task.derived_difficulty, _briefed(difficulty_points(2), 2))

@@ -64,7 +64,8 @@ class MissionTrophyTests(TestCase):
 
         self.assertIsNotNone(line.granted_item)
         self.assertFalse(line.granted_item.legend_deeds.exists())
-        self.assertIsNone(line.granted_item.game_object)
+        # The reward itself still arrives in the pack (#5757).
+        self.assertIsNotNone(line.granted_item.game_object)
 
     def test_a_branch_deed_with_no_outcome_links_nothing(self) -> None:
         line, _recipient = self._deliver(outcome=None)

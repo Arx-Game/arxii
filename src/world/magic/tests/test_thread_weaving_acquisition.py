@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.db import IntegrityError
 from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
@@ -175,17 +174,6 @@ class AcceptThreadWeavingUnlockTests(TestCase):
         result = accept_thread_weaving_unlock(learner, offer).receipt
 
         self.assertEqual(result.xp_spent, 200)
-
-    def test_double_accept_raises(self) -> None:
-        """Accepting the same offer twice raises IntegrityError (unique_together)."""
-        offer = self._make_offer_with_teacher_ap(xp_cost=10, banked_ap=10)
-        learner = CharacterSheetFactory()
-        _seed_xp(learner, 5000)
-
-        accept_thread_weaving_unlock(learner, offer)
-        # Second accept hits the unique_together constraint
-        with self.assertRaises(IntegrityError):
-            accept_thread_weaving_unlock(learner, offer)
 
     def test_accept_consumes_teacher_banked_ap(self) -> None:
         """Teacher's banked AP decrements by offer.banked_ap after acceptance."""

@@ -34,7 +34,6 @@ if TYPE_CHECKING:
 
 _TETHER_RITUAL = "accept_soul_tether"
 _ROLE_KEY = "soul_tether_role"
-_RESONANCE_KEY = "resonance_id"
 _SINEATER_RESONANCE_KEY = "sineater_resonance_id"
 
 
@@ -123,6 +122,8 @@ class _InviteToTetherAction(Action):
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
         from world.magic.models import Ritual  # noqa: PLC0415
         from world.magic.services.sessions import draft_session  # noqa: PLC0415
+        from world.magic.services.soul_tether import SINNER_RESONANCE_KEY  # noqa: PLC0415
+        from world.magic.types.soul_tether import SoulTetherRole  # noqa: PLC0415
         from world.scenes.name_search import worn_persona  # noqa: PLC0415
 
         person: PersonInput = kwargs["partner"]
@@ -137,7 +138,11 @@ class _InviteToTetherAction(Action):
         ).first()
         if ritual is None:
             return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
-        session_kwargs: dict[str, Any] = {_RESONANCE_KEY: kwargs["resonance"].pk}
+        # ``resonance=`` is always the Sinner's half, whoever begins, and ``channel=`` the other.
+        begun_by_sinner = self.role == SoulTetherRole.SINNER
+        session_kwargs: dict[str, Any] = {
+            "resonance_id" if begun_by_sinner else SINNER_RESONANCE_KEY: kwargs["resonance"].pk
+        }
         if kwargs.get("channel") is not None:
             session_kwargs[_SINEATER_RESONANCE_KEY] = kwargs["channel"].pk
         try:
@@ -163,7 +168,7 @@ class _InviteToTetherAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"Ritual session #{session.pk} drafted: {ritual.name}. Invited: {invited}. "
+                f"Ritual session #{session.pk} drafted: {ritual.player_name}. Invited: {invited}. "
                 f"Use 'ritual fire {session.pk}' once all have joined."
             ),
         )
@@ -253,10 +258,13 @@ class ListPleasAction(Action):
     ) -> ActionResult:
         from world.magic.models.soul_tether import SineatingPendingOffer  # noqa: PLC0415
         from world.magic.services.mire import mire_carried_by  # noqa: PLC0415
+        from world.magic.services.sineating import shown_tether_offers  # noqa: PLC0415
 
         sheet = actor.sheet_data
-        offers = SineatingPendingOffer.objects.filter(sineater_sheet=sheet).select_related(
-            "sinner_sheet__character", "resonance"
+        offers = shown_tether_offers(
+            SineatingPendingOffer.objects.filter(sineater_sheet=sheet).select_related(
+                "sinner_sheet__character", "sineater_sheet", "resonance"
+            )
         )
         carried = mire_carried_by(sheet)
         lines = []
@@ -357,11 +365,11 @@ class RescueSinnerAction(Action):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.magic.constants import SoulTetherRole, TargetKind  # noqa: PLC0415
         from world.magic.exceptions import SoulTetherError  # noqa: PLC0415
-        from world.magic.models import Thread  # noqa: PLC0415
-        from world.magic.services.soul_tether import perform_soul_tether_rescue  # noqa: PLC0415
-        from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+        from world.magic.services.soul_tether import (  # noqa: PLC0415
+            bond_resonance,
+            perform_soul_tether_rescue,
+        )
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         sinner: CharacterSheet = kwargs["sinner"]
@@ -369,30 +377,11 @@ class RescueSinnerAction(Action):
         scene = get_active_scene(actor.location)
         if scene is None:
             return cannot_now(RefusalReason.NO_SCENE)
-        bond = CharacterRelationship.objects.filter(
-            source=sinner,
-            target=sheet,
-            is_soul_tether=True,
-            soul_tether_role=SoulTetherRole.SINNER,
-        ).first()
-        capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
-        if capstone is None:
-            return ActionResult(success=False, message="Soul Tether bond is not fully formed.")
-        thread = Thread.objects.filter(
-            owner=sinner,
-            target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
-            target_capstone=capstone,
-            retired_at__isnull=True,
-        ).first()
-        if thread is None:
-            return ActionResult(
-                success=False, message="Soul Tether bond is missing its resonance thread."
-            )
         try:
             result = perform_soul_tether_rescue(
                 sineater_sheet=sheet,
                 sinner_sheet=sinner,
-                resonance=thread.resonance,
+                resonance=bond_resonance(sinner, sheet),
                 components=[],
                 scene=scene,
             )

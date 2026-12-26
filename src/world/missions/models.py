@@ -1490,9 +1490,8 @@ class MissionOptionRouteReward(NaturalKeyMixin, CreditedContent, SharedMemoryMod
             return
         if self.candidate_id is not None:
             msg = (
-                "PROJECT reward lines must be route-parented (candidate-parented "
-                "lines can be dropped by _terminal_deed's single-deed pick — "
-                "a pre-existing gap this feature declines to inherit)."
+                "A project reward belongs to a route, not to one of its random turns. "
+                "Put it on the route that ends the mission."
             )
             raise ValidationError({"candidate": msg})
         if self.amount is None or self.amount < 1:
@@ -1853,6 +1852,16 @@ class MissionInstance(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.template.name} ({self.status})"
 
+    @property
+    def closing_text(self) -> str:
+        """The text staff closed the mission with, once the run has ended; "" until then (#5686).
+
+        A run that waits for its report has ended. One that was abandoned has no ending.
+        """
+        if self.status in (MissionStatus.RESOLVED, MissionStatus.COMPLETE):
+            return self.template.epilogue
+        return ""
+
 
 class MissionParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A character taking part in a :class:`MissionInstance`.
@@ -2005,7 +2014,7 @@ class MissionNodeSnapshot(SharedMemoryModel):
 class MissionTrackProgress(SharedMemoryModel):
     """Per-run counter for a track node (#3568): successes and failures so far.
 
-    Reset to 0/0 by ``enter_node`` (a re-entry is a fresh track, matching
+    Reset to 0/0 by ``move_to_node`` (a re-entry is a fresh track, matching
     ``MissionNodeSnapshot``'s per-visit semantics); advanced by
     ``resolution._advance_track``. Play state, resettable.
     """

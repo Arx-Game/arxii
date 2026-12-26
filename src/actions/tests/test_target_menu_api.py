@@ -15,6 +15,7 @@ from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomPr
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from world.checks.factories import ConsequenceFactory
+from world.checks.scale_config import CheckScaleConfig
 from world.conditions.factories import CapabilityTypeFactory
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -319,7 +320,7 @@ class TargetMenuAPITests(TestCase):
             "menu_target": {"kind": "items", "target_id": ground.pk}
         }
         exits = self.entries(self.read("exits", self.exit))
-        assert set(exits) == {"look", "traverse_exit"}
+        assert set(exits) == {"look", "traverse_exit", "knock"}
         assert all(
             row["kwargs"] == {"menu_target": {"kind": "exits", "target_id": self.exit.pk}}
             for row in exits.values()
@@ -641,6 +642,9 @@ class TargetMenuAPITests(TestCase):
         assert candidate_ids == [option.pk for option in options]
 
     def authored_fixture(self):
+        # The level term of a card reads this row and creates it if missing, which a menu
+        # read must not be seen to do.
+        CheckScaleConfig.get_singleton()
         capability = CapabilityTypeFactory(innate_level_tenths=0)
         technique = TechniqueFactory(intensity=2)
         TechniqueCapabilityGrantFactory(

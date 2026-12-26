@@ -35,6 +35,7 @@ from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
     grant_technique,
     make_hostile_castable_technique,
+    stand_in_room,
 )
 
 # ---------------------------------------------------------------------------
@@ -323,4 +324,5 @@ class AllegianceRenewalCastIntegrationTests(CastScenarioMixin):
             max_health=50,
             base_max_health=50,
         )
+        stand_in_room(other, self.scene.room)
         return other

@@ -15,31 +15,43 @@ as ``MissionOption.visibility_rule`` does — no new qualification logic.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Max
 
 from world.checks.consequence_resolution import apply_resolution
+from world.checks.display import describe_check
 from world.checks.gm_words import normal_at_own_level
 from world.checks.services import load_difficulty_tables, perform_check
-from world.checks.types import ResolutionContext
+from world.checks.types import ModifierBreakdown, ResolutionContext
 from world.conditions.services import get_effective_capability_value
 from world.mechanics.services import castable_technique_sources
 from world.mechanics.technique_casts import cast_for_roll, cast_link_points
 from world.missions.services._situation import mission_situation_ctx
+from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.challenge_options import technique_to_cast
-from world.missions.services.resolution import mission_level
+from world.missions.services.resolution import (
+    SUCCESS_LEVEL,
+    mission_level,
+    write_node_snapshots,
+)
 from world.missions.types import SupportMove
 from world.predicates.predicates import CharacterPredicateContext, evaluate
+from world.traits.models import CheckOutcome, ResultChartOutcome
 
 _ERR_NOT_PARTICIPANT = "You are not part of that mission."
 _ERR_NODE_RESOLVED = "That beat has already resolved."
 _ERR_ALREADY_DECLARED = "You have already declared support at this beat."
 _ERR_CAP_REACHED = "The party has reached the support declaration cap for this beat."
-_ERR_NO_SNAPSHOT = "No active snapshot found for this participant at this node."
+_ERR_NOT_OFFERED = "That is not a way you can help here."
 _ERR_UNKNOWN_SOURCE = "Unknown support source kind: {kind}"
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.checks.types import CheckResult
@@ -47,7 +59,6 @@ if TYPE_CHECKING:
         MissionAssistPattern,
         MissionInstance,
         MissionNode,
-        MissionNodeSnapshot,
         MissionNodeSupportOption,
         MissionParticipant,
         MissionSupportDeclaration,
@@ -223,6 +234,87 @@ def support_moves_for(
     return moves
 
 
+def with_rolls(
+    moves: Sequence[SupportMove], instance: MissionInstance, character: ObjectDB
+) -> tuple[SupportMove, ...]:
+    """``moves``, each with the card of the roll ``character`` makes by helping that way (#5786).
+
+    A card is built as an option's is, with an empty breakdown. When a technique opens the
+    move, ``_support_roll`` casts it: ``casts`` names it, and what the cast adds to the roll is
+    not known before it, so the card leaves it out, as an option's card does. A move whose
+    failure has a complication lists it at every level that is a failure. A rumored move is
+    returned as it is: it has no roll to show.
+    """
+    if all(move.rumored for move in moves):
+        return tuple(moves)
+    failures = list(
+        CheckOutcome.objects.filter(
+            success_level__lt=SUCCESS_LEVEL, pk__in=ResultChartOutcome.objects.values("outcome")
+        )
+    )
+    return tuple(
+        move if move.rumored else _with_roll(move, instance, character, failures) for move in moves
+    )
+
+
+def _with_roll(
+    move: SupportMove,
+    instance: MissionInstance,
+    character: ObjectDB,
+    failures: Sequence[CheckOutcome],
+) -> SupportMove:
+    """One move of ``with_rolls``. ``failures`` are the levels at which a roll fails."""
+    from world.missions.services.play import TierRow  # noqa: PLC0415
+
+    source = _resolve_move_source(move.source_kind, move.source_id)
+    complication = source.complication_consequence
+    rows = (
+        [
+            TierRow(
+                consequence=complication,
+                weight=1,
+                character_loss=complication.character_loss,
+                tier=tier,
+            )
+            for tier in failures
+        ]
+        if complication is not None
+        else []
+    )
+    card = describe_check(
+        character,
+        source.support_check_type,
+        move.difficulty,
+        rows,
+        breakdown=ModifierBreakdown(),
+        situation_ctx=mission_situation_ctx(character, instance),
+    )
+    cast = technique_to_cast(character, source.capability) if source.capability_id else None
+    return replace(move, check_card=card, casts=cast.source_name if cast is not None else "")
+
+
+def current_support_declarations(
+    instance: MissionInstance, node: MissionNode
+) -> QuerySet[MissionSupportDeclaration]:
+    """The help given at this visit of ``node``: what hangs on each participant's last snapshot.
+
+    A run can come back to a node, or stay on one for another roll, and each visit writes
+    new snapshots. Help given at an earlier visit is spent (#5780).
+    """
+    from world.missions.models import (  # noqa: PLC0415
+        MissionNodeSnapshot,
+        MissionSupportDeclaration,
+    )
+
+    latest = (
+        MissionNodeSnapshot.objects.filter(instance=instance, node=node)
+        .values("participant")
+        .annotate(latest=Max("pk"))
+        .values("latest")
+    )
+    return MissionSupportDeclaration.objects.filter(instance=instance, snapshot__in=latest)
+
+
 def _participant_or_raise(instance: MissionInstance, character: ObjectDB) -> MissionParticipant:
     """Return the participant row or raise BeatActionError."""
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
@@ -290,31 +382,43 @@ def _roll_and_bank(  # noqa: PLR0913
     node: MissionNode,
     character: ObjectDB,
     participant: MissionParticipant,
-    snapshot: MissionNodeSnapshot,
     move: MissionAssistPattern | MissionNodeSupportOption,
     source_kind: str,
-) -> MissionSupportDeclaration:
-    """Guard, roll, bank easing, fire complication, mint deed + declaration."""
+) -> tuple[MissionSupportDeclaration, CheckResult]:
+    """Guard, roll, bank easing, fire complication, mint deed + declaration.
+
+    Somebody who joined after the group reached ``node`` has no snapshot here yet, and gets
+    the one the others got on arrival (#5780).
+    """
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         PendingResolution,
     )
     from world.missions.models import (  # noqa: PLC0415
         MissionDeedRecord,
+        MissionNodeSnapshot,
         MissionSupportDeclaration,
     )
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
 
     with transaction.atomic():
-        if MissionSupportDeclaration.objects.filter(snapshot=snapshot).exists():
+        declared = current_support_declarations(instance, node)
+        if declared.filter(participant=participant).exists():
             raise BeatActionError(_ERR_ALREADY_DECLARED)
-        existing_count = MissionSupportDeclaration.objects.filter(
-            instance=instance, snapshot__node=node
-        ).count()
-        if existing_count >= node.max_support:
+        if declared.count() >= node.max_support:
             raise BeatActionError(_ERR_CAP_REACHED)
+        snapshot = (
+            MissionNodeSnapshot.objects.filter(
+                instance=instance, node=node, participant=participant
+            )
+            .order_by("-pk")
+            .first()
+        )
+        if snapshot is None:
+            (snapshot,) = write_node_snapshots(instance, node, [participant])
+        activate_stakes_for_party(instance)
 
         result = _support_roll(instance, character, move)
-        is_success = result.success_level >= 1
+        is_success = result.success_level >= SUCCESS_LEVEL
         easing_banked = move.easing if is_success else 0
 
         if not is_success and move.complication_consequence_id is not None:
@@ -347,7 +451,7 @@ def _roll_and_bank(  # noqa: PLR0913
             decl_kwargs["pattern"] = move
         else:
             decl_kwargs["support_option"] = move
-        return MissionSupportDeclaration.objects.create(**decl_kwargs)
+        return MissionSupportDeclaration.objects.create(**decl_kwargs), result
 
 
 def declare_support(
@@ -359,8 +463,9 @@ def declare_support(
 ) -> MissionSupportDeclaration:
     """Declare a support move, roll the check, and bank easing or fire complication.
 
-    Guards (participant, node unresolved, no existing declaration, cap)
-    inside ``transaction.atomic``. Rolls ``perform_check`` at the move's
+    Guards participant, node unresolved, no existing declaration and cap. The caller holds the
+    run's lock (``play._answering``), which covers help sent at the same moment as another
+    change. Rolls ``perform_check`` at the move's
     difficulty. On success banks easing; on failure fires the complication
     consequence (if any) on the helper via the existing consequence pipeline.
     Mints the helper's ``MissionDeedRecord`` and emits per-actor STORY prose
@@ -369,7 +474,8 @@ def declare_support(
     A declaration takes the place of the helper's pick/vote in the group
     flow.
     """
-    from world.missions.models import MissionNodeSnapshot  # noqa: PLC0415
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+    from world.checks.text import check_line_text  # noqa: PLC0415
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
     from world.narrative.services import (  # noqa: PLC0415
@@ -382,19 +488,15 @@ def declare_support(
     if node is None or instance.status != "active":  # noqa: STRING_LITERAL
         raise BeatActionError(_ERR_NODE_RESOLVED)
 
+    # A move is taken from the list this character is offered now, as an option is.
+    if not any(
+        offered.source_kind == source_kind and offered.source_id == source_id
+        for offered in support_moves_for(instance, node, character)
+        if not offered.rumored
+    ):
+        raise BeatActionError(_ERR_NOT_OFFERED)
     move = _resolve_move_source(source_kind, source_id)
-
-    snapshot = (
-        MissionNodeSnapshot.objects.filter(instance=instance, node=node, participant=participant)
-        .order_by("-taken_at")
-        .first()
-    )
-    if snapshot is None:
-        raise BeatActionError(_ERR_NO_SNAPSHOT)
-
-    declaration = _roll_and_bank(
-        instance, node, character, participant, snapshot, move, source_kind
-    )
+    declaration, result = _roll_and_bank(instance, node, character, participant, move, source_kind)
 
     # Emit per-actor STORY + room ambient stir (outside atomic, like group
     # resolution so narrative side-effects don't roll back with a retry).
@@ -416,6 +518,15 @@ def declare_support(
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission support declared (instance #{instance.pk}).",
+        )
+        # The helper always reads how their own roll went: help that comes last ends the beat,
+        # and its answer tells only what the group came to (#5786).
+        send_narrative_message(
+            recipients=[sheet],
+            body=check_line_text(rolled_check_line(result, sheet), who="You"),
+            category=NarrativeCategory.STORY,
+            ooc_note=f"Mission support roll (instance #{instance.pk}).",
+            frame_tags={"roll_result": True},
         )
     anchor_room = instance.anchor_room
     if anchor_room is not None:

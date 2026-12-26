@@ -321,6 +321,20 @@ class ServantFetchItemTests(TestCase):
             self.assertNotIn("@ room", line)
         self.assertIn("hands it to you.", lines[1])
 
+    @tag("regression")
+    def test_a_name_in_a_line_is_shown_as_it_was_typed(self):
+        """Regression for #5859. The name of a fetched thing was still read as a template."""
+        for name in ("box $You()", "box {caller}", "box $space(3)"):
+            with (
+                self.subTest(name=name),
+                patch("world.npc_services.servant_fetch.delay"),
+                patch("world.npc_services.servant_fetch.find_servant", return_value=self.servant),
+                patch.object(self.char, "msg") as mock_msg,
+            ):
+                self.item_instance.custom_name = name
+                servant_fetch_item(actor=self.char, item_instance=self.item_instance)
+                self.assertIn(f"departs to fetch {name}.", str(mock_msg.call_args_list))
+
     def test_fetch_sets_holder_character_sheet(self):
         """Unowned item gets holder set to the actor's sheet."""
         self.item_instance.holder_character_sheet = None

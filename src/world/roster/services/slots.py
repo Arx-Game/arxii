@@ -148,8 +148,19 @@ def _slots_full_message(slots: CharacterSlots) -> str:
 
 
 def _activity_slot_message(slots: CharacterSlots) -> str:
-    names = [h.name for h in slots.holders if h.activity]
-    return "You already hold a character with an activity requirement: " + ", ".join(names) + "."
+    held = [h for h in slots.holders if h.activity]
+    characters = [h.name for h in held if h.kind == SlotHolderKind.CHARACTER]
+    applications = [h.name for h in held if h.kind == SlotHolderKind.APPLICATION]
+    parts: list[str] = []
+    if characters:
+        parts.append("give up " + " and ".join(characters))
+    if applications:
+        parts.append("withdraw the pending application for " + " and ".join(applications))
+    return (
+        "Only one character with an activity requirement is allowed at a time; "
+        + " and ".join(parts)
+        + "."
+    )
 
 
 def assert_slot_available(

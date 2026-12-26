@@ -1,9 +1,9 @@
 """Tests for the game clock task registry."""
 
 from datetime import UTC, timedelta
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.game_clock.factories import GameClockFactory
@@ -175,6 +175,54 @@ class RunDueTasksTests(TestCase):
         record = ScheduledTaskRecord.objects.get(task_key="ic_update")
         self.assertIsNotNone(record.last_ic_run_at)
         self.assertEqual(record.last_ic_run_at, ic_now)
+
+
+@tag("regression")
+class ATickEveryThirtySecondsTests(TestCase):
+    """What a tick may cost, and which jobs it runs, now that it comes ten times as often."""
+
+    def setUp(self) -> None:
+        self._saved = get_registered_tasks()
+        clear_registry()
+        self.addCleanup(self._restore)
+
+    def _restore(self) -> None:
+        clear_registry()
+        for task in self._saved:
+            register_task(task)
+
+    def _ran(self, seconds: float, start) -> list[str]:
+        with patch("django.utils.timezone.now", return_value=start + timedelta(seconds=seconds)):
+            return run_due_tasks()
+
+    def test_a_job_runs_no_more_often_than_it_is_registered_for(self) -> None:
+        """Regression for #5770. A tick that comes early, after one that a busy server
+        started late, is still the tick its job is due on; without that the run was missed."""
+        register_task(CronDefinition("t.half", MagicMock(), interval=timedelta(seconds=30)))
+        register_task(CronDefinition("t.two", MagicMock(), interval=timedelta(minutes=2)))
+        start = timezone.now()
+
+        ran = [self._ran(seconds, start) for seconds in (0, 30, 63, 90, 119.99, 150)]
+
+        self.assertEqual([keys.count("t.half") for keys in ran], [1, 1, 1, 1, 1, 1])
+        self.assertEqual([keys.count("t.two") for keys in ran], [1, 0, 0, 0, 1, 0])
+        self.assertEqual(self._ran(160, start), [])
+
+    def test_a_job_that_fails_is_not_tried_at_every_tick(self) -> None:
+        """Regression for #5770. A tick was five minutes long, so a failing daily job was
+        tried again after five minutes, not after thirty seconds."""
+        failing = MagicMock(side_effect=RuntimeError("no"))
+        register_task(CronDefinition("t.day", failing, interval=timedelta(days=1)))
+        start = timezone.now()
+
+        tries = []
+        for seconds in range(0, 331, 30):
+            before = failing.call_count
+            self._ran(seconds, start)
+            if failing.call_count > before:
+                tries.append(seconds)
+
+        self.assertEqual(tries, [0, 300])
 
 
 class AnchoredWeeklyDueTests(TestCase):

@@ -140,7 +140,7 @@ export function StandoffProfilePanel({ sheetId }: StandoffProfilePanelProps) {
 
       <div className="flex flex-col gap-2 text-sm">
         <span>Drives</span>
-        {data.drives.length === 0 && <p className="refsheet-ledger">You have no drives.</p>}
+        {data.drives.length === 0 && <p className="refsheet-ledger">No drives yet.</p>}
         {data.drives.map((drive) => (
           <div key={drive.property_id} className="flex items-center gap-2">
             <span className="w-40">{drive.name}</span>

@@ -44,7 +44,6 @@ from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import EquippedItem
 from world.magic.factories import CharacterTechniqueFactory, TechniqueDamageProfileFactory
-from world.mechanics.constants import MANEUVER_EFFECT_DEFAULTS, ManeuverEffectKey
 from world.skills.factories import SkillFactory
 
 
@@ -203,6 +202,10 @@ class ChargeDispatchSeamTests(FightSetup, TestCase):
         self.assertEqual(action.focused_opponent_target_id, opponent.pk)
 
 
+#: A Moderate to-hit effect at level 1: 0.25 x 8 points.
+CHARGE_TO_HIT_AT_LEVEL_ONE = 2
+
+
 class ChargeBonusInjectionTests(TestCase):
     """The Charge to-hit and damage effects are folded in at the shared modifier seam."""
 
@@ -239,7 +242,8 @@ class ChargeBonusInjectionTests(TestCase):
         baseline = self._resolver()
         charged = self._resolver(maneuver=CombatManeuver.CHARGE)
         delta = self._extra_modifiers(charged) - self._extra_modifiers(baseline)
-        self.assertEqual(delta, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_TO_HIT])
+        # The bonus is Moderate, a quarter of the 8 points a level 1 check level is wide.
+        self.assertEqual(delta, CHARGE_TO_HIT_AT_LEVEL_ONE)
 
     def test_charge_check_bonus_doubled_for_lance(self):
         charged = self._resolver(maneuver=CombatManeuver.CHARGE)
@@ -252,9 +256,7 @@ class ChargeBonusInjectionTests(TestCase):
         _mount(lance_character)
         with_lance = self._extra_modifiers(charged_lance)
 
-        self.assertEqual(
-            with_lance - without_lance, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_TO_HIT]
-        )
+        self.assertEqual(with_lance - without_lance, CHARGE_TO_HIT_AT_LEVEL_ONE)
 
     def _damage(self, resolver) -> int:
         """What the resolver's cast deals with every roll a Success (a level 1 range hit)."""

@@ -18,7 +18,6 @@ from world.magic.factories import (
     SoulfrayConfigFactory,
     TechniqueFactory,
 )
-from world.magic.models.anima import AnimaCostMultiplier
 
 
 def _make_social_template(name: str) -> object:
@@ -102,8 +101,6 @@ class GetPlayerActionsQueryCountTests(TestCase):
         # One config row: the control bonus and the Soulfray condition lookup (#4122) both
         # read it, and with a row present the second read is served from the identity map.
         SoulfrayConfigFactory()
-        # The anima cost table has a row, as in production, so its reads are cached.
-        AnimaCostMultiplier.objects.create(gap=0, multiplier=1)
         # A second template with no enhancement to ensure unmatched paths don't
         # add per-template queries.
         _make_social_template("Persuade")

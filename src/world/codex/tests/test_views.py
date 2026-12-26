@@ -2,7 +2,7 @@
 Tests for Codex API views.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -507,10 +507,10 @@ class TestCodexTreeQueryCount(TestCase):
             assert relevant[subject.name] == 2
 
     def test_authenticated_entry_list_query_count_no_player_data_refetch(self):
-        """Entry list stays O(1) though _selected_roster_entries() reads three times.
+        """Entry list stays O(1) though selected_roster_entries() reads three times.
 
         CodexEntryViewSet.get_queryset() and get_serializer_context() each call
-        _selected_roster_entries() (three calls total per request), so this pins
+        selected_roster_entries() (three calls total per request), so this pins
         that Account.get_available_roster_entries() being a cache read - never a
         PlayerData.get_or_create() - keeps the query count flat (#3597).
         """
@@ -530,7 +530,7 @@ class TestCodexTreeQueryCount(TestCase):
         # Steady-state queries for the authenticated entry list endpoint (#3597):
         # roster entries and knowledge are cache hits after the warm-up above, and
         # Account.get_available_roster_entries() never touches player_data, so no
-        # PlayerData query appears despite _selected_roster_entries() being read
+        # PlayerData query appears despite selected_roster_entries() being read
         # three times in this one request.
         #   1. SELECT django_session
         #   2. SELECT public CodexEntry ids (visibility set, for get_queryset)
@@ -812,3 +812,75 @@ class StaffSeesEverythingTests(TestCase):
         self.assertNotIn(self.category.name, [c["name"] for c in tree.data])
         detail = client.get(f"/api/codex/entries/{self.hidden.pk}/")
         self.assertEqual(detail.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class TestOnlyReadableTextIsServed(CodexAPITestCase):
+    """A public entry links to ``Restricted Entry``, which this reader is still learning."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.linking_entry = CodexEntryFactory(
+            subject=cls.subject,
+            name="Old Roads",
+            summary="Where they lead.",
+            lore_content="All of them end at [[Restricted Entry]], past [[Public Entry]].",
+            mechanics_content="See [[Restricted Entry]] and [[Not Written Yet]].",
+            is_public=True,
+        )
+        cls.knowledge = CharacterCodexKnowledgeFactory(
+            roster_entry=cls.roster_entry,
+            entry=cls.restricted_entry,
+            status=CodexKnowledgeStatus.UNCOVERED,
+        )
+
+    def _read(self, *, account=None) -> dict:
+        self.client.force_authenticate(user=account)
+        return self.client.get(f"/api/codex/entries/{self.linking_entry.id}/").json()
+
+    def _found(self, search: str) -> list[str]:
+        self.client.force_authenticate(user=self.account)
+        rows = self.client.get("/api/codex/entries/", {"search": search}).json()
+        return [row["name"] for row in rows]
+
+    @tag("regression")
+    def test_an_unfinished_link_at_the_end_of_a_text_is_left_out(self):
+        """Regression for #5700. A summary cut to its length can end inside a link."""
+        self.linking_entry.summary = "The road to [[Restricted En"
+        self.linking_entry.quote = "I have seen [[Restricted Entry]"
+        self.linking_entry.save()
+
+        for account in (None, self.account):
+            with self.subTest("page", signed_in=account is not None):
+                data = self._read(account=account)
+                self.assertEqual(data["summary"], "The road to ")
+                self.assertEqual(data["quote"], "I have seen ")
+            with self.subTest("list", signed_in=account is not None):
+                self.client.force_authenticate(user=account)
+                rows = self.client.get("/api/codex/entries/").json()
+                summaries = {row["name"]: row["summary"] for row in rows}
+                self.assertEqual(summaries["Old Roads"], "The road to ")
+        with self.subTest("search"):
+            self.assertEqual(self._found("Restricted En"), ["Restricted Entry"])
+            self.assertEqual(self._found("the road to"), ["Old Roads"])
+
+    @tag("regression")
+    def test_a_shared_name_leads_to_the_entry_the_reader_can_open(self):
+        """Regression for #5700. Hidden entries of the same name do not hide the open one."""
+        _before, opened, _after = (
+            CodexEntryFactory(
+                subject=CodexSubjectFactory(category=self.category, name=subject),
+                name="The Compact",
+                is_public=is_public,
+                display_order=order,
+            )
+            for order, (subject, is_public) in enumerate(
+                (("Oaths", False), ("Law", True), ("Vows", False))
+            )
+        )
+        self.linking_entry.lore_content = "Signed under [[The Compact]]."
+        self.linking_entry.save()
+
+        data = self._read(account=self.account)
+        self.assertEqual(data["lore_content"], "Signed under [[The Compact]].")
+        self.assertEqual(data["lore_links"][0]["entry_id"], opened.id)

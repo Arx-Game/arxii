@@ -33,7 +33,7 @@ describe('ResonanceBalanceCard', () => {
         characterResonance={undefined}
       />
     );
-    expect(screen.getByText('Resonance #7')).toBeInTheDocument();
+    expect(screen.getByText('Unknown resonance')).toBeInTheDocument();
   });
 
   it('renders the balance number', () => {

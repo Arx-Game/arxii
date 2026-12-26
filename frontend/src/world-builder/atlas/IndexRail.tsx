@@ -70,14 +70,12 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
   };
 
   return (
-    <aside className="h-full" aria-label="Your territory" data-testid="index-rail">
+    <aside className="h-full" aria-label="Territory" data-testid="index-rail">
       <Plate className="flex h-full flex-col overflow-y-auto rounded-none">
         <div className="border-b p-4">
-          <h1 className="theme-heading text-base font-semibold [font-variant:small-caps]">
-            The Atlas
-          </h1>
+          <h1 className="theme-heading text-base font-semibold">The Atlas</h1>
           <p
-            className="mt-1 font-body text-xs italic text-muted-foreground"
+            className="mt-1 font-serif text-xs italic text-muted-foreground"
             data-testid="index-scope"
           >
             {renderAccount()}
@@ -98,8 +96,8 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
                   )
                 }
               >
-                <span className="theme-heading [font-variant:small-caps]">{grant.area_name}</span>
-                <span className="ml-1 font-body italic text-muted-foreground">
+                <span className="theme-heading">{grant.area_name}</span>
+                <span className="ml-1 font-serif italic text-muted-foreground">
                   {grant.room_budget != null
                     ? `${grant.rooms_used} of ${grant.room_budget} rooms`
                     : `${grant.rooms_used} rooms, uncounted`}
@@ -201,7 +199,7 @@ function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
           data-area-id={area.id}
         >
           {area.name}
-          <PlateHead as="span" className="ml-1.5 text-[0.6rem] tracking-wide">
+          <PlateHead as="span" className="ml-1.5">
             {area.level_display}
           </PlateHead>
         </button>
@@ -210,7 +208,7 @@ function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
         <div>
           {nothingHere && (
             <p
-              className="py-0.5 pr-2 font-body text-xs italic text-muted-foreground"
+              className="py-0.5 pr-2 font-serif text-xs italic text-muted-foreground"
               style={{ paddingLeft: 8 + (depth + 1) * 14 }}
               data-testid="index-empty-node"
             >
@@ -342,7 +340,7 @@ function IndexSection({ title, testId, entries, onSelect, empty }: IndexSectionP
         {title}
       </PlateHead>
       {entries.length === 0 && (
-        <p className="px-2 py-1 font-body text-xs italic text-muted-foreground">{empty}</p>
+        <p className="px-2 py-1 font-serif text-xs italic text-muted-foreground">{empty}</p>
       )}
       {entries.map((entry) => (
         <button
@@ -434,7 +432,7 @@ function MapsSection({ current, onSelect, isStaff }: MapsSectionProps) {
           onClick={() => onSelect({ kind: 'regionmap', id: region.id }, region.name)}
         >
           {region.name}
-          <span className="ml-1 font-body text-xs italic text-muted-foreground">
+          <span className="ml-1 font-serif text-xs italic text-muted-foreground">
             {region.width_cells} cells
           </span>
         </button>

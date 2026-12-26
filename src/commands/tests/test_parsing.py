@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from commands.parsing import parse_targets_from_text
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 
 
 class TestParseTargetsFromText(TestCase):
@@ -80,3 +85,35 @@ class TestParseTargetsFromText(TestCase):
         )
         assert remaining == "@Bob is my handle"
         assert targets == []
+
+
+@tag("regression")
+class FullNameTargetTests(TestCase):
+    """Regression for #5703. ``@Ser Aldric nods.`` was read as ``@Ser``, who is nobody."""
+
+    def setUp(self) -> None:
+        self.room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        self.aldric = CharacterFactory(db_key="Ser Aldric", location=self.room)
+        self.vane = CharacterFactory(db_key="Ser Aldric Vane", location=self.room)
+        self.nyx = CharacterFactory(db_key="Nyx", location=self.room)
+
+    def read(self, text: str) -> tuple[str, list[str]]:
+        remaining, targets = parse_targets_from_text(text, self.room, viewer=self.nyx)
+        return remaining, [target.key for target in targets]
+
+    def test_the_longest_full_name_that_fits_is_the_target(self) -> None:
+        self.assertEqual(self.read("@Ser Aldric nods."), ("nods.", ["Ser Aldric"]))
+        self.assertEqual(self.read("@ser aldric vane nods."), ("nods.", ["Ser Aldric Vane"]))
+        # A name ends where the word does: "Vanes" is not Vane.
+        self.assertEqual(self.read("@Ser Aldric Vanes"), ("Vanes", ["Ser Aldric"]))
+        self.assertEqual(self.read("@Ser Aldric, @Nyx nod."), ("nod.", ["Ser Aldric", "Nyx"]))
+
+    def test_someone_unseen_reads_as_nobody(self) -> None:
+        self.aldric.location = None
+        nobody_here = self.read("@Ser Aldric nods.")
+        self.aldric.location = self.room
+        hidden = ConditionTemplateFactory(
+            category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=self.aldric, condition=hidden)
+        self.assertEqual(self.read("@Ser Aldric nods."), nobody_here)

@@ -2,14 +2,14 @@
  * TablesListPage — list of GM tables visible to the current user.
  *
  * Tables are sectioned by viewer_role:
- *   - Tables I run (viewer_role === 'gm')
- *   - Tables I'm a member of (viewer_role === 'member')
- *   - Tables I have stories at (viewer_role === 'guest')
+ *   - Tables as GM (viewer_role === 'gm')
+ *   - Tables as Member (viewer_role === 'member')
+ *   - Tables with Stories (viewer_role === 'guest')
  *   - Staff: all tables (if "Show all" toggle is active)
  *
  * GM users see a "+ Create Table" button, gated on the account's `is_gm`
  * flag (#2004, added to the frontend type + wired here in #3041). Non-GM
- * users instead see an "Apply to be a GM" affordance. The "Tables I Run"
+ * users instead see an "Apply to be a GM" affordance. The "Tables as GM"
  * section itself is still driven by viewer_role === 'gm' on the returned
  * tables, independent of `is_gm` — a user who owns tables should never lose
  * sight of them even if the account flag were somehow out of sync.
@@ -120,20 +120,13 @@ function TablesListInner() {
   const guestTables = byRole('guest');
   const otherTables = byRole('none');
 
-  // The GM profile ID needed for table creation. Since we can only determine
-  // this from the API (not the auth slice), we look it up from the first table
-  // owned by this user. If no tables exist yet, creation will use a placeholder
-  // that causes a 400 — Wave 11 should fetch GMProfile from a dedicated endpoint.
-  // For now, display the create button for any user who is already a GM.
-  const gmProfileId = gmTables[0]?.gm ?? 0;
-
   return (
     <div className="space-y-8">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div />
         {isGM && (
-          <TableFormDialog mode="create" gmProfileId={gmProfileId}>
+          <TableFormDialog mode="create">
             <Button size="sm">+ Create Table</Button>
           </TableFormDialog>
         )}
@@ -169,7 +162,7 @@ function TablesListInner() {
       {/* Sections */}
       {gmTables.length > 0 && (
         <TableSection
-          title="Tables I Run"
+          title="Tables as GM"
           tables={gmTables}
           emptyMessage="You don't run any tables yet."
         />
@@ -178,14 +171,14 @@ function TablesListInner() {
         <TableSection title="Tables (Staff View)" tables={staffTables} emptyMessage="" />
       )}
       <TableSection
-        title="Tables I'm a Member Of"
+        title="Tables as Member"
         tables={memberTables}
         emptyMessage="You're not a member of any tables."
       />
       <TableSection
-        title="Tables I Have Stories At"
+        title="Tables with Stories"
         tables={guestTables}
-        emptyMessage="You don't have stories at any external tables."
+        emptyMessage="No stories at other tables."
       />
       {showAll && otherTables.length > 0 && (
         <TableSection
@@ -193,11 +186,6 @@ function TablesListInner() {
           tables={otherTables}
           emptyMessage="No other tables."
         />
-      )}
-
-      {/* Total empty state */}
-      {allTables.length === 0 && (
-        <p className="py-8 text-center text-muted-foreground">No tables found.</p>
       )}
     </div>
   );

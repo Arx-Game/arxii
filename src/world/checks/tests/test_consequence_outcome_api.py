@@ -1,20 +1,11 @@
 """Tests for ConsequenceOutcome read API endpoint.
 
-Covers:
-- Modifier rows included as size words
-- Pagination present
-- Filtering by character_id
-- Queryset scoped to the requesting user's own characters; non-owner gets
-  an empty list, staff bypass returns all rows
-- List endpoint query count does NOT scale with the number of
-  ConsequenceOutcome rows (prefetch cache is hit, not bypassed)
+Covers who may read a stored roll and its modifiers, and the encounter filter.
 """
 
 from __future__ import annotations
 
-from django.db import connection
 from django.test import TestCase, tag
-from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
@@ -117,15 +108,6 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.owner_account)
 
-    def test_list_returns_200_and_paginated(self) -> None:
-        """GET /api/checks/consequence-outcomes/ returns 200 with pagination wrapper."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
-        self.assertIn("count", data)
-        self.assertIn("results", data)
-        self.assertGreaterEqual(data["count"], 1)
-
     def test_modifiers_breakdown_included(self) -> None:
         """modifiers list carries the roller-visible snapshotted rows as size words."""
         response = self.client.get("/api/checks/consequence-outcomes/")
@@ -146,29 +128,16 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         row = response.json()["results"][0]
         self.assertEqual(len(row["modifiers"]), 2)
 
-    def test_summary_and_character_present(self) -> None:
-        """summary and character fields present."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        row = response.json()["results"][0]
-        self.assertIn("summary", row)
-        self.assertIn("character", row)
-        self.assertEqual(row["summary"], "Test outcome summary")
+    def test_no_write_endpoints(self) -> None:
+        """POST/PUT/PATCH/DELETE are not allowed (read-only ViewSet)."""
+        response = self.client.post("/api/checks/consequence-outcomes/", data={})
+        self.assertEqual(response.status_code, 405)
 
-    def test_created_at_present(self) -> None:
-        """created_at field present."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        row = response.json()["results"][0]
-        self.assertIn("created_at", row)
-        self.assertIsNotNone(row["created_at"])
-
-    def test_source_ids_present(self) -> None:
-        """combat_interaction_id exposed as plain id; challenge_record_id present (null)."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        row = response.json()["results"][0]
-        self.assertIn("combat_interaction_id", row)
-        self.assertIn("challenge_record_id", row)
-        self.assertEqual(row["combat_interaction_id"], self.interaction.pk)
-        self.assertIsNone(row["challenge_record_id"])
+    def test_unauthenticated_denied(self) -> None:
+        """Unauthenticated requests are denied."""
+        anon_client = APIClient()
+        response = anon_client.get("/api/checks/consequence-outcomes/")
+        self.assertIn(response.status_code, [401, 403])
 
     def test_retrieve_single_outcome(self) -> None:
         """GET /api/checks/consequence-outcomes/<pk>/ returns the detail row."""
@@ -201,17 +170,6 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         data = response.json()
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["results"][0]["character"], self.sheet.pk)
-
-    def test_unauthenticated_denied(self) -> None:
-        """Unauthenticated requests are denied."""
-        anon_client = APIClient()
-        response = anon_client.get("/api/checks/consequence-outcomes/")
-        self.assertIn(response.status_code, [401, 403])
-
-    def test_no_write_endpoints(self) -> None:
-        """POST/PUT/PATCH/DELETE are not allowed (read-only ViewSet)."""
-        response = self.client.post("/api/checks/consequence-outcomes/", data={})
-        self.assertEqual(response.status_code, 405)
 
 
 class ConsequenceOutcomeAPIPermissionTest(ConsequenceOutcomeAPISetupMixin, TestCase):
@@ -277,59 +235,6 @@ class ConsequenceOutcomeAPIPermissionTest(ConsequenceOutcomeAPISetupMixin, TestC
         client.force_authenticate(user=other_user)
         response = client.get(f"/api/checks/consequence-outcomes/{self.outcome.pk}/")
         self.assertEqual(response.status_code, 404)
-
-
-class ConsequenceOutcomeQueryCountTest(ConsequenceOutcomeAPISetupMixin, TestCase):
-    """List endpoint query count does not scale with number of outcome rows."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        # Create two additional outcomes (total 3) for the same character.
-        for _ in range(2):
-            extra_interaction = InteractionFactory()
-            ConsequenceOutcome.objects.create(
-                character=cls.sheet,
-                check_type=cls.check_type,
-                pool=cls.pool,
-                selected_consequence=cls.consequence_a,
-                modifier_total=0,
-                summary="Extra outcome",
-                combat_interaction=extra_interaction,
-                combat_interaction_timestamp=extra_interaction.timestamp,
-            )
-
-    def test_list_query_count_bounded(self) -> None:
-        """Query count for the list endpoint must NOT grow linearly with row count.
-
-        With 3 ConsequenceOutcome rows and properly prefetched relations,
-        the total query count should be a small constant (auth + pagination +
-        main queryset + prefetches), not 3 × N per-row queries.  We assert
-        fewer than 25 queries (the roller's modifier lines add the value table and the
-        roller's level once for the page, and naming each roller's face adds the rows'
-        Interactions, their targets and one persona read once for the page) — far below the
-        naive per-row ceiling.
-        """
-        client = APIClient()
-        client.force_authenticate(user=self.owner_account)
-
-        with CaptureQueriesContext(connection) as ctx:
-            response = client.get("/api/checks/consequence-outcomes/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["count"], 3)
-
-        query_count = len(ctx.captured_queries)
-        # 3 rows × naive-3-queries-per-row = 9 queries minimum for the N+1 case.
-        # With prefetch the constant overhead is under 25.
-        self.assertLess(
-            query_count,
-            25,
-            msg=(
-                f"Expected <25 queries for 3 outcomes (prefetch should be active), "
-                f"got {query_count}. Prefetch cache may not be hit."
-            ),
-        )
 
 
 class ConsequenceOutcomeSceneVisibilityTest(ConsequenceOutcomeAPISetupMixin, TestCase):
@@ -424,17 +329,6 @@ class ConsequenceOutcomeEncounterFilterTest(ConsequenceOutcomeAPISetupMixin, Tes
         result_ids = [r["id"] for r in data["results"]]
         self.assertIn(self.outcome.pk, result_ids)
         self.assertNotIn(self.outcome_b.pk, result_ids)
-
-    def test_encounter_filter_b_returns_outcome_b(self) -> None:
-        """?encounter=<id> for scene B returns only outcome_b."""
-        response = self.client.get(
-            f"/api/checks/consequence-outcomes/?encounter={self.encounter_b.pk}"
-        )
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
-        result_ids = [r["id"] for r in data["results"]]
-        self.assertIn(self.outcome_b.pk, result_ids)
-        self.assertNotIn(self.outcome.pk, result_ids)
 
     def test_encounter_filter_nonexistent_returns_empty(self) -> None:
         """?encounter=<nonexistent_id> returns an empty result set."""

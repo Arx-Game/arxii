@@ -50,7 +50,7 @@ export function DefinerEstateLeaf({ draft, set, realmId, onNext }: DefinerEstate
         </div>
       </div>
       <div className="field">
-        <label htmlFor="definer-estate-prose">the estate, in your words</label>
+        <label htmlFor="definer-estate-prose">estate description</label>
         <textarea
           id="definer-estate-prose"
           className="prose"

@@ -6,7 +6,7 @@ import {
   initiateSocialLogin,
 } from '@/evennia_replacements/api';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function ConnectedAccounts() {
   const queryClient = useQueryClient();
@@ -55,11 +55,10 @@ export function ConnectedAccounts() {
     <Card>
       <CardHeader>
         <CardTitle>Connected Accounts</CardTitle>
-        <CardDescription>Manage your connected social accounts for easy login.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {connectedAccounts.length === 0 && availableProviders.length === 0 ? (
-          <p className="text-muted-foreground">No social login providers are configured.</p>
+          <p className="text-muted-foreground">No social logins.</p>
         ) : (
           <>
             {connectedAccounts.length > 0 && (

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from web.api.test_helpers import ApiClientMixin
 from world.justice.constants import (
     HEAT_DECAY_PER_DAY,
     LIE_LOW_DECAY_MULT,
@@ -227,7 +228,7 @@ class WantedVisibilityTests(JusticeFixtureMixin, TestCase):
         self.assertNotIn("value", rows[0])
 
 
-class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
+class WantedBoardApiTests(ApiClientMixin, JusticeFixtureMixin, TestCase):
     """GET /api/justice/wanted/ — wanted rows, held captives, pardon gate (#1826/#2378)."""
 
     def _pc_entry(self):
@@ -237,26 +238,20 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         entry = tenure.roster_entry
         return tenure.player_data.account, entry
 
-    def _get(self, account, entry=None, **params):
-        from rest_framework.test import APIClient
-
-        client = APIClient()
-        client.force_authenticate(user=account)
-        if entry is not None:
-            client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
+    def _get(self, client, **params):
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return client.get(f"/api/justice/wanted/?{query}")
 
     def test_board_carries_rows_held_and_gate(self):
         from world.justice.models import JusticeCase
 
-        account, entry = self._pc_entry()
+        _, entry = self._pc_entry()
         _heat(self.persona, self.kingdom, self.crown, WANTED_VALUE_FLOOR)
         captive = PersonaFactory()
         case = JusticeCase.objects.create(
             persona=captive, area=self.kingdom, society=self.crown, prosecution_weight=30
         )
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(self.api_as(entry.character_sheet.character), area=self.kingdom.pk)
         self.assertEqual(response.status_code, 200)
         row = response.data["wanted"][0]
         self.assertEqual(row["persona_id"], self.persona.pk)
@@ -272,18 +267,18 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         from world.societies.factories import OrganizationFactory
         from world.societies.office_services import appoint_office
 
-        account, entry = self._pc_entry()
+        _, entry = self._pc_entry()
         org = OrganizationFactory(society=self.crown)
         appoint_office(
             organization=org,
             slug=MAGISTRATE_OFFICE,
             holder=entry.character_sheet.primary_persona,
         )
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(self.api_as(entry.character_sheet.character), area=self.kingdom.pk)
         self.assertTrue(response.data["viewer_can_pardon"])
 
     def test_no_viewer_defaults_to_read_only(self):
         account, _ = self._pc_entry()
-        response = self._get(account, area=self.kingdom.pk)
+        response = self._get(self.api(account), area=self.kingdom.pk)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data["viewer_can_pardon"])

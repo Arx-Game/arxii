@@ -79,11 +79,7 @@ export function TidingsFeed({
     );
   }
   if (viewerId == null) {
-    return (
-      <p className="text-muted-foreground">
-        Choose an active character to catch up on the tidings.
-      </p>
-    );
+    return <p className="text-muted-foreground">Choose an active character to read the tidings.</p>;
   }
   if (isLoading) {
     return (
@@ -98,11 +94,7 @@ export function TidingsFeed({
     return <p className="text-destructive">The tidings feed could not be loaded.</p>;
   }
   if (!data || data.length === 0) {
-    return (
-      <p className="text-muted-foreground">
-        There are no tidings circulating in your circles right now.
-      </p>
-    );
+    return <p className="text-muted-foreground">No tidings right now.</p>;
   }
   return (
     <div className="space-y-2">

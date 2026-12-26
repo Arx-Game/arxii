@@ -274,7 +274,7 @@ look and glance path is a cached list, and each list's writers clear it:
 - Authored catalogs are read whole through `cached_all()`: `HeightBand`, `FormTrait`,
   `FormTraitOption`, `SpeciesFormTrait`, `MagicalAlterationTemplate`,
   `TechniqueAppliedCondition`, `LookOutcomeAward` and `ActionEnhancement`. A species link's
-  `cached_allowed_options` is dropped by every writer of the options:
+  `cached_allowed_options` is dropped by every edit of the options (ADR-5789), and also by hand in
   `SpeciesFormTrait.set_allowed_options` (the seeds), `SpeciesFormTraitAdmin.save_related`
   and an admin data import's merge.
 - A look that stores a roll reads the viewer's rolls again at once and after the commit, so the

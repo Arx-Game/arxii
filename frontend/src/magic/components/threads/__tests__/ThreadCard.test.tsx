@@ -42,7 +42,7 @@ describe('ThreadCard', () => {
         onClick={vi.fn()}
       />
     );
-    expect(screen.getByText('TECHNIQUE')).toBeInTheDocument();
+    expect(screen.getByText('Technique')).toBeInTheDocument();
   });
 
   it('renders the stored level', () => {

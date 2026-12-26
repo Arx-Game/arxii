@@ -2,7 +2,7 @@
 
 A journey test proves a story a player or staff member lives through, on the
 seams they reach it by: a typed line through the real command handler, a web
-action through ``dispatch_player_action``, a REST call through ``APIClient``.
+action through ``dispatch_player_action``, a REST call through ``api_as``.
 It asserts what the game told the player, not only what the database holds
 (the ``running-tests`` rule: never assume player omniscience).
 
@@ -42,13 +42,13 @@ from unittest.mock import MagicMock, create_autospec, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
-from rest_framework.test import APIClient
 from twisted.python.failure import Failure
 
 from actions.constants import ActionBackend
 from actions.types import ActionRef
 from commands.tests.message_capture import message_text
 from evennia_extensions.factories import CharacterFactory, RoomFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -130,8 +130,11 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
 
 
 @tag("postgres")
-class JourneyCase(TestCase):
-    """Base class for journey tests. See the module docstring for the shape."""
+class JourneyCase(ApiClientMixin, TestCase):
+    """Base class for journey tests. See the module docstring for the shape.
+
+    The REST seam, ``api_as(character)`` and ``api(account)``, comes from ``ApiClientMixin``.
+    """
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -205,6 +208,23 @@ class JourneyCase(TestCase):
         seed_social_engagement_kudos_category()
         action_services._SOCIAL_ENGAGEMENT_CATEGORY = None  # noqa: SLF001
         self.addCleanup(setattr, action_services, "_SOCIAL_ENGAGEMENT_CATEGORY", None)
+
+    def only_task(self, task_key: str) -> None:
+        """Switch off every scheduled task but one, so a tick (``run_due_tasks``) runs that one."""
+        from world.game_clock.models import ScheduledTaskRecord  # noqa: PLC0415
+        from world.game_clock.task_registry import (  # noqa: PLC0415
+            clear_registry,
+            get_registered_tasks,
+        )
+        from world.game_clock.tasks import register_all_tasks  # noqa: PLC0415
+
+        clear_registry()
+        self.addCleanup(clear_registry)
+        register_all_tasks()
+        for task in get_registered_tasks():
+            ScheduledTaskRecord.objects.create(
+                task_key=task.task_key, enabled=task.task_key == task_key
+            )
 
     # -- what the game told whom ----------------------------------------------
 
@@ -377,13 +397,35 @@ class JourneyCase(TestCase):
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=key)
         return dispatch_player_action(character, ref, dict(kwargs))
 
-    @staticmethod
-    def api(account: AccountDB | None = None) -> APIClient:
-        """A REST client, signed in as ``account`` when one is given."""
-        client = APIClient()
-        if account is not None:
-            client.force_authenticate(user=account)
-        return client
+
+class ComesAndGoes(JourneyCase):
+    """How a player arrives at and leaves the game, through the hooks the Server runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.windows: dict[int, list[MagicMock]] = {}
+
+    def arrive(self, character: ObjectDB) -> MagicMock:
+        """One more connection enters the world as ``character``: a browser tab or a client."""
+        session = self.connect_session(character.db_account)
+        windows = self.windows.setdefault(character.pk, [])
+        if not windows:
+            patcher = patch.object(character.sessions, "all", side_effect=lambda: list(windows))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        character.at_pre_puppet(character.db_account, session=session)
+        windows.append(session)
+        with self.captureOnCommitCallbacks(execute=True):
+            character.at_post_puppet()
+        return session
+
+    def leave(self, character: ObjectDB) -> None:
+        """The oldest of ``character``'s connections drops, while it is still the account's:
+        the Server takes it off the account afterwards."""
+        session = self.windows[character.pk].pop(0)
+        with self.captureOnCommitCallbacks(execute=True):
+            character.at_post_unpuppet(character.db_account, session=session)
+        self._account_sessions[character.db_account.pk].remove(session)
 
 
 class AdminJourneyCase(JourneyCase):

@@ -53,6 +53,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.magic.models.anima import AnimaCostMultiplier
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -104,6 +105,11 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
             intensity_multiplier=1,
         )
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
+        # Her control far outruns intensity 2, which the seeded rows make free. Price that
+        # lowest gap at x1 so that the cast this test is about pays its 2 anima.
+        lowest = AnimaCostMultiplier.objects.get(gap=-4)
+        lowest.multiplier = 1
+        lowest.save()
         # Igniting by the technique casts it (#5503), paid from her anima.
         CharacterAnimaFactory(character=cls.sheet, current=10, maximum=10)
 

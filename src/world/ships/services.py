@@ -75,22 +75,16 @@ def start_ship_construction(
     tuning per ``ShipType`` awaits a later content-authoring pass.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.ships.models import ShipConstructionDetails  # noqa: PLC0415
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.SHIP_CONSTRUCTION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=SHIP_CONSTRUCTION_THRESHOLD,
             description=f"Construct {ship_type.name} '{name}'",
         )
@@ -200,11 +194,9 @@ def start_ship_upgrade(
         The newly created Project.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.ships.constants import SHIP_UPGRADE_THRESHOLD_PER_LEVEL  # noqa: PLC0415
     from world.ships.models import ShipUpgradeDetails  # noqa: PLC0415
 
@@ -220,15 +212,11 @@ def start_ship_upgrade(
         msg = f"That upgrade must target a higher {stat} level than the ship currently has."
         raise ShipUpgradeError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.SHIP_UPGRADE,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=target_level * SHIP_UPGRADE_THRESHOLD_PER_LEVEL,
             description=f"Raise {ship}'s {stat} level to {target_level}",
         )
@@ -314,23 +302,17 @@ def start_ship_repair(*, persona: Persona, ship: ShipDetails) -> Project:
         The newly created Project.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.ships.constants import SHIP_REPAIR_THRESHOLD  # noqa: PLC0415
     from world.ships.models import ShipRepairDetails  # noqa: PLC0415
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.SHIP_REPAIR,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=SHIP_REPAIR_THRESHOLD,
             description=f"Repair {ship}",
         )

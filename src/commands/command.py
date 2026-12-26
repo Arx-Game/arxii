@@ -281,7 +281,8 @@ class ArxCommand(Command):
             return self.base_ascii_template.format(
                 title=title,
                 syntax=on_screen("\n".join(usage_lines(type(self)))),
-                description=description_without_usage(self.description or self.__doc__),
+                # Shown as written: "pose_order|strict" is a choice, not colour markup.
+                description=on_screen(description_without_usage(self.description or self.__doc__)),
             )
         description = self.description or (self.__doc__ or "").strip()
         return self.base_ascii_template.format(

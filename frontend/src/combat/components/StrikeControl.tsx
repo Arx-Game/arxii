@@ -76,23 +76,24 @@ function declaredWeaponValue(
 }
 
 /**
- * "one-handed melee · Melee Combat": the kind in sentence case, then the skill; a throw
- * reads "Thrown Combat · 75% damage".
+ * "one-handed melee (Melee Combat)": the kind in sentence case, then the skill; a throw
+ * reads "Thrown Combat (75% damage)".
  */
 function weaponChip(weapon: StrikeWeaponOption): string {
   if (weapon.thrown) {
-    const share = weapon.damage_share !== null ? ` · ${weapon.damage_share}% damage` : '';
-    return `${weapon.strike_skill}${share}`;
+    return weapon.damage_share !== null
+      ? `${weapon.strike_skill} (${weapon.damage_share}% damage)`
+      : weapon.strike_skill;
   }
-  return `${weapon.gear_kind.toLowerCase()} · ${weapon.strike_skill}`;
+  return `${weapon.gear_kind.toLowerCase()} (${weapon.strike_skill})`;
 }
 
-/** "fire · 4 anima": what an enchantment adds and what it costs on this attack. */
+/** "fire (4 anima)": what an enchantment adds and what it costs on this attack. */
 function enchantmentChip(action: PlayerAction): string {
   const types = (action.enchant_damage_types ?? []).join(', ');
   const cost = action.cast_preview?.effective_anima_cost;
   const costText = cost !== undefined ? `${cost} anima` : '';
-  return [types, costText].filter((part) => part !== '').join(' · ');
+  return types && costText ? `${types} (${costText})` : types || costText;
 }
 
 function enchantmentValue(action: PlayerAction): string {
@@ -152,9 +153,7 @@ export function StrikeControl({
           Target: <span className="font-medium text-foreground">{targetSummary}</span>
         </p>
       )}
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        With
-      </p>
+      <p className="section-label">With</p>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Strike with">
         {weapons.map((option) => {
           const value = weaponValue(option);
@@ -187,9 +186,7 @@ export function StrikeControl({
       </div>
       {enchantments.length > 0 && (
         <>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Enchant with
-          </p>
+          <p className="section-label">Enchant with</p>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Enchant with">
             {[null, ...enchantments].map((action) => {
               const value = action === null ? NO_ENCHANTMENT : enchantmentValue(action);

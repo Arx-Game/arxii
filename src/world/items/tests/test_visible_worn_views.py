@@ -22,6 +22,7 @@ from flows.factories import (
     TriggerDefinitionFactory,
     TriggerFactory,
 )
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -45,7 +46,7 @@ from world.roster.factories import (
 from world.scenes.services import create_mask, set_active_persona
 
 
-class _VisibleWornSetupMixin:
+class _VisibleWornSetupMixin(ApiClientMixin):
     """Shared setUp for the visible-worn endpoint tests.
 
     Builds two rooms; in room A, account A plays character A and account B
@@ -188,10 +189,7 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
     def _detail(self, item=None, observer=None):
         item = item or self.coat
         observer = observer or self.character_b
-        return self.client.get(
-            f"/api/items/visible-item-detail/{item.pk}/",
-            headers={"X-Character-ID": str(observer.pk)},
-        )
+        return self.api_as(observer).get(f"/api/items/visible-item-detail/{item.pk}/")
 
     def _conceal(self, obj):
         return ConditionInstanceFactory(
@@ -268,10 +266,7 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
                 self.room.trigger_handler.refresh()
 
     def test_ac4_detail_hidden_absent_detection_and_layers(self):
-        missing = self.client.get(
-            "/api/items/visible-item-detail/999999999/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
-        )
+        missing = self.api_as(self.character_b).get("/api/items/visible-item-detail/999999999/")
         self._conceal(self.character_a)
         with patch("actions.target_resolution.visible_worn_items_for") as layers:
             hidden = self._detail()
@@ -344,7 +339,6 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
             unequip_item(equipped_item=item.equipped_slots.first())
         assert self._look()["data"]["visible_worn_items"] == []
         # Existing self/staff layer bypass is covered by the retained detail tests.
-        self.client.force_authenticate(user=self.account_a)
         assert self._detail(self.coat, self.character_a).status_code == 404
 
 
@@ -353,30 +347,24 @@ class VisibleWornObserverPrivacyTests(_VisibleWornSetupMixin, TestCase):
         category = ConditionCategoryFactory(conceals_from_perception=True)
         template = ConditionTemplateFactory(category=category)
         ConditionInstanceFactory(target=self.character_a, condition=template)
-        self.client.force_authenticate(user=self.account_b)
         url = f"/api/items/visible-worn/?character={self.character_a.pk}"
-        header = {"X-Character-ID": str(self.character_b.pk)}
+        observer = self.api_as(self.character_b)
         with patch("world.items.views.visible_worn_items_for") as layers:
-            response = self.client.get(url, headers=header)
+            response = observer.get(url)
             assert response.status_code == 200
             assert response.data == []
             layers.assert_not_called()
-        absent = self.client.get(
-            "/api/items/visible-worn/?character=999999999",
-            headers={"X-Character-ID": str(self.character_b.pk)},
-        )
+        absent = observer.get("/api/items/visible-worn/?character=999999999")
         assert absent.status_code == response.status_code
         assert absent.data == response.data
         register_detection(self.sheet_b, self.character_a)
-        assert {row["id"] for row in self.client.get(url, headers=header).data} == {self.coat.pk}
+        assert {row["id"] for row in observer.get(url).data} == {self.coat.pk}
 
     def test_unlocated_other_characters_are_not_a_shared_room(self):
         self.character_a.location = None
         self.character_b.location = None
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         assert response.status_code == 200
         assert response.data == []
@@ -385,10 +373,8 @@ class VisibleWornObserverPrivacyTests(_VisibleWornSetupMixin, TestCase):
         category = ConditionCategoryFactory(conceals_from_perception=True)
         template = ConditionTemplateFactory(category=category)
         ConditionInstanceFactory(target=self.character_a, condition=template)
-        self.client.force_authenticate(user=self.account_a)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_a.pk)},
+        response = self.api_as(self.character_a).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         assert {row["id"] for row in response.data} == {self.shirt.pk, self.coat.pk}
         staff = AccountFactory(is_staff=True)
@@ -410,10 +396,8 @@ class VisibleWornItemViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_same_room_observer_returns_visible_items_only(self) -> None:
         """Account B (same room) sees the coat but not the concealed shirt."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         ids = {row["id"] for row in response.data}
@@ -426,30 +410,24 @@ class VisibleWornItemViewSetTests(_VisibleWornSetupMixin, TestCase):
         character with no puppeting session (``db_account`` None) may still look."""
         self.character_b.db_account = None
         self.character_b.save()
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn(self.coat.pk, {row["id"] for row in response.data})
 
     def test_different_room_observer_returns_empty(self) -> None:
         """Account C (different room) sees nothing — out of scope, empty list."""
-        self.client.force_authenticate(user=self.account_c)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_c.pk)},
+        response = self.api_as(self.character_c).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, [])
 
     def test_self_look_returns_everything_including_concealed(self) -> None:
         """Account A looking at character A sees the concealed shirt."""
-        self.client.force_authenticate(user=self.account_a)
-        response = self.client.get(
-            f"/api/items/visible-worn/?character={self.character_a.pk}",
-            headers={"X-Character-ID": str(self.character_a.pk)},
+        response = self.api_as(self.character_a).get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         ids = {row["id"] for row in response.data}
@@ -471,20 +449,13 @@ class VisibleWornItemViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_missing_character_param_returns_empty(self) -> None:
         """No ``?character=`` query → empty list (not an error)."""
-        self.client.force_authenticate(user=self.account_a)
-        response = self.client.get(
-            "/api/items/visible-worn/", headers={"X-Character-ID": str(self.character_a.pk)}
-        )
+        response = self.api_as(self.character_a).get("/api/items/visible-worn/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, [])
 
     def test_unknown_character_id_returns_empty(self) -> None:
         """An ID that doesn't exist returns an empty list, not 404."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            "/api/items/visible-worn/?character=999999999",
-            headers={"X-Character-ID": str(self.character_b.pk)},
-        )
+        response = self.api_as(self.character_b).get("/api/items/visible-worn/?character=999999999")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, [])
 
@@ -511,10 +482,8 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_detail_visible_item_returns_full_data(self) -> None:
         """Account B (same room) can fetch the visible coat — full payload."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.coat.pk}/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-item-detail/{self.coat.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], self.coat.pk)
@@ -524,10 +493,8 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_detail_concealed_item_returns_404(self) -> None:
         """A concealed shirt is hidden — non-staff non-self gets 404."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.shirt.pk}/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-item-detail/{self.shirt.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -541,24 +508,19 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_detail_item_from_another_room_returns_404(self) -> None:
         """Account C is in a different room → both items are out of scope (404)."""
-        self.client.force_authenticate(user=self.account_c)
-        coat_response = self.client.get(
-            f"/api/items/visible-item-detail/{self.coat.pk}/",
-            headers={"X-Character-ID": str(self.character_c.pk)},
+        coat_response = self.api_as(self.character_c).get(
+            f"/api/items/visible-item-detail/{self.coat.pk}/"
         )
         self.assertEqual(coat_response.status_code, status.HTTP_404_NOT_FOUND)
-        shirt_response = self.client.get(
-            f"/api/items/visible-item-detail/{self.shirt.pk}/",
-            headers={"X-Character-ID": str(self.character_c.pk)},
+        shirt_response = self.api_as(self.character_c).get(
+            f"/api/items/visible-item-detail/{self.shirt.pk}/"
         )
         self.assertEqual(shirt_response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_detail_self_can_fetch_concealed(self) -> None:
         """Self-look: account A can fetch the concealed shirt on character A."""
-        self.client.force_authenticate(user=self.account_a)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.shirt.pk}/",
-            headers={"X-Character-ID": str(self.character_a.pk)},
+        response = self.api_as(self.character_a).get(
+            f"/api/items/visible-item-detail/{self.shirt.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], self.shirt.pk)
@@ -581,10 +543,8 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_detail_includes_game_object_id(self) -> None:
         """game_object_id is the ObjectDB pk, distinct from the ItemInstance id (#1909)."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.coat.pk}/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-item-detail/{self.coat.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["game_object_id"], self.coat.game_object_id)
@@ -592,10 +552,8 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
 
     def test_detail_can_steal_false_by_default(self) -> None:
         """Theft is a default-deny consent category: no rule means can_steal=False (#1909)."""
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.coat.pk}/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-item-detail/{self.coat.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(response.data["can_steal"])
@@ -614,20 +572,16 @@ class VisibleItemDetailViewSetTests(_VisibleWornSetupMixin, TestCase):
         set_social_consent_category_rule(preference, theft_category(), ConsentMode.ALLOWLIST)
         add_social_consent_whitelist(self.tenure_a, self.tenure_b, theft_category())
 
-        self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.coat.pk}/",
-            headers={"X-Character-ID": str(self.character_b.pk)},
+        response = self.api_as(self.character_b).get(
+            f"/api/items/visible-item-detail/{self.coat.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["can_steal"])
 
     def test_detail_self_look_never_flags_can_steal(self) -> None:
         """Self-look on your own worn item never renders the steal affordance."""
-        self.client.force_authenticate(user=self.account_a)
-        response = self.client.get(
-            f"/api/items/visible-item-detail/{self.shirt.pk}/",
-            headers={"X-Character-ID": str(self.character_a.pk)},
+        response = self.api_as(self.character_a).get(
+            f"/api/items/visible-item-detail/{self.shirt.pk}/"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(response.data["can_steal"])

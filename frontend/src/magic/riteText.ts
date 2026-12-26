@@ -8,7 +8,7 @@ export function offeringLabel(offering: RiteOffering): string {
     keepsake: `a keepsake of ${offering.resonance_name}`,
     facet: `bears a facet of ${offering.resonance_name}`,
   };
-  return `${offering.name} · ${how[offering.mode] ?? `tied to ${offering.resonance_name}`}`;
+  return `${offering.name} (${how[offering.mode] ?? `tied to ${offering.resonance_name}`})`;
 }
 
 /** "A chance to atone is open: up to 3 toward Fury." (one clause per resonance it caps). */

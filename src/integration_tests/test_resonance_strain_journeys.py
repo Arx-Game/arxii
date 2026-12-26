@@ -575,7 +575,7 @@ class BurningResonanceOnTheWeb(_BurningResonance):
             message = str(response.data["pull"])
             self.assertRegex(
                 message,
-                r"list|valid|integer|less than or equal|greater than or equal|whole number",
+                r"list|valid|integer|0 or more|at most|whole number",
                 str(bad),
             )
         self.assertEqual(self.balance(ysmay, resonance), 10)

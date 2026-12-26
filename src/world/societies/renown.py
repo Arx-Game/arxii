@@ -1127,7 +1127,7 @@ def apply_org_inflow_for_persona_deed(
     if prestige_delta <= 0 and fame_delta <= 0 and legend_delta <= 0:
         return ()
 
-    memberships = list(persona.organization_memberships.select_related("organization"))
+    memberships = list(persona.organization_memberships.active().select_related("organization"))
     if not memberships:
         return ()
 
@@ -1192,7 +1192,9 @@ def apply_body_covenant_legend_inflow(
     if body_persona is None:
         return ()
 
-    memberships = list(body_persona.organization_memberships.select_related("organization", "rank"))
+    memberships = list(
+        body_persona.organization_memberships.active().select_related("organization", "rank")
+    )
     if not memberships:
         return ()
 
@@ -1218,7 +1220,7 @@ def apply_body_covenant_legend_inflow(
 
 
 def recompute_persona_prestige_from_orgs(persona: Persona) -> int:
-    """Rank-weighted readout of every membership's org standing into the persona.
+    """Rank-weighted readout of every active membership's org standing into the persona.
 
     Writes the recomputed ``prestige_from_orgs`` (and the dependent
     ``total_prestige`` denorm) onto the persona. Returns the new
@@ -1233,7 +1235,8 @@ def recompute_persona_prestige_from_orgs(persona: Persona) -> int:
         return persona.prestige_from_orgs
 
     total = 0
-    for membership in persona.organization_memberships.select_related("organization", "rank"):
+    memberships = persona.organization_memberships.active().select_related("organization", "rank")
+    for membership in memberships:
         org = membership.organization
         org_standing = org.base_prestige + org.accumulated_prestige + org.accumulated_fame
         if membership.rank is None:
@@ -1260,7 +1263,8 @@ def recompute_members_prestige_from_orgs_for_orgs(org_ids: Sequence[int]) -> int
 
     Returns the count of personas recomputed. Called after a sweep of
     org inflow or org decay — any change to an org's accumulated values
-    invalidates every member's rank-weighted readout.
+    invalidates every member's rank-weighted readout. Reads past memberships on purpose
+    (#5692): a former member's readout still holds this org's share until it is redone.
     """
     if not org_ids:
         return 0

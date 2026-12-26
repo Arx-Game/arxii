@@ -135,7 +135,7 @@ function GMQueueInner() {
           </div>
         </section>
         <section>
-          <SectionHeader title="My Session Requests" />
+          <SectionHeader title="Session Requests" />
           <div className="mt-4">
             <SectionSkeleton rows={2} />
           </div>
@@ -205,7 +205,7 @@ function GMQueueInner() {
       {/* Assigned session requests                                           */}
       {/* ------------------------------------------------------------------ */}
       <section data-testid="session-requests-section">
-        <SectionHeader title="My Session Requests" count={sessionRequests.length} />
+        <SectionHeader title="Session Requests" count={sessionRequests.length} />
         <div className="mt-4 space-y-3">
           {sessionRequests.length === 0 ? (
             <p className="py-4 text-muted-foreground">No session requests assigned to you.</p>

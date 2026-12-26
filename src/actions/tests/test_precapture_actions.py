@@ -55,11 +55,17 @@ class StartSceneActionCaptureIntegrationTests(TestCase):
         _absent_actor, absent_sheet, absent_account = _pc_with_account("Jasper", location=elsewhere)
 
         member_pose = InteractionFactory(
-            persona=starter_sheet.primary_persona, writer_account=starter_account, scene=None
+            persona=starter_sheet.primary_persona,
+            writer_account=starter_account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(member_pose, timezone.now() - timedelta(minutes=15))
         non_member_pose = InteractionFactory(
-            persona=absent_sheet.primary_persona, writer_account=absent_account, scene=None
+            persona=absent_sheet.primary_persona,
+            writer_account=absent_account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(non_member_pose, timezone.now() - timedelta(minutes=15))
 
@@ -87,7 +93,10 @@ class StartSceneActionCaptureIntegrationTests(TestCase):
         # A pose recorded (unattached, hypothetically) between start and join should
         # NOT be swept up by the join branch.
         late_pose = InteractionFactory(
-            persona=joiner_sheet.primary_persona, writer_account=joiner_account, scene=None
+            persona=joiner_sheet.primary_persona,
+            writer_account=joiner_account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(late_pose, timezone.now() - timedelta(minutes=1))
 
@@ -111,7 +120,9 @@ class TruncatePrecaptureActionTests(TestCase):
         now = timezone.now()
         interactions = []
         for i in range(2):
-            ia = InteractionFactory(persona=sheet.primary_persona, writer_account=account)
+            ia = InteractionFactory(
+                persona=sheet.primary_persona, writer_account=account, room=room.room_profile
+            )
             _backdate(ia, now - timedelta(minutes=20 - i * 10))
             interactions.append(ia)
 

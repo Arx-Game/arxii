@@ -76,6 +76,14 @@ schedules for later is not tagged and lands where it always did. The option keys
 `core/wire_options.py:TextFrameOption`, never as free strings (ADR-0306).
 Tests: `web/tests/test_console_capture.py`.
 
+## Ending a session on purpose (#5679)
+
+Code that ends a player's session calls
+`evennia.SESSION_HANDLER.end_session(session, line, reason)`
+(`conf/sessionhandler.py`), never a `disconnect` without a reason the client knows: it
+reconnects after every other close. A new reason needs a member in the client's
+`SERVER_QUIT_CLOSE_REASONS` and in `web/tests/test_quit_close_reason_parity.py`.
+
 ## The `puppet` inputfunc (#3933)
 
 `conf/inputfuncs.py:puppet` is the web client's puppet handshake. The client sends

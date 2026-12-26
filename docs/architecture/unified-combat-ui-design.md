@@ -93,7 +93,7 @@ collapsible.
 
 ```
 ┌─────────────────────────────────────────┬──────────────────────────┐
-│ Scene header                            │ ⚡ Your Turn — Round N   │
+│ Scene header                            │ ⚡ Round N               │
 │ ─────────                               │   (Decisions, highlighted)│
 │ Pose log (scrolling)                    │                          │
 │   • GM pose                             ├──────────────────────────┤
@@ -223,13 +223,13 @@ this persona's unlinked actions since their last POSE in this scene (see §3).
 
 Top to bottom, all sections collapsible (▾ header control):
 
-The rail is a tab strip: **Your Turn** (the sections below) and, for a scene GM only, **GM**
+The rail is a tab strip: **Turn** (the sections below) and, for a scene GM only, **GM**
 (`CombatGMTab`: encounter controls plus the Condition / Dramatic Beat / Traps tools, #3557).
 The map is not a rail tab since #4670: `CombatMainMap` (`CombatTacticalMap`) sits above the
 pose log in the wide column and shares cast-position picking with the rail through
 `CombatPickProvider` / `useCombatPick` (`frontend/src/combat/`).
 
-### ⚡ Your Turn (Decisions) — highlighted, prominent
+### ⚡ Turn (Decisions) — highlighted, prominent
 
 Hosts up to three `<ActionDeclarationCard>` instances:
 - **Focused slot** — one card. Required for the round.

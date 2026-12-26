@@ -12,12 +12,11 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.contributors.models import CreditedContent
 from world.magic.constants import SoulTetherRole
 from world.relationships.constants import (
@@ -80,7 +79,7 @@ class RelationshipCondition(SharedMemoryModel):
     def __str__(self) -> str:
         return self.name
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_gates_modifiers(self) -> list:
         """Modifier targets gated by this condition. Supports Prefetch(to_attr=)."""
         return list(self.gates_modifiers.all())
@@ -365,16 +364,10 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     def next_tier(self) -> RelationshipTier | None:
         return RelationshipTier.objects.filter(tier_number=self.tier + 1).first()
 
-    @property
+    @PrunedCachedProperty
     def cached_conditions(self) -> list[RelationshipCondition]:
-        try:
-            return self._cached_conditions
-        except AttributeError:
-            return list(self.conditions.all())
-
-    @cached_conditions.setter
-    def cached_conditions(self, value: list[RelationshipCondition]) -> None:
-        self._cached_conditions = value
+        """The feelings on this side. An edit of ``conditions`` drops the list (ADR-5771)."""
+        return list(self.conditions.all())
 
 
 class RelationshipLabel(SharedMemoryModel):

@@ -102,6 +102,18 @@ class ConflictMode(models.TextChoices):
 GROUP_VOTE_TIMEOUT_SECONDS = 120
 
 
+class GroupAnswer(models.TextChoices):
+    """What a player on a shared mission has done at the current beat (#5786).
+
+    The last thing counts: a vote comes after a pick, and help stands for both.
+    """
+
+    NONE = "none", "Not yet"
+    PICKED = "picked", "Picked"
+    VOTED = "voted", "Voted"
+    HELPED = "helped", "Helped"
+
+
 class JointCombine(models.TextChoices):
     """How a JOINT-mode node combines participant check results.
 
@@ -248,6 +260,8 @@ class NodeLocationMode(models.TextChoices):
     ROOMS — options live in the node's authored ``locations`` set.
     INSTANCE — options live only in the instanced room this run spawned
     (#886); before anything spawns, they are nowhere.
+    HOME — options live in the acting character's own home; a character with no home
+    finds them in the node's ``locations`` instead (#5819).
     """
 
     ANYWHERE = "anywhere", "Anywhere"
@@ -255,6 +269,7 @@ class NodeLocationMode(models.TextChoices):
     ROOMS = "rooms", "Authored Rooms"
     INSTANCE = "instance", "Spawned Instance"
     AREA = "area", "Target Area"
+    HOME = "home", "Character's Home"
 
 
 class GiverKind(models.TextChoices):

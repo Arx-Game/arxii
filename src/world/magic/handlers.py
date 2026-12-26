@@ -968,7 +968,7 @@ class CharacterResonanceHandler:
 
     def invalidate(self) -> None:
         """Drop the sheet's cached rows, for a service that rolled its writes back."""
-        self.character.sheet_data.__dict__.pop("cached_resonances", None)
+        del self.character.sheet_data.cached_resonances
 
 
 class CharacterTechniqueHandler:

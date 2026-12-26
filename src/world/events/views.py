@@ -22,6 +22,8 @@ from actions.definitions.events import (
     ScheduleEventAction,
     StartEventAction,
 )
+from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import acting_entry
 from world.events.constants import (
     RSVP_VERB_TO_RESPONSE,
     EventStatus,
@@ -49,12 +51,16 @@ from world.events.serializers import (
     OrganizationSearchSerializer,
     SocietySearchSerializer,
 )
-from world.events.services import validate_location_gap
+from world.events.services import (
+    group_invited_q,
+    ic_time_of_event,
+    invitations_not_hidden,
+    invited_event_ids,
+    validate_location_gap,
+)
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
-from world.scenes.block_services import blocked_player_ids_for
-from world.scenes.models import Persona, Scene
-from world.scenes.mute_services import muted_player_ids_for
+from world.scenes.models import Scene
 from world.societies.models import Organization, Society
 from world.stories.pagination import StandardResultsSetPagination
 
@@ -62,70 +68,24 @@ if TYPE_CHECKING:
     from evennia_extensions.models import PlayerData
 
 
-def _persona_player(persona: Persona) -> "PlayerData | None":
-    """The PlayerData currently playing this persona's character, or None (#2996).
+class _EventActorMixin(ActingPersonaMixin):
+    """Who a request is, for events: the character its tab plays, and all the account's faces.
 
-    Mirrors ``world.scenes.block_services.persona_player`` — kept local (not imported) so
-    this module stays self-contained, matching the convention already used by
-    ``world.scenes.mute_services._persona_player``.
-    """
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-    try:
-        roster_entry = persona.character_sheet.roster_entry
-    except ObjectDoesNotExist:
-        return None
-    if roster_entry is None:
-        return None
-    current = roster_entry.current_tenure
-    return current.player_data if current is not None else None
-
-
-class _EventActorMixin:
-    """Resolve the caller's active character ObjectDB for event Actions.
-
-    Shared by ``EventViewSet`` (host actions) and ``EventInvitationViewSet``
-    (the invitee ``respond`` action). The host persona is derived from the
-    requesting account's active primary personas; its character is the
-    ObjectDB handed to the Action as ``actor``.
+    Shared by ``EventViewSet`` and ``EventInvitationViewSet``. ``acting_persona`` is who
+    creates an event. ``_own_persona_ids`` is what the account hosts and is invited as.
     """
 
-    request: Request
+    def _own_persona_ids(self) -> list[int]:
+        """Every face of the account's characters (``Account.cached_persona_ids``).
 
-    def _active_persona_ids(self) -> list[int]:
-        """PRIMARY persona IDs for the requesting user's active characters.
-
-        Reads ``user.cached_primary_persona_ids`` — a cached_property on
-        the Account typeclass. Evennia's identity map keeps the same
-        Account instance in memory across requests, so this list is
-        computed once per account per process and reused across requests.
-        Invalidation is wired via ``RosterTenure.related_cache_fields``.
-
-        ``request.user`` is the Account typeclass, never the base ``AccountDB``:
-        signup instantiates the typeclass and migration 0213 repointed the rows
-        that predate it (ADR-0260). A row still on ``AccountDB`` is a data error the ops panel's
-        ``typeclassed-accounts`` probe names, not a case views branch on.
+        ``request.user`` is the Account typeclass, never the base ``AccountDB`` (ADR-0260).
         """
         user = self.request.user
-        if not user.is_authenticated:
-            return []
-        return user.cached_primary_persona_ids
+        return user.cached_persona_ids if user.is_authenticated else []
 
-    def _actor_or_400(self) -> object:
-        """Resolve the caller's active character ObjectDB, or 400 with NO_PERSONA.
-
-        The host persona is derived from the requesting account's active primary
-        personas (``_active_persona_ids``); its ``character_sheet.character`` is
-        the ObjectDB handed to the Action as ``actor``.
-        """
-        persona_ids = self._active_persona_ids()
-        if not persona_ids:
-            raise DRFValidationError(EventError.NO_PERSONA)
-        active_persona = Persona.objects.get(id=persona_ids[0])
-        try:
-            return active_persona.character_sheet.character
-        except (AttributeError, active_persona.character_sheet.character.RelatedObjectDoesNotExist):
-            raise DRFValidationError(EventError.NO_PERSONA) from None
+    def _viewer_player(self) -> "PlayerData | None":
+        user = self.request.user
+        return user.player_data if user.is_authenticated else None
 
 
 class EventViewSet(_EventActorMixin, ModelViewSet):
@@ -177,6 +137,7 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
                     "target_persona",
                     "target_organization",
                     "target_society",
+                    "invited_by",
                 ),
                 to_attr="invitations_cached",
             ),
@@ -191,45 +152,6 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
     def get_queryset(self) -> QuerySet[Event]:
         return self._apply_visibility_filter(self._base_queryset().order_by("scheduled_real_time"))
 
-    def _invited_event_ids(self, persona_ids: list[int]) -> set[int]:
-        """Event ids visible via a direct persona invitation, filtered by block/mute (#2996).
-
-        Write path (``invite_persona``) is unmodified — the invitation row always persists,
-        so the host's own response never changes. Suppression is entirely on this read: an
-        event that's visible to the invitee ONLY because of the invitation drops out of their
-        list when the inviter is (a) account-blocked either way, or (b) muted by the viewer.
-        Resolved in Python against a small candidate set rather than composing a negated Q
-        into the OR'd visibility filter, since NOT-conditions on a multi-valued relation don't
-        compose safely with sibling OR branches in a single ``.filter()`` call.
-        """
-        invitations = EventInvitation.objects.filter(
-            target_type=InvitationTargetType.PERSONA,
-            target_persona_id__in=persona_ids,
-        ).select_related("invited_by__character_sheet__roster_entry")
-
-        try:
-            viewer_player = self.request.user.player_data
-        except AttributeError:
-            viewer_player = None
-
-        if viewer_player is None:
-            return {invitation.event_id for invitation in invitations}
-
-        excluded_player_ids = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
-            viewer_player=viewer_player
-        )
-        if not excluded_player_ids:
-            return {invitation.event_id for invitation in invitations}
-
-        visible_ids: set[int] = set()
-        for invitation in invitations:
-            inviter = invitation.invited_by
-            inviter_player = _persona_player(inviter) if inviter is not None else None
-            if inviter_player is not None and inviter_player.pk in excluded_player_ids:
-                continue
-            visible_ids.add(invitation.event_id)
-        return visible_ids
-
     def _apply_visibility_filter(self, qs: QuerySet[Event]) -> QuerySet[Event]:
         """Filter queryset to only events visible to the requesting user."""
         # Staff sees everything
@@ -241,31 +163,23 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
         if not self.request.user.is_authenticated:
             return qs.filter(is_public=True)
 
-        persona_ids = self._active_persona_ids()
+        persona_ids = self._own_persona_ids()
 
         if not persona_ids:
             return qs.filter(is_public=True)
 
         public_q = Q(is_public=True)
         host_q = Q(hosts__persona_id__in=persona_ids)
-        invited_event_ids = self._invited_event_ids(persona_ids)
-        invited_q = Q(pk__in=invited_event_ids)
-        org_invited_q = Q(
-            invitations__target_type=InvitationTargetType.ORGANIZATION,
-            invitations__target_organization__memberships__persona_id__in=persona_ids,
-        )
-        society_invited_q = Q(
-            invitations__target_type=InvitationTargetType.SOCIETY,
-            invitations__target_society__organizations__memberships__persona_id__in=persona_ids,
-        )
+        invited_q = Q(pk__in=invited_event_ids(persona_ids, self._viewer_player()))
 
-        return qs.filter(
-            public_q | host_q | invited_q | org_invited_q | society_invited_q
-        ).distinct()
+        return qs.filter(public_q | host_q | invited_q | group_invited_q(persona_ids)).distinct()
 
     def perform_create(self, serializer: EventCreateSerializer) -> None:
         """Create an event via ``CreateEventAction`` (ADR-0001 seam)."""
-        actor = self._actor_or_400()
+        persona = self.acting_persona
+        if persona is None:
+            raise DRFValidationError(EventError.NO_PERSONA)
+        actor = persona.character_sheet.character
         data = serializer.validated_data
         result = CreateEventAction().run(
             actor=actor,
@@ -291,18 +205,16 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
 
         data = serializer.validated_data
 
-        # If scheduled_real_time changed, validate location gap
         new_real_time = data.get("scheduled_real_time")
-        if (
-            new_real_time
-            and new_real_time != event.scheduled_real_time
-            and not validate_location_gap(
-                event.location_id, new_real_time, exclude_event_id=event.id
-            )
-        ):
+        if not new_real_time or new_real_time == event.scheduled_real_time:
+            serializer.save()
+            return
+        if not validate_location_gap(event.location_id, new_real_time, exclude_event_id=event.id):
             raise DRFValidationError(EventError.LOCATION_GAP)
-
-        serializer.save()
+        # The in-game date moves with the day, unless the host names one (#5712).
+        serializer.save(
+            scheduled_ic_time=data.get("scheduled_ic_time") or ic_time_of_event(new_real_time)
+        )
 
     def _get_viewer_gm_event_ids(self) -> set[int]:
         """Return the set of event IDs where the requesting user is a scene GM.
@@ -325,7 +237,7 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
 
     def get_serializer_context(self) -> dict:
         context = super().get_serializer_context()
-        context["persona_ids"] = set(self._active_persona_ids())
+        context["persona_ids"] = set(self._own_persona_ids())
         context["viewer_gm_event_ids"] = self._get_viewer_gm_event_ids()
         return context
 
@@ -385,10 +297,10 @@ class EventInvitationViewSet(
         if self.action == "list":
             # #2996 final review: previously ``IsAuthenticatedOrReadOnly`` let ANY caller,
             # including anonymous, list every EventInvitation row in the game. There is no
-            # legitimate anonymous consumer of this endpoint (invitation rows are read via
-            # ``EventDetailSerializer``'s nested ``invitations`` field for display; the
-            # frontend never calls this endpoint's ``list``) -- tighten to authenticated, and
-            # scope the queryset itself in ``get_queryset``/``_apply_list_visibility``.
+            # legitimate anonymous consumer of this endpoint (the event page reads rows via
+            # ``EventDetailSerializer``'s nested ``invitations`` field; the Hall lists its
+            # answerable ones here) -- tighten to authenticated, and scope the queryset
+            # itself in ``get_queryset``/``_apply_list_visibility``.
             return [IsAuthenticated()]
         # ``respond`` is the invitee RSVPing their *own* invitation — the
         # host-permission class does not apply (the invitee is rarely a host);
@@ -402,6 +314,8 @@ class EventInvitationViewSet(
             "target_persona",
             "target_organization",
             "target_society",
+            "event",
+            "invited_by",
         ).order_by("-pk")
         if self.action != "list":
             return qs
@@ -412,44 +326,27 @@ class EventInvitationViewSet(
 
         Before this fix ``list`` returned every ``EventInvitation`` row in the game to any
         authenticated caller — letting a blocked or muted party read invitation rows that
-        ``EventViewSet._invited_event_ids`` was already hiding from them on the event-visibility
+        ``invited_event_ids`` was already hiding from them on the event-visibility
         side, and letting anyone enumerate invitations for events they have no relationship to
         at all. Mirrors ``EventViewSet._apply_visibility_filter``'s shape: staff see everything;
         everyone else sees only invitations tied to an event they host, or targeting one of
         their own personas — the two roles that legitimately see an invitation row — with the
-        same block/mute exclusion against the inviter that ``_invited_event_ids`` applies
-        (Python-side, since a NOT-condition on a multi-valued relation doesn't compose safely
-        with the sibling OR branches above it).
+        same block/mute exclusion against the inviter that ``invited_event_ids`` applies
+        (``invitations_not_hidden``).
         """
         user = self.request.user
         if user.is_staff:
             return qs
-        persona_ids = self._active_persona_ids()
+        persona_ids = self._own_persona_ids()
         if not persona_ids:
             return qs.none()
         qs = qs.filter(
             Q(event__hosts__persona_id__in=persona_ids)
             | Q(target_type=InvitationTargetType.PERSONA, target_persona_id__in=persona_ids)
         ).distinct()
-
-        try:
-            viewer_player = user.player_data
-        except AttributeError:
-            return qs
-        excluded_player_ids = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
-            viewer_player=viewer_player
-        )
-        if not excluded_player_ids:
-            return qs
-
-        visible_ids: set[int] = set()
-        for invitation in qs.select_related("invited_by__character_sheet__roster_entry"):
-            inviter = invitation.invited_by
-            inviter_player = _persona_player(inviter) if inviter is not None else None
-            if inviter_player is not None and inviter_player.pk in excluded_player_ids:
-                continue
-            visible_ids.add(invitation.pk)
-        return qs.filter(pk__in=visible_ids)
+        rows = qs.select_related("invited_by__character_sheet__roster_entry")
+        shown = invitations_not_hidden(rows, self._viewer_player())
+        return qs.filter(pk__in=[invitation.pk for invitation in shown])
 
     def get_serializer_class(self):  # type: ignore[override]
         if self.action == "create":
@@ -495,7 +392,7 @@ class EventInvitationViewSet(
             "target_persona", "target_organization", "target_society"
         ).get(pk=result.data["invitation_id"])
         return Response(
-            EventInvitationSerializer(invitation).data,
+            EventInvitationSerializer(invitation, context=self.get_serializer_context()).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -503,21 +400,28 @@ class EventInvitationViewSet(
     def respond(self, request: Request, pk: int | None = None) -> Response:
         """An invitee RSVPs accept/decline to their own persona invitation.
 
-        The invitee (not the host) is the actor here; object-level "is this your
-        invitation" is enforced inside the Action (the persona must be the
-        invitation's ``target_persona``), so the permission class only checks
-        authentication.
+        The one who answers is the character the invitation names, when this account plays
+        them now, whichever character the tab plays.
         """
         response_str = request.data.get("response", "").strip().lower()
         if response_str not in RSVP_VERB_TO_RESPONSE:
             return Response(
-                {"detail": "response must be 'accept' or 'decline'."},
+                {"detail": "Answer with accept or decline."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        actor = self._actor_or_400()
+        invitation = self.get_object()
+        face = invitation.target_persona
+        entry = acting_entry(request.user, face.character_sheet_id) if face else None
+        if entry is None:
+            refusal = (
+                EventError.RSVP_NOT_YOURS
+                if invitation.target_type == InvitationTargetType.PERSONA
+                else EventError.RSVP_NOT_PERSONA
+            )
+            return Response({"detail": refusal}, status=status.HTTP_400_BAD_REQUEST)
         result = RespondInvitationAction().run(
-            actor=actor,
-            invitation_id=pk,
+            actor=entry.character_sheet.character,
+            invitation_id=invitation.pk,
             response=RSVP_VERB_TO_RESPONSE[response_str],
         )
         if not result.success:

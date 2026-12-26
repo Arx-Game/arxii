@@ -1,3 +1,4 @@
+import { Link } from 'lucide-react';
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -36,9 +37,9 @@ interface RichTextInputProps {
   submitDisabled?: boolean;
 }
 
-// M10: Multi-word names (e.g. "Crucible Mundi") can't be typed manually
-// because spaces terminate the scan. Users should rely on the autocomplete
-// dropdown, which inserts the full name regardless of spaces.
+// The suggestions follow the word being typed: a space closes the list, and a pick inserts
+// the full name. A multi-word name can also be typed out, since the composer reads the
+// longest name of someone here (`game/composerLine.ts`, #5703).
 function detectMention(
   text: string,
   cursorPos: number
@@ -387,7 +388,7 @@ export function RichTextInput({
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleLinkInsert}
             >
-              🔗
+              <Link className="h-3 w-3" />
             </button>
             <div className="mx-1 h-4 w-px bg-border" />
             <ColorPicker onSelectColor={handleColorSelect} />

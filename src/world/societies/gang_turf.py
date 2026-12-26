@@ -13,10 +13,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.utils import timezone
 
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
-from world.projects.services import resolve_project
+from world.projects.constants import ProjectKind
+from world.projects.services import open_project, resolve_project
 from world.societies.constants import OrganizationReputationCause
 from world.societies.models import (
     GangTurfDetails,
@@ -152,7 +151,6 @@ def start_gang_turf_project(
     """
     from datetime import timedelta  # noqa: PLC0415
 
-    from world.projects.models import Project  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     membership = (
@@ -169,14 +167,10 @@ def start_gang_turf_project(
         msg = "Only leader-rank members of this gang can open turf projects."
         raise ValueError(msg)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.GANG_TURF,
-        completion_mode=CompletionMode.TIERED_PERIOD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
-        started_at=now,
-        time_limit=now + timedelta(days=period_days),
+        lasts=timedelta(days=period_days),
         threshold_target=None,
         description=f"Gang turf pressure by {organization.name}",
     )

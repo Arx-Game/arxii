@@ -194,13 +194,12 @@ nobody authored reads as 0.
 
 ## Tests
 
-- `world/fatigue/tests/test_recovery.py`: the regain, the wipe, the Sleep wipe and Dismay's
-  cut at each level.
-- `world/fatigue/tests/test_tasks.py`: the regain task and its place on the in-character
-  clock.
-- `world/fatigue/tests/test_fatigue_cost_lever.py`: the cost levers, the presence rule and
-  the capacity lever.
+- `integration_tests/fuzz/test_fatigue_capacity_and_collapse_properties.py`: capacity, zones,
+  cost, the collapse sequence on its three paths, regain and wipe percentages, and who counts
+  as present.
 - `integration_tests/fuzz/test_fatigue_recovery_properties.py`: the presence rows, Shy and a
   50 percent cut, and "a wipe or a regain never takes fatigue below 0".
 - `integration_tests/test_recovering_fatigue_journeys.py`: the journey "recover fatigue"
-  (PostgreSQL tier).
+  (PostgreSQL tier), with the regain task on the in-character clock.
+- `world/fatigue/tests/`: the strain and difficulty numbers of the two collapse checks, the
+  REST gate, and a Sleep that does not land.

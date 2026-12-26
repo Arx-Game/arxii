@@ -53,12 +53,15 @@ class CapturePrescreneInteractionsTests(TestCase):
         room = _make_room("Tavern")
         _actor, sheet, account = _pc_with_account("Alice", location=room)
         interaction = InteractionFactory(
-            persona=sheet.primary_persona, writer_account=account, scene=None
+            persona=sheet.primary_persona,
+            writer_account=account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(interaction, timezone.now() - timedelta(minutes=10))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id == scene.pk
@@ -71,12 +74,15 @@ class CapturePrescreneInteractionsTests(TestCase):
         _present_actor, _present_sheet, _present_account = _pc_with_account("Bob", location=room)
         _absent_actor, absent_sheet, absent_account = _pc_with_account("Carol", location=other_room)
         interaction = InteractionFactory(
-            persona=absent_sheet.primary_persona, writer_account=absent_account, scene=None
+            persona=absent_sheet.primary_persona,
+            writer_account=absent_account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(interaction, timezone.now() - timedelta(minutes=10))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _present_actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -90,12 +96,15 @@ class CapturePrescreneInteractionsTests(TestCase):
         room = _make_room("Tavern3")
         _actor, sheet, account = _pc_with_account("Dave", location=room)
         interaction = InteractionFactory(
-            persona=sheet.primary_persona, writer_account=account, scene=None
+            persona=sheet.primary_persona,
+            writer_account=account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(interaction, timezone.now() - PRECAPTURE_WINDOW - timedelta(minutes=1))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -106,12 +115,15 @@ class CapturePrescreneInteractionsTests(TestCase):
         room = _make_room("Tavern4")
         _actor, sheet, _account = _pc_with_account("Erin", location=room)
         interaction = InteractionFactory(
-            persona=sheet.primary_persona, writer_account=None, scene=None
+            persona=sheet.primary_persona,
+            writer_account=None,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(interaction, timezone.now() - timedelta(minutes=5))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -130,11 +142,14 @@ class RespondToPrecaptureConsentTests(TestCase):
             "Gareth", location=other_room
         )
         interaction = InteractionFactory(
-            persona=absent_sheet.primary_persona, writer_account=absent_account, scene=None
+            persona=absent_sheet.primary_persona,
+            writer_account=absent_account,
+            scene=None,
+            room=room.room_profile,
         )
         _backdate(interaction, timezone.now() - timedelta(minutes=minutes_ago))
         scene = SceneFactory(room=room, is_active=True)
-        capture_prescene_interactions(scene, room)
+        capture_prescene_interactions(scene, room, _present_actor)
         request = PrecaptureConsentRequest.objects.get(scene=scene, account=absent_account)
         return request, interaction
 
@@ -181,10 +196,12 @@ class TruncatePrecapturedTests(TestCase):
         scene = SceneFactory(room=room, is_active=True)
         interactions = []
         for i in range(3):
-            ia = InteractionFactory(persona=sheet.primary_persona, writer_account=account)
+            ia = InteractionFactory(
+                persona=sheet.primary_persona, writer_account=account, room=room.room_profile
+            )
             _backdate(ia, scene.date_started - timedelta(minutes=30 - i * 10))
             interactions.append(ia)
-        capture_prescene_interactions(scene, room)
+        capture_prescene_interactions(scene, room, _actor)
         return scene, interactions
 
     def test_list_precaptured_is_oldest_first(self):

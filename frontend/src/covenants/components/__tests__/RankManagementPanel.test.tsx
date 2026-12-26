@@ -145,13 +145,13 @@ describe('RankManagementPanel', () => {
     });
 
     // Founder row: all three badges should appear
-    const badges = screen.getAllByText(/can_invite|can_kick|can_manage_ranks/);
+    const badges = screen.getAllByText(/Invite members|Remove members|Manage ranks/);
     // Three capability badges from Founder's row; Recruit has none
     expect(badges.length).toBeGreaterThanOrEqual(3);
 
     // The badges for Founder should all be present
-    expect(screen.getByText('can_invite')).toBeInTheDocument();
-    expect(screen.getByText('can_kick')).toBeInTheDocument();
-    expect(screen.getByText('can_manage_ranks')).toBeInTheDocument();
+    expect(screen.getByText('Invite members')).toBeInTheDocument();
+    expect(screen.getByText('Remove members')).toBeInTheDocument();
+    expect(screen.getByText('Manage ranks')).toBeInTheDocument();
   });
 });

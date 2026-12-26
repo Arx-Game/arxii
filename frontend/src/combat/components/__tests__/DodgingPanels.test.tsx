@@ -196,7 +196,7 @@ describe('DodgePlanPanel dodge settings', () => {
 
   it('saves the chosen technique as her default', async () => {
     const dispatch = renderPanel({ ...TECHNIQUE_PLAN, technique_id: 32 });
-    await userEvent.click(screen.getByRole('button', { name: 'Save as my default' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save as default' }));
     expect(dispatch).toHaveBeenLastCalledWith({
       ref: SETTINGS_REF,
       kwargs: { technique_id: 32, save_default: true },

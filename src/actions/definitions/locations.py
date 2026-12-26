@@ -44,6 +44,7 @@ from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     IsRoomOwnerPrerequisite,
     IsRoomTenantPrerequisite,
+    IsRoomTrusteePrerequisite,
     Prerequisite,
 )
 from actions.types import ActionResult, PersonInput, TargetType
@@ -442,11 +443,19 @@ def _persona_id_under(key: str) -> Callable[[Any], dict[str, Any]]:
 
 @dataclass
 class _RoomBuilderAction(Action):
-    """Shared shape for the owner-gated structural verbs (#670)."""
+    """Shared shape for the structural verbs (#670): the owner's and a trustee's (#5829)."""
 
     category: str = "locations"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [IsRoomTrusteePrerequisite()]
+
+
+@dataclass
+class _OwnerOnlyBuilderAction(_RoomBuilderAction):
+    """A building verb whose service leaves the gate to the deed: style and upkeep."""
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
@@ -721,7 +730,7 @@ class PlaceRoomAction(_RoomBuilderAction):
 
 
 @dataclass
-class SetBuildingStyleAction(_RoomBuilderAction):
+class SetBuildingStyleAction(_OwnerOnlyBuilderAction):
     """Dress the building in an architectural style. Kwargs: ``style``, optional ``room_id``.
 
     Default (living-realm) styles are open; throwback styles (#1469) require
@@ -829,7 +838,7 @@ class AssignRoomTenantAction(_RoomBuilderAction):
         kind = str(kwargs.get("kind") or LocationRole.TENANT).lower()
         if kind not in LocationRole.values:
             return ActionResult(
-                success=False, message="Grant a guest key, a tenancy or a trusteeship."
+                success=False, message="Grant a guest key, a tenancy, or a trusteeship."
             )
         try:
             assign_room_tenant(
@@ -1358,7 +1367,7 @@ def _building_condition_status(building) -> str:
     if building.ultra_upkeep:
         parts.append("Ultra upkeep: ON.")
     if building.mothballed_at is not None:
-        parts.append("Mothballed (hidden; upkeep frozen).")
+        parts.append("Mothballed (hidden, and upkeep is frozen).")
     return " ".join(parts)
 
 
@@ -1387,7 +1396,7 @@ def _resolve_building_and_purse(actor: ObjectDB, kwargs: dict[str, Any]):
 
 
 @dataclass
-class SettleBuildingArrearsAction(_RoomBuilderAction):
+class SettleBuildingArrearsAction(_OwnerOnlyBuilderAction):
     """Pay off the building's accrued upkeep arrears (#1930).
 
     Bare invocation shows the owner-only condition/arrears status; pass
@@ -1429,7 +1438,7 @@ class SettleBuildingArrearsAction(_RoomBuilderAction):
 
 
 @dataclass
-class RefurbishBuildingAction(_RoomBuilderAction):
+class RefurbishBuildingAction(_OwnerOnlyBuilderAction):
     """Restore the building's condition to Excellent for coppers (#1930).
 
     Distinct from the ``start_building_renovation`` kind-swap project —
@@ -1479,13 +1488,13 @@ class RefurbishBuildingAction(_RoomBuilderAction):
             return ActionResult(success=False, message=exc.messages[0])
         return ActionResult(
             success=True,
-            message=f"Craftsmen sweep through for {cost} coppers — the building is "
+            message=f"Craftsmen sweep through for {cost} coppers. The building is "
             "restored to excellent condition.",
         )
 
 
 @dataclass
-class PrepareBuildingAction(_RoomBuilderAction):
+class PrepareBuildingAction(_OwnerOnlyBuilderAction):
     """Grand preparation: commission the cleanup project pushing above normal (#1930).
 
     The party-preparation loop — each project pushes one tier above
@@ -1544,7 +1553,7 @@ class PrepareBuildingAction(_RoomBuilderAction):
 
 
 @dataclass
-class ToggleUltraUpkeepAction(_RoomBuilderAction):
+class ToggleUltraUpkeepAction(_OwnerOnlyBuilderAction):
     """Toggle the ultra-upkeep premium that holds Immaculate condition (#1930).
 
     While on (and affordable), the weekly sweep charges an outrageous
@@ -1575,10 +1584,10 @@ class ToggleUltraUpkeepAction(_RoomBuilderAction):
             premium = ULTRA_UPKEEP_MULTIPLIER * building_weekly_upkeep(building)
             return ActionResult(
                 success=True,
-                message=f"Ultra upkeep engaged — {premium} coppers per week on top of "
+                message=f"Ultra upkeep is on. It costs {premium} coppers a week on top of "
                 "normal upkeep while the building is Immaculate.",
             )
-        return ActionResult(success=True, message="Ultra upkeep discontinued.")
+        return ActionResult(success=True, message="Ultra upkeep is off.")
 
 
 @dataclass

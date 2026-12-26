@@ -42,7 +42,7 @@ class CmdSeance(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it ans
         try:
             offer_id = int(rest)
         except ValueError:
-            self.msg("That's not a valid offer id.")
+            self.msg("That is not a valid offer number.")
             return
         result = RespondSeanceOfferAction().run(
             actor=None,
@@ -58,7 +58,7 @@ class CmdSeance(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it ans
 
         offers = pending_seance_offers_for_account(self.account)
         if not offers:
-            self.msg("No seance is calling for you.")
+            self.msg("You have no seance offers.")
             return
         lines = ["Pending seance offers:"]
         for offer in offers:

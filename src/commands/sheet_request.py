@@ -8,6 +8,7 @@ subverbs are ``add``, ``remove``, ``cancel``, ``approve``, ``deny`` and ``list``
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from actions.definitions.distinctions import (
@@ -25,6 +26,11 @@ _APPROVE = "approve"
 _DENY = "deny"
 _LIST = "list"
 
+#: ``<slug> justification=<text>``: what is asked about, then why.
+_SUBMIT_LINE = re.compile(
+    r"^(?P<target>[^=]+?)\s+justification\s*=\s*(?P<why>.+)$", re.IGNORECASE | re.DOTALL
+)
+
 
 class SheetRequestDesk:
     """Runs one ``sheet/request`` line for a character and collects the lines it answers.
@@ -35,7 +41,7 @@ class SheetRequestDesk:
 
     Usage:
       sheet/request                          - list your requests
-      sheet/request add <slug>[,rank] justification=<text>
+      sheet/request add <slug> justification=<text>
       sheet/request remove <slug> justification=<text>
       sheet/request cancel <id>
       sheet/request approve <id>
@@ -76,34 +82,17 @@ class SheetRequestDesk:
         return self.lines
 
     def _submit(self, kind: str, rest: str) -> None:
-        if "=" not in rest:
+        line = _SUBMIT_LINE.match(rest.strip())
+        if line is None:
             self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
             return
 
-        pre, justification = (p.strip() for p in rest.split("=", 1))
-        if not pre or not justification:
-            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
-            return
-
-        slug = pre
-        rank = None
-        if "," in pre:
-            slug, rank_raw = (p.strip() for p in pre.rsplit(",", 1))
-            try:
-                rank = int(rank_raw)
-            except ValueError:
-                self.msg("rank must be a whole number.")
-                return
-
-        kwargs: dict[str, Any] = {
-            "request_type": f"distinction_{kind}",
-            "justification": justification,
-            "distinction_slug": slug,
-        }
-        if rank is not None:
-            kwargs["rank"] = rank
-
-        result = SubmitSheetUpdateRequestAction().run(self.caller, **kwargs)
+        result = SubmitSheetUpdateRequestAction().run(
+            self.caller,
+            request_type=f"distinction_{kind}",
+            justification=line["why"].strip(),
+            distinction_slug=line["target"].strip(),
+        )
         self.msg(result.message)
 
     def _cancel(self, rest: str) -> None:

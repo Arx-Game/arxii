@@ -54,8 +54,8 @@ class PullForTheRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
-            NOT_IN_ACTIVE_ROUND_MESSAGE,
             _active_combat_participant,
+            not_in_round_message,
         )
         from actions.errors import ActionDispatchError  # noqa: PLC0415
         from world.combat.pull_helpers import (  # noqa: PLC0415
@@ -69,7 +69,7 @@ class PullForTheRoundAction(Action):
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return ActionResult(success=False, message=not_in_round_message(actor))
         try:
             typed = pull_declaration(kwargs)
             if typed is not None:

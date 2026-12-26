@@ -297,7 +297,7 @@ export async function updateChapter(
 
 export async function deleteChapter(id: number): Promise<void> {
   const res = await apiFetch(`/api/chapters/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete chapter ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete chapter');
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +354,7 @@ export async function updateEpisode(
 
 export async function deleteEpisode(id: number): Promise<void> {
   const res = await apiFetch(`/api/episodes/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete episode ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete episode');
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +407,7 @@ export async function updateBeat(id: number, data: BeatUpdateBody): Promise<Beat
 
 export async function deleteBeat(id: number): Promise<void> {
   const res = await apiFetch(`/api/beats/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete beat ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete beat');
 }
 
 export interface CreateBeatScenarioBody {
@@ -621,8 +621,28 @@ export async function resolveEpisode(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to resolve episode');
+  if (!res.ok) {
+    // The response carries the server's sentence, which EpisodeReadyCard shows.
+    const err = new Error('Failed to resolve episode') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<EpisodeResolution>;
+}
+
+/**
+ * POST /api/episodes/{id}/start/
+ * Places a story that stands on no episode on this one (Lead GM or staff, #5764).
+ * Returns 200 with the Episode.
+ */
+export async function startStoryOnEpisode(episodeId: number): Promise<Episode> {
+  const res = await apiFetch(`/api/episodes/${episodeId}/start/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to start the story');
+  return res.json() as Promise<Episode>;
 }
 
 /**
@@ -779,7 +799,7 @@ export async function createEventFromSessionRequest(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to create event from session request');
+  if (!res.ok) await throwApiError(res, 'Failed to create event from session request');
   return res.json() as Promise<SessionRequest>;
 }
 
@@ -1040,7 +1060,12 @@ export async function offerStoryToGM(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to offer story to GM');
+  if (!res.ok) {
+    // The response carries the server's sentence, which ChangeMyGMDialog shows.
+    const err = new Error('Failed to offer story to GM') as Error & { response?: Response };
+    err.response = res;
+    throw err;
+  }
   return res.json() as Promise<StoryGMOffer>;
 }
 
@@ -1183,7 +1208,7 @@ export interface NarrativeMessageResponse {
   id: number;
   body: string;
   category: string;
-  sender_account: number | null;
+  sent_by_person: boolean;
   related_story: number | null;
   related_beat_completion: number | null;
   related_episode_resolution: number | null;

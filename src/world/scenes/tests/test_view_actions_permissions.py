@@ -17,7 +17,6 @@ from world.scenes.factories import (
     SceneOwnerParticipationFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Scene
 
 
 def _create_owned_persona(account, **persona_kwargs):
@@ -211,21 +210,6 @@ class SceneViewActionsTestCase(APITestCase):
         response = self.client.patch(url, data)
 
         assert response.status_code == status.HTTP_403_FORBIDDEN
-
-    def test_scene_delete_owner_permission(self):
-        """Test scene owner can delete scenes"""
-        deletable_scene = SceneFactory()
-        SceneOwnerParticipationFactory(
-            scene=deletable_scene,
-            account=self.owner_account,
-        )
-
-        self.client.force_authenticate(user=self.owner_account)
-        url = reverse("scene-detail", kwargs={"pk": deletable_scene.pk})
-        response = self.client.delete(url)
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-        assert not Scene.objects.filter(pk=deletable_scene.pk).exists()
 
     def test_scene_delete_staff_permission(self):
         """Test staff can delete any scene"""

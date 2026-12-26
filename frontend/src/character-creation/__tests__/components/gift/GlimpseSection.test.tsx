@@ -163,7 +163,7 @@ describe('GlimpseSection', () => {
       expect(within(tone).queryByText('How It Felt:')).not.toBeInTheDocument();
       // A part with no explanation written yet keeps its lead-in, so it is never bare.
       const trigger = screen.getByRole('group', { name: 'Trigger' });
-      expect(within(trigger).getByText('The Circumstances Around Your Glimpse:')).toHaveClass(
+      expect(within(trigger).getByText('The Circumstances Around the Glimpse:')).toHaveClass(
         'lead-in'
       );
     });
@@ -318,7 +318,7 @@ describe('GlimpseSection', () => {
       );
 
       expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
-      expect(screen.queryByLabelText('Your story')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Story')).not.toBeInTheDocument();
       expect(screen.getByText(/Nothing of the Glimpse is asked/)).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: 'Amnesiac, No Memory of Glimpse' })
@@ -417,7 +417,7 @@ describe('GlimpseSection', () => {
         'aria-pressed',
         'true'
       );
-      expect(screen.getByLabelText('Your story')).toBeInTheDocument();
+      expect(screen.getByLabelText('Story')).toBeInTheDocument();
     });
   });
 
@@ -429,7 +429,7 @@ describe('GlimpseSection', () => {
     });
     const { glimpseProseField } = renderSection(draft);
 
-    const textarea = screen.getByLabelText('Your story') as HTMLTextAreaElement;
+    const textarea = screen.getByLabelText('Story') as HTMLTextAreaElement;
     expect(textarea.value).toBe('Once, in the dark');
 
     await user.type(textarea, '!');
@@ -439,14 +439,6 @@ describe('GlimpseSection', () => {
         target: expect.objectContaining({ name: 'glimpse_story' }),
       })
     );
-  });
-
-  it('renders the default story hint under the story textarea', () => {
-    renderSection(createMockDraft({ id: 1, draft_data: {} }));
-
-    expect(
-      screen.getByText('The detail behind any of the picks above goes here; the picks stay short.')
-    ).toBeInTheDocument();
   });
 
   it('renders no heading of its own: the h2 above this mount is GiftStage’s job', () => {

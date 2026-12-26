@@ -50,6 +50,13 @@ class ImbuingProseTemplate(SharedMemoryModel):
         return f"ImbuingProse({res} / {tk})"
 
 
+#: Rites whose row name is a code name that services and content look them up by.
+_WORDS_FOR_CODE_NAMES = {
+    "accept_soul_tether": "Rite of the Soul Tether",
+    "soul_tether_rescue": "Rite of Soul Tether Rescue",
+}
+
+
 class Ritual(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """A ritual: authored magical procedure executed via service, flow, or scene action.
 
@@ -179,6 +186,11 @@ class Ritual(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def player_name(self) -> str:
+        """The name a player reads: ``name``, or plain words where ``name`` is a code name."""
+        return _WORDS_FOR_CODE_NAMES.get(self.name, self.name)
 
     def _clean_no_service_path(self, kind: str) -> None:
         if self.service_function_path:

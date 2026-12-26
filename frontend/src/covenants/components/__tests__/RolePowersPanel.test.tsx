@@ -101,7 +101,7 @@ describe('RolePowersPanel', () => {
     expect(screen.getByText('Warlord')).toBeInTheDocument();
     expect(screen.queryByText('Banner of the Vanguard')).not.toBeInTheDocument();
     expect(screen.queryByText('Engaged')).not.toBeInTheDocument();
-    expect(screen.getByText(/no power unlocked/i)).toBeInTheDocument();
+    expect(screen.getByText(/no .+ power unlocked/i)).toBeInTheDocument();
     expect(screen.getByText(/Fury/)).toBeInTheDocument();
   });
 

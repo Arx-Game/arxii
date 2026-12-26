@@ -36,7 +36,7 @@ export function WitnessReactionOfferGate({ personaId }: WitnessReactionOfferGate
         data-testid="witness-reaction-gate-strip"
       >
         <Eye className="h-4 w-4 shrink-0" />
-        React to something you witnessed
+        React to a witnessed moment
       </button>
       <WitnessReactionDialog
         pendingWindow={pendingWindow}

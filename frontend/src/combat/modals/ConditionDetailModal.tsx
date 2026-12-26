@@ -76,7 +76,7 @@ export function ConditionDetailModal({ id }: ConditionDetailModalProps) {
           {condition.stacks > 1 && (
             <>
               <dt className="text-muted-foreground">Stacks</dt>
-              <dd className="text-right font-mono">
+              <dd className="text-right tabular-nums">
                 {condition.stacks}
                 {condition.max_stacks ? ` / ${condition.max_stacks}` : ''}
               </dd>

@@ -12,6 +12,6 @@ class PublicFeedItemSerializer(serializers.Serializer):
     headline = serializers.CharField()
     subject = serializers.CharField()
     occurred_at = serializers.DateTimeField()
-    # The authored scandal-category name ("Treacherous Scandal", #1806) when the
-    # row's archetypes carry one — the player-legible type of the scandal.
-    category = serializers.CharField(allow_null=True, required=False)
+    # The label a reader sees: the authored scandal category ("Treacherous Scandal",
+    # #1806) when the row carries one, else the kind's own words.
+    category = serializers.CharField(source="label", allow_null=True, required=False)

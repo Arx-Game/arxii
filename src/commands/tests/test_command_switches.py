@@ -130,7 +130,7 @@ class TypedSwitchTests(TestCase):
         owner = PlayerData.objects.get(account=self.speaker.account)
         mute = Mute.objects.get(owner=owner)
         assert mute.account_level is False
-        assert replies == ["Muted Linden (IC/OOC; this character only)."]
+        assert replies == ["Muted Linden (IC/OOC, this character only)."]
 
     def test_a_command_without_switches_keeps_the_slash(self) -> None:
         """Dropping an unread switch would run the rest: ``mute lift/x Linden`` would unmute."""

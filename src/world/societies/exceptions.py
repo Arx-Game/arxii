@@ -74,6 +74,16 @@ class NotAuthorizedToInviteError(OrganizationMembershipError):
     SAFE_MESSAGES = frozenset({"You are not authorized to invite members to this organization."})
 
 
+class InviteeNotReceptiveError(OrganizationMembershipError):
+    """A block or mute sits between the inviter and the player asked (#5846)."""
+
+    def __init__(self, invitee_name: str) -> None:
+        from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+
+        self.user_message = NOT_RECEPTIVE_REFUSAL.format(target=invitee_name)
+        super().__init__(self.user_message)
+
+
 class NotAuthorizedToLeadOrgRitualError(OrganizationMembershipError):
     user_message = "You are not authorized to lead this organization's rituals."
     SAFE_MESSAGES = frozenset({"You are not authorized to lead this organization's rituals."})
@@ -187,12 +197,12 @@ class StandingConsentBlockedError(StandingDeclarationError):
     """Raised when a DISFAVOR declaration's target has not opened themselves to antagonism."""
 
     user_message = (
-        "They have not opened themselves to being antagonised. "
+        "They have not agreed to be antagonised. "
         "You can declare favor, but not disfavor, without their consent."
     )
     SAFE_MESSAGES = frozenset(
         {
-            "They have not opened themselves to being antagonised. "
+            "They have not agreed to be antagonised. "
             "You can declare favor, but not disfavor, without their consent."
         }
     )

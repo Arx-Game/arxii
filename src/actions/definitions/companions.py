@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.communication import _record_and_broadcast
 from actions.definitions.companion_inputs import (
     ARCHETYPE,
     OWNED_GIFT,
@@ -24,6 +25,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from world.companions.constants import CompanionOrderKind
 
 if TYPE_CHECKING:
@@ -61,7 +63,7 @@ def _resolve_owned_companion(actor, companion_id: int):
         return None, ActionResult(success=False, message="That is not your companion.")
     if companion.objectdb is None:
         return None, ActionResult(
-            success=False, message=f"{companion.name} has no in-world presence."
+            success=False, message=f"{companion.name} is not present in the world."
         )
     return companion, None
 
@@ -320,6 +322,31 @@ def _resolve_order_ability(ability_id: int | None) -> tuple[Any | None, ActionRe
         return None, ActionResult(success=False, message="No such ability.")
 
 
+def _order_reply(actor: Any, companion: Any, order: Any) -> str:
+    """What the player is told about an order that was taken.
+
+    A target or ally is named as the fight shows them: an opponent or unit by its name, a
+    character by the face worn now, never the name behind a mask.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if order.order_kind == CompanionOrderKind.HOLD:
+        return f"You order {companion.name} to hold back."
+    target = order.target_opponent or order.target_unit
+    if order.order_kind == CompanionOrderKind.ATTACK_TARGET and target is not None:
+        return f"You order {companion.name} to attack {target.name}."
+    ally = order.defending_participant or order.target_ally
+    # Name only an ally of the order's own battle.
+    if order.target_ally is not None and order.target_ally.battle_id != order.battle_id:
+        ally = None
+    if order.order_kind == CompanionOrderKind.DEFEND_ALLY and ally is not None:
+        if ally.character_sheet_id == actor.sheet_data.pk:
+            return f"You order {companion.name} to defend you."
+        name = active_persona_for_sheet(ally.character_sheet).name
+        return f"You order {companion.name} to defend {name}."
+    return f"You give {companion.name} an order."
+
+
 def _order_companion_duel_scale(  # noqa: PLR0913 - split from a 22-complexity execute()
     actor: Any,
     companion: Any,
@@ -367,7 +394,7 @@ def _order_companion_duel_scale(  # noqa: PLR0913 - split from a 22-complexity e
         return ActionResult(success=False, message=exc.user_message)
     return ActionResult(
         success=True,
-        message=f"{companion.name} has been ordered to {order.get_order_kind_display()}.",
+        message=_order_reply(actor, companion, order),
         data={"order_id": order.pk},
     )
 
@@ -421,7 +448,7 @@ def _order_companion_battle_scale(  # noqa: PLR0913 - split from a 22-complexity
         return ActionResult(success=False, message=exc.user_message)
     return ActionResult(
         success=True,
-        message=f"{companion.name} has been ordered to {order.get_order_kind_display()}.",
+        message=_order_reply(actor, companion, order),
         data={"order_id": order.pk},
     )
 
@@ -445,7 +472,7 @@ class OrderCompanionAction(Action):
         companion_id = kwargs.get("companion_id")
         order_kind = kwargs.get("order_kind")
         if not companion_id or not order_kind:
-            return ActionResult(success=False, message="Pick a companion and an order kind.")
+            return ActionResult(success=False, message="Choose a companion and give it an order.")
 
         companion, failure = _resolve_owned_companion(actor, companion_id)
         if failure is not None:
@@ -657,6 +684,7 @@ class CompanionEmoteAction(Action):
             record_interaction,
         )
         from world.scenes.line_rendering import render_line  # noqa: PLC0415
+        from world.scenes.thread_services import coerce_reply_target  # noqa: PLC0415
 
         text = kwargs.get("text", "")
         if not text:
@@ -670,6 +698,8 @@ class CompanionEmoteAction(Action):
         if failure is not None:
             return failure
 
+        # A malformed reference raises, and ``run`` answers it with the shared refusal (#5778).
+        reply_to = coerce_reply_target(kwargs.get("reply_to"))
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
 
@@ -678,7 +708,7 @@ class CompanionEmoteAction(Action):
             # already opened with the companion's name is left alone.
             message_location(
                 caller_state,
-                render_line(companion.name, InteractionMode.POSE, text),
+                as_written(render_line(companion.name, InteractionMode.POSE, text)),
                 echo_of=InteractionMode.POSE,
             )
 
@@ -699,10 +729,11 @@ class CompanionEmoteAction(Action):
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
             if result.conflict:
                 return ActionResult(
-                    success=False, message="This request id was already used for different text."
+                    success=False, message="This request was already used for different text."
                 )
             # Broadcast AFTER recording, gated on `not result.replayed` -- same
             # fix as PoseAction/submit_pose (#3760): a retry must not
@@ -713,12 +744,14 @@ class CompanionEmoteAction(Action):
             # Record + push: the interaction's `persona` stays the owner's worn
             # face (authorship, block/mute, consent); `attributed_companion` is
             # cosmetic.
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
 
         return ActionResult(success=True)

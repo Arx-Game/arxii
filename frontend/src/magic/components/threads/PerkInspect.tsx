@@ -41,9 +41,7 @@ export function PerkInspect({ thread, option, open, onOpenChange }: PerkInspectP
           ) : (
             option.effects.map((effect, index) => (
               <section key={`${effect.kind}-${index}`} data-testid={`perk-inspect-${index}`}>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {effectLabel(effect)}
-                </h4>
+                <h4 className="section-label">{effectLabel(effect)}</h4>
                 <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                   <dt className="text-muted-foreground">Amount</dt>
                   <dd className="tabular-nums">{effectValue(effect) || 'none'}</dd>

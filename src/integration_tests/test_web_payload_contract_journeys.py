@@ -27,6 +27,7 @@ from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.models import ActionPointPool
 from world.areas.factories import AreaFactory
 from world.checks.factories import CheckTypeFactory
@@ -146,7 +147,7 @@ def held_item(
     return item
 
 
-class WebPayloadContract:
+class WebPayloadContract(ApiClientMixin):
     """Mixed into a ``JourneyCase`` and a plain ``TestCase``: one body, two tiers."""
 
     def setUp(self) -> None:
@@ -456,10 +457,7 @@ class WebPayloadContract:
         return profile
 
     def _rest_post(self, character: ObjectDB, path: str, payload: dict[str, Any]) -> Any:
-        client = APIClient()
-        client.force_authenticate(user=character.db_account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(character.pk))
-        return client.post(path, payload, format="json")
+        return self.api_as(character).post(path, payload, format="json")
 
     def test_lab_repair_sends_restore_points(self) -> None:
         """inventory/api.ts repairLabStation: POST ``/api/items/lab-stations/<id>/repair/``

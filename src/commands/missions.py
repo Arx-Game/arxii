@@ -43,7 +43,7 @@ class CmdMission(ArxCommand):
     **Read:** bare ``mission`` or ``mission list`` is your journal, ``mission beat`` the current
     beat with its numbered options, and ``mission opportunities`` the work on offer.
 
-    **Single-player:** ``mission resolve`` takes an option at the current beat; add
+    **Single-player:** ``mission resolve`` takes an option at the current beat. Add
     ``invoke=<being>`` and ``line=<words>`` to call on a being's favor before that option's
     check. ``mission abandon`` ends an active run for the contract holder, ``mission report``
     reports a resolved run humbly, accurately or embellished, and ``mission tale`` writes your
@@ -53,9 +53,9 @@ class CmdMission(ArxCommand):
     ``invoke=`` and ``line=``), ``mission vote`` casts your stage-two vote and ``mission
     support`` declares a support move in their place.
 
-    **Join:** ``mission invite`` asks a character here to join a mission you run;
-    ``mission accept`` and ``mission decline`` answer an invitation, and ``mission take`` accepts
-    a posting of the notice board in the room.
+    **Join:** ``mission invite`` asks a character here to join a mission you run. ``mission
+    accept`` and ``mission decline`` answer an invitation, and ``mission take`` accepts a
+    posting of the notice board in the room.
     """
 
     key = "mission"

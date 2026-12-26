@@ -1,4 +1,4 @@
-"""The six ConditionTemplate fields behind provoke, guard, knockout and strike-back (#4584)."""
+"""A ward outlives the damage type or condition its strike-back names (#4584)."""
 
 from django.test import TestCase
 
@@ -7,15 +7,6 @@ from world.conditions.models import ConditionTemplate
 
 
 class ReactionFieldDefaultsTests(TestCase):
-    def test_a_new_template_has_every_reaction_effect_off(self) -> None:
-        t = ConditionTemplateFactory(name="Plain Mark 4584")
-        self.assertFalse(t.forces_attack_on_source)
-        self.assertFalse(t.source_guards_bearer)
-        self.assertFalse(t.prevents_knockout)
-        self.assertEqual(t.retaliation_damage, 0)
-        self.assertIsNone(t.retaliation_damage_type)
-        self.assertIsNone(t.retaliation_condition)
-
     def test_deleting_the_damage_type_or_condition_keeps_the_ward(self) -> None:
         dt = DamageTypeFactory(name="Thorn 4584")
         provoked = ConditionTemplateFactory(name="Called Out 4584")

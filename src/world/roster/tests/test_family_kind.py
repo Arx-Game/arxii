@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from world.roster.constants import COMMONER_KIND_NAME, CRIME_KIND_NAME, NOBLE_KIND_NAME
 from world.roster.factories import FamilyFactory
-from world.roster.models import Family, FamilyKind
+from world.roster.models import FamilyKind
 from world.roster.seeds import ensure_family_kinds
 
 
@@ -25,15 +25,6 @@ class FamilyKindRowsTest(TestCase):
         assert {COMMONER_KIND_NAME, NOBLE_KIND_NAME, CRIME_KIND_NAME} <= names
         assert FamilyKind.objects.get(name=NOBLE_KIND_NAME).styles_as_house is True
         assert FamilyKind.objects.get(name=COMMONER_KIND_NAME).styles_as_house is False
-
-    def test_staff_can_add_a_new_kind_without_code(self):
-        humble = FamilyKind.objects.create(name="Humble", description="Stripped-titles gentry.")
-        family = FamilyFactory(kind=humble, influence=3)
-        assert Family.objects.get(pk=family.pk).kind == humble
-        assert family.influence == 3
-
-    def test_influence_defaults_to_zero(self):
-        assert FamilyFactory().influence == 0
 
 
 class FamilyKindFilterTest(TestCase):

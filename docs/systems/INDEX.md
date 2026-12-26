@@ -11,6 +11,15 @@
 
 ## Game Systems
 
+### Events
+
+Scheduled gatherings (`world/events`): an `Event` in a room, its `EventHost` faces,
+`EventInvitation`s and the lifecycle actions (`actions/definitions/events.py`), reached by
+`/api/events/` and the `event` command. Starting one creates its scene with owners; an
+invitation records who sent it, so a block or a mute hides it
+(`invitations_not_hidden`, `invited_event_ids`, `is_event_host`). Details:
+[scenes.md](scenes.md) "Events obey the invariant", [../roadmap/events.md](../roadmap/events.md).
+
 ### Magic
 
 - **Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B, ADR-3771-C, ADR-3771-D,
@@ -528,8 +537,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     pool — `RitualFizzledError`), `ritual_visible_to` (hedge_accessible wired as
     the browse+perform eligibility predicate). Blood taints via authored
     `CompromiseActType` rows (`grant_blood_taint` in `services/feeding.py`);
-    killing drains yield ×20 the victim's maximum. Contribute endpoint on
-    `RitualSessionViewSet`; deep detail in `docs/systems/magic.md`
+    killing drains yield ×20 the victim's maximum. `RitualSessionViewSet.contribute`
+    has no web route; deep detail in `docs/systems/magic.md`
+  - **Which character a group ritual acts as** (`RitualSessionViewSet`): who begins it, the
+    invitation accepted or declined, the anima contributed and the right to fire or cancel
+    are the acting character's (`acting_persona`). With no acting character a new ritual is
+    refused. Lists and the detail read cover every character in `readable_sheet_ids`
+    (`web/api/permissions.py`: played or able to be acted as, a borrowed NPC included).
   - **Mage Scars (renamed from Magical Scars — display-only, §7.2):**
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
     `PendingAlteration.is_cosmetic` (#4501) marks a cosmetic scar with no drawbacks that never
@@ -554,7 +568,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     who may initiate the ritual without coupling magic to any specific domain),
     `PendingRitualEffect` (in-progress CEREMONY record; unique per `(character, ritual)`;
     created by `PerformRitualAction`, consumed by finisher action `WeaveThreadAction`
-    or `ImbueThreadAction`),
+    or `ImbueAction`; the web performs rite and finisher together through
+    `actions.definitions.ritual.perform_rite_and_finish`, #5827),
     `RitualComponentRequirement` (exactly one of three modes, by `CheckConstraint`:
     template-mode `item_template`; touchstone-mode `min_touchstone_tier` FK to
     `ResonanceTier`, #707, ADR-0087; target-resonance mode `matches_target_resonance` with
@@ -745,9 +760,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     (`world.magic.services.gain`) write/remove the room's aura as a
     `LocationValueModifier(key_type=RESONANCE)` row, and `residence_trickle_tick()` writes a
     `TrickleAccrual` row (an anima ritual harvests it, #5308) for the intersection of tagged and
-    claimed resonances. `StartingArea
-    .grants_residence_tenancy` auto-grants a CG starting tenancy so a new character reaches
-    the gate with zero manual step. A Sanctum's Ritual of Homecoming happens to write the same
+    claimed resonances. A new character's
+    apartment bedroom (#5819) becomes their residence at approval, so they reach the gate with
+    zero manual step. A Sanctum's Ritual of Homecoming happens to write the same
     row shape onto its own room, so a resident Sanctum owner trickles from Homecoming growth
     for free — see `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the
     full mechanism.
@@ -836,6 +851,25 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
+  - **What the fight's requests answer when refused (#5838):** every `CombatEncounterViewSet` request that
+    dispatches an action returns the action's own sentence as `detail` (`_answer`); the view's fixed line is
+    used only for an action with no sentence. A request may send `labels` beside its ids, the names the
+    page showed, and a not-found line quotes them (`'Tomas' not found.`, never a name the server looked
+    up). The fight panel sends them for the ally or foe it names. Begin Round and Resolve Round answer with
+    `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
+    toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
+    focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
+  - **Passive slots and the fight's state (#5848):** a passive slot takes a technique of its own
+    `action_category`. The fight panel lists only those (`ActionDeclarationCard`), and
+    `_validate_passive_slot` refuses any other with `PASSIVE_WRONG_CATEGORY`; a passive the round's row
+    already holds is left alone. Telnet `cast/secondary` takes the slot from the technique. A declaration
+    or round step made at the wrong moment answers with `fight_moment_sentence(status)`
+    (`declaration_validation.py`): in the combat services, at the actions' declaring gates
+    (`not_in_round_message`), and on a cast sent from the page (`_require_declaring_round`). Setting
+    off an object keeps "The declaration window for this round is closed." An unfit character reads
+    `CANNOT_ACT_SENTENCE`. A refused leave reads `leave_refusal(sheet)`: the fight's kind or moment
+    while the seat is active, otherwise that they have left, or that a GM removed them, for a fight
+    in this room.
   - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
     `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
     `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads
@@ -1160,9 +1194,11 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     made all 54 authored Defense techniques classify as hostile.
     `validate_cast_target(*, technique, initiator_persona, target_personas)` — raises
     `InvalidCastTarget` on cardinality or relationship violations.
-    `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
+    `resolve_targets(*, technique, initiator_persona, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
-    AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible).
+    AREA→everybody else the caster can see in the room; FILTERED_GROUP→the picked people,
+    whom `request_technique_cast` has checked she can see). Who she can see is `PersonSeen`, as
+    in the picker (#5774).
     `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.
@@ -1762,8 +1798,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `once_per_scene_guard`'s pattern — partial `UniqueConstraint` on
   `(helper, target_condition_instance)` where true, #2644)
   - `SceneActionRequest.target_condition_instance` is SET_NULL with `target_condition_template`/
-    `target_condition_name` snapshot columns; `ConditionInstance.delete()` expires open treat requests
-    and fills missing snapshots via `settle_treatment_requests_for_condition` (#4475)
+    `target_condition_name` snapshot columns; `ConditionInstance.delete()` and `end_conditions()`
+    (a queryset delete) expire open treat requests and fill missing snapshots via
+    `settle_treatment_requests_for_condition` (#4475)
 - **Lookup Tables:** `CapabilityType`, `CheckType`, `DamageType`
 - **Handlers:** `obj.conditions` (`ConditionHandler` / `CharacterConditionHandler` in
   `world/conditions/handlers.py`, installed as `@cached_property` on `ObjectParent`).
@@ -1774,7 +1811,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `rally_attempt_spent` (`ConditionInstance.last_rally_attempt_at`); the condition APIs, `look` and the
   combat reads hide a condition from a bearer who does not know of it (`is_aware`). See
   [conditions.md](conditions.md) "Break Free and Rally".
-- **Key Functions:** `apply_condition()`, `remove_condition()`, `get_capability_status()`,
+- **Key Functions:** `apply_condition()`, `remove_condition()`, `end_conditions()` (the one way a
+  whole condition comes off, with everything that follows a removal), `in_force_q()` (the query
+  filter for rows that act on their bearer: not suppressed, not faded), `get_capability_status()`,
   `get_check_modifier()`, `get_resistance_modifier()`, `process_round_start()`,
   `process_round_end()`, `process_damage_interactions()` (wired into combat #2018), `get_treatment_candidates()`,
   `perform_treatment()` (routes `mend_on_*` through `world.vitals.services.mend_wound()`
@@ -2029,7 +2068,8 @@ shapeshift lifecycle.
   `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
   sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
-  `switch_form(character, target_form)`, `revert_to_true_form(character)`,
+  `switch_form(character, target_form)`, `revert_to_true_form(character)` (with no true form
+  on record the body goes back to no active form),
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
   `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
   / `real_traits` / `FaceRead` (one reading of a face per render)
@@ -2301,7 +2341,8 @@ symmetric.
   the room-state payload (`RoomStatePayloadSerializer._exit_hidden_from_looker`)
   — for anyone but a story-runner (GM/Staff, `is_story_runner`). `staff_publish_room`
   (kwarg `room_id`) stamps `published_at=now()`; idempotent (a re-publish just
-  refreshes the stamp), no unpublish verb, no separate "done" flag.
+  refreshes the stamp), no unpublish verb, no separate "done" flag. Publishing an outdoor
+  room also opens the owned buildings of its ward that had no street (#5766, Buildings below).
   `staff_remove_room` refuses an
   already-exported room (report-never-delete pipeline territory, not the canvas);
   `staff_unlink_rooms`'s stranding guard is the narrower "would this drop leave an
@@ -2401,7 +2442,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   without one writer's own row), `resolve_area_art(room_profile)` (#3477 — a room's own
   `ObjectDisplayData.thumbnail` wins outright, else most-specific-wins up `Area.art`, mirroring
   `get_effective_climate`), `character_comfort_summary()`/`comfort_mitigation()` (per-character
-  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/`tenancies_for()`/
+  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/
+  `rooms_owned_by(persona, profiles)` (the same rule for many rooms in one read)/`tenancies_for()`/
   `has_standing(persona, room, at_least=LocationRole.…)`/`role_at()`/`can_grant()` (ownership and
   access-ladder lookups; **`is_tenant()` was REMOVED in #3902** — it meant "holds any grant" and
   became a silent "guest included" once grants gained a rung, so the eleven call sites that
@@ -2414,10 +2456,15 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `set_primary_home()`: it now also writes `CharacterSheet.current_residence` (via
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
-  by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
-  `current_residence` when the ended tenancy was the declared residence.
+  by minting a personal tenancy first via `grant_tenancy()`. `end_tenancy()` recounts
+  `prestige_from_dwellings` (as `hand_over_building` does for seller and buyer, #5829) and clears
+  `current_residence` when nothing else gives any persona of the character TENANT-or-above
+  standing in that room. The daily trickle asks for that standing too, because a sold deed or an
+  ended organization lease clears nothing.
   `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
-  now defaults both Evennia `home` and `current_residence`. Room aura tagging —
+  now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
+  be marked as the primary home, and a trusteeship does neither until the trustee chooses the
+  room (#5677). Room aura tagging —
   `tag_room_resonance()`/`untag_room_resonance()` (`world.magic.services.gain`) — writes/removes
   the `LocationValueModifier(key_type=RESONANCE, source=ROOM_RESONANCE_TAG_SOURCE)` row a room's
   resident resonances trickle from; reached via Actions `tag_room_resonance`/`untag_room_resonance`
@@ -2526,7 +2573,7 @@ consequence effects for graph mutation and flight), and Rampart living barriers
   `RoomPositionsPanel`, `frontend/src/scenes/components/`) + `CombatTacticalMap` (combat
   wrapper: occupants from `current_position` not `persona_positions`; since #4670 drawn as
   the SVG `BattleMap` and mounted as the main view of a fight by `CombatMainMap`, with the rail
-  holding "Your Turn"/`CombatTurnPanel` and, for a GM, "GM" (#2197: `CombatRail`
+  holding "Turn"/`CombatTurnPanel` and, for a GM, "GM" (#2197: `CombatRail`
   renders in-scene on `SceneDetailPage`'s `/scenes/:id`, not a dedicated route,
   `frontend/src/combat/components/`) + `MovementActions` (shared adjacent-position button
   list, `frontend/src/combat/components/`). `PositionMapNode` renders a covering Rampart as
@@ -2557,6 +2604,20 @@ consequence effects for graph mutation and flight), and Rampart living barriers
   `SetTheStageAction`), commands (`CmdPosition`, #2005)
 - **Source:** `src/world/areas/positioning/`
 - **Details:** [areas.md](areas.md)
+### Apartments (#5819)
+A bedroom for every new character, in buildings that grow by themselves off a staff-made
+Circle.
+
+- **Models:** `ApartmentSite`, `ApartmentTemplate`, `ApartmentHall`, `ApartmentRoom`
+- **Key Functions:** `grant_apartment(sheet, site)`, `grant_for_beginnings`, `grant_for_mission`,
+  `apply_template`; `doors.hidden_door_ids`, `doors.forcing_refused`
+- **Integrates with:** character_creation (approval), missions (terminal seam), locations
+  (tenancy, home), areas (room and exit creation), combat (strikes at a door)
+- **Also:** `knock`, the Visitor's Entry (`visit`), `homes_of` (`sheet/homes`) and the mission
+  node location "Character's Home" (see the details page).
+- **Source:** `src/world/apartments/`
+- **Details:** [apartments.md](apartments.md)
+
 ### Instances
 Temporary instanced rooms spawned on demand for missions, GM events, and tutorials.
 
@@ -2625,7 +2686,7 @@ Social structures, organizations, reputation, and legend tracking.
 - **Obligation services** (`obligation_services.py`, #2428): `settle_obligation(obligation, token)` (redeems the Hare via `currency.redeem_favor_token`, flips `OWED` → `SETTLED`, stamps `settled_at`/`settled_by_token`; raises `ObligationNotOwedError` if not `OWED`) / `has_open_obligation(sheet, org)` (read-only gate for training/entrance flows)
 - **Reputation reasons** (`reputation_reasons.py`, #4448): `reason_lines_by_reputation(reputation_ids)` (newest three lines each, one query), `reason_line(event, copy)`, `copy_by_cause()`; `notifications.notify_reputation_tier_change(event)` sends the RENOWN message on a tier change. `renown.bump_organization_reputation(persona, organization, delta, *, cause, <citation>, scale_gain=True)` is the one writer and records an `OrganizationReputationEvent` in the same transaction; after a change from play it ripples each `OrganizationRelation` follower's share as `RELATED_ORGANIZATION` (one step; #4473). **Named organizations** (`named_organizations.py`, #4473): `mission_reactions(award)` / `consequence_reactions(effect, tier_multiplier)` build `NamedReaction`s, `reaction_total(reaction, archetypes)` sizes one (principle adjustment capped at half the base, never across zero), `react_to_named_organizations(...)` applies them for an open act or holds the harmed ones as victims on a secret for a covert, contained or private act; `renown.fire_renown_award(named_reactions=, mission_deed=)` and `services.create_legend_event(named_reactions=)` are the two callers' seams; `RenownMagnitudeAward.named_organization_award` sizes a mission reaction.
 - **Standing declarations** (`standing_services.py`, #3290): `declare_standing(*, organization, target_persona, declared_by_persona, direction, citation)` rank-gates on `can_declare_standing`, gates DISFAVOR through the #2170 antagonism-consent seam (the All Antagonism `SocialConsentCategory`, `ANTAGONISM_CATEGORY_KEY`, the same one `world.secrets.services.accusation_permitted` consults for frame-job denounce, #5412), rate-limits to one declaration per (organization, target_persona) per IC `GameWeek`, applies the PLACEHOLDER `STANDING_DECLARATION_FAVOR_DELTA`/`STANDING_DECLARATION_DISFAVOR_DELTA` (`constants.py`) via the existing `bump_organization_reputation` (never a parallel writer), and mints the `StandingDeclaration` audit row. Typed errors: `NotAuthorizedToDeclareStandingError`, `InvalidStandingTargetError`, `StandingConsentBlockedError`, `StandingRateLimitedError`.
-- **Appeal services** (`appeal_services.py`, #3293): `lodge_appeal` / `signon_appeal` / `resolve_appeal` (rank `can_resolve_appeals` or staff) / `withdraw_appeal` (petitioner-only) / `can_resolve_org_appeals(persona, organization)`
+- **Appeal services** (`appeal_services.py`, #3293): `lodge_appeal` / `signon_appeal` / `resolve_appeal` (rank `can_resolve_appeals` or staff) / `withdraw_appeal` (petitioner-only) / `can_resolve_org_appeals(persona, organization)`, `asks_hidden_from_members(asks, memberships)` (#5846: the open appeals and applications to join that a block or mute keeps out of a reader's list; `appeals_hidden_from_members` asks it for appeals)
 - **Enums:** `ReputationTier`, `OrganizationMembershipOffer.Kind`, `OrganizationMembershipOffer.Status`, `StandingDirection` (#3290 — FAVOR/DISFAVOR), `OrgAppealState` (OPEN/GRANTED/DECLINED/WITHDRAWN)
 - **Key Services:** `ensure_default_rank_ladder`, `join_organization`, `leave_organization`, `invite_to_organization`, `apply_to_organization`, `accept_invitation`, `decline_invitation`, `accept_application`, `decline_application`, `promote_member`, `demote_member`, `expel_member`
 - **Action Keys:** `org_invite`, `org_apply`, `org_join`, `org_leave`, `org_promote`, `org_demote`, `org_expel`, `declare_standing` (#3290 — direction kwarg picks FAVOR/DISFAVOR, shared by both telnet subverbs and the web dialog), `org_appeal_lodge`, `org_appeal_signon`, `org_appeal_resolve`, `org_appeal_withdraw` (#3293)
@@ -2985,6 +3046,12 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   / `set_retort_consent` / `mark_journals_visited` / `journal_settings` (#3941); read helpers
   `visible_entries_q` (the one visibility rule, #3941 Decision 1) and `can_retort` (the
   rivalry-or-consent predicate, ADR-0307); `JournalError` user-safe exception in `types.py`
+- **Kept lists and tags (#5796):** an entry's `cached_responses` is a `PrunedCachedProperty`
+  that a response's save or delete drops (`PopsParentRowsMixin`); it is shared by every reader,
+  so the author's own cut (without the responders they muted) is made by
+  `JournalEntryDetailSerializer.get_responses` and is never written on the entry. `create_journal_entry` stores one
+  tag for spellings that differ in case or outer spaces and drops blank ones; a response is
+  dated in character like any entry. No player path edits an entry's tags.
 - **Action-backed (#1350, ADR-0001):** `create_journal_entry` / `respond_to_journal` / `edit_journal_entry` / `set_journal_disposition` (#3287) / `set_retort_consent` (#3941, ADR-0307) Actions wrap the services; web `JournalEntryViewSet` + telnet `CmdJournal` (`journal write|respond|edit|disposition|consent`) converge on `action.run()`
 - **Web surface — the Reading Room (#3941, replaces the #2160 two-list page):** `/journals` is
   one centered stream, newest first, of every entry the viewer may read (public, revealed,
@@ -2993,9 +3060,9 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   panel folds under the header: find a writer by name, filter About someone or by tag, Show
   (newest / since-your-last-visit-with-a-count / Introductions / post mortems / staff-only
   black-only), plus an index table. `?writer=<id>` opens a character's journal (pills: All,
-  About &lt;name&gt; per subject, Written about them); `?mine=1` opens **Your journal** — white
+  About &lt;name&gt; per subject, Written about them); `?mine=1` opens **Own journal** — white
   and black entries together, the after-death and retort-consent switches, and Write. Linked
-  from the World menu, the Hall (relabelled "Your journal"), and every character sheet. A
+  from the World menu, the Hall (labelled "Journal"), and every character sheet. A
   `JournalTab` quick-compose panel remains in the in-scene sidebar. `/journal` (singular) stays
   freed from the missions ledger (moved to `/missions/journal` in #2160) — see Missions below
   and `journals/AGENT_GLOSSARY.md`'s disambiguation entry for the "journal" homonym across apps.
@@ -3335,8 +3402,8 @@ on NPC transactions at wanted, any public interaction at hunted, room arrival at
 max (hooks: `dispatch_offer_effect`, the interaction seam, `Character.at_post_move`;
 never offline, never private rooms). Evasion check → escape / seen (+heat) /
 captured (`resolve_guard_encounter`); capture brigs via captivity and opens a
-`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — argument
-checks by accused + helpers, nobody prosecutes); helpers can only help
+`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — the accused's
+argument check, nobody prosecutes); others can only help
 (`submit_exculpatory` — threshold releases outright; manufactured evidence
 exposed backfires on the SUBMITTER). Sentences scale with prosecution weight
 (fine/brig/humiliation/exile), a society's `SentenceLadderRung` can override the
@@ -3465,7 +3532,8 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `SocietyReputation` societies + `OrganizationMembership` orgs' societies) and
   `hub_feed_for_room(room, *, limit)` (civic-hub scope: `societies_for_area` ancestor walk) both
   delegate to it. Returns `PublicFeedItem` dataclasses (`kind` / `headline` / `subject` /
-  `occurred_at` / `category`), newest first. Merges **deeds** (`societies.LegendEntry` filtered by
+  `occurred_at` / `category`), newest first. The web is sent `PublicFeedItem.label` as
+  `category` (the category, else the kind's words), so every page shows the server's words (#5796). Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
 - **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
@@ -3503,7 +3571,13 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `TARGET_INVALID_MESSAGE`, `TARGET_UNAVAILABLE_MESSAGE` plus a `RefusalReason`,
   `NOT_ABLE_MESSAGE`, `NOT_IN_ROOM_MESSAGE`; `cannot_now` in
   `actions/definitions/state_refusals.py`). Web keys: `kwarg_for_web`, `sent_as`, `text_keys`,
-  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. The `command-forms`
+  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. A shape that cannot be
+  read at this moment says why (`Shape.closed_to`), and `bind_inputs` refuses with that line before
+  looking anything up. The fight's ally and foe shapes use it: with no round taking declarations
+  the line is the maneuvers' own (`not_in_round_message`), never that the name was not found. An
+  optional input with no default that was left out is not asked, so `rally` outside a fight still
+  works, and `AnyFighter` (`taunt`, `use ... on`) says it only to somebody in a fight. The
+  `command-forms`
   hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
   [command-syntax.md](command-syntax.md).
 
@@ -3782,7 +3856,8 @@ Character identity, appearance, demographics, and guise system.
   the birthday digest lives in tidings. Sheet API: identity carries public
   `age` (apparent) + `birthday`, owner/staff-only `chronological_age`/
   `biological_age`/`withered_years`; owner actions `GET …/maturation/` +
-  `POST …/spend-maturation-point/`.
+  `POST …/spend-maturation-point/` (the character's present player and staff:
+  `can_edit_character_sheet`, #5766).
 - **The Reference Sheet (#3898):** the web sheet is an artist's reference sheet on the
   Folio system — a night plate (art, name + titles, concept, quote, two glance lines,
   the looks strip) over nine sections, six public (Gallery added by #4151) and three
@@ -3824,25 +3899,37 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 `magic_writer.provision_magic` (#4224); kinship, estate and reputation's are
 `estate_writer.py` (#4226).
 
-- **Models:** `CharacterDraft`, `StartingArea` (`grants_residence_tenancy` BooleanField, default
-  True, #2036 — an authored per-area toggle for whether finalizing a character there grants a
-  `LocationTenancy` at the starting room; `crest_art` — nullable FK →
+- **A draft never expires.** It can be submitted and approved however long it has waited.
+- **Models:** `CharacterDraft`, `StartingArea` (`crest_art` — nullable FK →
   `evennia_extensions.Media`, `SET_NULL`, #2408 — replaced a raw-URL field, gradient
   placeholder when unset), `Beginnings` (`art` — same `Media` FK shape, #2408; `prelude_mission`
   nullable FK → `missions.MissionTemplate`, #2470 — the Beginning's auto-granted first-hour Mission)
-- **Key Functions:** Stage validation, draft progression, `_grant_cg_residence_tenancy()` (#2036,
-  `world/character_creation/services.py`) — called from `finalize_character`; when
-  `starting_area.grants_residence_tenancy` and the starting room resolves a `RoomProfile`, calls
-  `world.locations.services.grant_tenancy()` for the new primary persona (notes="Academy
-  enrollment"), which auto-defaults both Evennia `home` and `CharacterSheet.current_residence` via
-  `maybe_default_residence()` — closes the "Academy auto-residence" story with zero manual player
-  step, making the daily residence-trickle gate reachable straight out of CG.
+- **Key Functions:** Stage validation, draft progression, and at `finalize_character`
+  `world.apartments.services.grant_for_beginnings` (#5819): a bedroom in the Beginning's
+  apartment building, which becomes the character's home. No tenancy on the starting room.
 - **Prelude mission auto-grant (#2470):** `_grant_prelude_mission()`
   (`world/character_creation/services.py`) — called from `finalize_character` right after
-  `_grant_cg_residence_tenancy`. No-op when `draft.selected_beginnings.prelude_mission` is null;
+  the starting location is set. No-op when `draft.selected_beginnings.prelude_mission` is null;
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **First steps missions (placeholders, #5747, ADR-5747):** migration 0227 adds two missions
+  whose every text is `[PLACEHOLDER]`. The first is the `prelude_mission` of each Beginning that
+  had none: home, using the room, the Academy. The second, learning an anima ritual, is offered
+  by the ritual teacher to a character who finished the first. It also adds a home room and an
+  Academy room with exits to the starting room, and places the teacher. The home is one room
+  everybody shares, with no tenants, until housing is designed. The Required content line
+  `first-steps-placeholders` lists every row that still holds the mark.
+- **Starting in Salvation (placeholders, ADR-5747):** migration 0233 gives each Beginning of the
+  starting area "Salvation", except "The Blessed", a `starting_room_override` and a
+  `prelude_mission` of its own: three rooms, one step in each, and an exit from the third into the
+  placeholder Academy with no way back. Each step can also be taken at the Academy, for a
+  character who walked out first. The teacher then offers the lesson mission.
+- **Home after a starting city:** a `starting_room_override` is the character's `home` from
+  approval. On the first arrival outside that city (the nearest area around the room that is a
+  Barony or larger, and all that lies in it), `world.locations.services.leave_starting_city`, called by
+  `Character.settle_into_room`, moves `home` to the fallback starting room, unless the character
+  lives there by choice (`current_residence`). A room in no area does not count as outside.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
@@ -3877,7 +3964,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   roster-specific `tenure` arg). See [character_creation.md](character_creation.md#email-notifications-2162).
 - **Lineage stage: the beginning's route (#3617, #4395):** each beginning carries one
   `OriginTemplate` (its family route, formerly the "Upbringing" pick; since #4395
-  assigned with the beginning by `services.route_for_beginning`/`assign_route`, never
+  assigned with the beginning by `services.route_for_beginning`/`assign_route` (saving one on the
+  Upbringing Builder also gives it to the drafts that chose the beginning while it had none), never
   picked) with a CG point cost and a family path (claim a staff-authored family, name a
   new one, or none); a general write-in question never shows
   (`questionnaire.is_general_write_in`). Authoring recipes (a route, an orphan, a family with influence, a
@@ -3947,7 +4035,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
 - **Import Data hub (#5001):** the admin header's Import Data button opens
   `web/admin/import_hub/` (`import_hub`): the table pastes (distinctions; place names,
   `place_names.py`, `culture | name | weight`, additions only, the production route for the
-  realm place banks), the JSON fixture upload (disaster recovery), the content-repo load. Pastes
+  realm place banks; a city grid, `grid.py`, `area`/`room`/`exit` rows, #5866), the JSON fixture upload (disaster recovery), the content-repo load. Pastes
   share `web/admin/paste_common.py` and `templates/admin/_paste_preview.html`; a superuser with
   no contributor is linked and credited on the spot. Details: `src/web/admin/CLAUDE.md`.
 - **Distinctions are offered by CG chapter, not gated by a stage (#3675, ADR-0280):** the
@@ -3996,14 +4084,15 @@ hostile floor refuses service outright.
   `ItemLineage` (what a piece was worked from)
 - **Services:** `world.items.market.services` — purchase_stock/list_ware/
   purchase_ware/finish_ware/set_service_offer/run_service_craft (offering
-  crafter as skill source, shop-anchored, regard-gated + regard-adjusted
+  crafter as skill source, done at the shop's own station wherever the crafter is, every
+  refusal before the first payment #5757, regard-gated + regard-adjusted
   price; the buyer may write name, description and a dedication, #4512; the
   words and dedication rules live in `world.items.services.dedication` /
   `lineage`, the credits in `crafted_display.crafted_provenance_line`), dual_provenance_line, `_shopkeeper_regard`/`_regard_adjusted_price`/
   `_check_regard_gate` (`world.items.market.constants` bands/floor)
-- **Surfaces:** 6 `market_*` REGISTRY actions; `/api/items/market-squares/`
-  + `/service-offers/` (read-only; directory advertises, execution requires
-  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`); telnet
+- **Surfaces:** 8 `market_*` REGISTRY actions; `/api/items/market-squares/`
+  + `/service-offers/` + `/finishing-passes/` (read-only; directory advertises, execution requires
+  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`, the pieces waiting for a name); telnet
   `market` namespace; seeds cluster `market`
 - **Source:** `src/world/items/market/`
 - **Details:** [market.md](market.md)
@@ -4021,7 +4110,9 @@ is deferred to its own follow-up (not two-party-confirm shaped).
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
   item relocation mirrors `give()`; coin via `currency.services.transfer`)
 - **Surfaces:** 7 REGISTRY actions; `/api/items/trade-sessions/` (read-only,
-  IC-scoped); web `TradePanel` (two-column staging card)
+  IC-scoped); the `trade_state` frame to both sides after each change (#5758); web:
+  Trade in the menu on a name, `TradeWindow` on the game page with one `TradePanel`
+  (two-column staging card) per open trade
 - **Source:** `src/world/items/trade/`
 - **Details:** [trade.md](trade.md)
 
@@ -4037,7 +4128,7 @@ to the room. Pure chance at MVP (no skill input); server-side `randint`.
   (character_sheet + game_week, mirrors `currency.PurseDrainWeek`)
 - **Services:** `world.tavern_games.services` - open_session/join_session/
   roll/leave_session; ante is a currency sink into `GameSession.pot`, payout
-  is a currency mint from the pot, refund on leave; loss-cap refusal locks +
+  is a currency mint from the pot, refund on leaving before a roll; loss-cap refusal locks +
   bumps the week's ledger row in the same transaction as the ante sink;
   highest-roll resolve with whole-table re-roll on a tie; public POSE/OUTCOME
   narration via `world.scenes.interaction_services`
@@ -4120,7 +4211,8 @@ Character lifecycle management with web-first applications and player anonymity.
   `character_id` (alongside `character_name`) so the frontend can match a pending
   application against `available_characters`.
 - **Email service split (#2162):** `world.roster.email_service.EmailServiceBase` now
-  hosts the shared `_send_email`/`_get_staff_emails` primitives; `RosterEmailService`
+  hosts the shared `_send_email`/`_get_staff_emails` primitives, and `mail_text(html)` beside
+  it makes the text part of every HTML mail (#5751); `RosterEmailService`
   extends it unchanged. `world.character_creation.email_service.CGEmailService`
   extends the same base — see Character Creation above.
 - **OOC mail web surface (#2160, ADR-0226):** `PlayerMailViewSet` gained two actions —
@@ -4131,7 +4223,11 @@ Character lifecycle management with web-first applications and player anonymity.
   (`src/web/webclient/message_types.py`) payload — `mail_id`/`sender_display`/`subject` only, no
   account identifiers. Frontend: in-scene "Message the player" quick-compose
   (`MessagePlayerDialog` pre-filling `ComposeMailForm`) from the character card, an
-  `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. No
+  `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. An
+  unsent letter stays in the pose draft store (`useDraftStore`, this browser tab) until the
+  server has taken it, it is emptied or the player signs out. While it is on its way each form
+  that shows it is locked (`useSendMail`), and a refused one is still there. It belongs to the
+  chosen sender, or to the character being played until a sender is chosen; a reply is kept with the letter it answers. No
   telnet mail command exists or is planned. PlayerMail is OOC between players; IC missives
   are the separate, built system in `world.messengers` (#3289, ADR-0226; see
   [missives.md](missives.md)).
@@ -4157,6 +4253,7 @@ Character lifecycle management with web-first applications and player anonymity.
   `RosterApplicationListSerializer` and the (now-wired) pre-existing
   `RosterApplicationDetailSerializer`; `review` posts through the pre-existing
   `RosterApplicationApprovalSerializer` to `RosterApplication.approve()`/`.deny()`.
+  `withdraw` is the one action for the player who applied, gated by `IsApplicant` (#5751).
   Fixed in the same change: `character_name` on both serializers now sources
   `character.character.db_key` (was `character.db_key`, one hop short of the
   `ObjectDB` - `character` here is the `CharacterSheet`, not the game object).
@@ -4189,7 +4286,7 @@ Character lifecycle management with web-first applications and player anonymity.
   aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not
   per-row queries); `MyRosterEntrySerializer.get_unread_narrative_count` reads the
   annotation off `obj.__dict__` when present, falling back to a direct count on the
-  unannotated `select`-endpoint path. Drives the "Your Characters" band's tidings
+  unannotated `select`-endpoint path. Drives the "Characters" band's tidings
   `CountChip` on `/` — see [roster.md](roster.md)'s API Endpoints section. The same
   band (`CharactersBand`) carries an extra grid tile for a staff/GM account
   (`account.is_gm`/`is_staff`) — `GMSlot` (#3478), the Hall's GM onboarding/edit
@@ -4346,7 +4443,8 @@ GM at a given level may author (#2000, ADR-0097).
   `signoff_table_update_request` (prose applies immediately; distinction
   creates-and-approves a #2628 `SheetUpdateRequest` — XP auto-debits — both →
   COMPLETED), `withdraw_table_update_request`, `gm_may_review_for_persona` (the
-  #2631 review-pool rule: staff or any GM whose table the persona actively sits at;
+  #2631 review-pool rule: staff or any GM whose table the persona actively sits at,
+  but never the GM who plays the character, `is_own_character_request`, #5034;
   also gates the #2628 `review_sheet_update` action).
   API: `TableUpdateRequestViewSet` (`/api/gm/table-update-requests/`, actions
   `signoff`/`withdraw`, FilterSet `status`/`kind`/`role`)
@@ -4422,8 +4520,11 @@ GM at a given level may author (#2000, ADR-0097).
   `get_display_name` append an unconditional `(GM)` tag
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
-  players tables where an active persona holds membership; `archive`/`transfer_ownership`
-  staff-only actions), `GMTableMembershipViewSet`, `GMRosterInviteViewSet`,
+  players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
+  their own, the table's GM and staff change it;
+  `viewer_memberships` lists the viewer's own seats; delete and `archive`/`transfer_ownership`
+  staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
+  staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
   queue), `GMInviteClaimView`, `DemandRansomView`, `GMSummonOfferViewSet`
   (`/api/gm/summon-offers/`, read-only, #3071, see "GM summon" below),
@@ -4447,7 +4548,7 @@ GM at a given level may author (#2000, ADR-0097).
   `table_update_review_pool_q` filter `TableUpdateRequestViewSet` ORs with the player's
   own rows), the Lead GM queue's claims to approve and assigned session requests, the
   GM's own open assistant claims, and their `total`. One payload feeds the header's
-  GMing badge and the Dashboard's "Waiting on you" strip (ADR-4188).
+  GMing badge and the Dashboard's "Needs attention" strip (ADR-4188).
 - **GM onboarding lives on the Hall (#3478):** the Hall's GM slot
   (`frontend/src/home/hall/GMSlot.tsx`) is the sole surface for both
   `mine`/`character` endpoints above — `CreateGMCharacterDialog` mints via
@@ -4806,7 +4907,7 @@ GM at a given level may author (#2000, ADR-0097).
   (`AllowAny`) now excludes `RosterType.NPC` entries from its general queryset
   (staff and the entry's own tenure holder still see them) — previously
   individually reachable even though `RosterViewSet` already hid the shelf itself.
-  Frontend: a "My NPCs" block on `GMDashboardPage` + a mint dialog. See
+  Frontend: an "NPCs" block on `GMDashboardPage` + a mint dialog. See
   `docs/systems/npc-lifecycle.md`'s "GM story-NPC on-ramp" section for the full
   rundown and how this relates to the ambient-NPC ladder.
 - **Story-NPC statline presets (#3427):** `NPCStatlinePreset`
@@ -4968,7 +5069,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   cost (`BOON_AFFECTION_COST`, PLACEHOLDER) fire on BOTH consent paths, never via `execute()`.
   Every kind fulfills: MONEY via `currency.transfer`, VAULT_ITEM via the org vault's audited
   withdraw (target as authority, asker as recipient), HELD_ITEM via a lean sheet-level
-  hand-over — unequip → object move/dematerialize → holder switch → `OwnershipEvent(TRANSFERRED)`
+  hand-over (`items.services.holding.hand_item_over`) with an `OwnershipEvent(TRANSFERRED)`
   snapshotting the scene's presented personas, MATERIAL via `world.items.gems.buckets`'
   spend/credit pair (amount computed fresh AT FULFILLMENT — tier pct of the target's bucket,
   min 1, never frozen at ask time like money) — and DEED RP-only.
@@ -5023,6 +5124,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.
+  - `create_scene_in_room(room, *, name, privacy_mode, event=None, by_account=None)`
+    (`place_services.py`, #5753) — the one creator of a scene held in a room; announces it to the
+    room when it commits, on the web and on telnet.
   - `ensure_scene_for_location(room, privacy_mode=None)` (`place_services.py`) — find-or-create the
     active scene for a room. Returns the existing active scene unchanged (caller's `privacy_mode`
     ignored on reuse); when creating, derives `privacy_mode` from the room when omitted —
@@ -5113,7 +5217,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     - `actor_owns_scene(actor, scene) -> bool` — the same gate without the scene's GM.
     - `resolve_actor_account(actor) -> AccountDB | None` — controlling account for a PC actor; None for GM/Staff/NPC.
     - `add_present_as_co_owners(scene, room)` — mark every present character with a controlling account as a co-owner at scene creation (anti-grab: latecomers are non-owners).
-    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)`. Idempotent. (The deferred fatigue reset went with the dawn wipe, #5381.)
+    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)` on commit. Idempotent. The one path a room's scene ends by, a completed event included (#5774). (The deferred fatigue reset went with the dawn wipe, #5381.)
     - `set_scene_round_mode(scene_round, *, mode, advance_quorum_pct, max_actions_per_round, per_target_repeat_lock) -> SceneRound` (`round_services.py`) — apply mode/knob changes in-place; raises `RoundModeError` on STRICT-exit with pending declarations (#1466 removed the DANGER-immutable block — danger rounds are ordinary STRICT rounds). #1480: after applying, re-checks completion on a DECLARING STRICT round so a quorum change takes effect immediately.
     - `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None` (`round_services.py`) — ensure an active scene round for the room (enrolling everyone present); creates a STRICT `SceneRound(start_reason=DANGER)` when none active, else the peril rides the existing round (#1466; renamed from `auto_start_or_extend_danger_round`).
 - **Read-visibility surface (canonical):**
@@ -5133,9 +5237,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   loud, a nomination is invisible), `InteractionReaction` count as tie-break, recency last;
   GM-tagged poses headline. Filtered through `Interaction.objects.visible_to`. Frontend:
   `HighlightReel` (`frontend/src/scenes/components/`) — direct-mounted (no extra Accordion
-  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab via
-  `SceneHighlightsPanel` (`frontend/src/game/components/room-panel/`), in addition to its
-  original mount on `SceneDetailPage`.
+  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab by
+  `RoomPanel` (`frontend/src/game/components/`), in addition to its original mount on
+  `SceneDetailPage`.
 - **API Endpoints:** `GET/POST /api/action-requests/`, `POST /api/action-requests/{id}/respond/`,
   `GET /api/action-targets/` (read-only; filterable by `scene` + `status`; surfaces pending
   additional-target consent rows for the authenticated player's personas).
@@ -5208,7 +5312,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
 - **Places (#1866):** `Place`/`PlacePresence` (`place_models.py`) — a named sub-location
   within a room. `JoinPlaceAction`/`LeavePlaceAction` (`actions/definitions/places.py`)
   are the seam both `PlaceViewSet` (`place_views.py`) and telnet `CmdPlaces` (`places`,
-  `commands/places.py`) dispatch through.
+  `commands/places.py`) dispatch through. The web acts for the character the tab plays, and
+  moving to another room by any way gives up the seat (`Character.settle_into_room`, #5774);
+  logging out and changing face keep it.
 - **Block/Mute/Friendship (#1278, #1727, #2170, #2996):** the OOC safety + connection
   primitives, all keyed on `PlayerData`/`RosterTenure` (never derived from IC relationships).
   Rivalry is the exception and left this set in #3957: antagonism consent is now an IC
@@ -5307,7 +5413,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - **Telnet** (`commands/speaker_queue.py`): `CmdLine` (`queue`) — subverb-routed: `queue open|close|join|leave|next|skip <name>`.
   - **Web** (`speaker_queue_views.py`): `SpeakerQueueViewSet` — read + `open`/`close`/`join`/`leave`/`advance`/`skip` action endpoints.
   - **Frontend** (`scenes/components/SpeakerQueueBar.tsx`): Inline scene panel component, mirrors `PlaceBar`.
-  - **Auto-cleanup:** Scene finish (`finish_scene_full`), departure (`Room.at_object_leave`), disconnect (`Character.at_post_unpuppet`).
+  - **Auto-cleanup:** Scene finish (`finish_scene_full`), departure (`Room.at_object_leave`), disconnect (`Character.at_post_unpuppet`; the scene itself waits two minutes first, `round_services.finish_empty_scene_after_wait`).
 ### Stories
 Player-driven narrative campaign system with hierarchical structure and task-gated progression.
 
@@ -5349,7 +5455,8 @@ Player-driven narrative campaign system with hierarchical structure and task-gat
 - **Reactivity entry points (Phase 3):** `stories.services.reactivity.on_character_level_changed` / `on_achievement_earned` / `on_condition_applied` / `on_condition_expired` / `on_codex_entry_unlocked` / `on_story_advanced`. The general-purpose `on_character_state_changed` also gets called directly (#3570): `world.npc_services.regard.record_npc_regard_event` (after its regard write) and `world.societies.renown.bump_society_reputation`/`bump_organization_reputation` (after a non-zero reputation write), so an `NPC_REGARD_AT_LEAST`/`FACTION_STANDING_AT_LEAST` beat can flip in the same request
 - **Key Services:** `evaluate_auto_beats`, `record_gm_marked_outcome`, `record_scenario_outcome` (`world.stories.services.beats`; a scenario run's ending on an OUTCOME_TIER beat, #3565, closes #3560), `record_aggregate_contribution`, `get_eligible_transitions` (`services/transitions.py`), `routing_report` / `routing_reports_for_episodes` (`services/routing.py`, authoring-time dead-end + ambiguity report, #3563), `resolve_episode` (reconciles ProgressStatus on advance; distinguishes routing-block from authoring frontier; routing is now fully automatic, no `chosen_transition` input), `create_character_progress` / `create_group_progress` / `create_global_progress` (reject UNASSIGNED scope), `services.frontier.resolve_frontier` / `set_progress_status`, `services.maturity.promote_episode_maturity`, `services.dashboards.compute_story_status_line`, `catch_up_character_stories` (called from `Character.at_post_puppet`), `services.scenarios.create_scenario_for_beat` (#3565, the write side of `POST /api/beats/{id}/scenario/`)
 - **API Endpoints:** `POST /api/episodes/{id}/promote/` (set node maturity; PLOT-gate mirrored in `PromoteEpisodeInputSerializer` → 400 on gate violation), `POST /api/episodes/{id}/resolve/` (fire `resolve_episode`; body `{progress_id?, gm_notes?}` - no `chosen_transition`, #3565, routing is automatic), `POST /api/beats/{id}/scenario/` (GM authors a scenario graph as the beat's body, #3565: creates the `MissionTemplate` + `StoryScenario` row, sets `beat.required_mission`; idempotent), `GET /api/scenes/{id}/scenario/` (#3565, `world.scenes` - the running scenario's node/options for the party, ballots + node for the GM, see stories.md), `POST /api/stories/{id}/assign-to-owner/` (lift a story out of UNASSIGNED; sets owner + creates the matching progress record; 400 if already-assigned or owner↔target invariant violated), `GET /api/stories/gm-queue/` + `GET /api/stories/staff-workload/` (now query-bounded with `assertNumQueries` locks; staff-workload per-GM membership is status-agnostic), plus standard ViewSet CRUD and the existing `log/` / `my-active/` / beat-`mark`/`contribute` / AGM-claim / session-request actions, and append-only `/api/story-notes/`
-- **Authoring/run-control UI:** `StoryAuthorPage` carries the run-control surface — `PromoteMaturityButton` (inline PLOT-gate 400), `ScopeAssignDialog`, GM Notes tab (StoryNote), inline `ProgressStateBanner`, Resolve/Mark run-control, nimble +Beat/+Branch quick-add; `BeatFormDialog` exposes kind/advances/risk (risk staff-gated); forms use "Internal GM Description" / "The Story So Far" labels + episode `resting_conclusion`/`is_ending`
+- **Authoring/run-control UI:** `StoryAuthorPage` (`/stories/author`, and
+  `/stories/author/<id>` for the chosen story) carries the run-control surface — `PromoteMaturityButton` (inline PLOT-gate 400), `ScopeAssignDialog`, GM Notes tab (StoryNote), inline `ProgressStateBanner`, Resolve/Mark run-control, nimble +Beat/+Branch quick-add; `BeatFormDialog` exposes kind/advances/risk (risk staff-gated); forms use "Internal GM Description" / "The Story So Far" labels + episode `resting_conclusion`/`is_ending`
 - **Integrates with:** scenes (episode content), roster (participants), achievements / conditions / codex / classes (predicate evaluation + reactivity hooks fire from their services), narrative (beat completions and episode resolutions emit NarrativeMessages)
 - **Player→GM recruitment loop (#2119):** `GroupStoryRequest` — a covenant officer's open,
   broadcast ask for a GM (PENDING/ACCEPTED/WITHDRAWN; one PENDING per covenant, DB partial-unique
@@ -5470,7 +5577,8 @@ retirement" entry below.
   by `ConsentPrompt`; activation wired at `create_pvp_duel`/`create_lethal_duel`/
   `seed_or_feed_encounter_from_cast` (via `combat.beat_wiring.
   activate_stakes_for_scene` + `staked_unsatisfied_beats_for_scene`), at
-  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`),
+  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`), at the first
+  act of anyone on a mission run (`activate_stakes_for_party`, before the result, #5780),
   and via the `declare_stakes` GM action (freeform scenes);
   `missions.MissionRiskAcknowledgement` + `MISSION_RISK_ACK_TIER` gate with the
   two-phase `acknowledge_risk` opt-in inside `npc_resolve`
@@ -5625,10 +5733,10 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   ABILITY (access-change notifications — gained/lost techniques or capabilities; also used
   by `announce_achievement` for first-ever Discovery ceremonies on discoverable content)
 - **Key Services:**
-  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame; offline recipients stay queued
+  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame, then a `story_messages_changed` frame on commit, on which the web client reads the list and unread numbers again; offline recipients stay queued
   - `deliver_queued_messages(sheet)` — drains queued deliveries at login (called from `at_post_puppet` via stories login service)
 - **Pattern:** One message fans out to many recipients via NarrativeMessageDelivery rows (e.g., GM sends covenant message to 5 of 8 members — one message, five delivery rows). Messages are immutable; delivery rows track per-recipient state.
-- **API Endpoints:** `GET /api/narrative/my-messages/` (paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
+- **API Endpoints:** `GET /api/narrative/my-messages/?character_sheet=<id>` (required; a character the requester can act as, `PlaysCatalogSheet`; paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
 - **Integrates with:** stories (beat completions + episode resolutions emit messages via `stories.services.narrative`), character_sheets (recipient), accounts (sender)
 - **Ambient room reactions (#2471 v2):** `AmbientEmoteLine` (authored prose + weight/cooldown/
   fire-chance) + `AmbientEmoteCondition` (0+ leaf conditions per line, AND/OR-composed) — species/
@@ -6259,7 +6367,11 @@ register as additional kinds.
 - **Interaction state machine:** ephemeral `InteractionSession` (lives in caller's
   session for one interaction). `start_interaction(role, persona, character, npc_persona=None)`
   → `available_offers(session)` (single-predicate filtered) → `resolve_offer(session, offer)`
-  → `end_interaction(session)` (persists new affection for class-2+ NPCs).
+  → `end_interaction(session)`. `missions_offered_by(roles, persona=, character=)` asks the same
+  rule for many roles at once, for a list that sends her to them (`mission opportunities`).
+  For class-2+ NPCs `resolve_offer` adds each non-final
+  choice's rapport to `NPCStanding.affection` after its effect succeeds (a refused offer
+  moves nothing), and `end_interaction` writes no affection, only makes sure the row exists.
 - **Predicate engine reuse:** `world.predicates` (shared utility — see entry below).
   `min_npc_standing` and persona-scoped `has_item` leaves live there.
 - **Seeding:** `ensure_builders_guild_clerk_role()`, `ensure_great_archive_librarian_role()`
@@ -6271,7 +6383,9 @@ register as additional kinds.
 - **API:** `/api/npc-services/standings/`, `/api/npc-services/roles/`, `/api/npc-services/offers/`,
   `/api/npc-services/cooldowns/`, `/api/npc-services/permit-details/` — staff CRUD.
   `/api/npc-services/interactions/{start,resolve,end}/` — player-facing interaction state machine
-  (session-backed; one active interaction per Django session).
+  (session-backed; one conversation per character, and `start` replaces the one that character
+  left. `resolve` adds what a choice moved to `NPCStanding.affection` at once, and `end`
+  writes no affection).
   `/api/npc-services/summons/` — directed-offer summonses (#2050): GM/staff create + list; players
   list their own + respond via `/api/npc-services/summons/{id}/respond/`.
 - **Cross-app dependencies:** `world.predicates` (engine), `world.scenes.Persona`,
@@ -6314,7 +6428,8 @@ Every arrival announces whatever moved the character (#5534): a quiet move and s
 `tel/quiet` still re-roll and announce, a hidden login and a dreamwalk announce the
 same nameless line. One concealment roll per room per visit
 (`.ndb` anti-spam token); arriving re-rolls automatically — failure strips the
-stance quietly and the arrival is a normal visible one.
+stance and the arrival is a normal visible one. The room is not told of the attempt; the
+character alone reads `SEEN_ON_ARRIVAL_LINE`, as one still hidden reads `SLIP_IN_LINE`.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
@@ -6482,11 +6597,12 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `MissionInstance` (the live run — `current_node`, participant set, status),
   `MissionParticipant`, `MissionDeedRecord` (+ child `MissionDeedRewardLine` rows, no dict
   payloads), `MissionTrackProgress` (#3568 - per-run `successes`/`failures` counter for a
-  track node, one row per (instance, node); `enter_node` resets it to 0/0 on every entry,
+  track node, one row per (instance, node); `move_to_node` resets it to 0/0 on every entry,
   matching `MissionNodeSnapshot`'s per-visit semantics; play state, resettable),
   `MissionRiskAcknowledgement`, `MissionRunTale` (#2047 player-authored epilogue),
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
-  Board), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
+  Board; a room or detail giver gives nothing to a character who already holds the contract on
+  an active mission that such a giver can give), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
   and `MissionSupportDeclaration.pattern` / `.support_option` are `PROTECT` since #4464, so a
   used pattern or support gem is never deleted), `MissionInvite` (one per face; the participant
   who accepts keeps that face in `MissionParticipant.persona`/`face_name` and `run_face` names
@@ -6501,7 +6617,10 @@ state is node position + snapshots + already-applied consequences, never a scrat
   called directly (log-and-continue) from `weave_thread`, `create_covenant`/
   `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
-  does. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
+  does. The `THREAD_WOVEN` check at `enter_node` (`has_woven_a_thread`, `world.magic.services.threads`) does not count the threads that character
+  creation makes: the one to a Gift, and one for each perk picked there. A beat's payload says `waits_for_act` when the step has such an
+  option where the reader stands (`services/play.py`); the web beat cards and
+  `mission beat` read it when there is nothing to pick. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
   (`world.stories`) links a `MissionTemplate` to a story with no reverse FK from missions
@@ -6534,6 +6653,47 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **What a resolution tells the player (#5746):** the STORY line is the fired candidate's
+  `outcome_text`, else the taken route's (with no roll, the option's null-tier route), else a
+  generated placeholder. A resolution the player's tab did not ask for (external act, fight,
+  group decision) tags that frame `missions_changed`, and the web client re-reads journal,
+  beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
+  journal query also re-reads each time it mounts.
+  A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
+  after the mission leaves the active list, until the player presses Continue. The scene
+  page's `ScenarioCard` keeps it the same way.
+- **How an ending is read (#5686):** `MissionInstance.closing_text` says whether a run has a
+  closing text to show: the template's epilogue while the run is RESOLVED or COMPLETE, else "".
+  The journal, the answer (`ResolvedBeat.epilogue`) and the message all read it.
+  `resolution.tell_party_the_ending(instance, reader=)` sends it once, after the last step's
+  text. Whoever starts what ends the run calls it: `resolve_group_node`, `satisfy_external_act`,
+  `_grade_pending_deed` (a fight) and `run.begin_run` (a run whose first steps were already
+  done). `reader` is the character whose own answer shows the text; they get no message. A
+  caller that does not show the result passes `group_beat(..., shows_ending=False)`, as the
+  scene's scenario read does. `fast_forward_external_acts` never sends it.
+- **A mission several players share (#5780):** `services/multiplayer.py` owns who has answered
+  a beat: `group_answers(instance, node)` returns a `GroupAnswers` (picked, voted, helped at
+  this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
+  payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
+  (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
+  as its `rumor_text` alone; any other move carries its roll's card (`support.with_rolls`).
+  Help given while the group picks takes a pick back; a helper who is not asked is refused a pick and a
+  vote.
+  `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
+  line and the story. `resolution.lock_run` makes the second of two answers at the same moment
+  wait and then find the beat resolved, or the run paused by the fight that the first one
+  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
+  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
+  `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
+  hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
+  for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
+  everybody, track counter reset); `enter_node` adds the external-act fast-forward.
+  `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
+  its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
+  consequence with or without dice. `report_mission` pays every deed of the run once, under a
+  row lock; a random turn that comes up again on a later visit is the same reward to whoever was
+  due it before, and a new one to a friend who joined since. A track that
+  ends the run gives no route's rewards.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A
@@ -6544,9 +6704,12 @@ state is node position + snapshots + already-applied consequences, never a scrat
   It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
   first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
+  Fights and battles have a rule of their own (`players_away`, #5770): there the player has to be
+  on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
+  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
+  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
   `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
   pauses the run (`MissionInstance.is_paused`), and stamps the pending
   `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never
@@ -6578,7 +6741,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `track_successes` routes to `track_success_target` with `track_success_beat_outcome` (default
   SUCCESS); reaching `track_failures` routes to `track_failure_target` with
   `track_failure_beat_outcome` (default FAILURE); `_end_track` enters the target node when set,
-  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `enter_node`
+  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `move_to_node`
   resets a re-entered track's counter to 0/0. `MissionNode.clean()`'s `_validate_track` forbids
   a track node on `ConflictMode.JOINT` (each attempt would count once per participant, not
   once for the node) and forbids ENCOUNTER/EXTERNAL_ACT options on a track
@@ -6595,7 +6758,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   fix also closed two pre-existing gaps: `MissionOptionRoute.save()` never called `clean()` at
   all, and the node/option serializers hadn't mirrored their models' pre-#3568 kind-pairing
   invariants either).
-- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node` (resets
+- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node`, `move_to_node` (resets
   `MissionTrackProgress` on track re-entry, #3568), `tier_is_success` (#3568 - whether a graded
   `CheckOutcome.success_level >= 1`), `_route_graded_outcome` - shared tier-routing tail for a
   rolled CHECK, a completed ENCOUNTER (#3565), and a track-node CHECK/CONTEST hand-off to
@@ -6610,9 +6773,23 @@ state is node position + snapshots + already-applied consequences, never a scrat
   still records as `outcome_tier`),
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
-  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take),
-  `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
+  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
+  the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
+  giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
+  wait can be taken again, at once too),
+  `services/opportunities.py` (here/nearby/your-orgs discovery; an organization's mission is
+  listed only while `npc_would_offer` says its NPC would offer it), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
+- **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
+  an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
+  are written through `play._answering`, which holds that lock, refuses a run that has left the
+  beat or that a fight holds, and has the phase of the vote read inside it. `move_to_node` drops
+  the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
+  (help that was already on its way too) and
+  an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
+  the window runs out leaves the beat open: a read says nothing, and a pick, vote or help saved
+  after that is answered with the reason. The party is told a roll and a call on favor under
+  the name on the group's card (`play._party_name`).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
   call sites — `resolution.py`'s `_resolve_challenge_check` + `resolve_option`'s AUTHORED CHECK
   branch, `support.py`'s `_roll_and_bank`, `report.py`'s `_run_embellish_check` /
@@ -6733,7 +6910,10 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   purse-drain config: `drain_percent`/`floor_coppers`; the "Somehow Always Broke" sidecar,
   in `currency` not `distinctions` per ADR-0010), `PurseDrainWeek` (#2613 — per-holder
   per-week baseline persisted between the `SNAPSHOT` and `DRAIN` cron bands + drain audit row)
-- **Key functions (`world/currency/services.py`):** `transfer`, `accrue_income_stream`
+- **Key functions (`world/currency/services.py`):** `transfer`, `lock_holders` (locks every purse
+  and treasury money moves between, always in one order, so two people who pay each other at the
+  same moment both pay; a caller with several payments in one transaction calls it first),
+  `accrue_income_stream`
   (weekly pool growth), `collect_org_income` (the dispatch: check → band pct → graft →
   per-stream proportional landing), `improve_org_domain` (Domain Investment check → gross
   bump + graft crackdown), `process_income_stream(stream, amount)` (landing path),
@@ -6777,7 +6957,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   caller that already resolved the run's outcome elsewhere. Returns `DistributionResult`, which
   carries `material_allowance: MaterialAllowanceResult` alongside `allowance` and `auto_sold:
   int` (coppers minted to the treasury from the auto-sell leg, 0 when nothing sold)). Both entry
-  points append one PLACEHOLDER report line ("raw materials were shared out to N members")
+  points append one report line ("Raw materials went out to N members")
   only when `material_allowance.total_by_category` is non-empty.
   `auto_sell_excess_materials(*, organization)` (`world.currency.services`, #2540 slice 2;
   asking price #696 gap 6) - the org-level analogue of `market.sell_materials`: for each
@@ -6845,7 +7025,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   - **Key functions:** `mint_loose_cache(*, amount, holder_sheet, from_purse=None,
     from_treasury=None) -> ItemInstance` (fee-free, arbitrary face value);
     `mint_instrument(*, denomination, holder_sheet, ...)` (fixed denomination + fee);
-    both call `world.items.services.materialize.materialize_item_game_object` to birth
+    both call `world.items.services.materialize.create_item_for_character`, which births
     the physical object. `redeem_instrument(*, instance, to_purse=None, to_treasury=None)`
     — fee-free deposit/redemption for *any* instrument (loose or grand); consumes the
     physical object (`game_object.delete()` CASCADEs the `ItemInstance` row;
@@ -6930,10 +7110,15 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
-- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
-  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
-  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
-  structure repair projects). A PLANNING project can be neither funded nor finished.
+- **`open_project` opens every project (#5350, #5685):** a system that starts a project calls
+  `open_project(kind=, owner_persona=, lasts=, threshold_target=, description=)` and then creates the kind's details row. Never call `Project.objects.create`
+  for one: `Project.status` defaults to PLANNING, while `add_contribution` and
+  `scan_active_projects` handle ACTIVE only, so such a project can be neither funded nor
+  finished. `open_project` sets the status, `started_at` and `time_limit` (now plus `lasts`)
+  and accepts none of them. The kind decides the completion mode: a new kind that is graded at
+  its time limit goes into `TIERED_PERIOD_KINDS` (`world/projects/constants.py`). `threshold_target` must be given; `None` is for a TIERED_PERIOD
+  project with no target, and is refused for a SINGLE_THRESHOLD one. The one exception is `staff_install_feature`
+  (`world/room_features/services.py`), which records a staff install as a COMPLETED project.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,
@@ -7037,7 +7222,22 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   - `activate_permit(permit_details, site_room, acting_persona, target_size, target_grandeur) -> Project`
     — consumes the permit, spawns the construction project
   - `complete_building_construction(project) -> Building` — runs at project completion;
-    spawns Building, snapshots materials, deletes consumed instances
+    spawns Building, snapshots materials, deletes consumed instances, and hands the
+    building to the project's owner (`hand_over_building`)
+  - `set_building_owner(building, persona)` (`world.buildings.handover_services`) writes `Building.owner_persona` and
+    counts the prestige of the earlier and the new owner again; an estate uses it too
+  - `hand_over_building(building, persona, *, notes)` (`world.buildings.handover_services`,
+    #5766) — the one place a character is given a building, whether granted, built or
+    bought: the deed (`transfer_ownership` of the area) and `Building.owner_persona` move
+    together, then `open_way_in(building)` makes an exit pair between a street of the ward
+    and `entry_room`, unless an exit already leads in. A street is an outdoor, public,
+    published room of the ward's areas, outside any building (the ward's own rooms first,
+    then the oldest). The street's exit is named after the `BuildingKind`, numbered when
+    the name is taken ("House", "House 2"); the way back is "out". A ward with no street
+    leaves the house waiting: `open_waiting_ways_in(area)`, called when staff publish, edit,
+    move or remove a room or put an area under another, opens every owned building around
+    `area` that no exit leads into. In a building, `expel` shows a guest through an exit
+    that leaves it before any other
   - `contribution_value_for_construction(contribution) -> int` — material/money
     value formula (materials ~110% baseline, lore-bearing materials scale by
     `lore_value`)
@@ -7113,7 +7313,9 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     deletes the room's exits both ways, then evicts tenants + contents to
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
-  - `link_rooms` / `unlink_rooms` (connectivity-guarded) / `rename_exit`
+  - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
+    included, #5766) / `rename_exit`. These two and `dig_room` refuse a name or alias that
+    another exit of the room already has
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7133,16 +7335,18 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   plus the #1930 condition family `settle_building_arrears`,
   `refurbish_building`, `prepare_building`, `toggle_ultra_upkeep` (bare
   invocation prints the owner-only condition/arrears status; `confirm` pays) —
-  owner-gated (`IsRoomOwnerPrerequisite`) except home
-  (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
+  gated on owner-or-trustee (`IsRoomTrusteePrerequisite`, #5829) except the four
+  upkeep verbs and `set_building_style`, which are the owner's (`IsRoomOwnerPrerequisite`),
+  and home/grant (`IsRoomTenantPrerequisite`)/tenancy-end. Structural actions accept an
   explicit `room_id` anchor (+ `to_room_id`/`exit_id`) so the web canvas can
   operate building-wide; the prerequisite gates on the resolved room (#670 PR2).
   Telnet: the `room` family (`CmdRoom`, aliases `build`/`manageroom`).
 - **REST API (#670 PR2, `world/buildings/{serializers,views,urls}.py`, mounted
-  at `/api/buildings/`):** `manager/<building_id>/` (owner-gated manager
-  payload — rooms w/ sizes+grid+tenancies, exits, budget, floors; pinned at 12
-  queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
-  `is_owner`, `is_tenant`, `is_primary_home_here` — ids/booleans only),
+  at `/api/buildings/`):** `manager/<building_id>/` (owner-or-trustee manager
+  payload — rooms w/ sizes+grid+tenancies+`may_appoint_trustee`, exits, budget, floors;
+  pinned at 12 queries), `manager/for-room/<room_id>/` (RoomPanel resolver: `building_id`,
+  `is_owner`, `is_tenant`, `can_manage` (owner or trustee of the entry room),
+  `is_primary_home_here` — ids/booleans only),
   `room-size-tiers/` + `decoration-templates/` ReadOnly catalogs. Viewer =
   `?character_id=` validated via `RosterEntry.objects.for_account` →
   `active_persona_for_sheet`. Writes go through action dispatch, never REST.
@@ -7165,11 +7369,11 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   w/ codex subjects/entries/clues).
 - **Comfort fixtures + owner build-HUD (#1514 close-out):**
   `PlaceFixtureAction`/`RemoveFixtureAction` (keys `place_room_fixture` /
-  `remove_room_fixture`, owner-gated, `room_id` anchor; telnet `room/fixture` /
+  `remove_room_fixture`, owner or trustee, `room_id` anchor; telnet `room/fixture` /
   `room/removefixture`) — the first production callers of
   `place_decoration`/`remove_decoration`. `ensure_decoration_kinds()` seeds 3
   PLACEHOLDER kinds. HUD read: `GET
-  /api/buildings/manager/room/<room_id>/comfort/` (owner-gated) — enclosure,
+  /api/buildings/manager/room/<room_id>/comfort/` (owner or trustee) — enclosure,
   comfort level/points/amenity, per-axis pressure/mitigation/net
   (`world.locations.services.room_exposure_breakdown`), placed fixtures, and
   the kinds catalog; rendered by `ComfortSection` in the web builder's room
@@ -7209,8 +7413,9 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   needs no new plumbing). **Key functions**
   (`world.buildings.property_grant_services`): `grant_property_house(persona,
   profile) -> Building` (creates the Area/Building/entry-room shape
-  `complete_building_construction` produces, minus the permit/project),
-  `start_building_activation(*, persona, building) -> Project` (owner-gated,
+  `complete_building_construction` produces, minus the permit/project, and ends in
+  the same `hand_over_building`),
+  `start_building_activation(*, persona, building) -> Project` (owner or trustee,
   `BUILDING_ACTIVATION` kind, `SINGLE_THRESHOLD`, cost = `profile.
   activation_cost_floor_coppers × building.target_size`), `complete_building_
   activation(project, outcome_tier=None)` (kind handler — sets
@@ -7221,8 +7426,7 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `ConditionServiceError`) — the first-time bring-to-life arc is deliberately
   the `BUILDING_ACTIVATION` project, not the instant purse-priced refurbish
   path. Action: `StartBuildingActivationAction` (`"start_building_activation"`,
-  owner-gated via `IsRoomOwnerPrerequisite`, same family as the #1930
-  condition actions). Dev seed: `world.buildings.seeds.ensure_placeholder_
+  owner or trustee via `IsRoomTrusteePrerequisite`). Dev seed: `world.buildings.seeds.ensure_placeholder_
   property_grant_profile` (cluster `"property_grants"`) — a generic
   placeholder profile/kind so the feature is exercisable before real content
   wires a `Beginnings` row at it.
@@ -7236,12 +7440,10 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `WareListing`/`purchase_ware` when it lands). **Key function**
   (`world.buildings.services`): `purchase_building(*, persona, listing) -> BuildingListing`
   — validates `is_available`, debits the buyer's purse into the listing's (or the
-  placeholder) treasury via `transfer()`, calls the existing `world.locations.services.
-  transfer_ownership(area=building.area, to_persona=persona)` (ends any prior active
-  `LocationOwnership`, cascades most-specific-wins to every room — unchanged mechanism),
-  **also** stamps `Building.owner_persona` (the polish/prestige + upkeep-purse anchor —
-  `upkeep_services`/`polish_services` read this field, not `LocationOwnership`, so both
-  must move together), flips the listing sold. Raises typed `BuildingPurchaseError`.
+  placeholder) treasury via `transfer()`, calls `hand_over_building` (above; ends any
+  prior active `LocationOwnership`, cascades most-specific-wins to every room, and moves
+  `Building.owner_persona`, which `upkeep_services`/`polish_services` read), flips the
+  listing sold. Raises typed `BuildingPurchaseError`.
   Action: `PurchaseBuildingAction` (key `purchase_building`, `target_type=SELF`, kwarg
   `listing_id`, gated only by `HasCharacterSheetPrerequisite` — funds/availability are
   checked service-side). Dev seed: `ensure_placeholder_building_listing` (cluster
@@ -7390,7 +7592,8 @@ companion. Full detail: [companions.md](companions.md).
   (`narrate_companion_loss`) and named in the owner's private aftermath
   digest. `resolve_bonded_companion(opponent)` is the shared "is this ALLY
   opponent someone's living companion" resolver, also used by the #3575
-  surge. Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
+  surge. `companion_opponent(companion, encounter)` asks the same from the
+  companion's side: its own active place in that fight, if any (#5853). Full detail: [companions.md](companions.md#bond-with-the-owner-3575-adr-0272).
 - **Cross-app dependencies:** `world.character_sheets`, `world.magic`
   (Gift/Thread/ThreadPullEffect), `world.checks` (`perform_check`).
 - **Source:** `src/world/companions/`
@@ -7617,6 +7820,9 @@ registering a service strategy + per-kind details model.
     `StartDefenseInstallationAction` (kwargs `reaction_condition`/`reaction_condition_id`
     + `reaction_damage_amount`), carried by `DefenseProgressionDetails`, and applied
     by `_install_or_level_ward` on project completion.
+  - **Who reads them:** `exit-bars/`, `room-wards/` and `room-alarms/` list the defenses
+    of rooms the acting persona may build in (`can_modify_room_features`, the standing
+    installing asks for); staff read all (#5692).
   - `RoomAlarmDetails` — OneToOne to `RoomProfile`, independent of `RoomWardDetails`
     (a room may hold both). No resonance upkeep — only the ward is magical. On an
     unauthorized entry, echoes to the room (identity-transparent, ADR-0083) and
@@ -7895,7 +8101,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     Mirrors `CurrencyTransfer`.
 - **Services** (`world.agriculture.services`):
   - `field_production_tick()` — daily cron; accrues `base_production × level ×
-    multiplier` into each active Field's `uncollected_pool`.
+    multiplier` into each active Field's `uncollected_pool`. Its `food_accrued` is what
+    grew in that run, not what waits in the fields (#5710).
   - `collect_field_food(character, field_instance)` — active collection dispatch;
     emits `FOOD_PRE_COLLECT` (cancellable, #2218), zeroes pool, rolls a Food
     Collection check at effective difficulty (base + pool bonus + reactive
@@ -7916,7 +8123,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `provision_army(covenant)` (#2375) — called at battle covenant mobilization
     (`rise_battle_covenant_via_session`). Counts engaged members, computes
     `needed = engaged_count × army_food_per_member`, deducts from the covenant's
-    org's domains' `FoodStockpile` reserves (proportionally), and stores the
+    org's domains' `FoodStockpile` reserves (proportionally, exactly the needed amount
+    when the reserves cover it, #5710), and stores the
     resulting `provisioning_ratio` (0.0–1.0) on `Covenant`. `add_unit()` reads this
     ratio and reduces the `MilitaryUnit`'s starting morale/strength by
     `(1 - ratio) × max_penalty`, capped at config knobs, never below 1. Cleared at
@@ -7934,10 +8142,9 @@ point as a tenth of a level above Normal at the level of the collector's scene (
   - `food_collection_difficulty` — flow-callable wrapper that computes the
     pool-size difficulty bonus for a collection attempt (#2218).
 - **Action:** `CollectFoodAction` (key `"collect_food"`, category
-  `"agriculture"`) — the single commit seam for telnet + web. Resolves its Field
-  from a pre-resolved `field_instance`, a `field_instance_id` (web/REST — the REST
-  path does no ObjectDB resolution, so the action resolves it), or the active FIELD
-  feature in `actor.location` (telnet). Handles cancelled results (returns
+  `"agriculture"`) — the single commit seam for telnet + web. The Field is the active
+  FIELD feature of the room the collector stands in (#5692); a `field_instance_id` (web)
+  that is not that room's finds nothing. Handles cancelled results (returns
   failure with `cancelled: True`). **Surfaces (#2237):** telnet `harvest`
   (`commands/agriculture.py` `CmdHarvest`) + web `POST /api/agriculture/collect/`
   (`CollectFoodView`, body `{field_instance_id}`). Without a surface the loop
@@ -8105,6 +8312,22 @@ Unified modifier system — categories, types, sources, and per-character modifi
 - **Locks carry a level (#5350):** `ExitProfile.is_locked` and `lock_level`, read through
   `is_locked` / `set_locked` in `evennia_extensions/services/exits.py`. See `mechanics.md` "Locks
   carry a level".
+- **Which room a door guards (#5829):** a door is two exits, paired by
+  `world.buildings.room_services.exit_pair`. `room_the_lock_guards(exit)`
+  (`world/apartments/doors.py`) names the one room a lock or bars on either of them guard: the
+  bedroom at an apartment; within a building, the room the door cuts off from the entry; else the
+  room in a building, then the one let to someone other than its owner, then the one with an owner,
+  then the one the exit leads into. The lock stops those with no standing there from going in,
+  from either side, and never from coming out. `IsExitRoomOwnerPrerequisite` and
+  `builtin_traversal_allowed` both ask it; `door pick` and a blow at either exit reach what holds
+  the door (`holding_halves`). `window open` / `window close` still ask about the room the window
+  is in (`door=False`). When `link_rooms` makes a way round a held door, a lock or bars that would
+  turn to the other room move to the door's other exit, and the link is refused where neither exit
+  would still guard the same room (`guards_turned_by_a_new_way`, `move_guard`). An apartment door ignores a lock or bars on the way out. Where the two exits
+  guard different rooms, the person has standing in both, and each room has another way out that is
+  not locked or barred, `lock` and new bars go on both exits (`exits_a_lock_moves`,
+  `exits_bars_go_on`). When the door is the last way out of one of the rooms, they go only on the
+  exit that guards that room, so whoever is inside can still leave.
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
@@ -8512,7 +8735,9 @@ holder is never notified a claim exists.
     DB-enforced); a category requirement is satisfied by any member template. Build 0a.
     `world.items.seeds_facet_reagents.ensure_facet_attach_reagent_requirement(recipe)`
     seeds a generic reagent requirement onto a FACET_ATTACH recipe, content-only, #707),
-    `CraftingSkillCap` (skill-rank → quality ceiling ladder), `CraftingRecipeConsequence`
+    `CraftingSkillCap` (skill-rank → quality ceiling ladder, read by the quote and the craft
+    alike with `quality.crafter_skill_value`: the skill plus the recipe's specialization),
+    `CraftingRecipeConsequence`
     (weighted consequence pool entry with per-row `cost_consumption` override). Replaces
     the old `FacetCraftingConfig` singleton. **Production data path (#3006):** all four
     models (+ `MaterialCategory`) carry natural keys and are in `CONTENT_MODELS`, so the
@@ -8848,7 +9073,8 @@ holder is never notified a claim exists.
   Telnet: `CmdUse` (`use <item>` / `use <item> on <target>`).
 - **Exceptions:** `FacetAlreadyAttached`, `FacetCapacityExceeded`, `StyleAlreadyAttached`,
   `StyleCapacityExceeded`, `SlotConflict`, `SlotIncompatible`, `ItemNotUsable`,
-  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`,
+  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`, `CrafterSpent`
+  (its subclass: the crafter's AP or anima is short, #5775),
   `OwnedByAnother` (#1909 — plain take refused a someone-else's-owned room item),
   `ContainerAccessDenied` (#1909 — container's `access_policy` bars this taker),
   `TheftNotPermitted` (#1909 — `steal` refused: no ownership gate to bypass, or consent
@@ -8878,8 +9104,8 @@ holder is never notified a claim exists.
     inputfunc (`{action: "equip" | "unequip", kwargs: {target_id: N, ...}}`)
     or the telnet `wear` / `remove` / `get` / `drop` commands
   - `GET /api/items/inventory/` — read-only inventory list (`.in_play()` filtered)
-  - `POST /api/items/inventory/<pk>/use/` — use item; owner-or-staff gated; returns
-    `UseItemResult` (`charges_remaining`, `consumed`, `result_text`); `ItemError` → HTTP 400
+  - `POST /api/items/inventory/<pk>/use/` — use item on its holder; owner-or-staff gated; runs
+    `UseItemAction` and returns `UseItemResultSerializer`'s fields; a refusal → HTTP 400
 - **Telnet (#1866, gem cut #3006 Task 3):** `CmdCraft` (`craft`, `commands/crafting.py`) drives
   facet/style attach-detach + gem cut (`craft cut item=<id>`) through
   `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`
@@ -9158,6 +9384,11 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     (#2992) — MINOR standing bypasses the level-band gate.
   - `assign_covenant_role(sheet, role) -> CharacterCovenantRole`
   - `end_covenant_role(role_assignment) -> None`
+  - `change_role(*, membership, new_role) -> CharacterCovenantRole` — a new row with the same
+    rank, standing (#5794) and sworn face.
+  - `engage_refusal(membership) -> str | None` (`world.covenants.handlers`, #5794) — why a
+    member who presses Engage is refused; the page's row, its request and the command
+    answer with it.
   - `swear_core(*, membership) -> None` / `step_back_to_minor(*, membership) -> None`
     (#2992) — MINOR↔CORE standing transitions; `swear_core` re-runs the level-band
     gate, `step_back_to_minor` un-engages a primary-lane engagement first.
@@ -9170,9 +9401,10 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - `role_base_bonus_for_target(role, target, char_level) -> int` (in
     `world.mechanics.services`)
   - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-    `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
+    `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
     `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
-    `LastManagerRankError` if an op would leave zero active managers.
+    `LastManagerRankError` if an op would leave zero active managers. Each refuses before
+    it changes a row, and `delete_rank` moves ended memberships too (#5794).
     `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write without the
     actor check (cross-covenant and lock-out rules kept), for staff edit mode.
   - **Induction draft gate (#1231):**
@@ -9321,6 +9553,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   `CrossCovenantRankError`, `IncompleteRankReorderError`,
   `CannotTransferToDepartedMemberError` (rank management, #1027),
   `NotAuthorizedToInviteError` (induction draft gate, #1231),
+  `SupremeCommanderEngagedError`, `ChampionEngagedError` (the seat is taken, #5794),
   `MentorBondError` (bond creation/cap), `VowGateError` (membership level gate),
   `CourtGulfViolationError` (servant tier not below leader's, #1589),
   `CourtPactExistsError` (duplicate active pact for pair, #1589),
@@ -10054,7 +10287,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   roll, so a strained one costs nothing) or `COMPULSION_ACTS` (the
   declaration is replaced by the compulsion attack, `declared_by_compulsion`, with no Soulfray
   consent given for the player). `select_compelled_actions` auto-declares for an idle compelled
-  participant. NPCs never roll. Leave and revert-form roll at once through
+  participant. Neither aims at one who fights on the characters' side (`allegiance` ALLY), nor at the
+  player whom the opening cast struck and who has not joined (`opponent_yet_to_join`). NPCs never roll. Leave and revert-form roll at once through
   `resist_compulsion_now` (no declaration to replace, no steadier); a failed roll waits for the
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
@@ -10365,10 +10599,23 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `UseItemAction` with the declared target threaded through (the #2120 target-forwarding fix).
     Entry points: telnet `combat use <item> [on <target>]`, web `POST /api/combat/{pk}/use_item/`,
     registry key `combat_use` (`UseItemManeuverAction`, `actions/definitions/combat_maneuvers.py`).
-  - `maybe_resolve_on_ready(encounter)` (#2120) — PaceMode.READY early resolution: when every
-    ACTIVE participant's round action is `is_ready=True`, calls `resolve_round` immediately
-    instead of waiting for the TIMED game-clock sweep. Called from `ReadyAction.execute`
-    after `toggle_action_ready`, only when the toggle landed on ready=True.
+  - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
+    once every fighter who can act is ready or busy with a longer technique. It locks the
+    encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
+    after every action a fighter takes; no action asks on its own. It waits for a player whom
+    the opening cast struck and who has not joined, except when everybody else flees. That player's
+    page finds the new fight through the `combat_encounter_state` ping. Whoever a cast struck,
+    also in a fight that already runs, reads "You were attacked." and gets Join Encounter while the
+    server would seat them (`may_join_after_attack` on the encounter, shown by `CombatTurnPanel`). Every new
+    declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
+    nothing in memory or in the feed, and is tried again only when a declaration changes.
+  - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
+    Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
+  - `duel_is_closed_to(encounter, sheet)` (#5753) — a duel with both its fighters takes nobody else.
+  - `fight_goes_on_by_itself(encounter)` (#5753) — the one rule for who opens the rounds: a duel
+    between two players and any fight in a scene with no GM open their own, on Ready pace. The
+    GM opens the rounds of every other fight. See "How a fight goes from round to round" in
+    `docs/architecture/combat-resolution-loop.md`.
   - `update_encounter_settings(..., escalation_curve=_UNSET)` (#3552) - tri-state curve
     write (omitted / `None` clears + `remove_escalation_room_triggers` / curve sets); web
     `PATCH /api/combat/{id}/settings/` and telnet `encounter curve <name|none>` converge here.
@@ -10563,7 +10810,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     (`notify_encounter_changed`, `notify_encounter_changed_on_commit`,
     `notify_room_encounters_on_commit`) sends the slim `combat_encounter_state` WS ping
     (`CombatEncounterStatePayload`) after `resolve_round` and after any move commits; the
-    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter.
+    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter. A round's
+    result lines ask for the same read, and `combat/encounterRefresh.ts` turns the burst into
+    one: a new frame that reads the encounter goes through it, never `invalidateQueries`.
   - PC hop budget: `world/combat/services/movement_budget.py` (`active_combat_participant`,
     `hops_for`, `hops_left`, `spend_combat_hop`), `CombatParticipant.hops_used` reset in
     `begin_declaration_phase`, gated by `CombatMovementPrerequisite` on
@@ -10679,7 +10928,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     participants and opponents; encounter `held_positions` (`enemy_held_places`, the same for
     every viewer); scene `persona_positions[].square_x/square_y`.
   - Frontend: `BattleMap` (SVG) via `CombatTacticalMap`, mounted by `CombatMainMap` as the main
-    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. Detail in
+    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. A pick, and all that
+    `CombatTurnPanel` and the battle page's declaration form hold, belongs to one character and
+    starts afresh when the tab changes to another. Detail in
     `docs/systems/areas.md`, "The battle map drawing".
 - **The waiting strike (#4608, slice 3 of #4576) [BUILT & WIRED]:**
   - Declaration: `declare_await_opening(participant, technique, *, confirm_soulfray_risk)`
@@ -10773,9 +11024,11 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `Technique.hit_narration` / `miss_narration` (#3554, ADR-0272): authored OUTCOME
     head for a technique, `{actor}`/`{target}` required, spliced by
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
+    (a successful technique that deals no damage lands; it is not told as a miss)
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
-    services.py`) raises `ValueError` in `declare_action` when the participant is still
+    services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes
+    through (a maneuver or a flight included), when the participant is still
     holding a not-yet-matured commitment (`resolves_round__gte round_number` — a row
     maturing THIS round still blocks, since maturation only consumes it during
     RESOLVING and declaration only runs during DECLARING; `__gt` alone left that
@@ -10783,19 +11036,20 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     which crashed `resolve_round` on `unique_action_per_participant_per_round` at
     maturation — #2705 adversarial review, Fix 1). Excludes only a TECHNIQUE row with
     `declared_round == round_number` — the current round's own in-progress
-    commitment, which is the re-declaration case handled by
-    `_sync_sustained_technique_declaration`'s delete-then-recreate, not a block. A
+    commitment, which a new declaration replaces (`upsert_round_action` deletes it), not a
+    block. A
     same-round RITUAL row is never excluded that way (Fix 2b): a ritual is declared
-    through `try_declare_sustained_ritual`, not `declare_action`, so there's no sync
-    step here to replace it — one cannot conduct a ritual and also swing a sword the
+    through `try_declare_sustained_ritual`, not `declare_action`, so nothing here
+    replaces it — one cannot conduct a ritual and also swing a sword the
     same round. Structural, not just thematic: `CombatRoundAction`'s
     `unique_action_per_participant_per_round` constraint means a same-round
     declaration on top of a pending commitment would collide with maturation's clone.
-    `_sync_sustained_technique_declaration` runs unconditionally from `declare_action`,
-    deleting any existing same-round **TECHNIQUE-kind** `SustainedAction` first
-    (re-declare replaces, never stacks; scoped to TECHNIQUE since Fix 2a — an unscoped
-    delete used to silently strand a same-round sustained ritual's already-consumed
-    components), then creating a new one only when `technique.windup_rounds > 0`.
+    `upsert_round_action`, which every declaration goes through, deletes any same-round
+    **TECHNIQUE-kind** `SustainedAction` (a new declaration replaces, never stacks; scoped to
+    TECHNIQUE since Fix 2a, because an unscoped delete used to strand a same-round sustained
+    ritual's already-consumed components). `declare_action` then calls
+    `_sync_sustained_technique_declaration`, which creates a new one only when
+    `technique.windup_rounds > 0`.
   - **Declaration (ritual):** `try_declare_sustained_ritual` (`world/combat/
     services.py`), called from `PerformRitualAction.execute()`
     (`actions/definitions/ritual.py`) after components are validated/consumed and
@@ -10973,7 +11227,15 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
 - **API:** `/api/combat/` — GM lifecycle (begin_round, resolve_round, add/remove
   participant, add opponent, pause), player actions (declare, ready, interpose, cover,
   yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley),
-  duel challenge endpoints. **Round combos (#3553):** `available_combos` returns
+  duel challenge endpoints. A player action is the acting character's seat alone
+  (`acting_persona`, #5593), never another character of the account, and a lent NPC's is
+  the borrower's; one with no seat there is refused with 403; `join` needs that character in the
+  scene's room. What a viewer may read
+  also covers every character the account plays or can act as.
+  The inventory list (`GET /api/items/inventory/?character=`) answers a lent NPC's borrower
+  too, because the fight page reads it. `is_participant`, the
+  standoff view, `pending_selections` (a GM still sees all), `declared_set_off` and the
+  absent-duelist flag are read for the acting character's seat. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the
   `bonus_damage`/`bypass_soak` rider and `complete`; `detect_available_combos` is its complete
@@ -11121,13 +11383,27 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   **A challenge is between faces (#5403):** `challenger_persona` and `challenged_persona`
   hold the faces worn when it was sent; the web inbox and `duel` name those faces, and the
   inbox sends a duellist's sheet id only to a viewer who may link the face.
+  **Ending a duel with a player who is away (#5840):** the registry action `yield` is the duel's
+  one button and telnet's `combat yield`. With the other duelist present it is `yield_duel`: they
+  win. With their player away (`duels.duelist_is_away`) it is `end_duel_without_winner`:
+  `ABANDONED`, no `duel_winner`, so no aftermath rolls and no combat statistics, and staked beats
+  take their withdrawal branch. Away is `roster.services.presence.player_is_away`: no session
+  (`players_away`), or every session is quiet (the `afk` marker, or `idle_bucket` not active,
+  which is 15 minutes without input). `EncounterDetailSerializer.other_duelist_away` tells the
+  two duelists only; the panel then reads "End the duel" and sends `end_without_winner`, which
+  the action refuses if the other player is back. Input is a typed line, a websocket
+  `execute_action`, or a REST write (`web.web_input.WebInputMiddleware`, which stamps before the
+  view runs and skips what an open page sends by itself: read marks, the pull lookup and the pull
+  preview). `yield` locks the duel's row first (`duels.lock_unfinished_duel`) and refuses when the
+  duel is already over.
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:
   web `POST /api/combat/duel-challenges/propose_lethal_duel/`
   (`DuelChallengeViewSet.propose_lethal_duel`, gated by `IsEncounterGMOrStaff` — widened
   #3068 from `{"create"}` to also cover this action, same staff-or-scene-GM-or-owner scene
-  gate `CombatEncounterViewSet.create` uses) via the `GMEncounterControls` "Start Lethal
+  gate `CombatEncounterViewSet.create` uses, and held to the GM's danger limit like any
+  encounter risk, `gm.services.danger_problem`, #5729) via the `GMEncounterControls` "Start Lethal
   Duel" dialog (`frontend/src/combat/sections/GMEncounterControls.tsx`); telnet `encounter
   duel <character> <name> <tier> <pool>` (`ProposeLethalDuelAction`,
   `actions/definitions/duels.py`, `src/commands/encounter.py`). The player's accept/decline
@@ -11680,7 +11956,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   via `create_solo_deed` — `_mint_ceremony_deed` takes optional `archetypes`/`scene` kwargs,
   #2361; officiant cut; funeral → `execute_will` NO-OP seam for #1985; WEDDING
   refuses to marry until every `WeddingConsentOffer` is ACCEPTED, then marries the
-  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232);
+  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232).
+  The marriage or the crowning is recorded before the roll and the honors, so a refused rite
+  pays nothing and stays open (#5710);
   CORONATION (open precondition: exactly one honoree holding
   `title`) mints the permanent `Coronation` record; conversion → `convert_public_worship` per
   confirmed honoree, tags the deed with the existing "Treacherous Scandal"
@@ -11816,7 +12094,8 @@ combat, poison, spells, exhaustion, and any damage source.
 
 - **Body carrying (#2852, ADR-0184):** `CarriedBody` (O2O carrier/carried) +
   `carry_services.pick_up_body`/`set_down_body`/`carried_body_follow` (at_post_move hook
-  brings the body along; releases when the carried can act). PC bodies gated on the
+  brings the body along and returns it, so the carrier's arrival settles both their vows; releases
+  when the carried can act). PC bodies gated on the
   `body-handling` consent category (`world.consent.services.body_handling_category`,
   makeover-precedent allowlist default); NPCs open. Robbing a downed body:
   steal-path-only reach widening in `flows.service_functions.inventory`
@@ -12116,7 +12395,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   a skip the pool cannot pay), `credit_scene_depth(scene)` (called from `Scene.finish_scene`;
   first scene together per week, both must have taken part — it reads every `Interaction`
   in the scene, so a say counts as surely as a pose), `advance_tier(*, side,
-  journal_entry)` (cost `xp_per_tier × new tier`), `move_gauges(*, side, amount)`,
+  journal_entry)` (cost `tier_claim_cost(new tier)` = `xp_per_tier × new tier`, sent to the web
+  as the tie's `next_tier_cost`, #5839), `move_gauges(*, side, amount)`,
   `register_grievance`, `apply_relationship_bump`, `apply_affection_shift`,
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
   `mutual_hostile(a_sheet, b_sheet, *, a_face=None, b_face=None)` +
@@ -12232,7 +12512,7 @@ Self-contained game actions that own prerequisites, execution, and events.
 - **Key Classes:** `Action` (base dataclass), `Prerequisite`, `ActionResult`, `ActionAvailability`
 - **Registry:** `get_action(key)`, `get_actions_for_target_type(target_type)`, `ACTIONS_BY_KEY`
 - **Target Types:** `SELF`, `SINGLE`, `AREA`, `FILTERED_GROUP`
-- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
+- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the GM of the room's active scene or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
 - **WORLD_INTERACTION backend (#2503):** a fifth `ActionBackend` (alongside CHALLENGE, COMBAT,
   REGISTRY, SCENE_ADAPTIVE) for bare-object affordances synthesized by `get_available_actions`'s
   second source (see the Mechanics section). `ActionRef` carries `application_id` +
@@ -12360,12 +12640,19 @@ Extensions to Evennia models for additional data storage.
   `SESSION_HANDLER.portal_shutdown()`; the root watchdog starts the unit again on a
   fresh request (ADR-0318). Telnet face `@reboot` (`commands/account/reboot.py`), web
   face the staff console's "Restart game" control. `@shutdown` stays a real shutdown.
+- **`KeepsPrefetchedLists`** (`core.prefetched_lists`, ADR-5771): every `ArxSharedMemoryModel` drops the
+  lists a plain `prefetch_related` keeps, and the parent's side of a one-to-one, when a row in
+  them is written or deleted. A list that is simply a parent's rows needs nothing declared. Two
+  owners that share a row of a many-to-many both show it (`keep_owners_apart`, ADR-5789), and an
+  edit from either side drops the lists on both.
 - **`PrunedCachedProperty`** (`evennia_extensions.cached_property`) — the sanctioned
   `to_attr` target for `Prefetch(to_attr=...)` onto an identity-mapped
   (`SharedMemoryModel`) model; see `evennia_extensions/CACHED_PROPERTY_STANDARD.md`
   and ADR-0298. `PoppedCachedProperty` is the same for a value that is not a list of rows (an object's
   `conditions` handler). Both are read again after the write that dropped them is rolled back (#5642).
   `fill_cold_lists(owners, name, load)` fills one kept list on many owners in one query.
+  `del parent.name` (or `pop_cached_rows(Model, pk, name)`) drops one, and a read in progress
+  on another thread then does not put the old rows back (#5370).
 - **Integrates with:** accounts, characters, Evennia core, codex (`CodexEntry.art`),
   character_creation (`StartingArea.crest_art`, `Beginnings.art`)
 - **Source:** `src/evennia_extensions/`
@@ -12630,7 +12917,11 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   statuses also list rows of uncredited first-party tables whose prose still
   holds the PLACEHOLDER mark (`backlog.uncredited_placeholder_rows`, one
   database-filtered query per table), after the credited rows, linked to
-  their admin forms; no marker field, the text is the signal. See the
+  their admin forms; no marker field, the text is the signal. The queue also marks
+  unwritten rows: `authoring_placeholder_marks` (POST, `admin_authoring_placeholder_marks`)
+  puts PLACEHOLDER in front of a row's `name` or takes it off, through `plan_marks` and
+  `apply_marks` in `web/admin/authoring/placeholder_marks.py`, and leaves out rows found by
+  name ([content-authoring.md](content-authoring.md)). See the
   "Authoring Workbench" section in `src/web/admin/CLAUDE.md`.
 - **Credit on the stock admin is automatic (#5596):** no stock admin form, inline
   row or list page holds the four credit fields. `web/admin/automatic_credit.py`'s
@@ -12671,6 +12962,15 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
 - **Details:** [tuning.md](tuning.md)
 
 ---
+
+### Refusals a player reads
+
+The web client prints the server's refusal as it is, so every refusal is a sentence in plain
+words. `web.api.exceptions.plain_errors` says the REST framework's own sentences ("This field
+is required.", 'Invalid pk "5" - object does not exist.') again with the name of the thing
+("Title is missing."). The exception handler applies it; a view that answers
+`serializer.errors` by hand calls it itself. The client (`frontend/src/lib/errors.ts`) puts no
+field name in front, and reads the sentences of a nested body such as `draft_data`.
 
 ## Player Submissions & Staff Inbox
 
@@ -12787,6 +13087,12 @@ access, no deploy required.
   `mfa-secrets-key` required-content probe. See ADR-0266 (telnet block is a
   second opt-in) and ADR-0267 (dedicated encryption key), and registration.md's
   "Account settings" section for endpoints and runbooks.
+- **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
+  check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
+  `ServerSessionHandler.end_session` ends a session so that the web client stays out.
+- **Checks on what a client sends (#5699):** `evennia_extensions/nicks.py` (nick limits and
+  matching), `server/conf/screen_size.py` (screen size range), and the saved sign-in check in
+  `server/portal/secure_websocket.py`.
 - **Details:** [registration.md](registration.md)
 
 ---
@@ -12817,6 +13123,10 @@ WebSocket-based game interface for MUD interaction.
   open), `CHARACTER_DIED`, `ESTATE_SETTLEMENT_OPENED` and `OOB`.
   `src/web/tests/test_message_type_parity.py` fails when a server type has no case in
   `frontend/src/hooks/types.ts`.
+- **A game Server stopped and started alone:** the Portal keeps the web sockets, but no
+  character is in the world on them. After a cold start `portal_sessions_sync`
+  (`server/conf/sessionhandler.py`) closes each signed-in web socket that holds no
+  character, with no reason, so the client connects again and takes its character up.
 - **Source:** `frontend/src/game/`
 
 ### Roster UI

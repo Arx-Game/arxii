@@ -92,7 +92,8 @@ describe('GalleryPanel', () => {
     stubNetwork([LOOK, PLAIN], true);
     mount({ canManage: true, isOwner: true, viewerIsFriend: true });
     expect(await screen.findByText('Drop pictures here, or click to choose')).toBeInTheDocument();
-    expect(screen.getByText(/2 pictures · 5\.0 MB of 100\.0 MB/)).toBeInTheDocument();
+    expect(screen.getByText('2 pictures')).toBeInTheDocument();
+    expect(screen.getByText('5.0 MB of 100.0 MB')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Adjust crop' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Make profile picture' })).toBeInTheDocument();
   });

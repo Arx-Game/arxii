@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RosterListPage } from './RosterListPage';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { vi } from 'vitest';
@@ -51,6 +52,14 @@ describe('RosterListPage', () => {
     expect(() => {
       renderWithProviders(<RosterListPage />);
     }).not.toThrow();
+  });
+
+  // Regression for #5788. "Other" was offered, and no gender of that key exists.
+  it('offers the genders a new database holds', async () => {
+    renderWithProviders(<RosterListPage />);
+    await userEvent.click(screen.getAllByRole('combobox')[0]);
+    const choices = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(choices).toEqual(['Any', 'Male', 'Female', 'Non-Binary']);
   });
 
   it('renders the lore intro banner', () => {

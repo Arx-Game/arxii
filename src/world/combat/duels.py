@@ -21,12 +21,14 @@ from world.combat.beat_wiring import activate_stakes_for_scene
 from world.combat.cast_seed import _opponent_kwargs_from_sheet
 from world.combat.chosen_ground import compute_on_chosen_ground
 from world.combat.constants import (
+    COMBAT_RISK_TO_LEGEND,
     SIGNIFICANT_NPC_TIERS,
     DuelChallengeStatus,
     EncounterOutcome,
     EncounterType,
     OpponentStatus,
     OpponentTier,
+    ParticipantStatus,
     RiskLevel,
 )
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
@@ -36,10 +38,15 @@ from world.combat.services import (
     add_participant,
     complete_encounter,
 )
+from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
+from world.combat.won_over import hostile_opponents_remain
+from world.roster.services.presence import player_is_away
 from world.scenes.constants import RoundStatus
+from world.standoffs.services.state import begin_round_or_break_standoff
 from world.vitals.services import can_act
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -104,8 +111,8 @@ def create_pvp_duel(
 ) -> CombatEncounter:
     """Set up a symmetric PC-vs-PC duel encounter.
 
-    Creates a DUEL encounter in DECLARING status with two participants and two
-    passive mirror opponents, records risk acknowledgements for both, and
+    Creates a DUEL encounter with two participants and two passive mirror
+    opponents, records risk acknowledgements for both, opens round one and
     returns the encounter.
 
     Args:
@@ -134,7 +141,7 @@ def create_pvp_duel(
         room=room,
         scene=_scene_for_duel(room),
         risk_level=risk_level,
-        status=RoundStatus.DECLARING,
+        status=RoundStatus.BETWEEN_ROUNDS,
     )
     from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
 
@@ -153,6 +160,7 @@ def create_pvp_duel(
     # staked beats on the scene for this party (idempotent while open).
     activate_stakes_for_scene(enc.scene, [challenger_sheet, challenged_sheet])
 
+    begin_round_or_break_standoff(enc, initiated_by_pc_side=None)
     return enc
 
 
@@ -202,7 +210,7 @@ def create_lethal_duel(
         room=room,
         scene=_scene_for_duel(room),
         risk_level=RiskLevel.LETHAL,
-        status=RoundStatus.DECLARING,
+        status=RoundStatus.BETWEEN_ROUNDS,
         on_chosen_ground=compute_on_chosen_ground(room),
     )
     from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
@@ -219,8 +227,20 @@ def create_lethal_duel(
     # #1770 PR4: entering the lethal duel is the stakes commit moment — lock
     # any staked beats on the scene for this party (idempotent while open).
     activate_stakes_for_scene(enc.scene, [pc_sheet])
+    begin_round_or_break_standoff(enc, initiated_by_pc_side=None)
 
     return enc
+
+
+def lethal_duel_problem(user: AccountDB | None) -> str | None:
+    """Why ``user`` may not propose a lethal duel as a GM, or None when they may (#5729).
+
+    A lethal duel is as dangerous as an encounter set to that risk, so the GM's level limits it
+    the same way (``gm.services.danger_problem``). The web and telnet both ask here.
+    """
+    from world.gm.services import danger_problem  # noqa: PLC0415
+
+    return danger_problem(user, COMBAT_RISK_TO_LEGEND[RiskLevel.LETHAL])
 
 
 def create_lethal_duel_challenge(
@@ -313,12 +333,15 @@ def resolve_duel_end(
 
     PvP (mirror surfaces present): a mirror ``CombatOpponent`` IS that PC's body.
     If a mirror is ``DEFEATED`` its mirrored participant is the LOSER and the OTHER
-    participant is the WINNER (``duel_winner`` → winner's sheet, VICTORY).
+    participant is the WINNER (``duel_winner`` → winner's sheet, VICTORY). If one
+    duelist FLED, the one who stayed wins; if both did, nobody wins (FLED).
 
     Lethal PC-vs-NPC (real, non-mirror opponent): if the opponent is ``DEFEATED``
     the PC wins (VICTORY); if the PC participant is down (``not can_act``) the NPC
-    wins (``duel_winner`` stays null, DEFEAT). A still-fighting PC and a still-alive
-    opponent means the duel is ongoing → None.
+    wins (``duel_winner`` stays null, DEFEAT). A PC who fled ends it as FLED with no
+    winner, whether or not the foe left too; a foe who left alone ends it the way any
+    fight ends (``_classify_encounter_outcome``), normally as a VICTORY. A
+    still-fighting PC and a still-alive opponent means the duel is ongoing → None.
 
     Returns the completed encounter, or None if the duel has not ended.
     """
@@ -337,14 +360,9 @@ def resolve_duel_end(
         # PvP: a DEFEATED mirror means its mirrored participant lost.
         defeated_mirror = next((m for m in mirrors if m.status == OpponentStatus.DEFEATED), None)
         if defeated_mirror is None:
-            return None
+            return _end_player_duel_by_flight(encounter)
         loser = defeated_mirror.mirrors_participant
-        winner = (
-            CombatParticipant.objects.filter(encounter=encounter)
-            .exclude(pk=loser.pk)
-            .select_related("character_sheet")
-            .first()
-        )
+        winner = next((d for d in _duelists(encounter) if d.pk != loser.pk), None)
         winner_sheet = winner.character_sheet if winner is not None else None
         return _complete_duel(
             encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
@@ -366,11 +384,77 @@ def resolve_duel_end(
             encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
         )
 
+    if pc is not None and (
+        pc.status == ParticipantStatus.FLED or not hostile_opponents_remain(encounter)
+    ):
+        # A player who fled has not won, though the foe left as well.
+        outcome = (
+            EncounterOutcome.FLED
+            if pc.status == ParticipantStatus.FLED
+            else _classify_encounter_outcome(encounter)
+        )
+        winner_sheet = pc.character_sheet if outcome == EncounterOutcome.VICTORY else None
+        return _complete_duel(encounter, winner_sheet=winner_sheet, outcome=outcome)
+
     if pc is not None and not can_act(pc.character_sheet):
         # PC is down → NPC wins; no PC duel_winner.
         return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.DEFEAT)
 
     return None
+
+
+def _duelists(encounter: CombatEncounter) -> list[CombatParticipant]:
+    """The two players a duel between players is between: those whose bodies it holds."""
+    return list(
+        CombatParticipant.objects.filter(encounter=encounter, mirror_surface__isnull=False)
+        .select_related("character_sheet")
+        .distinct()
+        .order_by("pk")
+    )
+
+
+def _end_player_duel_by_flight(encounter: CombatEncounter) -> CombatEncounter | None:
+    """End a duel between players that somebody fled (#5753), or return None if nobody did."""
+    duelists = _duelists(encounter)
+    if not any(duelist.status == ParticipantStatus.FLED for duelist in duelists):
+        return None
+    stayed = next((d for d in duelists if d.status == ParticipantStatus.ACTIVE), None)
+    if stayed is None:
+        return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.FLED)
+    return _complete_duel(
+        encounter, winner_sheet=stayed.character_sheet, outcome=EncounterOutcome.VICTORY
+    )
+
+
+def other_duelist(participant: CombatParticipant) -> CombatParticipant | None:
+    """The player ``participant`` duels; None in a duel against an enemy the game runs."""
+    duelists = _duelists(participant.encounter)
+    return next((d for d in duelists if d.pk != participant.pk), None)
+
+
+def duelist_is_away(duelist: CombatParticipant) -> bool:
+    """Whether this duelist's player is away, so the other may end the duel (#5840)."""
+    seated = [d.character_sheet for d in _duelists(duelist.encounter)]
+    return player_is_away(duelist.character_sheet, seated=seated)
+
+
+def end_duel_without_winner(encounter: CombatEncounter) -> CombatEncounter:
+    """End a duel between players that one of them is away from: nobody wins (#5840)."""
+    return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.ABANDONED)
+
+
+def lock_unfinished_duel(encounter: CombatEncounter) -> bool:
+    """Lock the duel's row and say whether it is still going on. Call inside a transaction.
+
+    Waits out a round that is resolving. The status comes back as a bare value because a
+    model query hands back the shared cached instance without rereading its fields.
+    """
+    status = (
+        CombatEncounter.objects.select_for_update()
+        .values_list("status", flat=True)
+        .get(pk=encounter.pk)
+    )
+    return status != RoundStatus.COMPLETED
 
 
 def yield_duel(participant: CombatParticipant) -> CombatEncounter:
@@ -382,12 +466,7 @@ def yield_duel(participant: CombatParticipant) -> CombatEncounter:
     """
     encounter = participant.encounter
 
-    other = (
-        CombatParticipant.objects.filter(encounter=encounter)
-        .exclude(pk=participant.pk)
-        .select_related("character_sheet")
-        .first()
-    )
+    other = other_duelist(participant)
     if other is not None:
         # PvP yield: the other duelist wins.
         return _complete_duel(

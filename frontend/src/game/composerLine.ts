@@ -17,27 +17,24 @@
  * | `@` and a command the character has | a command, sent as typed              |
  * | `@` and anything else               | held                                  |
  *
+ * After `@`, the name is the longest name of someone here that the line spells
+ * out in full (`@Ser Aldric nods.`), in any case; when none fits it is one word
+ * (#5703). The server's telnet parser reads a line by the same rule.
+ *
  * In a target list (`@Nyx,@Bob waves`) every name has to be someone here.
- * Nothing is held where `@` addresses nobody (a page, a whisper, a structured
- * say) or while the room is not known yet: there the line is prose, unless its
- * `@` word is a command.
+ * Nothing is held in a say or table talk, where an unknown name is only words,
+ * where `@` addresses nobody (a page, a whisper), or while the room is not known
+ * yet: there the line is prose, unless its `@` word is a command.
  */
 
 /** A name character, as Python's Unicode `\w` plus the hyphen the server's token allows. */
 const NAME_CHARS = '[\\p{L}\\p{N}_-]+';
-/**
- * Mirrors the server's `_TARGET_PREFIX_RE` (`src/commands/parsing.py`): a
- * comma-separated `@name` list, whitespace, then the rest of the line.
- */
-const TARGET_LIST = new RegExp(
-  `^(@${NAME_CHARS}(?:\\s*,\\s*@${NAME_CHARS})*)\\s+([\\s\\S]+)$`,
-  'u'
-);
-/** A leading `@word` with no list after it (`@who`, `@desc/edit here`, `@Nyx`). */
-const LEADING_AT_WORD = new RegExp(`^@(${NAME_CHARS})`, 'u');
+/** One word of a name, read at a given place in the line. */
+const WORD_THERE = new RegExp(NAME_CHARS, 'uy');
+/** What joins two targets (`@Nyx, @Bob`), read at a given place in the line. */
+const NEXT_TARGET = /\s*,\s*@/y;
 const NAME_WORD = new RegExp(NAME_CHARS, 'gu');
 const PLUS_COMMAND = /^\+\p{L}/u;
-const DRAFT_KEPT = 'Your draft is kept.';
 
 export interface ComposerLineContext {
   /**
@@ -47,8 +44,10 @@ export interface ComposerLineContext {
   people: readonly string[] | null;
   /** Every name this character can type a command by (`Session.commandNames`). */
   commandNames: readonly string[];
-  /** Whether `@` addresses people in this mode (pose, emit), so an unknown name is held. */
+  /** Whether `@` addresses people in this mode (pose, emit, say, table talk). */
   addressing: boolean;
+  /** Set where an unknown `@` name is only words (say, table talk): the line is never held. */
+  neverHeld?: boolean;
 }
 
 export type ComposerLine =
@@ -65,15 +64,14 @@ export type ComposerLine =
       spoken: string;
       /**
        * The leading `@` names when the line opens with a list of people here,
-       * once each. The text keeps them: the server resolves names by key, which
-       * the room list does not show, so taking one out could lose it.
+       * once each, as typed. The text keeps them, so a name the server matches to
+       * nobody still reads in the line.
        */
       targets: string[];
     }
   | {
       kind: 'held';
       reason: string;
-      hint: string;
       /**
        * Whether more follows the `@` word. A lone `@wor` at the end of the line may
        * still be mid-word, so the note waits for a send attempt there.
@@ -85,16 +83,88 @@ function prose(socketText: string, spoken = socketText, targets: string[] = []):
   return { kind: 'prose', socketText, spoken, targets };
 }
 
-/** Every way the room list lets a player write a person: each word, or the whole name hyphenated. */
-function personWords(people: readonly string[]): Set<string> {
+/** How the room list writes a mask nobody has seen through: "a man wearing a Stag Mask". */
+const MASK_SHOWN = /^an? \S+ wearing (an? (.+))$/;
+/** How it writes one the viewer has seen through: "Stag Mask (Rook)". */
+const MASK_KNOWN = /^(.+) \((.+)\)$/;
+
+/**
+ * The full names a person answers to: the name the room list shows, and for a mask the names
+ * written inside it, which the server matches too (`compose_sdesc` and
+ * `resolve_display_for_viewer` in `src/world/scenes/persona_display.py`).
+ */
+export function fullNamesOf(people: readonly string[]): string[] {
+  return people.flatMap((person) => {
+    const name = person.trim();
+    const inside = MASK_SHOWN.exec(name) ?? MASK_KNOWN.exec(name);
+    return [name, ...(inside?.slice(1) ?? [])].filter(Boolean);
+  });
+}
+
+/** Every way to write one of these names: whole, whole and hyphenated, or each word. */
+function personWords(fullNames: readonly string[]): Set<string> {
   const words = new Set<string>();
-  for (const person of people) {
-    const name = person.trim().toLowerCase();
-    if (!name) continue;
+  for (const fullName of fullNames) {
+    const name = fullName.toLowerCase();
+    words.add(name);
     words.add(name.replace(/\s+/g, '-'));
     for (const word of name.match(NAME_WORD) ?? []) words.add(word);
   }
   return words;
+}
+
+/** The match of a sticky pattern at `start`, or an empty string. */
+function matchAt(pattern: RegExp, line: string, start: number): string {
+  pattern.lastIndex = start;
+  return pattern.exec(line)?.[0] ?? '';
+}
+
+/** The longest of `names` the line spells out in full from `start`, ending where a word does. */
+function longestSpelled(line: string, start: number, names: readonly string[]): string {
+  let longest = '';
+  for (const name of names) {
+    if (name.length <= longest.length) continue;
+    const end = start + name.length;
+    const spelled = line.slice(start, end);
+    if (spelled.toLowerCase() === name.toLowerCase() && !matchAt(WORD_THERE, line, end)) {
+      longest = spelled;
+    }
+  }
+  return longest;
+}
+
+/**
+ * The names of a leading `@Nyx, @Ser Aldric` list, as typed, or null when the line opens with
+ * none: each the longest full name that fits, else one word. The list ends at a space.
+ * Mirrors the server's `read_target_list` (`src/commands/parsing.py`).
+ */
+function targetNames(line: string, fullNames: readonly string[]): string[] | null {
+  const read: string[] = [];
+  let listed: string[] | null = null;
+  let start = 1;
+  for (;;) {
+    const name = longestSpelled(line, start, fullNames) || matchAt(WORD_THERE, line, start);
+    if (!name) return listed;
+    read.push(name);
+    const end = start + name.length;
+    if (/\s/.test(line.charAt(end))) listed = [...read];
+    const joined = matchAt(NEXT_TARGET, line, end);
+    if (!joined) return listed;
+    start = end + joined.length;
+  }
+}
+
+/**
+ * `draft` with `@name` at its end: the next name of a target list, or a word after the text.
+ * `people` are those here, by the names the room list shows.
+ */
+export function withTargetAdded(draft: string, name: string, people: readonly string[]): string {
+  const text = draft.trim();
+  if (!text) return `@${name}`;
+  const listed = targetNames(`${text} `, fullNamesOf(people)) ?? [];
+  const tidy = (list: string) => list.replace(/\s*,\s*/g, ',');
+  const onlyTargets = tidy(text) === tidy(listed.map((target) => `@${target}`).join(','));
+  return onlyTargets ? `${text}, @${name}` : `${draft} @${name}`;
 }
 
 /** Each name once, compared without case, keeping the first spelling. */
@@ -116,8 +186,7 @@ function joinWithOr(names: string[]): string {
 function heldForWord(word: string, settled: boolean): ComposerLine {
   return {
     kind: 'held',
-    reason: `Nobody called ${word} is here, and you have no ${word} command.`,
-    hint: DRAFT_KEPT,
+    reason: `No one called ${word} is here. There is no ${word} command.`,
     settled,
   };
 }
@@ -128,8 +197,7 @@ function readTargetList(trimmed: string, names: string[], people: Set<string>): 
   if (missing.length === 0) return prose(trimmed, trimmed, uniqueNames(names));
   return {
     kind: 'held',
-    reason: `Nobody called ${joinWithOr(missing)} is here.`,
-    hint: DRAFT_KEPT,
+    reason: `No one called ${joinWithOr(missing)} is here.`,
     settled: true,
   };
 }
@@ -150,12 +218,12 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   const commands = new Set(context.commandNames);
   const isCommand = (name: string) => commands.has(name.toLowerCase());
   // Where `@` addresses nobody, or the room is not known, nobody can be absent.
-  const people = context.addressing && context.people ? personWords(context.people) : null;
+  const here = context.addressing && context.people ? fullNamesOf(context.people) : null;
+  const people = here ? personWords(here) : null;
   const isPerson = (name: string) => people?.has(name.toLowerCase()) ?? false;
 
-  const list = TARGET_LIST.exec(trimmed);
-  const names = list ? list[1].split(',').map((name) => name.trim().slice(1)) : null;
-  const word = names?.[0] ?? LEADING_AT_WORD.exec(trimmed)?.[1];
+  const names = targetNames(trimmed, here ?? []);
+  const word = names?.[0] ?? matchAt(WORD_THERE, trimmed, 1);
   if (!word) return prose(trimmed);
 
   if (!people) {
@@ -163,10 +231,12 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   }
 
   if (names && names.length > 1) {
+    if (context.neverHeld) return prose(trimmed, trimmed, uniqueNames(names.filter(isPerson)));
     return readTargetList(trimmed, names, people);
   }
   if (isPerson(word)) return prose(trimmed, trimmed, names ? [word] : []);
   if (isCommand(word)) return { kind: 'command', line: trimmed };
+  if (context.neverHeld) return prose(trimmed);
   return heldForWord(word, names !== null || trimmed.length > word.length + 1);
 }
 

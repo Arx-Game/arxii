@@ -4,6 +4,7 @@
  * `volatile_objects` payload, and both say who setting the object off would catch.
  */
 
+import { actionRoute } from '@/scenes/actionRoute';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import type { EncounterDetail } from './types';
 
@@ -97,5 +98,5 @@ export function setOffActions(
 
 /** Whether an action belongs to the "Set off" rows rather than the combat techniques. */
 export function isSetOffBackend(action: PlayerAction): boolean {
-  return action.ref.backend === 'world_interaction' || action.ref.backend === 'challenge';
+  return actionRoute(action) === 'resolve';
 }

@@ -285,7 +285,7 @@ class GMQueuePendingClaimsTest(APITestCase):
 
 
 class GMQueueAssignedSessionRequestsTest(APITestCase):
-    """SessionRequests assigned to the GM appear in assigned_session_requests."""
+    """Pending SessionRequests of the GM's stories appear in assigned_session_requests."""
 
     @classmethod
     def setUpTestData(cls):
@@ -299,6 +299,9 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
         )
         cls.chapter = ChapterFactory(story=cls.story, order=1)
         cls.episode = EpisodeFactory(chapter=cls.chapter, order=1)
+        StoryProgressFactory(
+            story=cls.story, character_sheet=cls.char_sheet, current_episode=cls.episode
+        )
         cls.session_req = SessionRequestFactory(
             episode=cls.episode,
             assigned_gm=cls.profile,
@@ -330,8 +333,12 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
         ]:
             assert field in entry, f"Missing field: {field}"
 
-    def test_other_gms_requests_not_included(self):
-        """Sessions assigned to a different GM should not appear."""
+    def test_a_request_that_names_another_gm_still_reaches_the_lead_gm(self):
+        """The GM of the story's table sees each pending request of it (#5764).
+
+        ``assigned_gm`` says who is expected to run the session. It is no reason to keep it
+        from the Lead GM, and after a change of GM it names the old one.
+        """
         other_profile = GMProfileFactory()
         other_req = SessionRequestFactory(
             episode=self.episode,
@@ -342,8 +349,15 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
         response = self.client.get(GM_QUEUE_URL)
         assigned = response.data["assigned_session_requests"]
         req_ids = [r["session_request_id"] for r in assigned]
-        assert other_req.pk not in req_ids
+        assert other_req.pk in req_ids
         other_req.delete()
+
+    def test_another_gms_story_is_not_included(self):
+        """A request of a story at somebody else's table is not in this GM's queue."""
+        account, _profile, _table = _make_lead_gm()
+        self.client.force_authenticate(user=account)
+        response = self.client.get(GM_QUEUE_URL)
+        assert response.data["assigned_session_requests"] == []
 
 
 def _make_ready_story(table):

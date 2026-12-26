@@ -23,7 +23,8 @@ condition counts and anything else it would bring to a Composure roll does not. 
 easier to persuade than Hobb, Sella 6 harder, and Marta (Poise), Oriel (the circlet) and
 Brann (a roll modifier) the same as Hobb. Being persuaded is not Sella's roll, so she is
 still Steeled afterwards and just as hard to persuade a second time. A player character's
-Poise and worn items count in full: see ``test_opposed_difficulty``.
+Poise and worn items count in full: see
+``fuzz/test_obstacle_and_resist_properties``.
 """
 
 from __future__ import annotations

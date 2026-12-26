@@ -128,7 +128,7 @@ describe('ThreadPerksPanel', () => {
     const row = screen.getByTestId('thread-perk-owned-11');
     expect(screen.getByTestId('thread-perk-owned-title')).toHaveTextContent('Ember Marrow');
     expect(screen.getByTestId('thread-perk-staff-name')).toHaveTextContent(
-      'Small Stamina Perk · 12 points'
+      'Small Stamina Perk 12 points'
     );
     expect(screen.getByTestId('thread-perk-staff-description')).toHaveTextContent(
       'What the perk usually looks like.'
@@ -243,7 +243,7 @@ describe('ThreadPerksPanel', () => {
       'Ember Marrow'
     );
     expect(within(upgrade).getByTestId('thread-perk-staff-name')).toHaveTextContent(
-      'Better Small Perk · 1 point'
+      'Better Small Perk 1 point'
     );
     expect(within(upgrade).getByTestId('thread-perk-custom-description')).toHaveTextContent(
       'She wrote this for the perk under it.'

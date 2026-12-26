@@ -415,9 +415,7 @@ class _ANudgeRidesTheHeal(_AHealerAndHerPatients):
 
     def conditions_listed(self, character: ObjectDB, **query: str) -> list[str]:
         """The names the web client's condition list shows ``character``."""
-        response = self.api(self.account_of(character)).get(
-            CONDITIONS_URL, query, HTTP_X_CHARACTER_ID=str(character.pk)
-        )
+        response = self.api_as(character).get(CONDITIONS_URL, query)
         self.assertEqual(response.status_code, 200, response.content)
         return sorted(row["name"] for row in response.json())
 

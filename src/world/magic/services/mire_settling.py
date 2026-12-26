@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from world.magic.models import ResonanceGrant
     from world.magic.models.reflection import Reflection, SettlingRite
 
-_NO_RESONANCE_LINE = "You hold no resonance for your side of the bond to channel, so you earn none."
+_NO_RESONANCE_LINE = "You have no resonance for your side of the bond, so you earn none."
 _FALL_LINE = (
     "Your aura is now predominantly Abyssal, and you have fallen: you can carry no one's sins "
     "until it is predominantly something else."

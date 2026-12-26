@@ -1,7 +1,7 @@
 /**
  * MagicTrainingBlock (#4659): what the chosen Tradition taught the character, spent on
  * Magic skills. The body of the Gift stage's own training funnel step, which carries the
- * "What <Tradition> taught you" heading (`trainingHeading`).
+ * "Training from <Tradition>" heading (`trainingHeading`).
  *
  * Reads `draft.magic_training`: one breakdown line per (distinction, rank) that feeds the
  * pool ("Tradition Training, rank 1"; a one-rank distinction is just its name, "Studious",
@@ -37,10 +37,7 @@ function increaseTitleFor(
   copy: CGExplanations | undefined
 ): string | undefined {
   if (!atCap) return undefined;
-  return (copy?.gift_training_at_cap ?? 'At {max}, the most it can be').replace(
-    '{max}',
-    String(max)
-  );
+  return (copy?.gift_training_at_cap ?? 'Already at {max}').replace('{max}', String(max));
 }
 
 function ledgerRight(over: number, remaining: number, copy: CGExplanations | undefined): ReactNode {
@@ -118,7 +115,7 @@ export function MagicTrainingBlock({ draft }: MagicTrainingBlockProps) {
       <InstrumentFrame
         label={copy?.gift_training_skills ?? 'Magic skills'}
         ledger={{
-          left: copy?.gift_training_spend ?? 'Spend all of it',
+          left: copy?.gift_training_spend ?? 'Spend every point',
           right: ledgerRight(over, remaining, copy),
           over: over > 0 || remaining > 0,
         }}

@@ -199,15 +199,26 @@ export function useDefinerDraft(draftId: number): UseDefinerDraftResult {
   return { draft, set, addKin, updateKin, removeKin, setLand, reset };
 }
 
+type PrincipleAxis = 'mercy' | 'method' | 'status' | 'change' | 'allegiance' | 'power';
+
 /**
  * The definer's whole draft as the nested claim-submission payload (Plan B
  * Task 3's `POST /api/character-creation/drafts/{id}/house-claim/` body,
  * Task 6's review step calls this). `DefinerKin` carries no `basis` field
  * yet — Task 4's shell has no UI for a household position's basis text —
  * so every kin row submits `basis: ''` until a later task adds one.
+ *
+ * The draft may hold answers to another seat's charter: a pick for a question this one does
+ * not ask stays out, and a principle goes up as the slider shows it, inside this charter's
+ * range (#5773).
  */
 export function toClaimPayload(d: DefinerDraft, template: HouseTemplateOption): HouseClaimPayload {
   const patronQuestion = template.charter_questions.find((question) => question.sets_patron);
+  const principle = (axis: PrincipleAxis) =>
+    Math.min(
+      template[`${axis}_max`] ?? 5,
+      Math.max(template[`${axis}_min`] ?? -5, d.principles[axis] ?? 0)
+    );
   return {
     title: d.title_id ?? 0,
     template: template.id,
@@ -219,18 +230,22 @@ export function toClaimPayload(d: DefinerDraft, template: HouseTemplateOption): 
     // The patron question is answered with a god (#5110): its pick goes up as
     // `patron_being_id`, never among the option picks.
     facets: Object.entries(d.facet_picks)
-      .filter(([definitionId]) => Number(definitionId) !== patronQuestion?.id)
+      .filter(([definitionId]) =>
+        template.charter_questions.some(
+          (question) => question.id === Number(definitionId) && !question.sets_patron
+        )
+      )
       .map(([definitionId, options]) => ({
         definition: Number(definitionId),
         options,
       })),
     patron_being_id: patronQuestion ? (d.facet_picks[patronQuestion.id]?.[0] ?? null) : null,
-    mercy: d.principles.mercy ?? 0,
-    method: d.principles.method ?? 0,
-    status: d.principles.status ?? 0,
-    change: d.principles.change ?? 0,
-    allegiance: d.principles.allegiance ?? 0,
-    power: d.principles.power ?? 0,
+    mercy: principle('mercy'),
+    method: principle('method'),
+    status: principle('status'),
+    change: principle('change'),
+    allegiance: principle('allegiance'),
+    power: principle('power'),
     founder_relation: d.founder_relation,
     founder_is_heir: d.founder_is_heir,
     kin: d.kin.map((kin) => ({

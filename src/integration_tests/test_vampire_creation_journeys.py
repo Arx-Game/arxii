@@ -23,6 +23,7 @@ from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
+from world.character_creation.factories import OriginTemplateFactory
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import (
     DEFAULT_STATS,
@@ -322,6 +323,9 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
 
     def test_a_vampire_other_parent_is_named_with_their_life_and_passes_its_colors(self) -> None:
         draft = self._create_base_draft(first_name="Maud", other_parent_name="Corvin")
+        # The page asks for parents on the path of a family of the player's own (#5773).
+        draft.selected_origin_template = OriginTemplateFactory(beginning=self.beginnings)
+        draft.save()
         named = self.client.patch(
             self._url(draft), {"second_parent_species_id": self.vampire.pk}, format="json"
         )

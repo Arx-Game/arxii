@@ -1,7 +1,7 @@
 /**
  * MagicTrainingBlock Component Tests (#4659)
  *
- * The Gift stage's "What <Tradition> taught you" block: the training breakdown,
+ * The Gift stage's "Training from <Tradition>" block: the training breakdown,
  * the spend ledger, and one Magic skill row per skill whose steppers PATCH the
  * whole `draft_data.magic_skills` map.
  */
@@ -80,7 +80,7 @@ describe('MagicTrainingBlock', () => {
     expect(screen.getByText('Fits: Abyssal')).toBeInTheDocument();
     expect(screen.getByText('Magical training')).toBeInTheDocument();
     expect(screen.getByText('50')).toBeInTheDocument();
-    expect(screen.getByText('Spend all of it')).toBeInTheDocument();
+    expect(screen.getByText('Spend every point')).toBeInTheDocument();
     expect(screen.getByText(/Remaining/)).toHaveTextContent('Remaining 0');
     expect(screen.getByText(/Remaining/)).not.toHaveClass('over');
     expect(screen.getByLabelText('Occult')).toHaveTextContent('30');
@@ -116,7 +116,7 @@ describe('MagicTrainingBlock', () => {
     // Occult sits at its max of 30; Ritualism has room and 10 is left.
     const occult = screen.getByRole('button', { name: 'Raise Occult' });
     expect(occult).toBeDisabled();
-    expect(occult).toHaveAttribute('title', 'At 30, the most it can be');
+    expect(occult).toHaveAttribute('title', 'Already at 30');
     expect(screen.getByRole('button', { name: 'Raise Ritualism' })).toBeEnabled();
   });
 
@@ -226,7 +226,7 @@ describe('MagicTrainingBlock', () => {
       expect(screen.getByLabelText('Manifestation')).toHaveTextContent('30');
       const raise = screen.getByRole('button', { name: 'Raise Manifestation' });
       expect(raise).toBeDisabled();
-      expect(raise).toHaveAttribute('title', 'At 30, the most it can be');
+      expect(raise).toHaveAttribute('title', 'Already at 30');
       expect(screen.getByRole('button', { name: 'Raise Theology' })).toBeEnabled();
     });
   });

@@ -250,6 +250,8 @@ class JointTerminalBeatSeamTests(TestCase):
         story.save()
         StoryProgressFactory(story=story, character_sheet=sheet)
         instance, node, picks = self._setup_joint_run(source_beat=beat)
+        instance.current_node = node
+        instance.save(update_fields=["current_node"])
 
         # Every per-attempt perform_check returns success → JointCombine.ANY
         # ⇒ combined success ⇒ terminal route via _combined_route.

@@ -11,6 +11,7 @@ import { RealmThemeProvider } from './components/realm-theme-provider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpProvider } from './help/HelpProvider';
 import App from './App';
+import './fonts.css';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(

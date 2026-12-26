@@ -212,7 +212,7 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     const paid = Object.entries(selectedPulls).filter(([, tier]) => tier > 0);
     if (paid.length === 0) return {};
     if (pullGroup === null) {
-      return { error: 'Thread data is still loading; try again in a moment.' };
+      return { error: 'Threads are still loading. Try again.' };
     }
     const pull: CastPullRequestBody = {
       tier: paid[0][1] as 1 | 2 | 3,

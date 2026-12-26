@@ -146,6 +146,10 @@ jobs:
           # entirely (settings.py only calls sentry_sdk.init() when
           # SENTRY_DSN is non-empty); not in standup.sh's REQUIRED_ARXII.
           ARXII_SENTRY_DSN: ${{ secrets.ARXII_SENTRY_DSN }}
+          # Optional (#5751): who gets the mail about a new application, as
+          # addresses separated by commas. A secret because they are personal.
+          # Empty/unset means no staff mail; not in REQUIRED_ARXII.
+          ARXII_STAFF_NOTIFICATION_EMAILS: ${{ secrets.ARXII_STAFF_NOTIFICATION_EMAILS }}
           # Optional — the gated agent-ops PUBLIC key (a Variable, not a
           # secret: the private half never leaves the operator's machine).
           # Empty/unset means roles/ops_access writes an EMPTY arxops

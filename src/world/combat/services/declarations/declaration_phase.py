@@ -7,22 +7,38 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
+from world.combat.constants import EncounterType, OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
+from world.combat.services.declarations.declaration_validation import (
+    RoundStepRefusedError,
+    fight_moment_sentence,
+)
 from world.combat.services.encounter.bonds import _dissolve_graduated_bonds
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
+from world.combat.services.encounter.going_on import fight_goes_on_by_itself
 from world.combat.services.encounter.pulls import expire_pulls_for_round
+from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from core.identity_map import CacheGuard
 
 
-def begin_declaration_phase(encounter: CombatEncounter) -> None:
+def begin_declaration_phase(
+    encounter: CombatEncounter, *, opened_by_a_person: bool = False
+) -> None:
     """Advance round_number by 1 and set status to DECLARING.
 
     Uses select_for_update to prevent concurrent calls.
-    Raises ValueError if the encounter is not BETWEEN_ROUNDS.
+    Raises RoundStepRefusedError (a ValueError) if the round cannot be opened.
+
+    Every round of every fight opens here, so each has a number and a start time. The first
+    round of a fight that goes on by itself (``fight_goes_on_by_itself``) puts it on Ready
+    pace in place of the default, Timed; Manual, and any pace set after that, is kept. A
+    person who pressed Begin Round (``opened_by_a_person``) runs the fight, so the pace they
+    chose is kept, Timed as well.
+    A round on Ready pace may open with nobody to wait for: everybody is busy with a longer
+    technique, or fell as it opened. That is asked once the opening has committed.
 
     The round opening runs in one transaction. If it raises, the database rolls back and the
     guard puts back only the identity-mapped rows it was told to keep: the encounter, its
@@ -41,10 +57,18 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
     guard.watch_created(CharacterEngagement, DramaticSurgeRecord)
     try:
         with transaction.atomic():
-            _open_round(encounter, guard)
+            _open_round(encounter, guard, opened_by_a_person=opened_by_a_person)
+            notify_encounter_changed_on_commit(encounter)
+            _ask_when_open(encounter)
     except BaseException:
         guard.restore()
         raise
+
+
+def _ask_when_open(encounter: CombatEncounter) -> None:
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(encounter)
 
 
 def _refill_barrier_pools(targets: list) -> None:
@@ -54,7 +78,9 @@ def _refill_barrier_pools(targets: list) -> None:
     refill_barrier_pools(targets)
 
 
-def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa: PLR0915 - one ordered round opening
+def _open_round(  # noqa: PLR0915 - one ordered round opening
+    encounter: CombatEncounter, guard: CacheGuard, *, opened_by_a_person: bool
+) -> None:
     """The round opening itself; ``guard`` keeps each cached row before it changes."""
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
     from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
@@ -63,13 +89,10 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
     guard.keep(enc, encounter)
     if is_in_standoff(enc):
         msg = "The standoff has not broken yet."
-        raise ValueError(msg)
+        raise RoundStepRefusedError(msg)
     if enc.status != RoundStatus.BETWEEN_ROUNDS:
-        msg = (
-            f"Cannot begin declaration phase: encounter status is "
-            f"'{enc.get_status_display()}', expected 'Between Rounds'."
-        )
-        raise ValueError(msg)
+        msg = fight_moment_sentence(enc.status)
+        raise RoundStepRefusedError(msg)
 
     has_opponents = CombatOpponent.objects.filter(
         encounter=enc,
@@ -77,7 +100,7 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
     ).exists()
     if not has_opponents:
         msg = "Cannot begin declaration phase: no active opponents in encounter."
-        raise ValueError(msg)
+        raise RoundStepRefusedError(msg)
 
     # Belt-and-suspenders: reject a lethal PvP duel before declaration advances.
     if enc.encounter_type == EncounterType.DUEL:
@@ -85,10 +108,17 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
 
         assert_duel_lethality_valid(enc)
 
+    if (
+        enc.round_number == 0
+        and enc.pace_mode == PaceMode.TIMED
+        and not opened_by_a_person
+        and fight_goes_on_by_itself(enc)
+    ):
+        enc.pace_mode = PaceMode.READY
     enc.round_number += 1
     enc.status = RoundStatus.DECLARING
     enc.round_started_at = timezone.now()
-    enc.save(update_fields=["round_number", "status", "round_started_at"])
+    enc.save(update_fields=["pace_mode", "round_number", "status", "round_started_at"])
 
     # #3567: a new round burns one tick of the running beat's scene clock. The
     # selector resolves the beat; a scene with no running beat or no open clock
@@ -133,7 +163,10 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
         )
 
     # --- Round-start per-participant upkeep: DoT tick + engagement ensure ---
-    from world.vitals.services import tick_round_for_targets  # noqa: PLC0415
+    from world.vitals.services import (  # noqa: PLC0415
+        count_wakes_of_the_opening,
+        tick_round_for_targets,
+    )
 
     active_participants_start = CombatParticipant.objects.filter(
         encounter=enc,
@@ -146,6 +179,7 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
     start_targets = [p.character_sheet.character for p in active_participants_start]
     start_targets += [opp.objectdb for opp in active_opponents_start if opp.objectdb is not None]
     tick_round_for_targets(start_targets, timing="start")
+    count_wakes_of_the_opening(enc, start_targets)
     _refill_barrier_pools(start_targets)
 
     for p in active_participants_start:

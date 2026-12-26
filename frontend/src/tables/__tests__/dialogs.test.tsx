@@ -7,7 +7,7 @@
  * Tests: open/close, form validation, mutation calls.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -19,6 +19,7 @@ import { LeaveTableDialog } from '../components/LeaveTableDialog';
 import { ArchiveTableDialog } from '../components/ArchiveTableDialog';
 import { InviteToTableDialog } from '../components/InviteToTableDialog';
 import { GMApplicationDialog } from '../components/GMApplicationDialog';
+import { ApiError } from '@/lib/errors';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -79,7 +80,7 @@ describe('TableFormDialog (create)', () => {
   it('opens dialog on trigger click', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -93,7 +94,7 @@ describe('TableFormDialog (create)', () => {
   it('submit button disabled when name is empty', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -114,7 +115,7 @@ describe('TableFormDialog (create)', () => {
 
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -125,15 +126,42 @@ describe('TableFormDialog (create)', () => {
     await user.click(screen.getByRole('button', { name: /create table/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'My New Table', gm: 5 }),
+      { name: 'My New Table', description: '' },
       expect.any(Object)
     );
+  });
+
+  it('shows every refusal, also one about a field the form does not have (#5764)', async () => {
+    vi.mocked(queries.useCreateTable).mockReturnValue({
+      mutate: (_body: unknown, { onError }: { onError: (err: unknown) => void }) =>
+        onError(
+          new ApiError('refused', {
+            status: 400,
+            fieldErrors: { name: ['Too short.'], gm: ['Choose the GM who runs this table.'] },
+          })
+        ),
+      isPending: false,
+    } as unknown as ReturnType<typeof queries.useCreateTable>);
+    const user = userEvent.setup();
+    render(
+      <TableFormDialog mode="create">
+        <button type="button">Create</button>
+      </TableFormDialog>,
+      { wrapper: createWrapper() }
+    );
+
+    await user.click(screen.getByText('Create'));
+    await user.type(screen.getByLabelText(/name \*/i), 'X');
+    await user.click(screen.getByRole('button', { name: /create table/i }));
+
+    expect(screen.getByText('Too short.')).toBeInTheDocument();
+    expect(screen.getByText('Choose the GM who runs this table.')).toBeInTheDocument();
   });
 
   it('closes dialog on cancel', async () => {
     const user = userEvent.setup();
     render(
-      <TableFormDialog mode="create" gmProfileId={5}>
+      <TableFormDialog mode="create">
         <button type="button">Create</button>
       </TableFormDialog>,
       { wrapper: createWrapper() }
@@ -246,8 +274,41 @@ describe('RemoveFromTableDialog', () => {
 // ---------------------------------------------------------------------------
 
 describe('LeaveTableDialog', () => {
+  it('asks which character leaves when two sit at the table, and says a refusal', async () => {
+    const mutateFn = vi.fn();
+    vi.mocked(queries.useLeaveTable).mockReturnValue({
+      mutate: mutateFn,
+      isPending: false,
+    } as unknown as ReturnType<typeof queries.useLeaveTable>);
+    const user = userEvent.setup();
+    render(
+      <LeaveTableDialog
+        tableId={1}
+        tableName="My Table"
+        memberships={[
+          { id: 7, persona_name: 'Ysmay' },
+          { id: 8, persona_name: 'Wick' },
+        ]}
+        open={true}
+        onOpenChange={vi.fn()}
+        onLeft={vi.fn()}
+      />,
+      { wrapper: createWrapper() }
+    );
+
+    const leave = screen.getByRole('button', { name: /leave table/i });
+    expect(leave).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Who leaves'), 'Wick');
+    await user.click(leave);
+    expect(mutateFn).toHaveBeenCalledWith({ membershipId: 8, tableId: 1 }, expect.any(Object));
+
+    act(() => mutateFn.mock.calls[0][1].onError(new Error('You may not do that.')));
+    expect(screen.getByText('You may not do that.')).toBeInTheDocument();
+  });
+
   it('calls leaveTable mutation on confirm', async () => {
     const mutateFn = vi.fn();
+    const onLeft = vi.fn();
     vi.mocked(queries.useLeaveTable).mockReturnValue({
       mutate: mutateFn,
       isPending: false,
@@ -258,9 +319,10 @@ describe('LeaveTableDialog', () => {
       <LeaveTableDialog
         tableId={1}
         tableName="My Table"
-        membershipId={7}
+        memberships={[{ id: 7, persona_name: 'Ysmay' }]}
         open={true}
         onOpenChange={vi.fn()}
+        onLeft={onLeft}
       />,
       { wrapper: createWrapper() }
     );
@@ -268,6 +330,8 @@ describe('LeaveTableDialog', () => {
     await user.click(screen.getByRole('button', { name: /leave table/i }));
 
     expect(mutateFn).toHaveBeenCalledWith({ membershipId: 7, tableId: 1 }, expect.any(Object));
+    act(() => mutateFn.mock.calls[0][1].onSuccess());
+    expect(onLeft).toHaveBeenCalled();
   });
 });
 

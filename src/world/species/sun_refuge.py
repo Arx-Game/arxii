@@ -112,10 +112,8 @@ def flee_to_sun_refuge(character) -> bool:
 
 
 def _in_active_combat(character) -> bool:
-    """Whether the character participates in an uncompleted combat encounter."""
+    """Whether the character fights in a combat that goes on. Whoever left it does not (#5712)."""
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
 
     try:
         sheet = character.character_sheet
@@ -123,6 +121,4 @@ def _in_active_combat(character) -> bool:
         return False
     if sheet is None:
         return False
-    return CombatParticipant.objects.filter(
-        character_sheet=sheet, encounter__completed_at__isnull=True
-    ).exists()
+    return any(seat.encounter.completed_at is None for seat in sheet.cached_combat_participations)

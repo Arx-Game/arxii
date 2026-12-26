@@ -23,6 +23,7 @@ import uuid
 
 from django.db import transaction
 
+from core.message_text import as_written
 from server.reactor_timers import cancel, delay
 from world.areas.services import get_room_profile
 from world.npc_services.models import AssignmentRole, NPCAssignment
@@ -164,12 +165,12 @@ def servant_fetch_item(
     )
 
     servant = find_servant(actor.location)
-    servant_name = servant.get_active_target_name() if servant else "A servant"
+    servant_name = as_written(servant.get_active_target_name()) if servant else "A servant"
 
     # Departure echo.
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
-    item_name = item_instance.display_name
+    item_name = as_written(item_instance.display_name)
     message_location(
         actor_state,
         f"{servant_name} bows and departs to fetch {item_name}.",
@@ -239,7 +240,7 @@ def _complete_item_fetch(
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
-    item_name = item_instance.display_name
+    item_name = as_written(item_instance.display_name)
     message_location(
         actor_state,
         f"{servant_name} returns with {item_name} and hands it to $you().",
@@ -285,14 +286,14 @@ def servant_fetch_outfit(
     )
 
     servant = find_servant(actor.location)
-    servant_name = servant.get_active_target_name() if servant else "A servant"
+    servant_name = as_written(servant.get_active_target_name()) if servant else "A servant"
 
     # Departure echo.
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
     message_location(
         actor_state,
-        f"{servant_name} bows and departs to fetch your {outfit.name}.",
+        f"{servant_name} bows and departs to fetch your {as_written(outfit.name)}.",
     )
 
     # Cancellation token.
@@ -360,7 +361,7 @@ def _complete_outfit_fetch(
     # Arrival echo.
     message_location(
         actor_state,
-        f"{servant_name} returns with your {outfit.name} and helps you change.",
+        f"{servant_name} returns with your {as_written(outfit.name)} and helps you change.",
     )
 
     # Clear token.

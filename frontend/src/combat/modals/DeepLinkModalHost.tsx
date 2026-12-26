@@ -23,6 +23,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { closeDeepLink } from '@/store/deepLinkModalSlice';
@@ -67,7 +68,11 @@ export function DeepLinkModalHost({ encounterId }: DeepLinkModalHostProps) {
         if (!open) dispatch(closeDeepLink());
       }}
     >
-      <DialogContent className="max-w-md" data-testid="deep-link-modal-content">
+      <DialogContent
+        className="max-w-md"
+        data-testid="deep-link-modal-content"
+        {...(current.modal === 'clash' ? NO_DESCRIPTION : {})}
+      >
         {renderContent(current.modal, current.id, encounter)}
       </DialogContent>
     </Dialog>
@@ -92,13 +97,12 @@ function renderContent(
       // annotated with @extend_schema_field(ClashStateSerializer), #2423).
       const clashes = encounter?.clashes ?? [];
       const clash = clashes.find((c) => c.id === id);
-      if (!clash) return <UnavailableContent label={`Clash #${id}`} />;
+      if (!clash) return <UnavailableContent label="Clash" />;
       const opponentName = encounter?.opponents.find((o) => o.id === clash.npc_opponent)?.name;
       return (
         <>
           <DialogHeader>
             <DialogTitle>Clash</DialogTitle>
-            <DialogDescription className="sr-only">Active clash detail</DialogDescription>
           </DialogHeader>
           <ClashCard clash={clash} opponentName={opponentName} />
         </>
@@ -107,7 +111,7 @@ function renderContent(
 
     case 'opponent': {
       const opponent = encounter?.opponents.find((o) => o.id === id);
-      if (!opponent) return <UnavailableContent label={`Opponent #${id}`} />;
+      if (!opponent) return <UnavailableContent label="Opponent" />;
       return (
         <>
           <DialogHeader>
@@ -123,7 +127,7 @@ function renderContent(
 
     case 'participant': {
       const participant = encounter?.participants.find((p) => p.id === id);
-      if (!participant) return <UnavailableContent label={`Participant #${id}`} />;
+      if (!participant) return <UnavailableContent label="Participant" />;
       return (
         <>
           <DialogHeader>
@@ -147,8 +151,8 @@ function renderContent(
       // fallback rather than over-engineering a new fetch path.
       return (
         <DialogHeader>
-          <DialogTitle>{`Combo #${id}`}</DialogTitle>
-          <DialogDescription>Combo details are unavailable here.</DialogDescription>
+          <DialogTitle>Combo</DialogTitle>
+          <DialogDescription>Combo details unavailable.</DialogDescription>
         </DialogHeader>
       );
   }

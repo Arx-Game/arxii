@@ -6,11 +6,11 @@ describe('extractErrorMessage', () => {
     expect(extractErrorMessage(new Error('boom'))).toBe('boom');
   });
   it('falls back for an Error with empty message', () => {
-    expect(extractErrorMessage(new Error(''))).toBe('An unexpected error occurred.');
+    expect(extractErrorMessage(new Error(''))).toBe('Something went wrong.');
   });
   it('falls back for a non-Error value', () => {
-    expect(extractErrorMessage('nope')).toBe('An unexpected error occurred.');
-    expect(extractErrorMessage(undefined)).toBe('An unexpected error occurred.');
+    expect(extractErrorMessage('nope')).toBe('Something went wrong.');
+    expect(extractErrorMessage(undefined)).toBe('Something went wrong.');
   });
   it('uses custom fallback for a non-Error value', () => {
     expect(extractErrorMessage('nope', 'Custom fallback')).toBe('Custom fallback');

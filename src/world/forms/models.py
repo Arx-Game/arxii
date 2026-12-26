@@ -295,7 +295,7 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
         """Replace the options this species may pick for the trait, and drop the cached
         list of them so the next read has the new ones (#5403)."""
         self.allowed_options.set(options)
-        self.__dict__.pop("cached_allowed_options", None)  # noqa: STRING_LITERAL - the cached property's own name
+        del self.cached_allowed_options
 
     def get_available_options(self):
         """

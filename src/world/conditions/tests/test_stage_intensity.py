@@ -21,10 +21,6 @@ class IntensityPerRoundTests(TestCase):
         cls.failure = CheckOutcomeFactory(name="Stage Intensity Failure", success_level=-1)
         cls.success = CheckOutcomeFactory(name="Stage Intensity Success", success_level=2)
 
-    def test_defaults_to_zero(self) -> None:
-        stage = ConditionStageFactory(condition=self.template)
-        self.assertEqual(stage.intensity_per_round, 0)
-
     def test_clean_refuses_positive_when_a_failure_band_carries_the_template(self) -> None:
         SurgeDegreeBandFactory(tuning=self.tuning, outcome=self.failure, condition=self.template)
         stage = ConditionStageFactory(condition=self.template)

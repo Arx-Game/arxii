@@ -222,7 +222,7 @@ class MarkingATarget(JourneyCase):
         result = self.web(self.mira, "combat_mark", opponent_id=self.captain.pk)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, f"'{self.captain.pk}' not found.")
+        self.assertEqual(result.detail.message, "The fight is between rounds.")
         self.assertFalse(CombatMark.objects.exists())
 
     def test_marking_a_fled_bandit_is_refused(self) -> None:
@@ -238,7 +238,7 @@ class MarkingATarget(JourneyCase):
         result = self.web(self.stranger, "combat_mark", opponent_id=self.captain.pk)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, f"'{self.captain.pk}' not found.")
+        self.assertEqual(result.detail.message, "You are not in an active combat round.")
         self.assertFalse(CombatMark.objects.exists())
 
 

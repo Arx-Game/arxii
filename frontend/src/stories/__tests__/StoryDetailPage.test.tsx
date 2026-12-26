@@ -58,6 +58,7 @@ vi.mock('../queries', () => ({
   useContributeToBeat: vi.fn(),
   // Required by BeatRow → MarkBeatDialog for gm_marked beats (Wave 6)
   useMarkBeat: vi.fn(),
+  useSendStoryOOC: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   // Wave 5: ChangeMyGMDialog hooks
   useDetachStoryFromTable: vi.fn(),
   useOfferStoryToGM: vi.fn(),
@@ -94,6 +95,8 @@ const mockStory = {
   updated_at: '2026-04-19T00:00:00Z',
   completed_at: null,
   primary_table: null,
+  progress: null,
+  can_send_ooc: false,
 };
 
 const mockActiveEntry = {
@@ -284,6 +287,56 @@ describe('StoryDetailPage', () => {
     expect(screen.getByText('Personal')).toBeInTheDocument();
   });
 
+  it('names a Secret beat to its GM by what it is about (#5764)', () => {
+    setupMocks();
+    vi.mocked(queries.useBeatList).mockReturnValue({
+      data: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            ...mockBeat,
+            visibility: 'secret',
+            player_hint: '',
+            internal_description: 'The ferryman works for the regent.',
+          },
+        ],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useBeatList>);
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.getAllByText('The ferryman works for the regent.').length).toBeGreaterThan(0);
+    expect(screen.queryByText('(Hidden Beat)')).not.toBeInTheDocument();
+  });
+
+  it('keeps the page when the log, the beats and the dashboard fail to load (#5764)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setupMocks();
+    vi.mocked(queries.useStoryLog).mockImplementation(() => {
+      throw new Error('Failed to load story log 1');
+    });
+    vi.mocked(queries.useBeatList).mockImplementation(() => {
+      throw new Error('Failed to load beats');
+    });
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.getByRole('heading', { name: 'A Knights Tale' })).toBeInTheDocument();
+    expect(screen.getAllByText(/This part did not load/)).toHaveLength(2);
+    expect(queries.useMyActiveStories).toHaveBeenCalledWith({ optional: true });
+  });
+
   it('renders status label from active entry', () => {
     setupMocks();
     renderWithProviders(
@@ -417,4 +470,23 @@ describe('BeatRow outcome states', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     });
   }
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('offers "Send OOC notice" as the server says: %s (#5837)', (canSend, buttons) => {
+    setupMocks();
+    vi.mocked(queries.useStory).mockReturnValue({
+      data: { ...mockStory, primary_table: 4, can_send_ooc: canSend },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useStory>);
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.queryAllByRole('button', { name: 'Send OOC notice' })).toHaveLength(buttons);
+  });
 });

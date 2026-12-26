@@ -95,6 +95,7 @@ _ALL_BLOCKED = (
     "2. ❌ **Re-arms against the live queue**: BLOCKED\n   Needs the secret.\n"
 )
 _ONE_OPEN = _ALL_BLOCKED + "3. ❌ **Pushes only an identical tree**: OPEN\n   Show it.\n"
+_ONE_WAITING = _ALL_BLOCKED + "3. ⏳ **Shows the new button**: WAITING\n   For the pictures.\n"
 
 
 def _run(
@@ -184,6 +185,11 @@ class WatchMergeTests(unittest.TestCase):
         result = _run([_pr(armed=True, comments=[_ANSWER, _ONE_OPEN])])
         self.assertEqual(result.returncode, 10, result.stderr)
         self.assertIn("evidence challenge open", result.stdout)
+
+    def test_a_challenge_waiting_for_the_pictures_needs_an_answer(self) -> None:
+        """Only an answer starts the round that opens the pictures CI took (#5745)."""
+        result = _run([_pr(armed=True, comments=[_ONE_WAITING])], cap=0)
+        self.assertEqual(result.returncode, 10, result.stderr)
 
     def test_an_answered_challenge_keeps_waiting(self) -> None:
         result = _run([_pr(armed=True, threads=[True], comments=[_CHALLENGE, _ANSWER])], cap=0)

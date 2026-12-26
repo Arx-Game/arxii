@@ -1,6 +1,6 @@
 ---
 name: read-gate-reviewer
-description: Checks that a player-facing read of Interaction rows goes through the shared read gate, `InteractionQuerySet.readable_by`, and that no count, badge or chip is built from a query of its own. Use when a diff adds or changes a place that reads, counts, validates against or names Interaction rows for a player (a serializer field, a summary, a badge, an unread count, a reply or nomination check, a REST or WebSocket payload), and when reviewing one. Catches the surface that is correct for the viewer in every test and still shows them a blocked author's pose, name or whisper.
+description: Checks that a player-facing read of Interaction rows goes through the shared read gate, `InteractionQuerySet.readable_by`, and that no count, badge or chip is built from a query of its own. Use when a diff adds a row one player makes and another player must answer, or adds or changes a place that reads, counts, validates against or names Interaction rows for a player (a serializer field, a summary, a badge, an unread count, a reply or nomination check, a REST or WebSocket payload), and when reviewing one. Catches the surface that is correct for the viewer in every test and still shows them a blocked author's pose, name or whisper.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -53,6 +53,14 @@ persona later. `tools/lint_interaction_visible_to.py` rejects a bare `.visible_t
    for a missing one, and a response may carry the writer's name.
 5. **Writes to the shared queryset's callers.** A new caller passing `persona_ids=` of
    its own, or none, changes what "visible" means for that surface.
+
+**Requests one player makes and another answers (#5846).** A block or an IC mute closes
+these too, not only reads of `Interaction`. A new row of this shape (an invitation, offer,
+proposal or ask) asks `block_services.closed_request_targets` in the service both web and
+telnet use, before anything is paid, rolled or written, refuses with
+`NOT_RECEPTIVE_REFUSAL` under the face the sender is shown, and leaves a waiting row out of
+the target's lists (`closed_waiting_ids`). A menu row for it is left out. Report a create
+path that asks none of this. The table of callers is in `docs/systems/consent.md`.
 
 **How to verify.** Do not stop at reading. Find or write the journey: block a face, then
 read the surface as the blocker and as the blocked party; hand the character to a new

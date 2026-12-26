@@ -27,20 +27,35 @@ export function FieldError({
   );
 }
 
-/** The shared `non_field_errors` + `detail` footer every bulletin/table form shows. */
+/**
+ * The shared `non_field_errors` + `detail` footer every bulletin/table form shows.
+ *
+ * A form that names its `shownFields` (the ones it renders a `FieldError` for) also gets
+ * here a refusal about any other field, which would otherwise show nowhere (#5764).
+ */
 export function FormErrors({
   errors,
+  shownFields,
   className = 'text-sm text-destructive',
 }: {
   errors: BulletinFieldErrors;
+  shownFields?: string[];
   className?: string;
 }) {
+  const elsewhere = shownFields
+    ? Object.keys(errors).filter(
+        (field) => !['non_field_errors', 'detail', ...shownFields].includes(field)
+      )
+    : [];
   return (
     <>
       {Array.isArray(errors.non_field_errors) && (
         <p className={className}>{errors.non_field_errors.join(' ')}</p>
       )}
       {typeof errors.detail === 'string' && <p className={className}>{errors.detail}</p>}
+      {elsewhere.map((field) => (
+        <FieldError key={field} errors={errors} field={field} className={className} />
+      ))}
     </>
   );
 }

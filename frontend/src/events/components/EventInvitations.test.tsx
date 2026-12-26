@@ -46,21 +46,6 @@ vi.mock('../queries', () => ({
   searchSocieties: vi.fn(() => Promise.resolve([])),
 }));
 
-vi.mock('@/roster/queries', () => ({
-  useMyRosterEntriesQuery: vi.fn(() => ({
-    data: [
-      {
-        id: 1,
-        name: 'Alice',
-        character_id: 42,
-        profile_picture_url: null,
-        primary_persona_id: 501,
-        active_persona_id: null,
-      },
-    ],
-  })),
-}));
-
 function invitation(overrides: Partial<EventInvitation>): EventInvitation {
   return {
     id: 1,
@@ -69,6 +54,11 @@ function invitation(overrides: Partial<EventInvitation>): EventInvitation {
     target_organization: null,
     target_society: null,
     target_name: 'Bob',
+    event: 1,
+    event_name: 'Masquerade',
+    event_scheduled_real_time: '2026-08-10T20:00:00Z',
+    invited_by_name: 'Host',
+    viewer_character_id: null,
     can_bring_guests: false,
     response: 'pending',
     responded_at: null,
@@ -115,7 +105,7 @@ describe('EventInvitations RSVP (#3069)', () => {
 
   it("shows Accept/Decline on the viewer's own pending persona invitation", () => {
     const event = eventWithInvitations([
-      invitation({ id: 10, target_persona: 501, target_name: 'Alice' }),
+      invitation({ id: 10, viewer_character_id: 42, target_name: 'Alice' }),
     ]);
     render(<EventInvitations event={event} canManage={false} />);
 
@@ -135,7 +125,7 @@ describe('EventInvitations RSVP (#3069)', () => {
 
   it('accepting calls respondToInvitation with the accept verb and refetches', async () => {
     const event = eventWithInvitations([
-      invitation({ id: 12, target_persona: 501, target_name: 'Alice' }),
+      invitation({ id: 12, viewer_character_id: 42, target_name: 'Alice' }),
     ]);
     render(<EventInvitations event={event} canManage={false} />);
 
@@ -147,7 +137,7 @@ describe('EventInvitations RSVP (#3069)', () => {
 
   it('declining calls respondToInvitation with the decline verb', async () => {
     const event = eventWithInvitations([
-      invitation({ id: 13, target_persona: 501, target_name: 'Alice' }),
+      invitation({ id: 13, viewer_character_id: 42, target_name: 'Alice' }),
     ]);
     render(<EventInvitations event={event} canManage={false} />);
 
@@ -159,11 +149,11 @@ describe('EventInvitations RSVP (#3069)', () => {
 
   it('shows the resolved response instead of buttons once already responded', () => {
     const event = eventWithInvitations([
-      invitation({ id: 14, target_persona: 501, target_name: 'Alice', response: 'accepted' }),
+      invitation({ id: 14, viewer_character_id: 42, target_name: 'Alice', response: 'accepted' }),
     ]);
     render(<EventInvitations event={event} canManage={false} />);
 
-    expect(screen.getByText(/you accepted/i)).toBeInTheDocument();
+    expect(screen.getByText(/^accepted$/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
   });
 

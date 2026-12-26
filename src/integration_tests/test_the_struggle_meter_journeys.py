@@ -222,9 +222,7 @@ class BreakingFreeReadsTheMeter(_HeldByACharm):
         ConditionStageFactory(condition=self.charm, stage_order=1, severity_threshold=1)
         ConditionStageFactory(condition=self.charm, stage_order=2, severity_threshold=10)
 
-        response = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        response = self.api_as(self.ysmay).get("/api/conditions/character/")
 
         self.assertEqual(response.status_code, 200, response.content)
         card = next(row for row in response.json() if row["id"] == self.hold.pk)

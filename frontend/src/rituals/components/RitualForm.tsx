@@ -1,3 +1,4 @@
+import { askedFields } from '../answers';
 import { getFieldComponent } from './fields';
 import type { RitualInputSchema } from '../types';
 
@@ -8,6 +9,8 @@ export interface RitualFormProps {
   disabled?: boolean;
   /** Active character_sheet_id for the performance; passed through to fields. */
   characterSheetId?: number;
+  /** Answers given outside this form that its fields may depend on. */
+  otherValues?: Record<string, string | number | null>;
 }
 
 export function RitualForm({
@@ -16,6 +19,7 @@ export function RitualForm({
   onChange,
   disabled,
   characterSheetId,
+  otherValues,
 }: RitualFormProps) {
   const handleFieldChange = (fieldName: string, newValue: string | number | null) => {
     const updatedValues = { ...values, [fieldName]: newValue };
@@ -24,7 +28,7 @@ export function RitualForm({
 
   return (
     <div className="space-y-4">
-      {schema.fields.map((field) => {
+      {askedFields(schema.fields, values).map((field) => {
         const FieldComponent = getFieldComponent(field.type);
         const fieldValue = values[field.name] ?? null;
 
@@ -35,7 +39,7 @@ export function RitualForm({
             value={fieldValue}
             onChange={(newValue) => handleFieldChange(field.name, newValue)}
             disabled={disabled}
-            formValues={values}
+            formValues={{ ...otherValues, ...values }}
             characterSheetId={characterSheetId}
           />
         );

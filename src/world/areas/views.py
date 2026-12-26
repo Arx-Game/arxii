@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from evennia_extensions.models import RoomProfile
+from world.apartments.doors import without_apartments
 from world.areas.constants import GridOrigin
 from world.areas.filters import AreaFilter, FeatureTypeFilter, RoomProfileFilter
 from world.areas.models import Area
@@ -100,9 +101,10 @@ class RoomProfileViewSet(ReadOnlyModelViewSet):
     pagination_class = RoomPagination
 
     def get_queryset(self) -> QuerySet[RoomProfile]:
+        # A room staff have not published yet is a draft: not even its name is shown (#5866).
         return (
-            RoomProfile.objects.filter(
-                is_public=True,
+            without_apartments(
+                RoomProfile.objects.filter(is_public=True, published_at__isnull=False)
             )
             .exclude(area__origin=GridOrigin.STORY)
             .select_related("objectdb", "area")

@@ -92,7 +92,7 @@ export function BoardPanel({ boardId, boardName, characterId }: BoardPanelProps)
   return (
     <div className="border-b px-3 py-2">
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase text-muted-foreground">{boardName}</span>
+        <span className="section-label">{boardName}</span>
         {characterId != null && (
           <Button
             variant="ghost"

@@ -144,7 +144,7 @@ class StrikingFeatureApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.targets = make_quality_targets()
-        cls.user = get_user_model().objects.create_user(username="striking", password="pw")
+        cls.user = AccountFactory(username="striking")
         cls.eyes = FormTraitFactory(name="eye_color", display_name="Eye Color")
         cls.grey = FormTraitOptionFactory(trait=cls.eyes, name="grey", display_name="Grey")
         cls.horns = FormTraitFactory(name="horn_shape", display_name="Horn Shape")

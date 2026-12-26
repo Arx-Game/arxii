@@ -597,6 +597,12 @@ class ANotableFoeSeenThroughRealRounds(_Village):
             sheets=[p.sheet_data for p in players], room=self.hall
         )
         encounter = scenario.encounter
+        # A GM runs the scene, so the test opens and resolves each round itself (#5753).
+        SceneParticipationFactory(
+            scene=encounter.scene,
+            account=self.account_of(self.make_player("Marta", room=self.hall)),
+            is_gm=True,
+        )
         encounter.risk_level = "extreme"
         encounter.save(update_fields=["risk_level"])
         boss = scenario.opponent

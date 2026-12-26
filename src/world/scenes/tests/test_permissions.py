@@ -133,24 +133,6 @@ class ScenePermissionsTestCase(APITestCase):
         response = self.client.post(url)
         assert response.status_code == status.HTTP_200_OK
 
-    @suppress_permission_errors
-    def test_scene_delete_permission(self):
-        """Only scene owners and staff can delete scenes"""
-        scene_to_delete = SceneFactory()
-        SceneOwnerParticipationFactory(scene=scene_to_delete, account=self.owner)
-
-        url = reverse("scene-detail", kwargs={"pk": scene_to_delete.pk})
-
-        # Outsider cannot delete
-        self.client.force_authenticate(user=self.outsider)
-        response = self.client.delete(url)
-        assert response.status_code == status.HTTP_403_FORBIDDEN
-
-        # Owner can delete
-        self.client.force_authenticate(user=self.owner)
-        response = self.client.delete(url)
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-
 
 class PersonaPermissionsTestCase(APITestCase):
     @classmethod

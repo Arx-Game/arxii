@@ -1,4 +1,5 @@
 import { threadMixInWords } from '../../burn';
+import { TARGET_KIND_LABELS } from '../../targetKinds';
 import type { Thread, ThreadHubSummary } from '../../types';
 import { ThreadStateBadge } from './ThreadStateBadge';
 
@@ -48,7 +49,7 @@ export function ThreadCard({ thread, summary, onClick }: ThreadCardProps) {
           <div className="flex items-center gap-2">
             <span className="truncate font-medium">{displayName}</span>
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-              {thread.target_kind}
+              {TARGET_KIND_LABELS[thread.target_kind]}
             </span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

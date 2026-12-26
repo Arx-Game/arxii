@@ -12,6 +12,7 @@
 import { useEffect } from 'react';
 import { CodexLine, Entry, EntryDoors, EntryList } from '../../folio';
 import { useCGExplanations, useCGGifts, useUpdateDraft } from '../../queries';
+import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import type { CharacterDraft } from '../../types';
 
 interface GiftSelectorProps {
@@ -42,6 +43,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
     });
   };
 
+  const readOnly = useReadOnlyStage();
   // Clear a stale gift pick (and its now-orphaned technique picks) once the
   // fetched gift list has settled and no longer contains it — e.g. after a
   // tradition switch, the previously chosen gift may not belong to the new
@@ -50,7 +52,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   // cached list while a refetch (triggered by the tradition switch) is
   // still in flight.
   useEffect(() => {
-    if (isFetching || !gifts) return;
+    if (readOnly || isFetching || !gifts) return;
     if (selectedGiftId === null) return;
     if (gifts.some((gift) => gift.id === selectedGiftId)) return;
     updateDraft.mutate({
@@ -66,11 +68,11 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   }, [gifts, isFetching]);
 
   if (!draft.selected_tradition) {
-    return <p className="ledger-line">Select a tradition above to see your gifts.</p>;
+    return <p className="ledger-line">No tradition chosen.</p>;
   }
 
   if (!draft.selected_path) {
-    return <p className="ledger-line">Select a Path in the Path stage to see available gifts.</p>;
+    return <p className="ledger-line">No Path chosen.</p>;
   }
 
   if (isLoading) {
@@ -82,7 +84,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   }
 
   if (!gifts || gifts.length === 0) {
-    return <p className="ledger-line">No gifts are available for your tradition and path.</p>;
+    return <p className="ledger-line">No gifts for this tradition and Path.</p>;
   }
 
   return (

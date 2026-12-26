@@ -10,7 +10,7 @@ from actions.errors import TARGET_INVALID_MESSAGE, TARGET_UNAVAILABLE_MESSAGE
 
 
 class TreatmentError(Exception):
-    user_message = "Treatment failed."
+    user_message = "The treatment did not work."
 
 
 class TreatmentTargetMismatch(TreatmentError):

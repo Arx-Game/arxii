@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.projects.constants import (
+    TIERED_PERIOD_KINDS,
     CompletionMode,
     ContributionKind,
     ProjectStatus,
@@ -21,7 +22,7 @@ from world.projects.constants import (
 from world.projects.models import Contribution, ContributionMethod, Project
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     from evennia.objects.models import ObjectDB
 
@@ -35,6 +36,48 @@ logger = logging.getLogger(__name__)
 
 class ProjectNotActiveError(ValueError):
     """Raised when a contribution targets a project that's not ACTIVE."""
+
+
+def open_project(
+    *,
+    kind: str,
+    owner_persona: Persona,
+    lasts: timedelta,
+    threshold_target: int | None,
+    description: str = "",
+) -> Project:
+    """Open a project now. It can be funded at once, and it ends when ``lasts`` has passed.
+
+    Every running project is created here (#5685). A row created by hand starts PLANNING,
+    which ``add_contribution`` refuses and ``scan_active_projects`` never reads, so this
+    function sets the status, ``started_at`` and ``time_limit`` and accepts none of them. The
+    kind decides the completion mode (``TIERED_PERIOD_KINDS``).
+    The one other writer is ``staff_install_feature``, whose row is COMPLETED from the start.
+
+    ``threshold_target`` has no default, because a SINGLE_THRESHOLD project without one never
+    finishes; ``Project.clean`` refuses it here with a ``ValidationError``. Pass ``None`` only
+    for a TIERED_PERIOD project with no target.
+
+    The caller then creates the kind's own details row.
+    """
+    now = timezone.now()
+    project = Project(
+        kind=kind,
+        completion_mode=(
+            CompletionMode.TIERED_PERIOD
+            if kind in TIERED_PERIOD_KINDS
+            else CompletionMode.SINGLE_THRESHOLD
+        ),
+        status=ProjectStatus.ACTIVE,
+        owner_persona=owner_persona,
+        started_at=now,
+        time_limit=now + lasts,
+        threshold_target=threshold_target,
+        description=description,
+    )
+    project.clean()
+    project.save()
+    return project
 
 
 @transaction.atomic

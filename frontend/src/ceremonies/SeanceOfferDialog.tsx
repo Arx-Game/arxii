@@ -41,9 +41,7 @@ export function SeanceOfferDialog({ offer, open, onOpenChange }: SeanceOfferDial
         <DialogHeader>
           <DialogTitle>A seance calls for {offer.honoree_name}</DialogTitle>
           <DialogDescription>
-            A rite is underway at {offer.ceremony_location_name}, calling {offer.honoree_name}
-            &apos;s voice back for as long as it stays open. Accepting lets you answer; declining
-            leaves the rite unanswered.
+            The rite is at {offer.ceremony_location_name}. You can answer until it closes.
           </DialogDescription>
         </DialogHeader>
 
@@ -53,7 +51,7 @@ export function SeanceOfferDialog({ offer, open, onOpenChange }: SeanceOfferDial
             data-testid="seance-offer-respond-error"
             className="rounded-md border border-red-600/60 bg-red-950/40 p-3 text-sm font-medium text-red-200"
           >
-            {respond.error?.message || 'Your answer did not land; please try again.'}
+            {respond.error?.message || 'Your answer was not sent. Try again.'}
           </div>
         ) : null}
 

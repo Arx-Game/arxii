@@ -1,15 +1,22 @@
 """Typed exceptions for the covenants app."""
 
-from typing import ClassVar
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar
+
+from world.covenants.constants import CovenantType
+
+if TYPE_CHECKING:
+    from world.covenants.models import Covenant
 
 
 class CovenantError(Exception):
     """Base for covenant typed exceptions."""
 
-    user_message: str = "An unexpected covenant error occurred."
+    user_message: str = "That did not work for this covenant."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "An unexpected covenant error occurred.",
+            "That did not work for this covenant.",
         }
     )
 
@@ -29,10 +36,10 @@ class SwornFaceError(CovenantError):
     """Raised when a vow would be sworn under a face that cannot carry it (#4208):
     another character's persona, or a temporary mask the character will drop."""
 
-    user_message = "A vow needs a face you keep: your own, or an established one."
+    user_message = "Swear a vow as yourself or as an established persona."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "A vow needs a face you keep: your own, or an established one.",
+            "Swear a vow as yourself or as an established persona.",
         }
     )
 
@@ -55,10 +62,10 @@ class CovenantMemberBlockError(CovenantError):
 class CovenantFormationError(CovenantError):
     """Base for covenant formation failures."""
 
-    user_message = "Covenant formation failed."
+    user_message = "The covenant was not formed."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Covenant formation failed.",
+            "The covenant was not formed.",
         }
     )
 
@@ -92,10 +99,10 @@ class DuplicateFounderError(CovenantFormationError):
 class BattleBindingRequiredError(CovenantFormationError):
     """Raised when a BATTLE covenant is created without specifying a battle_binding."""
 
-    user_message = "A Battle covenant must specify a battle_binding (standing or campaign)."
+    user_message = "Choose whether the Battle covenant is standing or for a campaign."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "A Battle covenant must specify a battle_binding (standing or campaign).",
+            "Choose whether the Battle covenant is standing or for a campaign.",
         }
     )
 
@@ -103,10 +110,10 @@ class BattleBindingRequiredError(CovenantFormationError):
 class BattleBindingNotAllowedError(CovenantFormationError):
     """Raised when a non-BATTLE covenant is created with a battle_binding set."""
 
-    user_message = "Only Battle covenants may set a battle_binding."
+    user_message = "Only a Battle covenant can be set as standing or campaign."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Only Battle covenants may set a battle_binding.",
+            "Only a Battle covenant can be set as standing or campaign.",
         }
     )
 
@@ -114,10 +121,10 @@ class BattleBindingNotAllowedError(CovenantFormationError):
 class CampaignStoryNotAllowedError(CovenantFormationError):
     """Raised when a non-CAMPAIGN covenant is given a campaign_story link."""
 
-    user_message = "Only CAMPAIGN battle covenants may set a campaign_story."
+    user_message = "Only a campaign Battle covenant can have a campaign story."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Only CAMPAIGN battle covenants may set a campaign_story.",
+            "Only a campaign Battle covenant can have a campaign story.",
         }
     )
 
@@ -125,10 +132,10 @@ class CampaignStoryNotAllowedError(CovenantFormationError):
 class CourtLeaderRequiredError(CovenantFormationError):
     """Raised when a COURT covenant is created without specifying a leader."""
 
-    user_message = "A Court covenant must specify a leader."
+    user_message = "Choose a leader for the Court covenant."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "A Court covenant must specify a leader.",
+            "Choose a leader for the Court covenant.",
         }
     )
 
@@ -136,23 +143,27 @@ class CourtLeaderRequiredError(CovenantFormationError):
 class CourtLeaderNotAllowedError(CovenantFormationError):
     """Raised when a non-COURT covenant is created with a leader set."""
 
-    user_message = "Only Court covenants may set a leader."
+    user_message = "Only a Court covenant can have a leader."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Only Court covenants may set a leader.",
+            "Only a Court covenant can have a leader.",
         }
     )
 
 
 class CovenantEngagementPrerequisiteNotMetError(CovenantError):
-    """Raised when attempting scene engagement without members present."""
+    """A vow asked to engage where its covenant does not hold it."""
 
-    user_message = "No covenant members present to engage with."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {
-            "No covenant members present to engage with.",
-        }
-    )
+    user_message = "You can engage this vow only in a scene with another member of the covenant."
+    court_message = "You can engage this vow only while you are on your Court's business."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message, court_message})
+
+    @classmethod
+    def message_for(cls, covenant: Covenant) -> str:
+        """What this kind of covenant asks for, the same wherever its member stands."""
+        if covenant.covenant_type == CovenantType.COURT:
+            return cls.court_message
+        return cls.user_message
 
 
 class CovenantNameConflictError(CovenantError):
@@ -164,6 +175,61 @@ class CovenantNameConflictError(CovenantError):
             "A covenant with that name already exists.",
         }
     )
+
+
+class CovenantNameTooLongError(CovenantError):
+    """Raised when a covenant is founded with a name longer than the column holds (#5765)."""
+
+    user_message = "A covenant's name can have up to 120 characters. Choose a shorter one."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class AlreadyCovenantMemberError(CovenantError):
+    """Raised when somebody who is already a full member is inducted again (#5765)."""
+
+    user_message = (
+        "Only someone who is not yet a full member can be inducted. "
+        "Invite someone else, or wait until they accept."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class OneInductionAtATimeError(CovenantError):
+    """Raised when an induction invites two people who are not full members (#5765)."""
+
+    user_message = (
+        "An induction takes in one new member. "
+        "Invite each of the others to an induction of their own."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class CommandSeatTakenError(CovenantError):
+    """Raised when two holders of a seat for one would both rise to the banners (#5765)."""
+
+    user_message = (
+        "Only one Supreme Commander and one Champion can answer the banners. "
+        "Cancel this ritual and begin again without the second one."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class SupremeCommanderEngagedError(CommandSeatTakenError):
+    """Raised when a second Supreme Commander of a covenant engages (#5794)."""
+
+    user_message = (
+        "Only one Supreme Commander can be engaged at a time. Ask the other one to disengage first."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class ChampionEngagedError(CommandSeatTakenError):
+    """Raised when a second Champion of a covenant engages (#5794)."""
+
+    user_message = (
+        "Only one Champion can be engaged at a time. Ask the other one to disengage first."
+    )
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 
 class CovenantRiteError(CovenantError):
@@ -221,13 +287,24 @@ class NotAStandingBattleCovenantError(CovenantError):
     )
 
 
+class NotACovenantMemberError(CovenantError):
+    """Raised when someone outside a covenant leads a rite only its members may (#5034)."""
+
+    user_message = "You are not a member of this covenant."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
+        {
+            "You are not a member of this covenant.",
+        }
+    )
+
+
 class CovenantNotDormantError(CovenantError):
     """Raised when a rise ritual targets a covenant that is not dormant."""
 
-    user_message = "This covenant is already risen — it cannot be called to banners again."
+    user_message = "This covenant has already risen, so you cannot call its banners again."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "This covenant is already risen — it cannot be called to banners again.",
+            "This covenant has already risen, so you cannot call its banners again.",
         }
     )
 
@@ -235,10 +312,10 @@ class CovenantNotDormantError(CovenantError):
 class CovenantExitError(CovenantError):
     """Base for covenant exit (leave/kick) failures."""
 
-    user_message = "This covenant action is not allowed."
+    user_message = "You cannot do that in this covenant."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "This covenant action is not allowed.",
+            "You cannot do that in this covenant.",
         }
     )
 
@@ -366,10 +443,10 @@ class MentorBondError(CovenantError):
     max_sidekicks_per_mentor cap exceeded.
     """
 
-    user_message = "The Mentor's Vow bond cannot be established."
+    user_message = "The Mentor's Vow cannot be made."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "The Mentor's Vow bond cannot be established.",
+            "The Mentor's Vow cannot be made.",
         }
     )
 
@@ -415,10 +492,10 @@ class SecondaryVowThreadExceedsPrimaryError(CovenantError):
 class MinorStandingRequiresSecondaryEngageError(CovenantError):
     """A MINOR-standing membership may only engage the secondary lane (#2992)."""
 
-    user_message = "A minor member's vow only ever burns in the secondary lane."
+    user_message = "A minor member can engage a vow only as a secondary vow."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "A minor member's vow only ever burns in the secondary lane.",
+            "A minor member can engage a vow only as a secondary vow.",
         }
     )
 
@@ -437,10 +514,10 @@ class MinorStandingDuranceOnlyError(CovenantError):
 class CourtPactExistsError(CovenantError):
     """Raised when swearing a Court pact that already exists (active pact for the same pair)."""
 
-    user_message = "An active Court pact already exists for this servant in this covenant."
+    user_message = "This servant already has a Court pact in this covenant."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "An active Court pact already exists for this servant in this covenant.",
+            "This servant already has a Court pact in this covenant.",
         }
     )
 
@@ -469,10 +546,10 @@ class CourtGrantNotMonotonicError(CovenantError):
     rejects any new_cap below the pact's current granted_pull_cap.
     """
 
-    user_message = "A Court master's word cannot be taken back — the grant can only rise."
+    user_message = "A Court master cannot take back promised power. The grant can only go up."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "A Court master's word cannot be taken back — the grant can only rise.",
+            "A Court master cannot take back promised power. The grant can only go up.",
         }
     )
 

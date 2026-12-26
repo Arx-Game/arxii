@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import F
 
+from core.message_text import as_written
 from world.checks.services import difficulty_points, difficulty_step_points, load_difficulty_tables
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.types import DramaticSurgeBeat, EscalationTickResult
@@ -412,7 +413,7 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             encounter=encounter, narration=narration, target_personas=[], on_created=on_created
         )
     elif narration and encounter.room is not None:
-        encounter.room.msg_contents(narration)
+        encounter.room.msg_contents(as_written(narration))
 
     return DramaticSurgeBeat(
         participant=participant,

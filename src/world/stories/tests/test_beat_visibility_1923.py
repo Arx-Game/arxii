@@ -84,12 +84,13 @@ class BeatListVisibilityTest(APITestCase):
         assert self.private_secret_beat.id not in beat_ids
 
     def test_owner_can_list_private_story_beats(self):
-        """The story owner sees non-SECRET beats of their private story."""
+        """The story owner sees every beat of their private story, SECRET ones too (#5764)."""
         self.client.force_authenticate(user=self.owner)
         response = self.client.get(reverse("beat-list"))
         assert response.status_code == status.HTTP_200_OK
         beat_ids = {b["id"] for b in response.data["results"]}
         assert self.private_visible_beat.id in beat_ids
+        assert self.private_secret_beat.id in beat_ids
 
     def test_participant_can_list_private_story_beats(self):
         """An active participant sees non-SECRET beats of the private story."""
@@ -110,9 +111,9 @@ class BeatListVisibilityTest(APITestCase):
 
     # --- SECRET beat exclusion -------------------------------------------
 
-    def test_non_staff_never_sees_secret_beats(self):
-        """SECRET beats are excluded from list for every non-staff viewer."""
-        for user in (self.owner, self.participant):
+    def test_a_player_never_sees_secret_beats(self):
+        """SECRET beats are excluded from list for everybody who does not run the story."""
+        for user in (self.outsider, self.participant):
             self.client.force_authenticate(user=user)
             response = self.client.get(reverse("beat-list"))
             beat_ids = {b["id"] for b in response.data["results"]}

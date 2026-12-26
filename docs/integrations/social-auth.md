@@ -69,12 +69,12 @@ Only providers with valid credentials will appear in the UI.
 
 For local development with ngrok:
 ```
-https://YOUR-NGROK-URL.ngrok-free.app/api/auth/browser/v1/auth/provider/callback
+https://YOUR-NGROK-URL.ngrok-free.app/accounts/google/login/callback/
 ```
 
 For production:
 ```
-https://yoursite.org/api/auth/browser/v1/auth/provider/callback
+https://yoursite.org/accounts/google/login/callback/
 ```
 
 ---
@@ -98,12 +98,12 @@ Add these under **OAuth2 > General > Redirects**:
 
 For local development with ngrok:
 ```
-https://YOUR-NGROK-URL.ngrok-free.app/api/auth/browser/v1/auth/provider/callback
+https://YOUR-NGROK-URL.ngrok-free.app/accounts/discord/login/callback/
 ```
 
 For production:
 ```
-https://yoursite.org/api/auth/browser/v1/auth/provider/callback
+https://yoursite.org/accounts/discord/login/callback/
 ```
 
 ---
@@ -128,12 +128,12 @@ https://yoursite.org/api/auth/browser/v1/auth/provider/callback
 
 For local development with ngrok:
 ```
-https://YOUR-NGROK-URL.ngrok-free.app/api/auth/browser/v1/auth/provider/callback
+https://YOUR-NGROK-URL.ngrok-free.app/accounts/facebook/login/callback/
 ```
 
 For production:
 ```
-https://yoursite.org/api/auth/browser/v1/auth/provider/callback
+https://yoursite.org/accounts/facebook/login/callback/
 ```
 
 #### Facebook-Specific Notes
@@ -149,31 +149,41 @@ https://yoursite.org/api/auth/browser/v1/auth/provider/callback
 
 Use `arx ngrok` to create a tunnel for OAuth callback testing.
 
+The server builds the redirect URI from the address and the scheme of the request it gets
+(#5788). The tunnel has to lead to Django on port 4001: the Vite server on port 3000 sends
+only `/api` on, and changes the host. Django also has to read the scheme from the tunnel,
+or the URI it sends begins with `http://`. For the test, put this line in
+`src/server/conf/secret_settings.py`, as production does:
+
+```python
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+```
+
 ### Quick Start
 
 ```bash
 # Start ngrok tunnel (auto-updates .env files)
-arx ngrok
+arx ngrok --port 4001
 
 # Check current ngrok URL
 arx ngrok --status
 
 # Force restart with new URL
-arx ngrok --force
+arx ngrok --port 4001 --force
 ```
 
 ### Testing Workflow
 
-1. **Start ngrok**: `arx ngrok`
+1. **Start ngrok**: `arx ngrok --port 4001`
 2. **Note the URL**: e.g., `https://abc123.ngrok-free.app`
 3. **Update provider redirect URIs** in each provider's console:
    ```
-   https://abc123.ngrok-free.app/api/auth/browser/v1/auth/provider/callback
+   https://abc123.ngrok-free.app/accounts/<google|discord|facebook>/login/callback/
    ```
 4. **Start the servers**:
    ```bash
+   just fe-build    # Frontend, which the backend then serves
    arx start        # Backend
-   pnpm dev         # Frontend (in frontend/ directory)
    ```
 5. **Test the flow**:
    - Visit `https://abc123.ngrok-free.app`
@@ -186,7 +196,7 @@ arx ngrok --force
 | Issue | Solution |
 |-------|----------|
 | "Redirect URI mismatch" | Update provider console with current ngrok URL |
-| ngrok URL changed | Run `arx ngrok --force` and update provider consoles |
+| ngrok URL changed | Run `arx ngrok --port 4001 --force` and update provider consoles |
 | CORS errors | Ensure `FRONTEND_URL` in `.env` matches ngrok URL |
 | Cookies not set | Check browser allows third-party cookies for ngrok |
 
@@ -199,22 +209,25 @@ arx ngrok --force
 ```
 User clicks "Login with Google"
     ↓
-Frontend calls initiateSocialLogin()
-    ↓
-Redirects to /api/auth/browser/v1/auth/provider/redirect
+initiateSocialLogin() posts a form to
+/api/auth/browser/v1/auth/provider/redirect
     ↓
 Django Allauth redirects to Google
     ↓
 User authenticates with Google
     ↓
-Google redirects to /api/auth/browser/v1/auth/provider/callback
+Google redirects to /accounts/<provider>/login/callback/
     ↓
 Django Allauth creates/links account
     ↓
-Redirects to frontend /auth/callback
+Redirects to frontend /auth/callback?next=<the page that was asked for>
     ↓
-Frontend fetches user data and updates state
+Frontend fetches user data and opens that page
 ```
+
+When nobody is signed in yet, the frontend reads the waiting step from
+`/api/auth/browser/v1/auth/session`. It then shows the form for the two-factor code, or the page
+that sends the verification mail again.
 
 ### Key Files
 

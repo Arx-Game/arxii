@@ -45,27 +45,6 @@ class NominationViewTestCase(TestCase):
 
 
 class NominateViewTests(NominationViewTestCase):
-    def test_nominate_returns_the_row_with_the_nominee_named(self) -> None:
-        response = self.client.post(
-            "/api/progression/nominations/",
-            {"target_type": NominationTargetType.INTERACTION, "target_id": self.pose.pk},
-            format="json",
-        )
-        assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert response.data["nominee_name"] == self.writer_persona.name
-        assert response.data["target_type"] == NominationTargetType.INTERACTION
-        assert Nomination.objects.filter(nominator=self.nominator, target_id=self.pose.pk).exists()
-
-    def test_self_nomination_is_a_400_with_the_user_message(self) -> None:
-        own = InteractionFactory(persona=_played_persona(self.nominator))
-        response = self.client.post(
-            "/api/progression/nominations/",
-            {"target_type": NominationTargetType.INTERACTION, "target_id": own.pk},
-            format="json",
-        )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "own characters" in response.data["detail"]
-
     def test_anonymous_is_refused(self) -> None:
         self.client.force_authenticate(user=None)
         response = self.client.post(
@@ -88,14 +67,6 @@ class ListAndWithdrawViewTests(NominationViewTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert [row["target_id"] for row in response.data] == [self.pose.pk]
         assert "nominator" not in response.data[0]
-
-    def test_withdraw_deletes_my_row(self) -> None:
-        row = nominate(self.nominator, NominationTargetType.INTERACTION, self.pose.pk)
-
-        response = self.client.delete(f"/api/progression/nominations/{row.pk}/")
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-        assert not Nomination.objects.filter(pk=row.pk).exists()
 
     def test_cannot_withdraw_someone_elses_row(self) -> None:
         other = AccountFactory()

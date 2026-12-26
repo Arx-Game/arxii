@@ -45,3 +45,9 @@ description = "The CI-only MFA_SECRETS_KEY value committed to .github/workflows/
 regexes = [
   '''8dKb0J3W9rG7yQ2mN5tX1cV4pL6sA8fH0jU2eR4wT6Y=''',
 ]
+
+[[rules.allowlists]]
+description = "The example Sec-WebSocket-Key printed in the websocket standard (RFC 6455, section 1.3); it decodes to 'the sample nonce' and was never a secret. src/integration_tests/game_wire.py held it on the #5679 branch and now makes a random key at runtime, but this scan reads the whole history. Value-scoped (not path-scoped) so a rebase cannot invalidate it the way a commit fingerprint would."
+regexes = [
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+]

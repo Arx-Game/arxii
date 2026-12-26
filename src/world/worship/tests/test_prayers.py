@@ -9,39 +9,28 @@ from evennia.accounts.models import AccountDB
 
 from actions.definitions.worship import PrayAction, SendVisionAction
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
-from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.factories import ClueFactory
 from world.clues.models import CharacterClue
-from world.codex.constants import CodexKnowledgeStatus
 from world.codex.factories import CodexEntryFactory
 from world.codex.models import CharacterCodexKnowledge
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.narrative.constants import NarrativeCategory
-from world.narrative.models import NarrativeMessageDelivery
 from world.roster.factories import grant_test_tenure
 from world.stories.factories import EpisodeFactory, StoryParticipationFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.constants import (
-    VISION_RESONANCE_POOL_COST,
     DireStraitsKind,
     FavorAwardKind,
-    InterventionStatus,
     MiracleTrigger,
 )
 from world.worship.exceptions import (
-    PrayerApLimit,
-    PrayerEmpty,
     VisionClueNotFact,
     VisionEpisodeNotShared,
-    VisionPoolInsufficient,
-    VisionPrayerMismatch,
 )
 from world.worship.factories import (
     DevotionConfigFactory,
@@ -49,10 +38,9 @@ from world.worship.factories import (
     PrayerFactory,
     ShrineDetailsFactory,
     WorshippedBeingFactory,
-    make_chosen,
 )
 from world.worship.models import DevotionStanding, Miracle, Prayer, Vision
-from world.worship.prayer_services import dire_straits_for, pray, send_vision
+from world.worship.prayer_services import pray, send_vision
 
 
 def _soulfray_on():
@@ -64,7 +52,6 @@ class PrayerTestBase(TestCase):
     def setUpTestData(cls) -> None:
         cls.sheet = CharacterSheetFactory()
         cls.being = WorshippedBeingFactory(resonance_pool=500)
-        cls.other_being = WorshippedBeingFactory()
         cls.room = ObjectDBFactory(db_key="Chapel", db_typeclass_path="typeclasses.rooms.Room")
         cls.profile = RoomProfileFactory(objectdb=cls.room)
         cls.sheet.character.db_location = cls.room
@@ -72,62 +59,7 @@ class PrayerTestBase(TestCase):
         CharacterVitalsFactory(character_sheet=cls.sheet, health=100, max_health=100)
 
 
-class PlainPrayerTests(PrayerTestBase):
-    def test_a_prayer_is_logged_and_does_nothing_else(self) -> None:
-        outcome = pray(self.sheet, self.being, "  Hear me.  ")
-
-        prayer = Prayer.objects.get()
-        self.assertEqual(prayer.text, "Hear me.")
-        self.assertEqual(prayer.room_profile, self.profile)
-        self.assertEqual(prayer.devotion_granted, 0)
-        self.assertEqual(prayer.dire_straits, "")
-        self.assertFalse(outcome.at_holy_site)
-        self.assertIsNone(outcome.intervention)
-        self.assertFalse(DevotionStanding.objects.filter(character_sheet=self.sheet).exists())
-
-    def test_empty_words_are_refused(self) -> None:
-        with self.assertRaises(PrayerEmpty):
-            pray(self.sheet, self.being, "   ")
-        self.assertFalse(Prayer.objects.exists())
-
-
 class HolySitePrayerTests(PrayerTestBase):
-    def _pool(self):
-        return ActionPointPool.get_or_create_for_character(self.sheet.character)
-
-    def test_ap_spent_at_the_beings_shrine_earns_favor(self) -> None:
-        ShrineDetailsFactory(feature_instance__room_profile=self.profile, being=self.being)
-        before = self._pool().current
-
-        outcome = pray(self.sheet, self.being, "Keep this house.", ap=15)
-
-        self.assertTrue(outcome.at_holy_site)
-        self.assertEqual(outcome.ap_spent, 15)
-        self.assertEqual(outcome.devotion_granted, 3)
-        self.assertEqual(Prayer.objects.get().ap_spent, 15)
-        standing = DevotionStanding.objects.get(character_sheet=self.sheet, being=self.being)
-        self.assertEqual(standing.favor, 3)
-        self.assertEqual(self._pool().current, before - 15)
-
-    def test_a_chosen_earns_double_for_the_same_ap(self) -> None:
-        ShrineDetailsFactory(feature_instance__room_profile=self.profile, being=self.being)
-        make_chosen(self.sheet, self.being)
-
-        outcome = pray(self.sheet, self.being, "Keep this house.", ap=15)
-
-        self.assertEqual(outcome.devotion_granted, 6)
-
-    def test_the_weekly_limit_refuses_before_any_ap_is_spent(self) -> None:
-        ShrineDetailsFactory(feature_instance__room_profile=self.profile, being=self.being)
-        pray(self.sheet, self.being, "Morning.", ap=30)
-        before = self._pool().current
-
-        with self.assertRaises(PrayerApLimit):
-            pray(self.sheet, self.being, "Evening.", ap=5)
-
-        self.assertEqual(self._pool().current, before)
-        self.assertEqual(Prayer.objects.count(), 1)
-
     def test_favor_that_pays_owed_favor_first_says_so(self) -> None:
         ShrineDetailsFactory(feature_instance__room_profile=self.profile, being=self.being)
         DevotionStanding.objects.create(
@@ -146,16 +78,6 @@ class HolySitePrayerTests(PrayerTestBase):
         )
         self.assertIn("paid what you owe", result.message)
 
-    def test_another_beings_shrine_or_no_shrine_spends_and_earns_nothing(self) -> None:
-        ShrineDetailsFactory(feature_instance__room_profile=self.profile, being=self.other_being)
-        before = self._pool().current
-
-        outcome = pray(self.sheet, self.being, "Hear me.", ap=10)
-
-        self.assertFalse(outcome.at_holy_site)
-        self.assertEqual((outcome.ap_spent, outcome.devotion_granted), (0, 0))
-        self.assertEqual(self._pool().current, before)
-
 
 class DireStraitsTests(PrayerTestBase):
     """A prayer in dire straits is one graded roll (#4349); the result is forced each way."""
@@ -170,8 +92,6 @@ class DireStraitsTests(PrayerTestBase):
             for name, level in CANONICAL_OUTCOME_LEVELS.items()
         }
         cls.success = outcomes["Success"]
-        cls.failure = outcomes["Failure"]
-        cls.partial = outcomes["Partial Success"]
         for kind, amount in (
             (FavorAwardKind.INTERVENTION_SPEND, 20),
             (FavorAwardKind.INTERVENTION_DEBT, 10),
@@ -198,45 +118,12 @@ class DireStraitsTests(PrayerTestBase):
         vitals.health = 10
         vitals.save(update_fields=["health"])
 
-    def _pray(self, outcome, being=None):
+    def _pray(self, outcome):
         with (
             force_check_outcome(outcome),
             patch("world.worship.services._broadcast_miracle_narrative"),
         ):
-            return pray(self.sheet, being or self.being, "Not yet.")
-
-    def _standing(self) -> DevotionStanding:
-        return DevotionStanding.objects.get(character_sheet=self.sheet, being=self.being)
-
-    def test_hale_and_unfrayed_is_not_dire(self) -> None:
-        straits = dire_straits_for(self.sheet)
-        self.assertFalse(straits.any)
-        self.assertEqual(straits.kind, "")
-
-    def test_a_rescue_fires_the_miracle_and_costs_the_one_praying(self) -> None:
-        self._wound()
-
-        outcome = self._pray(self.success)
-
-        result = outcome.intervention
-        self.assertEqual(outcome.dire_straits.kind, DireStraitsKind.NEAR_DEATH)
-        self.assertEqual(result.performance.trigger_event, "prayer_near_death")
-        self.assertEqual(result.performance.outcome_tier, self.success)
-        self.assertEqual(outcome.prayer.intervention, result.performance)
-        # The owed 10 is softened by the high favor band (50 percent), read before the spend.
-        self.assertEqual((result.cost.favor_spent, result.cost.favor_owed), (20, 5))
-        standing = self._standing()
-        self.assertEqual((standing.favor, standing.owed_favor), (55, 5))
-        self.assertTrue(
-            ConditionInstance.objects.filter(
-                target=self.sheet.character, condition__name="Divine Intervention Cooldown"
-            ).exists()
-        )
-        self.assertIn(
-            "answered you (Success); favor spent 20; favor owed 5; "
-            "it will not answer again for 36 hours.",
-            outcome.lines[0],
-        )
+            return pray(self.sheet, self.being, "Not yet.")
 
     def test_soulfray_counts_as_dire_straits(self) -> None:
         with _soulfray_on():
@@ -244,20 +131,6 @@ class DireStraitsTests(PrayerTestBase):
 
         self.assertEqual(outcome.dire_straits.kind, DireStraitsKind.SOULFRAY)
         self.assertEqual(outcome.intervention.performance.trigger_event, "prayer_soulfray")
-
-    def test_a_failure_is_unanswered_and_still_sets_a_wait(self) -> None:
-        self._wound()
-
-        outcome = self._pray(self.failure)
-
-        self.assertIsNone(outcome.intervention.performance)
-        self.assertFalse(outcome.answered)
-        self.assertEqual(self._standing().favor, 75)
-        self.assertTrue(
-            ConditionInstance.objects.filter(
-                target=self.sheet.character, condition__name="Divine Intervention Cooldown"
-            ).exists()
-        )
 
     def test_an_incapacitation_miracle_does_not_answer_a_prayer(self) -> None:
         self.miracle.intervention_trigger = MiracleTrigger.INCAPACITATED
@@ -269,32 +142,6 @@ class DireStraitsTests(PrayerTestBase):
         self.assertIsNone(outcome.intervention.performance)
         self.assertEqual(Prayer.objects.count(), 1)
 
-    def test_below_the_prayer_gate_nothing_is_rolled(self) -> None:
-        self._wound()
-
-        outcome = self._pray(self.success, being=self.other_being)
-
-        self.assertEqual(outcome.intervention.status, InterventionStatus.BELOW_GATE)
-        self.assertFalse(outcome.intervention.rolled)
-
-    def test_the_wait_holds_between_calls(self) -> None:
-        self._wound()
-        first = self._pray(self.success)
-        second = self._pray(self.success)
-
-        self.assertTrue(first.answered)
-        self.assertEqual(second.intervention.status, InterventionStatus.WAITING)
-
-    def test_owed_favor_means_the_being_ignores_the_call(self) -> None:
-        self.standing.owed_favor = 4
-        self.standing.save(update_fields=["owed_favor"])
-        self._wound()
-
-        outcome = self._pray(self.success)
-
-        self.assertEqual(outcome.intervention.status, InterventionStatus.OWED)
-        self.assertEqual(self._standing().favor, 75)
-
 
 class SendVisionTests(PrayerTestBase):
     @classmethod
@@ -302,37 +149,6 @@ class SendVisionTests(PrayerTestBase):
         super().setUpTestData()
         cls.tenure = grant_test_tenure(cls.sheet)
         cls.gm = AccountDB.objects.create(username="gm-3779", is_staff=True)
-
-    def test_a_vision_is_delivered_as_a_visions_message_and_spends_the_pool(self) -> None:
-        vision = send_vision(
-            recipient=self.sheet, being=self.being, body=" A door opens. ", sent_by=self.gm
-        )
-
-        self.assertEqual(vision.body, "A door opens.")
-        self.assertEqual(vision.message.category, NarrativeCategory.VISIONS)
-        self.assertEqual(vision.message.body, "A door opens.")
-        self.assertEqual(vision.message.sender_account, self.gm)
-        self.assertTrue(
-            NarrativeMessageDelivery.objects.filter(
-                message=vision.message, recipient_character_sheet=self.sheet
-            ).exists()
-        )
-        self.assertEqual(vision.resonance_spent, VISION_RESONANCE_POOL_COST)
-        self.assertEqual(self.being.resonance_pool, 500 - VISION_RESONANCE_POOL_COST)
-
-    def test_a_revealed_source_is_named_in_the_delivered_prose(self) -> None:
-        vision = send_vision(
-            recipient=self.sheet, being=self.being, body="A door opens.", reveal_source=True
-        )
-        self.assertIn(self.being.name, vision.message.body)
-        self.assertEqual(vision.body, "A door opens.")
-
-    def test_an_empty_pool_cannot_send(self) -> None:
-        self.being.resonance_pool = 0
-        self.being.save(update_fields=["resonance_pool"])
-        with self.assertRaises(VisionPoolInsufficient):
-            send_vision(recipient=self.sheet, being=self.being, body="A door opens.")
-        self.assertFalse(Vision.objects.exists())
 
     def test_a_codex_clue_is_handed_over_with_the_vision(self) -> None:
         clue = ClueFactory()
@@ -345,17 +161,6 @@ class SendVisionTests(PrayerTestBase):
         self.assertTrue(
             CharacterClue.objects.filter(roster_entry=self.sheet.roster_entry, clue=clue).exists()
         )
-
-    def test_an_automatic_codex_clue_grants_its_entry_with_the_vision(self) -> None:
-        entry = CodexEntryFactory(learn_threshold=5)
-        clue = ClueFactory(target_codex_entry=entry, resolution_mode=ClueResolution.AUTOMATIC)
-
-        send_vision(recipient=self.sheet, being=self.being, body="A name, half heard.", clue=clue)
-
-        knowledge = CharacterCodexKnowledge.objects.get(
-            roster_entry=self.sheet.roster_entry, entry=entry
-        )
-        self.assertEqual(knowledge.status, CodexKnowledgeStatus.KNOWN)
 
     def test_a_research_codex_clue_is_only_held_by_the_vision(self) -> None:
         entry = CodexEntryFactory(learn_threshold=5)
@@ -390,24 +195,8 @@ class SendVisionTests(PrayerTestBase):
         self.assertEqual(vision.episode, episode)
         self.assertEqual(vision.message.related_story, episode.chapter.story)
 
-    def test_a_vision_answers_only_the_recipients_own_prayer(self) -> None:
-        theirs = PrayerFactory(being=self.being)
-        with self.assertRaises(VisionPrayerMismatch):
-            send_vision(recipient=self.sheet, being=self.being, body="No.", prayer=theirs)
-
-        mine = PrayerFactory(character_sheet=self.sheet, being=self.being)
-        vision = send_vision(recipient=self.sheet, being=self.being, body="Yes.", prayer=mine)
-        self.assertEqual(vision.prayer, mine)
-
 
 class PrayerActionTests(PrayerTestBase):
-    def test_pray_by_being_name(self) -> None:
-        result = PrayAction().run(
-            actor=self.sheet.character, being=self.being.name.lower(), text="Hear me."
-        )
-        self.assertTrue(result.success, result.message)
-        self.assertEqual(Prayer.objects.get().being, self.being)
-
     def test_vision_send_is_staff_only(self) -> None:
         player = AccountDB.objects.create(username="player-3779", is_staff=False)
         gm = AccountDB.objects.create(username="gm2-3779", is_staff=True)

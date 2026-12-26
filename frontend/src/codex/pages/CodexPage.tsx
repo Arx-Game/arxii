@@ -122,7 +122,7 @@ export function CodexPage() {
                 value={characterId ? characterId.toString() : ALL_CHARACTERS}
                 onValueChange={handleSelectCharacter}
               >
-                <SelectTrigger aria-label="Character knowledge scope">
+                <SelectTrigger aria-label="Character">
                   <Users className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
                   <SelectValue />
                 </SelectTrigger>

@@ -7,6 +7,7 @@ from typing import Any
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.definitions.organizations import org_join_action
+from world.scenes.block_services import closed_waiting_ids
 from world.scenes.services import active_persona_for_sheet
 from world.societies.membership_services import decline_invitation
 from world.societies.models import OrganizationMembershipOffer
@@ -19,21 +20,20 @@ class OrgInviteHandler:
     label = "organization invitation"
 
     def pending_for(self, sheet: Any) -> OrganizationMembershipOffer | None:
-        """Return the first pending invitation for the sheet's active persona."""
+        """The first pending invitation for the sheet's active persona, none from across a
+        block or mute (#5846)."""
         try:
             persona = active_persona_for_sheet(sheet)
         except ObjectDoesNotExist:
             return None
 
-        return (
-            OrganizationMembershipOffer.objects.filter(
-                to_persona=persona,
-                kind=OrganizationMembershipOffer.Kind.INVITE,
-                status=OrganizationMembershipOffer.Status.PENDING,
-            )
-            .select_related("organization")
-            .first()
-        )
+        waiting = OrganizationMembershipOffer.objects.filter(
+            to_persona=persona,
+            kind=OrganizationMembershipOffer.Kind.INVITE,
+            status=OrganizationMembershipOffer.Status.PENDING,
+        ).select_related("organization", "from_persona")
+        hidden = closed_waiting_ids((row.pk, row.from_persona, persona) for row in waiting)
+        return next((row for row in waiting if row.pk not in hidden), None)
 
     def describe(self, offer: OrganizationMembershipOffer) -> str:
         """Human-readable line shown in `accept` / `decline` listings."""

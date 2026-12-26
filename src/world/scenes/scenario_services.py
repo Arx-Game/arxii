@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 from world.missions.constants import MissionStatus
 from world.missions.models import MissionGroupBallot, MissionInstance, MissionParticipant
-from world.missions.services.play import PHASE_PICK, PHASE_VOTE, group_beat as group_beat_service
+from world.missions.services.multiplayer import PHASE_PICK, group_answers
+from world.missions.services.play import group_beat as group_beat_service
 from world.missions.types import GroupBallotState
 from world.scenes.name_search import worn_name
 from world.scenes.rail_services import viewer_has_story_standing
@@ -105,8 +106,7 @@ def _gm_payload(scene: Scene, instance: MissionInstance) -> dict[str, Any]:
     """The GM-only scenario view: current node, every ballot, the last deed."""
     node = instance.current_node
     ballots = _gm_ballots(instance)
-    n_active = instance.participants.count()
-    phase = PHASE_VOTE if (n_active > 0 and len(ballots) >= n_active) else PHASE_PICK
+    phase = group_answers(instance, node).phase if node is not None else PHASE_PICK
     beat = scene.running_beat
     return {
         "node_key": node.key if node is not None else "",
@@ -129,7 +129,8 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
     (never for a bystander or a GM with no PC here). ``gm`` is populated
     only for staff or viewers with standing on the running story
     (``viewer_has_story_standing``) - the same leak invariant #3434's story
-    rail enforces.
+    rail enforces. If this read runs out a vote's window and so ends the run, the page shows no
+    result of it (the card goes with the run), so the viewer is sent the closing text (#5686).
     """
     instance = _running_instance(scene)
     payload: dict[str, Any] = {
@@ -145,7 +146,7 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
     character = _viewer_character(scene, user, instance)
     if character is not None:
         payload["viewer_is_participant"] = True
-        payload["group_beat"] = group_beat_service(instance, character)
+        payload["group_beat"] = group_beat_service(instance, character, shows_ending=False)
 
     beat = scene.running_beat
     if beat is not None and viewer_has_story_standing(user, beat.episode.chapter.story):

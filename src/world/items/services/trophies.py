@@ -11,9 +11,9 @@ returns early on purpose: an ordinary masterwork risks nothing, and Legend is fo
 (#3463), so it mints no deed to link. A trophy is the opposite case: its deed was already
 priced by the settlement that minted it.
 
-The granted reward items are row-only touchstones. A trophy is a thing the character keeps,
-shows, wears or gives up, so linking one makes it a physical object in the holder's
-inventory, as any carried piece is.
+A trophy is a thing the character keeps, shows, wears or gives up. A granted reward item is
+in the inventory from the start (#5757); an older one that was only a row gets its object
+when it is linked.
 """
 
 from __future__ import annotations

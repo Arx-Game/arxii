@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Sum
 from rest_framework import serializers
 
-from world.action_points.models import ActionPointConfig
 from world.scenes.models import Persona
 from world.skills.mentoring import mentor_is_waiting
 from world.skills.models import TrainingAllocation
 from world.skills.serializers import SkillListSerializer, SpecializationSerializer
-from world.skills.services import mentor_needed_line
+from world.skills.services import mentor_needed_line, remaining_weekly_training_ap
 
 _XOR_TARGET_MESSAGE = "Provide exactly one of skill_id or specialization_id."
 
@@ -67,13 +65,7 @@ class TrainingAllocationSerializer(serializers.ModelSerializer):
         context_remaining = self.context.get("remaining_weekly_budget")
         if context_remaining is not None:
             return context_remaining
-        total = (
-            TrainingAllocation.objects.filter(character=obj.character).aggregate(
-                total=Sum("ap_amount")
-            )["total"]
-            or 0
-        )
-        return max(0, ActionPointConfig.get_weekly_regen() - total)
+        return remaining_weekly_training_ap(obj.character_id)
 
 
 class ManageTrainingAddSerializer(serializers.Serializer):

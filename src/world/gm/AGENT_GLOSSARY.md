@@ -13,7 +13,7 @@ A GM's working group: a named set of players (via their personas) engaging with 
 _Avoid_: party, group, campaign.
 
 **Table hooks** (#4397):
-The GM's read of a seated character's hooks and the truths under them, `GET/POST /api/gm/tables/<table>/players/<sheet>/hooks/`, gated by `may_read_table_hooks` (staff or the table's GM) and `table_seats_sheet` (an active membership of any of the character's faces). The rows are `secrets.Secret`; see the secrets glossary.
+The GM's read of a seated character's hooks and the truths under them, `GET/POST /api/gm/tables/<table>/players/<sheet>/hooks/`, gated by `may_read_table_hooks` (staff, or the table's GM for a character they do not play) and `table_seats_sheet` (an active membership of any of the character's faces). The rows are `secrets.Secret`; see the secrets glossary.
 _Avoid_: GM secrets panel (that is the staff authoring panel on the sheet), player dossier.
 
 **GMTableMembership**:

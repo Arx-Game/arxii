@@ -15,9 +15,9 @@ export function isTrainingSpent(training: MagicTraining): boolean {
   return training.allocated === training.required_spend && training.allocated <= training.total;
 }
 
-/** "What {tradition} taught you", through its copy key. */
+/** "Training from {tradition}", through its copy key. */
 export function trainingHeading(copy: CGExplanations | undefined, traditionName: string): string {
-  return (copy?.gift_training_heading ?? 'What {tradition} taught you').replace(
+  return (copy?.gift_training_heading ?? 'Training from {tradition}').replace(
     '{tradition}',
     traditionName
   );

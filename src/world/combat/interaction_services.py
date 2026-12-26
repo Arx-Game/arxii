@@ -18,6 +18,7 @@ from world.combat.constants import ClashResolution, EncounterOutcome
 from world.magic.narration import (
     fill_narration_placeholders,
     power_outcome_clause,
+    render_unattributed_cast_narration,
     signature_clause,
 )
 from world.scenes.constants import InteractionMode, InteractionVisibility
@@ -446,6 +447,12 @@ def _lead_and_figure(
     return target_label, f"{total_damage} damage"
 
 
+def _authored_head(text: str, actor_label: str, target_label: str) -> str:
+    """An authored outcome line with its names, ready for the rest of the sentence."""
+    line = fill_narration_placeholders(text, actor=actor_label, target=target_label)
+    return line.rstrip().removesuffix(".")
+
+
 def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one narration; cohesive
     *,
     actor_label: str,
@@ -459,6 +466,7 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     miss_text: str = "",
     target_opponent_id: int | None = None,
     opponent_labels: dict[int, str] | None = None,
+    landed_without_damage: bool = False,
 ) -> str:
     """Render a one-line, deterministic outcome narration from resolved data.
 
@@ -482,7 +490,11 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     authored lines, #3554), the authored line replaces the HEAD sentence only:
     ``{actor}`` and ``{target}`` are filled in, then the damage figure, tail clauses
     and suffix clauses are appended exactly as for the default head. Blank means
-    "use the default sentence". The untargeted branch never uses them.
+    "use the default sentence". The untargeted branch never uses them. A full stop at the
+    end of an authored line is dropped, because the sentence goes on.
+
+    ``landed_without_damage`` is True for a technique that deals no damage and whose roll
+    succeeded: it lands (or shows its ``hit_text``) and is not told as a miss.
 
     When ``opponent_labels`` (opponent id to player-facing name) is supplied and the
     action hit two or more opponents (an area cast, #4842), the figure is split per
@@ -522,10 +534,12 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
 
     # Targeted action with no damage and no wounds → miss (or warded bounce).
     if total_damage <= 0 and not wounds:
-        if miss_text:
-            base = fill_narration_placeholders(miss_text, actor=actor_label, target=target_label)
+        authored = hit_text if landed_without_damage else miss_text
+        if authored:
+            base = _authored_head(authored, actor_label, target_label)
         else:
-            base = f"{actor_label}’s {technique_name} misses {target_label}"
+            verb = "lands on" if landed_without_damage else "misses"
+            base = f"{actor_label}’s {technique_name} {verb} {target_label}"
         return f"{base} {suffix}." if suffix else f"{base}."
 
     split = _damage_by_opponent(
@@ -536,7 +550,7 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     )
     lead_label, figure = _lead_and_figure(split, target_label, total_damage)
     if hit_text:
-        blow = fill_narration_placeholders(hit_text, actor=actor_label, target=lead_label)
+        blow = _authored_head(hit_text, actor_label, lead_label)
     else:
         blow = f"{actor_label}’s {technique_name} strikes {lead_label}"
     head = f"{blow} for {figure}"
@@ -576,6 +590,7 @@ def render_unattributed_action_narration(
     outcome: ActionOutcome,
     target_opponent_id: int | None = None,
     opponent_labels: dict[int, str] | None = None,
+    landed_without_damage: bool = False,
 ) -> str:
     """Render what a concealed action *did*, with nothing that names who did it (#2734).
 
@@ -600,6 +615,7 @@ def render_unattributed_action_narration(
         "Corvin is struck for 6 damage and Wyrm for 11 damage."
         "Corvin is struck for 40 damage, defeating them."
         "Something lashes at Corvin and misses."
+        "Something takes hold of Corvin." (``landed_without_damage``, as in a scene)
     """
     from world.combat.types import OpponentDamageResult  # noqa: PLC0415
 
@@ -615,6 +631,8 @@ def render_unattributed_action_narration(
     wounds = [ct.name for c in outcome.damage_consequences for ct in c.wounds_applied]
 
     if total_damage <= 0 and not wounds:
+        if landed_without_damage:
+            return render_unattributed_cast_narration(target_label)
         return f"Something lashes at {target_label} and misses."
 
     split = _damage_by_opponent(

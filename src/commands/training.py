@@ -13,11 +13,11 @@ from commands.syntax.forms import Form
 
 
 class CmdTrain(ArxCommand):
-    """Invest AP in a technique training session, or list your meters.
+    """Spend AP to train a technique, or see how far your training has come.
 
-    `train technique` lists your in-progress technique meters. `train technique
-    <technique>` trains, investing the default AP, and `train technique <technique>=<ap>`
-    invests a specific amount of AP.
+    `train technique` lists the techniques you are training and how far each has come. `train
+    technique <technique>` trains, investing the default AP, and `train technique
+    <technique>=<ap>` invests a specific amount of AP.
     """
 
     key = "train technique"

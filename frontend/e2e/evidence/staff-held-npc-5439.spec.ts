@@ -239,7 +239,7 @@ test('The staff member: the prompt, the denial and the Privacy page', async ({
   // 6. Galleron's consent settings are on the staff member's Privacy page. Romantic becomes
   //    the allowlist, which holds nobody.
   await page.goto('/profile/privacy');
-  await page.getByRole('combobox').filter({ hasText: 'Select tenure' }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Select character' }).click();
   await page.getByRole('option', { name: new RegExp(galleron.name) }).click();
   // The page lists the groups once the character has a settings row of its own, which the
   // first use of the pause switch makes. The staff member pauses and resumes.

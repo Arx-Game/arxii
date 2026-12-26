@@ -42,6 +42,7 @@ class ManagerRoomSerializer(serializers.Serializer):
     floor = serializers.IntegerField()
     is_entry = serializers.BooleanField()
     tenancies = ManagerTenancySerializer(many=True)
+    may_appoint_trustee = serializers.BooleanField()
 
 
 class ManagerExitSerializer(serializers.Serializer):
@@ -76,13 +77,31 @@ class BuildingManagerSerializer(serializers.Serializer):
     exits = ManagerExitSerializer(many=True)
 
 
+class VisitorEntryRowSerializer(serializers.Serializer):
+    """One room the Visitor's Entry lists: whose it is, and the number to go by."""
+
+    room_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ResidentRoomSerializer(serializers.Serializer):
+    """What the panel needs for the resident standing in their own apartment room."""
+
+    exit_id = serializers.IntegerField()
+    allows_forcing = serializers.BooleanField()
+    has_own_text = serializers.BooleanField()
+
+
 class ForRoomResultSerializer(serializers.Serializer):
     """Cheap RoomPanel resolver: which building, and what the viewer may do."""
 
     building_id = serializers.IntegerField(allow_null=True)
     is_owner = serializers.BooleanField()
     is_tenant = serializers.BooleanField()
+    can_manage = serializers.BooleanField()
     is_primary_home_here = serializers.BooleanField()
+    visitor_entries = VisitorEntryRowSerializer(many=True)
+    resident_room = ResidentRoomSerializer(allow_null=True)
 
 
 class RoomSizeTierSerializer(serializers.ModelSerializer):
@@ -104,7 +123,7 @@ class DecorationTemplateSerializer(serializers.ModelSerializer):
     """An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog."""
 
     increments = PolishIncrementSerializer(source="prefetched_increments", many=True)
-    tier_prerequisites = serializers.StringRelatedField(source="prefetched_tier_prereqs", many=True)
+    tier_prerequisites = serializers.StringRelatedField(many=True)
 
     class Meta:
         model = ProjectTemplate

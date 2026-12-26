@@ -283,7 +283,7 @@ test.describe('Traditions decide what their teachers teach (#5326)', () => {
 
     // The training step: Reflection and Heroism are offered beside the ordinary Magic skill,
     // and Villainy is not.
-    const training = stepNamed(/^What .* taught you$/);
+    const training = stepNamed(/^Training from /);
     await openEntry(training);
     await expect(training).toContainText('Reflection');
     await expect(training).toContainText('Heroism');
@@ -310,7 +310,7 @@ test.describe('Traditions decide what their teachers teach (#5326)', () => {
     // Wren already asked Drusa Kell for Villainy: the row waits.
     const villainyRow = card.getByTestId('training-allocation-row').filter({ hasText: 'Villainy' });
     await expect(villainyRow.getByTestId('training-mentor-line')).toHaveText(
-      `Mentor: ${seed.mentor_rated} · waiting for ${seed.mentor_rated} to agree`
+      `Mentor: ${seed.mentor_rated} waiting for ${seed.mentor_rated} to agree`
     );
     await card.scrollIntoViewIfNeeded();
     await shot(testInfo, '07a-training-card-waiting-for-mentor.png', card);
@@ -359,7 +359,7 @@ test.describe('Traditions decide what their teachers teach (#5326)', () => {
     await toastShown(page, `Training allocated. ${seed.mentor_unrated} has been asked.`);
     const occultRow = card.getByTestId('training-allocation-row').filter({ hasText: 'Occult' });
     await expect(occultRow.getByTestId('training-mentor-line')).toHaveText(
-      `Mentor: ${seed.mentor_unrated} · waiting for ${seed.mentor_unrated} to agree`
+      `Mentor: ${seed.mentor_unrated} waiting for ${seed.mentor_unrated} to agree`
     );
     // The form is empty again: no skill, no typed mentor name, no result list left open.
     await expect(skill).toHaveValue('');

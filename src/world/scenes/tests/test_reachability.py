@@ -184,7 +184,7 @@ class TestPersonaCanReceivePlaceScoped(TestCase):
         room = RoomProfileFactory()
         place = PlaceFactory(room=room, name="the bar")
         other_place = PlaceFactory(room=room, name="the hearth")
-        persona = PersonaFactory()
+        persona = CharacterSheetFactory().primary_persona
         PlacePresenceFactory(place=other_place, persona=persona)
 
         assert not persona_can_receive(
@@ -199,7 +199,7 @@ class TestPersonaCanReceivePlaceScoped(TestCase):
     def test_persona_at_same_place_is_reachable(self) -> None:
         room = RoomProfileFactory()
         place = PlaceFactory(room=room, name="the bar")
-        persona = PersonaFactory()
+        persona = CharacterSheetFactory().primary_persona
         PlacePresenceFactory(place=place, persona=persona)
 
         assert persona_can_receive(
@@ -216,7 +216,7 @@ class TestPersonaCanReceivePlaceScoped(TestCase):
         # the table) - being physically present is necessary but not sufficient.
         room = RoomProfileFactory()
         place = PlaceFactory(room=room, name="the bar")
-        persona = PersonaFactory()
+        persona = CharacterSheetFactory().primary_persona
         other_persona = PersonaFactory()
         PlacePresenceFactory(place=place, persona=persona)
 
@@ -236,7 +236,7 @@ class TestPersonaCanReceivePlaceScoped(TestCase):
         # live audience - PlacePresence keeps deciding this branch.
         room = RoomProfileFactory()
         place = PlaceFactory(room=room, name="the bar")
-        persona = PersonaFactory()
+        persona = CharacterSheetFactory().primary_persona
         PlacePresenceFactory(place=place, persona=persona)
 
         assert persona_can_receive(
@@ -387,7 +387,7 @@ class TestEmptyReceiversMeansNoExplicitReceivers(TestCase):
 
     def test_place_scoped_row_with_an_empty_receiver_list_needs_only_presence(self) -> None:
         place = PlaceFactory()
-        persona = PersonaFactory()
+        persona = CharacterSheetFactory().primary_persona
         PlacePresenceFactory(place=place, persona=persona)
 
         assert persona_can_receive(

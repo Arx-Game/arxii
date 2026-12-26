@@ -1,14 +1,17 @@
 """Player lines for presence and concealment (#3288, #5534).
 
 Concealment hides who, never that (ADR-0228, ADR-5534): each line here says someone is
-present and never who. ``PLACEHOLDER`` lines await the owner's wording.
+present and never who.
 """
 
 #: The room's line when a hidden character arrives (any concealment, any kind of move).
 UNSEEN_ARRIVAL_LINE = "An unseen presence arrived, stealthily avoiding notice."
 
 #: The sneaker's own line when they arrive still hidden.
-SLIP_IN_LINE = "PLACEHOLDER You slip in, keeping to the shadows."
+SLIP_IN_LINE = "You arrive still hidden."
+
+#: The sneaker's own line when the arrival gave them away. Nobody else is told they tried.
+SEEN_ON_ARRIVAL_LINE = "You are no longer hidden. People here can see you."
 
 #: The telnet room text's standing marker while anyone hidden is present: the twin of the
 #: web panel's "Unseen presence" row, worded as that row's report dialog words it.

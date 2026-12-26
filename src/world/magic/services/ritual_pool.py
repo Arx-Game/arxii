@@ -220,7 +220,7 @@ def resolve_pool_gate(
             False,
             False,
             deficit,
-            "The rite gutters and dies — the pool never held enough anima.",
+            "The rite fails because its pool never held enough anima.",
         )
 
     from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
@@ -235,12 +235,14 @@ def resolve_pool_gate(
         extra_traits=activity_skill_terms(MagicActivity.RITUAL_WORKING),
     )
     if result.success_level > 0:
-        return PoolGateResult(True, False, deficit, "The rite holds together despite the want.")
+        return PoolGateResult(
+            True, False, deficit, "The rite holds together even though its pool was short of anima."
+        )
     return PoolGateResult(
         False,
         False,
         deficit,
-        "The rite gutters and dies — the pool never held enough anima.",
+        "The rite fails because its pool never held enough anima.",
     )
 
 

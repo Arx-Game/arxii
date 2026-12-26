@@ -92,7 +92,7 @@ describe('TieCast', () => {
 
   it('prints depth and tier only where the payload carried them', () => {
     renderCast();
-    expect(screen.getByText('Depth 340 · Tier 2')).toBeInTheDocument();
+    expect(screen.getByText('Depth 340').parentElement).toHaveTextContent('Depth 340 Tier 2');
     expect(screen.queryByText(/Depth 0|Depth null/)).not.toBeInTheDocument();
     // The third-party card gets the summary line in place of a number.
     expect(screen.getByText('Has the seal. Says she does not.')).toBeInTheDocument();
@@ -101,8 +101,8 @@ describe('TieCast', () => {
 
   it('marks a mutual label and leaves a public one bare', () => {
     renderCast();
-    expect(screen.getByText('Rival · mutual')).toBeInTheDocument();
-    expect(screen.getByText('Lover · Clandestine')).toBeInTheDocument();
+    expect(screen.getByText('Rival (mutual)')).toBeInTheDocument();
+    expect(screen.getByText('Lover (Clandestine)')).toBeInTheDocument();
     expect(screen.getByText('Kin')).toBeInTheDocument();
   });
 
@@ -110,10 +110,10 @@ describe('TieCast', () => {
     renderCast();
     // The cast was monochrome before the card carried `valence` (#3957 demo-fidelity
     // Finding 3) — a reader could not tell a lover from a rival across the grid.
-    expect(screen.getByText('Lover · Clandestine')).toHaveClass('refsheet-tag-warm');
-    expect(screen.getByText('Rival · mutual')).toHaveClass('refsheet-tag-hostile');
+    expect(screen.getByText('Lover (Clandestine)')).toHaveClass('refsheet-tag-warm');
+    expect(screen.getByText('Rival (mutual)')).toHaveClass('refsheet-tag-hostile');
     // Awareness still rides the border, independently of the ink.
-    expect(screen.getByText('Lover · Clandestine')).toHaveClass('refsheet-tag-clandestine');
+    expect(screen.getByText('Lover (Clandestine)')).toHaveClass('refsheet-tag-clandestine');
     expect(screen.getByText('Kin')).not.toHaveClass('refsheet-tag-hostile');
   });
 
@@ -124,7 +124,7 @@ describe('TieCast', () => {
 
   it('gives the owner the AP ledger and a way in', () => {
     renderCast({ isMyCharacter: true, apThisWeek: 12 });
-    expect(screen.getByText('2 ties · 12 AP this week')).toBeInTheDocument();
+    expect(screen.getByText('2 ties').parentElement).toHaveTextContent('2 ties 12 AP this week');
     expect(screen.getByRole('link', { name: 'Declare a tie' })).toHaveAttribute(
       'href',
       '/characters/9/ties/new'
@@ -150,6 +150,6 @@ describe('TieCast', () => {
         <TieCast ties={[]} entryId={9} isMyCharacter apThisWeek={0} />
       </MemoryRouter>
     );
-    expect(screen.getByText('0 ties · 0 AP this week')).toBeInTheDocument();
+    expect(screen.getByText('0 ties').parentElement).toHaveTextContent('0 ties 0 AP this week');
   });
 });

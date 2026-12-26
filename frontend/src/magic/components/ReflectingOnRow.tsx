@@ -91,7 +91,7 @@ export function ReflectingOnRow({ characterSheetId, value, onChange, className }
           </Pill>
         ))}
       </div>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Your choice">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choice">
         {choicesFor(value.option).map((choice) => (
           <Pill
             key={choice.value}

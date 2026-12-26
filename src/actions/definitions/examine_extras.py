@@ -352,8 +352,8 @@ def _maybe_render_captivity_status(obj, observer: ObjectDB) -> str | None:
         if project is not None and project.threshold_target:
             lines.append(
                 f"|r(OOC) {name} is held captive here. Ransom: "
-                f"{project.current_progress}/{project.threshold_target} funded — "
-                f"`project/donate {project.pk}=<coppers>` to help free them.|n"
+                f"{project.current_progress}/{project.threshold_target} funded. "
+                f"Use `project/donate {project.pk}=<coppers>` to help free them.|n"
             )
         else:
             lines.append(f"|r(OOC) {name} is held captive here.|n")

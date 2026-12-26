@@ -17,7 +17,7 @@ export function woundName(wound: WoundSummary): string {
 /** The second line: the round the wound landed in and its size. */
 export function woundDetail(wound: WoundSummary): string {
   const size = `Size ${wound.damage_taken}`;
-  return wound.created_round === null ? size : `Round ${wound.created_round} · ${size}`;
+  return wound.created_round === null ? size : `${size} in round ${wound.created_round}`;
 }
 
 /** The small label under a wound's amount while a heal can still mend it. */

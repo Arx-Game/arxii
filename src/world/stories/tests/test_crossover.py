@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from world.events.factories import EventFactory
 from world.gm.factories import GMProfileFactory
 from world.stories.constants import CrossoverInviteStatus
 from world.stories.exceptions import CrossoverError
@@ -22,6 +21,7 @@ from world.stories.services.crossover import (
     link_accepted_episode_scene,
     withdraw_crossover_invite,
 )
+from world.stories.tests.played_by import event_hosted_by
 
 
 def _make_story_with_lead(account) -> object:
@@ -36,7 +36,7 @@ class CreateCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -48,7 +48,7 @@ class CreateCrossoverInviteTests(TestCase):
     def test_duplicate_pending_invite_raises(self) -> None:
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         create_crossover_invite(from_gm=gm, event=event, to_story=story)
         with self.assertRaises(CrossoverError):
             create_crossover_invite(from_gm=gm, event=event, to_story=story)
@@ -58,7 +58,7 @@ class CreateCrossoverInviteTests(TestCase):
         story_a = _make_story_with_lead(gm.account)
         story_b = StoryFactory()
         episode_b = EpisodeFactory(chapter__story=story_b)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         with self.assertRaises(CrossoverError):
             create_crossover_invite(
                 from_gm=gm, event=event, to_story=story_a, proposed_episode=episode_b
@@ -70,7 +70,7 @@ class AcceptCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -85,7 +85,7 @@ class AcceptCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -97,7 +97,7 @@ class AcceptCrossoverInviteTests(TestCase):
         other = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -108,7 +108,7 @@ class AcceptCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -122,7 +122,7 @@ class AcceptCrossoverInviteTests(TestCase):
         story = _make_story_with_lead(gm.account)
         proposed = EpisodeFactory(chapter__story=story)
         chosen = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=proposed
         )
@@ -135,7 +135,7 @@ class AcceptCrossoverInviteTests(TestCase):
         story = _make_story_with_lead(gm.account)
         other_story = StoryFactory()
         wrong_episode = EpisodeFactory(chapter__story=other_story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(from_gm=gm, event=event, to_story=story)
         with self.assertRaises(CrossoverError):
             accept_crossover_invite(
@@ -147,7 +147,7 @@ class DeclineCrossoverInviteTests(TestCase):
     def test_decline_marks_declined(self) -> None:
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(from_gm=gm, event=event, to_story=story)
         decline_crossover_invite(invite, responding_account=gm.account)
         invite.refresh_from_db()
@@ -158,7 +158,7 @@ class DeclineCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         other = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(from_gm=gm, event=event, to_story=story)
         with self.assertRaises(CrossoverError):
             decline_crossover_invite(invite, responding_account=other.account)
@@ -168,7 +168,7 @@ class WithdrawCrossoverInviteTests(TestCase):
     def test_withdraw_by_sender_marks_withdrawn(self) -> None:
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(from_gm=gm, event=event, to_story=story)
         withdraw_crossover_invite(invite, withdrawing_account=gm.account)
         invite.refresh_from_db()
@@ -178,7 +178,7 @@ class WithdrawCrossoverInviteTests(TestCase):
         gm = GMProfileFactory()
         other = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(from_gm=gm, event=event, to_story=story)
         with self.assertRaises(CrossoverError):
             withdraw_crossover_invite(invite, withdrawing_account=other.account)
@@ -191,7 +191,7 @@ class DeferredEpisodeSceneLinkTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -207,7 +207,7 @@ class DeferredEpisodeSceneLinkTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -224,7 +224,7 @@ class DeferredEpisodeSceneLinkTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -240,7 +240,7 @@ class DeferredEpisodeSceneLinkTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory()
+        event = event_hosted_by(gm.account)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -265,7 +265,7 @@ class StartEventWiringTests(TestCase):
         gm = GMProfileFactory()
         story = _make_story_with_lead(gm.account)
         episode = EpisodeFactory(chapter__story=story)
-        event = EventFactory(status=EventStatus.SCHEDULED, is_public=True)
+        event = event_hosted_by(gm.account, status=EventStatus.SCHEDULED, is_public=True)
         invite = create_crossover_invite(
             from_gm=gm, event=event, to_story=story, proposed_episode=episode
         )
@@ -285,7 +285,9 @@ class StartEventWiringTests(TestCase):
         from world.events.services import start_event
         from world.scenes.models import Scene
 
-        event = EventFactory(status=EventStatus.SCHEDULED, is_public=True)
+        event = event_hosted_by(
+            GMProfileFactory().account, status=EventStatus.SCHEDULED, is_public=True
+        )
         start_event(event)
         self.assertTrue(Scene.objects.filter(event=event).exists())
         # No crossover invites -> no EpisodeScene rows.

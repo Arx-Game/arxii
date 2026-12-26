@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 from world.scenes.types import ActMarkPayload, PendingPickPayload
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+
     from evennia.accounts.models import AccountDB
 
     from world.character_sheets.models import CharacterSheet
@@ -123,13 +125,32 @@ def _endorser_name(endorsement: PoseEndorsement) -> str:
     return persona.name if persona is not None else ""
 
 
+def picks_hidden_from_poser(poses: Iterable[Interaction], viewer: PoseViewer | None) -> set[int]:
+    """The waiting picks on the viewer's own ``poses`` from across a block or mute (#5846).
+
+    Asked once for a page of poses, and its answer is given to ``pending_picks_payload``.
+    """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    if viewer is None:
+        return set()
+    return closed_waiting_ids(
+        (row.pk, row.endorser_persona, pose.persona)
+        for pose in poses
+        if pose.persona.character_sheet_id in viewer.sheet_ids
+        for row in pose.cached_endorsements
+        if row.awaiting_acceptance
+    )
+
+
 def pending_picks_payload(
-    interaction: Interaction, viewer: PoseViewer | None
+    interaction: Interaction, viewer: PoseViewer | None, *, hidden: Collection[int]
 ) -> list[PendingPickPayload]:
     """The picks on this pose still waiting for the poser, for the people who may see them.
 
     The endorser sees her own (``mine``). The poser, the scene's GM and staff see all of them and
     may answer (``can_answer``). Everyone else, and the room-wide live frame, sees none.
+    ``hidden`` is what ``picks_hidden_from_poser`` found.
     """
     if viewer is None:
         return []
@@ -142,6 +163,8 @@ def pending_picks_payload(
     )
     rows: list[PendingPickPayload] = []
     for row in waiting:
+        if row.pk in hidden:
+            continue
         mine = row.endorser_sheet_id in viewer.sheet_ids
         if not (mine or can_answer):
             continue
@@ -158,4 +181,9 @@ def pending_picks_payload(
     return rows
 
 
-__all__ = ["PoseViewer", "act_marks_payload", "pending_picks_payload"]
+__all__ = [
+    "PoseViewer",
+    "act_marks_payload",
+    "pending_picks_payload",
+    "picks_hidden_from_poser",
+]

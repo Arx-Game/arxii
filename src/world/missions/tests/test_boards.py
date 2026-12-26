@@ -8,9 +8,13 @@ granting (never trusts the stale preview).
 
 from __future__ import annotations
 
-from django.test import TestCase
+from datetime import timedelta
+from unittest.mock import patch
 
-from evennia_extensions.factories import ObjectDBFactory
+from django.test import SimpleTestCase, TestCase, tag
+from django.utils import timezone
+
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.missions.constants import GiverKind, MissionVisibility
 from world.missions.factories import (
@@ -103,8 +107,10 @@ class TakeFromBoardTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.character = CharacterSheetFactory().character
-        cls.board_obj = ObjectDBFactory()  # plain Object typeclass
+        square = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+        character = CharacterFactory(location=square)
+        cls.character = CharacterSheetFactory(character=character).character
+        cls.board_obj = ObjectDBFactory(location=square)  # plain Object typeclass
         cls.template_open = _template_with_entry("board-take-open")
 
     def test_grants_eligible_template(self) -> None:
@@ -165,6 +171,31 @@ class TakeFromBoardTests(TestCase):
         giver.templates.add(self.template_open)
         instance = take_from_board(giver, self.character, self.template_open.pk)
         self.assertEqual(instance.accepted_as_persona_id, sheet.primary_persona.pk)
+
+
+class BoardWaitTests(SimpleTestCase):
+    """The wait a refusal names is never shorter than the wait that is left."""
+
+    @tag("regression")
+    def test_the_time_left_is_rounded_up(self) -> None:
+        """Regression for #5034. A player who came back at the time given was refused again."""
+        now = timezone.now()
+        waits = {
+            timedelta(seconds=1): "1 minute",
+            timedelta(hours=12): "12 hours",
+            timedelta(hours=11, minutes=59, seconds=1): "12 hours",
+            timedelta(hours=11, minutes=58, seconds=1): "11 hours, 59 minutes",
+            timedelta(days=1): "1 day",
+            timedelta(days=1, hours=2, minutes=1): "1 day, 3 hours",
+            timedelta(days=6, hours=23, minutes=1): "1 week",
+            timedelta(days=9, minutes=1): "1 week, 3 days",
+            timedelta(days=43, hours=1): "44 days",
+        }
+        with patch("world.missions.services.boards.timezone.now", return_value=now):
+            for left, named in waits.items():
+                with self.subTest(left=left):
+                    line = BoardTakeError.waiting(now + left).user_message
+                    self.assertTrue(line.endswith(f"Come back in {named}."), line)
 
 
 class BoardExamineTests(TestCase):

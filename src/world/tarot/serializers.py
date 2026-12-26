@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from world.codex.serializers import VisibleEntryIdField
 from world.tarot.models import NamingRitualConfig, TarotCard
 
 
@@ -36,7 +37,7 @@ class TarotCardSerializer(serializers.ModelSerializer):
 class NamingRitualConfigSerializer(serializers.ModelSerializer):
     """Serializer for the singleton naming ritual configuration."""
 
-    codex_entry_id = serializers.IntegerField(source="codex_entry.id", read_only=True, default=None)
+    codex_entry_id = VisibleEntryIdField(source="codex_entry.id", read_only=True, default=None)
 
     class Meta:
         model = NamingRitualConfig

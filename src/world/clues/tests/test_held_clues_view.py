@@ -72,9 +72,3 @@ class HeldCluesViewTests(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         rows = self._rows(response)
         assert [r["name"] for r in rows] == ["Clue A"]
-
-    def test_empty_when_no_clues(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get(URL)
-        assert response.status_code == status.HTTP_200_OK
-        assert self._rows(response) == []

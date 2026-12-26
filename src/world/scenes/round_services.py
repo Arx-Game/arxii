@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
+from server.reactor_timers import delay
 from world.roster.services.activity import is_story_npc
 from world.scenes.constants import (
     ACTIVE_SCENE_ROUND_STATUSES,
@@ -21,10 +22,18 @@ from world.scenes.constants import (
     SceneRoundParticipantStatus,
     SceneRoundStartReason,
 )
-from world.scenes.models import SceneActionDeclaration, SceneRound, SceneRoundParticipant
+from world.scenes.models import (
+    PendingSuddenHarm,
+    Scene,
+    SceneActionDeclaration,
+    SceneRound,
+    SceneRoundParticipant,
+)
+from world.scenes.types import EmptySceneWait
 from world.vitals.services import tick_round_for_targets
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -434,23 +443,65 @@ def _danger_persists(scene_round: SceneRound) -> bool:
     Plummeting (#1228) — the descent must keep advancing until the fall resolves
     (impact removes the Plummeting condition), then the round auto-ends.
     """
+    return _anyone_in_danger(
+        list(
+            scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).values_list(
+                "character_sheet__character_id", flat=True
+            )
+        )
+    )
+
+
+def _anyone_in_danger(character_ids: list[int]) -> bool:
+    """Whether one of these characters carries a danger-keeping condition."""
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.conditions.services import acute_peril_hand_off_condition_ids  # noqa: PLC0415
 
     danger_ids = acute_peril_hand_off_condition_ids()
-    if not danger_ids:
-        return False
-    char_ids = list(
-        scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).values_list(
-            "character_sheet__character_id", flat=True
-        )
-    )
-    if not char_ids:
+    if not danger_ids or not character_ids:
         return False
     return ConditionInstance.objects.filter(
-        target_id__in=char_ids,
+        target_id__in=character_ids,
         condition_id__in=danger_ids,
+        resolved_at__isnull=True,
     ).exists()
+
+
+def peril_rides_on(seat: SceneRoundParticipant) -> bool:
+    """Whether the character in ``seat`` is one whose danger keeps the round going
+    (``round_holds_danger``, asked of one participant)."""
+    return (
+        _anyone_in_danger([seat.character_sheet_id])
+        or PendingSuddenHarm.objects.filter(
+            scene_round_id=seat.scene_round_id, target_sheet_id=seat.character_sheet_id
+        ).exists()
+    )
+
+
+def seat_in_round(scene_round: SceneRound, sheet: CharacterSheet) -> SceneRoundParticipant:
+    """Give ``sheet`` an active seat in the round: a new one, or the one they left."""
+    seat, _ = SceneRoundParticipant.objects.update_or_create(
+        scene_round=scene_round,
+        character_sheet=sheet,
+        defaults={"status": SceneRoundParticipantStatus.ACTIVE},
+    )
+    return seat
+
+
+def round_holds_danger(scene_round: SceneRound) -> bool:
+    """Whether someone's peril rides on this round, so it is not anybody's to cut short (#5034).
+
+    However the round began: danger can join one that people had opened before, and a round
+    that danger began is an ordinary one once the peril is over. A blow held for a friend to
+    take (#1316) counts too: it lands when the round resolves, and only then.
+    """
+    in_round = scene_round.participants.filter(status=SceneRoundParticipantStatus.ACTIVE)
+    return (
+        _danger_persists(scene_round)
+        or PendingSuddenHarm.objects.filter(
+            scene_round=scene_round, target_sheet__in=in_round.values("character_sheet")
+        ).exists()
+    )
 
 
 def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:
@@ -478,6 +529,7 @@ def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:
         ConditionInstance.objects.filter(
             target_id__in=char_ids,
             condition_id=plummeting_id,
+            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
 
@@ -495,7 +547,9 @@ def _present_character_sheets(room: ObjectDB) -> list[CharacterSheet]:
 
 
 @transaction.atomic
-def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRound | None:
+def ensure_round_for_acute_condition(
+    character_sheet: CharacterSheet, *, danger_is_new: bool = True
+) -> SceneRound | None:
     """Ensure an active scene round exists for the character's room and enrol all present
     characters. Returns the round, or None if the character has no room.
 
@@ -503,6 +557,10 @@ def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRo
     danger is no longer a separate round type, just an acute condition any active round
     ticks. When a round of any mode is already active (one active round per room), the
     peril simply rides that round. Caller guarantees the character is NOT in active combat.
+
+    Somebody who had left that round before the danger came is in it again. A caller that asks
+    again while the same danger lasts passes ``danger_is_new=False``, so a round left since then
+    stays left.
     """
     room = character_sheet.character.location
     if room is None:
@@ -522,6 +580,8 @@ def ensure_round_for_acute_condition(character_sheet: CharacterSheet) -> SceneRo
         rnd.refresh_from_db()
     for sheet in _present_character_sheets(room):
         SceneRoundParticipant.objects.get_or_create(scene_round=rnd, character_sheet=sheet)
+    if danger_is_new:
+        seat_in_round(rnd, character_sheet)
     return rnd
 
 
@@ -669,6 +729,7 @@ def resolve_solo_abandoned_victims(
         ConditionInstance.objects.filter(
             target_id__in=char_ids,
             condition_id__in=acute_peril_condition_ids(),
+            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
     if not peril_ids:
@@ -685,23 +746,189 @@ def resolve_solo_abandoned_victims(
         resolve_abandonment(sheet)
 
 
+#: How long a scene waits in an empty room for someone whose connection dropped.
+EMPTY_SCENE_WAIT_SECONDS = 120
+
+
+def _wait_of(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    scene: Scene,
+) -> EmptySceneWait | None:
+    """The mark on ``room``, unless it is about a scene before this one."""
+    wait = room.ndb.empty_scene_wait
+    return wait if wait is not None and wait.scene_id == scene.pk else None
+
+
+def finish_empty_scene_after_wait(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    left: AccountDB | None,
+) -> None:
+    """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
+
+    A lost connection or a page loaded again must not end the scene at once. The wait is
+    held in memory: the latest departure's mark is on the room, so an earlier departure's
+    timer does nothing. The timer dies with the server, and the next start arms it again
+    (``wait_on_scenes_left_running``). ``left`` is the player who left the game.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is not None:
+        _start_wait(room, scene, left)
+
+
+def _start_wait(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room of the scene; its ndb is written
+    scene: Scene,
+    left: AccountDB | None = None,
+    *,
+    after_server_start: bool = False,
+) -> None:
+    before = _wait_of(room, scene)
+    wait = EmptySceneWait(
+        scene_id=scene.pk,
+        left=(before.left if before is not None else frozenset())
+        | ({left.pk} if left is not None else frozenset()),
+        after_server_start=after_server_start or (before is not None and before.after_server_start),
+    )
+    room.ndb.empty_scene_wait = wait
+    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, wait)
+
+
+def _event_goes_on(scene: Scene) -> bool:
+    """Whether ``scene`` is the scene of a running event, which cannot be started again.
+
+    A lost connection, a server start or a character nobody plays never ends such a scene. A
+    player who walks out last does, as in any other scene.
+    """
+    from world.events.constants import EventStatus  # noqa: PLC0415
+
+    return scene.event is not None and scene.event.status == EventStatus.ACTIVE
+
+
+def _finish_scene_still_empty(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the wait was started for
+    wait: EmptySceneWait,
+) -> None:
+    from world.player_submissions.services import run_safely  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is None or _wait_of(room, scene) is not wait:
+        return
+    wait.running = False
+    if not wait.walked_out and _event_goes_on(scene):
+        return
+    run_safely(
+        "finish_empty_scene",
+        lambda: maybe_finish_empty_scene(room, played_only=wait.after_server_start),
+    )
+
+
+def finish_scene_walked_out_of(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    leaving: ObjectDB,  # noqa: OBJECTDB_PARAM - whatever leaves a room
+) -> None:
+    """End ``room``'s scene at once when ``leaving`` was the last one there.
+
+    While a wait runs, somebody else may be back in a moment, so the wait decides.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is None:
+        return
+    wait = _wait_of(room, scene)
+    played = bool(leaving.sessions.all())
+    if wait is not None and wait.running:
+        wait.walked_out = wait.walked_out or played
+        return
+    if not played and _event_goes_on(scene):
+        return
+    maybe_finish_empty_scene(
+        room, leaving=leaving, played_only=wait is not None and wait.after_server_start
+    )
+
+
+def end_scene_left_to_a_stranger(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
+    arriving: ObjectDB,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+) -> None:
+    """End the private scene in ``room`` if ``arriving`` is alone there and no part of it.
+
+    One pose makes its writer a participant, who may read the whole log. The people who left
+    are not there to see who comes in, so a stranger gets a scene of their own. Part of it are
+    its participants, whoever left the game here while it ran, a guest of its event, and
+    whoever may read a line of it. A scene with no line kept holds nothing to read, and goes on.
+
+    Asked when somebody plays ``arriving``: on walking in, and on entering the game. An NPC a
+    GM puts here is nobody's eyes until somebody plays it.
+    """
+    from world.events.services import get_visible_events  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.models import Interaction  # noqa: PLC0415
+
+    account = arriving.active_account if arriving.sessions.all() else None
+    if account is None:
+        return
+    scene = get_active_scene(room)
+    if scene is None or scene.is_viewable_by(account):
+        return
+    wait = _wait_of(room, scene)
+    if wait is not None and account.pk in wait.left:
+        return
+    if scene.event_id is not None:
+        persona = arriving.sheet_data.primary_persona
+        if get_visible_events(persona).filter(pk=scene.event_id).exists():
+            return
+    lines = Interaction.objects.filter(scene=scene)
+    if lines.exists() and not lines.readable_by(account, in_scenes=[scene.pk]).exists():
+        maybe_finish_empty_scene(room, leaving=arriving, played_only=True)
+
+
+def wait_on_scenes_left_running() -> None:
+    """At server start: give every running scene's room the wait, then end it if empty.
+
+    A server that stops takes its timers with it, so without this a scene nobody comes back
+    to would run for ever. Players who do come back are in the room when the wait ends.
+    """
+    for scene in Scene.objects.active_in_rooms():
+        _start_wait(scene.room, scene, after_server_start=True)
+
+
+def end_scene_of_deleted_room(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room being deleted
+) -> None:
+    """End ``room``'s scene, whoever is still there: nobody can go on with it."""
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is not None and not _fight_goes_on(scene):
+        finish_scene_full(scene)
+
+
+def _fight_goes_on(scene: Scene) -> bool:
+    return scene.combat_encounters.filter(completed_at__isnull=True).exists()
+
+
 def maybe_finish_empty_scene(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM
     *,
     leaving: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    played_only: bool = False,
 ) -> None:
     """Finish ``room``'s active scene if no PC other than ``leaving`` remains there.
 
     An unplayed story NPC standing in the room does not count (#4418); one somebody
-    is puppeting does.
+    is puppeting does. With ``played_only`` nobody without a session counts.
 
     Mirrors ``resolve_solo_abandoned_victims``'s early-return and
-    exclude-the-departing-id pattern (#1361). Called from ``Room.at_object_leave``
-    (movement — fires before the mover actually leaves ``room.contents``, hence
-    ``leaving``) and from ``Character.at_post_unpuppet`` (disconnect — called
-    after Evennia's own base-class relocation has already removed the character
-    from ``room.contents``, so ``leaving`` has no practical effect there but is
-    passed for signature symmetry).
+    exclude-the-departing-id pattern (#1361). Called through
+    ``finish_scene_walked_out_of`` from ``Room.at_object_leave`` (movement — fires
+    before the mover actually leaves ``room.contents``, hence ``leaving``), and from
+    ``finish_empty_scene_after_wait`` (a character who left the game, or a server
+    start), which has nobody to leave out.
     """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415
@@ -724,7 +951,7 @@ def maybe_finish_empty_scene(
     # combat/mission-disconnect-policy follow-up (#1899) decides what should
     # happen to a live encounter/battle on disconnect; this just leaves them
     # untouched for now.
-    if scene.combat_encounters.filter(completed_at__isnull=True).exists():
+    if _fight_goes_on(scene):
         return
 
     exclude_id = leaving.pk if leaving is not None else None
@@ -737,7 +964,7 @@ def maybe_finish_empty_scene(
             continue
         # A story NPC stays in the room unplayed (#4418), so it keeps the scene open
         # only while someone is puppeting it; otherwise nobody is there to play.
-        if not obj.sessions.all() and is_story_npc(sheet):
+        if not obj.sessions.all() and (played_only or is_story_npc(sheet)):
             continue
         return  # someone with a player behind them remains: the scene stays active
 

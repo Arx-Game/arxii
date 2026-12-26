@@ -34,6 +34,7 @@ from django.template.response import TemplateResponse
 from evennia.utils.idmapper.models import SharedMemoryModel
 
 from core.identity_map import CacheGuard
+from core.prefetched_lists import rows_going
 from web.admin import with_mixin_first
 
 
@@ -53,6 +54,8 @@ def flush_refused_instances(*bound: BaseModelForm | BaseModelFormSet | SharedMem
         for instance in instances:
             if instance.pk is not None:
                 instance.flush_from_cache(force=True)
+                # A page read meanwhile may have listed the row under the refused parent.
+                rows_going([instance])
 
 
 #: The guard of the admin POST this context is serving. Django calls the hooks that

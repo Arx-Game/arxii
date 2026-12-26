@@ -21,19 +21,20 @@ from __future__ import annotations
 from decimal import Decimal
 
 from integration_tests.harness import JourneyCase
-from world.action_points.models import ActionPointConfig
+from world.action_points.models import ActionPointConfig, ActionPointPool
 from world.character_creation.sheet_writers import set_skill_values
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.models import CheckType
 from world.checks.services import perform_check
+from world.classes.factories import CharacterClassLevelFactory
 from world.fatigue.constants import EffortLevel
 from world.game_clock.week_services import advance_game_week
 from world.progression.factories import ExperiencePointsDataFactory
 from world.progression.models import TraitRatingUnlock, TraitXPCost, XPCostChart, XPCostEntry
-from world.progression.models.rewards import DevelopmentTransaction
+from world.progression.models.rewards import DevelopmentTransaction, ExperiencePointsData
 from world.progression.services.skill_development import weekly_skill_development_task
 from world.progression.types import DevelopmentSource
-from world.skills.factories import SkillFactory
+from world.skills.factories import SkillFactory, SpecializationFactory
 from world.skills.models import Skill
 from world.skills.services import run_weekly_skill_cron
 from world.traits.factories import CheckSystemSetupFactory
@@ -122,8 +123,14 @@ class TrainingASkillByTheWeek(_TrainedSkillCase):
             f"Training allocation set for {self.skill.name}.",
             self.telnet(self.ysmay, f"train skill add {self.skill.pk} ap=2"),
         )
+        pool = ActionPointPool.get_or_create_for_character(self.ysmay)
+        pool.current = 100
+        pool.save()
         # 5 x 2 AP x path level 1 = 10 development points; 11 -> 12 costs 10.
         run_weekly_skill_cron()
+
+        pool.refresh_from_db()
+        self.assertEqual(pool.current, 98)
 
         self.assertSheetAndRollAgree(self.skill, 12)
         change = CharacterTraitChange.objects.filter(
@@ -133,6 +140,28 @@ class TrainingASkillByTheWeek(_TrainedSkillCase):
             (change.old_value, change.new_value, change.source),
             (11, 12, TraitChangeSource.DEVELOPMENT_LEVEL_UP),
         )
+        paid = DevelopmentTransaction.objects.get(character_sheet=self.sheet, trait=self.skill)
+        self.assertIn("Weekly training", paid.description)
+
+    def test_a_higher_level_is_paid_more_for_the_same_week(self) -> None:
+        """5 x AP x path level: at level 5, 3 AP pay 75 points and 2 AP pay 50."""
+        CharacterClassLevelFactory(character=self.sheet, level=5)
+        self.sheet.invalidate_class_level_cache()
+        self.made_with(self.skill, 11)
+        parent = SkillFactory()
+        self.made_with(parent, 11)
+        SpecializationFactory(name="Swords", parent_skill=parent)
+        self.telnet(self.ysmay, f"train skill add {self.skill.pk} ap=3")
+        self.telnet(self.ysmay, "train skill add Swords ap=2")
+
+        run_weekly_skill_cron()
+
+        self.assertSheetAndRollAgree(self.skill, 18)  # seven steps of 10, and 5 banked
+        # The specialization's points are written on its parent skill, as training, which
+        # is what spares the parent from rust.
+        paid = DevelopmentTransaction.objects.get(character_sheet=self.sheet, trait=parent)
+        self.assertEqual((paid.source, paid.amount), (DevelopmentSource.TRAINING, 50))
+        self.assertIsNotNone(paid.game_week)
 
     def test_a_tick_that_buys_part_of_a_level_changes_neither(self) -> None:
         self.made_with(self.skill, 11)
@@ -154,18 +183,53 @@ class BuyingABreakthrough(_TrainedSkillCase):
             account=self.account_of(self.ysmay), total_earned=150, total_spent=0
         )
         self.assertSheetAndRollAgree(self.skill, 19)
+        self.assertIn(
+            f"[skill] {self.skill.name} breakthrough to 20: 100 XP",
+            self.telnet(self.ysmay, "progression unlocks"),
+        )
 
         told = self.telnet(self.ysmay, f"progression unlock skill {self.skill.pk}")
 
         self.assertIn(f"Breakthrough! {self.skill.name} rises to", told)
         self.assertSheetAndRollAgree(self.skill, 20)
-        change = CharacterTraitChange.objects.filter(
-            character_sheet=self.sheet, trait=self.skill
-        ).latest("pk")
-        self.assertEqual(
-            (change.old_value, change.new_value, change.source),
-            (19, 20, TraitChangeSource.XP_BREAKTHROUGH),
+        points = ExperiencePointsData.objects.get(account=self.account_of(self.ysmay))
+        self.assertEqual(points.total_spent, 100)
+        # Bought once, there is no boundary to buy past, and training goes on from nothing.
+        self.assertIn(
+            f"{self.skill.name} is not at a breakthrough boundary.",
+            self.telnet(self.ysmay, f"progression unlock skill {self.skill.pk}"),
         )
+        self.telnet(self.ysmay, f"train skill add {self.skill.pk} ap=3")
+        run_weekly_skill_cron()  # 15 points: 20 -> 21 costs 15
+        self.assertSheetAndRollAgree(self.skill, 21)
+        bought = CharacterTraitChange.objects.get(
+            character_sheet=self.sheet,
+            trait=self.skill,
+            source=TraitChangeSource.XP_BREAKTHROUGH,
+        )
+        self.assertEqual((bought.old_value, bought.new_value), (19, 20))
+
+    def test_a_skill_short_of_a_boundary_or_with_nothing_authored_cannot_be_bought(self) -> None:
+        self.made_with(self.skill, 15)
+        self.assertIn(
+            "No skill breakthroughs available.", self.telnet(self.ysmay, "progression unlocks")
+        )
+        self.assertIn(
+            f"{self.skill.name} is not at a breakthrough boundary.",
+            self.telnet(self.ysmay, f"progression unlock skill {self.skill.pk}"),
+        )
+
+        parked = SkillFactory()
+        self.made_with(parked, 19)
+        self.assertIn(
+            f"[skill] {parked.name} at threshold 20: no breakthrough exists yet",
+            self.telnet(self.ysmay, "progression unlocks"),
+        )
+        self.assertIn(
+            f"There is no breakthrough for {parked.name} at this level",
+            self.telnet(self.ysmay, f"progression unlock skill {parked.pk}"),
+        )
+        self.assertSheetAndRollAgree(parked, 19)
 
     def test_a_breakthrough_she_cannot_afford_changes_neither(self) -> None:
         self.made_with(self.skill, 19)

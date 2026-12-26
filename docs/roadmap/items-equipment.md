@@ -664,7 +664,7 @@ consent category defaulted to allowlist and no row existed on production. Built:
 
 - `ConsentMode.ASK` and `SocialConsentCategory.asks_before_acting`; `consent_outcome()`
   returns allow / ask / refuse (`consent_blocks_targeting` is its refuse face). The
-  Privacy row for an asking category offers **Ask me / Always allow / Never**, with the
+  Privacy row for an asking category offers **Ask first / Always allow / Never**, with the
   whitelist (skip the ask) and blacklist (refuse) always shown.
 - `MakeoverConsentRequest`: `use_item` on ASK raises `MakeoverRequiresConsent` before any
   charge; `UseItemAction` records the ask and answers "You offer to restyle ...". The target

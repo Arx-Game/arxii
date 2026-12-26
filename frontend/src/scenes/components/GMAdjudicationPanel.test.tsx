@@ -167,6 +167,7 @@ function makeScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
     is_active: true,
     is_owner: false,
     viewer_can_gm: true,
+    viewer_can_name_tag_resonance: true,
     personas: [{ id: 100, name: 'Target Persona', persona_type: 'primary', character_sheet: 55 }],
     positions: [],
     position_adjacency: [],
@@ -458,6 +459,23 @@ test('renders the three new #3431 tabs', () => {
   expect(screen.getByTestId('gm-tab-grantitem')).toBeInTheDocument();
   expect(screen.getByTestId('gm-tab-stage')).toBeInTheDocument();
   expect(screen.getByTestId('gm-tab-traps')).toBeInTheDocument();
+});
+
+test('a scene owner who is neither its GM nor staff gets every tab but Stage (#5034)', () => {
+  render(<GMAdjudicationPanel scene={makeScene({ viewer_can_name_tag_resonance: false })} />);
+  expect(screen.queryByTestId('gm-tab-stage')).not.toBeInTheDocument();
+  expect(screen.getByTestId('gm-tab-grantitem')).toBeInTheDocument();
+  expect(screen.getByTestId('gm-tab-traps')).toBeInTheDocument();
+});
+
+test('renders nothing when Stage is the only tab asked for and the viewer may not stage', () => {
+  const { container } = render(
+    <GMAdjudicationPanel
+      scene={makeScene({ viewer_can_name_tag_resonance: false })}
+      tabs={['stage']}
+    />
+  );
+  expect(container).toBeEmptyDOMElement();
 });
 
 test('Grant Item tab dispatches grant_item with the target persona name (#3431)', async () => {

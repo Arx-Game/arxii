@@ -26,6 +26,7 @@
  * (#4448), staff-authored per cause, for the owner and staff; never a number.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { Link } from 'react-router-dom';
 
 import { RenownPanel } from '@/renown/components/RenownPanel';
@@ -207,8 +208,10 @@ export function CovenantRoles({ covenants }: { covenants: CharacterSheetCovenant
           // the server leaves `sworn_as` blank when it is the face being presented.
           aside={
             <span className="refsheet-note">
-              {role.rank}
-              {role.sworn_as ? ` · as ${role.sworn_as}` : ''}
+              <LabelParts>
+                {role.rank}
+                {role.sworn_as ? `as ${role.sworn_as}` : null}
+              </LabelParts>
             </span>
           }
           tags={role.engaged ? <Tag accent>Engaged</Tag> : undefined}

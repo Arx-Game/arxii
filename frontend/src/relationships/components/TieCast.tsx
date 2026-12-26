@@ -16,6 +16,7 @@
  * line, because it is the way in to declaring the first one.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { Link } from 'react-router-dom';
 import type { CharacterSheetTie } from '@/character_sheets/api';
 import { Ledger, Stack } from '@/character_sheets/components/sheet/primitives';
@@ -34,12 +35,14 @@ export function TieCast({ ties, entryId, isMyCharacter, apThisWeek }: TieCastPro
   if (ties.length === 0 && !isMyCharacter) return null;
 
   const count = `${ties.length} ${ties.length === 1 ? 'tie' : 'ties'}`;
-  const ledger = apThisWeek == null ? count : `${count} · ${apThisWeek} AP this week`;
 
   return (
     <Stack>
       <Ledger>
-        <span>{ledger}</span>
+        <LabelParts>
+          {count}
+          {apThisWeek == null ? null : `${apThisWeek} AP this week`}
+        </LabelParts>
         {isMyCharacter && (
           <>
             {' '}
@@ -69,7 +72,10 @@ export function TieCast({ ties, entryId, isMyCharacter, apThisWeek }: TieCastPro
               )}
               {tie.depth != null ? (
                 <span className="refsheet-face-how">
-                  Depth {tie.depth} · Tier {tie.tier}
+                  <LabelParts>
+                    {`Depth ${tie.depth}`}
+                    {`Tier ${tie.tier}`}
+                  </LabelParts>
                 </span>
               ) : (
                 tie.summary_line && <span className="refsheet-face-how">{tie.summary_line}</span>

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta
+from functools import partial
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from django.db import models
+from django.db import models, transaction
 
 from world.game_clock.task_registry import (
     CronDefinition,
@@ -14,6 +17,11 @@ from world.game_clock.task_registry import (
     FrequencyType,
     register_task,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from world.conditions.models import ConditionInstance
 
 logger = logging.getLogger("world.game_clock.tasks")
 
@@ -36,7 +44,8 @@ def aging_birthday_tick_task() -> None:
     ic_start = (
         record.last_ic_run_at
         if record is not None and record.last_ic_run_at is not None
-        else ic_now - timedelta(days=1)
+        # The first day of year 1 has no day before it.
+        else ic_now - min(timedelta(days=1), ic_now - datetime.min.replace(tzinfo=ic_now.tzinfo))
     )
     aged = run_birthday_tick(ic_start=ic_start, ic_end=ic_now)
     if aged:
@@ -84,8 +93,8 @@ def weekly_rollover_task() -> None:
     7. Turns ties' weekly AP allocations into depth (#3957)
     8. Applies weekly AP regeneration
 
-    Individual weekly tasks are kept registered as fallbacks but this
-    orchestrator is the primary entry point.
+    Some weekly tasks are also registered on their own and are safe to repeat. The AP
+    regeneration is not: it is paid here only (#5828).
     """
     from world.game_clock.week_services import advance_game_week
 
@@ -121,12 +130,20 @@ def weekly_rollover_task() -> None:
         ("fashion showcase settlement", _run_fashion_settlement),
     ]
 
-    for name, processor in processors:
+    _run_each("Weekly rollover", processors)
+
+
+def _run_each(label: str, jobs: list[tuple[str, Callable[[], object]]]) -> set[str]:
+    """Run every job, so one failure does not block the others. Returns the names that failed."""
+    failed: set[str] = set()
+    for name, job in jobs:
         try:
-            processor()
-            logger.info("Weekly rollover: %s complete", name)
+            job()
+            logger.info("%s: %s complete", label, name)
         except Exception:
-            logger.exception("Weekly rollover: %s failed", name)
+            logger.exception("%s: %s failed", label, name)
+            failed.add(name)
+    return failed
 
 
 def _run_fashion_settlement() -> None:
@@ -379,8 +396,8 @@ def batch_ap_daily_regen() -> None:
 def batch_ap_weekly_regen() -> None:
     """Apply weekly AP regen to all character pools.
 
-    Weekly timing is tracked by the scheduler's ``ScheduledTaskRecord``;
-    there is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
+    Paid by ``weekly_rollover_task`` alone: a second job of its own paid it twice
+    (#5828). There is no per-pool weekly timestamp (unlike ``last_daily_regen`` which
     exists for admin display of daily regen history).
     """
     from world.action_points.models import ActionPointConfig
@@ -439,6 +456,29 @@ def batch_form_expiration_cleanup() -> None:
     logger.info("Form expiration cleanup: %d expired changes deleted", count)
 
 
+def _end_still_expired(held: list[ConditionInstance], ended: list[int]) -> None:
+    """End those of one bearer's ``held`` rows that are expired now, and count them.
+
+    Flows and other requests run between the cleanup's first read and this bearer's turn,
+    and may have applied a condition again. The rows are read again and locked, so one that
+    has time left is kept.
+    """
+    from django.utils import timezone
+
+    from world.conditions.models import ConditionInstance
+    from world.conditions.services import end_conditions
+
+    with transaction.atomic():
+        still = set(
+            ConditionInstance.objects.select_for_update()
+            .filter(pk__in=[instance.pk for instance in held], expires_at__lt=timezone.now())
+            .values_list("pk", flat=True)
+        )
+        rows = [instance for instance in held if instance.pk in still]
+        end_conditions(rows)
+    ended.append(len(rows))
+
+
 def batch_condition_expiration_cleanup() -> None:
     """Delete expired time-based conditions."""
     from django.utils import timezone
@@ -446,7 +486,7 @@ def batch_condition_expiration_cleanup() -> None:
     from world.conditions.constants import DurationType
     from world.conditions.models import ConditionInstance
 
-    count, _ = (
+    expired = list(
         ConditionInstance.objects.filter(
             expires_at__lt=timezone.now(),
         )
@@ -457,9 +497,27 @@ def batch_condition_expiration_cleanup() -> None:
         # the same way allegiance rows are owned by the lapse sweep: it removes them
         # through remove_condition so the teardown fires.
         .exclude(condition__default_duration_type=DurationType.ROUNDS)
-        .delete()
+        # Everything the after-effects read off a row, so that none of them queries per row.
+        .select_related(
+            "condition",
+            "condition__category",
+            "target__db_location",
+            "target__sheet_data",
+            "source_character",
+            "source_technique",
+        )
     )
-    logger.info("Condition expiration cleanup: %d expired conditions deleted", count)
+    by_bearer: dict[str, list[ConditionInstance]] = defaultdict(list)
+    for instance in expired:
+        by_bearer[f"bearer {instance.target_id}"].append(instance)
+    # One bearer at a time, each in its own transaction: an authored flow that fails on one
+    # removal keeps that bearer's conditions for the next run and nobody else's.
+    ended: list[int] = []
+    _run_each(
+        "Condition expiration cleanup",
+        [(name, partial(_end_still_expired, held, ended)) for name, held in by_bearer.items()],
+    )
+    logger.info("Condition expiration cleanup: %d expired conditions deleted", sum(ended))
 
 
 def batch_relationship_temp_condition_cleanup() -> None:
@@ -636,14 +694,6 @@ def register_all_tasks() -> None:
             callable=batch_ap_daily_regen,
             interval=timedelta(hours=24),
             description="Apply daily AP regeneration.",
-        )
-    )
-    register_task(
-        CronDefinition(
-            task_key="ap.weekly_regen",
-            callable=batch_ap_weekly_regen,
-            interval=timedelta(days=7),
-            description="Apply weekly AP regeneration.",
         )
     )
     register_task(

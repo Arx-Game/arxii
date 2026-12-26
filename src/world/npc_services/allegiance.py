@@ -58,13 +58,6 @@ def designating_instance(instances: Iterable[ConditionInstance]) -> ConditionIns
     return min(flagged, key=lambda i: (_RANK[i.condition.sets_allegiance], i.pk))
 
 
-def _active_q() -> Q:
-    # Same predicate as world.conditions.handlers.is_active_at / get_active_conditions.
-    return Q(is_suppressed=False) | Q(
-        suppressed_until__isnull=False, suppressed_until__lt=timezone.now()
-    )
-
-
 def allegiance_instances_for(
     target_ids: Iterable[int], *, applied_since: datetime | None = None
 ) -> dict[int, list[ConditionInstance]]:
@@ -74,6 +67,8 @@ def allegiance_instances_for(
     it (#4091 final review): ``get_active_conditions`` expires such rows lazily on
     read, and this batched read must not let an expired hold win a fight meanwhile.
     """
+    from world.conditions.services import in_force_q  # noqa: PLC0415
+
     ids = [pk for pk in target_ids if pk is not None]
     result: dict[int, list[ConditionInstance]] = defaultdict(list)
     if not ids:
@@ -81,7 +76,7 @@ def allegiance_instances_for(
     now = timezone.now()
     qs = (
         ConditionInstance.objects.filter(
-            _active_q(),
+            in_force_q(),
             Q(expires_at__isnull=True) | Q(expires_at__gte=now),
             target_id__in=ids,
         )

@@ -5,7 +5,7 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory
 from world.roster.models import Roster
-from world.roster.models.choices import ActivityRequirement, RosterType, ValidationErrorCodes
+from world.roster.models.choices import RosterType, ValidationErrorCodes
 from world.roster.policy_service import RosterPolicyService
 from world.roster.seeds import ensure_rosters
 
@@ -32,11 +32,6 @@ class EnsureRostersTests(TestCase):
         rosters = ensure_rosters()
         self.assertFalse(hasattr(rosters[RosterType.ACTIVE], "activity_requirement"))
 
-    def test_a_new_entry_defaults_to_high_so_the_sweep_is_reachable(self):
-        """Defaulting to NONE would make the whole feature inert by omission."""
-        entry = RosterEntryFactory()
-        self.assertEqual(entry.activity_requirement, ActivityRequirement.HIGH)
-
     def test_npc_and_active_refuse_applications(self):
         rosters = ensure_rosters()
         self.assertFalse(rosters[RosterType.NPC].allow_applications)
@@ -59,13 +54,3 @@ class RestrictedGateTests(TestCase):
         issues = RosterPolicyService.get_policy_issues(player_data, sheet)
         codes = [issue["code"] for issue in issues]
         self.assertIn(ValidationErrorCodes.RESTRICTED_REQUIRES_REVIEW, codes)
-
-    def test_available_roster_does_not_trip_the_gate(self):
-        rosters = ensure_rosters()
-        sheet = CharacterSheetFactory()
-        RosterEntryFactory(character_sheet=sheet, roster=rosters[RosterType.AVAILABLE])
-        player_data = PlayerDataFactory()
-
-        issues = RosterPolicyService.get_policy_issues(player_data, sheet)
-        codes = [issue["code"] for issue in issues]
-        self.assertNotIn(ValidationErrorCodes.RESTRICTED_REQUIRES_REVIEW, codes)

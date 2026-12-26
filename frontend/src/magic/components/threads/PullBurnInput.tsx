@@ -116,10 +116,7 @@ export function PullBurnInput({
       <div className="space-y-1.5 rounded-md border border-border/50 p-2">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-semibold">Burn resonance</span>
-          <span
-            className="font-mono text-[10px] text-muted-foreground"
-            data-testid="pull-burn-ceiling"
-          >
+          <span className="text-[10px] text-muted-foreground" data-testid="pull-burn-ceiling">
             {total} of {preview.ceiling} {ceilingLabel(preview, tier)}
           </span>
         </div>
@@ -192,7 +189,7 @@ export function PullBurnInput({
         })}
         {total > 0 && (
           <p className="text-[10px] text-muted-foreground" data-testid="pull-burn-check">
-            A strain roll decides how much of what you burn takes hold.
+            A strain roll decides how much of the burn takes hold.
           </p>
         )}
         {showsSafe && <SafeAbyssNotice safe={safe} />}

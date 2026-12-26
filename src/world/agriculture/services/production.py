@@ -31,7 +31,8 @@ def field_production_tick() -> dict[str, int]:
     ``sanctum_resonance_generation_tick``).
 
     Returns:
-        Telemetry dict with ``fields_processed`` and ``food_accrued``.
+        Telemetry dict with ``fields_processed`` and ``food_accrued`` (what grew in this run,
+        not what is waiting in the fields).
     """
     config = get_food_config()
     multiplier = config.production_rate_multiplier
@@ -50,7 +51,7 @@ def field_production_tick() -> dict[str, int]:
         if field_details is None:
             continue
         try:
-            _accrue_field(field_details, multiplier)
+            grown = _accrue_field(field_details, multiplier)
         except Exception:
             logger.exception(
                 "Field production tick failed for instance %s; continuing.",
@@ -58,7 +59,7 @@ def field_production_tick() -> dict[str, int]:
             )
             continue
         fields_processed += 1
-        food_accrued += field_details.uncollected_pool
+        food_accrued += grown
 
     return {
         "fields_processed": fields_processed,
@@ -67,12 +68,13 @@ def field_production_tick() -> dict[str, int]:
 
 
 @transaction.atomic
-def _accrue_field(field_details: FieldDetails, multiplier: int) -> None:
-    """Accrue one field's production into its uncollected pool."""
+def _accrue_field(field_details: FieldDetails, multiplier: int) -> int:
+    """Accrue one field's production into its uncollected pool; return what it grew."""
     base = field_details.crop_type.base_production
     level = field_details.feature_instance.level
     production = base * level * multiplier
     if production <= 0:
-        return
+        return 0
     field_details.uncollected_pool += production
     field_details.save(update_fields=["uncollected_pool"])
+    return production

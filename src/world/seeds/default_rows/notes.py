@@ -5,6 +5,10 @@ from __future__ import annotations
 #: Group name to one plain sentence. A group that changes nothing in play until staff link its
 #: rows to something has no entry.
 GROUP_NOTES: dict[str, str] = {
+    "Thread rites": (
+        "Characters can weave and imbue threads. Both rites read PLACEHOLDER until they are "
+        "written."
+    ),
     "Kindling": "More situations in play set a character's resonances alight.",
     "Moment kindling": (
         "Clear moments, such as a clue found or a goal completed, kindle a Primal resonance by "
@@ -177,9 +181,6 @@ GROUP_NOTES: dict[str, str] = {
     "Creation wording": 'Two headings in creation lose the word "Your".',
     "Harmful conditions": (
         "Sixteen conditions, such as Prone and Shamed, show in red as harm instead of in green."
-    ),
-    "Starting room tenancy": (
-        "A new character no longer becomes a tenant of the public square they arrive in."
     ),
     "Ceremony Rites": (
         "Leading a ceremony is a Faith roll instead of a Social roll, so bonuses and penalties to "

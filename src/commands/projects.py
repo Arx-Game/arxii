@@ -27,7 +27,7 @@ class CmdProject(ArxCommand):
     that many coppers from your purse. `project/check <project>=<method>` makes a check-based
     contribution, spending action points. `project/story <project>=<text>` records how you
     helped, on your latest contribution. `project/launch <scale>=<campaign>` launches a
-    propaganda campaign (#1621), and bare `project/launch` lists the scales.
+    propaganda campaign, and bare `project/launch` lists the scales.
     """
 
     key = "project"

@@ -666,6 +666,7 @@ class EditAreaAction(_WorldBuilderAction):
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
         from world.areas.grid_services import ensure_slug_change_allowed  # noqa: PLC0415
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
 
         area = _resolve_area(kwargs.get("area_id"))
         if area is None:
@@ -684,6 +685,8 @@ class EditAreaAction(_WorldBuilderAction):
             area.save()
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
+        if kwargs.get("parent_id") is not None:
+            open_waiting_ways_in(area)
         return ActionResult(success=True, message=f"{area.name} updated.")
 
 
@@ -801,6 +804,7 @@ class StaffEditRoomAction(_WorldBuilderAction):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.constants import RoomEnclosure  # noqa: PLC0415
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
         from world.locations.services import RoomEditError, set_room_display_data  # noqa: PLC0415
 
         profile = _resolve_room_profile(kwargs.get("room_id"))
@@ -824,6 +828,8 @@ class StaffEditRoomAction(_WorldBuilderAction):
         flags_error = _apply_room_profile_flags(profile, kwargs, RoomEnclosure)
         if flags_error is not None:
             return ActionResult(success=False, message=flags_error)
+        if kwargs.get("is_outdoor") or is_public:
+            open_waiting_ways_in(profile.area)
         if kwargs.get("art_id") is not None:
             from evennia_extensions.models import ObjectDisplayData  # noqa: PLC0415
 
@@ -848,7 +854,8 @@ class StaffPublishRoomAction(_WorldBuilderAction):
     ``origin=AUTHORED`` rooms (dug via ``staff_dig_room``) are ever born
     unpublished (see ``world.areas.grid_services.create_room``), but this
     action doesn't gate on origin — stamping a PLAYER room (already
-    published at creation) is a harmless no-op refresh.
+    published at creation) is a harmless no-op refresh. Buildings of the ward
+    that had no street to open on get their exits here (#5766).
     """
 
     key: str = "staff_publish_room"
@@ -863,11 +870,14 @@ class StaffPublishRoomAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.utils import timezone  # noqa: PLC0415
 
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
+
         profile = _resolve_room_profile(kwargs.get("room_id"))
         if profile is None:
             return ActionResult(success=False, message=_NO_SUCH_ROOM_MSG)
         profile.published_at = timezone.now()
         profile.save(update_fields=["published_at"])
+        open_waiting_ways_in(profile.area)
         return ActionResult(success=True, message=f"{profile.objectdb.db_key} published.")
 
 
@@ -1060,12 +1070,14 @@ class StaffRemoveRoomAction(_WorldBuilderAction):
         from django.db import transaction  # noqa: PLC0415
 
         from world.areas.grid_services import has_non_exit_contents  # noqa: PLC0415
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
         from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
         profile = _resolve_room_profile(kwargs.get("room_id"))
         if profile is None:
             return ActionResult(success=False, message=_NO_SUCH_ROOM_MSG)
         room = profile.objectdb
+        area = profile.area
         if has_non_exit_contents(room):
             return ActionResult(success=False, message="This room isn't empty; empty it first.")
         if RoomFeatureInstance.objects.filter(room_profile=profile).active().exists():
@@ -1082,6 +1094,8 @@ class StaffRemoveRoomAction(_WorldBuilderAction):
             ObjectDB.objects.filter(db_typeclass_path=_EXIT_TYPECLASS, db_location=room).delete()
             ObjectDB.objects.filter(db_typeclass_path=_EXIT_TYPECLASS, db_destination=room).delete()
             room.delete()
+            # The houses that opened on it get another street of the ward (#5766).
+            open_waiting_ways_in(area)
         return ActionResult(success=True, message="Room removed.")
 
 
@@ -1158,6 +1172,8 @@ class StaffMoveRoomAction(_WorldBuilderAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
+
         profile = _resolve_room_profile(kwargs.get("room_id"))
         if profile is None:
             return ActionResult(success=False, message=_NO_SUCH_ROOM_MSG)
@@ -1170,6 +1186,7 @@ class StaffMoveRoomAction(_WorldBuilderAction):
         profile.grid_x = None
         profile.grid_y = None
         profile.save(update_fields=["area", "grid_x", "grid_y"])
+        open_waiting_ways_in(area)
         note = ""
         if profile.fixture_key:
             note = (

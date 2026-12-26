@@ -26,6 +26,7 @@ from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
 from web.api.mixins import ActingPersonaMixin
+from world.apartments.doors import resident_room_controls, visitor_rooms
 from world.buildings.models import (
     ArchitecturalStyle,
     Building,
@@ -48,7 +49,12 @@ from world.buildings.serializers import (
 )
 from world.locations.constants import LOCATION_ROLE_RANK, LocationRole
 from world.locations.models import LocationTenancy
-from world.locations.services import is_owner, tenancies_for
+from world.locations.services import (
+    has_standing,
+    is_owner,
+    rooms_owned_by,
+    tenancies_for,
+)
 from world.projects.constants import ProjectKind
 
 _CHARACTER_NOT_FOUND = "Character not found."
@@ -64,7 +70,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
     rows = (
         LocationTenancy.objects.filter(room_profile__area_id=building.area_id)
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-        .select_related("tenant_persona")
+        .select_related("tenant_persona", "tenant_organization")
     )
     by_room: dict[int, list[LocationTenancy]] = {}
     for row in rows:
@@ -74,7 +80,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
 
 @extend_schema(tags=["buildings"])
 class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
-    """Owner-facing building manager reads (#670): layout, budget, tenancies."""
+    """Building manager reads for the owner and trustees (#670): layout, budget, tenancies."""
 
     # Default read shape for spectacular introspection; each method also
     # carries its own @extend_schema (a bare ViewSet has no auto schema).
@@ -96,7 +102,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
             return Response({"detail": "No such building."}, status=status.HTTP_404_NOT_FOUND)
         entry_profile = building.entry_room
         entry_obj = entry_profile.objectdb if entry_profile is not None else None
-        if entry_obj is None or not is_owner(persona, entry_obj):
+        if entry_obj is None or not has_standing(persona, entry_obj, at_least=LocationRole.TRUSTEE):
             return Response(
                 {"detail": "You don't manage this building."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -112,6 +118,8 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         }
         tenancies = _active_tenancies_by_room(building)
         used = space_used(building)
+        # Appointing a trustee is the owner's alone (``can_grant``).
+        owned = rooms_owned_by(persona, profiles)
 
         payload = {
             "building": {
@@ -140,11 +148,12 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "grid_y": p.grid_y,
                     "floor": p.floor,
                     "is_entry": p.pk == building.entry_room_id,
+                    "may_appoint_trustee": p.pk in owned,
                     "tenancies": [
                         {
                             "id": t.pk,
                             "tenant_persona_id": t.tenant_persona_id,
-                            "tenant_name": str(t.tenant_persona),
+                            "tenant_name": (t.tenant_persona or t.tenant_organization).name,
                             "kind": t.kind,
                             "is_primary_home": t.is_primary_home,
                             "ends_at": t.ends_at,
@@ -182,8 +191,12 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         # #3902: RESIDENTS, not "holds any grant". This flag drives the RoomPanel's
         # tenant affordances, and a guest key is not a tenancy -- reading it as any-grant
         # would hand a visitor the resident's controls. `is_owner` stays the deed.
+        entry = building.entry_room if building is not None else None
         payload = {
             "building_id": building.pk if building is not None else None,
+            # Who the building page answers (#5829): asked of the entry room, as it is there.
+            "can_manage": entry is not None
+            and has_standing(persona, entry.objectdb, at_least=LocationRole.TRUSTEE),
             "is_owner": is_owner(persona, room_obj),
             "is_tenant": any(
                 LOCATION_ROLE_RANK.get(t.kind, -1) >= LOCATION_ROLE_RANK[LocationRole.TENANT]
@@ -192,6 +205,13 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
             "is_primary_home_here": any(
                 t.is_primary_home and t.tenant_persona_id == persona.pk for t in my_tenancies
             ),
+            # #5819: the Visitor's Entry, when this room is a Circle, and the resident's
+            # own controls, when it is their apartment room.
+            "visitor_entries": [
+                {"room_id": room.pk, "name": room.door.objectdb.db_key}
+                for room in visitor_rooms(profile.pk, persona)
+            ],
+            "resident_room": resident_room_controls(profile.pk, persona.character_sheet_id),
         }
         return Response(ForRoomResultSerializer(payload).data)
 
@@ -212,7 +232,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
         if profile is None:
             return Response({"detail": "No such room."}, status=status.HTTP_404_NOT_FOUND)
         room_obj = profile.objectdb
-        if not is_owner(persona, room_obj):
+        if not has_standing(persona, room_obj, at_least=LocationRole.TRUSTEE):
             return Response(
                 {"detail": "You don't manage this room."}, status=status.HTTP_403_FORBIDDEN
             )
@@ -292,9 +312,8 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["name", "description"]
 
     def get_queryset(self):
-        # to_attr prefetches are safe here: the catalog relations are stable
-        # admin-authored data, not per-request values (the leak class to avoid
-        # on SharedMemoryModel parents).
+        # The to_attr prefetch is safe here: the increments are stable admin-authored
+        # data, not per-request values (the leak class to avoid on SharedMemoryModel parents).
         return (
             ProjectTemplate.objects.filter(project_kind=ProjectKind.INTERIOR_DESIGN)
             .prefetch_related(
@@ -303,7 +322,8 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=ProjectTemplatePolishIncrement.objects.select_related("category"),
                     to_attr="prefetched_increments",
                 ),
-                Prefetch("tier_prerequisites", to_attr="prefetched_tier_prereqs"),
+                # A plain list: a row that two owners share goes to each of them (ADR-5789).
+                "tier_prerequisites",  # noqa: PREFETCH_STRING
             )
             .order_by("name")
         )

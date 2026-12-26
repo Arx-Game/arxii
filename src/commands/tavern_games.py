@@ -23,7 +23,8 @@ class CmdGame(ArxCommand):
 
     `wager` shows the open table at your place, `wager open <game>=<ante>` opens one,
     `wager join` antes in and takes a seat, `wager roll` rolls for the current hand and
-    `wager leave` leaves the table, taking back your ante.
+    `wager leave` leaves the table. You take back your ante if you have not rolled. Once
+    you have rolled, your ante stays in the pot.
     """
 
     key = "wager"

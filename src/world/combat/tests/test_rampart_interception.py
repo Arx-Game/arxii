@@ -220,7 +220,9 @@ class RampartRetaliationTest(TestCase):
         self.assertEqual(target_rampart.integrity, 14)  # chip = 10 - 0 = 10
 
         attacker.refresh_from_db()
-        self.assertEqual(attacker.health, 44)  # 50 - signature_value(6)
+        # The signature's 6 reads as damage level 1, and level 1 against the attacker's level 1
+        # toughness loses 40 percent: 6 x 0.6 is 3.6.
+        self.assertEqual(attacker.health, 50 - 4)
 
         # bypass_pre_apply=True on the retaliation hit means it never re-enters
         # apply_rampart_interception — the attacker's own rampart is untouched.

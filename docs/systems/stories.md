@@ -61,7 +61,7 @@ instead of `required_outcome` - see the `TransitionRequiredOutcome` model
 entry below.
 
 **Source:** `src/world/stories/`
-**API Base:** `/api/stories/`, `/api/chapters/`, `/api/episodes/`, `/api/beats/`, `/api/transitions/`, `/api/story-progress/`, `/api/group-story-progress/`, `/api/global-story-progress/`, `/api/aggregate-beat-contributions/`, `/api/assistant-gm-claims/`, `/api/session-requests/`, `/api/story-notes/`
+**API Base:** `/api/stories/`, `/api/chapters/`, `/api/episodes/`, `/api/beats/`, `/api/transitions/`, `/api/group-story-progress/`, `/api/global-story-progress/`, `/api/aggregate-beat-contributions/`, `/api/assistant-gm-claims/`, `/api/session-requests/`, `/api/story-notes/`
 
 ---
 
@@ -166,8 +166,8 @@ Top-level campaign container.
 | `maturity` | StoryMaturity | PITCH (default) / OUTLINE / PLOT — authoring completeness |
 | `character_sheet` | FK → character_sheets.CharacterSheet (nullable) | For CHARACTER-owned stories |
 | `created_in_era` | FK → stories.Era (nullable) | |
-| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-owned stories; informational, not a credit gate |
-| `owners` | M2M → accounts.AccountDB | |
+| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-owned stories; when a legend completion names nobody, only members of this covenant who sit at the table are credited |
+| `owners` | M2M → accounts.AccountDB | Accounts that run the story besides the GM of its table. A GM who gives the story up is taken off |
 | `active_gms` | M2M → gm.GMProfile | |
 | `primary_table` | FK → gm.GMTable (nullable) | Lead GM's table; used for AGM claim permission check |
 
@@ -200,7 +200,7 @@ There is **no dedicated `pitch` field** — by design: `description` *is* the GM
 pitch, `summary` *is* the player recap. (Resolves design follow-up I-2.)
 
 **Owner account names (#5403).** `StoryDetailSerializer.owners` lists an owner's username only
-to that player, the story's GMs (`user_runs_story`: an active GM or the Lead GM of the primary
+to that player, the story's GMs (`user_is_staff_or_story_gm`: an active GM or the Lead GM of the primary
 table) and staff; anybody else gets an empty list. The list serializer sends a count only.
 
 **Enforcement point 1 — detail serializers.** `StoryDetailSerializer`,
@@ -232,6 +232,14 @@ internals: `visible_internal_description` (from `beat.internal_description`) and
 `None`. Players also have SECRET-beat `player_hint` suppressed and the log
 scoped to their own character's completions/resolutions. `no_access` → empty
 list.
+
+**The log of an ended story (#5833).** `StoryViewSet.log` reads the run through
+`services/story_log.py::story_log_progress`: the active progress row, else the
+ended one (for a Group story, the latest run at a table where the reader sits).
+So the rule is the same before and after the end: a Group story's log takes a
+seat at the run's table, and the entries are that run's. A war covenant is
+dissolved by its story's end; its members at that moment still read the story
+and its log (`stories_readable_by`).
 
 The two enforcement points are deliberately separate: serializer
 `to_representation` guards node-level authoring prose; `serialize_story_log`
@@ -396,8 +404,8 @@ deadline field to re-check). Expiry fires
 the beat's `expired_consequences` pool with every effect type except `LEGEND_AWARD`
 skipped (expiry earns no legend, ADR-0066), grades any open stakes LOSS, and closes the
 open `StakeContractActivation` - see [stakes.md](stakes.md). For a GROUP-owned story the
-credited participants are the GM table's current members (`GMTableMembership` rows with
-`left_at__isnull=True`), not whoever satisfied the predicate. See ADR-0256.
+credited participants are those of `characters_seated_for` the story at the run's table (each
+once, a covenant's story without outsiders), not whoever satisfied the predicate. See ADR-0256.
 
 **Per-predicate config fields (exactly one set should be non-null per predicate type):**
 
@@ -459,7 +467,7 @@ plus a mirroring `clean()`.
 |-------|------|-------|
 | `beat` | O2O → Beat | CASCADE; one staged battle per beat |
 | `blueprint` | FK → battles.BattleMapBlueprint | PROTECT; the map this beat's battle is cloned from at run time |
-| `name` | CharField (blank) | Battle name; blank uses the first line of the beat's `internal_description` |
+| `name` | CharField (blank) | Battle name; blank uses the name of the blueprint |
 | `region` | FK → areas.Area (nullable) | SET_NULL; optional region the battle is set in (`Battle.region`) |
 | `party_side_role` | CharField (`BattleSideRole`) | Default DEFENDER; which side the running scene's party is enlisted on |
 
@@ -549,8 +557,7 @@ location=scene.room)` (`world.battles.staging`), sets
 `resolve_battle_beats` scope to this one beat - see battles.md's "Stakes /
 Beat Wiring"), links the battle's scene to the beat's episode via
 `EpisodeScene`, and grants the running GM `is_gm` on that scene (mirroring
-`CreateBattleAction`). `name` falls back to the first line of the beat's
-`internal_description`, then to `f"Beat #{beat.pk}"`, when
+`CreateBattleAction`). `name` falls back to the blueprint's name when
 `staged.name` is blank. Every authored `BeatStagedBattleUnit` line then spawns
 via `spawn_units_from_template` onto the matching `BattleSide`, at the named
 blueprint place when one is given (an unknown place name logs and spawns the
@@ -633,6 +640,8 @@ for the old "park it and let a GM review" path, all deleted along with
   the fight itself as the objective). Anything else grades nothing - a brawl
   during a heist never closes the heist, and combat/battle grading each touch
   at most one beat, never every beat sharing the scene.
+- **Play always ends the beat (#5849):** a fight, battle, decisive check, mission run,
+  contribution or deadline that ends a legend beat never raises for who to credit. See "Who a completion credits" below.
 - **Outlier clamp:** a roll that lands above or below every authored tier no
   longer parks the beat - `clamp_tier_to_pool` (`world.checks
   .consequence_resolution`) fires the best authored tier of the same polarity
@@ -743,7 +752,7 @@ Scheduling request for an episode that requires GM involvement.
 | `status` | SessionRequestStatus | OPEN → SCHEDULED → RESOLVED (or CANCELLED) |
 | `event` | FK → events.Event (nullable) | Set when SCHEDULED |
 | `open_to_any_gm` | BooleanField | If True, any GM may claim |
-| `assigned_gm` | FK → gm.GMProfile (nullable) | Specifically assigned GM |
+| `assigned_gm` | FK → gm.GMProfile (nullable) | A GM asked for by name, who can read the request. It does not decide whose queue the request is in: that is the story's present GM (#5764) |
 | `initiated_by_account` | FK → accounts.AccountDB (nullable) | Who requested the session |
 | `notes` | TextField | |
 | `created_at` | DateTimeField (auto_now_add) | |
@@ -778,6 +787,39 @@ forecloses the progress). Every kind of beat completion goes through the shared 
 auto-evaluated beat all pay the beat share and can end the story. A battle's own conclusion pays
 its routed beat at fight size Battle, so the tail is told `pays_legend=False` for it and the
 beat share is not paid twice.
+
+#### Who a completion credits (#5837, #5849)
+
+One function decides it, `stories.services.beats._marked_participants`. It matters for a
+covenant's (GROUP) story, when the completion awards legend (from the beat's pool or a stake
+branch):
+
+| How the beat ends | Who is credited |
+|---|---|
+| A beat under an open stakes contract | the contract's own list; the pool's `LEGEND_AWARD` is not fired |
+| Somebody is named (a mission run's faces) | those named |
+| A fight | the faces of the characters who fought |
+| Points that characters add to a beat | everybody who added points, a guest under the beat's open stakes contract included |
+| A decisive check, a battle, a GM's mark with nobody named | the members with a seat at the run's table, one entry for each character; on a covenant's story only those still in the covenant |
+
+"Those who fought" are the characters still in the fight when it ends; when there are none, nobody
+is credited and no member stands in. A character with two faces seated is listed once: standing, regard and reward
+writers use the face seated first, and a legend deed goes to the face the character is wearing.
+
+A completion that awards no legend keeps what was named, so its effects reach nobody new.
+
+A fight is already marked complete when its beat is graded, so it is passed to the beat pool's
+`ResolutionContext.encounter`, which prices that pool's legend (a stake branch's legend is not
+passed it). A character's own story pays that character. Legend still needs a price. With no contract, no passed fight
+and no declared danger, the pool pays only when a credited character is in a fight that is still
+running, at that fight's danger, and only the credited characters enlisted in that fight. A mission run does not price the beat's pool.
+
+When nobody can be credited (a world story, or an empty table), a GM's mark is refused before
+anything is written. Every other way completes the beat instead: `_create_completion_and_fire_pool`
+asks `_legend_goes_to_nobody`, every `LEGEND_AWARD` is left unfired, the other effects and the
+stakes still fire, and a warning is logged. A mission run on a beat a GM would mark passes
+`from_run=True` to skip the refusal. A fled or abandoned fight leaves a withdrawal
+branch's `LEGEND_AWARD` unfired the same way.
 
 `clean()` enforces owner consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 
@@ -868,7 +910,7 @@ Append-only OOC authorial memory attached to a Story — general story notes and
 | `body` | TextField | Note content (blank/whitespace-only rejected by serializer) |
 | `created_at` | DateTimeField (auto_now_add) | |
 
-No `Meta.ordering` on the model; the ViewSet queryset orders `-created_at`. Access is gated by `CanAccessStoryNotes` (staff, story owner, active GM, or Lead GM of the story's primary table).
+No `Meta.ordering` on the model; the ViewSet queryset orders `-created_at`. Access is gated by `CanAccessStoryNotes` (staff, story owner, active GM, or Lead GM of the story's primary table). The API sends `author_name`, never the account number (#5833): the account name of staff or a GM, "Story owner" for an owner who is a player, null when there is no author.
 
 ---
 
@@ -880,10 +922,11 @@ All services in `src/world/stories/services/`.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `evaluate_auto_beats` | `(progress: AnyStoryProgress) -> None` | Re-evaluates all non-GM_MARKED beats; flips UNSATISFIED beats whose predicate is now met; writes BeatCompletion rows; calls `maybe_create_session_request` on exit |
-| `record_gm_marked_outcome` | `(*, progress, beat, outcome, gm_notes="", participants=None, extra_participants=None, resolved_by=None, outcome_key="") -> BeatCompletion` | GM manually resolves a GM_MARKED beat; raises `BeatNotResolvableError` if wrong type or invalid outcome. `resolved_by` (#2123) - the marking GM's `GMProfile` (Lead GM or an approved Assistant GM); when set and the outcome is SUCCESS/FAILURE, credits GM Story Reward XP via `world.stories.services.gm_rewards.credit_gm_story_reward` after commit. `None` (the default, and always the case from the machine-graded `record_outcome_tier_completion`) skips the award |
+| `evaluate_auto_beats` | `(progress: AnyStoryProgress) -> None` | Re-evaluates all non-GM_MARKED beats; flips UNSATISFIED beats whose predicate is now met; writes BeatCompletion rows; calls `maybe_create_session_request` on exit. GROUP and GLOBAL stories take any active member who meets the predicate, `FACTION_STANDING_AT_LEAST` and `NPC_REGARD_AT_LEAST` included (#5837). A completion that awards legend credits a covenant's members who sit at the table; where nobody can be credited (a world story) the beat stays open and a warning is logged. |
+| `record_gm_marked_outcome` | `(*, progress, beat, outcome, gm_notes="", participants=None, extra_participants=None, resolved_by=None, outcome_key="", from_run=False) -> BeatCompletion` | GM manually resolves a GM_MARKED beat; raises `BeatNotResolvableError` if wrong type or invalid outcome. `resolved_by` (#2123) - the marking GM's `GMProfile` (Lead GM or an approved Assistant GM); when set and the outcome is SUCCESS/FAILURE, credits GM Story Reward XP via `world.stories.services.gm_rewards.credit_gm_story_reward` after commit. `None` (the default, and always the case from the machine-graded `record_outcome_tier_completion`) skips the award. On a GROUP story, a completion that awards legend (from the beat's pool or a stake branch), with nobody named and no open stakes contract: the members with a seat at the run's table are credited, through `_seated_members` (#5837), which keeps only those in the story's covenant; a beat under a contract keeps the contract's own list. A legend nobody could be given raises `LegendAwardScopeError` or `LegendAwardParticipantMissingError` before anything is written, unless `from_run=True` (a mission run reports the ending; see "Who a completion credits"). |
+| `legend_mark_refusal` | `(*, progress, beat, outcome, participants, extra_participants) -> str \| None` | Why a mark would be refused for its legend; `MarkBeatInputSerializer` asks it so the web answers 400 with the sentence (#5837) |
 | `record_aggregate_contribution` | `(*, beat, character_sheet, points, source_note="") -> AggregateBeatContribution` | Records contribution, re-evaluates beat atomically, flips to SUCCESS if threshold crossed |
-| `record_outcome_tier_completion` | `(*, progress, beat, outcome_tier, participants=None, gm_notes="") -> BeatCompletion` | Machine-graded outcome on an OUTCOME_TIER beat (#3559): `success_level > 0` is SUCCESS, else FAILURE; the pool fires at the best authored tier not exceeding the roll (`clamp_tier_to_pool`), the completion records the true tier. A fled or abandoned fight never reaches this - see `resolve_stakes_for_withdrawal` |
+| `record_outcome_tier_completion` | `(*, progress, beat, outcome_tier, participants=None, gm_notes="", pays_legend=True, fought=None, encounter=None) -> BeatCompletion` | Machine-graded outcome on an OUTCOME_TIER beat (#3559): `success_level > 0` is SUCCESS, else FAILURE; the pool fires at the best authored tier not exceeding the roll (`clamp_tier_to_pool`), the completion records the true tier. A fled or abandoned fight never reaches this - see `resolve_stakes_for_withdrawal` |
 | `record_scenario_outcome` | `(*, progress, beat, outcome, outcome_tier, outcome_key, participants=None) -> BeatCompletion` | Records a scenario run's ending on an OUTCOME_TIER beat (#3565, closes #3560); called from `world.missions.services.beat.on_mission_complete_for_beat` via `beat_outcome_for_route`. `outcome` is SUCCESS or FAILURE only - the scenario graph already decided it (the terminal route's authored `beat_outcome`, or the tier's sign, or SUCCESS for a tier-less BRANCH terminal). `outcome_tier` is the graded tier for a CHECK/ENCOUNTER terminal (fires the tier-aware pool) or `None` for a BRANCH terminal (fires the coarse pool). `outcome_key` is the `MissionOption.key` that ended the run, written to `BeatCompletion.outcome_key` and denormalised onto `Beat.outcome_key` for `TransitionRequiredOutcome.required_outcome_key` to route on |
 | `beat_for_scene_conclusion` | `(scene, explicit_beat) -> Beat \| None` | The one beat a concluded fight or battle may grade (#3559) - see [Objective-first grading](#objective-first-grading-3559) above |
 | `expire_overdue_beats` | `(now=None) -> int` | Cron sweep; completes every UNSATISFIED past-deadline beat via `expire_beat` (#3558), one savepoint per beat (`_expire_each`); returns the count of beats whose outcome changed. Idempotent |
@@ -914,6 +957,9 @@ write-up.
 |----------|-----------|-------------|
 | `_select_transition` | `(progress: AnyStoryProgress) -> Transition` | The transition that fires now (#3565): zero eligible edges is a genuine frontier (routes through `resolve_frontier`) or raises `NoEligibleTransitionError`; several eligible edges fire the lowest `(order, pk)` - routing is decided when the episode is authored, never by a GM after the players act |
 | `resolve_episode` | `(*, progress, gm_notes="", resolved_by=None) -> EpisodeResolution` | Selects the transition via `_select_transition`, creates EpisodeResolution, advances progress; raises `NoEligibleTransitionError` on bad state (`AmbiguousTransitionError` is retired along with `TransitionMode.GM_CHOICE` - routing is fully automatic). Now reconciles progress.status after advancing (`_reconcile_status_after_advance`): a non-PLOT target routes through `resolve_frontier` (WAITING_FOR_GM / RESTING), a PLOT target clears a stale frontier status back to ACTIVE, a None target is left untouched. Distinguishes a genuine authoring frontier (current episode has *no* outbound transitions → `resolve_frontier`) from a transient routing block (outbound transitions exist but none routable yet → status stays ACTIVE) before re-raising `NoEligibleTransitionError`. When `resolved_by` is set: stamps `touch_gm_activity` (#2004) *and* credits GM Story Reward XP (#2123) via `gm_rewards.credit_gm_story_reward` |
+| `resolve_refusal` | `(progress, episode) -> str \| None` | Why this run cannot be resolved as this episode: it is on no episode, or on another one (named). `ResolveEpisodeInputSerializer` and telnet's `ResolveEpisodeAction` both ask it before `resolve_episode` (#5837) |
+| `start_refusal` | `(episode: Episode) -> str \| None` | Why the story cannot start on this episode, or `None`: the one rule of `StartStoryInputSerializer` and `start_story` (#5764) |
+| `start_story` | `(episode: Episode) -> AnyStoryProgress` | Puts the active run of the episode's story on that episode, for every owner, then evaluates its beats (which opens a due session request) (#5764). Also takes a run that paused at the frontier on to an episode it has not played, and sets its status back to ACTIVE. Raises `StoryNotStartableError` when the story ended, has no active run or is on an episode already, or when the episode was resolved before |
 | `_reconcile_status_after_advance` | `(progress: AnyStoryProgress) -> None` | Internal; called by `resolve_episode` after the atomic advance — see above |
 
 ### completion.py
@@ -932,8 +978,8 @@ membership, the reward service itself — never the reverse).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of active `GMTableMembership` rows on `gm_table`, excluding the GM's own seated persona, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
-| `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
+| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None, story=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of `characters_seated_for` the `story` at `gm_table` (each once, and for a covenant's story only its members and those who take part), excluding the GM's own characters, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
+| `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, story, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
 
 ### feedback.py (#2123)
 
@@ -947,7 +993,8 @@ membership, the reward service itself — never the reverse).
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `get_active_progress_for_story` | `(story: Story) -> AnyStoryProgress \| None` | Dispatches on owner: CHARACTER → first active StoryProgress; GROUP → first active GroupStoryProgress; GLOBAL → global_progress OneToOne accessor |
-| `advance_progress_to_episode` | `(progress, target_episode) -> None` | Updates `current_episode` and auto-stamps `last_advanced_at` |
+| `advance_progress_to_episode` | `(progress, target_episode) -> None` | Updates `current_episode`, auto-stamps `last_advanced_at` and calls `activate_running_story` |
+| `activate_running_story` | `(story: Story) -> None` | The one place an INACTIVE story becomes ACTIVE (#5764): it has a GM table, or is GLOBAL, and stands on an episode. Called when it is placed on an episode and when it gets a table (`tables.assign_story_to_table`). COMPLETED and CANCELLED stay |
 | `create_character_progress` | `(*, story, character_sheet, current_episode=None) -> StoryProgress` | Creates progress + immediately `evaluate_auto_beats` to catch retroactive matches (Phase 3). Raises `StoryNotAssignedError` if `story.owner == UNASSIGNED` |
 | `create_group_progress` | `(*, story, gm_table, current_episode=None) -> GroupStoryProgress` | GROUP equivalent of `create_character_progress`; same UNASSIGNED guard |
 | `create_global_progress` | `(*, story, current_episode=None) -> GlobalStoryProgress` | GLOBAL equivalent; same UNASSIGNED guard |
@@ -1018,7 +1065,7 @@ Called from all three BeatCompletion creation sites (`_evaluate_and_record_beat`
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `maybe_create_session_request` | `(progress: AnyStoryProgress) -> SessionRequest \| None` | Idempotent; creates OPEN SessionRequest when episode has eligible transitions AND GM involvement is needed |
-| `create_event_from_session_request` | `(*, session_request, name, scheduled_real_time, host_persona, location_id, description="", is_public=True) -> Event` | Bridges OPEN SessionRequest to Events system; transitions to SCHEDULED |
+| `create_event_from_session_request` | `(*, session_request, name, scheduled_real_time, host_persona, location_id, description="", is_public=True) -> Event` | Bridges OPEN SessionRequest to Events system; transitions to SCHEDULED. The host may start it in a room that a GM who runs the story now (`accounts_running`) has a right to |
 | `cancel_session_request` | `(*, session_request) -> SessionRequest` | OPEN → CANCELLED |
 | `resolve_session_request` | `(*, session_request) -> SessionRequest` | SCHEDULED → RESOLVED |
 
@@ -1066,24 +1113,25 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 |--------|-----|------------|-------------|
 | GET | `/api/stories/{pk}/log/` | Participant or staff | Story log with visibility filtering |
 | GET | `/api/stories/my-active/` | Authenticated | Player's active CHARACTER-owned stories |
-| GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests`, and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
+| GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests` (the open or scheduled request of the episode each led story stands on, whoever `assigned_gm` names, #5764), and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
 | GET | `/api/stories/staff-workload/` | Staff | Cross-story metrics: per-GM queue depth, `stale_stories`, `stories_at_frontier`, and `stories_waiting_for_gm` (WAITING_FOR_GM progress across all three owners, any age, with `days_waiting`). **Query-bounded** (follow-up #2 resolved): per-GM queue depth assembled from batched inputs via the `_StaffPerGMInputs` dataclass (one query per map, zero per-GM/per-story queries); the stale / waiting / frontier sections are one `.values()` scan per progress model (fixed three queries each), not per-row. Locked by `assertNumQueries` in `tests/test_views_staff_workload.py`. **Per-GM membership is status-agnostic**: the per-GM section iterates the full `GMProfile.objects.filter(tables__primary_stories__isnull=False).distinct()` set (a GM whose only primary story is non-active still appears with `episodes_ready=0` + their status-agnostic `pending_claims`) — preserved/restored after the C2 bounding refactor briefly narrowed it to active-lead-story GMs |
 | POST | `/api/stories/expire-beats/` | Staff | Trigger `expire_overdue_beats` |
-| POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
+| POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. For a GM who is not staff, `gm_table` is the story's own table and `character_sheet` has an active seat there (#5693). Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress` + `assign_story_to_table`, so the GM of `gm_table` runs the story; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
 
 ### Episode Custom Actions
 
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
 | POST | `/api/episodes/{pk}/promote/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Set the episode's authoring maturity. Body: `{target}` (a `StoryMaturity` value). Calls `promote_episode_maturity`; returns the updated `EpisodeDetailSerializer`. The **PLOT-gate** is mirrored in `PromoteEpisodeInputSerializer.validate()` so a violation surfaces as a clean **400** (`MaturityPromotionError().user_message`) instead of a service-raised 500. The gate fires **only** on an upward move *to* PLOT (lateral moves and demotions are unvalidated by design — non-linear sketchpad); it requires a non-empty `resting_conclusion` AND (≥ 1 outbound transition OR `is_ending`) |
-| POST | `/api/episodes/{pk}/resolve/` | Lead GM of `story.primary_table` or staff | Fire `resolve_episode`. Body: `{progress_id?, gm_notes?}` - no `chosen_transition` (#3565): routing is automatic, the lowest-order eligible edge fires. Returns 201 with the `EpisodeResolution`; a 400 with `NoEligibleTransitionError().user_message` when nothing is routable yet |
+| POST | `/api/episodes/{pk}/start/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Start the story on this episode, for all three owners. No body. Calls `start_story`; returns the `EpisodeDetailSerializer`. `StartStoryInputSerializer` asks `start_refusal` first: 400 with its sentence (#5764) |
+| POST | `/api/episodes/{pk}/resolve/` | Lead GM of `story.primary_table` or staff | Fire `resolve_episode`. Body: `{progress_id?, gm_notes?}` - no `chosen_transition` (#3565): routing is automatic, the lowest-order eligible edge fires. Returns 201 with the `EpisodeResolution`; a 400 with `NoEligibleTransitionError().user_message` when nothing is routable yet, and a 400 with `resolve_refusal`'s sentence when the run is on no episode or another one. |
 
 ### Beat Actions
 
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
-| POST | `/api/beats/{pk}/mark/` | Story owner (GM) | `record_gm_marked_outcome`; body: `{outcome, gm_notes?}` |
-| POST | `/api/beats/{pk}/contribute/` | Story participant | `record_aggregate_contribution`; body: `{points, source_note?}` |
+| POST | `/api/beats/{pk}/mark/` | Lead GM, staff, or the Assistant GM approved for the beat (`CanMarkBeat`) | `record_gm_marked_outcome`; body: `{outcome, gm_notes?}`; 400 with the legend refusal's sentence when nobody can be credited. |
+| POST | `/api/beats/{pk}/contribute/` | The player of a character who takes part in the story or in the beat's open stakes contract (`may_contribute_to_beat`, #5034), or staff | `record_aggregate_contribution`; body: `{points, source_note?}` |
 | POST | `/api/beats/{pk}/scenario/` | Lead GM or staff (`CanAssignMissionToBeat`) | GM authors a scenario graph as this beat's body (#3565). Body: `{name, summary, risk_tier}`; creates the `MissionTemplate` (one entry node) plus its `StoryScenario` ownership row via `create_scenario_for_beat`, sets `beat.required_mission`, returns the `MissionTemplateSerializer` payload. Idempotent (200, not 201) when the beat already has a story-owned scenario; 400 when `required_mission` already points at a staff catalog template (a GM cannot take ownership of catalog content) |
 
 Session prep (#3425) has no bespoke ViewSet action — `run_beat`/
@@ -1117,7 +1165,7 @@ unchanged.
 
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
-| POST | `/api/session-requests/{pk}/create-event/` | Story owner | Bridge to events system |
+| POST | `/api/session-requests/{pk}/create-event/` | Whoever runs the story now, staff (`IsSessionRequestGMOrStaff`) | Bridge to events system |
 
 ### Standard ViewSet CRUD
 
@@ -1125,18 +1173,95 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 
 | ViewSet | Base URL | Writable by |
 |---------|----------|-------------|
-| StoryViewSet | `/api/stories/` | Story owners, staff |
-| ChapterViewSet | `/api/chapters/` | Story owners, staff |
-| EpisodeViewSet | `/api/episodes/` | Story owners, staff |
-| BeatViewSet | `/api/beats/` | Story owners, staff |
-| TransitionViewSet | `/api/transitions/` | Story owners, staff |
-| StoryProgressViewSet | `/api/story-progress/` | Story owners, staff |
-| GroupStoryProgressViewSet | `/api/group-story-progress/` | Lead GM of table, staff |
-| GlobalStoryProgressViewSet | `/api/global-story-progress/` | Staff only |
+| StoryViewSet | `/api/stories/` | Staff (the story's own row; its parts are below) |
+| ChapterViewSet | `/api/chapters/` | Whoever runs the story, staff |
+| EpisodeViewSet | `/api/episodes/` | Whoever runs the story, staff |
+| BeatViewSet | `/api/beats/` | Whoever runs the story, staff |
+| TransitionViewSet | `/api/transitions/` | Lead GM of every story the row touches, staff |
+| EpisodeProgressionRequirementViewSet, TransitionRequiredOutcomeViewSet | `/api/episode-progression-requirements/`, `/api/transition-required-outcomes/` | Lead GM of every story the row touches, staff |
+| GroupStoryProgressViewSet | `/api/group-story-progress/` | Lead GM of the story, staff; `current_episode` is read-only |
+| GlobalStoryProgressViewSet | `/api/global-story-progress/` | Staff only; `current_episode` is read-only |
 | AggregateBeatContributionViewSet | `/api/aggregate-beat-contributions/` | Read-only |
 | AssistantGMClaimViewSet | `/api/assistant-gm-claims/` | Read-only (AGM creates via custom action) |
 | SessionRequestViewSet | `/api/session-requests/` | Read-only |
-| StoryNoteViewSet | `/api/story-notes/` | **Append-only** (list + retrieve + create only; PATCH/PUT/DELETE → 405). Access gated by `CanAccessStoryNotes`: staff, story owner, active GM, or Lead GM of the story's primary table. `?story=<id>` filter (`StoryNoteFilter`). `author_account` stamped server-side. OOC authorial memory — never plain-player-visible |
+| StoryNoteViewSet | `/api/story-notes/` | **Append-only** (list + retrieve + create only; PATCH/PUT/DELETE → 405). Access gated by `CanAccessStoryNotes`: staff, story owner, active GM, or Lead GM of the story's primary table. `?story=<id>` filter (`StoryNoteFilter`). `author_account` stamped server-side and read back only as `author_name`. OOC authorial memory — never plain-player-visible |
+
+**Who reads a story's parts (#5693).** `StoryScopedMixin` in `views.py` gives each part's
+viewset the rows of the stories the caller may see, through its `story_path`:
+
+- The list of stories (`/api/stories/`, the Browse Stories page) and one story's page, and its
+  chapters, episodes, episode scenes, beats and transitions, follow one rule
+  (`permissions.stories_readable_by`): a public story, one the acting character takes part in,
+  their own, a group's whose table seats them (also when it has ended), and one the caller runs.
+  A covenant's story is there for a seated character only while they hold an active role in that
+  covenant (#5764); `my-active`, `story list` and `/api/group-story-progress/` ask the same.
+- What reaches the people a Group story is about asks `participation.characters_seated_for(story,
+  table)`: each seated character once, and on a covenant's story only its members and those who
+  take part in it (the members sworn when the story ended still count once a war covenant is
+  dissolved). It decides who gets the story's news and its OOC notice, whose level or standing
+  completes a beat, who reads the story log, who may give points to a beat, who a missed
+  deadline counts and how many players the GM's story reward counts.
+- Stakes, resolutions, reward lines, contract activations, protected subjects, progression
+  requirements and required outcomes are for the people running the story
+  (`permissions.stories_run_by`: its owners and its Lead GM).
+
+**Who runs a story (#5764).** Its owners and the GM of its `primary_table`, now.
+`user_owns_or_leads_story(user, story)` is the check, `stories_run_by(user)` the query and
+`accounts_running(story)` the list of accounts; every permission and serializer asks one of
+these. A GM who takes on a story is not copied into `owners`: when the table or its GM changes, the
+new GM runs the story and the former one does not. `drop_former_gm` also takes the former GM
+off `owners` and `active_gms`: a GM who made the story's character for the table is among them.
+The story's own row stays staff-only to change or delete.
+
+**Secret beats (#5764).** `beats_seen_by(user, beats)` leaves a SECRET beat out for everybody
+except staff, whoever runs its story, and an Assistant GM with an APPROVED claim on that beat.
+`/api/beats/`, every beat or stake named in a request, the telnet verbs, the mission journal
+and the fight's objective follow it, so a beat that is refused reads like a beat that does not
+exist. The approval gives an Assistant GM that one beat to read and mark whatever the story's
+privacy is, and nothing else of the story (`beats_approved_for`). The GM of a scene linked to
+the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears
+in the story log. One player does learn of such a beat early: the one whose treasured subject
+is at stake on it (#1853), until the beat has an outcome. `story beats` lists it for them as `(Hidden Beat)` with their subject,
+`my-pending-signoffs` answers for it, and `story signoff` and `/api/treasured-signoffs/` take
+their sign-off (`SignoffBeatField`). None of them says anything else about the beat.
+
+**What writing does not do.** `Beat.outcome` and `Episode.maturity` are read-only on the row:
+`mark` and the grading services write the one, `promote` the other. A stake, a branch or a reward
+of a locked or completed contract is not deleted (`refuse_closed_contract`), and a chapter, an
+episode or a beat is not deleted once a beat in it was completed or got points from a player, an
+episode in it was resolved or is the one a run stands on, or a contract in it is open
+(`refuse_if_played`). The same goes for a beat that an active mission, an unfinished fight or
+battle, or an open scene is running.
+
+**When a session request opens.** `maybe_create_session_request` runs when the story starts or
+moves to an episode, when a beat completes, and when a beat or a transition of the running
+episode is written. An edit asks only for an episode that never had a request, so one the GM
+cancelled stays cancelled.
+
+**Who reads a session request.** Whoever runs the story, the GM named in `assigned_gm`, and
+the people whose story it is (`stories_of_characters`): the character of a personal story, the
+active members of a group story's table (for a covenant's story, those in the covenant), and
+active participants.
+
+Staff read every row. A new viewset over a part of a story uses the mixin. `?search=` on
+stories, chapters and episodes reads titles only, because their other text is hidden from
+players field by field.
+
+**Who adds to a story.** DRF asks no object permission on a create, so each create serializer
+refuses in `validate`: `_refuse_unless_running` (owner or Lead GM) for a chapter or an episode,
+`_refuse_unless_lead_gm` for a routing row, which checks every episode and beat it names.
+
+**Who takes a story to a table.** `assign_to_table` needs the caller to lead the destination
+table, and the story to have no table or to be at one the caller already leads
+(`IsLeadGMOfDestinationTableOrStaff`). Only staff move a global story. A story at
+one GM's table reaches another GM through staff, or through the player, who takes it off the
+table and then offers it (`offer_to_gm`). `accept_story_offer` refuses a story that has a table
+by then. A second offer to a GM who has one waiting raises `StoryGMOfferWaitingError` before the
+insert, and `OfferStoryToGMInputSerializer` answers with its sentence (#5837).
+
+`StoryDetail.can_send_ooc` says whether the reader may send the story's OOC notice
+(`user_may_send_story_ooc`, the rule `IsStoryLeadGMOrStaff` asks), and `StoryList
+.participants_count` is counted by the list query (#5837).
 
 ---
 
@@ -1144,9 +1269,9 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 
 | System | Integration point |
 |--------|------------------|
-| **character_sheets** | `StoryProgress.character_sheet`, `BeatCompletion.character_sheet`; `CharacterSheet.cached_achievements_held` and `cached_active_condition_templates` for beat evaluation; `CharacterSheet.current_level` for `CHARACTER_LEVEL_AT_LEAST` |
+| **character_sheets** | `StoryProgress.character_sheet`, `BeatCompletion.character_sheet`; `CharacterSheet.cached_achievements_held` for beat evaluation; `CharacterSheet.current_level` for `CHARACTER_LEVEL_AT_LEAST` |
 | **achievements** | `Beat.required_achievement` FK; `CharacterAchievement` queried for `ACHIEVEMENT_HELD` evaluation; `sheet.invalidate_achievement_cache()` must be called after granting achievements |
-| **conditions** | `Beat.required_condition_template` FK; `ConditionInstance` queried for `CONDITION_HELD` evaluation; `sheet.invalidate_condition_cache()` must be called after applying conditions |
+| **conditions** | `Beat.required_condition_template` FK; `CONDITION_HELD` asks the character's own conditions (`character.conditions.has_template`), so a condition that has faded to nothing or is suppressed does not count |
 | **codex** | `Beat.required_codex_entry` FK; `CharacterCodexKnowledge.status == KNOWN` per RosterEntry for `CODEX_ENTRY_UNLOCKED` evaluation |
 | **gm** | `GMProfile` for `resolved_by`, `assigned_gm`, AGM claim actors; `GMTable` for GROUP owner progress and primary_table permission check; `GMTableMembership` for queryset filtering |
 | **roster** | `RosterEntry` used in `BeatCompletion.roster_entry` and `AggregateBeatContribution.roster_entry` for audit trail |
@@ -1188,10 +1313,12 @@ A `CrossoverInvite` records a GM's invitation to link another GM's story episode
 a shared event. The lifecycle mirrors `StoryGMOffer` (PENDING → ACCEPTED/DECLINED/WITHDRAWN),
 with a partial unique on PENDING per `(event, to_story)`.
 
+- Only a GM who runs the event (its host, a GM of its active scene, or staff) may send
+  an invite for it (`is_event_host_gm_or_staff`, #5034).
 - **Accepting** creates the `EpisodeScene` link when the scene spawns (or immediately
   if the event already has an active scene) and marks the invited story's Lead GM as
   a scene GM (`SceneParticipation.is_gm=True`).
-- Only a story's Lead GM (an owner) may accept/decline an invite for that story.
+- Only whoever runs a story may accept/decline an invite for that story.
 - Only the inviting GM may withdraw.
 
 ### Stakes per story
@@ -1212,7 +1339,7 @@ override it with the resolving table. Read-only; no behavior change.
 
 | Subcommand | Purpose |
 |---|---|
-| `story crossover invite <event-id> story=<id> [episode=<id>] [message=<text>]` | Invite another GM's story into a shared event. |
+| `story crossover invite <event-id> story=<id> [episode=<id>] [message=<text>]` | Invite another GM's story into a shared event you run. |
 | `story crossover accept <invite-id> [episode=<id>] [note=<text>]` | Accept (invited story's Lead GM only). |
 | `story crossover decline <invite-id> [note=<text>]` | Decline (invited story's Lead GM only). |
 | `story crossover withdraw <invite-id>` | Rescind an invite you sent. |
@@ -1264,7 +1391,8 @@ broadcast has no single decliner), `claimed_by` FK → `gm.GMProfile` (nullable,
 `created_story` FK → `Story` (nullable, SET_NULL), `created_at`/`responded_at`/`updated_at`.
 A partial-unique constraint enforces one PENDING request per covenant at a time; the
 service layer does not pre-check it — `IntegrityError` is the contract (mirrors
-`StoryGMOffer`'s per-(story, GM) constraint).
+`StoryGMOffer`'s per-(story, GM) constraint), and `RequestGMForCovenantAction` answers it in
+words (#5794).
 
 **Authoring gate:** `covenants.CovenantRank.can_request_gm` (new rank flag, mirrors
 `can_lead_rituals`) — deliberately a separate authority from `can_invite`, since admitting
@@ -1280,11 +1408,10 @@ character's sheet: a rank another of the account's characters holds grants nothi
   -> GroupStoryRequest` — `table` defaults to the GM's first ACTIVE table (mirrors
   `accept_story_offer`); creates `Story(owner=GROUP, covenant=request.covenant,
   primary_table=table, ...)` + `GroupStoryProgress`; walks the covenant's active
-  `CharacterCovenantRole` rows, resolves each to `active_persona_for_sheet()`, and calls the
-  existing `gm.services.join_table()` per persona — **no schema change to
-  `GMTableMembership`**, which stays deliberately persona-anchored (#2119 Decision 4).
-  Seating is best-effort: a `ValidationError` from `join_table()` (TEMPORARY active persona)
-  is swallowed per-member rather than failing the whole claim. Sends a narrative
+  `CharacterCovenantRole` rows and calls the existing `gm.services.join_table()` with the
+  face each member swore under (`sworn_as`), never the one they wear at that moment (#5794)
+  — **no schema change to `GMTableMembership`**, which stays deliberately persona-anchored
+  (#2119 Decision 4). Sends a narrative
   notification to the requesting account.
 - `withdraw_group_story_request(*, request) -> GroupStoryRequest` — PENDING → WITHDRAWN only.
 
@@ -1311,9 +1438,10 @@ dispatches `ClaimGroupStoryRequestAction`.
 
 **Leak analysis** (binding — see the issue's spec for the full table): the request
 `message` is broadcast to the whole (staff-vetted) GM pool, same trust posture as other
-GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral — a
-pre-existing gap (`join_table`), not widened here; a member can `gm table leave` /
-`covenant leave` afterward. Covenant identity in the open queue is not new exposure
+GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral:
+`join_table` has no step where a player agrees, and the seat opens the character's hooks to
+the GM (secrets.md "Hooks and truths"); a member can `gm table leave` / `covenant leave`
+afterward. Covenant identity in the open queue is not new exposure
 (already public via the covenant list/detail pages).
 
 ## GM surrender lifecycle (#2004)
@@ -1322,11 +1450,20 @@ A Lead GM may surrender oversight of a story, clearing its `primary_table`
 so the story enters "seeking GM" state — mirroring the player-side
 `detach-from-table` flow. The `surrender_character_story(gm, story)` service
 (`world/gm/services.py`) validates oversight, stamps GM activity
-(`touch_gm_activity`), clears `primary_table`, and notifies the affected
-player via a narrative SYSTEM message.
+(`touch_gm_activity`), takes the story off the table through
+`detach_story_from_table` (which clears `primary_table` and takes the former GM off `owners` and
+`active_gms`, #5764), and notifies the affected player via a narrative SYSTEM message.
 
-- **Web:** `POST /api/stories/{id}/surrender/` (Lead GM or staff).
+- **Web:** `POST /api/stories/{id}/surrender/` (Lead GM or staff). Staff who do not lead the
+  story, here and typed, take it off the table through `detach_story_from_table`, with no notice
+  in the GM's name. They need no GM profile.
+- **Web, the Remove button on a table:** `POST /api/stories/{id}/detach-from-table/` takes the same
+  path when the caller is the Lead GM, so the player is told (#5837).
 - **Telnet:** `story surrender <story-id>`.
+- **A Group story's run follows its table.** Taking the story off a table (or moving it) stops
+  that table's `GroupStoryProgress` (`is_active` False, status unchanged). The next table takes
+  the run up on the same episode (`tables.assign_story_to_table`). A stopped run is not
+  finished, so `complete_story` still forecloses it.
 - **Activity stamping:** `touch_gm_activity(gm_profile)` is called from every
   GM-verb service (surrender, episode resolve, stake GM-pick) so
   `GMProfile.last_active_at` tracks recency for idle-table detection.
@@ -1432,4 +1569,4 @@ cap row refuses); staff bypass unconditionally.
   `request_canon_changes`; a review not pending is refused "That canon review is not pending."), and `story scope <story-id>=<tier>` /
   `story review-status <story-id>` (Lead GM).
 - **Notifications**: `clear_canon_review` / `request_changes` fan out a SYSTEM
-  `NarrativeMessage` to the story's owning GMs.
+  `NarrativeMessage` to the GMs who run the story (`accounts_running`).

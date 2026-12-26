@@ -414,25 +414,33 @@ def _route_line(  # noqa: PLR0913
 def link_mission_trophies(
     deed: MissionDeedRecord, *, extra_entries: Sequence[LegendEntry] = ()
 ) -> None:
-    """Link the items a deed's reward lines granted to the Legend deed it minted (#4530).
+    """Link the items a run's reward lines granted to the Legend deeds it minted (#4530).
 
     A mission that mints a deed and grants an item in the same run makes the item a trophy of
-    that deed, when the run ended at Success or better; a Partial Success or worse links
-    nothing. The deeds are the ones linked to the mission deed (``deed.legend_entries``, the
-    route's renown awards) and ``extra_entries`` (the cron's Legend-points deed, minted
-    later); a deed credited to someone other than the item's holder never links. Whichever
-    of the item grant and the deed comes second calls this, so the order does not matter.
+    that deed, when the mission deed that minted it was a Success or better; a Partial Success
+    or worse links nothing. The item may be won on another deed of the run, as on a random turn
+    halfway (#5780). The Legend deeds are the ones linked to the run's mission deeds
+    (``legend_entries``, the route's renown awards) and ``extra_entries`` (the cron's
+    Legend-points deed, minted later for ``deed``); a deed credited to someone other than the
+    item's holder never links. Whichever of the item grant and the deed comes second calls
+    this, so the order does not matter.
     """
-    outcome = deed.outcome
-    if outcome is None or outcome.success_level <= 0:
-        return
     from world.items.services.trophies import link_trophy  # noqa: PLC0415
+    from world.societies.models import LegendEntry  # noqa: PLC0415
 
-    entries = [*deed.legend_entries.select_related("persona"), *extra_entries]
+    entries = list(
+        LegendEntry.objects.filter(
+            mission_deeds__in=deed.instance.deeds.filter(outcome__success_level__gt=0)
+        )
+        .select_related("persona")
+        .distinct()
+    )
+    if deed.outcome is not None and deed.outcome.success_level > 0:
+        entries.extend(extra_entries)
     if not entries:
         return
-    for line in deed.reward_lines.filter(
-        sink=DeedRewardSink.ITEM, granted_item__isnull=False
+    for line in MissionDeedRewardLine.objects.filter(
+        deed__instance=deed.instance, sink=DeedRewardSink.ITEM, granted_item__isnull=False
     ).select_related("granted_item"):
         link_trophy(line.granted_item, entries)
 
@@ -608,6 +616,7 @@ def _route_follow_on_summons(line: MissionDeedRewardLine) -> None:
 def apply_deed_rewards(
     deed: MissionDeedRecord,
     *,
+    lines: Sequence[MissionDeedRewardLine] | None = None,
     skip_unbuilt: bool = False,
     room: ObjectDB | None = None,
     skip_criminal: bool = False,
@@ -660,6 +669,8 @@ def apply_deed_rewards(
 
     Args:
         deed: The deed whose ``reward_lines`` should be routed downstream.
+        lines: The ones of them to route, when the caller drops some (the
+            report drops a random turn's repeats, #5780); all of them when None.
 
     Returns:
         A typed :class:`ApplyDeedRewardsResult` carrying the queue rows
@@ -672,7 +683,8 @@ def apply_deed_rewards(
         MissionRewardRoutingError: An unsupported ``(kind, sink)`` combo
             was emitted (rolls back the whole apply).
     """
-    lines = list(deed.reward_lines.all().order_by("pk"))
+    if lines is None:
+        lines = list(deed.reward_lines.all().order_by("pk"))
 
     enqueued: list[MissionRewardQueue] = []
     stub_calls: list[StubCallRecord] = []

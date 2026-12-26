@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from world.character_creation.constants import PERSONALIZATION_COPY_KEYS
-from world.character_creation.models import CGExplanation, StartingArea
+from world.character_creation.models import CGExplanation
 from world.checks.models import CheckCategory, CheckType
 from world.combat.models import FleeConfig
 from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
@@ -181,31 +181,6 @@ def _creation_wording() -> list[DefaultSpec]:
     return specs
 
 
-#: The areas a character starts in, all of them public squares.
-_STARTING_AREAS = (
-    "Kys G'Sheer",
-    "Perdition",
-    "Salvation",
-    "Tenebrum",
-    "The Bonespire",
-    "The City of Arx",
-)
-
-
-def _tenancy() -> list[DefaultSpec]:
-    return [
-        spec
-        for name in _STARTING_AREAS
-        for spec in change_values(
-            "Starting room tenancy",
-            StartingArea,
-            {"name": name},
-            name,
-            {"grants_residence_tenancy": (True, False)},
-        )
-    ]
-
-
 # ------------------------------------------------------------ conditions and checks
 
 _HARMFUL = (
@@ -352,7 +327,6 @@ def setting_rows() -> list[DefaultSpec]:
         *_claws_and_fangs(),
         *_tools(),
         *_creation_wording(),
-        *_tenancy(),
         *_harmful_conditions(),
         *_ceremony_rites(),
         *_stored_levels(),

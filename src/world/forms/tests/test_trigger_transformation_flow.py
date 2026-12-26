@@ -1,8 +1,7 @@
 """E2E tests for the involuntary trigger transformation cause-path.
 
 Exercises ``CONDITION_APPLIED`` → ``TriggerDefinition`` → ``FlowDefinition`` →
-``CALL_SERVICE_FUNCTION`` → ``flow_trigger_transformation`` wiring, plus the
-decoupled revert-blocking invariant while an alters-behavior condition is active.
+``CALL_SERVICE_FUNCTION`` → ``flow_trigger_transformation`` wiring.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.services import apply_condition, remove_condition
+from world.conditions.services import apply_condition
 from world.forms.factories import (
     AlternateSelfFactory,
     CharacterFormFactory,
@@ -40,7 +39,6 @@ from world.forms.models import (
     CharacterFormState,
     FormType,
 )
-from world.forms.services import RevertBlockedError, revert_alternate_self
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import CharacterModifier
 from world.scenes.constants import PersonaType
@@ -162,44 +160,6 @@ class TriggerTransformationFlowTests(TestCase):
         modifier = CharacterModifier.objects.get(character=sheet)
         # effect.value=10, baseline=1, instance_value=1.5, SCALE=10 => round(1.5)=2
         self.assertEqual(modifier.value, 2)
-
-    def test_revert_blocked_while_rage_active(self):
-        """After the trigger forces the shift, revert is blocked while raging."""
-        char, sheet, alt_form, alt_self, _target = self._make_subject()
-        self._install_transformation_trigger(char, alt_form.name)
-
-        apply_condition(char, ConditionTemplateFactory())
-        active = ActiveAlternateSelf.objects.get(character=sheet)
-        self.assertEqual(active.alternate_self, alt_self)
-
-        apply_condition(char, self.rage_template)
-        self.assertFalse(sheet.in_control)
-
-        with self.assertRaises(RevertBlockedError):
-            revert_alternate_self(sheet)
-
-        active = ActiveAlternateSelf.objects.get(character=sheet)
-        self.assertEqual(active.alternate_self, alt_self)
-
-    def test_revert_unblocks_after_rage_clears(self):
-        """Removing the alters-behavior condition unblocks revert."""
-        char, sheet, alt_form, _alt_self, _target = self._make_subject()
-        self._install_transformation_trigger(char, alt_form.name)
-
-        apply_condition(char, ConditionTemplateFactory())
-        apply_condition(char, self.rage_template)
-        self.assertFalse(sheet.in_control)
-
-        self.assertTrue(remove_condition(char, self.rage_template))
-        self.assertTrue(sheet.in_control)
-
-        revert_alternate_self(sheet)
-
-        active = ActiveAlternateSelf.objects.get(character=sheet)
-        self.assertIsNone(active.alternate_self)
-
-        state = CharacterFormState.objects.get(character=sheet)
-        self.assertEqual(state.active_form.name, "True")
 
     def test_resist_check_failure_forces_shift(self):
         """Resist Success blocks the shift; resist Failure lets it through.

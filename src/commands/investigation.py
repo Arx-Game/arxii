@@ -21,11 +21,11 @@ from commands.syntax.forms import Form
 
 
 class CmdSearch(ArxCommand):
-    """Search your current room for clues, or open an investigation.
+    """Search your current room for clues, or start an investigation.
 
-    `investigate` is an alias for `search`. Bare `search` searches the room for hidden clues.
-    `search start` lists the leads you could research at a lab, and `search start <lead>`
-    opens an investigation project on that lead (needs a Lab).
+    'investigate' works the same as 'search'. 'search' by itself looks for hidden clues in the
+    room. 'search start' lists the leads you could research, and 'search start <lead>' starts an
+    investigation of one. You need a lab for this.
     """
 
     key = "search"

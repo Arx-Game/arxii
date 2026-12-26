@@ -18,6 +18,10 @@
 #   PR_QUALITY_REVIEW       - required selected/skipped lane disposition note
 #   PR_SYNC_SUMMARY         - replaces {{sync_summary}} (default: "(no rebase performed)")
 #   PR_TITLE                - PR title (default: derived from issue title)
+#   PR_BASE                 - branch the PR goes onto (default: main); a slice that is
+#                             built on another slice names that one's branch
+#   PR_SIZE_REASON          - required above 50 files or 10,000 changed lines: what was
+#                             taken out, and why the rest cannot be smaller (#5804)
 #
 # Every PR opened by this script closes its issue. If the work is a partial
 # step, file a child issue for the remaining scope and pass that child issue
@@ -64,6 +68,8 @@ DISCOVERY_LANE="${PR_DISCOVERY_LANE:-}"
 BRAINSTORM_DEMO_SUMMARY="${PR_BRAINSTORM_DEMO:-}"
 QUALITY_REVIEW_SUMMARY="${PR_QUALITY_REVIEW:-}"
 SYNC_SUMMARY="${PR_SYNC_SUMMARY:-(no rebase performed)}"
+BASE="${PR_BASE:-main}"
+SIZE_REASON="${PR_SIZE_REASON:-}"
 ISSUE_METADATA=$(gh issue view "$ISSUE" --json labels)
 ISSUE_LABELS=$(jq -r '[.labels[].name] | join("\n")' <<<"$ISSUE_METADATA")
 VALIDATOR="$SCRIPT_DIR/validate-discovery.sh"
@@ -113,6 +119,19 @@ fi
 if [[ -z "${VERIFICATION//[[:space:]]/}" || "$VERIFICATION" =~ ^[[:space:]]*not\ recorded[[:space:]]*$ ]]; then
   echo "ERROR: PR_VERIFICATION must carry the real-testing report: what you did, what you expected, what you saw, and where the evidence is." >&2
   exit 1
+fi
+# A large PR is a symptom of too much scope or too much building (ADR-5804).
+SIZE=$("$SCRIPT_DIR/../../../change_size.sh" "origin/$BASE" "$BRANCH")
+SIZE_FILES=${SIZE% *}
+SIZE_LINES=${SIZE#* }
+if ((SIZE_FILES > 50 || SIZE_LINES > 10000)); then
+  if [[ -z "${SIZE_REASON//[[:space:]]/}" ]]; then
+    echo "ERROR: $BRANCH changes $SIZE_FILES files and $SIZE_LINES lines. The limit is 50 files and 10000 lines." >&2
+    echo "Take out scope first, then simplify, and cut it into several PRs last (CLAUDE.md, 'Keep a change small')." >&2
+    echo "PR_SIZE_REASON is for a change that cannot be divided: say what was taken out and why the rest cannot be smaller." >&2
+    exit 1
+  fi
+  SUMMARY+=$'\n\n'"**Size:** $SIZE_FILES files and $SIZE_LINES changed lines, over the limit. $SIZE_REASON"
 fi
 if has_issue_label spec:approved; then
   SPEC_GATE_STATUS="spec-approved-label-present"
@@ -204,6 +223,6 @@ printf '%s' "$BODY" > "$BODY_FILE"
 # we can ask gh pr view for the number after the fact (more robust than
 # regex-parsing the URL, which would silently break under set -e if the URL
 # format gains a suffix).
-URL=$(gh pr create --base main --head "$BRANCH" --title "$PR_TITLE" --body-file "$BODY_FILE")
+URL=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$PR_TITLE" --body-file "$BODY_FILE")
 PR_NUMBER=$(gh pr view "$URL" --json number --jq .number)
 echo "$PR_NUMBER"

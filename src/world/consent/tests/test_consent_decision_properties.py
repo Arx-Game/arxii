@@ -13,7 +13,8 @@ The oracle below restates those rules and the mode table of ``ConsentMode``. It 
 the code under test to decide what is expected. Each example builds a fresh owner, root group
 and leaf group and writes the rows the example draws, so no example sees another's rows. The
 owner is made inside the example because a tenure caches its preference row, and the
-identity map would hand a later example that stale cache.
+identity map would hand a later example that stale cache. A rule is written as a row, not
+through the service: a row stored before #5709 may hold "Ask me" on a group that never asks.
 """
 
 from __future__ import annotations
@@ -21,17 +22,19 @@ from __future__ import annotations
 from itertools import count
 
 from django.test import tag
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.consent.constants import ConsentMode, ConsentOutcome
-from world.consent.factories import SocialConsentCategoryFactory
+from world.consent.factories import (
+    SocialConsentCategoryFactory,
+    SocialConsentCategoryRuleFactory,
+)
 from world.consent.services import (
     add_social_consent_blacklist,
     add_social_consent_whitelist,
     consent_blocks_targeting,
     consent_outcome,
-    set_social_consent_category_rule,
     set_social_consent_preference,
 )
 from world.roster.factories import RosterTenureFactory
@@ -75,6 +78,10 @@ class ConsentDecisionProperties(HypothesisTestCase):
         )
         return root, leaf
 
+    @staticmethod
+    def _store_rule(preference, category, mode: str) -> None:
+        SocialConsentCategoryRuleFactory(preference=preference, category=category, mode=mode)
+
     @given(
         root_default=modes,
         leaf_default=modes,
@@ -99,8 +106,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         pref = set_social_consent_preference(self.owner, True)
         if rule_place != "none":
-            set_social_consent_category_rule(
-                pref, leaf if rule_place == "leaf" else root, rule_mode
+            SocialConsentCategoryRuleFactory(
+                preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
             )
         add_social_consent_blacklist(
             self.owner, self.actor, leaf if blacklist_place == "leaf" else root
@@ -126,6 +133,16 @@ class ConsentDecisionProperties(HypothesisTestCase):
         friend=st.booleans(),
         has_preference=st.booleans(),
     )
+    # Under RIVALS a whitelisted actor passes and a mere friend does not.
+    @example("everyone", "everyone", "leaf", "rivals", True, False, True)
+    @example("everyone", "everyone", "leaf", "rivals", False, True, True)
+    # With no rule, the group's own default decides, with or without a preference row.
+    @example("allowlist", "everyone", "none", "everyone", False, False, True)
+    @example("everyone", "allowlist", "none", "everyone", False, False, True)
+    @example("everyone", "allowlist", "none", "everyone", False, False, False)
+    # A rule beats the group's default, and a rule on the group above reaches down.
+    @example("everyone", "allowlist", "leaf", "everyone", False, False, True)
+    @example("friends_whitelist", "everyone", "root", "rivals", False, False, True)
     @settings(max_examples=60, deadline=None)
     def test_the_nearest_rule_else_the_groups_own_default_decides(  # noqa: PLR0913
         self,
@@ -142,8 +159,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         if has_preference or rule_place != "none":
             pref = set_social_consent_preference(self.owner, True)
             if rule_place != "none":
-                set_social_consent_category_rule(
-                    pref, leaf if rule_place == "leaf" else root, rule_mode
+                SocialConsentCategoryRuleFactory(
+                    preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
                 )
         if whitelisted:
             add_social_consent_whitelist(self.owner, self.actor, leaf)
@@ -176,6 +193,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         whitelisted=st.booleans(),
         friend=st.booleans(),
     )
+    @example("friends_whitelist", "everyone", "allowlist", "everyone", False, False)
+    @example("friends_whitelist", "everyone", "everyone", "allowlist", False, False)
     @settings(max_examples=60, deadline=None)
     def test_a_rule_on_the_group_beats_a_rule_on_the_group_above_it(  # noqa: PLR0913
         self,
@@ -189,8 +208,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         """Regression for #5412. With a rule on both groups, the nearer one decides."""
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         pref = set_social_consent_preference(self.owner, True)
-        set_social_consent_category_rule(pref, root, root_rule)
-        set_social_consent_category_rule(pref, leaf, leaf_rule)
+        self._store_rule(pref, root, root_rule)
+        self._store_rule(pref, leaf, leaf_rule)
         if whitelisted:
             add_social_consent_whitelist(self.owner, self.actor, leaf)
         if friend:
@@ -222,8 +241,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
         if rule_place != "none":
             pref = set_social_consent_preference(self.owner, True)
-            set_social_consent_category_rule(
-                pref, leaf if rule_place == "leaf" else root, rule_mode
+            SocialConsentCategoryRuleFactory(
+                preference=pref, category=leaf if rule_place == "leaf" else root, mode=rule_mode
             )
         add_social_consent_blacklist(
             self.owner, self.actor, leaf if blacklist_place == "leaf" else root

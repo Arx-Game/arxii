@@ -54,6 +54,11 @@ class PublicFeedItem:
     occurred_at: datetime
     category: str | None = None
 
+    @property
+    def label(self) -> str:
+        """What a reader is shown the row is: its category, else its kind's words (#5796)."""
+        return self.category or FeedItemKind(self.kind).label
+
 
 # Which way a stature shift reads in the public feed.
 _STATURE_RISES = "rises"
@@ -81,7 +86,8 @@ def _viewer_society_ids(persona: Persona) -> set[int]:
         SocietyReputation.objects.filter(persona=persona).values_list("society_id", flat=True)
     )
     society_ids.update(
-        OrganizationMembership.objects.filter(persona=persona)
+        OrganizationMembership.objects.active()
+        .filter(persona=persona)
         .exclude(organization__society__isnull=True)
         .values_list("organization__society_id", flat=True)
     )
@@ -172,7 +178,7 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
             headline=event.headline,
             subject=event.band.name,
             occurred_at=event.created_at,
-            category=event.stage,
+            category=event.get_stage_display(),
         )
         for event in events
     ]
@@ -182,12 +188,10 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
     items.extend(
         PublicFeedItem(
             kind=FeedItemKind.MENACE,
-            headline=(
-                f"PLACEHOLDER Ill omens in {sign.domain.name}: signs of {sign.crisis_type.name}."
-            ),
+            headline=(f"Signs of {sign.crisis_type.name} in {sign.domain.name}."),
             subject=sign.domain.name,
             occurred_at=sign.created_at,
-            category="affliction_sign",
+            category=None,
         )
         for sign in signs
     )
@@ -217,7 +221,7 @@ def _band_change_items(*, limit: int) -> list[PublicFeedItem]:
                 headline=f"The standing of {row.organization.name} is repriced{band_note}",
                 subject=row.organization.name,
                 occurred_at=row.created_at,
-                category=StatureShiftCause.BAND_CHANGE,
+                category=row.get_cause_display(),
             )
         )
     return items
@@ -241,7 +245,7 @@ def _pardon_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]:
             ),
             subject=grant.target_persona.name,
             occurred_at=grant.created_date,
-            category="pardon",
+            category=None,
         )
         for grant in grants
     ]
@@ -269,7 +273,7 @@ def _verdict_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]
         PublicFeedItem(
             kind=FeedItemKind.VERDICT,
             headline=(
-                f"PLACEHOLDER: {case.persona.name} sentenced "
+                f"{case.persona.name} sentenced "
                 # JusticeCase.sentence_kind carries no `choices=` (unlike
                 # SentenceLadderRung's), so get_FOO_display() doesn't exist —
                 # the TextChoices member's own .label is the display string.
@@ -277,7 +281,7 @@ def _verdict_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]
             ),
             subject=case.persona.name,
             occurred_at=case.resolved_at,
-            category="justice",
+            category=None,
         )
         for case in cases
     ]
@@ -374,22 +378,22 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     the household always hears of its own) and revealed scandals about their
     characters. No feed model — same query-and-merge as the public feed.
     """
-    member_persona_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona_id")
+    member_persona_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona_id")
+    )
     deeds = (
         LegendEntry.objects.filter(persona_id__in=member_persona_ids, is_active=True)
         .select_related("persona")
         .prefetch_related("archetypes")  # noqa: PREFETCH_STRING — no to_attr on SharedMemoryModel
         .order_by("-updated_at")[:limit]
     )
-    sheet_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona__character_sheet_id")
+    sheet_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona__character_sheet_id")
+    )
     scandals = (
         Secret.objects.filter(subject_sheet_id__in=sheet_ids, societies_exposed__isnull=False)
         .select_related("subject_sheet__character")
@@ -442,7 +446,7 @@ def _stature_shift_items(organization, *, limit: int) -> list[PublicFeedItem]:
                 headline=f"{organization.name}'s standing {direction}: {row.get_cause_display()}",
                 subject=subject or organization.name,
                 occurred_at=row.created_at,
-                category=row.cause,
+                category=row.get_cause_display(),
             )
         )
     return items
@@ -458,11 +462,11 @@ def _proclamation_items(organization, *, limit: int) -> list[PublicFeedItem]:
 
     from world.societies.models import OrganizationMembership, Proclamation  # noqa: PLC0415
 
-    member_persona_ids = OrganizationMembership.objects.filter(
-        organization=organization,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-    ).values("persona_id")
+    member_persona_ids = (
+        OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .values("persona_id")
+    )
     rows = (
         Proclamation.objects.filter(Q(org=organization) | Q(issuer_id__in=member_persona_ids))
         .select_related("issuer", "stance", "org")
@@ -512,7 +516,7 @@ def _open_crisis_items(organization, *, limit: int) -> list[PublicFeedItem]:
             ),
             subject=crisis.target_label,
             occurred_at=crisis.opened_at,
-            category=crisis.severity,
+            category=crisis.get_severity_display(),
         )
         for crisis in crises
     ]

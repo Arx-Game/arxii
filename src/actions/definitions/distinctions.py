@@ -50,6 +50,17 @@ def _validate_rank(rank: int | None, distinction: Any) -> ActionResult | None:
     return None
 
 
+def _acting_account(actor: ObjectDB) -> Any:
+    """The account the character acts for, also when it is not in the game (#5034).
+
+    The web acts for a character that nobody has puppeted, whose ``account`` is empty; the
+    account that holds the character is the one the GM rules ask about.
+    """
+    from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
+
+    return actor.account or resolve_account_or_none(actor)
+
+
 def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     """The #2631 review-pool rule: staff, or a GM with table access.
 
@@ -60,12 +71,31 @@ def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     Delegates to ``world.gm.services.account_is_table_gm_for_sheet``, shared
     with prepared-text authoring (#4101) — do not reimplement this check here.
     """
-    if reviewer_account is None or reviewer_account.is_staff:
+    if reviewer_account is None:
+        return False
+    if reviewer_account.is_staff:
         return True
 
     from world.gm.services import account_is_table_gm_for_sheet  # noqa: PLC0415
 
     return account_is_table_gm_for_sheet(reviewer_account, req.character_sheet)
+
+
+def _review_refusal(reviewer_account: Any, req: Any) -> str | None:
+    """Why this account may not judge this request, or None when it may.
+
+    The table rule above, and never a GM's own character, as at a table's sign-off (#5034).
+    """
+    from world.gm.services import (  # noqa: PLC0415
+        OWN_CHARACTER_REQUEST_MESSAGE,
+        is_own_character_request,
+    )
+
+    if not _reviewer_has_table_access(reviewer_account, req):
+        return "You may only review requests from characters at your own tables."
+    if is_own_character_request(reviewer_account, req.character_sheet_id):
+        return OWN_CHARACTER_REQUEST_MESSAGE
+    return None
 
 
 @dataclass
@@ -88,7 +118,7 @@ class GMAwardDistinctionAction(Action):
     off instead of adding it, and ``rank`` is checked against the distinction's ceiling.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (staff bypass
-    preserved).
+    preserved), and never for a character the GM plays, staff apart (#5034).
     """
 
     key: str = "gm_award_distinction"
@@ -127,6 +157,10 @@ class GMAwardDistinctionAction(Action):
             DistinctionOrigin,
             SheetUpdateRequestType,
         )
+        from world.gm.services import (  # noqa: PLC0415
+            OWN_CHARACTER_REQUEST_MESSAGE,
+            is_own_character_request,
+        )
 
         person = kwargs.get("target")
         distinction = kwargs.get("distinction")
@@ -137,7 +171,11 @@ class GMAwardDistinctionAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
-        gm_account = actor.account
+        gm_account = _acting_account(actor)
+        if gm_account is None:
+            return ActionResult(success=False, message="No account is playing this character.")
+        if is_own_character_request(gm_account, sheet.pk):
+            return ActionResult(success=False, message=OWN_CHARACTER_REQUEST_MESSAGE)
 
         if kwargs.get("remove"):
             return self._execute_remove(
@@ -324,7 +362,6 @@ class SubmitSheetUpdateRequestAction(Action):
     ``request_type=<"distinction_add"|"distinction_remove">``,
     ``distinction_slug=<str>`` (for add) or
     ``character_distinction_id=<int>`` (for remove),
-    optional ``rank=<int>`` (for add),
     ``justification=<str>``.
     """
 
@@ -362,10 +399,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if not request_type_str or not justification:
             return ActionResult(
                 success=False,
-                message=(
-                    "Usage: submit_sheet_update "
-                    "request_type=<distinction_add|distinction_remove>,justification=<text>"
-                ),
+                message="Choose to add or remove a distinction. Give your reason.",
             )
 
         type_map = {
@@ -376,7 +410,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if request_type is None:
             return ActionResult(
                 success=False,
-                message="request_type must be 'distinction_add' or 'distinction_remove'.",
+                message="You can ask to add a distinction or to remove one.",
             )
 
         account = actor.account
@@ -450,14 +484,14 @@ class SubmitSheetUpdateRequestAction(Action):
 
         distinction_slug = (kwargs.get("distinction_slug") or "").strip()
         if not distinction_slug:
-            return ActionResult(success=False, message="distinction_slug required for add.")
+            return ActionResult(success=False, message="Name the distinction to add.")
         distinction = _distinction_cls.objects.filter(
             slug__iexact=distinction_slug, is_active=True
         ).first()
         if distinction is None:
             return ActionResult(
                 success=False,
-                message=f"No active distinction found with slug '{distinction_slug}'.",
+                message=f"No distinction '{distinction_slug}' was found.",
             )
         try:
             return _create_req(
@@ -489,7 +523,8 @@ class SubmitSheetUpdateRequestAction(Action):
 
         Args:
             sheet: The submitting character's ``CharacterSheet``.
-            kwargs: The raw action kwargs (read for ``character_distinction_id``).
+            kwargs: The raw action kwargs: ``character_distinction_id`` (web), or
+                ``distinction_slug`` (telnet), naming a distinction the character has.
             justification: The player-provided justification text.
             account: The submitting player's ``AccountDB``.
             _character_distinction_cls: ``CharacterDistinction`` model class.
@@ -504,23 +539,25 @@ class SubmitSheetUpdateRequestAction(Action):
         from world.distinctions.types import SheetUpdateRequestType  # noqa: PLC0415
 
         cd_id = kwargs.get("character_distinction_id")
-        if cd_id is None:
+        slug = (kwargs.get("distinction_slug") or "").strip()
+        held = _character_distinction_cls.objects.filter(character=sheet)
+        if cd_id is not None:
+            try:
+                cd_id_int = int(cd_id)
+            except (TypeError, ValueError):
+                return ActionResult(success=False, message="Pick the distinction to remove.")
+            char_distinction = held.filter(pk=cd_id_int).first()
+            missing = "That distinction was not found on your character."
+        elif slug:
+            char_distinction = held.filter(distinction__slug__iexact=slug).first()
+            missing = f"You have no distinction '{slug}'. You can ask to remove one that you have."
+        else:
             return ActionResult(
                 success=False,
-                message="character_distinction_id required for remove.",
+                message="Pick the distinction to remove.",
             )
-        try:
-            cd_id_int = int(cd_id)
-        except (TypeError, ValueError):
-            return ActionResult(success=False, message="character_distinction_id must be a number.")
-        char_distinction = _character_distinction_cls.objects.filter(
-            pk=cd_id_int, character=sheet
-        ).first()
         if char_distinction is None:
-            return ActionResult(
-                success=False,
-                message=f"CharacterDistinction #{cd_id_int} not found for your character.",
-            )
+            return ActionResult(success=False, message=missing)
         try:
             return _create_req(
                 sheet,
@@ -594,19 +631,16 @@ class ReviewSheetUpdateRequestAction(Action):
         if req is None:
             return ActionResult(success=False, message=f"Request #{request_id_int} not found.")
 
-        if not _reviewer_has_table_access(actor.account, req):
-            return ActionResult(
-                success=False,
-                message="You may only review requests from characters at your own tables.",
-            )
+        gm_account = _acting_account(actor)
+        refusal = _review_refusal(gm_account, req)
+        if refusal is not None:
+            return ActionResult(success=False, message=refusal)
 
         if req.status != SheetUpdateRequestStatus.PENDING:
             return ActionResult(
                 success=False,
                 message=f"Request #{request_id_int} has already been processed.",
             )
-
-        gm_account = actor.account
 
         if decision == "approve":  # noqa: STRING_LITERAL
             try:

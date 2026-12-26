@@ -19,4 +19,5 @@ ADR-0046 (true tier breakthroughs stay fixed-threshold drama).
 
 > Status: accepted · Source: #1579 design discussion 2026-06-29 · Confidence: built and wired —
 > `cross_into_path` + `_maybe_semi_cross_into_potential_path` in `world/progression/services/advancement.py`;
-> proven by `world/progression/tests/test_advancement.py::DuranceSemiCrossingTests`.
+> proven by `integration_tests/pipeline/test_durance_e2e.py::DuranceSemiCrossingE2ETests` and
+> `integration_tests/test_walking_the_durance_journeys.py`.

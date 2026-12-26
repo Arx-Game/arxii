@@ -22,14 +22,7 @@ import { cn } from '@/lib/utils';
 /** What the row is, above everything else. Absent when the row is an ordinary one. */
 export function EntryBand({ children, accent }: { children: ReactNode; accent?: boolean }) {
   return (
-    <div
-      className={cn(
-        'jr-sans jr-soft text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground',
-        accent && 'text-primary'
-      )}
-    >
-      {children}
-    </div>
+    <div className={cn('section-label jr-sans jr-soft', accent && 'text-primary')}>{children}</div>
   );
 }
 
@@ -38,7 +31,7 @@ export function EntryMeta({ who, date }: { who?: ReactNode; date: ReactNode }) {
   return (
     <div className="jr-sans jr-soft flex flex-wrap items-baseline gap-x-[.9rem] gap-y-1 text-[.8125rem] text-muted-foreground">
       {who && (
-        <span className="jr-strong font-body text-[1.05rem] font-semibold text-foreground">
+        <span className="jr-strong font-serif text-[1.05rem] font-semibold text-foreground">
           {who}
         </span>
       )}
@@ -52,7 +45,7 @@ export function EntryTitle({ children, quiet }: { children: ReactNode; quiet?: b
   return (
     <h3
       className={cn(
-        'm-0 font-body leading-[1.2]',
+        'm-0 font-serif leading-[1.2]',
         quiet ? 'text-[1.1rem] italic' : 'text-[1.4rem] font-medium'
       )}
     >
@@ -63,5 +56,5 @@ export function EntryTitle({ children, quiet }: { children: ReactNode; quiet?: b
 
 /** The text, keeping its own paragraphing, cut to seven lines while collapsed. */
 export function EntryBody({ children, clamped }: { children: ReactNode; clamped?: boolean }) {
-  return <div className={cn('jr-body font-body', clamped && 'jr-clamp')}>{children}</div>;
+  return <div className={cn('jr-body font-serif', clamped && 'jr-clamp')}>{children}</div>;
 }

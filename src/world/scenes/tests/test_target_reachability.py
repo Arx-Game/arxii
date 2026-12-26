@@ -48,8 +48,8 @@ _HINT = "Address the room to reach them, or send a whisper. Your draft is kept."
 
 
 def _persona_at_place(place) -> object:
-    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence)."""
-    persona = PersonaFactory()
+    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence) and wears it."""
+    persona = CharacterSheetFactory().primary_persona
     PlacePresenceFactory(place=place, persona=persona)
     return persona
 
@@ -312,37 +312,30 @@ class TestCreateInteractionRefusesUnreachableTargets(TestCase):
         ).exists()
 
     def test_place_presence_lookup_is_batched_not_per_target(self) -> None:
-        """Fix round 1 finding 2: one query for N targets, not N queries.
+        """The seat queries for one tagged person and for three are the same in number.
 
-        Before the fix, ``persona_can_receive``'s place branch issued its own
-        ``PlacePresence`` query per call, so validating 3 tagged targets meant 3
-        queries. ``create_interaction`` now prefetches the whole set once.
+        ``create_interaction`` reads who is seated once and hands the set to
+        ``persona_can_receive``, which would otherwise read it again for each target.
         """
         place_a, _place_b = self._two_places_in_one_room()
         writer = _persona_at_place(place_a)
         targets = [_persona_at_place(place_a) for _ in range(3)]
 
-        with CaptureQueriesContext(connection) as ctx:
-            create_interaction(
-                persona=writer,
-                content="murmurs to the table.",
-                mode=InteractionMode.POSE,
-                place=place_a,
-                target_personas=targets,
-            )
+        def seat_queries(tagged: list) -> int:
+            with CaptureQueriesContext(connection) as ctx:
+                create_interaction(
+                    persona=writer,
+                    content="murmurs to the table.",
+                    mode=InteractionMode.POSE,
+                    place=place_a,
+                    target_personas=tagged,
+                )
+            return sum("arxii_placepresence" in q["sql"].lower() for q in ctx.captured_queries)
 
-        # Distinct from the pre-existing (single, unrelated) auto-populate-receivers
-        # query at the top of create_interaction, which ALSO touches PlacePresence
-        # (a persona_id = placepresence.persona_id join condition matches too
-        # loose a filter) but selects straight off "arxii_persona" -- match
-        # narrowly on the validation query's own shape, a bare values_list
-        # persona_id SELECT with placepresence itself as the FROM table.
-        reachability_queries = [
-            q
-            for q in ctx.captured_queries
-            if 'from "arxii_placepresence" where' in q["sql"].lower()
-        ]
-        assert len(reachability_queries) == 1, ctx.captured_queries
+        for_one = seat_queries(targets[:1])
+
+        assert for_one > 0
+        assert seat_queries(targets) == for_one
 
     def test_tagging_persona_outside_explicit_receivers_is_refused(self) -> None:
         """Directed-without-place shape: explicit receivers narrow the audience too."""

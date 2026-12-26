@@ -9,13 +9,15 @@ from rest_framework.test import APIClient
 
 
 def _make_tenure_with_account():
-    """Return (tenure, account) with an active RosterTenure."""
+    """Return (tenure, account) with an active RosterTenure and that character chosen."""
     from world.magic.services.gain import account_for_sheet
     from world.roster.factories import RosterTenureFactory
+    from world.roster.services.selection import set_selected_entry
 
     tenure = RosterTenureFactory()
     sheet = tenure.roster_entry.character_sheet
     account = account_for_sheet(sheet)
+    set_selected_entry(tenure.player_data, tenure.roster_entry)
     return tenure, account, sheet
 
 

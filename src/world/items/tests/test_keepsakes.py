@@ -7,15 +7,16 @@ over 10.
 """
 
 from datetime import timedelta
+from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.items.constants import KeepsakeSubject, MeaningSignalKind, OwnershipEventType
 from world.items.exceptions import KeepsakeRefused
 from world.items.factories import ItemInstanceFactory, KeepsakeFactory
-from world.items.models import OwnershipEvent
+from world.items.models import ItemInstance, OwnershipEvent
 from world.items.services.crafted_display import crafted_provenance_line
 from world.items.services.holding import set_item_holder
 from world.items.services.keepsakes import (
@@ -292,6 +293,27 @@ class DeclareKeepsakeTests(TestCase):
             self._declare(self._item())
 
         self.assertIn("release one first", refused.exception.user_message)
+
+    @tag("regression")
+    def test_examine_read_before_a_keepsake_and_a_trophy_commit(self) -> None:
+        """Regression for #5370. An examine on another connection, before the commit, kept the
+        lists without the new rows, and the commit did not drop them."""
+        item = self._item()
+        deed = LegendEntryFactory(persona=self.keeper.primary_persona, title="Cliff rescue")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self._declare(item, shown_on_examine=True)
+            link_trophy(item, [deed])
+            # What a connection that cannot see the uncommitted rows reads.
+            with (
+                mock.patch.object(ItemInstance.cached_shown_keepsakes, "func", return_value=[]),
+                mock.patch.object(ItemInstance.cached_trophy_deeds, "func", return_value=[]),
+            ):
+                self.assertNotIn("Trophy of", crafted_provenance_line(item) or "")
+
+        line = crafted_provenance_line(item)
+        self.assertIn("[player words]", line)
+        self.assertIn("Trophy of Cliff rescue.", line)
 
     def test_releasing_frees_a_slot_and_restarts_the_wait(self) -> None:
         item = self._item()

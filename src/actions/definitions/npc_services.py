@@ -117,12 +117,15 @@ class HireRole(Shape):
 @dataclass(frozen=True)
 class ContactFaceNamed(Shape):
     """A named NPC to deal with: someone standing here is their active face, else a face that
-    can be contacted (#5403). The value is the ``Persona``."""
+    can be contacted (#5403). They must hold the role asked for (#5034), because their regard
+    for the character is the rapport the role's offers are read against. The value is the
+    ``Persona``."""
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.npc_services.functionaries import persona_holds_role  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
 
-        return isinstance(value, Persona)
+        return isinstance(value, Persona) and persona_holds_role(value, bound["role"])
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         from world.scenes.known_faces import contact_faces_named  # noqa: PLC0415
@@ -422,7 +425,9 @@ class HireStatusAction(Action):
 
         session = session_of(actor, kwargs)
         if session is not None and not session.closed:
-            head = f"Speaking with {session.role.name} - rapport {session.current_rapport}."
+            head = (
+                f"You are speaking with {session.role.name}. Rapport is {session.current_rapport}."
+            )
             return ActionResult(success=True, message=f"{head}\n{offers_text(session)}")
         lines = ["No interaction in progress. Use 'hire <name>' to start one."]
         here = [each.display_name for each in functionaries_in_location(actor.location)]
@@ -468,7 +473,7 @@ class AcceptSummonsAction(Action):
                 message = result.message
             return ActionResult(success=False, message=message)
         return ActionResult(
-            success=True, message=f"Mission accepted (instance #{result.instance_pk})."
+            success=True, message=f"You accept the mission (run #{result.instance_pk})."
         )
 
 

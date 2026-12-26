@@ -274,6 +274,15 @@ describe('actionQueries', () => {
 
       await expect(joinPlace('42', 5)).rejects.toThrow('Failed to join place');
     });
+
+    // Regression for #5774: the server's words were dropped.
+    it("throws the server's own refusal", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(
+        new Response(JSON.stringify({ detail: "'The Long Table' not found." }), { status: 400 })
+      );
+
+      await expect(joinPlace('42', 5)).rejects.toThrow("'The Long Table' not found.");
+    });
   });
 
   describe('leavePlace', () => {

@@ -4,7 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from world.combat.models import CombatParticipant, CombatRoundAction, RoundChallengeDeclaration
+from world.combat.constants import SustainedKind
+from world.combat.models import (
+    ClashContributionDeclaration,
+    CombatParticipant,
+    CombatRoundAction,
+    RoundChallengeDeclaration,
+    SustainedAction,
+)
+from world.combat.services.declarations.declaration_validation import (
+    _validate_no_pending_sustained,
+)
 
 
 def upsert_round_action(
@@ -17,8 +27,13 @@ def upsert_round_action(
     to remember it, and a Charge declared after a cast at lamp oil would set the oil off.
     An object action declared earlier this round (a ``RoundChallengeDeclaration``, such as
     a set-off) is the action being replaced, so it is deleted: a character never has two
-    actions in one round (#4574). A rider that keeps the main action (a Rally) does not
-    come through here.
+    actions in one round (#4574). So is the wind-up of a technique declared this round
+    (#2705): left in place it would hold the fighter busy, and the new action would never
+    happen. A ritual's row stays, because its components are already spent. A rider that
+    keeps the main action (a Rally) does not come through here.
+
+    While a technique or ritual of an earlier round is still held together, every
+    declaration is refused (``_validate_no_pending_sustained``, a ``ValueError``).
 
     The check context the replaced action carried (#5381: the goal, like or struggle its
     roll was about, and a reverie to spend on it) is dropped for the same reason: the
@@ -26,8 +41,14 @@ def upsert_round_action(
     caller whose new declaration carries one stores it after this returns
     (``CombatRoundContext``).
     """
+    _validate_no_pending_sustained(participant, participant.encounter)
     RoundChallengeDeclaration.objects.filter(
         participant=participant, round_number=round_number
+    ).delete()
+    SustainedAction.objects.filter(
+        participant=participant,
+        declared_round=round_number,
+        sustained_kind=SustainedKind.TECHNIQUE,
     ).delete()
     action, created = CombatRoundAction.objects.update_or_create(
         participant=participant,
@@ -42,23 +63,41 @@ def upsert_round_action(
 
 
 def object_action_participant_ids(participant_ids: list[int], round_number: int) -> set[int]:
-    """Which of *participant_ids* declared an object action this round, in one query (#4154).
+    """Which of *participant_ids* declared an action this round that has no ``CombatRoundAction``
+    and is ready when declared (#4154).
 
-    An object action (a set-off, or any action on an object) is a ``RoundChallengeDeclaration``
-    with no ``CombatRoundAction`` to carry it. It is the participant's declared action for the
-    round, and it counts as ready: the row has no ready flag of its own, and declaring it is
-    the commitment. Every reader that asks "has this participant declared" or "are they ready"
-    adds these ids to the round actions it reads (held back, readiness, Ready, compulsions).
+    An object action (a set-off, or any action on an object) is a ``RoundChallengeDeclaration``;
+    a ritual that takes several rounds is a ``SustainedAction`` (#5753). Either is the
+    participant's declared action for the round, and it counts as ready: the row has no ready
+    flag of its own, and declaring it is the commitment. Every reader that asks "has this
+    participant declared" or "are they ready" adds these ids to the round actions it reads
+    (held back, readiness, Ready, compulsions).
     """
-    return set(
-        RoundChallengeDeclaration.objects.filter(
-            participant_id__in=participant_ids, round_number=round_number
-        ).values_list("participant_id", flat=True)
-    )
+    object_actions = RoundChallengeDeclaration.objects.filter(
+        participant_id__in=participant_ids, round_number=round_number
+    ).values_list("participant_id", flat=True)
+    rituals = SustainedAction.objects.filter(
+        participant_id__in=participant_ids,
+        declared_round=round_number,
+        sustained_kind=SustainedKind.RITUAL,
+    ).values_list("participant_id", flat=True)
+    return {*object_actions, *rituals}
+
+
+def has_joined_a_clash(participant: CombatParticipant, round_number: int) -> bool:
+    """Whether *participant* put their action into a clash this round (#5753).
+
+    A ``ClashContributionDeclaration`` has no ready flag, and a player may add to more than
+    one clash, so it is declared but not yet ready.
+    """
+    return ClashContributionDeclaration.objects.filter(
+        participant=participant, round_number=round_number
+    ).exists()
 
 
 def has_declared_this_round(participant: CombatParticipant, round_number: int) -> bool:
-    """Whether *participant* declared anything this round: a round action or an object action.
+    """Whether *participant* declared anything this round: a round action, an action with no
+    row of its own, or a part in a clash.
 
     The single-participant form of the round-action and :func:`object_action_participant_ids`
     question every "did they declare" reader asks (#4154).
@@ -67,7 +106,6 @@ def has_declared_this_round(participant: CombatParticipant, round_number: int) -
         CombatRoundAction.objects.filter(
             participant=participant, round_number=round_number
         ).exists()
-        or RoundChallengeDeclaration.objects.filter(
-            participant=participant, round_number=round_number
-        ).exists()
+        or bool(object_action_participant_ids([participant.pk], round_number))
+        or has_joined_a_clash(participant, round_number)
     )

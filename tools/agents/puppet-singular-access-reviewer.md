@@ -1,6 +1,6 @@
 ---
 name: puppet-singular-access-reviewer
-description: Checks whether code treats request.user.puppet (or .character) as a single object. Use when a diff reads request.user.puppet, request.user.character, or calls a helper wrapping either, especially in a view, serializer, or permission class. Catches the AttributeError that only fires under MULTISESSION_MODE and never in single-session dev testing.
+description: Checks whether code treats request.user.puppet (or .character) as a single object. Use when a diff reads request.user.puppet, request.user.character, or calls a helper wrapping either, especially in a view, serializer, or permission class. Catches the AttributeError that only fires under MULTISESSION_MODE and never in single-session dev testing. Also checks that a view does not take the first of an account's characters or faces as the one acting.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -81,6 +81,18 @@ game's actual `MULTISESSION_MODE`.
 5. **`get_all_puppets()`/`get_puppeted_characters()`/`.puppets` (plural) are
    fine as-is** — they already return a list by contract and callers that
    iterate them are not this defect.
+
+## The first of the account's characters is not the acting one (#5795)
+
+The same question, "who is this request", was answered wrongly a second way. Events took
+`request.user.cached_primary_persona_ids[0]` as the actor, so a player with two characters
+who played the second one in a tab created events as the first, and could not answer the
+second one's invitations. Flag any `[0]`, `.first()` or `next(iter(...))` over an account's
+personas, sheets or roster entries that then **acts** as that row. Use `acting_persona`, or,
+when a row already names its character, `acting_entry(request.user, sheet_id)`. Reading all
+of an account's faces to decide what it may see or manage is a different thing and is fine
+(`Account.cached_persona_ids`). Check the test too: it needs an account with two characters
+and a request naming the second.
 
 ## Output
 

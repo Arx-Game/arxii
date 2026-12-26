@@ -246,7 +246,9 @@ class BeginEncounterRoundAction(Action):
             return error
 
         try:
-            began = begin_round_or_break_standoff(encounter, initiated_by_pc_side=None)
+            began = begin_round_or_break_standoff(
+                encounter, initiated_by_pc_side=None, opened_by_a_person=True
+            )
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
         if not began:
@@ -272,19 +274,21 @@ class ResolveEncounterRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.errors import ActionDispatchError  # noqa: PLC0415
-        from world.combat.services import resolve_round  # noqa: PLC0415
+        from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+            fight_moment_sentence,
+        )
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            resolve_or_put_back,
+        )
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
             return error
         if encounter.status != RoundStatus.DECLARING:
-            return ActionResult(
-                success=False,
-                message="The encounter is not gathering declarations.",
-            )
+            return ActionResult(success=False, message=fight_moment_sentence(encounter.status))
 
         try:
-            resolve_round(encounter)
+            resolve_or_put_back(encounter)
         except (ValueError, ActionDispatchError) as err:
             return ActionResult(success=False, message=str(err))
         return ActionResult(success=True, message="The round resolves.")
@@ -758,8 +762,9 @@ class PauseEncounterAction(Action):
         if error:
             return error
 
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        from world.combat.services.encounter.pause import toggle_pause  # noqa: PLC0415
+
+        toggle_pause(encounter)
         if encounter.is_paused:
             return ActionResult(success=True, message="Encounter paused.")
         return ActionResult(success=True, message="Encounter resumed.")
@@ -1259,7 +1264,7 @@ class CreateEncounterAction(Action):
         encounter = CombatEncounter.objects.create(
             scene=scene, pace_mode=resolved_pace_mode, story_beat=beat
         )
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=resolve_account_or_none(actor))
         return ActionResult(
             success=True,
             message=f"Encounter #{encounter.pk} begins ({resolved_pace_mode} pace).",

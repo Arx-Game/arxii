@@ -12,7 +12,7 @@ from actions.base import Action
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, InputKind, Number, Target
 from actions.inputs.shapes import PersonSeen
-from actions.prerequisites import Prerequisite
+from actions.prerequisites import IsSceneGMPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from world.scenes.constants import (
     ACTIVE_SCENE_ROUND_STATUSES,
@@ -25,7 +25,10 @@ from world.scenes.round_services import (
     RoundModeError,
     active_round_for_room,
     end_scene_round,
+    peril_rides_on,
     resolve_scene_round,
+    round_holds_danger,
+    seat_in_round,
     set_scene_round_mode,
     start_scene_round,
 )
@@ -51,6 +54,25 @@ def _sheet(actor: ObjectDB) -> CharacterSheet | None:
 def _active_round_for_room(room: ObjectDB) -> SceneRound | None:
     """Return the active (non-completed) SceneRound for a room, or None."""
     return active_round_for_room(room)
+
+
+DANGER_ROUND_MESSAGE = (
+    "Somebody in this round is in danger, so only the scene's GM or staff can do that."
+)
+IN_DANGER_MESSAGE = "You cannot leave the round while you are in danger."
+
+
+def _danger_round_refusal(actor: ObjectDB, rnd: SceneRound) -> ActionResult | None:
+    """Refuse ending, forcing or resetting a round someone's peril rides on, unless a GM or
+    staff asks.
+
+    Each round of danger brings the peril closer or gives a friend the time to help, and the
+    round ends by itself when the peril does (#5034).
+    """
+    if not round_holds_danger(rnd):
+        return None
+    may_act, _reason = IsSceneGMPrerequisite().is_met(actor)
+    return None if may_act else ActionResult(success=False, message=DANGER_ROUND_MESSAGE)
 
 
 def _resolve_guard_and_ally(
@@ -228,7 +250,8 @@ class StartRoundAction(Action):
         scene = _Scene.objects.active_for_room(room).first()
         if scene is None or not actor_can_administer_scene(actor, scene):
             return None, (
-                "Only a scene GM/owner can choose the round mode at start (start a scene first)."
+                "Only the scene's GM or an owner can choose the round mode at the start. "
+                "Start a scene first."
             )
 
         rnd = SceneRound.objects.create(
@@ -288,10 +311,7 @@ class StartRoundAction(Action):
         elif rnd.status == RoundStatus.BETWEEN_ROUNDS:
             rnd = start_scene_round(rnd)
 
-        SceneRoundParticipant.objects.get_or_create(
-            scene_round=rnd,
-            character_sheet=sheet,
-        )
+        seat_in_round(rnd, sheet)
         return ActionResult(success=True, message="A round begins.")
 
 
@@ -299,13 +319,14 @@ class StartRoundAction(Action):
 class SetRoundModeAction(Action):
     """Change the mode and/or knobs of the active scene round.
 
-    Only the scene's GM or a co-owner may invoke this. A guard order applies:
+    Only the scene's GM or a co-owner may invoke this, and only the GM or staff while somebody
+    in the round is in danger. A guard order applies:
     1. Actor must be in a room.
     2. The room must have an active scene (mode control requires scene context).
     3. The actor must be a scene admin (GM, staff, or co-owner).
     4. The room must have an active round to modify.
-    5. The service validates the mode transition (DANGER immutable; STRICT-exit blocked by
-       pending declarations).
+    5. A round that holds danger is the GM's or staff's (``_danger_round_refusal``, #5034).
+    6. The service validates the mode transition (STRICT-exit blocked by pending declarations).
     """
 
     key: str = "set_round_mode"
@@ -337,7 +358,7 @@ class SetRoundModeAction(Action):
         if scene is None:
             return ActionResult(
                 success=False,
-                message="Mode ordering needs an active scene here; start one first.",
+                message="You need an active scene here to set the round mode. Start one first.",
             )
 
         if not actor_can_administer_scene(actor, scene):
@@ -349,6 +370,10 @@ class SetRoundModeAction(Action):
         rnd = _active_round_for_room(room)
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
+
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         # Opportunistically link the round to the scene if not already linked.
         if rnd.scene_id is None:
@@ -399,16 +424,16 @@ class JoinRoundAction(Action):
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
 
-        SceneRoundParticipant.objects.get_or_create(
-            scene_round=rnd,
-            character_sheet=sheet,
-        )
+        seat_in_round(rnd, sheet)
         return ActionResult(success=True, message="You join the round.")
 
 
 @dataclass
 class LeaveRoundAction(Action):
-    """Leave the active round in the actor's current room."""
+    """Leave the active round in the actor's current room.
+
+    Not while the actor is the one in danger there: the round is what moves their peril.
+    """
 
     key: str = "leave_round"
     name: str = "Leave Round"
@@ -430,21 +455,27 @@ class LeaveRoundAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
-        SceneRoundParticipant.objects.filter(
+        seats = SceneRoundParticipant.objects.filter(
             scene_round__room_id=room.pk,
             scene_round__status__in=ACTIVE_SCENE_ROUND_STATUSES,
             character_sheet=sheet,
-        ).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            status=SceneRoundParticipantStatus.LEFT,
-        )
+        ).select_related("scene_round")
+        for seat in seats:
+            if peril_rides_on(seat):
+                return ActionResult(success=False, message=IN_DANGER_MESSAGE)
+            seat.status = SceneRoundParticipantStatus.LEFT
+            seat.save(update_fields=["status"])
 
         return ActionResult(success=True, message="You leave the round.")
 
 
 @dataclass
 class EndRoundAction(Action):
-    """End the active round in the actor's current room."""
+    """End the active round in the actor's current room.
+
+    A round people opened by choice is anyone's to end, until somebody in it is in danger
+    (``_danger_round_refusal``).
+    """
 
     key: str = "end_round"
     name: str = "End Round"
@@ -466,6 +497,10 @@ class EndRoundAction(Action):
         rnd = _active_round_for_room(room)
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
+
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         end_scene_round(rnd)
         return ActionResult(success=True, message="The round ends.")
@@ -531,8 +566,8 @@ class PassRoundAction(Action):
 class ForceResolveRoundAction(Action):
     """Force the active round to resolve now, sweeping undeclared participants as passes.
 
-    A GM meta-action, not a participant turn — ``costs_turn`` stays False. Ungated for
-    now (consistent with start/end having no permission prerequisites in this foundation).
+    Not a participant's turn, so ``costs_turn`` stays False. Anyone may do it in a round people
+    opened by choice, until somebody in it is in danger (``_danger_round_refusal``).
     """
 
     key: str = "force_resolve_round"
@@ -557,7 +592,11 @@ class ForceResolveRoundAction(Action):
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
 
         if rnd.status != RoundStatus.DECLARING:
-            return ActionResult(success=False, message="The round is not gathering declarations.")
+            return ActionResult(success=False, message="The round is not open for declarations.")
+
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         resolve_scene_round(rnd)
         return ActionResult(success=True, message="You force the round to resolve.")

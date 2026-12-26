@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * Readings: signed out (C1: World is lore, no GMing), a signed-in player (C2),
  * a GM with things waiting (B1: the GMing menu and its one badge), staff who is
  * also a GM (B2: the Staff section), staff with no GMProfile (Decision 8), the
- * Dashboard opening on "Waiting on you" (B3) and its zero state (Decision 10),
+ * Dashboard opening on "Needs attention" (B3) and its zero state (Decision 10),
  * and the phone sheet (D). Every name and count is placeholder copy.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -254,7 +254,9 @@ test.describe('The GMing nav group (#4188) on the production bundle', () => {
     await page.screenshot({ path: shot('05-staff-only-menu-1280.png') });
   });
 
-  test('B3 the Dashboard opens on "Waiting on you", each non-zero row a door', async ({ page }) => {
+  test('B3 the Dashboard opens on "Needs attention", each non-zero row a door', async ({
+    page,
+  }) => {
     const errors = await openHeaderOn(page, 'gm', '/gm/dashboard');
     const strip = page.getByTestId('waiting-on-you');
     await expect(strip).toBeVisible();
@@ -302,7 +304,7 @@ test.describe('The GMing nav group (#4188) on the production bundle', () => {
     await page.screenshot({ path: shot('07-quiet-dashboard-1280.png'), fullPage: true });
   });
 
-  test('Story 4: an assistant GM reaches My Claims from the strip', async ({ page }) => {
+  test('Story 4: an assistant GM reaches AGM Claims from the strip', async ({ page }) => {
     await openHeaderOn(page, 'agm', '/gm/dashboard');
     await expect(page.getByTestId('gm-attention-badge')).toHaveText('1');
     const row = page.getByTestId('waiting-my_claims');
@@ -310,7 +312,7 @@ test.describe('The GMing nav group (#4188) on the production bundle', () => {
     await expect(row).toContainText('1');
     await row.click();
     await expect(page).toHaveURL(/\/stories\/my-claims$/);
-    await expect(page.getByRole('heading', { name: /my .*claims/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AGM Claims' })).toBeVisible();
   });
 
   test('Decision 6: answering an offer drops the badge and the strip row without a reload', async ({

@@ -260,6 +260,7 @@ class ListMomentSuggestionsAction(_DramaticMomentSuggestionActionBase):
     Reads through ``visible_prompts_for``, the one visibility source every GM-prompt listing
     reads: a GM who muted the dramatic-moment group sees what the web sees, and a player who is
     no GM of the scene sees an empty queue, never a line naming who may look (#4101, #2183).
+    Each row names its subject as the web queue does (``prompt_subject_names``, ruling RF-2).
     """
 
     key: str = "list_dramatic_moment_suggestions"
@@ -273,28 +274,30 @@ class ListMomentSuggestionsAction(_DramaticMomentSuggestionActionBase):
         **kwargs: Any,
     ) -> ActionResult:
         from world.gm.constants import GMPromptKind  # noqa: PLC0415
-        from world.gm.prompt_services import visible_prompts_for  # noqa: PLC0415
+        from world.gm.prompt_services import (  # noqa: PLC0415
+            prompt_subject_names,
+            visible_prompts_for,
+        )
 
         scene = _active_scene_here(actor)
-        if scene is None:
+        if actor is None or scene is None:
             return ActionResult(success=False, message=_MSG_NO_SCENE)
+        account = acting_account(actor, kwargs)
         suggestions = list(
-            visible_prompts_for(acting_account(actor, kwargs), scene=scene)
-            .filter(kind=GMPromptKind.DRAMATIC_MOMENT)
-            .select_related("character_sheet__character")
+            visible_prompts_for(account, scene=scene).filter(kind=GMPromptKind.DRAMATIC_MOMENT)
         )
         if not suggestions:
             return ActionResult(
                 success=True, message="No pending dramatic-moment suggestions in this scene."
             )
         lines = ["|wPending dramatic-moment suggestions:|n"]
-        for suggestion in suggestions:
-            sheet = suggestion.character_sheet
-            char_name = sheet.character.db_key if sheet is not None else "?"
-            lines.append(
-                f"  #{suggestion.pk}: {suggestion.moment_type.label} — {char_name} "
-                f"(success level {suggestion.success_level})"
-            )
+        # A co-owner of the scene reads this list too, and may not know who is behind a mask.
+        names = prompt_subject_names(suggestions, account, viewer_sheet=actor.character_sheet)
+        lines.extend(
+            f"  #{suggestion.pk}: {suggestion.moment_type.label} — {names[suggestion.pk] or '?'} "
+            f"(success level {suggestion.success_level})"
+            for suggestion in suggestions
+        )
         lines.append("\nUse: moment confirm <id> / moment dismiss <id>")
         return ActionResult(success=True, message="\n".join(lines))
 

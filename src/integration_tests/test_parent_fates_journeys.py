@@ -24,16 +24,22 @@ class TheParentFates(FinalizationTestMixin, JourneyCase):
         self._flush_common_caches()
         self.account = AccountFactory()
         self._setup_finalization_base(self, prefix="Kin", height_min=700, height_max=800)
-        OriginTemplateFactory(
+        # The page asks for parents on the path of a family of the player's own (#5773).
+        self.named = OriginTemplateFactory(
             beginning=self.beginnings,
-            allows_no_family=True,
-            allows_name_family=False,
+            allows_name_family=True,
             parentage=Parentage.KNOWN,
         )
         self.client = self.api(self.account)
 
     def _url(self, draft) -> str:
         return f"/api/character-creation/drafts/{draft.pk}/"
+
+    def _draft(self):
+        draft = self._create_base_draft(first_name="Maud", new_family_name="Weaver")
+        draft.selected_origin_template = self.named
+        draft.save()
+        return draft
 
     def _patch(self, draft, draft_data: dict) -> object:
         return self.client.patch(self._url(draft), {"draft_data": draft_data}, format="json")
@@ -44,7 +50,7 @@ class TheParentFates(FinalizationTestMixin, JourneyCase):
         return Kinsperson.objects.get(sheet=character.sheet_data)
 
     def test_a_dead_parent_and_a_missing_one_reach_the_graph(self) -> None:
-        draft = self._create_base_draft(first_name="Maud")
+        draft = self._draft()
         response = self._patch(
             draft,
             {
@@ -64,14 +70,14 @@ class TheParentFates(FinalizationTestMixin, JourneyCase):
         self.assertFalse(parents["Father"].is_deceased)
 
     def test_a_parent_fate_outside_the_list_is_refused_and_a_blank_one_saves(self) -> None:
-        draft = self._create_base_draft(first_name="Maud")
+        draft = self._draft()
         response = self._patch(draft, {"line_parent_fate": "fled"})
         self.assertEqual(response.status_code, 400, response.content)
         response = self._patch(draft, {"other_parent_fate": ""})
         self.assertEqual(response.status_code, 200, response.content)
 
     def test_old_kin_rows_on_a_draft_build_no_one(self) -> None:
-        draft = self._create_base_draft(first_name="Maud")
+        draft = self._draft()
         response = self._patch(
             draft,
             {

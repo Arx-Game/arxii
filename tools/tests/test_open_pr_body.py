@@ -68,7 +68,10 @@ esac
 """
 _STUBS = {
     "gh": _GH_STUB,
-    "git": '#!/usr/bin/env bash\necho "' + "a" * 40 + '"\n',
+    # A diff of STUB_FILES files with 100 changed lines each; a hash for anything else.
+    "git": "#!/usr/bin/env bash\n"
+    '[[ "$1" == diff ]] || { echo "' + "a" * 40 + '"; exit 0; }\n'
+    'for ((i = 0; i < ${STUB_FILES:-1}; i++)); do printf "60\\t40\\tf%s\\n" "$i"; done\n',
     "uv": "#!/usr/bin/env bash\nexit 0\n",
 }
 
@@ -142,6 +145,19 @@ class OpenPrBodyTests(unittest.TestCase):
         result = _run_dry_run({"PR_QUALITY_REVIEW": "not recorded"})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("PR_QUALITY_REVIEW", result.stderr)
+
+    def test_a_large_change_opens_only_with_a_reason(self) -> None:
+        """Above 50 files or 10,000 lines the scope is cut first (#5804)."""
+        self.assertNotIn("**Size:**", _dry_run_body({"STUB_FILES": "50"}))
+
+        refused = _run_dry_run({"STUB_FILES": "51"})
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("changes 51 files and 5100 lines", refused.stderr)
+        self.assertIn("Take out scope first", refused.stderr)
+
+        reason = "A regenerated migration chain lands at once."
+        body = _dry_run_body({"STUB_FILES": "101", "PR_SIZE_REASON": reason})
+        self.assertIn(f"101 files and 10100 changed lines, over the limit. {reason}", body)
 
     def test_keep_open_override_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

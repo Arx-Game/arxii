@@ -52,7 +52,7 @@ class RosterTenure(RelatedCacheClearingMixin, SharedMemoryModel):
     )
 
     # Automatically clear player_data and account caches when tenure changes.
-    # Account.cached_primary_persona_ids depends on (player_data, end_date)
+    # Account.cached_persona_ids depends on (player_data, end_date)
     # — any tenure save (create, end-date set, etc.) needs to invalidate it.
     # The roster entry's ``cached_tenures`` too (#5206): approval reads the new entry's
     # tenures before it writes the player's, and the identity-mapped entry kept that empty

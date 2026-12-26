@@ -25,14 +25,14 @@ from commands.syntax.forms import Form
 class CmdPact(ArxCommand):
     """Your pacts with beings, diplomacy between organizations, and promised unions.
 
-    Typed alone it lists your pacts with beings, then the pacts that stand. Proposing,
-    ratifying and dissolving requires leadership rank in the acting org; the services
-    re-check everything. A betrothal previews the alliance at a fraction; the WEDDING
-    ceremony solemnizes it. Either spouse may divorce unilaterally, and both take a prestige
-    hit, the initiator's steeper (#2358).
+    Typed alone it lists your pacts with beings, then the pacts that stand. To propose, ratify
+    or dissolve a pact for an organization you need a leadership rank in it. A betrothal gives
+    part of the alliance, and the wedding ceremony completes it. Either spouse may divorce
+    without the other's consent. Both lose prestige, and the one who asked for the divorce loses
+    more.
 
-    A pact with a being is accepted at a pledge's close. Renounced, it ends and its
-    cost eases each period until it is gone.
+    You accept a pact with a being when you close a pledge. If you renounce it, the pact ends,
+    and its cost gets smaller each period until there is none.
     """
 
     key = "pact"

@@ -42,6 +42,7 @@ vi.mock('@/magic/api', () => ({
 vi.mock('../queries', () => ({
   useAccountProgressionQuery: vi.fn(),
   useClaimKudosMutation: vi.fn(),
+  useCharacterXpLedgerQuery: vi.fn(() => ({ data: undefined })),
 }));
 
 // GoalsPanel (#3045, mounted on this page via RandomScenePanel's sibling row) resolves

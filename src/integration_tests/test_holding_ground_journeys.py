@@ -144,6 +144,9 @@ ROOM_GOT_PAST_PARTLY = "{name} gets past {holder} into {place}, but not cleanly.
 ROOM_STOPPED = "{holder} stops {name} in {place}."
 LISTED_HELD = "; held by {name}"
 STUMBLE = 5  # the partial pass's authored strike, below the interpose threshold (10)
+#: What the stumble takes from Kit: any amount below 12.5 reads as damage level 1, and level 1
+#: against a level 1 character's toughness (0.5) loses 32.5 percent, so 5 x 0.675 is 3.4.
+STUMBLE_LANDS = 3
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 
@@ -680,7 +683,7 @@ class AnAcrobatGetsPast(_TheCauseway):
         self.assertEqual(result.detail.message, GOT_PAST_PARTLY.format(name="Bandit"))
         self.assertEqual(position_of(kit), self.yard)
         self.assertEqual(self.participant(kit).hops_used, 1)
-        self.assertEqual(self.health(kit), FULL_HEALTH - STUMBLE)
+        self.assertEqual(self.health(kit), FULL_HEALTH - STUMBLE_LANDS)
 
     def test_acrobat_is_stopped(self) -> None:
         self.designate()

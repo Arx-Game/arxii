@@ -12,6 +12,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PrunedCachedProperty
 from world.achievements.constants import (
     ComparisonType,
     ConditionEventType,
@@ -318,7 +319,7 @@ class Discovery(SharedMemoryModel):
     def __str__(self) -> str:
         return f"Discovery: {self.achievement.name}"
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_shared_tenures(self) -> list["RosterTenure"]:
         """Co-discoverer tenures (excluding the primary discoverer).
 

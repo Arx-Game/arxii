@@ -68,6 +68,15 @@ class BattleBinding(models.TextChoices):
 DEFAULT_FOUNDER_RANK_NAME = "Founder"
 DEFAULT_MEMBER_RANK_NAME = "Member"
 
+#: Every right a ``CovenantRank`` carries, for code that copies all of them.
+RANK_CAPABILITIES = (
+    "can_invite",
+    "can_kick",
+    "can_manage_ranks",
+    "can_lead_rituals",
+    "can_request_gm",
+)
+
 
 class MentorBondAdjusted(models.TextChoices):
     """Which party of a Mentor's Vow the bond reshapes."""

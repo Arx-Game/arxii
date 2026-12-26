@@ -32,11 +32,10 @@ class GemitFilter(django_filters.FilterSet):
 
     related_era = django_filters.NumberFilter(field_name="related_era_id")
     related_story = django_filters.NumberFilter(field_name="related_story_id")
-    sender_account = django_filters.NumberFilter(field_name="sender_account_id")
 
     class Meta:
         model = Gemit
-        fields = ["related_era", "related_story", "sender_account"]
+        fields = ["related_era", "related_story"]
 
 
 class UserStoryMuteFilter(django_filters.FilterSet):

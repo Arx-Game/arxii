@@ -95,10 +95,10 @@ HURT_POTENCY_PER_DEPTH = 1
 RATTLED_PENALTY = -10
 # Mira's Taunt check is her "presence" stat alone, weight 1, at one point per stat level
 # (the conversion range below), so her rating is the stat value plus the level term. This
-# scene authors no CHECK level baselines, so the level term is 0 (a level term is a share of
-# its level's baseline, #5093). No aspects, capabilities or perks.
+# scene keeps the seeded level 1 CHECK baseline of 18, so the level term is half of it, 9 (#5093).
+# No aspects, capabilities or perks.
 PRESENCE = 12
-TAUNT_RATING = PRESENCE
+TAUNT_RATING = PRESENCE + 9
 GENERIC_BEAT_KEYS = {"id", "narration"}
 OWNER_BEAT_KEYS = {"trigger_kind", "amount", "participant", "cause"}
 ROLL_BEAT_KEYS = {"outcome", "potency", "control_change", "condition", "roll"}
@@ -192,7 +192,7 @@ class _SurgeField(JourneyCase):
         return rattled
 
     def give_mira_a_taunt_check(self) -> None:
-        """Mira's Taunt check: her presence stat alone, so her rating is ``TAUNT_RATING``.
+        """Mira's Taunt check: her presence stat and level term, so her rating is ``TAUNT_RATING``.
 
         Staff designate it as the taunter's check on the social maneuver config (#4739).
         """

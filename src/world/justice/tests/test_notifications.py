@@ -88,7 +88,7 @@ class VerdictNotificationTests(_CaseMixin, TestCase):
             .first()
         )
         self.assertIsNotNone(delivery)
-        self.assertIn("PLACEHOLDER: The magistrates of", delivery.message.body)
+        self.assertIn("The magistrates of", delivery.message.body)
         self.assertIn(" - sentence: ", delivery.message.body)
 
     def test_notify_verdict_reaches_the_accused_with_no_submitters(self):
@@ -170,7 +170,7 @@ class BrigVisitationTests(_CaseMixin, TestCase):
         self.assertEqual(case.sentence_kind, "brig_term")
         mock_msg.assert_called_once()
         (call_text,), _kwargs = mock_msg.call_args
-        self.assertIn("PLACEHOLDER (OOC): ", call_text)
+        self.assertIn("(OOC) ", call_text)
         self.assertIn("is imprisoned in", call_text)
 
     def test_masked_persona_gets_no_brig_advert(self):

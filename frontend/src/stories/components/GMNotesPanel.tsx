@@ -58,7 +58,7 @@ interface GMNotesPanelProps {
 // ---------------------------------------------------------------------------
 
 function NoteRow({ note }: { note: StoryNote }) {
-  const author = note.author_account != null ? `Account #${note.author_account}` : 'Unknown author';
+  const author = note.author_name ?? 'Unknown author';
 
   return (
     <li className="rounded-md border bg-muted/30 p-3" data-testid="gm-note-row">

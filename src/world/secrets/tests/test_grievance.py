@@ -6,9 +6,9 @@ telnet ``+grievance`` command.
 """
 
 from django.test import TestCase
-from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.relationships.factories import GrievanceOptionFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
@@ -85,7 +85,7 @@ class RegisterSecretGrievanceServiceTests(TestCase):
         )
 
 
-class SecretGrievanceAPITests(TestCase):
+class SecretGrievanceAPITests(ApiClientMixin, TestCase):
     def setUp(self) -> None:
         self.account = AccountFactory()
         self.entry = RosterEntryFactory()
@@ -100,9 +100,7 @@ class SecretGrievanceAPITests(TestCase):
         )
         grant_secret_knowledge(roster_entry=self.entry, secret=self.secret)
         self.option = GrievanceOptionFactory(label="Furious Revelation")
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.account)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.entry.character_sheet_id))
+        self.client = self.api_as(self.entry.character_sheet.character)
 
     def test_options_list(self) -> None:
         response = self.client.get("/api/secrets/grievance-options/")
@@ -126,11 +124,8 @@ class SecretGrievanceAPITests(TestCase):
         RosterTenureFactory(
             roster_entry=other_entry, player_data=PlayerDataFactory(account=other_account)
         )
-        client = APIClient()
-        client.force_authenticate(user=other_account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(other_entry.character_sheet_id))
 
-        response = client.post(
+        response = self.api_as(other_entry.character_sheet.character).post(
             "/api/secrets/grievance/",
             {"secret": self.secret.pk, "option": self.option.pk},
             format="json",

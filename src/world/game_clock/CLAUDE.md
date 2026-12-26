@@ -17,6 +17,8 @@ Anchor-based IC time derivation. IC time = `anchor_ic_time + (now - anchor_real_
 
 ### GameClockHistory
 Audit log for clock adjustments. Stores old/new anchor values, who changed it, and why.
+`GameClock.get_ic_elapsed` reads it to count in-game time across changes (#5674), so a
+change to a clock that writes no row here makes every such count wrong.
 - `change` — the kind (`ClockChange`: paused, resumed, speed, date_aged, date_kept; blank on
   rows from before #5248). The anchors alone cannot tell a pause from a change of date.
 - `birth_year_shift` — years added to every character's birth year by a date set with ages
@@ -59,8 +61,25 @@ names: it renders the `*_display` strings, and the CG birthday picker reads
 - `get_ic_phase()` — TimePhase enum (DAWN, DAY, DUSK, NIGHT) with season-adjusted boundaries
 - `get_ic_season()` — Season enum from IC month
 - `get_light_level()` — float 0.0-1.0 for atmospheric lighting
-- `get_ic_date_for_real_time(real_dt)` — convert real to IC datetime
-- `get_real_time_for_ic_date(ic_dt)` — convert IC to real datetime
+- `get_ic_elapsed(start, end)` — in-game time that passed between two real moments
+- `get_ic_date_for_real_time(real_dt)` — convert a present or future real time to IC datetime
+- `get_real_time_for_ic_date(ic_dt)` — convert IC to real datetime; raises `ClockError` while
+  the clock is paused
+- `get_real_time_after_ic_delay(delay)` — the real time at which an in-game delay from now is over
+
+**A new deadline some in-game hours from now comes from `get_real_time_after_ic_delay`** (#5712),
+never from `get_real_time_for_ic_date`: a paused clock has no speed to convert with. The delay
+then counts in real time, and so it does with no clock. Letters (`messengers/services.py`) and
+toughing out a hazard (`actions/definitions/hazards.py`) use it. A condition that lasts for
+in-game hours does not (`conditions/services.py`, `_compute_ingame_time_expires`): it ends at
+the clock's set speed even while the clock is paused, and never ends with no clock.
+
+**Never convert a stored real time to an IC date and subtract** (#5674, ADR-5674). The
+conversion uses the clock's current anchor, which moves at every pause, resume, speed change
+and change of date. Anything that asks "how much in-game time since X" calls `get_ic_elapsed`:
+domain population (`houses/demography.py`), sun exposure (`species/services.py`), ties to an
+organization (`societies/association.py`) and a ghost's last day (`actions/prerequisites.py`).
+It returns None with no clock; each caller decides what that means.
 
 ### Clock Management (staff)
 - `set_clock(new_ic_time, changed_by, age_handling, reason="")` — set IC time (creates the
@@ -81,7 +100,7 @@ An existing clock has no change permission there, so its page shows the fields a
 Save. The admin still creates the one row.
 
 **Resume counts nothing.** `unpause_clock` moves only the real-time anchor, so the clock
-carries on from the date it showed. The date can be set while paused; it stays paused.
+carries on from the date it showed, and `get_ic_elapsed` leaves the pause out. The date can be set while paused; it stays paused.
 
 **A change of date is a jump, and `age_handling` says what it does to characters:**
 
@@ -129,16 +148,22 @@ started from, so its first run walks the gap rather than looking back one day. A
 time once, and a clock set back while it runs would otherwise leave later tasks stamped
 with the old time, waiting for the calendar to pass it.
 
-Known and out of scope (#5250): population growth and sun exposure convert a stored real
-time through the clock's current anchor, so they count a pause on resume and never see a jump.
+**A jump is not time that passed.** `get_ic_elapsed` leaves the skipped years out, so a jump
+changes no domain's population and no sun exposure. Whether staff may choose otherwise for
+domains is open on #5250.
 
 ## Scheduler
 
 ### GameTickScript (Evennia Script)
-Persistent script that ticks every 5 minutes, calling `run_due_tasks()`.
+Persistent script that ticks every 30 seconds (`TICK_INTERVAL`), calling `run_due_tasks()`.
+No task may be registered for a shorter interval, and none runs more often than its own; one that
+fails is tried again after five minutes (`FAILED_RETRY`), or its own interval if shorter. A tick
+with nothing to do reads every `ScheduledTaskRecord` in one query, plus one for the IC clock.
 Created automatically in `at_server_start()`, and **re-armed there too** (#4001):
 `ensure_game_tick_script` checks `time_until_next_repeat()` and calls `start()` when
-the row exists without a live timer. Evennia only restores a persistent script's
+the row exists without a live timer. The interval is stored on the row, so the same call
+brings a row made under an older `TICK_INTERVAL` up to date; one that staff paused by hand
+stays paused (#5770). Evennia only restores a persistent script's
 timer at boot from a `_paused_time` the previous graceful stop stored, so after any
 hard kill the row stayed `db_is_active=True` with no timer, forever; production ran
 that way from the 2026-08-23 SIGKILL recovery until #3993. The tick's first two
@@ -187,7 +212,7 @@ money bands rather than being one task.
 | Task | Frequency | Source App |
 |------|-----------|------------|
 | AP daily regen | 24h real | action_points |
-| AP weekly regen | 7d real | action_points |
+| AP weekly regen | inside the weekly rollover, never a job of its own | action_points |
 | Journal weekly reset | daily sweep | journals |
 | Relationship weekly depth conversion | daily sweep | relationships (#3957) |
 | Form expiration cleanup | hourly | forms |
@@ -234,5 +259,5 @@ money bands rather than being one task.
 - **Any IC time query** — `get_ic_now()`
 - **Day/night mechanics** — `get_ic_phase()` or `get_light_level()`
 - **Seasonal mechanics** — `get_ic_season()`
-- **Event scheduling** — `get_real_time_for_ic_date()`
+- **The in-game date of a planned event** — `get_ic_date_for_real_time()`
 - **IC timestamps on models** — stamp `get_ic_now()` at creation, store as concrete value

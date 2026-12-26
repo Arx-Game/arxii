@@ -9,7 +9,7 @@ every one of those callers skipped both the stories reactivity hook and the
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.achievements.factories import AchievementFactory
 from world.achievements.models import CharacterAchievement
@@ -27,6 +27,25 @@ class GrantCodexEntryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.entry = CodexEntryFactory(name="Granted Entry")
+
+    @tag("regression")
+    def test_lore_granted_while_the_character_is_made_prints_no_line(self):
+        """Regression for #5746.
+
+        Creation grants a couple of dozen entries before anybody plays the character, and each
+        waited as a message for the first entry into the world.
+        """
+        unplayed = RosterEntryFactory()
+        played = RosterTenureFactory(end_date=None).roster_entry
+
+        grant_codex_entry(unplayed, self.entry)
+        grant_codex_entry(played, self.entry)
+
+        told = NarrativeMessage.objects.filter(body__contains="Granted Entry")
+        self.assertEqual(
+            list(told.values_list("deliveries__recipient_character_sheet", flat=True)),
+            [played.character_sheet_id],
+        )
 
     def test_lands_known(self):
         roster_entry = RosterEntryFactory()
@@ -101,7 +120,7 @@ class GrantCodexEntryAnnouncesAccessChangeTests(TestCase):
         cls.entry = CodexEntryFactory(name="Announced Entry")
 
     def test_newly_known_sends_the_gained_narrative_message(self):
-        roster_entry = RosterEntryFactory()
+        roster_entry = RosterTenureFactory(end_date=None).roster_entry
 
         grant_codex_entry(roster_entry, self.entry)
 
@@ -123,7 +142,7 @@ class GrantCodexEntryAnnouncesAccessChangeTests(TestCase):
         )
 
     def test_repeat_grant_does_not_resend_the_message(self):
-        roster_entry = RosterEntryFactory()
+        roster_entry = RosterTenureFactory(end_date=None).roster_entry
         grant_codex_entry(roster_entry, self.entry)
         count_after_first = NarrativeMessage.objects.count()
 

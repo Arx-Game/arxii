@@ -1,13 +1,13 @@
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useRegister, useRegistrationStatus } from './queries';
+import { useRegister, useRegistrationStatus, useUsernameAvailable } from './queries';
 import { SITE_NAME } from '@/config';
 import { Input } from '@/components/ui/input';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useForm } from 'react-hook-form';
-import { checkUsername, checkEmail, fetchSocialProviders, initiateSocialLogin } from './api';
+import { fetchSocialProviders, initiateSocialLogin } from './api';
 
 type FormValues = {
   username: string;
@@ -25,11 +25,16 @@ export function RegisterPage() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isValidating },
+    watch,
+    formState: { errors },
   } = useForm<FormValues>({
     mode: 'onChange',
     defaultValues: { invite_token: inviteFromLink },
   });
+
+  // Sign-up itself refuses a taken name, so a lookup that fails or is still running never stops
+  // the form (#5692).
+  const { isTaken: usernameTaken, isChecking } = useUsernameAvailable(watch('username'));
 
   // Registration is closed by default (#3054) — the notice below only shows on an
   // explicit `open: false` with no invite link, never while this is still loading.
@@ -56,6 +61,7 @@ export function RegisterPage() {
     }
   });
   const onSubmit = handleSubmit((data) => {
+    if (usernameTaken) return;
     // Transform form data to API format
     const apiData: {
       username: string;
@@ -79,7 +85,7 @@ export function RegisterPage() {
         <h1 className="mb-6 text-2xl font-bold">Register for {SITE_NAME}</h1>
         <p className="text-muted-foreground">
           Registration is invite-only right now. If a staff member sent you a link, use it to sign
-          up — otherwise, check back later.
+          up. If not, check back later.
         </p>
       </div>
     );
@@ -89,22 +95,17 @@ export function RegisterPage() {
     <div className="mx-auto max-w-sm">
       <h1 className="mb-6 text-2xl font-bold">Register for {SITE_NAME}</h1>
       <form onSubmit={onSubmit} className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Enter your username, email and password, then confirm your password. Any fields that need
-          attention will be explained below.
-        </p>
         <div className="space-y-1">
           <Label htmlFor="username">Username</Label>
           <Input
             id="username"
             placeholder="Username"
-            {...register('username', {
-              required: 'Username is required',
-              validate: async (value) => (await checkUsername(value)) || 'Username already taken',
-            })}
+            {...register('username', { required: 'Username is required' })}
           />
-          {errors.username && (
-            <p className="text-sm text-red-700 dark:text-red-400">{errors.username.message}</p>
+          {(errors.username || usernameTaken) && (
+            <p className="text-sm text-red-700 dark:text-red-400">
+              {errors.username?.message ?? 'Username already taken'}
+            </p>
           )}
         </div>
         <div className="space-y-1">
@@ -113,10 +114,7 @@ export function RegisterPage() {
             id="email"
             placeholder="Email"
             type="email"
-            {...register('email', {
-              required: 'Email is required',
-              validate: async (value) => (await checkEmail(value)) || 'Email already taken',
-            })}
+            {...register('email', { required: 'Email is required' })}
           />
           {errors.email && (
             <p className="text-sm text-red-700 dark:text-red-400">{errors.email.message}</p>
@@ -160,12 +158,12 @@ export function RegisterPage() {
             <p className="text-sm text-red-700 dark:text-red-400">{errors.password2.message}</p>
           )}
         </div>
-        {isValidating && (
+        {isChecking && (
           <p role="status" className="text-sm text-muted-foreground">
             Checking your details...
           </p>
         )}
-        <SubmitButton className="w-full" isLoading={mutation.isPending} disabled={isValidating}>
+        <SubmitButton className="w-full" isLoading={mutation.isPending}>
           Register
         </SubmitButton>
       </form>

@@ -78,11 +78,9 @@ def start_building_upgrade(
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     if new_target_size > MAX_BUILDING_SIZE_TIER:
         msg = f"Building size tier cannot exceed {MAX_BUILDING_SIZE_TIER}."
@@ -99,15 +97,11 @@ def start_building_upgrade(
         msg = "Only the building's owner or a trustee can commission an upgrade."
         raise RoomBuildError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_UPGRADE,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=new_target_size * UPGRADE_THRESHOLD_PER_TIER,
             description=f"Upgrade {building} to size tier {new_target_size}",
         )

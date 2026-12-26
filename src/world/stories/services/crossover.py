@@ -20,6 +20,7 @@ from django.utils import timezone
 from world.stories.constants import CrossoverInviteStatus
 from world.stories.exceptions import (
     CrossoverAuthorityError,
+    CrossoverEventAuthorityError,
     CrossoverStateError,
 )
 from world.stories.models import CrossoverInvite, EpisodeScene
@@ -34,8 +35,10 @@ if TYPE_CHECKING:
 
 
 def _story_owned_by(story: Story, account: AccountDB) -> bool:
-    """True if account is an owner (Lead GM) of the story."""
-    return story.owners.filter(id=account.id).exists()
+    """True if account runs the story: an owner, or the GM of its table."""
+    from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
+
+    return user_owns_or_leads_story(account, story)
 
 
 def create_crossover_invite(
@@ -47,6 +50,9 @@ def create_crossover_invite(
     message: str = "",
 ) -> CrossoverInvite:
     """Create a PENDING crossover invite.
+
+    Only the people who run the event may bring a story into it: accepting one makes the
+    invited story's Lead GM a GM of the event's scene (#5034).
 
     Args:
         from_gm: The GMProfile inviting another story into the shared event.
@@ -60,9 +66,14 @@ def create_crossover_invite(
         The newly created PENDING CrossoverInvite.
 
     Raises:
-        CrossoverError: If a PENDING invite already exists for (event, to_story),
-            or if proposed_episode does not belong to to_story.
+        CrossoverError: If from_gm does not run the event, if a PENDING invite already
+            exists for (event, to_story), or if proposed_episode does not belong to
+            to_story.
     """
+    from world.events.permissions import is_event_host_gm_or_staff  # noqa: PLC0415
+
+    if not is_event_host_gm_or_staff(from_gm.account, event):
+        raise CrossoverEventAuthorityError
     if proposed_episode is not None and proposed_episode.chapter.story_id != to_story.pk:
         msg = "proposed_episode does not belong to to_story."
         raise CrossoverStateError(msg)
@@ -278,14 +289,15 @@ def _create_episode_scene_link(*, episode: Episode, scene: Scene) -> EpisodeScen
 def _enroll_lead_gm_on_scene(invite: CrossoverInvite, scene: Scene) -> None:
     """Mark the invited story's Lead GM(s) as scene GMs (SceneParticipation.is_gm=True).
 
-    A story may have multiple owners; each gets enrolled. ``get_or_create``
-    avoids duplicates if the owner is already a participant.
+    The GM of the story's table and each owner get enrolled. ``get_or_create``
+    avoids duplicates if one is already a participant.
     """
     from world.scenes.models import SceneParticipation  # noqa: PLC0415
+    from world.stories.permissions import accounts_running  # noqa: PLC0415
 
-    for owner in invite.to_story.owners.all():
+    for account in accounts_running(invite.to_story):
         SceneParticipation.objects.get_or_create(
             scene=scene,
-            account=owner,
+            account=account,
             defaults={"is_gm": True},
         )

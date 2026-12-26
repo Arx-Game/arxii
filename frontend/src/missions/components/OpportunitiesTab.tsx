@@ -34,7 +34,7 @@ export function OpportunitiesTab() {
   const groups: { title: string; rows: OpportunityRow[] }[] = [
     { title: 'Here', rows: data?.here ?? [] },
     { title: 'Nearby', rows: data?.nearby ?? [] },
-    { title: 'Your organizations', rows: data?.your_organizations ?? [] },
+    { title: 'Organizations', rows: data?.your_organizations ?? [] },
   ];
 
   return (

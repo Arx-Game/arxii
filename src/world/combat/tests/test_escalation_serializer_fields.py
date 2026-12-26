@@ -196,7 +196,7 @@ class EncounterEscalationCurveFieldTests(TestCase):
         staff_client.force_authenticate(user=staff)
 
         response = staff_client.patch(
-            f"/api/combat/{self.encounter.pk}/",
+            f"/api/combat/{self.encounter.pk}/settings/",
             {"escalation_curve": curve.pk},
             format="json",
         )
@@ -216,7 +216,7 @@ class EncounterEscalationCurveFieldTests(TestCase):
         staff_client.force_authenticate(user=staff)
 
         response = staff_client.patch(
-            f"/api/combat/{self.encounter.pk}/",
+            f"/api/combat/{self.encounter.pk}/settings/",
             {"escalation_curve": None},
             format="json",
         )

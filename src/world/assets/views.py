@@ -94,9 +94,9 @@ class NPCAssetViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         except ExtractionError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         detail = (
-            f"{asset.asset_persona} quits their post and answers to you alone."
+            f"{asset.asset_persona.name} quits their post and answers to you alone."
             if vacated
-            else f"{asset.asset_persona} held no public post to leave."
+            else f"{asset.asset_persona.name} held no public post to leave."
         )
         return Response({"detail": detail, "vacated": vacated})
 
@@ -136,7 +136,7 @@ class NPCAssetViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             transfer_asset_to_org(asset, org)
         except OrgTransferError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": f"{asset.asset_persona} now serves {org.name}."})
+        return Response({"detail": f"{asset.asset_persona.name} now serves {org.name}."})
 
     @action(detail=False, methods=["post"])
     def introduce(self, request: Request) -> Response:

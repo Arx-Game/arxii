@@ -30,6 +30,7 @@ import {
   useDeleteEpisode,
   useDeleteBeat,
   useDeleteTransition,
+  useStartStory,
 } from '../queries';
 import type { ChapterList, EpisodeList, Beat, Transition, Story } from '../types';
 import { formatRoutingRules } from '../routingRules';
@@ -39,6 +40,7 @@ import { BeatFormDialog } from './BeatFormDialog';
 import { TransitionFormDialog } from './TransitionFormDialog';
 import { MarkBeatDialog } from './MarkBeatDialog';
 import { StakesPanel } from './stakes/StakesPanel';
+import { extractErrorMessage } from '@/lib/errors';
 
 // ---------------------------------------------------------------------------
 // Delete confirm helper
@@ -178,7 +180,7 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
   function handleDelete() {
     deleteMutation.mutate(beat.id, {
       onSuccess: () => toast.success('Beat deleted'),
-      onError: () => toast.error('Failed to delete beat'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
@@ -186,7 +188,7 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
     <li data-testid="beat-row-author">
       <div className="flex items-center justify-between py-1 pl-8 text-xs">
         <span>
-          <span className="font-mono text-muted-foreground">#{beat.id}</span>{' '}
+          <span className="text-muted-foreground">#{beat.id}</span>{' '}
           <span className="inline-block max-w-[200px] truncate align-bottom">
             {beat.internal_description?.slice(0, 60) ?? '(no description)'}
           </span>
@@ -249,14 +251,27 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
 interface EpisodeRowProps {
   episode: EpisodeList;
   storyId: number;
+  /** The viewer leads the story and it stands on no episode yet (#5764). */
+  canStart: boolean;
 }
 
-function EpisodeRowAuthor({ episode, storyId }: EpisodeRowProps) {
+function EpisodeRowAuthor({ episode, storyId, canStart }: EpisodeRowProps) {
   const [expanded, setExpanded] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [addBeatOpen, setAddBeatOpen] = useState(false);
   const [addTransitionOpen, setAddTransitionOpen] = useState(false);
   const deleteMutation = useDeleteEpisode();
+  const startMutation = useStartStory();
+
+  function handleStart() {
+    startMutation.mutate(
+      { episodeId: episode.id, storyId },
+      {
+        onSuccess: () => toast.success(`The story starts on ${episode.title}`),
+        onError: (err: unknown) => toast.error(extractErrorMessage(err)),
+      }
+    );
+  }
 
   const { data: beatsData } = useBeatList(
     expanded ? { episode: episode.id, page_size: 100 } : undefined
@@ -272,7 +287,7 @@ function EpisodeRowAuthor({ episode, storyId }: EpisodeRowProps) {
   function handleDelete() {
     deleteMutation.mutate(episode.id, {
       onSuccess: () => toast.success('Episode deleted'),
-      onError: () => toast.error('Failed to delete episode'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
@@ -306,6 +321,18 @@ function EpisodeRowAuthor({ episode, storyId }: EpisodeRowProps) {
           )}
         </button>
         <div className="flex items-center gap-1 pr-1">
+          {canStart && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              onClick={handleStart}
+              disabled={startMutation.isPending}
+              aria-label={`Start the story on ${episode.title}`}
+            >
+              Start here
+            </Button>
+          )}
           {/*
             Nimble in-session quick-add (F3): one-click affordances that open
             the EXISTING create dialogs preset to this episode. "+ Beat" opens
@@ -408,9 +435,10 @@ function EpisodeRowAuthor({ episode, storyId }: EpisodeRowProps) {
 interface ChapterRowProps {
   chapter: ChapterList;
   storyId: number;
+  canStart: boolean;
 }
 
-function ChapterRow({ chapter, storyId }: ChapterRowProps) {
+function ChapterRow({ chapter, storyId, canStart }: ChapterRowProps) {
   const [expanded, setExpanded] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [addEpisodeOpen, setAddEpisodeOpen] = useState(false);
@@ -422,7 +450,7 @@ function ChapterRow({ chapter, storyId }: ChapterRowProps) {
   function handleDelete() {
     deleteMutation.mutate(chapter.id, {
       onSuccess: () => toast.success('Chapter deleted'),
-      onError: () => toast.error('Failed to delete chapter'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
@@ -474,7 +502,9 @@ function ChapterRow({ chapter, storyId }: ChapterRowProps) {
           {episodes.length === 0 ? (
             <li className="py-1 pl-4 text-xs italic text-muted-foreground">No episodes yet.</li>
           ) : (
-            episodes.map((ep) => <EpisodeRowAuthor key={ep.id} episode={ep} storyId={storyId} />)
+            episodes.map((ep) => (
+              <EpisodeRowAuthor key={ep.id} episode={ep} storyId={storyId} canStart={canStart} />
+            ))
           )}
         </ul>
       )}
@@ -510,6 +540,7 @@ export function StoryAuthorTree({ story }: StoryAuthorTreeProps) {
   const [addChapterOpen, setAddChapterOpen] = useState(false);
   const { data: chaptersData } = useChapterList({ story: story.id, page_size: 100 });
   const chapters = chaptersData?.results ?? [];
+  const canStart = !!story.progress && story.progress.current_episode_id === null;
 
   return (
     <div data-testid="story-author-tree">
@@ -518,7 +549,7 @@ export function StoryAuthorTree({ story }: StoryAuthorTreeProps) {
       ) : (
         <ul className="space-y-0.5">
           {chapters.map((ch) => (
-            <ChapterRow key={ch.id} chapter={ch} storyId={story.id} />
+            <ChapterRow key={ch.id} chapter={ch} storyId={story.id} canStart={canStart} />
           ))}
         </ul>
       )}

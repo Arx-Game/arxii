@@ -221,8 +221,8 @@ class CmdCombatRenderWindupLinesTests(TestCase):
             [
                 "|wWind-ups|n:",
                 f"  Ogre -> {target_name}, lands this round",
-                f"  Ogre -> {target_name}, lands in 3 (2 staggers)",
-                "  Ogre -> no one in particular, lands in 1",
+                f"  Ogre -> {target_name}, lands in 3 rounds (2 staggers)",
+                "  Ogre -> no one in particular, lands in 1 round",
             ],
         )
 
@@ -284,11 +284,11 @@ class CombatCombosListingTests(TestCase):
             text = "\n".join(combo_lines(MagicMock()))
         scan.assert_called_once_with(participant.encounter, 2)
         self.assertIn("Combos this round", text)
-        self.assertIn("Pincer (known): 1 of 2 slots filled; +7 damage", text)
+        self.assertIn("Pincer (known): 1 of 2 slots filled, +7 damage", text)
         self.assertIn("  1. Attack - you (Firebolt)", text)
         self.assertIn("  2. Defense (Shield role) - open", text)
         self.assertIn("Needs one more: Defense (Shield role)", text)
-        self.assertIn("Tidewall (not known): ready to chain; bypasses soak", text)
+        self.assertIn("Tidewall (not known): ready to chain, bypasses soak", text)
         self.assertIn("  2. Attack - Bram (Cleave)", text)
 
     def test_nothing_taking_shape(self) -> None:

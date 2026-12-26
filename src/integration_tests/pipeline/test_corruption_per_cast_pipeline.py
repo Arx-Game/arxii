@@ -39,6 +39,7 @@ Tick formula (spec §3.1):
 
 from __future__ import annotations
 
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -315,7 +316,8 @@ class TestCorruptionPerCastPipeline(TestCase):
             Social safety bonus applies (+10 control, no engagement):
               runtime_control = 10 + 10 = 20
               control_delta   = 20 - 5  = 15
-              effective_cost  = max(30 - 15, 0) = 15
+              effective_cost  = 30 x 0.5 = 15, with the lowest gap row (-4, free as seeded)
+                                repriced at x0.5
               deficit         = max(15 - 2, 0) = 13  → was_deficit=True
 
             Audere ConditionInstance created → was_audere=True.
@@ -333,8 +335,13 @@ class TestCorruptionPerCastPipeline(TestCase):
             ConditionTemplateFactory,
         )
         from world.magic.factories import CharacterAnimaFactory, ensure_audere_designations
+        from world.magic.models.anima import AnimaCostMultiplier
         from world.magic.models.aura import CharacterResonance
         from world.magic.services import use_technique
+
+        lowest = AnimaCostMultiplier.objects.get(gap=-4)
+        lowest.multiplier = Decimal("0.5")
+        lowest.save()
 
         resonances, _gift, technique = self._make_abyssal_gift_technique(
             intensity=5,

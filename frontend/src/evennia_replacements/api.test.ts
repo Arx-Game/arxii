@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { apiFetch, postLogin } from './api';
+import { apiFetch, initiateSocialLogin, postLogin, postRegister } from './api';
+import { getCookie } from '@/lib/utils';
 import { clearTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
 
 // Mock fetch globally
@@ -82,41 +83,26 @@ describe('postLogin', () => {
     vi.resetAllMocks();
   });
 
-  it('transforms email login to email field', async () => {
-    // Mock successful login response
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ success: true }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ id: 1, username: 'testuser' }),
+  // Regression for #5788. A username may hold an `@`, and the server finds an address by the
+  // same field. One request, because the server counts every failed one.
+  it.each(['test@example.com', 'wren@keep', 'testuser'])(
+    'sends %s once, as a username, right or wrong',
+    async (login) => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: vi.fn().mockResolvedValue({ errors: [{ message: 'Refused.' }] }),
       });
 
-    await postLogin({ login: 'test@example.com', password: 'secret' });
+      await expect(postLogin({ login, password: 'secret' })).rejects.toThrow('Refused.');
 
-    // Check that the first call (login) used email field
-    expect(mockFetch).toHaveBeenNthCalledWith(
-      1,
-      `${window.location.origin}/api/auth/browser/v1/auth/login`,
-      {
-        credentials: 'include',
-        method: 'POST',
-        headers: expect.any(Headers),
-        body: JSON.stringify({
-          email: 'test@example.com',
-          password: 'secret',
-        }),
-      }
-    );
-
-    // Check that the second call fetched user data
-    expect(mockFetch).toHaveBeenNthCalledWith(2, `${window.location.origin}/api/user/`, {
-      credentials: 'include',
-      headers: expect.any(Headers),
-    });
-  });
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+        username: login,
+        password: 'secret',
+      });
+    }
+  );
 
   it('transforms username login to username field', async () => {
     // Mock successful login response
@@ -167,6 +153,27 @@ describe('postLogin', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  // Regression for #5751. An unverified address read as "Login failed". The body is the one
+  // the server sends for the right password of an account with an unverified address.
+  it('says the address is still to be verified', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: vi.fn().mockResolvedValue({
+        status: 401,
+        data: {
+          flows: [{ id: 'login' }, { id: 'signup' }, { id: 'verify_email', is_pending: true }],
+        },
+        meta: { is_authenticated: false },
+      }),
+    });
+
+    await expect(postLogin({ login: 'testuser', password: 'secret' })).resolves.toEqual({
+      kind: 'verify_email',
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('throws error when user data fetch fails after successful login', async () => {
     mockFetch
       .mockResolvedValueOnce({
@@ -182,5 +189,60 @@ describe('postLogin', () => {
     );
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Regression for an invited person who signed up with another address and read only
+// "Registration failed". The server answers every refused invite with this same body.
+describe('postRegister', () => {
+  it('says what to check when the server refuses the invite', async () => {
+    vi.resetAllMocks();
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ status: 403 }),
+    });
+
+    await expect(
+      postRegister({
+        username: 'wrenna',
+        email: 'other@example.com',
+        password: 'secret',
+        inviteToken: 'abc',
+      })
+    ).rejects.toThrow(
+      'This invite was not accepted. Use the email address the invite was sent to. ' +
+        'If that is the address above, ask staff for a new invite.'
+    );
+  });
+});
+
+// Regression for #5788. A fetch cannot follow the server's redirect to the provider.
+describe('initiateSocialLogin', () => {
+  it.each([
+    ['login', '/', '/auth/callback'],
+    ['login', '/admin/?a=1&b=2', '/auth/callback?next=%2Fadmin%2F%3Fa%3D1%26b%3D2'],
+    ['connect', undefined, '/auth/callback'],
+  ] as const)('posts a form for %s with next %s', (process, next, callback) => {
+    vi.mocked(getCookie).mockReturnValue('form-csrf-token');
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, 'submit')
+      .mockImplementation(() => undefined);
+
+    initiateSocialLogin('google', process, next);
+
+    expect(submit).toHaveBeenCalledTimes(1);
+    const form = submit.mock.contexts[0] as HTMLFormElement;
+    expect(form.isConnected).toBe(true);
+    expect(form.method).toBe('post');
+    expect(new URL(form.action).pathname).toBe('/api/auth/browser/v1/auth/provider/redirect');
+    expect(Object.fromEntries(new FormData(form))).toEqual({
+      provider: 'google',
+      callback_url: `${window.location.origin}${callback}`,
+      process,
+      csrfmiddlewaretoken: 'form-csrf-token',
+    });
+    form.remove();
+    submit.mockRestore();
   });
 });

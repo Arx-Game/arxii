@@ -1,5 +1,5 @@
 /**
- * The one "CG selections" record every stage shows (#5199).
+ * The one "Selections" record every stage shows (#5199).
  *
  * The owner's ruling of 2026-11-16 (#5148) is that every stage shows the same record,
  * with a stage's own choices under it. Until #5199 each stage wrote its own rows, so the
@@ -18,6 +18,7 @@
  * The points row is marked `points`, and `RecordRail` gives a row so marked the page's
  * hover text: what becomes of points left unspent (#5201, `folio/pointsHint.ts`).
  */
+import type { ReactNode } from 'react';
 import type { RecordRow } from './folio/RecordRail';
 import { resolveFamilyPath, type CharacterDraft } from './types';
 import { draftFullName, draftSpeciesName } from './utils';
@@ -29,7 +30,7 @@ export interface CgRecord {
 
 interface CgRecordOverrides {
   /** A tradition line with more to say than the name (the Gift stage's schooling). */
-  tradition?: string;
+  tradition?: ReactNode;
   /** Points as the page shows them while a pick is saving (`useShownPicks`). */
   points?: { spent: number; remaining: number };
 }

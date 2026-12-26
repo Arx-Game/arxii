@@ -12,6 +12,7 @@ from __future__ import annotations
 from django.test import TestCase
 from evennia import create_object
 
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.items.constants import BodyRegion, EquipmentLayer, OwnershipEventType
 from world.items.crafting.cost import stage_and_assert_affordable
@@ -75,6 +76,7 @@ class FenceTwiceTests(_FenceFixture):
 
         instance = _held_with_history(self.sheet)
         actor = self.sheet.character
+        actor.location = RoomProfileFactory(area=self.fence.square.area).objectdb
         instance.game_object.location = actor  # the fence takes what she carries
         first = SellToFenceAction().run(actor=actor, stall_id=self.fence.pk, item_id=instance.pk)
         self.assertTrue(first.success, first.message)

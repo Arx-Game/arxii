@@ -93,8 +93,8 @@ describe('TiePage', () => {
 
   it('carries the labels and the summary', () => {
     renderPage();
-    expect(screen.getByText('Lover · Clandestine')).toBeInTheDocument();
-    expect(screen.getByText('Enemy · Private')).toBeInTheDocument();
+    expect(screen.getByText('Lover (Clandestine)')).toBeInTheDocument();
+    expect(screen.getByText('Enemy (Private)')).toBeInTheDocument();
     expect(screen.getByText('He was waiting at the north gate.')).toBeInTheDocument();
   });
 
@@ -107,7 +107,8 @@ describe('TiePage', () => {
     renderPage();
     expect(screen.getByLabelText('AP this week')).toBeInTheDocument();
     expect(screen.getByText('Advance Relationship Tier')).toBeInTheDocument();
-    expect(screen.getByText('Cost: 10xp * tier level.')).toBeInTheDocument();
+    // The server's number (7 XP per tier, tier 3), not ten per tier.
+    expect(screen.getByText('Cost: 21 XP')).toBeInTheDocument();
   });
 
   it('gives a third party no numbers, no AP and no doors', () => {
@@ -118,6 +119,7 @@ describe('TiePage', () => {
         labels: [makeLabel({ id: 1, awareness: 'public', type_name: 'Rival' })],
         depth: null,
         next_tier_threshold: null,
+        next_tier_cost: null,
         breakdown: null,
         thread: null,
         ap_this_week: null,

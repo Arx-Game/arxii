@@ -129,7 +129,7 @@ test.describe('joining an established family', () => {
     await expect(open).toContainText(`Niece or nephew of ${seed.head_name}`);
     await expect(page.getByText(/no specific position/i)).toHaveCount(0);
     await expect(page.getByText(/name set/i)).toHaveCount(0);
-    await expect(page.getByText(/your parents/i)).toHaveCount(0);
+    await expect(page.getByText('Parents', { exact: true })).toHaveCount(0);
 
     // Pick the seat: the card is pressed, and the server holds the seat.
     const seatSaved = draftSaved(page);

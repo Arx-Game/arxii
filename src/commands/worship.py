@@ -24,12 +24,11 @@ from commands.syntax.forms import Form
 class CmdPray(ArxCommand):
     """Pray to a being in your own words.
 
-    A prayer is a message: staff read them, and a god may answer one with a
-    vision. At a shrine or temple of the being, ap= spends action points
-    praying and earns favor, up to a weekly limit. Praying in dire straits
-    calls on the being to save you, one roll at your own odds. Praying for
-    a character here who is in dire straits: you roll and pay, and the
-    help lands on them.
+    A prayer is a message: staff read them, and a god may answer one with a vision. At a shrine
+    or temple of the being, ap= spends action points praying and earns favor, up to a weekly
+    limit. Praying in dire straits calls on the being to save you, one roll at your own odds.
+    Praying for a character here who is in dire straits: you roll and pay, and they get the
+    help.
     """
 
     key = "pray"
@@ -60,7 +59,7 @@ class CmdVision(ArxCommand):
 class CmdInvoke(ArxCommand):
     """See which beings you can call on for a check, and how hard it is.
 
-    Calling on a being's favor rolls an invocation check first; its result adds
+    Calling on a being's favor rolls an invocation check first. Its result adds
     a bonus to the check you declared it on. Favor is not spent, but each call
     uses one of the week's invocations for that being, even a failed one.
 
@@ -71,7 +70,7 @@ class CmdInvoke(ArxCommand):
         mission pick <mission> invoke=<being> [line=<words>] option=<n>
         persuade <character> invoke=<being> [line=<words>]   (and the other social actions)
 
-    The line is optional and describes how it shows; the room sees it, except
+    The line is optional and describes how it shows. The room sees it, except
     for a secret faith, where the room hears only that you call on something.
     """
 
@@ -95,7 +94,7 @@ class CmdPledge(ArxCommand):
     A pledge has a favor target and a span. Every favor you earn with the being
     after pledging counts toward it: deeds that grant a resonance it values,
     sacrifices at its shrine, its rites, holy-site prayer and ceremony offerings.
-    Reaching the target does not close it; its closing rite does, in a live
+    Reaching the target does not close it. Its closing rite does, in a live
     scene. A first failed close leaves one more try within the span. A pledge may
     offer a pact with its being: accepted at the close, it is signed if the rite
     resolves the pledge at Success or better.
@@ -117,13 +116,12 @@ class CmdPledge(ArxCommand):
 class CmdSacrifice(ArxCommand):
     """Sacrifice items you carry at a being's shrine or temple.
 
-    The items are given up and feed the being's worship pool. Each one that means
-    something to you rolls a check eased by what it means, and the roll sets the favor you
-    earn: more for an item carrying a facet the being favors. An item the being asked for
-    on your pledge eases its own roll and cannot make it a critical failure. Name the
-    being when the place is holy to two. A being your GM table stewards takes a sacrifice
-    anywhere: name it. With line= you may add one line of your own, heard in the room after
-    the system line.
+    The items are given up and feed the being's worship pool. Each one that means something to
+    you rolls a check eased by what it means, and the roll sets the favor you earn: more for an
+    item carrying a facet the being favors. An item the being asked for on your pledge eases its
+    own roll and cannot make it a critical failure. Name the being when the place is holy to
+    two. A being your GM table stewards takes a sacrifice anywhere: name it. With line= you may
+    add one line of your own, heard in the room after the game's own line.
     """
 
     key = "sacrifice"

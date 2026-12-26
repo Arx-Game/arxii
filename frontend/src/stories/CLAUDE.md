@@ -73,7 +73,7 @@ introspect `APIView`-based dashboard endpoints.
 | `ExpireBeatsButton.tsx`             | Staff action to trigger `expire_overdue_beats`                                                                                                 |
 | `FrontierStoriesTable.tsx`          | Stories-at-frontier table on the staff workload page                                                                                           |
 | `MarkBeatDialog.tsx`                | GM dialog to mark a `GM_MARKED` beat                                                                                                           |
-| `MyClaimRow.tsx`                    | Single AGM claim row on the My Claims page                                                                                                     |
+| `MyClaimRow.tsx`                    | Single AGM claim row on the AGM Claims page                                                                                                    |
 | `PendingClaimRow.tsx`               | AGM claim row on the GM queue                                                                                                                  |
 | `PerGMQueueTable.tsx`               | Per-GM queue depth table on the staff workload page                                                                                            |
 | `ProgressionRequirementsEditor.tsx` | Add/remove progression requirements on the author editor                                                                                       |

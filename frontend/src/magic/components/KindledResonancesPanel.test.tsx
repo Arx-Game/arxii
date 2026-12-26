@@ -87,7 +87,7 @@ describe('KindledResonancesPanel', () => {
     vi.mocked(api.getKindledResonances).mockResolvedValue({ results: rows, impulses: [] });
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
-    expect(await screen.findByText('Your resonances')).toBeInTheDocument();
+    expect(await screen.findByText('Resonances')).toBeInTheDocument();
     expect(screen.getByTestId('kindled-resonance-state-1')).toHaveTextContent(/^Blazing$/);
     expect(screen.getByText('The overseer who branded you is here.')).toBeInTheDocument();
     expect(screen.getByTestId('kindled-resonance-state-2')).toHaveTextContent('Not kindled');
@@ -102,7 +102,7 @@ describe('KindledResonancesPanel', () => {
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
     expect(await screen.findByTestId('kindled-resonance-trickle-2')).toHaveTextContent(
-      '9 waiting for your anima ritual'
+      '9 waiting for the anima ritual'
     );
     expect(screen.queryByTestId('kindled-resonance-trickle-1')).not.toBeInTheDocument();
   });
@@ -145,7 +145,7 @@ describe('KindledResonancesPanel', () => {
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
     expect(await screen.findByText('Compulsion: Wrath')).toBeInTheDocument();
-    expect(screen.queryByText('Your resonances')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resonances')).not.toBeInTheDocument();
   });
 
   // Regression for #3771. A walk just after the page loaded reused the first read, still

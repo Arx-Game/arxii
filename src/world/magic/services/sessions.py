@@ -11,9 +11,11 @@ import importlib
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
+from world.covenants.exceptions import CovenantError
 from world.magic.constants import (
     ParticipantState,
     ParticipationRule,
@@ -21,7 +23,11 @@ from world.magic.constants import (
 from world.magic.exceptions import (
     ParticipantCountError,
     RitualFizzledError,
+    RitualSessionError,
+    SessionExpiredError,
+    SessionInviteClosedError,
     SessionNotInPendingError,
+    SoulTetherError,
     ThresholdNotMetError,
 )
 from world.magic.models.rituals import Ritual
@@ -31,12 +37,36 @@ from world.magic.models.sessions import (
     RitualSessionReference,
 )
 from world.magic.types.sessions import RitualSessionReferenceSpec
+from world.progression.exceptions import ClassLevelAdvancementError
+from world.societies.exceptions import OrganizationMembershipError
 
 if TYPE_CHECKING:
-    from world.scenes.models import Persona
+    from world.scenes.models import Persona, Scene
+
+SESSION_REFUSALS = (
+    RitualSessionError,
+    SoulTetherError,
+    CovenantError,
+    OrganizationMembershipError,
+    ClassLevelAdvancementError,
+)
+"""What drafting or firing a session refuses with, each with a ``user_message``: the session's
+own errors and those of every service a session ritual dispatches to (#5765)."""
 
 _FORMATION_MIN_PARTICIPANTS = 2
-"""FORMATION rituals require at least this many participants even without explicit bounds."""
+"""Every group ritual needs at least this many participants even without explicit bounds."""
+
+
+def _refuse_closed_invitations(
+    initiator: CharacterSheet, faces: Collection[Persona], scene: Scene | None, *, flag: bool
+) -> None:
+    """A block or mute with anybody invited refuses the whole draft, before any row (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
+
+    closed = closed_request_faces(sender_sheet=initiator, faces=faces, flag=flag, scene=scene)
+    if closed:
+        raise SessionInviteClosedError(NOT_RECEPTIVE_REFUSAL.format(target=closed[0].name))
 
 
 def draft_session(  # noqa: PLR0913
@@ -51,6 +81,7 @@ def draft_session(  # noqa: PLR0913
     initiator_references: Sequence[RitualSessionReferenceSpec],
     expires_at: datetime,
     invitee_faces: Sequence[Persona] = (),
+    initiator_asked: bool = True,
 ) -> RitualSession:
     """Create a session, all participant rows, and any pre-existing references.
 
@@ -64,8 +95,11 @@ def draft_session(  # noqa: PLR0913
     ``scene`` is server-derived from the initiator's active scene (if any) via
     ``get_active_scene`` — never client-supplied.
 
-    Raises ParticipantCountError if the ritual's min/max_participants bounds
-    are violated by the total participant count (initiator + invitees).
+    ``initiator_asked`` is False when a training site drafts in its trainer's name. The trainer
+    contacted nobody, so no staff flag is written about them (#5846).
+
+    Raises ParticipantCountError if the total participant count (initiator + invitees)
+    breaks the ritual's min/max_participants bounds or what its participation rule needs.
     """
     # NOTE (#3001): deliberately NO hedge-visibility gate here — session rituals
     # (Durance, covenant formation, org induction, Soul Tether) gate inside
@@ -88,15 +122,18 @@ def draft_session(  # noqa: PLR0913
         raise ParticipantCountError
     if ritual.max_participants is not None and total_participants > ritual.max_participants:
         raise ParticipantCountError
-    # FORMATION minimum 2 enforced even without bounds set:
-    if (
-        ritual.participation_rule == ParticipationRule.FORMATION
-        and total_participants < _FORMATION_MIN_PARTICIPANTS
+    # What the rule itself needs to be met, enforced even without bounds set: a session with
+    # fewer, or a ritual for two with more, could never be fired.
+    if total_participants < _FORMATION_MIN_PARTICIPANTS or (
+        ritual.participation_rule == ParticipationRule.BILATERAL
+        and total_participants != _FORMATION_MIN_PARTICIPANTS
     ):
         raise ParticipantCountError
 
+    scene = get_active_scene(initiator.character.location)
+    _refuse_closed_invitations(initiator, faces.values(), scene, flag=initiator_asked)
+
     with transaction.atomic():
-        scene = get_active_scene(initiator.character.location)
         session = RitualSession.objects.create(
             ritual=ritual,
             initiator=initiator,
@@ -136,6 +173,46 @@ def draft_session(  # noqa: PLR0913
             validator = getattr(importlib.import_module(module_path), attr)  # noqa: GETATTR_LITERAL
             validator(session=session)
         return session
+
+
+def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
+    """Sessions whose waiting invitation a block or mute keeps out of these lists (#5846).
+
+    Only an invitation these characters have not answered. The rows stay, and the initiator's
+    own list is not filtered.
+    """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    joined = RitualSessionParticipant.objects.filter(
+        character_sheet_id__in=sheet_ids, state=ParticipantState.ACCEPTED
+    ).values("session_id")
+    rows = list(
+        RitualSessionParticipant.objects.filter(
+            character_sheet_id__in=sheet_ids, state=ParticipantState.INVITED
+        )
+        .exclude(session__initiator_id__in=sheet_ids)
+        .exclude(session_id__in=joined)
+        .select_related("persona", "character_sheet", "session__initiator")
+    )
+    if not rows:
+        return set()
+    leaders = {
+        row.session_id: row.persona
+        for row in RitualSessionParticipant.objects.filter(
+            session_id__in=[row.session_id for row in rows],
+            character_sheet_id=F("session__initiator_id"),
+        ).select_related("persona")
+    }
+    # A face since removed, or no row for the initiator: the face worn now stands in.
+    return closed_waiting_ids(
+        (
+            row.session_id,
+            leaders.get(row.session_id) or active_persona_for_sheet(row.session.initiator),
+            row.persona or active_persona_for_sheet(row.character_sheet),
+        )
+        for row in rows
+    )
 
 
 def invitation_to_answer(
@@ -196,6 +273,12 @@ def _lock_unanswered(participant: RitualSessionParticipant) -> RitualSessionPart
     return locked
 
 
+def _refuse_expired(session: RitualSession) -> None:
+    """Raise SessionExpiredError once the session's time is up."""
+    if session.expires_at <= timezone.now():
+        raise SessionExpiredError
+
+
 def accept_session(
     *,
     participant: RitualSessionParticipant,
@@ -209,6 +292,7 @@ def accept_session(
     state and raises SessionNotInPendingError.
     """
     with transaction.atomic():
+        _refuse_expired(participant.session)
         locked = _lock_unanswered(participant)
         locked.state = ParticipantState.ACCEPTED
         locked.participant_kwargs = participant_kwargs
@@ -285,6 +369,7 @@ def fire_session(*, session: RitualSession) -> object:
     with transaction.atomic():
         locked = RitualSession.objects.select_for_update().get(pk=session.pk)
         locked.refresh_from_db()
+        _refuse_expired(locked)
         # Threshold check using the locked row's current participant states:
         if not _threshold_currently_met(locked):
             raise ThresholdNotMetError

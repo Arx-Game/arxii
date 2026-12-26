@@ -495,6 +495,25 @@ def resolve_bonded_companion(opponent: CombatOpponent) -> Companion | None:
     ).first()
 
 
+def companion_opponent(companion: Companion, encounter: CombatEncounter) -> CombatOpponent | None:
+    """``companion``'s own ACTIVE place in ``encounter``, if it has one (#5853).
+
+    :func:`resolve_bonded_companion` read from the companion's side: it decides which
+    ally is which companion, so a companion at home and a released one have no place.
+    """
+    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+    if companion.objectdb_id is None:
+        return None
+    rows = CombatOpponent.objects.filter(
+        encounter=encounter,
+        objectdb_id=companion.objectdb_id,
+        status=OpponentStatus.ACTIVE,
+    ).order_by("pk")
+    return next((row for row in rows if resolve_bonded_companion(row) == companion), None)
+
+
 def narrate_companion_loss(companion_name: str, scene, *, fallback_recipients=None) -> None:
     """Tell the scene that a companion died.
 
@@ -764,26 +783,19 @@ def _require_ability_matches_archetype(companion: Companion, ability) -> None:
 
 def _require_duel_deployment(companion: Companion, encounter: CombatEncounter) -> None:
     """Raise CompanionOrderError unless companion is actively deployed in encounter."""
-    from world.combat.constants import OpponentStatus  # noqa: PLC0415
-    from world.combat.models import CombatOpponent  # noqa: PLC0415
-
-    try:
-        CombatOpponent.objects.get(
-            summoned_by=companion.owner,
-            encounter=encounter,
-            status=OpponentStatus.ACTIVE,
-        )
-    except CombatOpponent.DoesNotExist:
-        msg = f"{companion.name} is not deployed in this encounter."
-        raise CompanionOrderError(msg, msg) from None
+    if companion_opponent(companion, encounter) is None:
+        msg = f"{companion.name} is not in this fight."
+        raise CompanionOrderError(msg, msg)
 
 
-def _validate_duel_attack_target(encounter: CombatEncounter, target_opponent) -> None:
+def _validate_duel_attack_target(
+    companion: Companion, encounter: CombatEncounter, target_opponent
+) -> None:
     """Raise CompanionOrderError unless target_opponent is a valid duel-scale target."""
     from world.combat.constants import CombatAllegiance, OpponentStatus  # noqa: PLC0415
 
     if target_opponent is None:
-        msg = "ATTACK_TARGET requires a target."
+        msg = f"Choose who {companion.name} should attack."
         raise CompanionOrderError(msg, msg)
     if target_opponent.encounter_id != encounter.pk:
         msg = "Target is not in this encounter."
@@ -796,10 +808,12 @@ def _validate_duel_attack_target(encounter: CombatEncounter, target_opponent) ->
         raise CompanionOrderError(msg, msg)
 
 
-def _validate_duel_defend_ally(encounter: CombatEncounter, defending_participant) -> None:
+def _validate_duel_defend_ally(
+    companion: Companion, encounter: CombatEncounter, defending_participant
+) -> None:
     """Raise CompanionOrderError unless defending_participant is a valid duel-scale ally."""
     if defending_participant is None:
-        msg = "DEFEND_ALLY requires an ally to defend."
+        msg = f"Choose who {companion.name} should defend."
         raise CompanionOrderError(msg, msg)
     if defending_participant.encounter_id != encounter.pk:
         msg = "Ally is not in this encounter."
@@ -823,9 +837,9 @@ def _order_companion_duel_scale(  # noqa: PLR0913
     _require_duel_deployment(companion, encounter)
 
     if order_kind == CompanionOrderKind.ATTACK_TARGET:
-        _validate_duel_attack_target(encounter, target_opponent)
+        _validate_duel_attack_target(companion, encounter, target_opponent)
     elif order_kind == CompanionOrderKind.DEFEND_ALLY:
-        _validate_duel_defend_ally(encounter, defending_participant)
+        _validate_duel_defend_ally(companion, encounter, defending_participant)
 
     order, _ = CompanionOrder.objects.update_or_create(
         companion=companion,
@@ -851,14 +865,14 @@ def _require_battle_deployment(companion: Companion, battle: Battle) -> None:
     try:
         CompanionDeployment.objects.get(companion=companion, battle=battle)
     except CompanionDeployment.DoesNotExist:
-        msg = f"{companion.name} is not deployed in this battle."
+        msg = f"{companion.name} is not in this battle."
         raise CompanionOrderError(msg, msg) from None
 
 
-def _validate_battle_attack_target(battle: Battle, target_unit) -> None:
+def _validate_battle_attack_target(companion: Companion, battle: Battle, target_unit) -> None:
     """Raise CompanionOrderError unless target_unit is a valid battle-scale target."""
     if target_unit is None:
-        msg = "ATTACK_TARGET requires a target unit."
+        msg = f"Choose what {companion.name} should attack."
         raise CompanionOrderError(msg, msg)
     if target_unit.battle_id != battle.pk:
         msg = "Target unit is not in this battle."
@@ -882,7 +896,7 @@ def _order_companion_battle_scale(  # noqa: PLR0913
     _require_battle_deployment(companion, battle)
 
     if order_kind == CompanionOrderKind.ATTACK_TARGET:
-        _validate_battle_attack_target(battle, target_unit)
+        _validate_battle_attack_target(companion, battle, target_unit)
 
     order, _ = CompanionOrder.objects.update_or_create(
         companion=companion,

@@ -30,14 +30,14 @@ class CmdScene(ArxCommand):
     """Manage a scene in your current room.
 
     `scene` or `scene status` shows the scene here and its round. `scene start [name]` starts
-    one and `scene finish` finishes it. `scene gm <name>` grants GM status to a present
-    approved GM when auto-enrollment missed them (you must already administer the scene).
-    `scene round [open|pose_order|strict] [quorum=<pct>] [cap=<n>] [lock=on|off]` sets the round
-    mode and its knobs. `scene succor <ally>` shelters an ally from a hazard this round and
-    `scene interpose <ally>` guards one from sudden harm. `scene capture` lists the poses
-    captured before the scene began and `scene capture <n>` drops everything before the nth.
-    `scene decisive <beat>` marks the next graded check as decisive for a beat, `scene decisive
-    cancel` cancels the marker and `scene decisive status` shows it.
+    one and `scene finish` finishes it. `scene gm <name>` makes an approved GM who is here a GM
+    of the scene, if they were not added automatically. You must already run the scene. `scene
+    round [open|pose_order|strict] [quorum=<pct>] [cap=<n>] [lock=on|off]` sets how rounds work.
+    `scene succor <ally>` shelters an ally from a hazard this round and `scene interpose <ally>`
+    guards one from sudden harm. `scene capture` lists the poses captured before the scene began
+    and `scene capture <n>` drops everything before the nth. `scene decisive <beat>` marks the
+    next graded check as decisive for a beat, `scene decisive cancel` cancels the marker and
+    `scene decisive status` shows it.
     """
 
     key = "scene"

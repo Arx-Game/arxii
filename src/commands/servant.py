@@ -20,8 +20,8 @@ from commands.syntax.forms import Form
 class CmdServant(ArxCommand):
     """Manage household servants and ask them for pampering.
 
-    Assigns/removes the room's household servant (owner-only). Any resident
-    with standing here may ask the servant for a meal or a bath.
+    The room's owner can assign or remove its household servant. Anyone who lives here may ask
+    the servant for a meal or a bath.
     """
 
     key = "servant"

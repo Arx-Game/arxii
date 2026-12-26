@@ -128,7 +128,7 @@ export function PactCard({ card, characterId }: PactCardProps) {
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Renounce your pact with {being}?</AlertDialogTitle>
+            <AlertDialogTitle>Renounce the pact with {being}?</AlertDialogTitle>
             <AlertDialogDescription>
               {stageNumber > 1
                 ? `${card.stage_name} eases by ${card.severity_per_miss} each period until it is gone.`

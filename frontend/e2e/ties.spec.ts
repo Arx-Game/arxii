@@ -350,6 +350,7 @@ function tieOwner() {
     ],
     depth: 340,
     next_tier_threshold: 500,
+    next_tier_cost: 30,
     breakdown: {
       tier: 2,
       scenes: 48,
@@ -734,7 +735,7 @@ test.describe('Ties, redrawn (#3957)', () => {
     await page.getByRole('button', { name: 'Ties' }).click();
 
     // The ledger line, and every card's name.
-    await expect(page.getByText('5 ties · 12 AP this week')).toBeVisible();
+    await expect(page.getByText('5 ties 12 AP this week')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Corvin Ashe' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'The Widow Marrow' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Tam du Verane' })).toBeVisible();
@@ -742,14 +743,14 @@ test.describe('Ties, redrawn (#3957)', () => {
     await expect(page.getByRole('link', { name: 'Pell' })).toBeVisible();
 
     // Corvin's card: both labels, the numbers, no thread line (none was set).
-    await expect(page.getByText('Lover · Clandestine')).toBeVisible();
-    await expect(page.getByText('Enemy · Private')).toBeVisible();
-    await expect(page.getByText('Depth 340 · Tier 2')).toBeVisible();
+    await expect(page.getByText('Lover (Clandestine)')).toBeVisible();
+    await expect(page.getByText('Enemy (Private)')).toBeVisible();
+    await expect(page.getByText('Depth 340 Tier 2')).toBeVisible();
 
     // The Widow Marrow's card: a mutual public label, a former one, and the thread line.
-    await expect(page.getByText('Rival · mutual')).toBeVisible();
-    await expect(page.getByText('Friend · former')).toBeVisible();
-    await expect(page.getByText('Depth 610 · Tier 2')).toBeVisible();
+    await expect(page.getByText('Rival (mutual)')).toBeVisible();
+    await expect(page.getByText('Friend (former)')).toBeVisible();
+    await expect(page.getByText('Depth 610 Tier 2')).toBeVisible();
     await expect(page.getByText('Thread, level 2, Silence')).toBeVisible();
 
     // The private chip carries its own ink (`.tag.secret`'s purple), so it is readable
@@ -808,7 +809,7 @@ test.describe('Ties, redrawn (#3957)', () => {
     // The depth button above prints the same "340 / 500" — this is the Advance block's
     // own ratio line, which comes second in the DOM.
     await expect(page.getByText('340 / 500').last()).toBeVisible();
-    await expect(page.getByText('Cost: 10xp * tier level.')).toBeVisible();
+    await expect(page.getByText('Cost: 30 XP')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Advance' })).toBeDisabled();
 
     // The plate paints its chips and its doors in its own literals: the paper palette
@@ -922,11 +923,9 @@ test.describe('Ties, redrawn (#3957)', () => {
     // Scoped to the stream itself — its first entry shares a title with a
     // capstone-picker door above.
     const stream = page.locator('.refsheet-stream');
-    await expect(
-      stream.getByText("Capstone · Ilsavet's second tier · Black journal")
-    ).toBeVisible();
+    await expect(stream.getByText("Capstone Ilsavet's second tier Black journal")).toBeVisible();
     await expect(stream.getByText('What I did not say to Corvin')).toBeVisible();
-    await expect(stream.getByText("Capstone · Corvin's first tier")).toBeVisible();
+    await expect(stream.getByText("Capstone Corvin's first tier")).toBeVisible();
     await expect(stream.getByText('Tolls and other promises')).toBeVisible();
     await expect(stream.getByText('Corvin, at the gate')).toBeVisible();
 
@@ -942,7 +941,7 @@ test.describe('Ties, redrawn (#3957)', () => {
     await expect(page.getByText('Ilsavet du Verane and')).toBeVisible();
 
     // The shared label only — Enemy is Ilsavet's private label, so Corvin never sees it.
-    await expect(page.getByText('Lover · Clandestine')).toBeVisible();
+    await expect(page.getByText('Lover (Clandestine)')).toBeVisible();
     await expect(page.getByText('Enemy')).toHaveCount(0);
 
     // Depth and tier are parties-only, so both parties see them.
@@ -990,12 +989,12 @@ test.describe('Ties, redrawn (#3957)', () => {
 
     // Every label on the three visible cards is Public already — the stranger sees the
     // same chips the owner does — and nothing Clandestine or Private ever leaks to them.
-    await expect(page.getByText('Rival · mutual')).toBeVisible();
-    await expect(page.getByText('Friend · former')).toBeVisible();
+    await expect(page.getByText('Rival (mutual)')).toBeVisible();
+    await expect(page.getByText('Friend (former)')).toBeVisible();
     // Scoped to the card: "Kin" bare is also the rail block's own heading further down.
     const tamCard = page.locator('.refsheet-face', { hasText: 'Tam du Verane' });
     await expect(tamCard.getByText('Kin', { exact: true })).toBeVisible();
-    await expect(page.getByText('Mentor · mutual')).toBeVisible();
+    await expect(page.getByText('Mentor (mutual)')).toBeVisible();
     await expect(page.getByText('Friend', { exact: true })).toBeVisible();
     await expect(page.getByText(/Clandestine/)).toHaveCount(0);
     await expect(page.getByText(/Private/)).toHaveCount(0);

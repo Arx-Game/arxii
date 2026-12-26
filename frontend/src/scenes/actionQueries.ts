@@ -98,6 +98,15 @@ export const peopleHereKeys = {
   forCharacter: (characterId: number) => ['people-here', characterId] as const,
 };
 
+/** The people the character sees here (`fetchPeopleHere`), read while `enabled`. */
+export function usePeopleHereQuery(characterId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: enabled && characterId !== null && characterId > 0,
+  });
+}
+
 /** The treat-condition action key — a backend registry key, not a UI string. */
 export const TREAT_CONDITION_ACTION_KEY = 'treat_condition';
 
@@ -138,7 +147,8 @@ export async function createActionRequest(
     /** Multi-target dispatch (#572) — mutually exclusive with target_persona_id. */
     target_persona_ids?: number[];
     technique_id?: number;
-    initiator_persona?: number;
+    /** The face the action is done as (`actingPersonaId`); null while it is not loaded. */
+    initiator_persona?: number | null;
     /** Audience routing override (#903); omit to use the template default. */
     delivery?: string;
     /** Explicit WHISPER audience as persona ids (#907); empty/omitted = target alone. */
@@ -204,7 +214,7 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'target_persona', body.target_persona_id);
   copyDefinedNonEmptyArray(requestBody, 'target_persona_ids', body.target_persona_ids);
   copyDefinedField(requestBody, 'technique_id', body.technique_id);
-  copyDefinedField(requestBody, 'initiator_persona', body.initiator_persona);
+  copyDefinedField(requestBody, 'initiator_persona', body.initiator_persona ?? undefined);
   copyDefinedField(requestBody, 'delivery', body.delivery);
   copyDefinedNonEmptyArray(requestBody, 'delivery_receiver_ids', body.delivery_receiver_ids);
   copyDefinedField(requestBody, 'effort_level', body.effort_level);
@@ -356,12 +366,12 @@ export async function fetchPlaces(sceneId: string): Promise<{ results: Place[] }
 
 export async function joinPlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/join/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to join place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to join place');
 }
 
 export async function leavePlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/leave/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to leave place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to leave place');
 }
 
 // ---------------------------------------------------------------------------

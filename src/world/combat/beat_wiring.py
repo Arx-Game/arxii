@@ -195,11 +195,8 @@ def encounter_completed_beat_handler(*, payload: object) -> None:
     standoff_tier = (
         settled_tier(encounter) if encounter.outcome == EncounterOutcome.VICTORY else None
     )
-    if standoff_tier is not None:
-        record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=standoff_tier)
-        return
     try:
-        tier = classify_battle_outcome(encounter)
+        tier = standoff_tier or classify_battle_outcome(encounter)
     except EncounterOutcomeMapping.DoesNotExist:
         logger.exception(
             "No EncounterOutcomeMapping for outcome=%s risk=%s; beat %s left open "
@@ -210,7 +207,13 @@ def encounter_completed_beat_handler(*, payload: object) -> None:
         )
         return
 
-    record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=tier)
+    record_outcome_tier_completion(
+        progress=progress,
+        beat=beat,
+        outcome_tier=tier,
+        fought=_participant_personas(encounter),
+        encounter=encounter,
+    )
 
 
 def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:
@@ -221,6 +224,10 @@ def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:
     ``encounter_completed_beat_wiring`` TriggerDefinition. No-ops when the
     seeded definition is absent (content not wired in this deployment) or the
     encounter has no room.
+
+    The completion that installs it emits its event in the same transaction, so the
+    room's handler reads its triggers again at once. Without that, the first fight ever
+    to end in a room gave its mission or beat no result (#5753).
     """
     from flows.models import Trigger, TriggerDefinition  # noqa: PLC0415
 
@@ -235,6 +242,7 @@ def install_encounter_beat_trigger(encounter: CombatEncounter) -> None:
         handler = room.trigger_handler
         if handler is not None:
             handler.on_trigger_added(trigger)
+            handler.refresh()
 
 
 def wire_encounter_beat_triggers() -> None:

@@ -35,12 +35,12 @@ export function HubTidingsPanel({ hub, viewerEntryId = null }: HubTidingsPanelPr
 
   return (
     <div className="border-b px-3 py-2">
-      <div className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="section-label mb-1 flex items-center gap-1">
         <Icon className="h-3 w-3" />
         {hub.name}
       </div>
       {hub.items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">The local tidings are quiet today.</p>
+        <p className="text-xs text-muted-foreground">No tidings.</p>
       ) : (
         <ul className="space-y-1">
           {hub.items.map((item, index) => (

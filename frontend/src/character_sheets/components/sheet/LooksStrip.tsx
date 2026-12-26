@@ -36,9 +36,7 @@ export function LooksStrip({ looks, shownId, onShow, canWear, onAdd, isSaving }:
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="refsheet-eyebrow" style={{ fontSize: '0.6875rem' }}>
-        Looks and expressions
-      </span>
+      <span className="refsheet-eyebrow">Looks and expressions</span>
       <div className="refsheet-looks" role="group" aria-label="Looks and expressions">
         {looks.map((look) => {
           const label = labels.get(look.tenure_media_id) ?? '';

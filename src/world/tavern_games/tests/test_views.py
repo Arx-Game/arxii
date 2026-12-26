@@ -17,7 +17,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
-from world.scenes.factories import PlaceFactory
+from world.scenes.factories import PlaceFactory, PlacePresenceFactory
 from world.scenes.place_models import PlacePresence
 from world.tavern_games.constants import GameSessionState
 from world.tavern_games.factories import TavernGameFactory
@@ -45,7 +45,7 @@ class TavernGamesViewSetTestCase(APITestCase):
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)
         self.place = PlaceFactory(room=self.room_profile, name="Bar")
-        PlacePresence.objects.create(place=self.place, persona=self.persona)
+        PlacePresenceFactory(place=self.place, persona=self.persona)
         transfer(amount=100, reason="test seed", to_purse=get_or_create_purse(self.identity))
 
     def test_list_games(self) -> None:

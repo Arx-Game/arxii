@@ -30,6 +30,10 @@ class GrandeurCategory(models.TextChoices):
     DECOR = "decor", "Decor"
 
 
+#: An invitation can be answered while its event is in one of these states.
+RSVP_OPEN_STATUSES = (EventStatus.DRAFT, EventStatus.SCHEDULED)
+
+
 class InvitationResponse(models.TextChoices):
     """An invitee's RSVP to a persona-targeted event invitation.
 

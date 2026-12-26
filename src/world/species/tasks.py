@@ -61,7 +61,8 @@ def _observe_hazard_safely(instance) -> None:
     )
     from world.species.sun_refuge import flee_to_sun_refuge  # noqa: PLC0415
 
-    if instance.resolved_at is not None:
+    # The reconcile just before this deletes the condition of whoever left the sun.
+    if instance.pk is None or instance.resolved_at is not None:
         return
     if instance.severity < BURNING_SEVERITY_THRESHOLD:
         return
@@ -92,7 +93,7 @@ def moon_reconcile_tick() -> None:
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.conditions.constants import ControlLossFiresOn  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.species.moon_constants import CANI_SPECIES_NAME  # noqa: PLC0415
     from world.species.moon_sensitivity import (  # noqa: PLC0415
         reconcile_cani_unease_safely,
@@ -102,7 +103,7 @@ def moon_reconcile_tick() -> None:
     seen: set[int] = set()
     bound_sheets = CharacterSheet.objects.filter(
         pk__in=ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             condition__control_loss_triggers__fires_on=ControlLossFiresOn.MOON_PULL,
         ).values("target_id")
     )

@@ -8,6 +8,8 @@ through the command handler, so the shared parser reads it and the action answer
 
 from __future__ import annotations
 
+from django.test import tag
+
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.combat.constants import CombatManeuver, ParticipantStatus
@@ -21,6 +23,8 @@ from world.combat.models import CombatRoundAction
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
+from world.scenes.persona_display import resolve_display_for_viewer
+from world.scenes.services import create_mask
 from world.vitals.models import CharacterVitals
 
 # actions.definitions.combat_maneuvers and .duels
@@ -108,6 +112,20 @@ class DeclaringACombatManeuver(JourneyCase):
         self.assertEqual(self.declared().focused_ally_target, self.tomas_seat)
         self.assertIn(NOT_YOURSELF, self.telnet(self.mira, "combat interpose Mira"))
         self.assertIn("'Nobody' not found.", self.telnet(self.mira, "combat interpose Nobody"))
+
+    @tag("regression")
+    def test_a_masked_ally_answers_to_the_words_the_room_list_shows(self) -> None:
+        """Regression for #5703. The words shown for a mask named nobody in a fight."""
+        mask = create_mask(self.tomas.sheet_data, name="Grey Mask")
+        shown, _ = resolve_display_for_viewer(mask, viewer_sheet=self.mira.sheet_data)
+        self.assertIn("wearing a Grey Mask", shown)
+        for name in (shown, "Grey Mask"):
+            with self.subTest(name=name):
+                told = self.telnet(self.mira, f"combat interpose {name}")
+                self.assertIn("You stand ready to interpose.", told)
+                self.assertEqual(self.declared().focused_ally_target, self.tomas_seat)
+                CombatRoundAction.objects.all().delete()
+        self.assertIn("'Tomas' not found.", self.telnet(self.mira, "combat interpose Tomas"))
 
     def test_a_combo_needs_a_combo_that_exists_and_an_action_declared(self) -> None:
         self.assertIn("'Whirlwind' not found.", self.telnet(self.mira, "combat combo Whirlwind"))

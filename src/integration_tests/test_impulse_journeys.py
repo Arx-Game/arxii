@@ -108,8 +108,8 @@ class ImpulseJourneyCase(SineatingJourneyCase):
     def compulsion_instance(self, character) -> ConditionInstance | None:
         return get_condition_instance(character, self.compulsion)
 
-    def condition_names(self, account, character) -> list[str]:
-        response = self.api(account).get(CONDITIONS, HTTP_X_CHARACTER_ID=str(character.pk))
+    def condition_names(self, character) -> list[str]:
+        response = self.api_as(character).get(CONDITIONS)
         self.assertEqual(response.status_code, 200, response.content)
         return [row["name"] for row in response.json()]
 
@@ -139,7 +139,7 @@ class ASineatersMireAtTheFirstStage(ImpulseJourneyCase):
         self.assertEqual(corruption(self.ysmay, self.ruin), 140)
         self.assertEqual(corruption(self.corvin, self.ruin), 120)
 
-        names = self.condition_names(self.account_of(self.corvin), self.corvin)
+        names = self.condition_names(self.corvin)
         self.assertIn("Intrusive Thoughts: Ruin", names)
         self.assertNotIn(self.template.name, names)
 
@@ -176,9 +176,7 @@ class ASineatersMireAtTheSecondStage(ImpulseJourneyCase):
         )
         MireHoldingFactory(relationship=relationship, resonance=self.ruin, amount=120)
         self.hold_dread(self.corvin)
-        self.assertIn(
-            "Compulsion: Ruin", self.condition_names(self.account_of(self.corvin), self.corvin)
-        )
+        self.assertIn("Compulsion: Ruin", self.condition_names(self.corvin))
 
         told = self.telnet(self.corvin, "pose steadies himself.")
 
@@ -206,9 +204,7 @@ class ASinnersOwnCorruptionAtTheSecondStage(ImpulseJourneyCase):
 
     def test_the_sinner_feels_the_same_and_giving_in_adds_five(self) -> None:
         self.hold_dread(self.ysmay)
-        self.assertIn(
-            "Compulsion: Ruin", self.condition_names(self.account_of(self.ysmay), self.ysmay)
-        )
+        self.assertIn("Compulsion: Ruin", self.condition_names(self.ysmay))
 
         told = self.telnet(self.ysmay, "pose clenches her hands.")
 

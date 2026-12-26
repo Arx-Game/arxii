@@ -451,14 +451,20 @@ def _lay(
     condition that lands is not sent for one a place laid (``tell_condition_landed``).
     """
     character = sheet.character
-    instance = get_condition_instance(character, template, include_suppressed=True)
+    instance = get_condition_instance(
+        character, template, include_suppressed=True, include_faded=True
+    )
     if instance is not None and instance.resolved_at is not None:
         remove_condition(character, template, include_suppressed=True)
         instance = None
     newly_carried = instance is None
     if instance is None:
         applied = apply_condition(
-            character, template, severity=PLACE_FIRST_STAGE_SEVERITY, apply_build_rate=False
+            character,
+            template,
+            severity=PLACE_FIRST_STAGE_SEVERITY,
+            apply_build_rate=False,
+            laid_by_place=True,
         )
         if not applied.success or applied.instance is None:
             return
@@ -568,7 +574,7 @@ def _ease(
         return None
     character = sheet.character
     # The authored interaction on the Fortified condition removes the place condition.
-    applied = apply_condition(character, pairing.fortified_condition)
+    applied = apply_condition(character, pairing.fortified_condition, laid_by_place=True)
     if not applied.success or applied.instance is None:
         return None
     _mark_laid(sheet, applied.instance, scene)

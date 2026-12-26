@@ -9,8 +9,7 @@ from __future__ import annotations
 from evennia.utils.test_resources import EvenniaTestCase
 from rest_framework.test import APIClient
 
-from evennia_extensions.factories import RoomProfileFactory
-from world.boards.factories import BoardPostFactory, LocationBoardFactory, OrgBoardFactory
+from world.boards.factories import BoardPostFactory, OrgBoardFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -27,24 +26,6 @@ class BoardApiTestBase(EvenniaTestCase):
         self.persona = self.sheet.primary_persona
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
-
-
-class LocationBoardReadTests(BoardApiTestBase):
-    def test_location_board_visible_to_non_member(self) -> None:
-        board = LocationBoardFactory()
-        response = self.client.get("/api/boards/boards/")
-        self.assertEqual(response.status_code, 200)
-        ids = [row["id"] for row in response.data["results"]]
-        self.assertIn(board.pk, ids)
-
-    def test_location_board_posts_visible_to_anyone(self) -> None:
-        room_profile = RoomProfileFactory()
-        board = LocationBoardFactory(room_profile=room_profile)
-        post = BoardPostFactory(board=board)
-        response = self.client.get(f"/api/boards/posts/?board={board.pk}")
-        self.assertEqual(response.status_code, 200)
-        ids = [row["id"] for row in response.data["results"]]
-        self.assertIn(post.pk, ids)
 
 
 class OrgBoardReadGatingTests(BoardApiTestBase):

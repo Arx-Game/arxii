@@ -44,7 +44,7 @@ function CanHonorRefusal({ reason }: { reason: string | null }) {
       className="rounded-md bg-muted px-4 py-3 text-sm text-muted-foreground"
       data-testid="can-honor-reason"
     >
-      {reason ?? 'You cannot honor this deed right now.'}
+      {reason ?? 'You cannot honor this deed.'}
     </p>
   );
 }

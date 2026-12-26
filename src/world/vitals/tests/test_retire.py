@@ -103,7 +103,7 @@ class RetireActionTests(TestCase):
         vitals = CharacterVitalsFactory()
         result = RetireCharacterAction().run(actor=vitals.character_sheet.character)
         self.assertFalse(result.success)
-        self.assertIn("Only the dead", result.message)
+        self.assertIn("a character who has died", result.message)
 
     def test_self_retire_dead_succeeds(self) -> None:
         from actions.definitions.vitals import RetireCharacterAction

@@ -17,9 +17,9 @@ class CmdSleep(ArxCommand):
     """Sleep. The first sleep of an in-character day wipes your fatigue.
 
     Sleeping in a fight wipes nothing, and neither does a second sleep on the
-    same in-character day. While asleep, your perception shifts to the dream
-    layer only if a condition has opened the dream side to you. Use ``wake``
-    to return to the waking world (unless dream-engaged in combat or an event).
+    same in-character day. While asleep, you see the dream world
+    only if a condition has opened it to you. Type 'wake' to return to the waking world.
+    You cannot wake while you are in a fight or an event inside the dream.
     """
 
     key = "sleep"

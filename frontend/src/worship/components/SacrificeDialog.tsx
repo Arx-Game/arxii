@@ -107,7 +107,7 @@ export function SacrificeDialog({
             </ul>
           )}
           <div className="space-y-1">
-            <Label htmlFor="sacrifice-line">Your own line (optional)</Label>
+            <Label htmlFor="sacrifice-line">Spoken line (optional)</Label>
             <Input
               id="sacrifice-line"
               value={line}
@@ -115,12 +115,12 @@ export function SacrificeDialog({
               onChange={(e) => setLine(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              The room hears it after the system line.
+              The room hears it after the line about your sacrifice.
             </p>
           </div>
           <p className="text-xs text-muted-foreground">
-            <b>Rule:</b> items given up leave play; their design is kept. Each item with points
-            rolls and may earn no favor.
+            <b>Rule:</b> items given up are gone, but their design is kept. Each item worth points
+            is rolled and may earn no favor.
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

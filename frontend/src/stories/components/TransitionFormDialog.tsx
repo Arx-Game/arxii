@@ -504,9 +504,7 @@ export function TransitionFormDialog({
           <div className="mt-4 grid gap-4">
             {/* Source episode — read-only */}
             <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">
-                Source episode ID: <span className="font-mono">{sourceEpisodeId}</span>
-              </p>
+              <p className="text-xs text-muted-foreground">Source episode ID: {sourceEpisodeId}</p>
             </div>
 
             {/* Target episode */}

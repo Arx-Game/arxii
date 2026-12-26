@@ -71,12 +71,6 @@ export function RitualSceneActionDetailPanel({
           )}
         </div>
 
-        {/* Check spec — not yet available until Phase 10 backend update */}
-        <p className="mt-2 text-xs text-muted-foreground">
-          Check spec (stat / skill / check type) will be shown once the frontend wires check_config
-          fields.
-        </p>
-
         {/* Narrative prose */}
         {ritual.narrative_prose && (
           <p className="mt-2 text-sm italic text-muted-foreground">{ritual.narrative_prose}</p>

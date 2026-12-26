@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db.models import QuerySet
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.roster.models import RosterEntry
 from world.scenes.models import Friendship, Persona
+
+
+@extend_schema_field(serializers.IntegerField)
+class ListedEntryField(serializers.PrimaryKeyRelatedField):
+    """An entry the roster lists for the caller; any other id does not exist (#5692)."""
+
+    def get_queryset(self) -> QuerySet[RosterEntry]:
+        return RosterEntry.objects.listed_for(self.context["request"].user)
 
 
 class FriendshipCreateSerializer(serializers.Serializer):
@@ -18,7 +28,7 @@ class FriendshipCreateSerializer(serializers.Serializer):
     is a face the player was shown (#5403).
     """
 
-    friend = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all(), required=False)
+    friend = ListedEntryField(required=False)
     friend_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )

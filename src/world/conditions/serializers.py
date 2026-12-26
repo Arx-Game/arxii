@@ -147,11 +147,7 @@ class ConditionTemplateSerializer(serializers.ModelSerializer):
                 request.user.gm_profile  # noqa: B018 - side effect: triggers reverse lookup
             except GMProfile.DoesNotExist:
                 return []
-        try:
-            triggers = obj.cached_reactive_triggers
-        except AttributeError:
-            triggers = obj.reactive_triggers.all()
-        return [trigger.pk for trigger in triggers]
+        return [trigger.pk for trigger in obj.reactive_triggers.all()]
 
     class Meta:
         model = ConditionTemplate

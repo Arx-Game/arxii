@@ -9,6 +9,7 @@ from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from actions.serializers import SoulfrayWarningSerializer
 from actions.target_resolution import web_ids_of
@@ -29,6 +30,7 @@ from world.combat.constants import (
     ClashActionSlot,
     ClashStatus,
     EncounterOutcome,
+    EncounterType,
     OpponentStatus,
     OpponentTier,
     PaceMode,
@@ -55,6 +57,8 @@ from world.combat.models import (
     ThreatPool,
 )
 from world.combat.services.detonation import volatile_target_of
+from world.combat.services.encounter.participant import may_join_after_attack
+from world.combat.services.encounter.pause import waiting_for
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
     SCAR_EYE_ROWS_CONTEXT_KEY,
@@ -77,6 +81,7 @@ from world.magic.services.sight_reading import (
 )
 from world.mechanics.meters.serializers import ChallengeMeterSerializer
 from world.scenes.constants import InteractionVisibility, RoundStatus
+from world.scenes.models import Scene
 from world.scenes.name_search import (
     shown_name,
     worn_name,
@@ -183,36 +188,36 @@ def _serialize_active_conditions(
         if scars is None:
             scars = mage_scar_ids(inst.condition_id for inst in instances)
         if any_condition_sight_hides(instances, scars):
+            # What one character has seen through is not another's (#5403).
+            seat = _acting_seat(encounter, context)
             instances, shown[SCAR_EYE_ROWS_CONTEXT_KEY] = scars_the_eye_reads(
                 instances,
-                viewer_sheet=_viewer_sheet_in_fight(encounter, context),
+                viewer_sheet=None if seat is None else seat.character_sheet,
                 target=target,
                 scars=scars,
             )
     return ConditionInstanceSerializer(instances, many=True, context=shown).data
 
 
-def _viewer_sheet_in_fight(
-    encounter: CombatEncounter, context: dict[str, Any]
-) -> CharacterSheet | None:
-    """The viewer's own character in this fight, whose eye reads the others (#5403).
+def _acting_seat(encounter: CombatEncounter, context: dict[str, Any]) -> CombatParticipant | None:
+    """The seat of the character the request acts as, or None (#5593).
 
-    None for a viewer with no character in it, or with two: what one character has seen
-    through is not another's.
+    The one the fight's own actions act for. A tab naming a character the account can
+    no longer act as still reads the fight, as an onlooker.
     """
-    viewer_ids = context.get("viewer_character_ids")
-    if viewer_ids is None:
-        request = context.get("request")
-        try:
-            viewer_ids = request.user.played_character_sheet_ids
-        except AttributeError:
-            return None
-    mine = [
-        participant.character_sheet
-        for participant in encounter.participants_cached
-        if participant.character_sheet.character_id in viewer_ids
-    ]
-    return mine[0] if len(mine) == 1 else None
+    persona = _acting_persona(context)
+    return None if persona is None else encounter.seat_of(persona.character_sheet_id)
+
+
+def _acting_persona(context: dict[str, Any]) -> Persona | None:
+    """The face the request acts under, or None, as for a character it may no longer act as."""
+    view = context.get("view")
+    if view is None:
+        return None
+    try:
+        return view.acting_persona
+    except PermissionDenied:
+        return None
 
 
 def _audere_state(
@@ -1320,6 +1325,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             return None
 
         from world.combat.aftermath import build_aftermath_digest  # noqa: PLC0415
+        from world.combat.objective_branches import objective_snapshot  # noqa: PLC0415
 
         digest = build_aftermath_digest(encounter, obj)
 
@@ -1363,7 +1369,9 @@ class ParticipantSerializer(serializers.ModelSerializer):
                 for entry in digest.legend_entries
             ],
             "beat": beat,
-            "objective": digest.objective,
+            "objective": objective_snapshot(encounter, include_secret=True)
+            if is_gm_or_staff
+            else digest.objective,
             "peril_round_active": digest.peril_round_active,
             "won_over": WonOverRowSerializer(digest.won_over, many=True, context=self.context).data,
         }
@@ -2094,6 +2102,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     current_round_actions = serializers.SerializerMethodField()
     surge_beats = serializers.SerializerMethodField()
     is_participant = serializers.SerializerMethodField()
+    may_join_after_attack = serializers.SerializerMethodField()
     is_gm = serializers.SerializerMethodField()
     clashes = serializers.SerializerMethodField()
     engagement_locks = serializers.SerializerMethodField()
@@ -2137,6 +2146,8 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     )
     # Duel fields — derived / FK; no additional queries when the viewset queryset
     # uses select_related("duel_winner__character").
+    waiting_for = serializers.SerializerMethodField()
+    other_duelist_away = serializers.SerializerMethodField()
     is_lethal = serializers.BooleanField(read_only=True)
     duel_winner = DuelWinnerSerializer(read_only=True, allow_null=True)
 
@@ -2156,6 +2167,8 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "pace_mode",
             "pace_timer_minutes",
             "is_paused",
+            "waiting_for",
+            "other_duelist_away",
             "round_started_at",
             "created_at",
             "participants",
@@ -2163,6 +2176,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "current_round_actions",
             "surge_beats",
             "is_participant",
+            "may_join_after_attack",
             "is_gm",
             "clashes",
             "engagement_locks",
@@ -2205,32 +2219,52 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         self.context["is_gm"] = self._compute_is_gm(instance)
         return super().to_representation(instance)
 
-    def get_is_participant(self, obj: CombatEncounter) -> bool:
-        """Check whether the requesting user has a character in this encounter."""
+    def get_waiting_for(self, obj: CombatEncounter) -> list[str]:
+        """The names of the fighters a paused fight waits for (#5770)."""
+        return waiting_for(obj)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_other_duelist_away(self, obj: CombatEncounter) -> bool:
+        """For a duelist: whether the other duelist is away (#5840). False for anyone else."""
+        from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
+
         request = self.context.get("request")
+        if obj.encounter_type != EncounterType.DUEL or obj.status == RoundStatus.COMPLETED:
+            return False
         if not request or not request.user.is_authenticated:
             return False
-        character_ids = self._get_viewer_character_ids(request)
-        return any(p.character_sheet.character_id in character_ids for p in obj.participants_cached)
+        participant = _acting_seat(obj, self.context)
+        if participant is None:
+            return False
+        other = other_duelist(participant)
+        return other is not None and duelist_is_away(other)
+
+    def get_is_participant(self, obj: CombatEncounter) -> bool:
+        """Whether the character the request acts as has a seat in this encounter."""
+        return _acting_seat(obj, self.context) is not None
+
+    def get_may_join_after_attack(self, obj: CombatEncounter) -> bool:
+        """Whether a cast struck the acting character, who has no seat and may still take one."""
+        persona = _acting_persona(self.context)
+        return persona is not None and may_join_after_attack(obj, persona.character_sheet)
 
     @extend_schema_field(StandoffViewSerializer(allow_null=True))
     def get_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:
         """The standoff as the viewer's own participant sees it; None for anyone else.
 
         Built per viewer (angles, faction rule detail and unread things are private), so a
-        viewer who is not a participant, or an encounter past its standoff, gets None.
-        A user playing two characters in the encounter gets the first one's view.
+        viewer whose acting character has no seat, or an encounter past its standoff, gets
+        None.
         """
         # Round 0 is the only standoff window; a fight in progress costs no query.
         # build_standoff_view does the authoritative is_in_standoff check.
         if obj.round_number != 0:
             return None
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        for participant in obj.participants_cached:
-            if participant.character_sheet.character_id in viewer_ids:
-                view = build_standoff_view(obj, participant.character_sheet)
-                return None if view is None else StandoffViewSerializer(view).data
-        return None
+        participant = _acting_seat(obj, self.context)
+        if participant is None:
+            return None
+        view = build_standoff_view(obj, participant.character_sheet)
+        return None if view is None else StandoffViewSerializer(view).data
 
     @extend_schema_field(GMStandoffViewSerializer(allow_null=True))
     def get_gm_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:
@@ -2258,22 +2292,17 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """
         if obj.round_number != 0 or self.context.get("is_gm", False):
             return None
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        if any(
-            participant.character_sheet.character_id in viewer_ids
-            for participant in obj.participants_cached
-        ):
+        if _acting_seat(obj, self.context) is not None:
             return None
         summary = build_standoff_summary(obj)
         return None if summary is None else StandoffSummarySerializer(summary).data
 
     @extend_schema_field(PendingSelectionSerializer(many=True))
     def get_pending_selections(self, obj: CombatEncounter) -> list[dict[str, Any]]:
-        """Expose specialist choices only to their owner or a GM."""
+        """Expose specialist choices only to the acting character's seat or a GM."""
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return []
-        viewer_ids = self.context.get("viewer_character_ids", set())
         is_gm = bool(self.context.get("is_gm", False) or request.user.is_staff)
         rows = (
             PendingSelection.objects.filter(encounter=obj)
@@ -2281,7 +2310,8 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             .order_by("created_at", "pk")
         )
         if not is_gm:
-            rows = rows.filter(participant__character_sheet__character_id__in=viewer_ids)
+            seat = _acting_seat(obj, self.context)
+            rows = rows.none() if seat is None else rows.filter(participant=seat)
         return PendingSelectionSerializer(rows, many=True).data  # type: ignore[return-value]
 
     @extend_schema_field(SustainedActionSerializer(many=True))
@@ -2337,7 +2367,9 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """Expose the active authored objective and selected branch (#3916)."""
         from world.combat.objective_branches import objective_snapshot  # noqa: PLC0415
 
-        return objective_snapshot(obj)
+        request = self.context.get("request")
+        is_staff = request is not None and request.user.is_staff
+        return objective_snapshot(obj, include_secret=is_staff or self.get_is_gm(obj))
 
     def get_resolution_order(self, obj: CombatEncounter) -> list[int]:
         """ACTIVE PC participant PKs in initiative (speed-rank) order.
@@ -2361,26 +2393,6 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         ranks = effective_speed_ranks(active)
         active.sort(key=lambda p: (ranks[(ENTITY_TYPE_PC, p.pk)], p.pk))
         return [p.pk for p in active]
-
-    def _get_viewer_character_ids(self, request: object) -> set[int] | frozenset[int]:
-        """Get character_sheet IDs for the requesting user.
-
-        Resolution order:
-        1. Serializer context (populated by ``_build_serializer_context``)
-        2. ``request.user.played_character_sheet_ids`` (cached on the
-           Account typeclass; invalidated by RosterTenure mutations)
-        Caches into context after fetching so subsequent fields in the
-        same serializer pass don't re-read.
-        """
-        cached = self.context.get("viewer_character_ids")
-        if cached is not None:
-            return cached
-        try:
-            character_ids = request.user.played_character_sheet_ids  # type: ignore[union-attr]
-        except AttributeError:
-            character_ids = frozenset()
-        self.context["viewer_character_ids"] = character_ids
-        return character_ids
 
     def get_is_gm(self, obj: CombatEncounter) -> bool:
         """Check whether the requesting user is GM of the linked scene."""
@@ -2717,7 +2729,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(DeclaredSetOffSerializer(allow_null=True))
     def get_declared_set_off(self, obj: CombatEncounter) -> dict[str, object] | None:
-        """The object the viewer's own challenge declaration this round is aimed at (#4154).
+        """The object the acting character's challenge declaration is aimed at (#4154).
 
         Read from the participant's ``RoundChallengeDeclaration``, so a set-off that is not a
         cast (which has no round action to carry it) still shows what was declared, and it
@@ -2725,21 +2737,15 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         participant who declared no challenge, and for a declared action that sets nothing
         off (an object action whose approach is not aimed at a volatile property). Never
         another participant's declaration.
-        A user playing two characters in the encounter gets the first one's.
         """
-        viewer_ids = self.context.get("viewer_character_ids", set())
-        participant_ids = [
-            participant.pk
-            for participant in obj.participants_cached
-            if participant.character_sheet.character_id in viewer_ids
-        ]
-        if not participant_ids:
+        seat = _acting_seat(obj, self.context)
+        if seat is None:
             return None
         declaration = (
             RoundChallengeDeclaration.objects.filter(
                 encounter=obj,
                 round_number=obj.round_number,
-                participant_id__in=participant_ids,
+                participant=seat,
                 challenge_approach__application__target_property__detonation__isnull=False,
             )
             .select_related("challenge_instance__target_object")
@@ -3186,6 +3192,20 @@ class EncounterSettingsSerializer(serializers.Serializer):
         if problem:
             raise serializers.ValidationError(problem)
         return value
+
+
+class EncounterCreateSerializer(EncounterSettingsSerializer):
+    """What a GM may choose when starting an encounter (#5034).
+
+    The scene, the kind of fight, and the settings the GM may change later, held to the
+    same risk cap. The fight keeps every other field itself.
+    """
+
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
+    encounter_type = serializers.ChoiceField(choices=EncounterType.choices, required=False)
+
+    def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
+        return CombatEncounter.objects.create(**validated_data)
 
 
 class DeclareClashContributionSerializer(serializers.Serializer):

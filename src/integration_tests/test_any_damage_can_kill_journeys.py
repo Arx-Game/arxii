@@ -107,6 +107,9 @@ class _AnyDamageCase(JourneyCase):
         self.room = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.hobb = self.make_player("Hobb", room=self.room)
+        # Staff, because he forces on rounds that somebody's peril rides on (#5034).
+        self.account_of(self.hobb).is_staff = True
+        self.account_of(self.hobb).save()
         leave_at_deaths_door(self.ysmay)
         connect(self, self.hobb)
 

@@ -279,10 +279,11 @@ def create_journal_entry(  # noqa: PLR0913 - explicit content/visibility/tag/ove
         if cached_introductions is not None and kind != JournalKind.ENTRY:
             author.introductions = [*cached_introductions, entry]
 
-        if tags:
-            JournalTag.objects.bulk_create(
-                [JournalTag(entry=entry, name=tag.lower().strip()) for tag in tags]
-            )
+        # One tag for spellings that differ in case or outer spaces; blank ones are dropped.
+        names = dict.fromkeys(tag.strip().lower() for tag in tags or ())
+        names.pop("", None)
+        if names:
+            JournalTag.objects.bulk_create([JournalTag(entry=entry, name=name) for name in names])
 
         if award_weekly_xp:
             tracker = _get_or_reset_weekly_tracker(author)
@@ -388,6 +389,7 @@ def create_journal_response(
             is_public=True,
             parent=parent,
             response_type=response_type,
+            ic_timestamp=get_ic_now(),
         )
 
         author_tracker = _get_or_reset_weekly_tracker(author)

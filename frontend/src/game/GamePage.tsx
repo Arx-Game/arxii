@@ -1,8 +1,7 @@
 import { poseReceiptKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GameLayout } from './components/GameLayout';
 import { GameTopBar } from './components/GameTopBar';
 import { GameWindow } from './components/GameWindow';
@@ -47,7 +46,9 @@ import { useFocusStack, type FocusEntry } from '@/inventory/hooks/useFocusStack'
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import type { AppDispatch } from '@/store/store';
+import type { AppDispatch, RootState } from '@/store/store';
+import { useStore } from 'react-redux';
+import { saveBeforeSocket, unsavedEntryId } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useWakeResume } from './hooks/useWakeResume';
 import {
@@ -60,10 +61,10 @@ import {
   restoreAllFeed,
   restoreDismissedFeed,
 } from '@/store/gameSlice';
-import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
+import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
+import { useRoomPeople } from '@/scenes/hooks/useRoomPeople';
 import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
-import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
 import { usePlayPreferences } from './playPreferences';
 import {
@@ -79,7 +80,7 @@ import { normalizeFind } from './feedFind';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
 import {
   channelRowComposerMode,
-  threadToComposerMode,
+  replyComposerMode,
   tabKeyToComposerMode,
 } from '@/scenes/hooks/threadToComposerMode';
 import { usePendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlinkedActions';
@@ -90,17 +91,19 @@ import { pendingNpcResponse, poseCarryingAction } from '@/gm/npcs/pendingNpcResp
 import { useNpcOffersQuery } from '@/gm/npcs/queries';
 import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
+import { CheckCallPromptCard } from '@/scenes/components/CheckCallPromptCard';
 import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
+import { TradeWindow } from '@/trade';
 import { PlaceBar } from '@/scenes/components/PlaceBar';
 import { TavernGameWidget } from '@/scenes/components/TavernGameWidget';
 import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
-import { createActionRequest, fetchPlaces } from '@/scenes/actionQueries';
+import { fetchPlaces } from '@/scenes/actionQueries';
+import { useAttachedAction } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
-import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
-import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
+import { loginAddress } from '@/lib/siteAddress';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
 import { newestId } from '@/scenes/arrivalOrder';
@@ -140,11 +143,8 @@ function deriveRoomTabLabel(focus: FocusEntry, roomName: string | undefined): st
 }
 
 /** The composer mode All resets to when it is selected. */
-function roomComposerMode(threads: Thread[], roomName: string): ComposerMode {
-  const roomThread = threads.find((t) => t.key === 'room');
-  return roomThread
-    ? threadToComposerMode(roomThread, roomName)
-    : { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+function roomComposerMode(roomName: string): ComposerMode {
+  return { command: 'pose', targets: [], label: `Pose in ${roomName}` };
 }
 
 /** The feed props GameWindow takes, present only when we are inside a scene. */
@@ -183,6 +183,8 @@ function placeWidgets(
   return {
     placeBar: (
       <PlaceBar
+        // A refusal belongs to one room and one character (#5774).
+        key={`${character}-${placesRoomId}`}
         sceneId={placesRoomId}
         character={character}
         currentPlaceId={currentPlaceId}
@@ -312,6 +314,7 @@ function useAutoStartSession(
   dispatch: AppDispatch,
   connect: (name: string) => Promise<unknown>
 ): void {
+  const store = useStore<RootState>();
   const autoStartSpent = useRef(false);
   const hasActiveSession = active ? Boolean(sessions[active]) : false;
   useEffect(() => {
@@ -319,8 +322,19 @@ function useAutoStartSession(
     autoStartSpent.current = true;
     if (hasActiveSession) return;
     dispatch(startSession(active));
-    connect(active).catch(() => {});
-  }, [active, hasActiveSession, dispatch, connect]);
+    const open = () => void connect(active).catch(() => {});
+    // #5844: login puts the socket on the saved character, so it has to be this one.
+    const { auth } = store.getState();
+    const entryId = unsavedEntryId(auth.account, active);
+    if (entryId === undefined) {
+      open();
+      return;
+    }
+    void saveBeforeSocket(entryId).then(() => {
+      // The player may have left the world while the save was out.
+      if (store.getState().game.sessions[active]) open();
+    });
+  }, [active, hasActiveSession, dispatch, connect, store]);
 }
 
 interface SceneThreadStateSyncArgs {
@@ -439,6 +453,8 @@ interface GameCenterProps {
   /** The active character's pk, for the nudges held for her answer (#5347). */
   characterId: number | null;
   gameWindow: ComponentProps<typeof GameWindow>;
+  /** Who the character sees in the room, for the trade window (#5758); null until known. */
+  present: ComponentProps<typeof TradeWindow>['present'];
   /** The encounter whose battle map leads the center column while a fight is on (#4670). */
   mapEncounterId?: number;
 }
@@ -448,12 +464,15 @@ function GameCenter({
   accountId,
   characterId,
   gameWindow,
+  present,
   mapEncounterId,
 }: GameCenterProps) {
   return (
     <>
       <NudgeConsentPrompt characterId={characterId} />
+      <TradeWindow characterId={characterId} present={present} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
+      {sceneId && <CheckCallPromptCard />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
         <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} yieldsHeight />
@@ -473,6 +492,10 @@ interface ReferencePageParam {
 /** Keep the historical reader and browser navigation in sync. */
 function usePlayReference() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // The address bar holds the conversation's key and never its title, so the titles opened
+  // here are kept by key. A link opened fresh has none, and the banner then names no title:
+  // the key ("scene:412") is not a name a player knows.
+  const titles = useRef(new Map<string, string>());
   const [reference, setReference] = useState<{
     kind: string;
     key: string;
@@ -486,7 +509,7 @@ function usePlayReference() {
       ? {
           kind,
           key,
-          title: searchParams.get('referenceTitle') ?? key,
+          title: searchParams.get('referenceTitle') ?? '',
           poseId: searchParams.get('referencePose') ?? undefined,
           timestamp: searchParams.get('referenceTimestamp') ?? undefined,
         }
@@ -502,7 +525,7 @@ function usePlayReference() {
         ? {
             kind,
             key,
-            title: searchParams.get('referenceTitle') ?? key,
+            title: searchParams.get('referenceTitle') ?? titles.current.get(key) ?? '',
             poseId: searchParams.get('referencePose') ?? undefined,
             timestamp: searchParams.get('referenceTimestamp') ?? undefined,
           }
@@ -512,6 +535,7 @@ function usePlayReference() {
 
   const openReference = useCallback(
     (next: { kind: string; key: string; title: string; poseId?: string; timestamp?: string }) => {
+      titles.current.set(next.key, next.title);
       setReference(next);
       setSearchParams((current) => {
         const params = new URLSearchParams(current);
@@ -840,11 +864,14 @@ export function GamePage() {
   const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, active);
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
+  const ownPersonaIds = useViewerPersonaIds();
+  const roomPeople = useRoomPeople();
   const threading = useThreading(allInteractions, roomName, {
     useReadReceipts: true,
     lastSeenByThread: threadLastSeen,
     viewerPersonaId: personaId,
     sceneBaselineId,
+    people: roomPeople,
   });
 
   // The conversation rail's rows (#4129): the scene's threads, the quiet
@@ -884,6 +911,8 @@ export function GamePage() {
         // The row names the room; the composer's label names the scene.
         roomName: roomData?.name ?? roomName,
         viewerPersonaId: personaId,
+        ownPersonaIds,
+        people: roomPeople,
         lastSeenByThread: threadLastSeen,
         sceneBaselineId,
       }),
@@ -896,6 +925,8 @@ export function GamePage() {
       roomData?.name,
       roomName,
       personaId,
+      ownPersonaIds,
+      roomPeople,
       threadLastSeen,
       sceneBaselineId,
     ]
@@ -981,12 +1012,12 @@ export function GamePage() {
   // typed line is a pose and never a raw command by accident. The default is
   // derived here, never stored, like the row-locked modes below it. The room
   // row keeps the choice of pose, say or emit: every one of them is the room's.
-  const effectiveComposerMode = useMemo(() => {
+  const rowComposerMode = useMemo(() => {
     if (activeThreadTab === null) {
-      return composerMode ?? roomComposerMode(threading.threads, roomName);
+      return composerMode ?? roomComposerMode(roomName);
     }
     if (activeThreadTab === 'room') {
-      return composerMode ?? roomComposerMode(threading.threads, roomName);
+      return composerMode ?? roomComposerMode(roomName);
     }
     if (isChannelRowKey(activeThreadTab)) {
       return channelRowComposerMode(
@@ -996,18 +1027,31 @@ export function GamePage() {
     }
     return tabKeyToComposerMode(
       activeThreadTab,
-      threading.threads,
+      // The rail's own threads: the quiet room's whispers are answered too (#5759).
+      railGroups.threads,
       roomName,
+      ownPersonaIds,
       isPageRowKey(activeThreadTab) ? selectedRow?.label : undefined
     );
   }, [
     activeThreadTab,
-    threading.threads,
+    railGroups.threads,
+    ownPersonaIds,
     roomName,
     composerMode,
     selectedRow?.label,
     selectedRow?.channel,
   ]);
+
+  // #5778: while the player answers a line, the audience is the line's own, not the row's.
+  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
+  const effectiveComposerMode = useMemo(
+    () =>
+      replyTarget
+        ? replyComposerMode(replyTarget, rowComposerMode, roomName, ownPersonaIds)
+        : rowComposerMode,
+    [replyTarget, rowComposerMode, roomName, ownPersonaIds]
+  );
 
   // The rail's selection (#4129, decision 3): one row at a time. Choosing All
   // or the room row resets the composer to the room's pose mode, so a locked
@@ -1016,11 +1060,13 @@ export function GamePage() {
     (key: string | null) => {
       if (!active) return;
       dispatch(setActiveThreadTab({ character: active, threadKey: key }));
+      // An answer belongs to the conversation it was begun in (#5778).
+      if (key !== activeThreadTab) setReplyTarget(null);
       if (key === null || key === 'room') {
-        setComposerMode(roomComposerMode(threading.threads, roomName));
+        setComposerMode(roomComposerMode(roomName));
       }
     },
-    [active, dispatch, threading.threads, roomName]
+    [active, activeThreadTab, dispatch, roomName]
   );
 
   // The information-flow menu on a person's row (#4129, decision 5): the same
@@ -1051,7 +1097,6 @@ export function GamePage() {
   // quiet-room reader, pose names/avatars) open the same character-card
   // drawer GamePage already owns, not just PoseUnit's own avatar click.
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
-  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
   const {
     reference,
     openReference,
@@ -1066,10 +1111,16 @@ export function GamePage() {
   } = usePlayReference();
 
   const handleWhisper = useCallback(
-    (name: string) => {
+    ({ id, name }: PoseUnitAvatarClickPersona) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
-      setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+      setComposerMode({
+        command: 'whisper',
+        targets: [name],
+        targetPersonaId: id,
+        label: `Whisper to ${name}`,
+      });
       setCardPersona(null);
+      setReplyTarget(null);
     },
     [active, dispatch]
   );
@@ -1078,11 +1129,8 @@ export function GamePage() {
     (interaction: Interaction) => {
       setReplyTarget(interaction);
       if (active) {
-        // #3787 rework: a nested exchange is ONE conversation, not one per level --
-        // `getThreadKey` already prefers `root_thread_id` for exactly this, so
-        // the explicit read ahead of it does too rather than quietly disagreeing.
-        const key =
-          interaction.root_thread_id ?? interaction.thread_id ?? getThreadKey(interaction);
+        // The rail's own key, so the answer is written in the conversation the line is in.
+        const key = getThreadKey(interaction);
         if (key !== 'room') dispatch(setActiveThreadTab({ character: active, threadKey: key }));
       }
     },
@@ -1121,11 +1169,9 @@ export function GamePage() {
   // #3810: `placesData` is kept ONLY to resolve a display NAME for the current
   // place (cosmetic, used only in the pre-emptive refusal's hint text). The
   // load-bearing boolean/id come from Redux's room_state push instead of this
-  // query's own `viewer_is_present` field, which is never invalidated by
-  // anyone's join/leave (confirmed: no caller anywhere calls
-  // queryClient.invalidateQueries(['scene-places', ...])) and so goes stale
-  // for up to the query's 5-minute staleTime, including for the viewer's OWN
-  // moves. `currentPlaceId` below is correct the instant a fresh room_state
+  // query's own `viewer_is_present` field, which is read again only when the
+  // viewer changes seat from the place bar (#5778), never when anyone else or a
+  // typed command does. `currentPlaceId` below is correct the instant a fresh room_state
   // frame arrives instead.
   const { data: placesData } = useQuery({
     queryKey: ['scene-places', placesRoomId, ...(active ? [active] : [])],
@@ -1152,9 +1198,9 @@ export function GamePage() {
     useDetachedActionIds();
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
-  const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
+  const { actionAttachment, handleSubmitAction, handleActionAttach, handleActionDetach } =
+    useAttachedAction(sceneId, personaId, activeEntry?.character_id ?? null);
   const queryClient = useQueryClient();
-  const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleDismissOutcome = useCallback(() => {
     if (sceneData?.id != null) {
@@ -1167,68 +1213,8 @@ export function GamePage() {
     setLingeringEncounterId(0);
   }, [queryClient, sceneData?.id, railEncounterId]);
 
-  const submitAction = useMutation({
-    mutationFn: ({
-      action,
-      context,
-      interactionRequestId,
-    }: {
-      action: ActionAttachmentInfo;
-      clientRequestId: string;
-      context?: AttachedActionFields;
-      /** The send the action goes with (#5381); absent for a line that went as raw text. */
-      interactionRequestId?: string;
-    }) =>
-      createActionRequest(sceneId ?? '', {
-        action_key: action.actionKey,
-        target_persona_id: action.targetPersonaId,
-        technique_id: action.techniqueId,
-        // The view refuses a social action with no initiator persona (#4353).
-        initiator_persona: personaId ?? undefined,
-        // What the roll is about, the reverie spent on it, and the action's set-up:
-        // effort, thread pull and aim (#5381).
-        ...context,
-        // The server stores the action with this send, so its readers read that the
-        // action is being tried until the target answers.
-        interaction_request_id: interactionRequestId,
-      }),
-    onSuccess: (_result, variables) => {
-      attachedActionGuard.current.succeed(variables.clientRequestId);
-      setActionAttachment(null);
-      refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
-    },
-    onError: (error: Error, variables) => {
-      attachedActionGuard.current.fail(variables.clientRequestId);
-      toast.error(error.message);
-      // Keep the attachment so the user can retry.
-    },
-  });
-
-  const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
-      const correlationId =
-        clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
-      if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({
-        action,
-        clientRequestId: correlationId,
-        context,
-        interactionRequestId: clientRequestId,
-      });
-    },
-    [submitAction]
-  );
-
   const handleTargetConsumed = useCallback(() => {
     setPendingTarget(null);
-  }, []);
-
-  const handleActionAttach = useCallback((action: ActionAttachmentInfo) => {
-    setActionAttachment(action);
-  }, []);
-
-  const handleActionDetach = useCallback(() => {
-    setActionAttachment(null);
   }, []);
 
   const liveGameWindowHandlers = reference
@@ -1262,7 +1248,7 @@ export function GamePage() {
       <div className="mx-auto max-w-sm text-center">
         <p className="mb-4">You must be logged in to access the game.</p>
         <div className="flex justify-center gap-4">
-          <Link to="/login" className="text-blue-500 hover:underline">
+          <Link to={loginAddress('/game')} className="text-blue-500 hover:underline">
             Log in
           </Link>
           <Link to="/register" className="text-blue-500 hover:underline">
@@ -1365,6 +1351,7 @@ export function GamePage() {
               accountId={account.id}
               characterId={activeCharacterId}
               gameWindow={gameWindowProps}
+              present={roomData ? [...roomData.characters, ...roomData.objects] : null}
               mapEncounterId={combatMapId(showCombatRail, railEncounterId)}
             />
           }

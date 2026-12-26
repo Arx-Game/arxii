@@ -39,7 +39,7 @@ Core game interface for real-time RPG interaction with WebSocket communication a
   (`frontend/src/combat/CombatPickContext.tsx`; read it with `useCombatPick` from
   `combat/combatPick.ts`) and `GameCenter` renders `CombatMainMap` above `GameWindow` while
   `showCombatRail` is true (`mapEncounterId`). The map is the main view of a fight; `CombatRail`
-  keeps "Your Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
+  keeps "Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
   provider. `SceneTacticalMap` shows only outside a fight (on `SceneDetailPage`).
   On the game page the map yields height (`yieldsHeight`, #3771): `GameWindow` keeps its auto
   basis and each feed body a 10rem basis, so in a short column the map shrinks, down to 10rem,
@@ -92,7 +92,8 @@ active`), since its attention already surfaces on the conversation rail's
   activity on its own already-highlighted tab.
 - **`railRows.ts`**: The conversation rail's rows as pure data (#4129).
   `buildRailRows({threads, ambientInteractions, notes, roomName, viewerPersonaId,
-lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`: **Here** is the
+ownPersonaIds, people, lastSeenByThread, sceneBaselineId, channels})` returns
+  `{threads, here, pages, channels}` (`threads` is what the composer answers from): **Here** is the
   room row (always, once there is a room), then every scene thread and every
   quiet-room conversation (`groupThreads`, the hook's grouping run over
   `session.ambientInteractions`, a key held by both merged into one row), newest
@@ -114,18 +115,15 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   needle from `GameWindow` to `FormattedContent`, `ActorLine` and `EvenniaMessage`
   without a prop through every reader. History's search is a different thing.
 - **`composerLine.ts`**: How the composer reads a line's opening (#4346, ruled
-  2026-10-13). `readComposerLine(trimmed, {people, commandNames, addressing})`
+  2026-10-13). `readComposerLine(trimmed, {people, commandNames, addressing, neverHeld})`
   returns a `command` (sent as `line`), `prose` (`socketText` for after a parsing
   verb, `spoken` with every escape removed, and the leading `@` `targets`, each
   once) or `held` (`reason`, `hint`, `settled`). `people` is `null` until the room
-  is known and `addressing` is false outside pose and emit; either way nobody is
-  held for being absent. People are matched on the names the room list shows
-  (every word of each, so the first word of an autocompleted multi-word name
-  counts, or the whole name hyphenated), never on keys, which the client does not
-  have: on the web, `@RealName` for someone in a mask is held. `uniqueNames`
-  dedupes target names without case. The target-list pattern mirrors the
-  server's `_TARGET_PREFIX_RE` (`src/commands/parsing.py`) with Unicode name
-  characters, as Python's `\w` is. The ruling's table is in the module docstring.
+  is known, `addressing` is false outside pose, emit, say and table talk, and `neverHeld`
+  is a say or table talk; in all three nobody is held for being absent. People are matched
+  on the names the room list shows, never on keys, which the client does not have.
+  `uniqueNames` dedupes target names without case. Which name `@` reads is one rule for the
+  web and telnet, in `docs/systems/scenes.md`. The ruling's table is in the module docstring.
 - **`feedKinds.ts`**: The closed `FeedKind` union (#3856) every feed entry carries,
   the list the filter chips will offer. `classifyText(kwargs.type, kwargs.category)`
   maps a `text` frame's wire type (`look`, `item`, `error`, `move`, `arrive`;
@@ -278,7 +276,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   to the sheet, the Hall, the roster or settings in the same tab, socket kept.
 - **`GameTopBar.tsx`**: Character avatars, connection status, character
   switching, and the world menu (#3818): the leading button opens a
-  `DropdownMenu` (Your characters → `/`, Roster, Settings, "Disconnect
+  `DropdownMenu` (Characters → `/`, Roster, Settings, "Disconnect
   Character", "Log Out Account"; the two names ruled 2026-10-13, #4321, so
   logging out never reads as leaving the world). Beside it, "ARX II" is a link
   to `/` (#5137, ADR-5137): `/` is the Hall for every signed-in account,
@@ -422,7 +420,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   while a custom chip can still be added, All at the right end. Left click
   toggles; right click opens `FeedChipEditor` in a popover anchored to the chip:
   name (Enter commits and closes), every kind with a checkbox and "(in X)" where
-  another chip carries it, "Wake me when this arrives", Delete chip. Controlled;
+  another chip carries it, "Wake when this arrives", Delete chip. Controlled;
   every change writes through to the preferences at once. No explainer text, by
   ruling.
 - **`FeedBlockFrame.tsx`**: Wraps any block in the column (#3856 PR 2; gestures #4128,
@@ -492,9 +490,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (`Session.commandNames`), are commands sent as typed, whatever the mode; `@` with
   someone in the room addresses them, outside a scene through `pose @Nyx ...` and
   in a scene by sending the names as the pose endpoint's `target_names` while
-  **keeping them in the text** (the server matches names by key, which the room
-  list does not show, so a worn face or a multi-word name would otherwise vanish
-  from the pose); in pose or emit mode, once the room is known, `@` with anything
+  **keeping them in the text**; in pose or emit mode, once the room is known, `@` with anything
   else is **held**: nothing is sent, the line stays, and a `line-held` note in
   `tagRefusal`'s style says why (a lone `@word` at the end of the line waits for a
   send attempt, since it may be mid-word). A page, a whisper or a say never holds

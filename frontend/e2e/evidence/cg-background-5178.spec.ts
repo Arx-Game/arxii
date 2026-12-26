@@ -25,8 +25,7 @@ const shot = (name: string) =>
     (oldBuild ? 'old-' : '') + name
   );
 
-const PLACEHOLDER =
-  'You can write an optional description of the character’s background, and it will be listed as their Background on the character sheet.';
+const PLACEHOLDER = 'Optional. Shown as Background on the character sheet.';
 const WRITTEN =
   'Born above her mother’s chandlery on the river side of the city.\n\nApprenticed at fourteen to a river pilot who drank.';
 
@@ -136,6 +135,23 @@ async function openStage(
       );
       if (typeof body.current_stage === 'number') draft.current_stage = body.current_stage;
       await route.fulfill({ json: draft });
+    } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/application/`) {
+      // Nothing has been submitted yet, which the server answers with a 404 (#5746).
+      await route.fulfill({ status: 404, json: { detail: 'No application.' } });
+    } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/review/`) {
+      // The whole character as Review reads it (#5203); this life names nothing else.
+      await route.fulfill({
+        json: {
+          identity: { tarot_card: null },
+          appearance: { form_traits: [], striking_features: [] },
+          stats: {},
+          skills: [],
+          magic: null,
+          beats: [],
+          combat_style: null,
+          actor_sheet: { enemy: null, enemy_public_line: '', introductions: [] },
+        },
+      });
     } else {
       await route.fallback();
     }
@@ -244,9 +260,10 @@ test.describe('one Background box on Final Touches replaces the life page’s te
       // that used to stand above it shows only to a draft holding an enemy card, #5255.)
       const order = await page.evaluate(() => {
         const top = (el: Element | null) => el!.getBoundingClientRect().top + window.scrollY;
+        // The Goals heading carries its points count after the word.
         const named = (text: string) =>
-          Array.from(document.querySelectorAll('.interview h2.section-h')).find(
-            (h) => h.textContent?.trim() === text
+          Array.from(document.querySelectorAll('.interview h2.section-h')).find((h) =>
+            h.textContent?.trim().startsWith(text)
           ) ?? null;
         return {
           goals: top(named('Goals')),
@@ -263,7 +280,7 @@ test.describe('one Background box on Final Touches replaces the life page’s te
       // A second face still writes its own Background inside its door.
       const door = page.locator('section.introduction').filter({ hasText: 'A second face' });
       await door.getByRole('button', { name: 'Write it' }).click();
-      await expect(door.getByLabel('The story the world knows')).toBeVisible();
+      await expect(door.getByLabel('Background of this face')).toBeVisible();
 
       await box.fill(WRITTEN);
       await heading.scrollIntoViewIfNeeded();

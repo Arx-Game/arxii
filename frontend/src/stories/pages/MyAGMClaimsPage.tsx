@@ -136,7 +136,7 @@ export function MyAGMClaimsPage() {
 
   return (
     <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <h1 className="mb-6 text-2xl font-bold">My AGM Claims</h1>
+      <h1 className="mb-6 text-2xl font-bold">AGM Claims</h1>
 
       {/* Status tabs */}
       <div

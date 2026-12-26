@@ -3,6 +3,7 @@
  * sizes, route and rampart styles, and the places' screen-reader labels.
  */
 
+import { SANS, SERIF } from '@/fonts';
 import type { PositionEdgeLike, PositionNodeLike } from '@/areas/components/TacticalMap';
 import type { OccupantSummary } from '@/areas/components/PositionMapNode';
 import { CELL } from './battleMapLayout';
@@ -32,8 +33,8 @@ export const SIDE_RING: Record<CombatSide, string> = {
   enemy: '#d64a5c',
   bystander: '#9a9a9a',
 };
-export const DISPLAY_FONT = 'Cinzel, Georgia, serif';
-export const TAG_FONT = '"IBM Plex Mono", ui-monospace, monospace';
+export const DISPLAY_FONT = SERIF.join(', ');
+export const TAG_FONT = SANS.join(', ');
 
 // A place with no terrain art: a muted fill and an outline tint by kind.
 const KIND_FILL: Record<string, string> = {

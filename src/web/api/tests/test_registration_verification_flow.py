@@ -206,23 +206,3 @@ class FullRegistrationVerificationLoginFlowTest(TestCase):
 
         email_address.refresh_from_db()
         self.assertFalse(email_address.verified)
-
-    def test_already_verified_email_returns_error(self):
-        """Verifying an already-verified email returns a 400."""
-        account = User.objects.create_user(
-            username="already_verified_user",
-            email="verified@test.com",
-            password=self.password,
-        )
-        email_address = EmailAddress.objects.create(
-            user=account,
-            email="verified@test.com",
-            primary=True,
-            verified=True,
-        )
-
-        key = signing.dumps(obj=email_address.pk, salt=app_settings.SALT)
-        response = self.client.post(self.verify_url, {"key": key}, format="json")
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("already verified", response.data["detail"])

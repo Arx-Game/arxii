@@ -441,7 +441,7 @@ class HiddenFindAnnouncementTests(TestCase):
         """
         name, _ = self._cast_unseen(reveals_weakness=True)
         cast = CombatRoundAction.objects.get(interaction__isnull=False).interaction
-        mark_very_private(cast, self._personas["caster"])
+        mark_very_private(cast, self._accounts["caster"])
 
         picked = self._pick_weakness()
 
@@ -686,7 +686,7 @@ class BroadcastActionOutcomeAudienceTests(TestCase):
         self.assertEqual(len(outcomes), 2)
         vague = outcomes[1]
         self.assertEqual(self._receivers(vague), [self.marginal.pk])
-        self.assertIn("cannot tell by whom", vague.content)
+        self.assertIn("cannot tell who", vague.content)
         self.assertNotIn("Ilyra", vague.content)
 
     def test_empty_narration_still_returns_none_with_an_audience(self) -> None:

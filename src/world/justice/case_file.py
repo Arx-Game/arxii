@@ -67,8 +67,7 @@ def produce_case_evidence(character: ObjectDB, secret: Secret) -> CrimeEvidence:
     re-materializes as a real item in the producer's hands (PRODUCED) — from
     there it can be examined, handed to a specialist, or stolen back.
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
     from world.justice.evidence import _evidence_template  # noqa: PLC0415
 
     claim = AccusationCrimeClaim.objects.filter(secret=secret).select_related("real_deed").first()
@@ -83,14 +82,10 @@ def produce_case_evidence(character: ObjectDB, secret: Secret) -> CrimeEvidence:
         raise EvidenceError(_NO_AUTHORITY)
 
     with transaction.atomic():
-        instance = ItemInstance.objects.create(
-            template=_evidence_template(),
-            holder_character_sheet=sheet,
-        )
+        instance = create_item_for_character(_evidence_template(), sheet)
         evidence.item_instance = instance
         evidence.state = EvidenceState.PRODUCED
         evidence.save(update_fields=["item_instance", "state"])
-        materialize_item_game_object(instance, sheet)
     return evidence
 
 

@@ -28,9 +28,11 @@ from world.combat.models import (
     EngagementLock,
     FleeTierModifier,
 )
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
 from world.combat.services.encounter.config import get_flee_config
+from world.combat.services.encounter.participant import struck_body_follows_the_seat
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.types import ActionOutcome
 from world.conditions.services import spend_contributing_conditions
@@ -61,10 +63,7 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
 
     # Encounter status check
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot flee: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:
@@ -267,6 +266,7 @@ def _resolve_flee(
     if escaped:
         participant.status = ParticipantStatus.FLED
         participant.save(update_fields=["status"])
+        struck_body_follows_the_seat(participant)
 
         # Release any active engagement lock the fleeing PC held (#3386):
         # fleeing shouldn't leave a phantom pairing behind.

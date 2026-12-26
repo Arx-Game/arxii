@@ -110,6 +110,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
+from core.message_text import as_written
 from world.covenants.perks.constants import PerkBeneficiary
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.evaluators import SITUATION_ALLY_FINDERS, SITUATION_EVALUATORS
@@ -492,7 +493,7 @@ def announce_dormant_perks(dormant: list[FiredPerk], *, subject: CharacterSheet)
     Task 7, ruling 2): a disengaged vow says so out loud, at the exact moment
     it would have answered, instead of silently doing nothing.
 
-    Exact line: ``"your vow lies dormant - {perk.name} would have answered
+    Exact line: ``"Your vow is not engaged, so {perk.name} did nothing
     here"``. Delivered to the HOLDER only through
     ``world.scenes.interaction_services.narrate_privately``, never the room.
 
@@ -511,7 +512,7 @@ def announce_dormant_perks(dormant: list[FiredPerk], *, subject: CharacterSheet)
     for firing in dormant:
         narrate_privately(
             subject_character,
-            f"your vow lies dormant - {firing.perk.name} would have answered here",
+            f"Your vow is not engaged, so {firing.perk.name} did nothing here.",
         )
 
 
@@ -1254,7 +1255,7 @@ def announce_fired_perks(
         # directly to `location` via Evennia's own room-broadcast primitive
         # rather than `message_location` (which would resolve the broadcast
         # room from an unrelated caller's own location — see docstring).
-        location.msg_contents(text)
+        location.msg_contents(as_written(text))
 
 
 def record_ground_preparation_from_cast(

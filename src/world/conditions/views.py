@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import ActingPersonaMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
+from world.conditions.consent import shown_nudges
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
@@ -143,11 +144,8 @@ class ConditionTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         # Backs ConditionTemplateSerializer.reactive_trigger_ids (#3417 task
         # 12) - this list endpoint is unpaginated, so every row serializes;
         # without the prefetch that's an N+1 across the whole template table.
-        Prefetch(
-            "reactive_triggers",
-            queryset=TriggerDefinition.objects.all(),
-            to_attr="cached_reactive_triggers",
-        ),
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
+        "reactive_triggers",  # noqa: PREFETCH_STRING
     )
     permission_classes = [IsAuthenticated]
     pagination_class = None
@@ -172,11 +170,8 @@ class ConditionTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                 # prefetched too (#3417 task 12), same reasoning as the
                 # queryset-level Prefetch above.
                 queryset=ConditionTemplate.objects.prefetch_related(
-                    Prefetch(
-                        "reactive_triggers",
-                        queryset=TriggerDefinition.objects.all(),
-                        to_attr="cached_reactive_triggers",
-                    )
+                    # A plain list: a row that two owners share goes to each of them (ADR-5789).
+                    "reactive_triggers"  # noqa: PREFETCH_STRING
                 ),
                 to_attr="cached_conditions",
             )
@@ -405,6 +400,8 @@ class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
             "condition__category__display_order",
             "condition__name",
         )
+        if filterset.form.cleaned_data.get("awaiting_consent") is True:
+            conditions = shown_nudges(character, conditions)
 
         return Response(
             ConditionInstanceSerializer(

@@ -27,18 +27,28 @@ export function isMoveAction(a: PlayerAction): boolean {
   );
 }
 
+/** GM entries that need choices made in a form of their own: the map's, and `StagingPanel`'s. */
+const OWN_FORM_KEYS: ReadonlySet<string> = new Set([
+  'gm_attach_feature',
+  'create_battle',
+  'stage_battle_map',
+  'spawn_battle_units',
+  'enlist_battle_participant',
+]);
+
 /**
  * A registry entry the generic action lists (the scene ActionPanel, the composer's
  * ActionAttachment) must not show (#4675): a move, stunt, pass or GM placement names
- * its place or feature in its ref, which a generic button drops; the GM's Add feature
- * needs a place and a feature type picked. They live on the map and the combat panels.
+ * its place or feature in its ref, which a generic button drops, and an entry of
+ * OWN_FORM_KEYS is always refused without its form. They live on the map, the combat
+ * panels and the battle page.
  */
 export function isMapOnlyAction(a: PlayerAction): boolean {
   return (
     a.ref.backend === 'registry' &&
     (a.ref.position_id != null ||
       a.ref.feature_id != null ||
-      a.ref.registry_key === 'gm_attach_feature')
+      (a.ref.registry_key != null && OWN_FORM_KEYS.has(a.ref.registry_key)))
   );
 }
 

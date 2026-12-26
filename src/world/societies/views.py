@@ -14,6 +14,9 @@ from rest_framework.response import Response
 
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
+from world.scenes.block_services import closed_waiting_ids
+from world.societies.appeal_services import appeals_hidden_from_members, asks_hidden_from_members
+from world.societies.constants import OrgAppealState
 from world.societies.filters import (
     DeedFilter,
     LegendEventFilter,
@@ -126,12 +129,10 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         """POST /api/societies/organizations/{id}/crisis-option/ (#2238).
 
         The administrator's judgment call on an open DomainCrisis. Body:
-        ``{"crisis": <id>, "option": <id>}``. Acts as whichever of the
-        requester's personas holds domain authority (leader rank or the
+        ``{"crisis": <id>, "option": <id>}``. Acts as the face the tab's character
+        presents, which must hold domain authority (leader rank or the
         domain-steward office) — a 400 with a safe message otherwise.
         """
-        from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.houses.crisis_services import (  # noqa: PLC0415
             CrisisServiceError,
             can_judge_crisis,
@@ -148,13 +149,8 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         crisis = ser.validated_data["crisis"]
         option = ser.validated_data["option"]
 
-        persona = None
-        owned = Persona.objects.filter(pk__in=get_account_personas(request))
-        for candidate in owned:
-            if can_judge_crisis(candidate, crisis):
-                persona = candidate
-                break
-        if persona is None:
+        persona = self.acting_persona
+        if persona is None or not can_judge_crisis(persona, crisis):
             return Response(
                 {"detail": "You do not have authority over this."},
                 status=400,
@@ -335,7 +331,7 @@ class OrganizationRankViewSet(viewsets.ReadOnlyModelViewSet):
         ).distinct()
 
 
-class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
+class OrganizationMembershipOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve membership offers visible to the requester.
 
     Covenants (organizations with a related ``covenant`` row) are excluded.
@@ -362,7 +358,26 @@ class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
-        return (owned | received | org_visible).distinct()
+        visible = (owned | received | org_visible).distinct()
+        if self.action != "list":
+            return visible
+        # Neither an invitation nor an application from across a block or mute is listed for
+        # the player who would answer it (#5846).
+        pending = OrganizationMembershipOffer.Status.PENDING
+        kinds = OrganizationMembershipOffer.Kind
+        hidden = closed_waiting_ids(
+            (offer.pk, offer.from_persona, offer.to_persona)
+            for offer in received.filter(kind=kinds.INVITE, status=pending)
+        ) | asks_hidden_from_members(
+            (
+                (offer.pk, offer.organization_id, offer.from_persona)
+                for offer in org_visible.filter(kind=kinds.APPLICATION, status=pending)
+            ),
+            OrganizationMembership.objects.active()
+            .filter(played_by(user, "persona__character_sheet"))
+            .select_related("persona"),
+        )
+        return visible.exclude(pk__in=hidden)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def respond(self, request, pk=None) -> Response:
@@ -375,7 +390,7 @@ class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
         `accept org`/`decline org`, `offer_handlers.py`), which resolves the
         responding persona from the caller's own identity, not a dispatch-time
         argument. APPLICATION offers have no invitee (the applicant is
-        ``from_persona``); the responder must own a persona holding an active,
+        ``from_persona``); the face the tab's character presents must hold an active,
         invite-authorized membership in the offer's organization — this mirrors
         ``accept_application``/``decline_application``'s own authority check
         (``actor_membership.rank.can_invite``), performed here up front so an
@@ -390,7 +405,7 @@ class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
         response_str = response_str.strip().lower() if isinstance(response_str, str) else ""
         if response_str not in {_OFFER_RESPONSE_ACCEPT, _OFFER_RESPONSE_DECLINE}:
             return Response(
-                {"detail": "response must be 'accept' or 'decline'."},
+                {"detail": "Answer with accept or decline."},
                 status=400,
             )
 
@@ -399,38 +414,32 @@ class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
         from world.societies.membership_services import (  # noqa: PLC0415
             accept_application,
             accept_invitation,
+            active_membership_for_persona,
             decline_application,
             decline_invitation,
         )
 
         offer = self.get_object()
-        owned_persona_ids = get_account_personas(request)
 
         if offer.kind == OrganizationMembershipOffer.Kind.INVITE:
-            if offer.to_persona_id not in owned_persona_ids:
+            if offer.to_persona_id not in get_account_personas(request):
                 return Response({"detail": "That offer is not for you."}, status=403)
             actor_persona = offer.to_persona
             handler = (
                 accept_invitation if response_str == _OFFER_RESPONSE_ACCEPT else decline_invitation
             )
         else:
+            actor_persona = self.acting_persona
             membership = (
-                OrganizationMembership.objects.filter(
-                    organization_id=offer.organization_id,
-                    persona_id__in=owned_persona_ids,
-                    left_at__isnull=True,
-                    exiled_at__isnull=True,
-                    rank__can_invite=True,
-                )
-                .select_related("persona")
-                .first()
+                None
+                if actor_persona is None
+                else active_membership_for_persona(offer.organization, actor_persona)
             )
-            if membership is None:
+            if membership is None or not membership.rank.can_invite:
                 return Response(
                     {"detail": "You are not authorized to respond to this offer."},
                     status=403,
                 )
-            actor_persona = membership.persona
             handler = (
                 accept_application
                 if response_str == _OFFER_RESPONSE_ACCEPT
@@ -512,7 +521,20 @@ class OrgAppealViewSet(
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
-        return (owned | org_visible).distinct()
+        visible = (owned | org_visible).distinct()
+        if self.action != "list":
+            return visible
+        # An open appeal from across a block or mute is not listed for that member (#5846).
+        memberships = (
+            OrganizationMembership.objects.active()
+            .filter(played_by(user, "persona__character_sheet"))
+            .select_related("persona")
+        )
+        waiting = OrgAppeal.objects.filter(
+            organization_id__in={row.organization_id for row in memberships},
+            state=OrgAppealState.OPEN,
+        ).select_related("petitioner_persona")
+        return visible.exclude(pk__in=appeals_hidden_from_members(waiting, memberships))
 
     def _refetch(self, appeal: OrgAppeal) -> OrgAppeal:
         """Re-fetch *appeal* dropping any stale ``signons`` prefetch cache.

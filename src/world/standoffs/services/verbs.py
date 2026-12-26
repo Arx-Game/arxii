@@ -721,7 +721,7 @@ def _participant_active(participant: CombatParticipant, encounter: CombatEncount
 def _selection_hint(group: StandoffGroup, sheet: CharacterSheet) -> str:
     """Reveal only how to continue, never what a hidden drive would unlock."""
     if group.state == StandoffGroupState.PROPOSED:
-        return "Await a GM decision."
+        return "Wait for the GM to decide."
     refusal = language_refusal(group, sheet, verbal=False)
     if refusal:
         return refusal
@@ -961,7 +961,7 @@ def standoff_terms(  # noqa: C901
     if not _participant_active(participant, encounter):
         return _refuse(_MSG_OVER)
     if group.state == StandoffGroupState.PROPOSED:
-        return _refuse("Await a GM decision.")
+        return _refuse("Wait for the GM to decide.")
     outcome = group.winning_outcome
     if outcome is None or group.progress != project(group, STANDOFF, group.progress)["high"]:
         return _refuse("Reach agreement before choosing terms.")
@@ -995,7 +995,7 @@ def standoff_terms(  # noqa: C901
         field="progress",
     )
     if not selection.allowed:
-        return _refuse("These terms are unavailable.")
+        return _refuse("You cannot choose those terms.")
     if meter_keys.APPLY_TERMS in selection.effects:
         _apply_terms(members, terms, config, sheet, tier)
     if meter_keys.SETTLE not in selection.effects:

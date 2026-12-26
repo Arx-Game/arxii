@@ -50,14 +50,12 @@ Adding a producer of compatibility text now carries one obligation: tag the line
 also records an Interaction or announces a lifecycle milestone. The client rule is three
 checks in one place (`dispatchLegacyText`), not a growing list of text patterns.
 
-One case stays imperfect and is recorded rather than papered over. A place-scoped pose
-or emit passes `echo_of=None`, so its room line renders as an ordinary note. The reason
-is a scope mismatch, not an oversight: `record_interaction` fills a place-scoped row's
-receivers from `PlacePresence`, so the Interaction reaches only the personas at that
-Place, while `message_location` broadcasts the compatibility line to the whole room. A
-tag would leave a room occupant outside the Place with the line dropped and no
-Interaction to replace it. Personas at the Place therefore see both the line and the
-Interaction. The real fix is place-aware room delivery, which is its own design.
+A line at a place (table talk, a pose or an emit at a table) reaches two audiences.
+`record_interaction` fills a place-scoped row's receivers from `PlacePresence`, so the
+Interaction reaches only the people at that Place, while the whole room hears the plain
+line. `message_location(echo_to=...)` tags the line for the people who also get the row and
+leaves it untagged for everyone else, so each page shows it once. Until 2026-12-25 the line
+was untagged for all, and the people at the table read it twice.
 
 ## Alternatives rejected
 

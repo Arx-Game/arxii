@@ -22,7 +22,7 @@ export function PolishCategoryList({ rows }: Props) {
             {row.tier_label !== null && <span className="mr-1 font-medium">{row.tier_label}</span>}
             <span className="text-muted-foreground">{row.category_name}</span>
           </span>
-          <span className="font-mono text-foreground">{row.value.toLocaleString()}</span>
+          <span className="tabular-nums text-foreground">{row.value.toLocaleString()}</span>
         </li>
       ))}
     </ul>

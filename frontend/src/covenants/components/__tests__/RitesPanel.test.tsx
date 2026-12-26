@@ -79,7 +79,12 @@ const makeRite = (overrides: Partial<CovenantRiteRow> = {}): CovenantRiteRow => 
 });
 
 const sessionRitual = (overrides: Partial<RitualWithSchema> = {}): RitualWithSchema =>
-  makeRitual({ id: 100, name: 'Banner Call', participation_rule: 'SESSION', ...overrides });
+  makeRitual({
+    id: 100,
+    name: 'Banner Call',
+    participation_rule: 'SESSION' as RitualWithSchema['participation_rule'],
+    ...overrides,
+  });
 
 function mockPowers(rites: CovenantRiteRow[], isLoading = false) {
   const data: CovenantPowers = { rites, role_powers: [] };

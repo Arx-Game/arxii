@@ -46,7 +46,7 @@ export function NpcPowersPanel({ entryId }: { entryId: number }) {
   }
   return (
     <section className="flex flex-col gap-3 border-t pt-4" aria-label="Powers">
-      <h3 className="font-display text-base">Powers</h3>
+      <h3 className="font-serif text-base">Powers</h3>
       {!rows || !options ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : (

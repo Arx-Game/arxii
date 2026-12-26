@@ -6,8 +6,7 @@ Public surface:
     (Phase 3) — the runtime resolution engine. A CHALLENGE-sourced option
     fans out per qualifying ``ChallengeApproach`` via
     :func:`world.missions.services.challenge_options.challenge_options_for_character`.
-  * :func:`build_group_option_list`, :func:`resolve_group_node`,
-    :func:`contract_holder` (Phase 4 / #1036) — the multi-participant
+  * :func:`resolve_group_node`, :func:`contract_holder` (Phase 4 / #1036) — the multi-participant
     orchestrator (reuses Phase-3 ``resolve_option``); GROUP_VOTE resolves the
     two-stage ballot, JOINT runs every pick.
   * :func:`share_mission` (Phase 5a) — adds a non-contract-holder
@@ -38,7 +37,6 @@ from world.missions.services.cron import apply_mission_reward_batch
 from world.missions.services.journal import journal_for
 from world.missions.services.mission_graph import validate_mission_option
 from world.missions.services.multiplayer import (
-    build_group_option_list,
     contract_holder,
     resolve_group_node,
 )
@@ -68,7 +66,6 @@ __all__ = [
     "apply_deed_rewards",
     "apply_mission_reward_batch",
     "beat_for",
-    "build_group_option_list",
     "build_option_list",
     "contract_holder",
     "emit_candidate_rewards",

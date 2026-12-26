@@ -154,7 +154,6 @@ export function CreateBulletinPostDialog({
               id="bp-body"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Write your announcement…"
               rows={5}
               required
               aria-describedby={fieldErrors.body ? 'bp-body-error' : undefined}

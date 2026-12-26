@@ -63,24 +63,14 @@ export function UnverifiedAccountPage() {
       <div className="space-y-4">
         {/* What you CAN do */}
         <div className="rounded-md bg-blue-50 p-4">
-          <h3 className="text-sm font-medium text-blue-800">What can I do while unverified?</h3>
+          <h3 className="text-sm font-medium text-blue-800">Available while unverified</h3>
           <div className="mt-2 text-sm text-blue-700">
             <ul className="list-disc space-y-1 pl-5">
               <li>Browse the character roster</li>
               <li>Read character backgrounds and lore</li>
               <li>View roleplay scenes</li>
-              <li>Explore game features</li>
             </ul>
           </div>
-        </div>
-
-        {/* What requires verification */}
-        <div className="rounded-md bg-yellow-50 p-4">
-          <h3 className="text-sm font-medium text-yellow-800">What requires verification?</h3>
-          <p className="mt-2 text-sm text-yellow-700">
-            Applying for characters requires a verified email address. This helps prevent abuse and
-            ensures we can contact you about your applications.
-          </p>
         </div>
 
         {/* Resend email section */}

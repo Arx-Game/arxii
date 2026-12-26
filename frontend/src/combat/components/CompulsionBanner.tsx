@@ -203,7 +203,7 @@ export function CompulsionChosenLine({
 export function CompulsionDeclareNote() {
   return (
     <p className="text-xs text-muted-foreground" data-testid="compulsion-declare-note">
-      If you declare nothing, you attack, as today.
+      If you declare nothing, you attack.
     </p>
   );
 }

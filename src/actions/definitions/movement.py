@@ -82,6 +82,7 @@ _GET_DROP_KINDS = frozenset({MenuTargetKind.ITEMS, MenuTargetKind.OBJECTS})
 _GET_DROP_UNAVAILABLE = "That isn't available."
 _KWARGS_KEY = "kwargs"
 _MOVEMENT_TARGET_KEY = "target"
+ROUTE_LEFT = "Your route stops here."
 NO_PUBLIC_PATH = "There's no clear public path there."
 
 
@@ -653,7 +654,9 @@ class TravelAction(Action):
     re-dispatch safe: every scheduled callback checks its token against the
     caller's *current* active token before acting, so a stale callback from
     a superseded or stopped walk silently no-ops instead of moving the
-    player unexpectedly (#2163).
+    player unexpectedly (#2163). A hop also needs the walker in the room its
+    exit leaves from: turning off, logging out and being moved each end the
+    walk (#5774).
     """
 
     key: str = "travel_to"
@@ -744,6 +747,12 @@ class TravelAction(Action):
             return  # Superseded by a re-dispatch, or stopped — stale callback.
 
         exit_obj = route[hop_index]
+        if actor.location != exit_obj.location:
+            actor.ndb.active_travel_token = None
+            actor.ndb.active_travel_task = None
+            if actor.location is not None:  # a character who logged out is in no room
+                actor.msg(ROUTE_LEFT)
+            return
         sdm = SceneDataManager()
         try:
             caller_state = sdm.initialize_state_for_object(actor)

@@ -21,13 +21,15 @@ from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
-from world.battles.factories import BattleFactory, BattleSideFactory
-from world.battles.services import enlist_participant
+from world.battles.factories import BattleFactory, BattlePlaceFactory, BattleSideFactory
+from world.battles.services import enlist_participant, open_place_encounter
 from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.factories import CombatEncounterFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.roster.factories import MediaFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
-from world.scenes.constants import PersonaType
+from world.scenes.constants import PersonaType, ScenePrivacyMode
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 
 
@@ -84,6 +86,66 @@ class AMaskedFighterOnTheBattleRoster(JourneyCase):
         self.assertEqual(persona["thumbnail_media_url"], hood.cloudinary_url)
 
 
+class AFightInASceneAdaCannotSee(JourneyCase):
+    """Hobb and Ada serve in one public battle. Hobb's duel at the Court has a private scene."""
+
+    @tag("regression")
+    def test_the_front_list_shows_the_duel_to_those_in_its_scene(self) -> None:
+        """Regression for #5700. The typed list and the web map follow the duel's own scene.
+
+        Gwen runs the battle and Wren is staff. Neither is in the duel's scene, and both see it.
+        """
+        field = self.make_room("The Field")
+        hobb, ada, gwen, wren = (
+            self.make_player(name, room=field) for name in ("Hobb", "Ada", "Gwen", "Wren")
+        )
+        battle = BattleFactory()
+        side = BattleSideFactory(battle=battle)
+        SceneParticipationFactory(scene=battle.scene, account=self.account_of(gwen), is_gm=True)
+        staff = self.account_of(wren)
+        staff.is_staff = True
+        staff.save()
+        for fighter in (hobb, ada, gwen, wren):
+            enlist_participant(battle=battle, character_sheet=fighter.sheet_data, side=side)
+        duel = CombatEncounterFactory(scene=SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE))
+        BattlePlaceFactory(battle=battle, name="Court", combat_encounter=duel)
+        SceneParticipationFactory(scene=duel.scene, account=self.account_of(hobb))
+
+        for player, sees_it in ((hobb, True), (ada, False), (gwen, True), (wren, True)):
+            with self.subTest(player=player.key):
+                told = self.telnet(player, "battle encounters")
+                read = self.api(self.account_of(player)).get(f"/api/battles/{battle.pk}/")
+                (court,) = read.json()["places"]
+                self.assertEqual(
+                    (
+                        duel.get_status_display() in told,
+                        court["encounter_roster"] is not None,
+                        court["encounter_scene_id"],
+                    ),
+                    (sees_it, sees_it, duel.scene_id if sees_it else None),
+                )
+                # Everyone in the battle learns that the front is taken, and no more.
+                self.assertIs(court["has_encounter"], True)
+                self.assertEqual("Court: taken" in told, not sees_it, told)
+
+
+class AFightAtAFrontOfAPrivateBattle(JourneyCase):
+    """Hobb is enlisted in a battle whose scene is private; he has not joined that scene."""
+
+    @tag("regression")
+    def test_an_enlisted_fighter_is_told_of_the_fight_they_may_join(self) -> None:
+        """Regression for #5700. A front's open fight takes place in the battle's own scene."""
+        hobb = self.make_player("Hobb", room=self.make_room("The Field"))
+        battle = BattleFactory(scene=SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE))
+        side = BattleSideFactory(battle=battle)
+        gates = BattlePlaceFactory(battle=battle, name="Gates")
+        enlist_participant(battle=battle, character_sheet=hobb.sheet_data, side=side, place=gates)
+        open_place_encounter(battle_place=gates)
+
+        self.assertIn("Gates", self.telnet(hobb, "battle encounters"))
+        self.assertIn("You join the fight at Gates!", self.telnet(hobb, "battle join Gates"))
+
+
 class AMaskedFighterIsNotNamedByASheetId(JourneyCase):
     """Hobb fights in a mask; Ada, a stranger, reads the battle the way her browser does.
 
@@ -109,9 +171,7 @@ class AMaskedFighterIsNotNamedByASheetId(JourneyCase):
 
     def roster_as(self, player: ObjectDB) -> list[dict[str, object]]:
         """The roster as ``player``'s browser asks for it: as the character the tab plays."""
-        response = self.api(self.account_of(player)).get(
-            f"/api/battles/{self.battle.pk}/", HTTP_X_CHARACTER_ID=str(player.pk)
-        )
+        response = self.api_as(player).get(f"/api/battles/{self.battle.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()["participants"]
 

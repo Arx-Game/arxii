@@ -5,8 +5,7 @@
  * tokens rather than the plate's own hex literals: accent
  * `hsl(var(--primary))`, hairlines `hsl(var(--border))`, ink
  * `hsl(var(--foreground))`, muted `hsl(var(--muted-foreground))`, paper
- * `hsl(var(--background))`. Cinzel via Tailwind's `font-display` family,
- * EB Garamond via `font-body`.
+ * `hsl(var(--background))`.
  *
  * Deliberately does NOT reuse `character-creation/cg.css`'s `.interview`
  * classes (`Entry`/`Field`/`RecordRail`) — those are wizard-shaped (a
@@ -18,7 +17,7 @@
  */
 
 .almanach {
-  font-family: theme('fontFamily.body');
+  font-family: theme('fontFamily.serif');
   color: hsl(var(--foreground));
   background: hsl(var(--background));
 }
@@ -27,7 +26,7 @@
 .almanach h2,
 .almanach h3,
 .almanach h4 {
-  font-family: theme('fontFamily.display');
+  font-family: theme('fontFamily.serif');
   font-weight: 400;
 }
 
@@ -51,7 +50,7 @@
 }
 
 .almanach .meta {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
 
@@ -168,10 +167,8 @@
 .almanach .contents .mv > .label {
   display: block;
   margin-bottom: 0.35rem;
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
 .almanach .contents ol {
@@ -193,7 +190,7 @@
 }
 .almanach .contents li small {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
 /* The Definer Almanach's "The Land" entry nests the claimed chain (#3983
@@ -224,7 +221,6 @@
 
 .almanach .chapter h3 {
   font-size: 1.5rem;
-  letter-spacing: 0.03em;
   margin: 0 0 0.6rem;
   display: flex;
   align-items: baseline;
@@ -232,7 +228,7 @@
   flex-wrap: wrap;
 }
 .almanach .chapter h3 .tier {
-  font-family: theme('fontFamily.body');
+  font-family: theme('fontFamily.serif');
   font-size: 0.95rem;
   font-weight: 400;
   color: hsl(var(--muted-foreground));
@@ -298,10 +294,8 @@
   display: flex;
   gap: 0.5rem;
   align-items: baseline;
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
 }
 .almanach .lvl button:last-child {
   border-right: 0;
@@ -321,16 +315,14 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
-  font-family: theme('fontFamily.body');
+  font-family: theme('fontFamily.serif');
 }
 .almanach .lad th {
   text-align: left;
   padding: 0.3rem 0.4rem 0.3rem 0;
   border-bottom: 1px solid hsl(var(--border));
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
   font-weight: 400;
 }
@@ -344,8 +336,8 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* a group row inside the table (Held / Vassals, #5069): a heading in the table's own
- * small caps, the rows beneath it belonging to it */
+/* a group row inside the table (Held / Vassals, #5069): a heading for the rows
+ * beneath it */
 .almanach .lad tr.grp th {
   padding-top: 0.7rem;
   border-bottom: none;
@@ -371,7 +363,7 @@
 }
 .almanach .lad .tw {
   color: hsl(var(--muted-foreground));
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   margin-right: 0.4rem;
 }
 .almanach .lad button.tw {
@@ -428,11 +420,9 @@
   color: hsl(var(--popover-foreground));
   border: 1px solid hsl(var(--border));
   padding: 0.4rem 0.7rem;
-  font-family: theme('fontFamily.body');
-  font-size: 0.85rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
   white-space: normal;
   width: max-content;
   /* Never wider than the viewport (review fix round 2) — a full 20rem bubble
@@ -465,7 +455,7 @@
 
 .almanach .chip {
   display: inline-block;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   border: 1px solid hsl(var(--muted-foreground));
   padding: 0.02rem 0.5rem;
   color: hsl(var(--foreground));
@@ -574,7 +564,7 @@
 .almanach .record .sofar li .q {
   display: block;
   color: hsl(var(--muted-foreground));
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
 }
 .almanach .record .sofar li.todo {
   color: hsl(var(--muted-foreground));
@@ -601,10 +591,8 @@
 .almanach .field label {
   display: block;
   margin-bottom: 0.3rem;
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
 .almanach .field .val {
@@ -682,10 +670,9 @@
 }
 
 .almanach .chapter h4.sec {
-  font-family: theme('fontFamily.display');
+  font-family: theme('fontFamily.serif');
   font-weight: 400;
   font-size: 1.2rem;
-  letter-spacing: 0.03em;
   margin: 1.8rem 0 0.2rem;
   display: flex;
   align-items: baseline;
@@ -775,7 +762,7 @@
   font-size: 0.92rem;
 }
 .almanach .entries li .rt {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
   white-space: nowrap;
 }
@@ -815,7 +802,7 @@
   font-size: 0.88rem;
 }
 .almanach .tree .who .st {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
   white-space: nowrap;
 }
@@ -878,7 +865,7 @@
 }
 .almanach .chain .tw {
   color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   margin-right: 0.3rem;
 }
 .almanach .chain .cur {
@@ -892,16 +879,14 @@
   font-size: 0.93rem;
   font-variant-numeric: tabular-nums;
   margin: 0.3rem 0 0.8rem;
-  font-family: theme('fontFamily.body');
+  font-family: theme('fontFamily.serif');
 }
 .almanach table.ledger th {
   text-align: left;
   padding: 0.3rem 0;
   border-bottom: 1px solid hsl(var(--border));
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
   font-weight: 400;
 }
@@ -917,7 +902,7 @@
 /* --- the publish status chip (bar) and the chapters table's check mark --- */
 .almanach .status {
   display: inline-block;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   border: 1px solid hsl(var(--muted-foreground));
   padding: 0.05rem 0.6rem;
   color: hsl(var(--muted-foreground));
@@ -1043,9 +1028,8 @@
   text-align: center;
 }
 .almanach .night h3 {
-  font-family: theme('fontFamily.display');
+  font-family: theme('fontFamily.serif');
   font-weight: 400;
-  font-variant: small-caps;
   font-size: 1.6rem;
   margin: 0 0 0.6rem;
   color: #e8e2d4;
@@ -1139,10 +1123,8 @@
 }
 .almanach .inline-new > .label {
   display: block;
-  font-family: theme('fontFamily.display');
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
   margin-bottom: 0.4rem;
 }
@@ -1158,10 +1140,8 @@
   }
 }
 .almanach .kinds h4 {
-  font-family: theme('fontFamily.display');
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
   margin: 0 0 0.5rem;
   padding-bottom: 0.3rem;
@@ -1214,7 +1194,7 @@
   padding: 0.5rem 0;
 }
 .almanach .kin li .st {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
   white-space: nowrap;
 }

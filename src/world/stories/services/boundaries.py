@@ -348,7 +348,8 @@ def player_pending_treasured_signoffs(
     beats: Sequence[Beat],
 ) -> list[PendingTreasuredSignoffs]:
     """For each of ``beats``, which of ``player_data``'s own TreasuredSubjects are
-    staked on it without an active TreasuredSignoff (#1853).
+    staked on it without an active TreasuredSignoff (#1853). A beat that has an outcome
+    waits for none (#5764).
 
     Player-safe (ADR-0033): only ever reads this player's own TreasuredSubject/
     TreasuredSignoff rows plus the given beats' Stake rows — never another
@@ -364,6 +365,7 @@ def player_pending_treasured_signoffs(
     function) since TreasuredSubject.owner is a RosterTenure directly.
     """
     from world.boundaries.models import TreasuredSubject  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome  # noqa: PLC0415
     from world.stories.models import Stake, TreasuredSignoff  # noqa: PLC0415
 
     beats = list(beats)
@@ -391,7 +393,9 @@ def player_pending_treasured_signoffs(
     }
 
     beat_ids = [b.pk for b in beats]
-    stake_rows = Stake.objects.filter(beat_id__in=beat_ids).values_list(
+    stake_rows = Stake.objects.filter(
+        beat_id__in=beat_ids, beat__outcome=BeatOutcome.UNSATISFIED
+    ).values_list(
         "beat_id",
         "subject_kind",
         "subject_sheet_id",

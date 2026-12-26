@@ -1366,6 +1366,7 @@ def _reconcile_condition(
     is_active: bool,
 ) -> None:
     """Apply, unsuppress, suppress or remove one perk's condition to match its holding."""
+    from world.conditions.handlers import is_active_at  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         apply_condition,
         remove_condition,
@@ -1381,9 +1382,9 @@ def _reconcile_condition(
     elif is_active:
         if instance is None:
             apply_condition(character, template, source_description=row.perk.name)
-        elif instance.is_suppressed:
+        elif not is_active_at(instance, timezone.now()):
             unsuppress_condition(character, template)
-    elif instance is not None and not instance.is_suppressed:
+    elif instance is not None and is_active_at(instance, timezone.now()):
         suppress_condition(character, template)
 
 

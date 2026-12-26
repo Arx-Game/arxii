@@ -1,4 +1,4 @@
-"""Tests for ClassStageHealthRate model."""
+"""What the class tables themselves refuse."""
 
 from django.db import IntegrityError
 from django.test import TestCase
@@ -14,9 +14,6 @@ class ClassStageHealthRateTests(TestCase):
         cls.rate = ClassStageHealthRateFactory(
             character_class=cls.klass, stage=PathStage.PROSPECT, health_per_level=10
         )
-
-    def test_reverse_accessor(self):
-        self.assertEqual(list(self.klass.stage_health_rates.all()), [self.rate])
 
     def test_unique_per_class_stage(self):
         with self.assertRaises(IntegrityError):

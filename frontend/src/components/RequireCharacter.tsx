@@ -33,10 +33,6 @@ export function RequireCharacter({ children }: RequireCharacterProps) {
           <CardTitle>You need a character first</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          <p className="text-muted-foreground">
-            This page requires an active character. Browse the roster to find a character to play,
-            or start a new character application.
-          </p>
           {/* #3412 hygiene fold-in: mirror WelcomePanel's zero-character card, which
               offers both remedies (browse vs. create) — this guard offered only one. */}
           <div className="flex gap-2">

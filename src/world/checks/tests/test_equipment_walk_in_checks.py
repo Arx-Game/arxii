@@ -37,7 +37,7 @@ class EquipmentWalkInChecksTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:  # noqa: PLR0915 - end-to-end fixture spans many rows
-        from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+        from evennia_extensions.factories import CharacterFactory
         from world.areas.constants import AreaLevel
         from world.areas.factories import AreaFactory
         from world.character_sheets.factories import CharacterSheetFactory
@@ -258,26 +258,3 @@ class EquipmentWalkInChecksTests(TestCase):
 
         fashion_contribs = self._contribs(breakdown, ModifierSourceKind.FASHION)
         self.assertEqual(fashion_contribs, [])
-
-
-class EquipmentWalkMockCheckTypeTests(TestCase):
-    """A MagicMock check_type must not hit the DB (mirrors combat-resolver tests)."""
-
-    def setUp(self) -> None:
-        from world.character_sheets.factories import CharacterSheetFactory
-
-        self.target = ObjectDBFactory(db_key="EquipWalkMockTarget")
-        self.sheet = CharacterSheetFactory(character=self.target)
-
-    def test_mock_check_type_does_not_raise_and_no_equipment(self) -> None:
-        from unittest.mock import MagicMock
-
-        from world.checks.services import collect_check_modifiers
-
-        mock_check_type = MagicMock()
-        breakdown = collect_check_modifiers(self.sheet, mock_check_type)
-        equipment = [
-            c for c in breakdown.contributions if c.source_kind == ModifierSourceKind.EQUIPMENT
-        ]
-        self.assertEqual(equipment, [])
-        self.assertEqual(breakdown.total, 0)

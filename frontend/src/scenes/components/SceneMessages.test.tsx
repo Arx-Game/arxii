@@ -88,26 +88,6 @@ describe('SceneMessages', () => {
     spy.mockRestore();
   });
 
-  it('calls onAddTarget when the avatar is double-clicked (#4128: the name is in the line)', () => {
-    const onAddTarget = vi.fn();
-    const interactions = [
-      makeInteraction({ id: 1, persona: { id: 10, name: 'Alice' } }),
-      makeInteraction({ id: 2, persona: { id: 20, name: 'Bob' } }),
-    ];
-
-    render(
-      <Wrapper>
-        <SceneMessages sceneId="1" filteredInteractions={interactions} onAddTarget={onAddTarget} />
-      </Wrapper>
-    );
-
-    const avatars = screen.getAllByTestId('pose-avatar');
-    // First line is Alice's
-    fireEvent.doubleClick(avatars[0]);
-
-    expect(onAddTarget).toHaveBeenCalledWith('Alice');
-  });
-
   it('renders filtered interactions when provided', () => {
     const interactions = [
       makeInteraction({ id: 1, content: 'First message', persona: { id: 10, name: 'Alice' } }),

@@ -24,7 +24,7 @@ export function MyTenureSelect({ value, onChange, label = 'Sender' }: Props) {
         onValueChange={(val) => onChange(val ? Number(val) : null)}
       >
         <SelectTrigger>
-          <SelectValue placeholder="Select tenure" />
+          <SelectValue placeholder="Select character" />
         </SelectTrigger>
         <SelectContent>
           {tenures?.map((tenure) => (

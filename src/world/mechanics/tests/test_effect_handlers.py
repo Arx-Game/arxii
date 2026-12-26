@@ -125,10 +125,12 @@ class DealDamageHandlerTests(TestCase):
         result = apply_effect(self.effect, context)
         self.vitals.refresh_from_db()
         assert result.applied is True
-        assert self.vitals.health == 70
+        # 30 reads as damage level 3.14, and a gap of 2.64 to a level 1 character's toughness
+        # (0.5) takes 8.6 percent off: 30 x 0.914 is 27.4.
+        assert self.vitals.health == 100 - 27
         mock_pipeline.assert_called_once_with(
             character_sheet=self.sheet,
-            damage_dealt=30,
+            damage_dealt=27,
             damage_type=self.damage_type,
             # Harm the actor does to themselves names nobody (#5664).
             source_character=None,

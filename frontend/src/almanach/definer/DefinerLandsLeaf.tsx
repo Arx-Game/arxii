@@ -252,7 +252,7 @@ export function DefinerLandsLeaf({
         ))}
       </div>
       <div className="field">
-        <label htmlFor="definer-land-prose">the land, in your words</label>
+        <label htmlFor="definer-land-prose">land description</label>
         <textarea
           id="definer-land-prose"
           className="prose"

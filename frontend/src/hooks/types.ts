@@ -46,6 +46,10 @@ export const WS_MESSAGE_TYPE = {
   CHANNEL_MESSAGE: 'channel_message',
   /** Inbound: staff deleted a channel message; drop the row (#3299). */
   CHANNEL_MESSAGE_REMOVED: 'channel_message_removed',
+  /** Inbound: slim ping: a trade of this character's changed; refetch it (#5758). */
+  TRADE_STATE: 'trade_state',
+  /** Inbound: a story message was saved; read the list and the numbers again (#5796). */
+  STORY_MESSAGES_CHANGED: 'story_messages_changed',
   /** Inbound: an environmental hazard entered a damaging stage; show the response card (#2846). */
   HAZARD_PROMPT: 'hazard_prompt',
   REQUEST_ROOM_STATE: 'request_room_state',
@@ -65,6 +69,8 @@ export const WS_MESSAGE_TYPE = {
   GM_PROMPT: 'gm_prompt',
   /** Inbound: a pose's endorsements, tags or reactions changed; refetch it (#4508). */
   INTERACTION_CHANGED: 'interaction_changed',
+  /** Inbound: the Server is about to end this session, kwargs `{message}` (#5679). */
+  SESSION_ENDED: 'session_ended',
 } as const;
 
 export type SocketMessageType = (typeof WS_MESSAGE_TYPE)[keyof typeof WS_MESSAGE_TYPE];
@@ -91,12 +97,22 @@ export const EVENNIA_CONTROL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The close reasons the server gives when the player typed `quit`: Evennia's
- * `CmdQuit` passes them to the disconnect, and the Portal sends them on the
- * close frame. `src/web/tests/test_quit_close_reason_parity.py` runs that
- * command and fails when it stops giving exactly these.
+ * The close reasons that mean the server ended the session on purpose, so the
+ * client leaves the game and does not reconnect: the player typed `quit`, or
+ * staff typed `boot` or `ban` (#5679). The Portal sends the reason on the close
+ * frame. `src/web/tests/test_quit_close_reason_parity.py` reads the server's
+ * reasons and fails when they are not exactly these.
  */
-export const SERVER_QUIT_CLOSE_REASONS: ReadonlySet<string> = new Set(['quit', 'quit/all']);
+export const SERVER_QUIT_CLOSE_REASONS: ReadonlySet<string> = new Set([
+  'quit',
+  'quit/all',
+  'boot',
+  'boot/sid',
+  'ban',
+]);
+
+/** The ones that end a single session. The others end every session of the account. */
+export const ONE_SESSION_CLOSE_REASONS: ReadonlySet<string> = new Set(['quit', 'boot/sid']);
 
 export interface GameMessage {
   content: string;
@@ -135,7 +151,7 @@ export interface FeedNote {
   /** The line names a roll's result, so it waits for the wheel that decides the roll (#5373). */
   rollResult?: boolean;
   /**
-   * The note carries the "Settle your aura" button (#5124): the writer's own confirmation
+   * The note carries the "Settle the aura" button (#5124): the writer's own confirmation
    * that a reflection is recorded. Local to this client; nobody else is told.
    */
   settle?: boolean;
@@ -332,6 +348,8 @@ export interface ChargeBlock {
 export type PlacedRoomObject = RoomStateObject & { dbref: string };
 
 export interface RoomStatePayload {
+  /** The character whose room this is; a socket ignores another character's (#5759). */
+  character_name?: string;
   room: PlacedRoomObject;
   /** Server revision used to reject stale same-socket snapshots. */
   state_epoch?: string;
@@ -367,7 +385,8 @@ export interface SceneSummary {
   id: number;
   name: string;
   description: string;
-  is_owner: boolean;
+  /** Whether the server lets the viewer run this scene and end it: staff, its GM, its owner (#5778). */
+  viewer_can_gm?: boolean;
   has_unseen_observer: boolean;
   /** Whether the viewing character has entered this scene (#3867); false until their first line. */
   viewer_entered?: boolean;

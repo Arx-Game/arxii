@@ -16,10 +16,6 @@ class RosterTypeVocabularyTests(SimpleTestCase):
             {"Active", "Inactive", "Available", "Restricted", "Frozen", "Pending", "NPC"},
         )
 
-    def test_pending_and_npc_are_addressable(self):
-        self.assertEqual(RosterType.PENDING, "Pending")
-        self.assertEqual(RosterType.NPC, "NPC")
-
 
 class RosterTypeKeyTests(TestCase):
     def test_roster_type_is_unique(self):

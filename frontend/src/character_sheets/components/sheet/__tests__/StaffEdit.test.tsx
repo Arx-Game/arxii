@@ -145,10 +145,12 @@ const OPTIONS = {
 };
 
 function sheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
+  const blank = makeCharacterSheet();
   return makeCharacterSheet({
     can_edit: true,
     staff_edit: STORED,
     identity: {
+      ...blank.identity,
       name: 'Kathryn',
       fullname: 'Kathryn',
       concept: '',
@@ -167,14 +169,23 @@ function sheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPa
       worship: null,
     },
     appearance: {
+      ...blank.appearance,
       height_inches: null,
       height_band: '',
       build: null,
       description: '',
       unknown_lines: [],
     },
-    story: { background: 'Raised at the quay.', origin_slots: [] },
-    actor_sheet: { enemy_public_line: '', introductions: [] },
+    story: {
+      ...blank.story,
+      background: 'Raised at the quay.',
+      origin_slots: [],
+    },
+    actor_sheet: {
+      ...blank.actor_sheet,
+      enemy_public_line: '',
+      introductions: [],
+    },
     ...overrides,
   });
 }

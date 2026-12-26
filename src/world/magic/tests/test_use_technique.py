@@ -213,8 +213,11 @@ class UseTechniqueBasicTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # One table row, so every gap reads it: the base cost of 8 is halved to 4.
-        AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("0.5"))
+        # Her control is past the lowest gap row (-4), which is repriced at x0.5: the base cost
+        # of 8 is halved to 4.
+        lowest = AnimaCostMultiplier.objects.get(gap=-4)
+        lowest.multiplier = Decimal("0.5")
+        lowest.save()
         cls.technique = TechniqueFactory(
             intensity=5,
             control=10,

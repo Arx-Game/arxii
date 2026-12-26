@@ -724,7 +724,7 @@ class TwoGiftsOneProperty(_TheCellar):
         told = self.web(self.ondrelle, "dodge_settings", technique_id=other.pk)
 
         self.assertFalse(told.detail.success)
-        self.assertEqual(told.detail.message, "None of your techniques that dodge is that one.")
+        self.assertEqual(told.detail.message, "That is not one of your techniques that can dodge.")
 
 
 class DodgingIntoSoulfray(_TheCellar):

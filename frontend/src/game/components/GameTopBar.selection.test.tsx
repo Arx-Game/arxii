@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const connectMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
-    connect: connectMock,
+    reconnect: connectMock,
     send: vi.fn(),
     disconnectAll: vi.fn(),
     executeAction: vi.fn(),

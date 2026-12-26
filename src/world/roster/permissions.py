@@ -6,7 +6,7 @@ from rest_framework import permissions
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from world.roster.models import RosterTenure, TenureMedia
+from world.roster.models import RosterApplication, RosterTenure, TenureMedia
 from world.roster.services.gallery import can_manage_gallery, entry_of
 
 
@@ -117,6 +117,15 @@ class CanApproveApplications(permissions.BasePermission):
         except ObjectDoesNotExist:
             return False
         return player_data.can_approve_applications()
+
+
+class IsApplicant(permissions.IsAuthenticated):
+    """Allow only the player who filed the application; staff answer it, they never withdraw it."""
+
+    message = "Only the player who applied can withdraw an application."
+
+    def has_object_permission(self, request: Request, view: APIView, obj: object) -> bool:
+        return isinstance(obj, RosterApplication) and obj.player_data.account_id == request.user.pk
 
 
 class CanManageGallery(permissions.BasePermission):

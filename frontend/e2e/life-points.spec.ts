@@ -85,7 +85,7 @@ test.describe('the CG points beside the life', () => {
 
     // The right-hand panel is the one every stage shows (#5148): its "CG points" row is
     // the page's total, and the life's choices are listed under it.
-    const panel = page.getByRole('complementary', { name: 'Marginalia' });
+    const panel = page.getByRole('complementary', { name: 'Notes' });
     const ledger = panel.locator('section.ledger');
     const total = () =>
       panel.locator('.record-rail .row', { hasText: 'CG points' }).locator('dd').textContent();
@@ -210,7 +210,7 @@ test.describe('the CG points beside the life', () => {
     await expect(page.getByRole('heading', { name: 'Background', exact: true })).toBeVisible();
     await expect(box).toHaveAttribute(
       'placeholder',
-      /^You can write an optional description .* listed as their Background on the character sheet\.$/
+      'Optional. Shown as Background on the character sheet.'
     );
     await expect(box).toHaveAttribute('maxlength', '4000');
 

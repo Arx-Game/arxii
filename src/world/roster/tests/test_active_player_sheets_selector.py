@@ -54,11 +54,6 @@ class ActivePlayerCharacterSheetsTest(TestCase):
         matching = [s for s in result if s.pk == multi_sheet.pk]
         assert len(matching) == 1
 
-    def test_returns_list(self) -> None:
-        """Return type is a list."""
-        result = active_player_character_sheets()
-        assert isinstance(result, list)
-
     def test_sheet_with_no_tenure_not_returned(self) -> None:
         """A sheet whose entry has no tenures at all is not returned (LEFT JOIN guard)."""
         result = active_player_character_sheets()

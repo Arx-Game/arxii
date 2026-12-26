@@ -120,7 +120,7 @@ function SelectionDetails({
     <div>
       <PlateHead as="div">{selected ? selected.level_display : (landless?.tier ?? '')}</PlateHead>
       <div className="mt-1 flex items-center gap-1">
-        <h3 className="theme-heading text-lg font-semibold [font-variant:small-caps]">
+        <h3 className="theme-heading text-lg font-semibold">
           {(selected ? selected.name : landless?.name) || 'Unnamed'}
         </h3>
         {above && onUp && (
@@ -141,7 +141,7 @@ function SelectionDetails({
       {stationWord && (
         <p className="mt-1 text-xs uppercase tracking-wide text-muted-foreground">{stationWord}</p>
       )}
-      <p className="mt-1 font-body text-sm italic text-muted-foreground">
+      <p className="mt-1 font-serif text-sm italic text-muted-foreground">
         {selected
           ? `${selected.holder_name || 'Unclaimed'} · ${selected.pips.length} pips`
           : 'holds nothing'}
@@ -273,7 +273,7 @@ export function RegionMapPanel({
             </div>
           )}
           <p
-            className="mb-4 font-body text-xs italic text-muted-foreground"
+            className="mb-4 font-serif text-xs italic text-muted-foreground"
             data-testid="map-view-anchor"
           >
             {anchorCaption}
@@ -291,7 +291,7 @@ export function RegionMapPanel({
           ) : (
             <div>
               <PlateHead as="div">Open ground</PlateHead>
-              <p className="mt-1 font-body text-sm italic text-muted-foreground">
+              <p className="mt-1 font-serif text-sm italic text-muted-foreground">
                 {footprintCount} domains on this map.
               </p>
             </div>

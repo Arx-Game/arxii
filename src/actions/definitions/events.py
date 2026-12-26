@@ -47,6 +47,7 @@ from actions.inputs.kinds import InputKind
 from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
+from world.events.services import is_event_host
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -57,8 +58,8 @@ if TYPE_CHECKING:
 
 
 _MSG_NO_CHARACTER = "You must have an active character with a persona to manage events."
-_MSG_WHICH_EVENT = "Which event? Provide an event id."
-_MSG_WHICH_INVITATION = "Which invitation? Provide an invitation id."
+_MSG_WHICH_EVENT = "Which event? Give its number."
+_MSG_WHICH_INVITATION = "Which invitation? Give its number."
 _MSG_HOST_OR_STAFF_ONLY = "Only the event host or staff can do that."
 
 
@@ -130,7 +131,7 @@ def parse_when(value: Any) -> datetime | str:
     from django.utils import timezone  # noqa: PLC0415
 
     if not value:
-        return "when= is required (e.g. when=2026-07-04 19:00)."
+        return "Give a time, for example when=2026-07-04 19:00."
     candidate = str(value).strip()
     tz = timezone.get_current_timezone()
     # ISO 8601 first (Python 3.11+ fromisoformat handles 'Z', offset, microseconds).
@@ -147,7 +148,10 @@ def parse_when(value: Any) -> datetime | str:
                 continue
             break
     if parsed is None:
-        return f"Could not parse when='{value}'. Use ISO (2026-07-04T19:00:00) or YYYY-MM-DD HH:MM."
+        return (
+            f"Cannot read when='{value}' as a time. "
+            "Write it as 2026-07-04 19:00 or 2026-07-04T19:00:00."
+        )
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=tz)
 
 
@@ -171,20 +175,6 @@ def _create_preflight_error(name: Any, location_id: Any, scheduled_real_time: An
     return None
 
 
-def _is_host(account: Any, event: Event) -> bool:
-    """True if *account* owns an active persona that hosts *event*.
-
-    Mirrors ``IsEventHostOrStaff``'s host check: an account is a host when one
-    of its active roster entries backs a host persona of the event.
-    """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
-
-    active_entries = RosterEntry.objects.for_account(account)
-    return event.hosts.filter(
-        persona__character_sheet__roster_entry__in=active_entries,
-    ).exists()
-
-
 def _is_host_or_gm(account: Any, event: Event) -> bool:
     """True if *account* is a host, a scene GM of the event, or staff.
 
@@ -194,7 +184,7 @@ def _is_host_or_gm(account: Any, event: Event) -> bool:
     """
     if account.is_staff:
         return True
-    if _is_host(account, event):
+    if is_event_host(account, event):
         return True
     from world.scenes.models import Scene  # noqa: PLC0415
 
@@ -271,6 +261,7 @@ class CreateEventAction(Action):
                 is_public=kwargs.get("is_public", True),
                 scheduled_ic_time=kwargs.get("scheduled_ic_time"),
                 time_phase=kwargs.get("time_phase", TimePhase.DAY),
+                account=actor.active_account,
             )
         except EventError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -323,7 +314,7 @@ class ScheduleEventAction(_HostLifecycleAction):
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
-        if account is None or not (_is_host(account, event) or _is_staff(account)):
+        if account is None or not (is_event_host(account, event) or _is_staff(account)):
             return ActionResult(success=False, message=_MSG_HOST_OR_STAFF_ONLY)
         try:
             schedule_event(event)
@@ -360,10 +351,10 @@ class StartEventAction(_HostLifecycleAction):
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
-        if account is None or not (_is_host(account, event) or _is_staff(account)):
+        if account is None or not (is_event_host(account, event) or _is_staff(account)):
             return ActionResult(success=False, message=_MSG_HOST_OR_STAFF_ONLY)
         try:
-            start_event(event)
+            start_event(event, account=account)
         except EventError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
@@ -437,7 +428,7 @@ class CancelEventAction(_HostLifecycleAction):
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
-        if account is None or not (_is_host(account, event) or _is_staff(account)):
+        if account is None or not (is_event_host(account, event) or _is_staff(account)):
             return ActionResult(success=False, message=_MSG_HOST_OR_STAFF_ONLY)
         try:
             cancel_event(event)
@@ -502,13 +493,13 @@ class InviteToEventAction(Action):
         if sum(kwargs.get(name) is not None for name in ("persona", "org", "society")) > 1:
             return ActionResult(
                 success=False,
-                message="Provide exactly one invite target: persona=, org=, or society=.",
+                message="Invite one at a time with persona=, org=, or society=.",
             )
         account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
-        if account is None or not (_is_host(account, event) or _is_staff(account)):
+        if account is None or not (is_event_host(account, event) or _is_staff(account)):
             return ActionResult(success=False, message="Only the event host or staff can invite.")
         target_type = kwargs.get("target_type")
         target_id = kwargs.get("target_id")
@@ -524,16 +515,22 @@ class InviteToEventAction(Action):
         if target_model is None:
             return ActionResult(
                 success=False,
-                message="An invitation target is required (persona=, org=, or society=).",
+                message="Say who to invite with persona=, org=, or society=.",
             )
         # An invitation is contact: a temporary face taken off is not found (#5403).
         targets = contact_faces() if target_model is Persona else target_model
         target = get_object_or_404(targets, pk=target_id)
 
         invited_by_id = kwargs.get("invited_by_persona_id")
-        invited_by = None
         if invited_by_id is not None:
+            # A block is read against this face, so it is one of the sender's own.
             invited_by = known_persona(invited_by_id)
+            if invited_by is None or not (
+                _is_staff(account) or invited_by.pk in account.cached_persona_ids
+            ):
+                return ActionResult(success=False, message=EventError.INVITE_NOT_YOUR_FACE)
+        else:
+            invited_by = _sending_host_face(event, account)
 
         invite_fn = {
             InvitationTargetType.PERSONA: invite_persona,
@@ -546,7 +543,7 @@ class InviteToEventAction(Action):
             return ActionResult(success=False, message=EventError.INVITE_DUPLICATE)
         target_name = target.name if hasattr(target, "name") else f"#{target.pk}"
         if target_type == InvitationTargetType.PERSONA:
-            _tell_invitee(event, invitation, target, invited_by)
+            _tell_invitee(event, invitation, target)
         return ActionResult(
             success=True,
             message=f"You invite {target_name} to '{event.name}'.",
@@ -554,22 +551,35 @@ class InviteToEventAction(Action):
         )
 
 
-def _tell_invitee(
-    event: Event, invitation: EventInvitation, target: Persona, invited_by: Persona | None
-) -> None:
+def _sending_host_face(event: Event, account: Any) -> Persona | None:
+    """The host face an invitation is sent from when none is named: the sender's own, else
+    (a staff sender) the primary host's."""
+    hosts = list(
+        event.hosts.filter(persona__isnull=False).select_related("persona").order_by("-is_primary")
+    )
+    for host in hosts:
+        if host.persona_id in account.cached_persona_ids:
+            return host.persona
+    return next((host.persona for host in hosts if host.is_primary), None)
+
+
+def _tell_invitee(event: Event, invitation: EventInvitation, target: Persona) -> None:
     """Tell the invited persona's character an invitation is waiting, with the two
     replies to type. Until #3657's journey asked, an invitee learned of an
     invitation only by reading ``event show``; nothing told them (the same gap
-    the org invite had). Who invites is the ``by=`` persona when the host named
-    one, else the event's primary host."""
-    inviter = invited_by
-    if inviter is None:
-        host = event.hosts.filter(is_primary=True).select_related("persona").first()
-        inviter = host.persona if host is not None else None
+    the org invite had). An invitee who blocked or muted the sender is told nothing, and
+    the sender is not told that."""
+    from world.events.services import invitations_not_hidden  # noqa: PLC0415
+    from world.scenes.block_services import persona_player  # noqa: PLC0415
+
+    if not invitations_not_hidden([invitation], persona_player(target)):
+        return
+    inviter = invitation.invited_by
     opening = f"{inviter.name} invites you" if inviter is not None else "You are invited"
     target.character_sheet.character.msg(
-        f"{opening} to '{event.name}'. Accept with event rsvp {invitation.pk} answer=accept. "
-        f"Decline with event rsvp {invitation.pk} answer=decline."
+        f"{opening} to '{event.name}'. "
+        f"To accept, type 'event rsvp {invitation.pk} answer=accept'. "
+        f"To decline, type 'event rsvp {invitation.pk} answer=decline'."
     )
 
 
@@ -607,7 +617,7 @@ class RespondInvitationAction(Action):
 
         response = kwargs.get("response")
         if response not in InvitationResponse.values:
-            return ActionResult(success=False, message="RSVP must be 'accept' or 'decline'.")
+            return ActionResult(success=False, message="Answer with 'accept' or 'decline'.")
         try:
             respond_to_invitation(invitation, persona, response=response)
         except EventError as exc:
@@ -677,7 +687,9 @@ class CaterEventAction(Action):
             return ActionResult(success=False, message="There is no event here.")
         container = kwargs.get("container")
         if container is None:
-            return ActionResult(success=False, message="Flag which container for catering?")
+            return ActionResult(
+                success=False, message="Which container do you want to set out for catering?"
+            )
         name = container.display_name
         try:
             designate_catering_container(event, actor, container)
@@ -710,7 +722,7 @@ def _grandeur_input_error(category: Any, amount: int | None) -> str | None:
     from world.events.constants import GrandeurCategory  # noqa: PLC0415
 
     if category not in GrandeurCategory.values:
-        return "Which category — venue, entertainment, favors, or decor?"
+        return "Which category: venue, entertainment, favors, or decor?"
     if amount is None:
         return "Grandeur investment must be a positive amount."
     return None
@@ -871,6 +883,7 @@ def _render_detail(event: Event, account: Any) -> str:
         hosts,
         sheet_ids=account.played_character_sheet_ids if account else (),
         is_staff=bool(account and account.is_staff),
+        viewer=account,
     )
     if invitations:
         lines.append("|wInvitations:|n")
@@ -882,8 +895,8 @@ def _render_detail(event: Event, account: Any) -> str:
 
 @dataclass
 class ListEventsAction(Action):
-    """List the events visible to the actor's active persona, or the public ones (a listing:
-    ``event`` and ``event list``)."""
+    """The events to come and running now that the actor may see, soonest first, and their
+    own drafts (a listing: ``event`` and ``event list``)."""
 
     key: str = "list_events"
     name: str = "Events"
@@ -901,9 +914,21 @@ class ListEventsAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from django.db.models import Q  # noqa: PLC0415
+
+        from world.events.constants import EventStatus  # noqa: PLC0415
         from world.events.services import get_visible_events  # noqa: PLC0415
 
-        events = list(get_visible_events(_actor_persona(actor)).order_by("scheduled_real_time"))
+        persona = _actor_persona(actor)
+        current = Q(status__in=(EventStatus.SCHEDULED, EventStatus.ACTIVE))
+        if persona is not None:
+            current |= Q(
+                status=EventStatus.DRAFT,
+                hosts__persona__character_sheet_id=persona.character_sheet_id,
+            )
+        events = list(
+            get_visible_events(persona).filter(current).distinct().order_by("scheduled_real_time")
+        )
         if not events:
             return ActionResult(success=True, message="No events to show.")
         lines = ["|wUpcoming events:|n"]

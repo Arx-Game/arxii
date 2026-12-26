@@ -19,9 +19,8 @@
  *
  * NO accept/deny here — the in-scene `ConsentPrompt` owns the graded response
  * (plausibility band, resist effort, blacklist-actor). Clicking the toast
- * only switches to the addressed character — starting a session first if
- * none is live yet, mirroring `GameTopBar.handleSelectCharacter` — and
- * navigates to `/game`, where `ConsentPrompt`'s own per-scene poll picks the
+ * takes the tab to the addressed character (`switchTabCharacter`, as the
+ * header menu does) and navigates to `/game`, where `ConsentPrompt`'s own per-scene poll picks the
  * request up from there.
  *
  * Character resolution (#2166, documented per the plan's decision framework):
@@ -46,8 +45,8 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { setActiveSession, startSession } from '@/store/gameSlice';
+import { useAppDispatch } from '@/store/hooks';
+import { myRosterEntry, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import type { MyRosterEntry } from '@/roster/types';
@@ -71,8 +70,7 @@ function resolveTargetCharacter(
 export function ConsentAttentionNotifier() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { connect } = useGameSocket();
-  const sessions = useAppSelector((state) => state.game.sessions);
+  const { reconnect } = useGameSocket();
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
 
   const { data } = useQuery({
@@ -97,17 +95,8 @@ export function ConsentAttentionNotifier() {
         action: {
           label: 'View',
           onClick: () => {
-            if (targetEntry) {
-              if (sessions[targetEntry.name]) {
-                dispatch(setActiveSession(targetEntry.name));
-                if (!sessions[targetEntry.name].isConnected) {
-                  connect(targetEntry.name);
-                }
-              } else {
-                dispatch(startSession(targetEntry.name));
-                connect(targetEntry.name);
-              }
-            }
+            const entry = myRosterEntry((each) => each.id === targetEntry?.id);
+            if (entry) void dispatch(switchTabCharacter(entry, reconnect));
             if (window.location.pathname !== '/game') {
               navigate('/game');
             }
@@ -115,7 +104,7 @@ export function ConsentAttentionNotifier() {
         },
       });
     }
-  }, [data, myRosterEntries, sessions, dispatch, navigate, connect]);
+  }, [data, myRosterEntries, dispatch, navigate, reconnect]);
 
   return null;
 }

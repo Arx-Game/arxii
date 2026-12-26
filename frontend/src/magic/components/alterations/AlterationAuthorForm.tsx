@@ -152,12 +152,11 @@ export function AlterationAuthorForm({
 
       {/* Player description */}
       <div className="space-y-1">
-        <Label htmlFor="alteration-player-desc">How it feels to you</Label>
+        <Label htmlFor="alteration-player-desc">How it feels</Label>
         <Textarea
           id="alteration-player-desc"
           value={playerDescription}
           onChange={(e) => setPlayerDescription(e.target.value)}
-          placeholder="Describe how the alteration feels from your character's perspective…"
           rows={3}
         />
         <p className={`text-xs ${playerDescValid ? 'text-green-600' : 'text-muted-foreground'}`}>
@@ -248,8 +247,7 @@ export function AlterationAuthorForm({
 
       {!hasDrawbacks && (
         <p className="text-xs text-muted-foreground">
-          This is a cosmetic mark: it carries no drawbacks and does not hold back advancement.
-          Others see it as they see any scar.
+          A cosmetic mark has no drawbacks and does not block advancement.
         </p>
       )}
 

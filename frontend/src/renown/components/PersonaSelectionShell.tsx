@@ -20,8 +20,7 @@ interface Props {
  * (PRIMARY first, then index-0 fallback) and render their own body.
  *
  * Both panels are reached only through the character sheet's Ties section, so the
- * loading and empty arms are drawn in the sheet's voice (#3898): a quiet line, never a
- * bordered card whose whole body is an apology for an empty section.
+ * loading and empty arms are one quiet line (#3898), never a bordered card.
  */
 export function PersonaSelectionShell({ characterSheetId, children }: Props) {
   const { data: personas, isLoading: personasLoading } =
@@ -35,11 +34,11 @@ export function PersonaSelectionShell({ characterSheetId, children }: Props) {
     null;
 
   if (personasLoading) {
-    return <Ledger>Reading what they are known for…</Ledger>;
+    return <Ledger>Loading…</Ledger>;
   }
 
   if (!personas || personas.length === 0) {
-    return <Ledger>No face of theirs is known for anything yet.</Ledger>;
+    return <Ledger>No renown yet.</Ledger>;
   }
 
   return (

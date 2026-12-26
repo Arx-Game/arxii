@@ -75,8 +75,7 @@ class RegionalEventTests(TestCase):
         dials = DominionConfig.load()
         dials.population_rate_pct_per_month = 10
         dials.save()
-        # every holding's base is written at the clock's anchor, so the clock never
-        # has to read a moment before its own epoch
+        # every holding's base is written at the moment the clock was created
         self.now = timezone.now()
         GameClockFactory(anchor_real_time=self.now, time_ratio=1.0)
         for domain in Domain.objects.filter(area__realm=self.realm):

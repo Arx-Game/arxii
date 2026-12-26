@@ -653,6 +653,12 @@ class ActionRegistryTests(TestCase):
             "unlock_exit",
             "pick_lock",
             "break_exit",
+            "knock",
+            "list_visitor_entries",
+            "visit",
+            "allow_door_forcing",
+            "forbid_door_forcing",
+            "restore_room_template",
             "open_window",
             "close_window",
             # #2116 — gift/technique/thread-weaving acquisition surface.

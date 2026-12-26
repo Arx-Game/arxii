@@ -22,10 +22,8 @@ import {
   EntryDoors,
   EntryList,
   Marginalia,
-  Note,
   Paragraphs,
   RecordRail,
-  stageEyebrow,
 } from '../folio';
 import {
   useBeginnings,
@@ -117,9 +115,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
   if (!draft.selected_area) {
     return (
       <>
-        <p className="ledger-line">Please select a starting area first.</p>
+        <p className="ledger-line">No starting realm chosen.</p>
         <button type="button" className="btn-quiet" onClick={() => onStageSelect(Stage.ORIGIN)}>
-          Go to Origin Selection
+          Go to Origin
         </button>
       </>
     );
@@ -262,18 +260,12 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
 
   const rail = (
     <>
-      <RecordRail
-        rows={[...record.head, record.points]}
-        ledger={stageEyebrow(draft.current_stage)}
-      />
-      <Marginalia id="note-heritage">
-        {perspectives && perspectives.length > 0 ? (
+      <RecordRail rows={[...record.head, record.points]} />
+      {perspectives && perspectives.length > 0 && (
+        <Marginalia id="note-heritage">
           <PerspectivesPanel perspectives={perspectives} />
-        ) : (
-          // PLACEHOLDER: Apostate rewrite
-          <Note lead="Beginnings">set which species and families are open to you.</Note>
-        )}
-      </Marginalia>
+        </Marginalia>
+      )}
     </>
   );
 

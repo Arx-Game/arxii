@@ -18,7 +18,7 @@ from world.items.exceptions import (
 )
 from world.items.gems.constants import GemAxis
 from world.items.gems.models import Adornment, GemGrade
-from world.items.services.holding import set_item_holder
+from world.items.services.holding import hand_item_over
 from world.items.services.usage import destroy_consumed_item_instance
 
 if TYPE_CHECKING:
@@ -157,7 +157,7 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
             return PryResult(shattered=True, freed_gem=None, worth_removed=worth)
 
         adornment.delete()  # remove the setting; the stone survives
-        set_item_holder(gem_instance, crafter_character_sheet)
+        hand_item_over(gem_instance, crafter_character_sheet, event=None)
         return PryResult(shattered=False, freed_gem=gem_instance, worth_removed=worth)
 
 

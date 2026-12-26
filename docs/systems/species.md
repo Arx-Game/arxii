@@ -264,7 +264,8 @@ Sun vulnerability is a graded continuum, not a boolean:
 - **`services.reconcile_sunlight_exposure(character, room)`** — syncs the
   staged Sunlight Exposure condition (Sun-Struck / Burning / Searing;
   impairment below Burning, stage-level fixed radiant DoT at Burning+) to the
-  computed severity, with an IC-age escalation bonus for sustained exposure.
+  computed severity, with an escalation bonus for sustained exposure: the in-game time the
+  clock ran since the condition began (`game_clock.services.get_ic_elapsed`).
   Triggers: movement (typeclass hook), the `species.sun_reconcile` cron
   (5-min, DRAIN — stationary dawn pickup), and equip/position-change hooks via
   `reconcile_sun_exposure_safely`.
@@ -272,11 +273,17 @@ Sun vulnerability is a graded continuum, not a boolean:
   exits to the nearest shade-safe room (non-public wins ties); the AFK guard
   (`world.conditions.hazard_prompt`, `HazardResponseState`) prompts once on a
   damaging stage and auto-flees after the second unanswered damage instance.
-  Player answers are the `hazard_endure` / `hazard_retreat` actions.
+  Player answers are the `hazard_endure` / `hazard_retreat` actions. Enduring stamps
+  `HazardResponseState.endured_until` `ENDURE_IC_HOURS` in-game hours on, through
+  `game_clock.services.get_real_time_after_ic_delay`, so it works while the clock is
+  paused (#5712). The answer counts until then; afterwards the guard is back and counts
+  damage anew.
 - **CG gate** — `species_innate_distinction_ids(species)` backs the draft
   validator: an innately-granted distinction is unselectable as a choice.
 - Tuning constants (all PLACEHOLDER) live in `sun_constants.py`. Headline
-  invariants are named tests in `world/species/tests/`.
+  invariants are `test_the_five_promises_hold` in
+  `integration_tests/fuzz/test_sky_exposure_properties.py`; the sweeps that run the sun and
+  the moon are walked in `integration_tests/test_the_sky_over_her_journeys.py`.
 
 ### Hierarchy Design
 

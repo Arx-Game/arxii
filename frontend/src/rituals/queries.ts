@@ -8,6 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInAPage } from '@/lib/pageReads';
 import * as api from './api';
 import type {
   AnimaRitualPatchBody,
@@ -54,6 +55,8 @@ export function useRituals() {
   return useQuery({
     queryKey: ritualKeys.list(),
     queryFn: () => api.getRituals(),
+    // The forms list what the character holds and belongs to, which play changes (#5765).
+    refetchOnMount: 'always',
     throwOnError: true,
   });
 }
@@ -179,6 +182,8 @@ export function useAnswerAnimaRitual() {
  * Matches the polling cadence used in magic/queries.ts for active-state checks.
  */
 export function useRitualSessionInbox() {
+  // The header's badge reads this too, and never throws (`lib/pageReads`).
+  const inAPage = useInAPage();
   // Inbox is consumed by a header badge rendered on every page, so without
   // an auth guard it polls /api/magic/rituals/sessions/ unconditionally,
   // gets 403 on the login page, and `throwOnError` blows the page up via
@@ -190,7 +195,7 @@ export function useRitualSessionInbox() {
     enabled: !!account,
     staleTime: 5_000,
     refetchInterval: 5_000,
-    throwOnError: true,
+    throwOnError: inAPage,
   });
 }
 

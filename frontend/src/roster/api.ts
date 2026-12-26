@@ -68,15 +68,25 @@ export async function postSelectEntry(entryId: number | null): Promise<SelectedE
   return res.json();
 }
 
-/** The server's own refusal text, when the response body carries one (#3996). */
+/** A sentence that stands alone or first in a list, the two ways the server sends one. */
+function firstSentence(value: unknown): string | null {
+  const first: unknown = Array.isArray(value) ? value[0] : value;
+  return typeof first === 'string' ? first : null;
+}
+
+/**
+ * The server's own refusal text, when the response body carries one (#3996). A refused
+ * field sends its sentence under the field's name, beside no `detail` or `message` (#5751).
+ */
 async function refusalMessage(res: Response, fallback: string): Promise<string> {
   try {
     const body: unknown = await res.json();
-    if (Array.isArray(body) && typeof body[0] === 'string') return body[0];
+    if (Array.isArray(body)) return firstSentence(body) ?? fallback;
     if (body && typeof body === 'object') {
-      const record = body as Record<string, unknown>;
-      for (const key of ['detail', 'message']) {
-        if (typeof record[key] === 'string') return record[key] as string;
+      const { detail, message, code: _code, ...fields } = body as Record<string, unknown>;
+      for (const value of [detail, message, ...Object.values(fields)]) {
+        const sentence = firstSentence(value);
+        if (sentence) return sentence;
       }
     }
   } catch {
@@ -184,6 +194,16 @@ export async function postRosterApplication(
     body: JSON.stringify({ message }),
   });
   if (!res.ok) {
-    throw new Error(`Failed to send application for character ${id}`);
+    throw new Error(await refusalMessage(res, 'Could not send the application.'));
+  }
+}
+
+/** Take back the player's own pending application, which frees its slot (#5751). */
+export async function postWithdrawApplication(applicationId: number): Promise<void> {
+  const res = await apiFetch(`/api/roster/applications/${applicationId}/withdraw/`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    throw new Error(await refusalMessage(res, 'Could not withdraw the application.'));
   }
 }

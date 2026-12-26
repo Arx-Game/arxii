@@ -8,13 +8,13 @@ out-of-scope returns ``[]``), payload computed by ``visible_markings_for``.
 from __future__ import annotations
 
 from django.test import TestCase
-from rest_framework.test import APIClient
 
 from evennia_extensions.factories import (
     AccountFactory,
     CharacterFactory,
     ObjectDBFactory,
 )
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -38,7 +38,7 @@ from world.roster.factories import (
 )
 
 
-class VisibleMarkingsAPITests(TestCase):
+class VisibleMarkingsAPITests(ApiClientMixin, TestCase):
     def setUp(self) -> None:
         self.room = ObjectDBFactory(
             db_key="MarkingsRoom",
@@ -74,15 +74,11 @@ class VisibleMarkingsAPITests(TestCase):
             kind=MarkingKind.TATTOO,
             name="a coiled serpent tattoo",
         )
-        self.client = APIClient()
 
-    def _get(self, observer_pk: int, character_pk: int | None = None):
-        """GET the markings of ``character_pk`` (default A) as the tab playing ``observer_pk``."""
+    def _get(self, observer, character_pk: int | None = None):
+        """GET the markings of ``character_pk`` (default A) as ``observer``."""
         target = self.character_a.pk if character_pk is None else character_pk
-        return self.client.get(
-            f"/api/items/visible-markings/?character={target}",
-            headers={"X-Character-ID": str(observer_pk)},
-        )
+        return self.api_as(observer).get(f"/api/items/visible-markings/?character={target}")
 
     def _wear_shirt(self) -> None:
         template = ItemTemplateFactory(name="MarkingsShirt")
@@ -104,33 +100,28 @@ class VisibleMarkingsAPITests(TestCase):
         category = ConditionCategoryFactory(conceals_from_perception=True)
         template = ConditionTemplateFactory(category=category)
         ConditionInstanceFactory(target=self.character_a, condition=template)
-        self.client.force_authenticate(user=self.account_b)
-        response = self._get(self.character_b.pk)
+        response = self._get(self.character_b)
         assert response.status_code == 200
         assert response.json() == []
-        absent = self._get(self.character_b.pk, character_pk=999999999)
+        absent = self._get(self.character_b, character_pk=999999999)
         assert absent.status_code == response.status_code
         assert absent.json() == response.json()
         register_detection(self.character_b.character_sheet, self.character_a)
-        names = {row["name"] for row in self._get(self.character_b.pk).json()}
+        names = {row["name"] for row in self._get(self.character_b).json()}
         assert "a coiled serpent tattoo" in names
-        self.client.force_authenticate(user=self.account_a)
-        names = {row["name"] for row in self._get(self.character_a.pk).json()}
+        names = {row["name"] for row in self._get(self.character_a).json()}
         assert "a coiled serpent tattoo" in names
 
     def test_same_room_observer_sees_bare_marking(self):
-        self.client.force_authenticate(user=self.account_b)
-        response = self._get(self.character_b.pk)
+        response = self._get(self.character_b)
         assert response.status_code == 200
         names = [row["name"] for row in response.json()]
         assert "a coiled serpent tattoo" in names
 
     def test_clothing_conceals_from_observer_but_not_self(self):
         self._wear_shirt()
-        self.client.force_authenticate(user=self.account_b)
-        assert self._get(self.character_b.pk).json() == []
-        self.client.force_authenticate(user=self.account_a)
-        names = [row["name"] for row in self._get(self.character_a.pk).json()]
+        assert self._get(self.character_b).json() == []
+        names = [row["name"] for row in self._get(self.character_a).json()]
         assert "a coiled serpent tattoo" in names
 
     def test_different_room_returns_empty(self):
@@ -139,5 +130,4 @@ class VisibleMarkingsAPITests(TestCase):
             db_typeclass_path="typeclasses.rooms.Room",
         )
         self.character_b.location = elsewhere
-        self.client.force_authenticate(user=self.account_b)
-        assert self._get(self.character_b.pk).json() == []
+        assert self._get(self.character_b).json() == []

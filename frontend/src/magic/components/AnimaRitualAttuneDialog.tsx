@@ -97,7 +97,7 @@ export function AnimaRitualAttuneDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" {...NO_DESCRIPTION}>
         <DialogHeader>
-          <DialogTitle>Attune your ritual</DialogTitle>
+          <DialogTitle>Attune the ritual</DialogTitle>
         </DialogHeader>
 
         {errorMessage && (

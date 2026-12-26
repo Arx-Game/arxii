@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchMail, sendMail, searchTenures, markMailRead, fetchUnreadMailCount } from './api';
 import type { PlayerMail, MailFormData, RosterTenureOption } from './types';
 import type { PaginatedResponse } from '@/shared/types';
@@ -18,10 +18,17 @@ export function useMailQuery(page: number) {
   });
 }
 
-export function useSendMail() {
-  return useMutation({
+/**
+ * Sends the letter that is written under `letter`. `isOnItsWay` is true in every form that shows
+ * that letter, also in one opened after it was sent, until the server answers.
+ */
+export function useSendMail(letter: string) {
+  const mutationKey = ['mail', 'send', letter];
+  const { mutateAsync } = useMutation({
+    mutationKey,
     mutationFn: (data: MailFormData) => sendMail(data),
   });
+  return { sendMail: mutateAsync, isOnItsWay: useIsMutating({ mutationKey }) > 0 };
 }
 
 export function useTenureSearch(term: string) {

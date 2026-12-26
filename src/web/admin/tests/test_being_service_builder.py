@@ -3,8 +3,9 @@ facets and pledge types, written together with their context."""
 
 from pathlib import Path
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -13,6 +14,10 @@ from web.admin.tests.test_distinction_builder import (
     emitted_classes,
     reachable_css,
     stylesheet_hrefs,
+)
+from world.conditions.factories import (
+    ConditionInstanceFactory,
+    ConditionModifierEffectFactory,
 )
 from world.contributors.factories import ContentContributorFactory
 from world.distinctions.factories import DistinctionEffectFactory
@@ -188,6 +193,19 @@ class ServiceBuilderPageTests(ServiceBuilderTestCase):
                 category__name=FAVOR_INVOCATION_CATEGORY_NAME, target_being=self.being
             ).exists()
         )
+
+    @tag("regression")
+    def test_a_faded_condition_is_not_counted_as_active(self) -> None:
+        """Regression for a condition worn down to nothing that the table still counted."""
+        self.body()
+        target = ModifierTarget.objects.get(
+            category__name=FAVOR_INVOCATION_CATEGORY_NAME, target_being=self.being
+        )
+        effect = ConditionModifierEffectFactory(modifier_target=target)
+        ConditionInstanceFactory(condition=effect.condition)
+        ConditionInstanceFactory(condition=effect.condition, resolved_at=timezone.now())
+
+        self.assertIn("1 active now", self.body())
 
     def test_the_favor_modifiers_table_lists_a_distinction_effect(self) -> None:
         self.body()

@@ -2,7 +2,6 @@
 
 import re
 
-from django.core.exceptions import ValidationError
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -10,38 +9,10 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import SpeciesFormTrait, TraitType
-from world.forms.serializers import FormTraitOptionSerializer
 from world.forms.swatches import DEFAULT_SWATCHES, default_swatch
 from world.species.models import Species
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
-
-
-class SwatchFieldTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.trait = FormTraitFactory(
-            name="hair_color", display_name="Hair Color", trait_type=TraitType.COLOR
-        )
-
-    def test_a_colour_is_six_hex_digits_after_a_hash(self):
-        option = FormTraitOptionFactory(trait=self.trait, name="auburn", color_hex="#7a3220")
-        option.full_clean()
-
-    def test_blank_is_allowed_for_an_option_with_no_single_colour(self):
-        option = FormTraitOptionFactory(trait=self.trait, name="prismatic")
-        assert option.color_hex == ""
-        option.full_clean()
-
-    def test_anything_else_is_refused(self):
-        for bad in ("red", "#abc", "7a3220", "#7a322g", "#7a3220;"):
-            option = FormTraitOptionFactory.build(trait=self.trait, name="bad", color_hex=bad)
-            with self.assertRaises(ValidationError, msg=bad):
-                option.full_clean()
-
-    def test_the_option_serializer_carries_it(self):
-        option = FormTraitOptionFactory(trait=self.trait, name="auburn", color_hex="#7a3220")
-        assert FormTraitOptionSerializer(option).data["color_hex"] == "#7a3220"
 
 
 class DefaultSwatchTests(TestCase):

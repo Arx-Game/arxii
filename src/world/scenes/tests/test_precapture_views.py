@@ -100,7 +100,7 @@ class PrecaptureConsentRequestViewSetTestCase(APITestCase):
 
     def setUp(self):
         self.owner_account = AccountFactory()
-        _owner_char, _owner_sheet, self.room = _setup_owner_with_character(
+        owner_char, _owner_sheet, self.room = _setup_owner_with_character(
             self.owner_account, "Salon"
         )
         self.scene = SceneFactory(room=self.room, is_active=True)
@@ -120,10 +120,11 @@ class PrecaptureConsentRequestViewSetTestCase(APITestCase):
             persona=absent_sheet.primary_persona,
             writer_account=self.absent_account,
             scene=None,
+            room=self.room.room_profile,
         )
         _backdate(self.pose, timezone.now() - timedelta(minutes=10))
 
-        capture_prescene_interactions(self.scene, self.room)
+        capture_prescene_interactions(self.scene, self.room, owner_char)
         self.request_row = PrecaptureConsentRequest.objects.get(
             scene=self.scene, account=self.absent_account
         )

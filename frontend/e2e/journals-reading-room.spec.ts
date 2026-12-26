@@ -272,7 +272,7 @@ async function mockApi(page: Page, viewerIsIlsavet: boolean, staff = false): Pro
       if (author) list = list.filter((r) => String(r.author) === author);
       if (about) list = list.filter((r) => String(r.about) === about);
       // `visited_at` null is a first-time reader: the panel still counts what is new,
-      // and "Since your last visit" leaves the stream unnarrowed (see SearchPanel).
+      // and "Since last visit" leaves the stream unnarrowed (see SearchPanel).
       await route.fulfill({
         json: {
           count: list.length,
@@ -324,7 +324,7 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     // Collapsed: no actions, no tags.
     await expect(page.getByText('Praise')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Your journal' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Own journal' })).toBeVisible();
     // The first stream request marks the visit, and only the first.
     const listCalls = requests.filter((r) => r.startsWith('GET /api/journals/entries/?'));
     expect(listCalls[0]).toContain('mark_visit=1');
@@ -347,7 +347,7 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page.getByText('Find a writer')).toBeVisible();
-    await expect(page.getByText(/Since your last visit/)).toContainText('4');
+    await expect(page.getByText(/Since last visit/)).toContainText('4');
     await expect(page.getByText('Post mortems')).toBeVisible();
     await expect(page.getByText('Black journals only')).toHaveCount(0);
     await expect(page.getByRole('table')).toBeVisible();
@@ -386,21 +386,21 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     await expect(page.getByRole('button', { name: /^About Corvin Ashe/ }).first()).toBeVisible();
     // The reverse pill carries the reverse cut's total (one entry, "Third correction",
     // is about sheet 20), matching the demo's "Written about her · 1".
-    await expect(page.getByRole('button', { name: 'Written about them · 1' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Written about them 1' })).toBeVisible();
     await expect(page.getByText('Third correction')).toHaveCount(0);
     // The plate stands alone as the header: no page-level "Journals" heading, and
-    // none of the stream's Search/Write/Your journal row above it.
+    // none of the stream's Search/Write/Own journal row above it.
     await expect(page.getByRole('heading', { name: 'Journals' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Search' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Write', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Your journal' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Own journal' })).toHaveCount(0);
     await shot(page, '2-writer');
   });
 
   test('your journal', async ({ page }) => {
     await mockApi(page, true);
     await page.goto('/journals?mine=1');
-    await expect(page.getByText('Your journal')).toBeVisible();
+    await expect(page.getByText('Journal', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reveal' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remain sealed' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Rivals only' })).toBeVisible();
@@ -413,13 +413,13 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
     await mockApi(page, true);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).first().click();
-    await expect(page.getByRole('button', { name: 'White journal · Public' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Black journal · Private' })).toBeVisible();
-    await expect(page.getByText('After your death')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'White journal Public' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Black journal Private' })).toBeVisible();
+    await expect(page.getByText('After death')).toHaveCount(0);
     await expect(page.getByText(/rewarded entries left this week/)).toBeVisible();
     await expect(page.getByText(/Read by anyone/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Black journal · Private' }).click();
-    await expect(page.getByText('After your death')).toBeVisible();
+    await page.getByRole('button', { name: 'Black journal Private' }).click();
+    await expect(page.getByText('After death')).toBeVisible();
     await shot(page, '5-desk-black');
   });
 

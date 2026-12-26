@@ -29,6 +29,7 @@ from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import (
     SocialConsentBlacklist,
     SocialConsentCategoryRule,
+    SocialConsentPreference,
     SocialConsentWhitelist,
 )
 from world.items.models import ItemInstance
@@ -96,8 +97,7 @@ class ManufacturingAScandal(JourneyCase):
 
         told = self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
         self.assertIn(
-            "Hobb has not opened themselves to being antagonised. You can't manufacture a "
-            "scandal against them.",
+            "Hobb has not agreed to be antagonised. You cannot make up a scandal about them.",
             told,
         )
         self.assertFalse(Secret.objects.filter(subject_sheet=self.hobb.sheet_data).exists())
@@ -107,7 +107,7 @@ class ManufacturingAScandal(JourneyCase):
             self.telnet(self.hobb, "consent category antagonism=everyone"),
         )
         told = self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
-        self.assertIn("You mint a scandal against Hobb. Now to make it stick.", told)
+        self.assertIn("You make up a scandal about Hobb.", told)
         scandal = Secret.objects.get(subject_sheet=self.hobb.sheet_data)
         self.assertEqual(scandal.provenance, SecretProvenance.ACCUSATION)
         self.assertEqual(scandal.content, "he waters the wine")
@@ -117,7 +117,7 @@ class ManufacturingAScandal(JourneyCase):
             "'he stole it' not found.", self.telnet(self.ysmay, "accuse/crime Hobb = he stole it")
         )
         self.assertIn(
-            "Accuse them of what? (say the claim)",
+            "Say what you accuse them of.",
             self.telnet(self.ysmay, "accuse/crime Hobb = theft :"),
         )
         self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime = theft : he stole it"))
@@ -127,8 +127,8 @@ class ManufacturingAScandal(JourneyCase):
         )
         told = self.telnet(self.ysmay, "accuse/crime Hobb = theft : he stole the chalice")
         self.assertIn(
-            "You accuse Hobb of Theft. Where that's a crime, the law will start to look their "
-            "way, until someone disproves it.",
+            "You accuse Hobb of Theft. Where that's a crime, the law will suspect them "
+            "until someone disproves it.",
             told,
         )
         claim = AccusationCrimeClaim.objects.get(secret__content="he stole the chalice")
@@ -137,13 +137,13 @@ class ManufacturingAScandal(JourneyCase):
 
     def test_the_scandal_is_his_to_dispute(self) -> None:
         self.assertIn(
-            "You hold no manufactured scandals worth disputing.",
+            "You know of no made-up scandals that you can refute.",
             self.telnet(self.hobb, "accuse/refute"),
         )
         self.assertIn("'first' not found.", self.telnet(self.hobb, "accuse/refute first"))
         self.assertIn("'3' not found.", self.telnet(self.hobb, "accuse/refute 3"))
         self.assertIn(
-            "You have no proven frame-ups.",
+            "You have no proof that anyone made up a scandal.",
             self.telnet(self.hobb, "accuse/denounce"),
         )
         self.assertIn("'x' not found.", self.telnet(self.hobb, "accuse/denounce x"))
@@ -378,11 +378,9 @@ class SettingHerTerms(JourneyCase):
             "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Cleo to romantic"),
         )
-        self.assertIn("You have no active character tenure.", self.telnet(cleo, "consent on"))
+        self.assertIn("You are not playing a character right now.", self.telnet(cleo, "consent on"))
         shade = CharacterFactory(db_key="Shade", location=self.parlor)
-        self.assertIn(
-            "You have no character identity to manage consent for.", self.telnet(shade, "consent")
-        )
+        self.assertIn("You need a character to manage consent.", self.telnet(shade, "consent"))
         self.assertFalse(SocialConsentWhitelist.objects.exists())
 
     def test_a_rule_and_the_lists(self) -> None:
@@ -438,6 +436,140 @@ class SettingHerTerms(JourneyCase):
         self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
         self.assertIn("Social actions are now allowed.", self.telnet(self.ysmay, "consent on"))
 
+    def test_the_privacy_page_shows_the_groups_and_what_each_mode_means(self) -> None:
+        self.menace.default_mode = ConsentMode.FRIENDS_WHITELIST
+        self.menace.save(update_fields=["default_mode"])
+        SocialConsentCategoryFactory(key="theft", name="Theft", parent=self.menace)
+        SocialConsentCategoryFactory(
+            key="makeover", name="Makeovers", default_mode=ConsentMode.ASK, asks_before_acting=True
+        )
+        page = self.api(self.account_of(self.ysmay))
+
+        rows = {row["key"]: row for row in page.get("/api/consent/categories/").data["results"]}
+        self.assertEqual(rows["menace"]["default_mode"], ConsentMode.FRIENDS_WHITELIST)
+        self.assertIsNone(rows["menace"]["parent"])
+        self.assertEqual(rows["theft"]["parent"], self.menace.pk)
+        self.assertTrue(rows["makeover"]["asks_before_acting"])
+        self.assertFalse(rows["romantic"]["asks_before_acting"])
+        self.assertEqual(
+            page.post(
+                "/api/consent/categories/", {"key": "new", "name": "New"}, format="json"
+            ).status_code,
+            405,
+        )
+
+        modes = page.get("/api/consent/categories/modes/").data
+        self.assertEqual({row["value"] for row in modes}, set(ConsentMode.values))
+        self.assertTrue(all(row["label"] and row["guidance"] for row in modes))
+
+    def save_first_terms(self, page, *, allowed: bool = True):
+        """The page's first save, which makes her preference row; returns the response."""
+        return page.post(
+            "/api/consent/preferences/",
+            {"tenure": tenure_of(self.ysmay).pk, "allow_social_actions": allowed},
+            format="json",
+        )
+
+    def test_the_privacy_page_reads_open_terms_until_she_saves_her_own(self) -> None:
+        hers = tenure_of(self.ysmay)
+        address = f"/api/consent/preferences/for-tenure/{hers.pk}/"
+        page = self.api(self.account_of(self.ysmay))
+        self.assertIs(page.get(address).data["allow_social_actions"], True)
+        self.assertFalse(SocialConsentPreference.objects.filter(tenure=hers).exists())
+
+        made = self.save_first_terms(page, allowed=False)
+        self.assertEqual(made.status_code, 201, made.data)
+        row = SocialConsentPreference.objects.get(tenure=hers)
+        self.assertEqual(
+            made.data, {"id": row.pk, "tenure": hers.pk, "allow_social_actions": False}
+        )
+        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
+        self.assertEqual(page.get(address).data, made.data)
+
+        # A stale page that saves "for the first time" again changes nothing.
+        self.assertEqual(self.save_first_terms(page).status_code, 400)
+        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
+
+    def test_the_privacy_page_turns_social_actions_off_and_on(self) -> None:
+        page = self.api(self.account_of(self.ysmay))
+        saved = self.save_first_terms(page).data
+        for allowed, told in ((False, "blocked"), (True, "allowed")):
+            with self.subTest(told):
+                changed = page.patch(
+                    f"/api/consent/preferences/{saved['id']}/",
+                    {"allow_social_actions": allowed},
+                    format="json",
+                )
+                self.assertEqual(changed.status_code, 200, changed.data)
+                self.assertEqual(changed.data, {**saved, "allow_social_actions": allowed})
+                self.assertIn(f"  Social actions: {told}", self.telnet(self.ysmay, "consent"))
+
+    def save_rule(self, page, preference: int, category, mode: str):
+        return page.post(
+            "/api/consent/category-rules/",
+            {"preference": preference, "category": category.pk, "mode": mode},
+            format="json",
+        )
+
+    def test_the_privacy_page_sets_and_changes_a_rule(self) -> None:
+        page = self.api(self.account_of(self.ysmay))
+        preference = self.save_first_terms(page).data["id"]
+
+        made = self.save_rule(page, preference, self.romantic, ConsentMode.ALLOWLIST)
+        self.assertEqual(made.status_code, 201, made.data)
+        row = SocialConsentCategoryRule.objects.get(preference_id=preference)
+        rule = {"id": row.pk, "preference": preference, "category": self.romantic.pk}
+        self.assertEqual(made.data, {**rule, "mode": ConsentMode.ALLOWLIST})
+        self.assertIn("    Romantic: whitelist", self.telnet(self.ysmay, "consent"))
+
+        changed = page.patch(
+            f"/api/consent/category-rules/{row.pk}/", {"mode": ConsentMode.EVERYONE}, format="json"
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data, {**rule, "mode": ConsentMode.EVERYONE})
+        self.assertIn("    Romantic: everyone", self.telnet(self.ysmay, "consent"))
+
+    def test_the_privacy_page_offers_ask_me_only_where_the_group_asks(self) -> None:
+        makeover = SocialConsentCategoryFactory(
+            key="makeover", name="Makeovers", default_mode=ConsentMode.ASK, asks_before_acting=True
+        )
+        page = self.api(self.account_of(self.ysmay))
+        preference = self.save_first_terms(page).data["id"]
+
+        refused = self.save_rule(page, preference, self.menace, ConsentMode.ASK)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("mode", refused.data)
+        allowed = self.save_rule(page, preference, makeover, ConsentMode.ASK)
+        self.assertEqual(allowed.status_code, 201, allowed.data)
+        self.assertEqual(allowed.data["mode"], ConsentMode.ASK)
+
+    def test_the_privacy_page_keeps_her_two_lists(self) -> None:
+        hers, his = tenure_of(self.ysmay), tenure_of(self.hobb)
+        page = self.api(self.account_of(self.ysmay))
+        for address, named, model in (
+            ("whitelist", "allowed_tenure", SocialConsentWhitelist),
+            ("blacklist", "blocked_tenure", SocialConsentBlacklist),
+        ):
+            with self.subTest(address):
+                entry = {"owner_tenure": hers.pk, named: his.pk, "category": self.menace.pk}
+                added = page.post(f"/api/consent/{address}/", entry, format="json")
+                self.assertEqual(added.status_code, 201, added.data)
+                row = model.objects.get(owner_tenure=hers)
+                self.assertEqual(
+                    added.data,
+                    {**added.data, **entry, "id": row.pk, f"{named}_name": his.display_name},
+                )
+                self.assertIn("Hobb", self.telnet(self.ysmay, f"consent {address} list menace"))
+                # Adding him again is the same entry, by either door.
+                self.assertEqual(
+                    page.post(f"/api/consent/{address}/", entry, format="json").data["id"], row.pk
+                )
+                self.telnet(self.ysmay, f"consent {address} add Hobb to menace")
+                self.assertEqual(model.objects.filter(owner_tenure=hers).count(), 1)
+                gone = page.delete(f"/api/consent/{address}/{row.pk}/")
+                self.assertEqual(gone.status_code, 204)
+                self.assertFalse(model.objects.filter(owner_tenure=hers).exists())
+
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class SearchingTheRoom(JourneyCase):
@@ -472,9 +604,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(roll.target_difficulty, 18)  # level 1's baseline
         self.assertIn("You search but turn up nothing.", told)
         self.assertFalse(self.held())
-        self.assertIn(
-            "You hold no leads that want researching.", self.telnet(self.ysmay, "search start")
-        )
+        self.assertIn("You have no leads to research.", self.telnet(self.ysmay, "search start"))
 
         with force_check_outcome(CheckOutcomeFactory(name="Found", success_level=1)):
             told = self.telnet(self.ysmay, "investigate")
@@ -493,7 +623,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertIn("'first' not found.", self.telnet(self.ysmay, "search start first"))
         self.assertIn("'4' not found.", self.telnet(self.ysmay, "search start 4"))
         self.assertIn(
-            "You need a research lab to run an investigation from.",
+            "You need to be in a research lab to start an investigation.",
             self.telnet(self.ysmay, "search start 1"),
         )
 
@@ -505,7 +635,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(project.owner_persona_id, persona_of(self.ysmay).pk)
         self.assertIn(f"project/check {project.pk}", told)
         self.assertIn(
-            "That trail is already under investigation; lend your checks to it.",
+            "That trail is already being investigated. Help with that investigation instead.",
             self.telnet(self.ysmay, "search start 1"),
         )
 
@@ -620,7 +750,7 @@ class GatheringTheLeavings(JourneyCase):
         evidence = self.crime("The Alley Purse")
         self.assertEqual(evidence.state, EvidenceState.AT_SCENE)
         told = self.telnet(self.ysmay, "evidence")
-        self.assertIn("Your crime's leavings, here:", told)
+        self.assertIn("Traces of your crimes here:", told)
         self.assertIn(f"  {evidence.pk}. traces of: The Alley Purse", told)
         self.assertNotIn("Evidence you hold:", told)
         # Hobb's crime it was not: he sees nothing of it and cannot be handed it by name.
@@ -640,14 +770,12 @@ class GatheringTheLeavings(JourneyCase):
         with self.roll("Fumbled", -1) as capture:
             told = self.telnet(self.ysmay, "evidence gather")
         self.assertEqual(capture.check_type.name, "Gather Evidence")
-        self.assertIn(
-            "PLACEHOLDER You paw through the scene but come away with nothing usable.", told
-        )
+        self.assertIn("You search but find no evidence you can use.", told)
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.AT_SCENE)
         self.assertEqual(self.held_objects(), [])
         with self.roll("Pocketed", 1):
             told = self.telnet(self.ysmay, "evidence gather")
-        self.assertIn("PLACEHOLDER You quietly pocket what the crime left behind.", told)
+        self.assertIn("You quietly take the evidence.", told)
         evidence = CrimeEvidence.objects.get(pk=evidence.pk)
         self.assertEqual(evidence.state, EvidenceState.GATHERED)
         self.assertEqual(evidence.item_instance.holder_character_sheet_id, self.ysmay.sheet_data.pk)
@@ -678,14 +806,12 @@ class GatheringTheLeavings(JourneyCase):
         self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence dispose 999999"))
         with self.roll("Shaken", -1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
-        self.assertIn(
-            "PLACEHOLDER You can't quite bring yourself to make it disappear cleanly.", told
-        )
+        self.assertIn("You fail to destroy the evidence.", told)
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         item_pk = evidence.item_instance_id
         with self.roll("Burned", 1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
-        self.assertIn("PLACEHOLDER The evidence is gone, as far as anyone can prove.", told)
+        self.assertIn("You destroy the evidence.", told)
         evidence = CrimeEvidence.objects.get(pk=evidence.pk)
         self.assertEqual(
             (evidence.state, evidence.item_instance_id), (EvidenceState.DISPOSED, None)
@@ -714,9 +840,7 @@ class GatheringTheLeavings(JourneyCase):
         )
         with self.roll("Pocketed", 1):
             result = self.web(self.ysmay, "gather_evidence", evidence_id=evidence.pk)
-        self.assertEqual(
-            result.detail.message, "PLACEHOLDER You quietly pocket what the crime left behind."
-        )
+        self.assertEqual(result.detail.message, "You quietly take the evidence.")
         self.assertEqual(result.detail.data, {"evidence_id": evidence.pk})
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         self.assertEqual(
@@ -729,8 +853,6 @@ class GatheringTheLeavings(JourneyCase):
         )
         with self.roll("Burned", 1):
             result = self.web(self.ysmay, "dispose_evidence", evidence_id=evidence.pk)
-        self.assertEqual(
-            result.detail.message, "PLACEHOLDER The evidence is gone, as far as anyone can prove."
-        )
+        self.assertEqual(result.detail.message, "You destroy the evidence.")
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.DISPOSED)
         self.assertEqual(self.held_objects(), [])

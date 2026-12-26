@@ -7,10 +7,10 @@ force capability, and an Application pairs force with the oil's volatile propert
 oil offers her "Set off the oil" as her action for the round.
 
 Expected values are written from the spec, never read back from the code: the oil's pool
-authors one Success-tier consequence that deals 15 fire damage, so the hunter (100 health)
-drops to 85; only enemy-allegiance opponents are ever caught, so Wren and the hired hand take
-nothing; the room is told "<persona> sets off Spilled lamp oil: 1 enemy caught."; the oil is spent
-once it goes off; a failed check sets nothing off.
+authors one Success-tier consequence that deals 15 fire damage, of which the hunter's toughness
+lets 10 through (100 health drops to 90); only enemy-allegiance opponents are ever caught, so
+Wren and the hired hand take nothing; the room is told "<persona> sets off Spilled lamp oil: 1
+enemy caught."; the oil is spent once it goes off; a failed check sets nothing off.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from world.areas.positioning.services import (
     edge_between,
     place_in_position,
 )
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import (
     CheckTypeFactory,
@@ -110,6 +111,7 @@ from world.mechanics.models import (
     PropertyDetonation,
 )
 from world.mechanics.services import volatile_object_property
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.models import Interaction, Persona
 from world.societies.factories import LegendSourceTypeFactory
@@ -126,10 +128,10 @@ from world.vitals.seeds import ensure_foundational_capabilities
 from world.vitals.services import get_vitals_consequence_config
 
 BLAST = 15
-# Where damage levels are seeded the blast is a flat amount that meets the hunter's toughness
-# like any hit: 15 reads as level 1.42 (between the middles of levels 1 and 2, 12.5 and 18.5),
-# the hunter's toughness is level 1, and a gap of 0.42 takes 33.75 percent off (40 percent at a
-# gap of 0 down to 25 at a gap of 1): 15 x 0.6625 is 9.94, which is 10 of health.
+# The blast is a flat amount that meets the hunter's toughness like any hit: 15 reads as level
+# 1.42 (between the middles of levels 1 and 2, 12.5 and 18.5), the hunter's toughness is level 1,
+# and a gap of 0.42 takes 33.75 percent off (40 percent at a gap of 0 down to 25 at a gap of 1):
+# 15 x 0.6625 is 9.94, which is 10 of health.
 BLAST_THROUGH_TOUGHNESS = 10
 #: The ordinary line a cast that fails its check posts (shared with every cast).
 FAILED_CAST_LINE = "{name} uses Fireball."
@@ -295,7 +297,7 @@ class SettingOffTheOil(_OilOnTheLanding):
         self.resolve_with(self.success)
 
         with self.subTest("the enemy at the spot takes the blast"):
-            self.assertEqual(self.health_of(self.hunter), 100 - BLAST)
+            self.assertEqual(self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS)
         with self.subTest("the ally-allegiance opponent takes nothing"):
             self.assertEqual(self.health_of(self.hired_hand), 100)
         with self.subTest("the player characters at the spot take nothing"):
@@ -325,7 +327,7 @@ class SettingOffTheOil(_OilOnTheLanding):
             self.assertEqual(declaration.challenge_approach, self.approach)
             self.assertEqual(declaration.challenge_instance.target_object, self.oil)
         self.resolve_with(self.success)
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST)
+        self.assertEqual(self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS)
 
     def test_not_offered_two_steps_away(self) -> None:
         self.assertEqual(len(self.set_off_actions(self.ysmay)), 1, "offered at the spot")
@@ -368,7 +370,9 @@ class SettingOffTheOil(_OilOnTheLanding):
             ]
             self.assertEqual(len(told), 1, told)
 
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "one blast, not two")
+        self.assertEqual(
+            self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS, "one blast, not two"
+        )
         self.assertIsNone(volatile_object_property(self.oil))
         self.assertEqual(
             ChallengeInstance.objects.filter(target_object=self.oil).count(),
@@ -429,7 +433,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
         self.assertIn("You ready your action for this round.", told)
         self.assertEqual(self.health_of(self.hunter), 100, "nothing happens until the round")
         self.resolve_with(self.success)
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST)
+        self.assertEqual(self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS)
         self.assertIsNone(volatile_object_property(self.oil))
 
     def test_telnet_names_what_it_needs(self) -> None:
@@ -437,7 +441,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
         self.assertIn("'moon' not found.", self.telnet(self.ysmay, "apply force to moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
-            "No available action applies force to Spilled lamp oil.",
+            "You cannot apply force to Spilled lamp oil.",
             self.telnet(self.ysmay, "apply force to Spilled lamp oil"),
         )
 
@@ -557,8 +561,8 @@ class CastingAtTheOil(_FireballAtTheOil):
             blast = before - self.health_of(self.hunter)
             self.assertEqual(blast, self.amplified(direct))
             self.assertGreater(blast, direct)
-        with self.subTest("the pool's own 15 damage is not added on top"):
-            self.assertNotEqual(blast, self.amplified(direct) + BLAST)
+        with self.subTest("the pool's own blast is not added on top"):
+            self.assertNotEqual(blast, self.amplified(direct) + BLAST_THROUGH_TOUGHNESS)
         with self.subTest("the oil is spent"):
             self.assertIsNone(volatile_object_property(self.oil))
         with self.subTest("the room hears whose cast set it off, and the pool's line"):
@@ -879,7 +883,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "apply force to spilled lamp oil")
 
-        self.assertIn("No available action applies force to spilled lamp oil.", told)
+        self.assertIn("You cannot apply force to spilled lamp oil.", told)
 
 
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
@@ -1105,6 +1109,25 @@ class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
         with self.subTest("another participant's declaration is not theirs to see"):
             self.assertIsNone(self.declared_set_off_seen_by(self.wren))
 
+    @tag("regression")
+    def test_a_tab_of_the_setters_other_character_is_not_shown_it(self) -> None:
+        """Regression for a second tab showing the set-off of the account's other fighter."""
+        account = self.account_of(self.ysmay)
+        other = CharacterSheetFactory()
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=other),
+            player_data=account.player_data,
+            end_date=None,
+        )
+        self.set_off(self.ysmay)
+
+        response = self.api(account).get(
+            f"/api/combat/{self.encounter.pk}/", headers={"X-Character-ID": str(other.pk)}
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data["declared_set_off"])
+
 
 @tag("regression")
 class AMaskedFighterSoakedInOil(_FireballAtTheOil):
@@ -1291,7 +1314,9 @@ class WhatTheBlastDoes(_OilOnTheLanding):
             },
         )
 
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "the round resolved")
+        self.assertEqual(
+            self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS, "the round resolved"
+        )
         self.assertTrue(
             LegendEntry.objects.filter(
                 persona=self.ysmay.sheet_data.primary_persona, title="Fired the landing"
@@ -1316,7 +1341,7 @@ class WhatTheBlastDoes(_OilOnTheLanding):
 
         self.resolve_with(critical)
 
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST)
+        self.assertEqual(self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS)
         self.assertShownRow(self.wren, "The landing is ablaze")
 
     def test_two_tiers_each_fire_only_at_their_own_roll(self) -> None:
@@ -1334,7 +1359,10 @@ class WhatTheBlastDoes(_OilOnTheLanding):
 
         self.resolve_with(self.success)
 
-        self.assertEqual(self.health_of(self.hunter), 100 - 7, "only the Success tier's 7")
+        # 7 is below the middle of level 1's range, so it reads as level 1: a gap of 0 to the
+        # hunter's toughness takes 40 percent off. 7 x 0.6 is 4.2, which is 4 of health. The huge
+        # blast's 30 would do 26 (level 3.14, 13.6 percent off).
+        self.assertEqual(self.health_of(self.hunter), 100 - 4, "only the Success tier's 7")
         self.assertShownRow(self.wren, "A modest blast")
         self.assertNotShownRow(self.wren, "A huge blast")
 
@@ -1380,7 +1408,9 @@ class OneActionARound(_OilOnTheLanding):
         self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
         self.assertNotShownRow(self.wren, "sets off")
         self.assertLess(self.health_of(self.hunter), 100, "the strike landed")
-        self.assertNotEqual(self.health_of(self.hunter), 100 - BLAST, "and it was no blast")
+        self.assertNotEqual(
+            self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS, "and it was no blast"
+        )
 
     def test_outside_the_declaring_phase_a_set_off_is_refused(self) -> None:
         (listed,) = self.set_off_actions(self.ysmay)
@@ -1417,7 +1447,11 @@ class OneActionARound(_OilOnTheLanding):
         self.set_off(self.wren)
         self.assertEqual(self.health_of(self.hunter), 100, "Ysmay has not declared yet")
 
-        with force_every_check_outcome(self.success):
+        # The round is asked about once the set-off has committed (#5753).
+        with (
+            force_every_check_outcome(self.success),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             self.set_off(self.ysmay)
 
         self.assertEqual(
@@ -1501,7 +1535,7 @@ class ObjectActionsNeedReach(_OilOnTheLanding):
 
         told = self.telnet(self.ysmay, "apply force to loose plank")
 
-        self.assertIn("No available action applies force to loose plank.", told)
+        self.assertIn("You cannot apply force to loose plank.", told)
 
 
 class ACompelledSetter(_OilOnTheLanding):
@@ -1521,7 +1555,9 @@ class ACompelledSetter(_OilOnTheLanding):
         self.resolve_with(self.success)
 
         self.assertNotShownRow(self.wren, "tries to")
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "the set-off went off")
+        self.assertEqual(
+            self.health_of(self.hunter), 100 - BLAST_THROUGH_TOUGHNESS, "the set-off went off"
+        )
         self.assertFalse(
             CombatRoundAction.objects.filter(participant=self.ysmay_in_fight),
             "the rage declared nothing on top of it",

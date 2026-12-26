@@ -105,21 +105,11 @@ const DEBOUNCE_MS = 500;
 // ---------------------------------------------------------------------------
 
 interface BudgetMeterProps {
-  breakdown: TechniqueCostBreakdown | null;
+  breakdown: TechniqueCostBreakdown;
   mode: 'staff' | 'player';
 }
 
 function BudgetMeter({ breakdown, mode }: BudgetMeterProps) {
-  if (!breakdown) {
-    return (
-      <div className="space-y-1">
-        <p className="text-sm text-muted-foreground">
-          Fill in the form above to see the cost breakdown.
-        </p>
-      </div>
-    );
-  }
-
   const pct = breakdown.budget > 0 ? (breakdown.total_cost / breakdown.budget) * 100 : 0;
   const overBudget = !breakdown.within_budget;
 
@@ -147,13 +137,13 @@ function BudgetMeter({ breakdown, mode }: BudgetMeterProps) {
           {breakdown.lines.map((line) => (
             <li key={line.dimension} className="flex justify-between">
               <span>{line.label}</span>
-              <span>{line.power_cost} pts</span>
+              <span>{line.power_cost} points</span>
             </li>
           ))}
           {breakdown.refund > 0 && (
             <li className="flex justify-between text-green-700">
               <span>Restriction refund</span>
-              <span>−{breakdown.refund} pts</span>
+              <span>−{breakdown.refund} points</span>
             </li>
           )}
         </ul>
@@ -333,7 +323,6 @@ export function TechniqueBuilderForm({
               id="tech-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Veilstep"
               disabled={isPending}
               required
             />
@@ -346,7 +335,6 @@ export function TechniqueBuilderForm({
               id="tech-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what this technique does…"
               rows={3}
               disabled={isPending}
             />
@@ -500,7 +488,7 @@ export function TechniqueBuilderForm({
       {/* ------------------------------------------------------------------ */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Payloads</CardTitle>
+          <CardTitle className="text-base">Effects</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <CapabilityGrantsEditor
@@ -535,14 +523,16 @@ export function TechniqueBuilderForm({
       {/* ------------------------------------------------------------------ */}
       {/* Budget meter                                                         */}
       {/* ------------------------------------------------------------------ */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Budget</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <BudgetMeter breakdown={breakdown} mode={mode} />
-        </CardContent>
-      </Card>
+      {breakdown && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Budget</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BudgetMeter breakdown={breakdown} mode={mode} />
+          </CardContent>
+        </Card>
+      )}
 
       {/* ------------------------------------------------------------------ */}
       {/* Error banner + submit                                                */}
@@ -555,7 +545,7 @@ export function TechniqueBuilderForm({
 
       <div className="flex justify-end gap-3">
         <Button type="submit" disabled={submitDisabled}>
-          {isPending ? 'Authoring…' : 'Author Technique'}
+          {isPending ? 'Creating…' : 'Create Technique'}
         </Button>
       </div>
     </form>

@@ -129,7 +129,7 @@ app_portal_paths:
   - src/server/portal
 # settings.py assignments the Portal reads (an extended regex over the file's
 # lines). A change to any of these needs the Portal restarted to take effect.
-app_portal_settings_regex: '^(WEBSOCKET_|TELNET_|SSL_|PORTAL_|IDLE_TIMEOUT|WEBSERVER_|LOCKDOWN_MODE|AMP_|SSH_|IRC_|WEBCLIENT_)'
+app_portal_settings_regex: '^(WEBSOCKET_|TELNET_|SSL_|PORTAL_|IDLE_TIMEOUT|WEBSERVER_|LOCKDOWN_MODE|AMP_|SSH_|IRC_|WEBCLIENT_|AJAX_)'
 # Post-deploy websocket probe (#3863). After a reload or restart, the
 # controller runs tools/ws_idle_probe.py against the public web hostname and
 # fails the converge if the edge closes the idle socket before the Portal's

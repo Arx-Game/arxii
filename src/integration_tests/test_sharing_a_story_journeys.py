@@ -11,14 +11,14 @@ from unittest.mock import MagicMock, patch
 from integration_tests.harness import JourneyCase
 from world.boundaries.constants import TreasuredSubjectKind
 from world.boundaries.factories import TreasuredSubjectFactory
-from world.events.factories import EventFactory
+from world.events.factories import EventFactory, EventHostFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.items.factories import ItemInstanceFactory
 from world.narrative.models import NarrativeMessageDelivery
 from world.roster.models import RosterTenure
 from world.scenes.clock_services import open_clock_for_beat
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.models import Interaction, Scene
 from world.societies.constants import RenownRisk, StakeSeverity
 from world.societies.factories import OrganizationFactory, SocietyFactory
@@ -485,6 +485,7 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
 class CrossingStoriesAtAnEvent(_TwoTables):
     def test_she_invites_his_story_to_her_event_and_he_declines_then_accepts(self) -> None:
         event = EventFactory(name="The Harvest Fair")
+        EventHostFactory(event=event, persona=self.ravenna.sheet_data.primary_persona)
         scene = SceneFactory(event=event, room=self.lantern, is_active=True)
         self.assertIn(
             "You must have a GM profile to do that.",
@@ -493,6 +494,11 @@ class CrossingStoriesAtAnEvent(_TwoTables):
         self.assertIn(
             "No event with that ID exists.",
             self.telnet(self.ravenna, f"story crossover invite 999999 story={self.ledger.pk}"),
+        )
+        # Another GM does not run her event, so his own story stays out of it (#5034).
+        self.assertIn(
+            "Only the event's host, a GM of its scene, or staff may invite a story to it.",
+            self.telnet(self.hobb, f"story crossover invite {event.pk} story={self.ledger.pk}"),
         )
         # An episode of her own story is not his to bring.
         self.assertIn(
@@ -578,8 +584,32 @@ class CrossingStoriesAtAnEvent(_TwoTables):
         self.assertEqual(statuses[invite.pk], CrossoverInviteStatus.DECLINED)
         self.assertEqual(statuses[second.pk], CrossoverInviteStatus.ACCEPTED)
 
+    def test_a_gm_of_the_scene_and_staff_invite_too(self) -> None:
+        """Ravenna hosts the fair. Hobb runs its scene with her, and Marrow is staff (#5034)."""
+        event = EventFactory(name="The Harvest Fair")
+        EventHostFactory(event=event, persona=self.ravenna.sheet_data.primary_persona)
+        scene = SceneFactory(event=event, room=self.lantern, is_active=True)
+        line = f"story crossover invite {event.pk} story={self.story.pk}"
+        self.telnet(self.hobb, line)
+        self.assertFalse(CrossoverInvite.objects.filter(event=event).exists())
+
+        SceneGMParticipationFactory(scene=scene, account=self.hobb.db_account)
+        self.telnet(self.hobb, line)
+        by_hobb = CrossoverInvite.objects.get(event=event)
+        self.assertEqual((by_hobb.from_gm, by_hobb.to_story), (self.hobb_gm, self.story))
+
+        marrow_gm = GMProfileFactory(account=self.marrow.db_account)
+        invited = self.api(self.marrow.db_account).post(
+            "/api/crossover-invites/",
+            {"event": event.pk, "to_story": self.ledger.pk},
+            format="json",
+        )
+        self.assertEqual(invited.status_code, 201, invited.content)
+        self.assertEqual(invited.json()["from_gm"], marrow_gm.pk)
+
     def test_she_takes_an_invitation_back(self) -> None:
         event = EventFactory(name="The Harvest Fair")
+        EventHostFactory(event=event, persona=self.ravenna.sheet_data.primary_persona)
         self.telnet(self.ravenna, f"story crossover invite {event.pk} story={self.ledger.pk}")
         invite = CrossoverInvite.objects.get(event=event)
         self.assertIn(

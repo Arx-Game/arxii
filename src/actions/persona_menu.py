@@ -83,7 +83,9 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         )
 
     scene = _shared_scene(actor, target)
-    anima_ritual_available = scene is not None and _anima_ritual_open(actor, scene)
+    # A block or mute leaves out the rows that ask something of them (#5846).
+    closed = _requests_closed(actor, persona)
+    anima_ritual_available = scene is not None and not closed and _anima_ritual_open(actor, scene)
     items = [
         look,
         # #5423: Study sits with Look in the perception group; its purposes (identity,
@@ -116,7 +118,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 PersonaMenuGroupKey.SCENE,
                 {"target_persona_id": persona.pk},
             ),
-            _treat_item(actor, persona, scene),
+            *([] if closed else [_treat_item(actor, persona, scene)]),
             *_rally_items(actor, persona),
             _registry_item(
                 actor,
@@ -143,7 +145,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 )
             )
         scene_actions = _targeted_scene_actions(actor, viewer_persona, persona)
-    items += _social_items(viewer_persona)
+    items += [*_trade_items(actor, persona), *_social_items(viewer_persona)]
     groups = [
         PersonaMenuGroup(key=PersonaMenuGroupKey.PERCEPTION),
         PersonaMenuGroup(key=PersonaMenuGroupKey.CONFLICT),
@@ -208,6 +210,23 @@ def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]
     ]
 
 
+def _trade_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """The Trade row, absent when a block closes it or nobody is there to answer (#5758)."""
+    from actions.definitions.trade import trade_is_closed  # noqa: PLC0415
+
+    if trade_is_closed(actor, persona.character_sheet):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "propose_trade",
+            "Trade",
+            PersonaMenuGroupKey.SOCIAL,
+            {"target_persona_id": persona.pk},
+        )
+    ]
+
+
 def _registry_item(
     actor: ObjectDB, key: str, label: str, group: str, kwargs: dict[str, object]
 ) -> PersonaMenuItem:
@@ -257,6 +276,21 @@ def _shared_scene(actor: ObjectDB, target: ObjectDB) -> Scene | None:
     if room is None or target.db_location != room:
         return None
     return get_active_scene(room)
+
+
+def _requests_closed(actor: ObjectDB, persona: Persona) -> bool:
+    """True when a block or mute closes treatment and the anima ritual to the viewer (#5846)."""
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    sheet = _sheet(actor)
+    return (
+        sheet is not None
+        and answers_for_itself(persona.character_sheet)
+        and bool(
+            closed_request_targets(sender_sheet=sheet, target_sheets=[persona.character_sheet])
+        )
+    )
 
 
 def _anima_ritual_open(actor: ObjectDB, scene: Scene) -> bool:

@@ -48,7 +48,7 @@ export function TechniqueEffectSummaryDisplay({
         className={cn('text-xs italic text-muted-foreground', className)}
         data-testid="technique-effect-summary-underspecified"
       >
-        Effects not yet catalogued.
+        No effects listed.
       </p>
     );
   }

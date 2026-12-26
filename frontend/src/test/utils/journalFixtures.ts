@@ -1,6 +1,6 @@
 /** The shared `JournalEntrySummary` builder. */
 
-import type { JournalEntrySummary } from '@/journals/types';
+import type { JournalEntrySummary } from '@/journals/api';
 
 /** A public entry with no responses. */
 export function makeJournalEntry(

@@ -16,8 +16,12 @@ from .publication import definition_row, ensure_revision, execute_flow, initial
 _ACTIVE = ContextVar("active_meter_owners", default=())
 
 
+def _owned_by(owner):
+    return {"owner_type": owner._meta.label_lower, "owner_id": str(owner.pk)}  # noqa: SLF001 - Django model metadata
+
+
 def _identity(owner, key, slot):
-    return {"owner_type": owner._meta.label_lower, "owner_id": str(owner.pk), "slot": slot or key}  # noqa: SLF001 - Django model metadata
+    return {**_owned_by(owner), "slot": slot or key}
 
 
 # The owner is an identity-mapped row, so what it remembers lives exactly as long as it does.
@@ -42,6 +46,12 @@ def _state(owner, key, slot):
 
 def _forget(owner, key, slot):
     owner.__dict__.get(_STATES, {}).pop(slot or key, None)
+
+
+def start_over(owner):
+    """Drop every meter of ``owner``, so that each opens again as it does on a new row."""
+    MeterState.objects.filter(**_owned_by(owner)).delete()
+    owner.__dict__.pop(_STATES, None)
 
 
 def definition(owner, key, *, slot=""):

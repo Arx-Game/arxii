@@ -28,7 +28,7 @@ class CovenantEngagementPrerequisiteNotMetErrorTests(SimpleTestCase):
         exc = CovenantEngagementPrerequisiteNotMetError()
         self.assertEqual(
             exc.user_message,
-            "No covenant members present to engage with.",
+            "You can engage this vow only in a scene with another member of the covenant.",
         )
         self.assertIn(exc.user_message, CovenantEngagementPrerequisiteNotMetError.SAFE_MESSAGES)
 

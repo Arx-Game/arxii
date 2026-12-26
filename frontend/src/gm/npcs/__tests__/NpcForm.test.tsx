@@ -267,7 +267,7 @@ describe('NpcForm', () => {
 
   it('shows the acting GM character as the owner', () => {
     renderForm('detailed');
-    expect(screen.getByText('Warden Osk (you, the creator)')).toBeInTheDocument();
+    expect(screen.getByText('Warden Osk (creator)')).toBeInTheDocument();
   });
 
   it('carries the name and description from Quick into Detailed', async () => {

@@ -208,7 +208,7 @@ export function BattlePrepEditor({ value, onChange, errors }: BattlePrepEditorPr
         <Input
           id="beat-battle-name"
           data-testid="beat-battle-name"
-          placeholder="Blank uses the beat's internal description"
+          placeholder="Blank uses the map's name"
           value={value.name}
           onChange={(e) => update({ name: e.target.value })}
         />

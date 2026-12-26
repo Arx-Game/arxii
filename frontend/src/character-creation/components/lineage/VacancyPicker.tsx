@@ -11,7 +11,7 @@ interface Props {
 }
 
 function capacityLabel(v: Vacancy): string {
-  if (v.count_remaining === null) return 'Standing';
+  if (v.count_remaining === null) return 'No limit';
   return `${v.count_remaining} left`;
 }
 

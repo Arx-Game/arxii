@@ -1,6 +1,6 @@
 ---
 name: real-face-payload-reviewer
-description: Checks that every payload field built from the real character's roster entry, gallery, portrait, home or friend list is gated on the reveal rule (identity_revealed_to_viewer, or privileged) before it reaches a viewer of a mask or a worn alternate self, and that every field that names the face worn now reads it fresh, never from a snapshot a long-lived state or cache took earlier. Use when a diff adds or changes a field of CharacterSheetSerializer, a room-state or persona or roster payload, or a portrait reader, and when reviewing one. Catches the sheet that gates its description on the reveal rule and hands the real portrait and gallery looks to every viewer beside it, and the room list that keeps naming the mask a character has since taken off.
+description: Checks that every payload field built from the real character's roster entry, gallery, portrait, home or friend list is gated on the reveal rule (identity_revealed_to_viewer, or privileged) before it reaches a viewer of a mask or a worn alternate self, and that every field that names the face worn now reads it fresh, never from a snapshot a long-lived state or cache took earlier. Also checks that a field the model keeps for staff is in no payload that others read. Use when a diff adds or changes a field of CharacterSheetSerializer, a room-state or persona or roster payload, or a portrait reader, and when reviewing one. Catches the sheet that gates its description on the reveal rule and hands the real portrait and gallery looks to every viewer beside it, and the room list that keeps naming the mask a character has since taken off.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -44,6 +44,22 @@ portrait, a description, a menu target) must come from `BaseState.presented_pers
 from an attribute set in a state's `__init__`, or from any memo on a view, state or handler is
 a finding. The test shape: build the state, switch the face, serialize the same state, and
 assert the payload names the new face.
+
+## The third class: a field that staff keep
+
+`RosterTenureSerializer` listed `tenure_notes` beside the dates of a tenure, and everybody may
+read a roster entry. The comment over the model field says "visible to staff only", but
+nobody who reads the serializer's list of names sees it (#5792). For every name in the
+`Meta.fields` of a serializer that the diff adds or changes, and of each serializer nested in
+it, open the model and read the field's comment and help text. A field written for staff
+(notes, who approved, a storage path) belongs in the admin or in a serializer that only a staff
+view returns, as `NarrativeMessageWithOOCSerializer` does. A field that no page reads is left out.
+
+An account number or account name is the same class. `sender_account` on a story message and
+`author_account` on a GM note went to the page as bare numbers, and the page printed "Account
+#12" (#5833). A `ModelSerializer` sends an account foreign key just by listing it. Send what the
+reader is meant to know instead (a person or the game; a GM's account name), and when a name is
+sent, check that every author it can name is one the reader may know, a player owner included.
 
 ## How to check
 

@@ -4,6 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIRequestFactory
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -14,6 +15,7 @@ from world.combat.permissions import (
 )
 from world.combat.test_helpers import make_fight
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
@@ -23,6 +25,19 @@ def _make_request(user: object) -> object:
     request = factory.get("/fake/")
     request.user = user
     return request
+
+
+def _acting_view(request: object) -> ActingPersonaMixin:
+    """A view for the request, which reads the acting character the way every view does."""
+    view = ActingPersonaMixin()
+    view.request = request
+    return view
+
+
+def _play(account: object, **tenure: object) -> None:
+    """Give ``account`` a character and choose it, as a logged-in player has."""
+    made = RosterTenureFactory(player_data__account=account, **tenure)
+    set_selected_entry(made.player_data, made.roster_entry)
 
 
 class IsEncounterGMOrStaffTest(TestCase):
@@ -76,10 +91,7 @@ class IsEncounterParticipantTest(TestCase):
         cls.account = AccountFactory()
         cls.character = CharacterFactory()
         cls.sheet = CharacterSheetFactory(character=cls.character)
-        cls.tenure = RosterTenureFactory(
-            roster_entry__character_sheet__character=cls.character,
-            player_data__account=cls.account,
-        )
+        _play(cls.account, roster_entry__character_sheet__character=cls.character)
         encounter = make_fight(pcs=[cls.sheet], opponents=0).encounter
         # Load with prefetch so participants_cached is populated
         from django.db.models import Prefetch
@@ -99,20 +111,17 @@ class IsEncounterParticipantTest(TestCase):
     def test_participant_allowed(self) -> None:
         request = _make_request(self.account)
         self.assertTrue(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_non_participant_denied(self) -> None:
         other_account = AccountFactory()
         other_char = CharacterFactory()
         CharacterSheetFactory(character=other_char)
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=other_char,
-            player_data__account=other_account,
-        )
+        _play(other_account, roster_entry__character_sheet__character=other_char)
         request = _make_request(other_account)
         self.assertFalse(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_fled_participant_denied(self) -> None:
@@ -120,10 +129,7 @@ class IsEncounterParticipantTest(TestCase):
         fled_account = AccountFactory()
         fled_char = CharacterFactory()
         fled_sheet = CharacterSheetFactory(character=fled_char)
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=fled_char,
-            player_data__account=fled_account,
-        )
+        _play(fled_account, roster_entry__character_sheet__character=fled_char)
         CombatParticipantFactory(
             encounter=self.encounter,
             character_sheet=fled_sheet,
@@ -131,7 +137,7 @@ class IsEncounterParticipantTest(TestCase):
         )
         request = _make_request(fled_account)
         self.assertFalse(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_staff_without_participant_denied(self) -> None:
@@ -143,7 +149,7 @@ class IsEncounterParticipantTest(TestCase):
         staff = AccountFactory(is_staff=True)
         request = _make_request(staff)
         self.assertFalse(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
 
@@ -160,38 +166,32 @@ class IsInEncounterRoomTest(TestCase):
     def test_character_in_room_allowed(self) -> None:
         account = AccountFactory()
         character = CharacterFactory(location=self.room)
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=character,
-            player_data__account=account,
-        )
+        _play(account, roster_entry__character_sheet__character=character)
         request = _make_request(account)
         self.assertTrue(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_character_elsewhere_denied(self) -> None:
         other_room = ObjectDBFactory(db_key="Other Room")
         account = AccountFactory()
         character = CharacterFactory(location=other_room)
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=character,
-            player_data__account=account,
-        )
+        _play(account, roster_entry__character_sheet__character=character)
         request = _make_request(account)
         self.assertFalse(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_no_roster_entry_denied(self) -> None:
         account = AccountFactory()
         request = _make_request(account)
         self.assertFalse(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )
 
     def test_staff_allowed(self) -> None:
         staff = AccountFactory(is_staff=True)
         request = _make_request(staff)
         self.assertTrue(
-            self.permission.has_object_permission(request, None, self.encounter),
+            self.permission.has_object_permission(request, _acting_view(request), self.encounter),
         )

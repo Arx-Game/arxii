@@ -30,7 +30,7 @@ export interface SearchPanelProps {
   sinceVisitCount: number;
   /**
    * The reader's previous visit, as the stream's first response named it, or null for a
-   * first visit. "Since your last visit" asks the server for entries after this moment,
+   * first visit. "Since last visit" asks the server for entries after this moment,
    * because the server itself can no longer name it: opening the stream moved the mark.
    */
   visitedAt: string | null;
@@ -41,8 +41,7 @@ export interface SearchPanelProps {
 /** The five ways to narrow the stream. Exactly one holds at a time. */
 type Scope = 'newest' | 'since' | 'introductions' | 'post_mortem' | 'black_only';
 
-const GROUP_HEAD_CLASS =
-  'jr-sans m-0 text-[.6875rem] font-semibold uppercase tracking-[.14em] text-muted-foreground';
+const GROUP_HEAD_CLASS = 'section-label jr-sans m-0';
 
 const OPTION_CLASS =
   'jr-sans cursor-pointer border-0 bg-transparent p-0 text-left text-[.875rem] text-foreground ' +
@@ -65,13 +64,13 @@ function currentScope(filters: JournalEntryListFilters): Scope | null {
   return 'newest';
 }
 
-/** An option with the number of things behind it, e.g. `Post mortems · 3`. */
+/** The number of things behind an option, set after its name. */
 function OptionCount({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
     <>
-      {' · '}
-      <span className="jr-sans text-muted-foreground">{count}</span>
+      {' '}
+      <span className="jr-sans ml-2 text-muted-foreground">{count}</span>
     </>
   );
 }
@@ -125,7 +124,7 @@ export function SearchPanel({
     onFiltersChange({
       ...filters,
       // A reader with no previous visit has nothing to cut on — everything in front of
-      // them is new — so "Since your last visit" simply leaves the stream unnarrowed.
+      // them is new — so "Since last visit" simply leaves the stream unnarrowed.
       since: next === 'since' && visitedAt !== null ? visitedAt : undefined,
       kind: next === 'introductions' ? 'introductions' : undefined,
       post_mortem: next === 'post_mortem' ? 1 : undefined,
@@ -184,7 +183,7 @@ export function SearchPanel({
           </li>
           <li>
             <button {...scopeProps('since')}>
-              Since your last visit
+              Since last visit
               <OptionCount count={sinceVisitCount} />
             </button>
           </li>
@@ -243,52 +242,17 @@ export function SearchPanel({
       </div>
 
       <div className="overflow-x-auto sm:col-span-2 lg:col-span-4">
-        <div className="jr-sans mb-[.4rem] text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground">
+        <div className="section-label jr-sans mb-[.4rem]">
           {rows.length} of {totalCount ?? rows.length}
         </div>
         <table className="jr-sans w-full border-collapse text-[.8125rem]">
           <thead>
             <tr>
-              <th
-                className={cn(
-                  CELL_CLASS,
-                  'whitespace-nowrap text-left text-[.6875rem] uppercase tracking-[.12em] text-muted-foreground'
-                )}
-              >
-                Date
-              </th>
-              <th
-                className={cn(
-                  CELL_CLASS,
-                  'text-left text-[.6875rem] uppercase tracking-[.12em] text-muted-foreground'
-                )}
-              >
-                Writer
-              </th>
-              <th
-                className={cn(
-                  CELL_CLASS,
-                  'text-left text-[.6875rem] uppercase tracking-[.12em] text-muted-foreground'
-                )}
-              >
-                Title
-              </th>
-              <th
-                className={cn(
-                  CELL_CLASS,
-                  'text-left text-[.6875rem] uppercase tracking-[.12em] text-muted-foreground'
-                )}
-              >
-                About
-              </th>
-              <th
-                className={cn(
-                  CELL_CLASS,
-                  'text-right text-[.6875rem] uppercase tracking-[.12em] text-muted-foreground'
-                )}
-              >
-                Replies
-              </th>
+              <th className={cn(CELL_CLASS, 'section-label whitespace-nowrap text-left')}>Date</th>
+              <th className={cn(CELL_CLASS, 'section-label text-left')}>Writer</th>
+              <th className={cn(CELL_CLASS, 'section-label text-left')}>Title</th>
+              <th className={cn(CELL_CLASS, 'section-label text-left')}>About</th>
+              <th className={cn(CELL_CLASS, 'section-label text-right')}>Replies</th>
             </tr>
           </thead>
           <tbody>
@@ -302,10 +266,10 @@ export function SearchPanel({
                   {formatPostingDate(row.created_at)}
                 </td>
                 <td className={CELL_CLASS}>{row.author_name}</td>
-                <td className={cn(CELL_CLASS, 'font-body text-[1.05rem]')}>
+                <td className={cn(CELL_CLASS, 'font-serif text-[1.05rem]')}>
                   <button
                     type="button"
-                    className="cursor-pointer border-0 bg-transparent p-0 text-left font-body text-[1.05rem] text-inherit hover:underline"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-left font-serif text-[1.05rem] text-inherit hover:underline"
                     onClick={(event) => {
                       event.stopPropagation();
                       onOpenEntry(row.id);

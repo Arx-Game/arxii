@@ -23,8 +23,8 @@ from world.items.exceptions import ItemError, MakeoverRequestLapsed, MakeoverReq
 from world.items.makeover_models import MakeoverConsentRequest
 from world.items.services.makeover_requests import (
     describe_offer,
-    expire_if_lapsed,
     respond_to_makeover_request,
+    shown_makeover_requests,
 )
 from world.scenes.action_constants import ActionRequestStatus
 
@@ -116,7 +116,7 @@ class MakeoverConsentRequestViewSet(viewsets.ReadOnlyModelViewSet):
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Pending asks, after expiring any whose stylist has left the room."""
-        rows = [row for row in self.get_queryset() if not expire_if_lapsed(row)]
+        rows = shown_makeover_requests(self.get_queryset())
         return Response(self.get_serializer(rows, many=True).data)
 
     @action(detail=True, methods=[HTTPMethod.POST])

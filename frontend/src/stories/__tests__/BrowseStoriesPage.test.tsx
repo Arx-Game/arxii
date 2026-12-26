@@ -136,6 +136,14 @@ describe('BrowseStoriesPage', () => {
     expect(screen.getByText('No stories right now.')).toBeInTheDocument();
   });
 
+  // Regression for #5788. A story with no owner yet has no section, and the page stayed blank.
+  it('says that there are no stories when only unassigned ones come back', () => {
+    const unassigned = makeStory({ id: 4, title: 'A draft', owner: 'unassigned' });
+    setupMock({ ...emptyResponse, count: 1, results: [unassigned] });
+    render(<BrowseStoriesPage />, { wrapper: createWrapper() });
+    expect(screen.getByText('No stories right now.')).toBeInTheDocument();
+  });
+
   it('renders filter chips', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
@@ -156,7 +164,7 @@ describe('BrowseStoriesPage', () => {
 
     // After click, useBrowseStories should be called with 'group' owner
     // (the mock still returns all stories, so all rows are still shown in flat mode)
-    expect(queries.useBrowseStories).toHaveBeenCalledWith('group');
+    expect(queries.useBrowseStories).toHaveBeenCalledWith('group', 1);
   });
 
   it('switching to Personal filter hides owner section headers', async () => {
@@ -197,5 +205,20 @@ describe('BrowseStoriesPage', () => {
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
 
     expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+  });
+
+  it('prints the number of participants on each card (#5837)', () => {
+    setupMock({
+      ...emptyResponse,
+      count: 2,
+      results: [
+        makeStory({ id: 1, title: 'A Knights Tale', participants_count: 1 }),
+        makeStory({ id: 2, title: 'Siege of Iron Keep', participants_count: 3 }),
+      ],
+    });
+    render(<BrowseStoriesPage />, { wrapper: createWrapper() });
+
+    expect(screen.getByText('1 participant')).toBeInTheDocument();
+    expect(screen.getByText('3 participants')).toBeInTheDocument();
   });
 });

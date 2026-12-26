@@ -22,9 +22,9 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 
-_MSG_NO_IDENTITY = "You have no character identity to manage consent for."
+_MSG_NO_IDENTITY = "You need a character to manage consent."
 _MSG_NOT_YOUR_TENURE = "You can only manage consent for your own characters."
-_MSG_NO_TENURE = "You have no active character tenure."
+_MSG_NO_TENURE = "You are not playing a character right now."
 _MSG_OWNER_INACTIVE = "Your character is not currently active."
 _MSG_ALLOWED_INACTIVE = "That character is not currently active."
 _MSG_ADD_NOT_FOUND = "That character cannot be whitelisted."
@@ -314,7 +314,7 @@ class SetSocialConsentPreferenceAction(Action):
         if not isinstance(allow, bool):
             return ActionResult(
                 success=False,
-                message="allow_social_actions must be a boolean.",
+                message="Say whether social actions are on or off.",
             )
         set_social_consent_preference(tenure, allow)
         state = "allowed" if allow else "blocked"
@@ -377,6 +377,8 @@ class SetSocialConsentCategoryRuleAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.consent.services import (  # noqa: PLC0415
+            ModeNotOfferedError,
+            effective_consent_mode,
             remove_social_consent_category_rule,
             set_social_consent_category_rule,
         )
@@ -394,12 +396,15 @@ class SetSocialConsentCategoryRuleAction(Action):
             preference = set_social_consent_preference(tenure, True)
         if mode == _MODE_DEFAULT or mode is None:
             remove_social_consent_category_rule(preference, category)
+            now = _display_mode(effective_consent_mode(preference, category))
             return ActionResult(
                 success=True,
-                message=f"{category.name} reverted to default (everyone).",
+                message=f"{category.name} reverted to default ({now}).",
             )
         try:
             set_social_consent_category_rule(preference, category, mode)
+        except ModeNotOfferedError as exc:
+            return ActionResult(success=False, message=exc.user_message)
         except ValueError as exc:
             return ActionResult(success=False, message=str(exc))
         return ActionResult(

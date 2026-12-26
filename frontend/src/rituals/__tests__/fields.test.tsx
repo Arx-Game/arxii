@@ -389,7 +389,7 @@ describe('Field Components', () => {
 
       render(<UnknownFieldFallback field={field} value="" onChange={onChange} />);
 
-      expect(screen.getByText(/Unsupported field type 'custom_type'/)).toBeInTheDocument();
+      expect(screen.getByText(/This field cannot be shown/)).toBeInTheDocument();
     });
 
     it('renders help text if provided', () => {
@@ -636,8 +636,8 @@ describe('Field Components', () => {
 
       render(
         <Wrapper>
-          {/* value=20 pre-selects "Fire" — label should appear in trigger */}
-          <ResonancePickerField field={field} value={20} onChange={onChange} />
+          {/* 3 is the resonance's own number, not the holding row's 20 (#5765) */}
+          <ResonancePickerField field={field} value={3} onChange={onChange} />
         </Wrapper>
       );
 

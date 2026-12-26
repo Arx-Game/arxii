@@ -62,6 +62,6 @@ describe('HubTidingsPanel', () => {
   it('shows the quiet-day empty state when there are no items', () => {
     render(<HubTidingsPanel hub={makeHub([])} />);
 
-    expect(screen.getByText(/local tidings are quiet today/i)).toBeInTheDocument();
+    expect(screen.getByText(/no tidings/i)).toBeInTheDocument();
   });
 });

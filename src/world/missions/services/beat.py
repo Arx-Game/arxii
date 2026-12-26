@@ -211,6 +211,7 @@ def _complete_linked_beat(
                 outcome=outcome,
                 outcome_key=key,
                 participants=participants,
+                from_run=True,
             )
     except ValueError:
         logger.warning(
@@ -254,6 +255,22 @@ def activate_stakes_for_instance(
         )
         return
     activate_stakes_contract(beat, participant_sheets)
+
+
+def activate_stakes_for_party(instance: MissionInstance) -> None:
+    """Lock the linked beat's stakes for everybody on the run (#2048, #5780, ADR-0104).
+
+    Called at every act a player chooses, once the act is known to be allowed and before it
+    has a result, so that a first choice that ends the run is played for the stakes. The
+    first act of anyone in the party locks the contract in for all of them, priced at the
+    level of the whole party. Somebody who joins later is added at the next act, and the
+    price stays. Does nothing for a free run or an unstaked beat.
+    """
+    if instance.source_beat_id is None:
+        return
+    activate_stakes_for_instance(
+        instance, [member.character for member in instance.participants.select_related("character")]
+    )
 
 
 def get_triggers() -> tuple[MissionBeatTriggerRecord, ...]:

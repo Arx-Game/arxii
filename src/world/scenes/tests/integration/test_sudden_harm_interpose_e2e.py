@@ -176,10 +176,12 @@ class SuddenHarmInterposeE2ETests(TestCase):
         self._fire_trap(20)
 
         self.victim_sheet.vitals.refresh_from_db()
+        # 20 reads as damage level 2.16, and a gap of 1.66 to a level 1 target's toughness (0.5)
+        # takes 18.4 percent off: 20 x 0.816 is 16.3.
         self.assertEqual(
             self.victim_sheet.vitals.health,
-            80,
-            "solo target: full damage lands immediately with no bystander to hold for",
+            100 - 16,
+            "solo target: the damage lands immediately with no bystander to hold for",
         )
         self.assertFalse(
             PendingSuddenHarm.objects.filter(target_sheet=self.victim_sheet).exists(),

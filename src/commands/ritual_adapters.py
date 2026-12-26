@@ -98,17 +98,30 @@ def _resolve_soul_tether_role(token: str) -> str:
     raise CommandError(msg)
 
 
+def _resolve_resonance_id(token: str) -> int:
+    """The number of the resonance a telnet token names. Raises ``CommandError`` for none."""
+    from world.magic.models.affinity import Resonance  # noqa: PLC0415
+
+    name = token.strip()
+    resonance = Resonance.objects.filter(name__iexact=name).first()
+    if resonance is None:
+        msg = f"No resonance named '{name}'."
+        raise CommandError(msg)
+    return resonance.pk
+
+
 class SoulTetherAdapter(RitualDraftAdapter):
     """Adapter for the soul-tether BILATERAL session ritual.
 
-    Translates ``role=``, ``resonance=`` and ``channel=`` tokens (the resonance the Sineater's
-    own thread channels) into the ``draft_session`` kwargs that
-    ``accept_soul_tether_via_session`` expects.
+    Translates ``role=``, ``resonance=`` (the resonance of the Sinner's half) and ``channel=``
+    (that of the Sineater's) into the kwargs that ``accept_soul_tether_via_session`` expects.
+    A Sinner who joins may name the resonance of their own half.
     """
 
     def parse_draft(self, *, kwargs: dict[str, str], caller: Any) -> DraftParse:
         """Resolve role/resonance into session- and participant-level dicts."""
-        from world.magic.models.affinity import Resonance  # noqa: PLC0415
+        from world.magic.services.soul_tether import SINNER_RESONANCE_KEY  # noqa: PLC0415
+        from world.magic.types.soul_tether import SoulTetherRole  # noqa: PLC0415
 
         session_kwargs: dict[str, Any] = {}
         initiator_participant_kwargs: dict[str, Any] = {}
@@ -121,22 +134,18 @@ class SoulTetherAdapter(RitualDraftAdapter):
                 role_token
             )
         if resonance_token:
-            resonance_name = resonance_token.strip()
-            resonance = Resonance.objects.filter(name__iexact=resonance_name).first()
-            if resonance is None:
-                msg = f"No resonance named '{resonance_name}'."
-                raise CommandError(msg)
-            session_kwargs[_SESSION_RESONANCE_ID_KEY] = resonance.pk
+            role = initiator_participant_kwargs.get(_PARTICIPANT_ROLE_KEY)
+            key = (
+                SINNER_RESONANCE_KEY
+                if role == SoulTetherRole.SINEATER
+                else _SESSION_RESONANCE_ID_KEY
+            )
+            session_kwargs[key] = _resolve_resonance_id(resonance_token)
         sineater_resonance_token = kwargs.get("channel", "")
         if sineater_resonance_token:
-            sineater_resonance_name = sineater_resonance_token.strip()
-            sineater_resonance = Resonance.objects.filter(
-                name__iexact=sineater_resonance_name
-            ).first()
-            if sineater_resonance is None:
-                msg = f"No resonance named '{sineater_resonance_name}'."
-                raise CommandError(msg)
-            session_kwargs[_SESSION_SINEATER_RESONANCE_ID_KEY] = sineater_resonance.pk
+            session_kwargs[_SESSION_SINEATER_RESONANCE_ID_KEY] = _resolve_resonance_id(
+                sineater_resonance_token
+            )
 
         return DraftParse(
             session_kwargs=session_kwargs,
@@ -146,11 +155,15 @@ class SoulTetherAdapter(RitualDraftAdapter):
         )
 
     def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
-        """Resolve role into a participant-level dict."""
+        """Resolve role and the Sinner's resonance into a participant-level dict."""
+        from world.magic.services.soul_tether import SINNER_RESONANCE_KEY  # noqa: PLC0415
+
         participant_kwargs: dict[str, Any] = {}
         role_token = kwargs.get("role", "")
         if role_token:
             participant_kwargs[_PARTICIPANT_ROLE_KEY] = _resolve_soul_tether_role(role_token)
+        if kwargs.get("resonance"):
+            participant_kwargs[SINNER_RESONANCE_KEY] = _resolve_resonance_id(kwargs["resonance"])
         return JoinParse(participant_kwargs=participant_kwargs, references=[])
 
 

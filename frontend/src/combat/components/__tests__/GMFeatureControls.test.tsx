@@ -135,7 +135,7 @@ describe('GMFeatureControls', () => {
     const user = userEvent.setup();
     renderControls();
 
-    expect(screen.getByTestId('gm-feature-11')).toHaveTextContent('Chandelier · Floor');
+    expect(screen.getByTestId('gm-feature-11')).toHaveTextContent('Chandelier Floor');
     await user.click(screen.getByRole('button', { name: 'Remove Chandelier from Floor' }));
 
     expect(mockDispatch).toHaveBeenCalledWith({

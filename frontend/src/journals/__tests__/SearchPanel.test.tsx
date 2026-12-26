@@ -55,10 +55,10 @@ describe('SearchPanel (#3941)', () => {
         visitedAt="2026-09-16T08:00:00Z"
       />
     );
-    expect(screen.getByText(/Since your last visit/)).toHaveTextContent('4');
+    expect(screen.getByText(/Since last visit/)).toHaveTextContent('4');
     expect(screen.getByText('Post mortems')).toBeInTheDocument();
     expect(screen.getByText('Black journals only')).toBeInTheDocument();
-    expect(screen.getByText('Ilsavet du Verane')).toBeInTheDocument(); // About someone
+    expect(screen.getByRole('button', { name: /^Ilsavet du Verane/ })).toBeInTheDocument(); // About someone
     expect(screen.getByText('council')).toBeInTheDocument(); // Tags
     fireEvent.click(screen.getByText('Third correction'));
     expect(onOpen).toHaveBeenCalledWith(1);
@@ -82,7 +82,7 @@ describe('SearchPanel (#3941)', () => {
     );
 
     // The live subject is pressed, and pressing it again is the way back out.
-    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane · 1' });
+    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane 1' });
     expect(subject).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(subject);
     expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ about_persona: undefined }));
@@ -134,7 +134,7 @@ describe('SearchPanel (#3941)', () => {
         visitedAt="2026-09-16T08:00:00Z"
       />
     );
-    fireEvent.click(screen.getByText(/Since your last visit/));
+    fireEvent.click(screen.getByText(/Since last visit/));
     expect(onFilters).toHaveBeenCalledWith(
       expect.objectContaining({ since: '2026-09-16T08:00:00Z' })
     );
@@ -154,7 +154,7 @@ describe('SearchPanel (#3941)', () => {
         visitedAt={null}
       />
     );
-    fireEvent.click(screen.getByText(/Since your last visit/));
+    fireEvent.click(screen.getByText(/Since last visit/));
     expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ since: undefined }));
   });
 
@@ -171,7 +171,7 @@ describe('SearchPanel (#3941)', () => {
         visitedAt="2026-09-16T08:00:00Z"
       />
     );
-    expect(screen.getByText(/Since your last visit/)).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText(/Since last visit/)).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('Newest')).not.toHaveAttribute('aria-current');
   });
 

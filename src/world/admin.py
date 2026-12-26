@@ -33,6 +33,7 @@ still have none).
 import world.achievements.admin
 import world.action_points.admin
 import world.agriculture.admin
+import world.apartments.admin
 import world.areas.admin
 import world.assets.admin
 import world.battles.admin

@@ -1367,11 +1367,9 @@ def start_domain_improvement(  # noqa: PLR0913 — keyword-only; each arg is a d
     from datetime import timedelta  # noqa: PLC0415
 
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.societies.houses.models import DomainImprovementDetails  # noqa: PLC0415
 
     if holding is not None and holding.domain_id != domain.pk:
@@ -1380,14 +1378,10 @@ def start_domain_improvement(  # noqa: PLR0913 — keyword-only; each arg is a d
     if gross_increase and holding is None:
         msg = "a gross increase needs a target holding"
         raise HousesServiceError(msg, user_message="Choose which holding to improve.")
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.DOMAIN_IMPROVEMENT,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=persona,
-        started_at=now,
-        time_limit=now + timedelta(days=IMPROVEMENT_PROJECT_DAYS),
+        lasts=timedelta(days=IMPROVEMENT_PROJECT_DAYS),
         threshold_target=max(1, cost // _COPPERS_PER_PROGRESS_POINT),
         description=f"Improvement of {domain.name}",
     )
@@ -1431,8 +1425,8 @@ def complete_domain_improvement(project, outcome_tier=None) -> None:
             details.domain,
             origin=CrisisOrigin.IMPROVEMENT,
             description=(
-                "PLACEHOLDER: the improvement works went badly wrong — "
-                "spoiled materials, angry laborers, a debt of favors."
+                "The improvement work failed badly. Materials were ruined "
+                "and workers are angry. Favors are now owed."
             ),
         )
     else:
@@ -1492,7 +1486,7 @@ def maybe_open_unrest_crisis(
     return open_crisis(
         domain,
         origin=CrisisOrigin.UNREST,
-        description="PLACEHOLDER — simmering unrest boiled over into a crisis.",
+        description="Unrest has become a crisis.",
     )
 
 

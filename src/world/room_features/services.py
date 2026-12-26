@@ -637,7 +637,12 @@ def complete_defense_installation(
         raise RuntimeError(msg)
 
     if details.defense_kind == DefenseKind.EXIT_BARS:
-        _install_or_level_bars(details.target_exit_profile, details.target_level)
+        from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+        from world.apartments.doors import exits_bars_go_on  # noqa: PLC0415
+
+        ordered = details.target_exit_profile.objectdb
+        for half in exits_bars_go_on(ordered, project.owner_persona):
+            _install_or_level_bars(ExitProfile.get_or_create_for_exit(half), details.target_level)
     elif details.defense_kind == DefenseKind.ROOM_WARD:
         _install_or_level_ward(
             details.target_room_profile,
@@ -666,16 +671,14 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     from datetime import timedelta  # noqa: PLC0415
 
     from django.db import transaction  # noqa: PLC0415
-    from django.utils import timezone as _tz  # noqa: PLC0415
 
     from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
     from world.mechanics.models import ObjectDamage  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
         ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.room_features.exceptions import NothingToRepair, RepairUnderWay  # noqa: PLC0415
     from world.room_features.models import StructureRepairDetails  # noqa: PLC0415
 
@@ -690,15 +693,11 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
         raise RepairUnderWay
 
     durability = thing_durability(thing)
-    now = _tz.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.STRUCTURE_REPAIR,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=durability.repair_days),
+            lasts=timedelta(days=durability.repair_days),
             threshold_target=durability.repair_threshold,
             description=f"Repair {thing.key}",
         )
@@ -940,7 +939,7 @@ def _trigger_alarm(actor, room, room_profile: RoomProfile) -> None:
     # is_owner(persona, room) OR is_tenant(persona, room), so notification must
     # reach both an owner-persona (if any) AND active tenant-personas (if any),
     # not just whichever resolves first (#2177 whole-branch review, Important #1:
-    # a tenant-only room -- e.g. a StartingArea.grants_residence_tenancy home,
+    # a tenant-only room -- e.g. a starting apartment bedroom,
     # with no LocationOwnership row anywhere in the cascade -- was silently
     # dropping this half of the reaction). Org-held ownership/tenancy is a
     # narrower, separately-tested no-op (test_alarm_org_holder_does_not_crash_or_notify)

@@ -130,7 +130,7 @@ describe('WeavingTeachingOffersPage', () => {
     expect(screen.getByTestId('teaching-offers-list')).toBeInTheDocument();
     expect(screen.getByTestId('teaching-offer-card-1')).toBeInTheDocument();
     expect(screen.getByTestId('teaching-offer-teacher')).toHaveTextContent('2nd player of Ariel');
-    expect(screen.getByTestId('teaching-offer-unlock')).toHaveTextContent('TRAIT');
+    expect(screen.getByTestId('teaching-offer-unlock')).toHaveTextContent('(Trait)');
     expect(screen.getByTestId('teaching-offer-unlock')).toHaveTextContent('Persuasion');
     expect(screen.getByTestId('teaching-offer-xp-cost')).toHaveTextContent('8 XP');
     expect(screen.getByTestId('teaching-offer-gold-cost')).toHaveTextContent('250');

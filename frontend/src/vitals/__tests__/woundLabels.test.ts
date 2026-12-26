@@ -43,7 +43,7 @@ describe('wound row text', () => {
   });
 
   it('gives the round and size, and what a heal can still do', () => {
-    expect(woundDetail(MINOR_OLD)).toBe('Round 1 · Size 21');
+    expect(woundDetail(MINOR_OLD)).toBe('Size 21 in round 1');
     expect(woundAmount(MINOR_OLD)).toBe('14');
     expect(woundAmount(MINOR_NOW)).toBe('Heals next round');
   });

@@ -2,7 +2,9 @@
 
 Validation mirrors ``Bequest.clean()`` — DRF never calls model ``clean()`` on
 save, so the kind/target coherence rules live in both places deliberately.
-Will edits freeze once a settlement window exists (``services.will_is_frozen``).
+A request can only name a will or character the account may write for
+(``_WritableWillField``), and a saved row is found only by who may read it (the views'
+querysets). ``check_will_writable`` then refuses every write once a settlement window exists.
 """
 
 from __future__ import annotations
@@ -10,30 +12,69 @@ from __future__ import annotations
 from typing import Any
 
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
+from web.api.permissions import account_may_play
+from world.character_sheets.models import CharacterSheet
 from world.estates.constants import BequestKind
 from world.estates.models import Bequest, EstateClaim, EstateSettlement, Will, WillExecutor
 from world.estates.services import will_is_frozen
 
 # Extracted to satisfy S1192.
-_WILL_SEALED_MSG = "That will is sealed; its estate is being settled."
+WILL_SEALED_MSG = "That will is sealed; its estate is being settled."
 
 
-class WillExecutorSerializer(serializers.ModelSerializer):
+def _may_write_will(user: Any, sheet_id: int) -> bool:
+    """Whether ``user`` may write this character's will: its player now, or staff (#5690)."""
+    return user.is_staff or account_may_play(user, sheet_id)
+
+
+def check_will_writable(sheet: CharacterSheet) -> None:
+    """Refuse a create, an edit or a delete once the character's will is sealed."""
+    if will_is_frozen(sheet):
+        raise serializers.ValidationError(WILL_SEALED_MSG)
+
+
+class _WritableWillField(serializers.PrimaryKeyRelatedField):
+    """The will, or the character whose will it is, that a request names.
+
+    One the requester may not write is DRF's "invalid pk", the same as a missing one. The
+    field refuses it before any uniqueness check runs, so no refusal says what another
+    character's will holds.
+    """
+
+    def to_internal_value(self, data: Any) -> Will | CharacterSheet:
+        named = super().to_internal_value(data)
+        sheet_id = named.character_sheet_id if isinstance(named, Will) else named.pk
+        if not _may_write_will(self.context["request"].user, sheet_id):
+            self.fail("does_not_exist", pk_value=data)
+        return named
+
+
+# A row of one will: an executor or a bequest. A comment and not a docstring, because the
+# generated API schema would print a docstring as the description of both subclasses.
+class _WillRowSerializer(serializers.ModelSerializer):
+    will = _WritableWillField(queryset=Will.objects.all())
+
+    def validate_will(self, will: Will) -> Will:
+        """The will the row is made for. A saved row keeps its own, whatever an edit names."""
+        return self.instance.will if self.instance else will
+
+    def validate(self, attrs: dict) -> dict:
+        will = self.instance.will if self.instance else attrs["will"]
+        check_will_writable(will.character_sheet)
+        return attrs
+
+
+class WillExecutorSerializer(_WillRowSerializer):
     persona_name = serializers.CharField(source="persona.name", read_only=True)
 
     class Meta:
         model = WillExecutor
         fields = ["id", "will", "persona", "persona_name"]
 
-    def validate(self, attrs: dict) -> dict:
-        will = attrs.get("will") or (self.instance.will if self.instance else None)
-        if will is not None and will_is_frozen(will.character_sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
-        return attrs
 
-
-class BequestSerializer(serializers.ModelSerializer):
+class BequestSerializer(_WillRowSerializer):
     class Meta:
         model = Bequest
         fields = [
@@ -59,11 +100,9 @@ class BequestSerializer(serializers.ModelSerializer):
     )
 
     def validate(self, attrs: dict) -> dict:
-        """Validate will is not frozen, then delegate to coherence helpers."""
-        will = self._value(attrs, "will")
-        if will is not None and will_is_frozen(will.character_sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
-        self._validate_kind_target_coherence(attrs, will)
+        """Check that the will is not sealed, then the kind/target coherence rules."""
+        attrs = super().validate(attrs)
+        self._validate_kind_target_coherence(attrs, self._value(attrs, "will"))
         return attrs
 
     def _value(self, attrs: dict, field: str) -> Any:
@@ -121,6 +160,10 @@ class BequestSerializer(serializers.ModelSerializer):
 
 
 class WillSerializer(serializers.ModelSerializer):
+    character_sheet = _WritableWillField(
+        queryset=CharacterSheet.objects.all(),
+        validators=[UniqueValidator(queryset=Will.objects.all())],
+    )
     bequests = BequestSerializer(many=True, read_only=True)
     executors = WillExecutorSerializer(many=True, read_only=True)
     is_frozen = serializers.SerializerMethodField()
@@ -141,12 +184,13 @@ class WillSerializer(serializers.ModelSerializer):
     def get_is_frozen(self, obj: Any) -> bool:
         return will_is_frozen(obj.character_sheet)
 
+    def validate_character_sheet(self, sheet: CharacterSheet) -> CharacterSheet:
+        """Whose will it is. A saved will keeps its own character, whatever an edit names."""
+        return self.instance.character_sheet if self.instance else sheet
+
     def validate(self, attrs: dict) -> dict:
-        sheet = attrs.get("character_sheet") or (
-            self.instance.character_sheet if self.instance else None
-        )
-        if sheet is not None and will_is_frozen(sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
+        sheet = self.instance.character_sheet if self.instance else attrs["character_sheet"]
+        check_will_writable(sheet)
         return attrs
 
 

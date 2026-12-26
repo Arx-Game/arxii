@@ -12,14 +12,11 @@ from repeated rolls.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase
-from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.display import describe_check
 from world.checks.factories import CheckTypeFactory
-from world.checks.modifier_models import ModifierTaper
 from world.checks.services import perform_check_with_modifiers
 from world.checks.slide import resolve_standing
 from world.conditions.factories import (
@@ -121,17 +118,19 @@ class EveryPointCounts(JourneyCase):
         for index in range(10):
             self.buff(12, f"Admirer {index + 1}")
         self.buff(30, "A sworn blessing")
-        # +150 points: 159 is rank 18 (starts at 154) against rank 20: -1.375, chart -2, winnable.
+        # The seeded condition taper counts the k-th largest buff max(0.875^(k-1), 0.6667) times:
+        # 30 + 12 x (0.875 + 0.7656 + 0.6699 + 7 x 0.6667) = 113.7 -> 114 of the +150. 123 is
+        # rank 14 (starts at 122), 1/8 through, against rank 20: -5.875, chart -6, winnable.
         result = perform_check_with_modifiers(
             self.ysmay, self.climbing, target_difficulty=RANK_TWENTY
         )
-        self.assertEqual(result.total_points, 159)
-        self.assertEqual(result.rank_difference, -2)
-        self.assertEqual(result.standing.chart.rank_difference, -2)
+        self.assertEqual(result.total_points, 123)
+        self.assertEqual(result.rank_difference, -6)
+        self.assertEqual(result.standing.chart.rank_difference, -6)
         self.assertGreater(result.standing.slid.at_least(1), 0)
-        # The same odds as a character whose own total is 159 with no buffs at all.
+        # The same odds as a character whose own total is 123 with no buffs at all.
         self.assertEqual(
-            result.standing.slid.at_least(1), resolve_standing(159, RANK_TWENTY).slid.at_least(1)
+            result.standing.slid.at_least(1), resolve_standing(123, RANK_TWENTY).slid.at_least(1)
         )
 
     def test_too_few_buffs_leave_her_on_the_impossible_chart(self) -> None:
@@ -171,12 +170,6 @@ class EveryPointCounts(JourneyCase):
     def test_a_tapered_pile_is_what_counts(self) -> None:
         """With #4594's light taper on condition buffs, the tapered pile is the modifier
         total the slide reads."""
-        ModifierTaper.objects.create(
-            lane=ModifierLane.CHECK,
-            source_kind=ModifierSourceKind.CONDITION,
-            ratio=Decimal("0.8750"),
-            floor=Decimal("0.6667"),
-        )
         for index in range(10):
             self.buff(12, f"Admirer {index + 1}")
         result = perform_check_with_modifiers(

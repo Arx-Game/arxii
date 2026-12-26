@@ -5,14 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.contrib.auth.models import AnonymousUser
+from django.db import transaction
+from django.db.models import Q, QuerySet
+
 from actions.base import Action
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
-from world.scenes.constants import SceneAction
-from world.scenes.services import broadcast_scene_message
 from world.stories.models import Beat
 
 # Repeated failure messages, extracted to satisfy S1192 (duplicate string literals).
@@ -75,22 +78,25 @@ class StartSceneAction(Action):
 
             # The name the starter typed (``scene start <name>``) or sent; until
             # #3657's journey asked, it was parsed and then dropped here.
-            scene = ensure_scene_for_location(room, name=kwargs.get("name") or None)
-            add_present_as_co_owners(scene, room)
-            enroll_present_table_gms(scene, room)
-            # #3069 sub-item 4: fold prior unattached RP into the scene right as it
-            # starts — the single seam both telnet and web reach for scene creation.
-            capture = capture_prescene_interactions(scene, room)
-            # Tell everyone in the room it began (#4418): #3069 moved web Start Scene
-            # onto this action and the START push was left behind, so only the
-            # starter's own page knew there was a scene.
-            broadcast_scene_message(scene, SceneAction.START)
+            # One transaction: ``create_scene_in_room`` announces the scene when it commits,
+            # and the announcement tells each page whether its player owns the scene.
+            with transaction.atomic():
+                scene = ensure_scene_for_location(
+                    room,
+                    name=kwargs.get("name") or None,
+                    by_account=resolve_actor_account(actor),
+                )
+                add_present_as_co_owners(scene, room)
+                enroll_present_table_gms(scene, room)
+                # #3069 sub-item 4: fold prior unattached RP into the scene right as it
+                # starts — the single seam both telnet and web reach for scene creation.
+                capture = capture_prescene_interactions(scene, room, actor)
             message = "A scene begins."
             if capture.pending_consent_count:
                 plural = "s" if capture.pending_consent_count != 1 else ""
                 message += (
-                    f" ({capture.pending_consent_count} other{plural} asked to include "
-                    "their earlier poses.)"
+                    f" ({capture.pending_consent_count} other player{plural} must agree "
+                    "before their earlier poses join the scene.)"
                 )
             return ActionResult(success=True, message=message)
 
@@ -106,6 +112,8 @@ class StartSceneAction(Action):
             )
         # A table-owning GM arriving after scene start still gets flagged (#2113).
         enroll_present_table_gms(scene, room)
+        # Whoever that made a GM sees in the room panel that they may end the scene (#5778).
+        room._broadcast_room_state()  # noqa: SLF001
         return ActionResult(success=True, message="A scene is already active here.")
 
 
@@ -191,7 +199,7 @@ def _resolve_gm_grant_target(
     if target_account is None:
         return ActionResult(
             success=False,
-            message="That character has no controlling account.",
+            message="No player is playing that character.",
         )
 
     try:
@@ -255,6 +263,8 @@ class GrantSceneGMAction(Action):
             account=target_account,
             defaults={"is_gm": True},
         )
+        # The new GM's room panel shows what a GM may do as soon as they are one (#5778).
+        room._broadcast_room_state()  # noqa: SLF001
         return ActionResult(
             success=True,
             message=f"{target_sheet.character.get_display_name(actor)} is now a GM of this scene.",
@@ -344,12 +354,15 @@ class MarkDecisiveCheckAction(Action):
         if not beat_id:
             return ActionResult(success=False, message="Usage: scene decisive <beat-id>")
 
+        no_such_beat = ActionResult(success=False, message=NO_SUCH_BEAT)
         try:
             beat = Beat.objects.get(pk=int(beat_id))
         except (Beat.DoesNotExist, ValueError, TypeError):
-            return ActionResult(success=False, message=f"No beat found with id {beat_id}.")
+            return no_such_beat
 
         account = resolve_account(actor)
+        if not _beats_known_in(scene, account).filter(pk=beat.pk).exists():
+            return no_such_beat
         try:
             create_decisive_check_marker(scene=scene, beat=beat, created_by=account)
         except DecisiveCheckError as exc:
@@ -411,7 +424,9 @@ class TruncatePrecaptureAction(Action):
         if not actor_owns_scene(actor, scene):
             return ActionResult(
                 success=False,
-                message="Only the scene's owner or staff can truncate its captured poses.",
+                message=(
+                    "Only the scene's owner or staff can remove poses captured before it started."
+                ),
             )
 
         interaction_id = kwargs.get("interaction_id")
@@ -440,7 +455,9 @@ class TruncatePrecaptureAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"Dropped {count} pre-scene pose(s); the scene now starts later.",
+            message=(
+                f"You dropped {count} pose(s) from before the scene. The scene now starts later."
+            ),
         )
 
     @staticmethod
@@ -467,10 +484,24 @@ class TruncatePrecaptureAction(Action):
 # -- the telnet verbs of ``scene`` (#5350) ------------------------------------------------------
 
 
-def _all_beats(
-    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
+def _beats_known_in(scene: Scene | None, account: AccountDB | None) -> QuerySet[Beat]:
+    """The beats ``account`` may name in ``scene``: those they see (``beats_seen_by``), and for
+    a GM of the scene those of the episodes the scene is linked to."""
+    from world.stories.permissions import beats_seen_by  # noqa: PLC0415
+
+    seen = beats_seen_by(account or AnonymousUser(), Beat.objects.all())
+    if scene is None or not scene.is_gm(account):
+        return seen
+    linked = Beat.objects.filter(episode__episode_scenes__scene=scene)
+    return Beat.objects.filter(Q(pk__in=seen.values("pk")) | Q(pk__in=linked.values("pk")))
+
+
+def _known_beats(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
 ) -> Any:
-    return Beat.objects.all()
+    room = actor.location
+    scene = None if room is None else _active_scene_for_room(room)
+    return _beats_known_in(scene, actor.active_account)
 
 
 @dataclass
@@ -515,7 +546,7 @@ class MarkDecisiveBeatAction(MarkDecisiveCheckAction):
 
     key: str = "mark_decisive_beat"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _all_beats))}
+    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _known_beats))}
 
     def execute(
         self,
@@ -565,12 +596,15 @@ class DecisiveStatusAction(Action):
         scene = None if room is None else _active_scene_for_room(room)
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
+        none_pending = ActionResult(
+            success=True, message="No decisive check is pending in this scene."
+        )
         marker = get_pending_marker(scene)
         if marker is None:
-            return ActionResult(
-                success=True, message="No pending decisive-check marker on this scene."
-            )
+            return none_pending
         beat = marker.beat
+        if not _beats_known_in(scene, actor.active_account).filter(pk=beat.pk).exists():
+            return none_pending
         return ActionResult(
             success=True,
             message=(

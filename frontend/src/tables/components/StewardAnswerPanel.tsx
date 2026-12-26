@@ -297,7 +297,7 @@ export function StewardAnswerPanel({
       </fieldset>
       {writing && (
         <Textarea
-          aria-label="Your answer"
+          aria-label="Answer"
           className="min-h-[80px]"
           value={text}
           onChange={(e) => setText(e.target.value)}

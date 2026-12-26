@@ -11,7 +11,7 @@ content the way staff would, to see the mark go with no code in between.
 from __future__ import annotations
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
@@ -33,6 +33,7 @@ from world.magic.factories import (
 )
 from world.magic.seeds_cast import get_standalone_cast_template
 from world.magic.services.cg_catalog import cg_gift_offerings, get_gift_options
+from world.species.factories import SpeciesFactory
 
 PATHS = "/api/character-creation/paths/"
 TRADITIONS = "/api/character-creation/traditions/"
@@ -138,10 +139,11 @@ class NotYetImplementedTests(TestCase):
                     self.assertEqual(marks[tradition.name], not get_gift_options(tradition, path))
 
     def test_a_beginning_with_no_active_route_is_marked_and_still_listed(self) -> None:
-        routed = BeginningsFactory(name="Hold-born", starting_area=self.ford.starting_area)
-        OriginTemplateFactory(beginning=routed, is_active=True)
-        retired = BeginningsFactory(name="Road-born", starting_area=self.ford.starting_area)
-        OriginTemplateFactory(beginning=retired, is_active=False)
+        human = SpeciesFactory(name="Riverfolk")
+        for name, is_active in (("Hold-born", True), ("Road-born", False)):
+            beginning = BeginningsFactory(name=name, starting_area=self.ford.starting_area)
+            beginning.allowed_species.add(human)
+            OriginTemplateFactory(beginning=beginning, is_active=is_active)
 
         marks = _marks(
             self.client.get(BEGINNINGS, {"starting_area": self.ford.starting_area_id}).json()
@@ -149,12 +151,17 @@ class NotYetImplementedTests(TestCase):
 
         self.assertEqual(marks, {"Ford-born": True, "Hold-born": False, "Road-born": True})
 
-    def test_the_mark_goes_when_a_route_is_written_for_the_beginning(self) -> None:
+    @tag("regression")
+    def test_the_mark_goes_when_a_beginning_has_a_route_and_a_species(self) -> None:
+        """Regression for a beginning that allows no species: it had no mark, and the player
+        found an empty species list on the next stage."""
         params = {"starting_area": self.ford.starting_area_id}
         self.assertTrue(_marks(self.client.get(BEGINNINGS, params).json())["Ford-born"])
 
         OriginTemplateFactory(beginning=self.ford, is_active=True)
+        self.assertTrue(_marks(self.client.get(BEGINNINGS, params).json())["Ford-born"])
 
+        self.ford.allowed_species.add(SpeciesFactory(name="Riverfolk"))
         self.assertFalse(_marks(self.client.get(BEGINNINGS, params).json())["Ford-born"])
 
     def test_reading_the_catalog_costs_the_same_queries_whatever_its_size(self) -> None:

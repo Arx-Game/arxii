@@ -244,7 +244,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
       await expect(acts).toContainText('Searched the cellar');
       await expect(acts).toContainText('No resonance suggested.');
       await expect(reach.getByTestId('reach-act-none')).toBeVisible();
-      await expect(acts).toContainText('Nothing: another player has to endorse it');
+      await expect(acts).toContainText('Nothing (another player endorses it)');
       await reach.scrollIntoViewIfNeeded();
       await shot(testInfo, '02a-composer-reaching-for-open.png', page);
 
@@ -292,7 +292,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
       await expect(beat).toContainText('Law');
       await expect(beat.getByTestId('option-feeds')).toHaveCount(1);
       await expect(beat.getByTestId('option-feeds')).toHaveText(
-        'Pays you Mercy at once: This option is about sparing them.'
+        'Mercy paid at once: This option is about sparing them.'
       );
       await row.scrollIntoViewIfNeeded();
       await shot(testInfo, '01a-mission-beat-option-pays-mercy.png', row);
@@ -333,9 +333,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     await reach.getByTestId('reach-select').selectOption({ label: 'Mercy' });
     await expect(reach.getByTestId('reach-help')).toHaveText(seed.mercy_description);
     const warning = reach.getByTestId('reach-ephemeral');
-    await expect(warning).toContainText(
-      'This scene is ephemeral and stores nothing, so a mark here pays nothing.'
-    );
+    await expect(warning).toContainText('This scene is not saved, so a mark here pays nothing.');
     // No act list: it gives way to the warning.
     await expect(reach.getByTestId('reach-acts')).toHaveCount(0);
     await reach.scrollIntoViewIfNeeded();
@@ -534,7 +532,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     const page = await signedInPage(browser, seed.wren_username, seed.player_password);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).click();
-    const desk = page.locator('section[aria-label="Write in your journal"]');
+    const desk = page.locator('section[aria-label="New journal entry"]');
     await expect(desk).toBeVisible({ timeout: 30000 });
     await desk.getByLabel('Title', { exact: true }).fill('The stranger at the tollgate');
     await desk
@@ -578,7 +576,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     const page = await signedInPage(browser, seed.wren_refused_username, seed.player_password);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).click();
-    const desk = page.locator('section[aria-label="Write in your journal"]');
+    const desk = page.locator('section[aria-label="New journal entry"]');
     await expect(desk).toBeVisible({ timeout: 30000 });
     await desk.getByLabel('Title', { exact: true }).fill('The tollgate, a second time');
     await desk

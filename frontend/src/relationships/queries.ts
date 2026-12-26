@@ -95,6 +95,8 @@ function useTieWriteMutation<TBody>(mutationFn: (body: TBody) => Promise<TieWrit
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: relationshipsKeys.all }).catch(() => {});
       qc.invalidateQueries({ queryKey: CHARACTER_SHEETS_KEY, refetchType: 'none' }).catch(() => {});
+      // AP promised to a tie comes out of what training has left (#5828).
+      qc.invalidateQueries({ queryKey: ['training-allocations'] }).catch(() => {});
     },
   });
 }

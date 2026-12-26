@@ -111,7 +111,7 @@ class CollectionMissionJourneyTests(TestCase):
 
         fulfillment.refresh_from_db()
         self.assertIn("levies", fulfillment.report)
-        self.assertIn("PLACEHOLDER", fulfillment.report)
+        self.assertIn("The levy run brought in", fulfillment.report)
 
     def test_seed_is_idempotent(self) -> None:
         before = {

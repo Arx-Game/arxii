@@ -209,8 +209,8 @@ class DefenceEdgeProperties(_Affinities):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        ModifierLevelBaseline.objects.create(
-            lane=ModifierLane.CHECK, level=1, baseline=ONE_LEVEL_POINTS
+        ModifierLevelBaseline.objects.update_or_create(
+            lane=ModifierLane.CHECK, level=1, defaults={"baseline": ONE_LEVEL_POINTS}
         )
         cls.skills = []
         for affinity, name in zip(

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +24,7 @@ from world.missions.constants import ConflictMode, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionSupportDeclarationFactory,
     MissionTemplateFactory,
 )
 from world.missions.models import MissionParticipant
@@ -138,6 +140,22 @@ class SceneScenarioViewTests(SceneScenarioViewTestBase):
         self.assertIn(worn_name(self.sheet_a), ballot_names)
         self.assertEqual(gm["beat_outcome"], self.beat.outcome)
         self.assertEqual(gm["beat_outcome_key"], self.beat.outcome_key)
+
+    @tag("regression")
+    def test_the_gm_sees_the_vote_open_when_the_last_answer_is_help(self) -> None:
+        """Regression for #5780. The GM's view counted picks alone and stayed on "pick"."""
+        submit_group_pick(self.instance, self.actor_a, option_id=self.option.pk)
+        helper = MissionParticipant.objects.get(instance=self.instance, character=self.sheet_b)
+        MissionSupportDeclarationFactory(
+            instance=self.instance,
+            participant=helper,
+            snapshot=self.instance.snapshots.get(participant=helper),
+        )
+        gm_account = AccountFactory(username="scenario_view_gm_help")
+        self.story.owners.add(gm_account)
+        self.client.force_authenticate(user=gm_account)
+
+        self.assertEqual(self.client.get(self.url).data["gm"]["phase"], "vote")
 
     def test_no_running_scenario_returns_null_instance(self) -> None:
         idle_scene = SceneFactory(room=self.room, is_active=True)

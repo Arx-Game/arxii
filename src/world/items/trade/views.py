@@ -6,19 +6,22 @@ Read-only — every mutation dispatches through the trade actions
 
 from __future__ import annotations
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
-from world.items.trade.models import TradeSession
+from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.serializers import TradeSessionSerializer
+from world.scenes.block_services import closed_waiting_ids
+from world.scenes.services import active_persona_for_sheet
 
 
 class TradeSessionFilterSet(django_filters.FilterSet):
-    status = django_filters.ChoiceFilter(choices=TradeSession.Status.choices)
+    # Several may be named (``?status=proposed&status=active``: the open trades, #5758).
+    status = django_filters.MultipleChoiceFilter(choices=TradeSession.Status.choices)
 
     class Meta:
         model = TradeSession
@@ -46,12 +49,31 @@ class TradeSessionViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         sheet = persona.character_sheet if persona is not None else None
         if sheet is None:
             return TradeSession.objects.none()
+        hidden: set[int] = set()
+        if self.action == "list":
+            # A proposal waiting on a viewer who has since blocked or muted its sender (#5846).
+            hidden = closed_waiting_ids(
+                (
+                    row.pk,
+                    # A face since removed: the face worn now stands in.
+                    row.initiator_persona or active_persona_for_sheet(row.initiator_sheet),
+                    row.counterparty_persona or active_persona_for_sheet(sheet),
+                )
+                for row in TradeSession.objects.filter(
+                    counterparty_sheet=sheet, status=TradeSession.Status.PROPOSED
+                ).select_related("initiator_persona", "counterparty_persona", "initiator_sheet")
+            )
         return (
             TradeSession.objects.filter(
                 Q(initiator_sheet=sheet) | Q(counterparty_sheet=sheet),
             )
+            .exclude(pk__in=hidden)
             .select_related("initiator_persona", "counterparty_persona")
             .prefetch_related(
-                "item_stakes__item_instance",  # noqa: PREFETCH_STRING — no to_attr (leak)
+                Prefetch(
+                    "item_stakes",
+                    queryset=TradeItemStake.objects.select_related("item_instance"),
+                    to_attr="cached_item_stakes",
+                ),
             )
         )

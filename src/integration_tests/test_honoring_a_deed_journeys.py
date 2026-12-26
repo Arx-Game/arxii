@@ -12,7 +12,7 @@ from django.test import override_settings, tag
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import SHROUDWATCH_ACADEMY_NAME
 from world.currency.services import mint_favor_token
-from world.magic.factories import CharacterAuraFactory
+from world.magic.factories import CharacterAuraFactory, place_in_active_scene
 from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
 from world.societies.constants import DeedKnowledgeSource
 from world.societies.factories import (
@@ -59,6 +59,21 @@ class HonoringADeed(JourneyCase):
         InteractionFactory(persona=self.ysmay_persona, scene=scene)
         InteractionFactory(persona=self.hobb_persona, scene=scene)
         mint_favor_token(academy, self.ysmay.sheet_data, provenance_note="A deed done")
+
+    @tag("regression")
+    def test_the_room_hears_the_honor(self) -> None:
+        """Regression for #5827. The words went into the scene and nobody there was sent them."""
+        place_in_active_scene(self.ysmay.sheet_data, self.hobb.sheet_data)
+        self.watch(self.hobb)
+        self.connect_telnet(self.hobb)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(
+                self.ysmay,
+                f"ritual Rite of Honors honoree=Hobb deed={self.deed.pk} "
+                "title=A Great Deed body=They fought bravely and won",
+            )
+        self.assertShownRow(self.hobb, "They fought bravely and won")
+        self.assertTold(self.hobb, "Ysmay: They fought bravely and won")
 
     def test_a_witnessed_deed_is_amplified_by_its_number(self) -> None:
         self.telnet(

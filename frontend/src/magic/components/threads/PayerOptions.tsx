@@ -10,6 +10,7 @@
  * ordinary pull and lists no perks.
  */
 import { useEffect, useRef, useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import { placeHintTone } from '@/magic/placeHintTone';
 import {
@@ -111,7 +112,7 @@ function StrongerTag({ option, threadId }: { option: PayerOption; threadId: numb
 }
 
 function costLine(option: PayerOption): string {
-  return `${option.cost} ${option.resonance_name} · you have ${option.balance}`;
+  return `${option.cost} ${option.resonance_name} (${option.balance} available)`;
 }
 
 /** The server's warning about a place that tests this payer's affinity (#3771), if any. */
@@ -134,8 +135,10 @@ export function ThreadMakeup({ thread }: { thread: Thread }) {
   const mix = rows.length > 1 ? threadMixInWords(rows) : '';
   return (
     <span className="text-xs text-muted-foreground" data-testid={`thread-makeup-${thread.id}`}>
-      Level {thread.level}
-      {mix ? ` · ${mix}` : ''}
+      <LabelParts>
+        {`Level ${thread.level}`}
+        {mix}
+      </LabelParts>
     </span>
   );
 }
@@ -189,10 +192,7 @@ export function PayerOptions({
 
   return (
     <div className="space-y-1.5" data-testid={`payer-options-${thread.id}`}>
-      <span
-        id={`payer-label-${thread.id}`}
-        className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-      >
+      <span id={`payer-label-${thread.id}`} className="section-label">
         Pay with
       </span>
       <div role="radiogroup" aria-labelledby={`payer-label-${thread.id}`} className="space-y-1.5">

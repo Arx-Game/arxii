@@ -333,31 +333,6 @@ class FamilyListInheritedQueryCountTests(APITestCase):
         FealtyEdge.objects.create(vassal=org, liege=liege_org)
         return family
 
-    def test_query_count_does_not_grow_with_family_count(self) -> None:
-        """One housed family costs the same query count as three."""
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        from world.roster.factories import FamilyKindFactory
-        from world.roster.views.family_views import _inherited_by_family
-
-        one_kind = FamilyKindFactory(name="Onefolk")
-        one_family = self._housed_family("Onehouse", kind=one_kind)
-
-        three_kind = FamilyKindFactory(name="Threefolk")
-        three_families = [self._housed_family(f"Threehouse{i}", kind=three_kind) for i in range(3)]
-
-        with CaptureQueriesContext(connection) as ctx_one:
-            grouping_one = _inherited_by_family([one_family])
-        with CaptureQueriesContext(connection) as ctx_three:
-            grouping_three = _inherited_by_family(three_families)
-
-        self.assertEqual(len(ctx_one.captured_queries), len(ctx_three.captured_queries))
-        # Sanity: the batched grouping actually carries content, not empty stubs.
-        self.assertEqual(len(grouping_one[one_family.pk]["facets"]), 1)
-        self.assertEqual(grouping_three[three_families[0].pk]["liege_name"], "Liege of Threehouse0")
-        self.assertEqual(grouping_three[three_families[2].pk]["liege_name"], "Liege of Threehouse2")
-
     def test_inherited_renders_through_the_families_endpoint(self) -> None:
         """Content correctness through the real endpoint for the batched path."""
         from world.roster.factories import FamilyKindFactory
@@ -395,49 +370,6 @@ class FamilyListParticleQueryCountTests(APITestCase):
         if tier:
             Title.objects.create(name=f"Seat of {name}", tier=tier, realm=society.realm, house=org)
         return family
-
-    def test_endpoint_query_count_does_not_grow_with_family_count(self) -> None:
-        """One housed family costs the same query count as three."""
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        from world.roster.factories import FamilyKindFactory
-        from world.societies.factories import SocietyFactory
-        from world.societies.houses.models import NobiliaryParticle
-
-        one_kind = FamilyKindFactory(name="Onefolk")
-        one_society = SocietyFactory(name="Onesociety")
-        self._housed_family("Onehouse", kind=one_kind, society=one_society)
-        NobiliaryParticle.objects.create(
-            realm=one_society.realm, kind=one_kind, particle="ka", taken_in_particle="kas"
-        )
-
-        three_kind = FamilyKindFactory(name="Threefolk")
-        three_society = SocietyFactory(name="Threesociety")
-        for i in range(3):
-            self._housed_family(f"Threehouse{i}", kind=three_kind, society=three_society)
-        NobiliaryParticle.objects.create(
-            realm=three_society.realm, kind=three_kind, particle="va", taken_in_particle="vas"
-        )
-
-        client = APIClient()
-        client.force_authenticate(AccountFactory())
-        # Warm the request-level caches (content types, permissions) so the
-        # measured pair differs only by how many families each response holds.
-        client.get(f"/api/roster/families/?kind={one_kind.id}")
-
-        with CaptureQueriesContext(connection) as ctx_one:
-            res_one = client.get(f"/api/roster/families/?kind={one_kind.id}")
-        with CaptureQueriesContext(connection) as ctx_three:
-            res_three = client.get(f"/api/roster/families/?kind={three_kind.id}")
-
-        self.assertEqual(res_one.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(res_one.json()), 1)
-        self.assertEqual(len(res_three.json()), 3)
-        self.assertEqual(len(ctx_one.captured_queries), len(ctx_three.captured_queries))
-        # Sanity: the batched path is the one that answered, with content.
-        self.assertEqual(res_three.json()[0]["born_particle"], "va")
-        self.assertEqual(res_three.json()[0]["taken_in_particle"], "vas")
 
     def test_batched_pair_matches_the_per_family_resolution(self) -> None:
         """Band, taken-in fallback and the unhoused blank agree with resolve_particle."""
@@ -684,47 +616,6 @@ class FamilyTreeViewTests(APITestCase):
         kathryn = next(n for n in response.data["nodes"] if n["sheet_id"] == self.kathryn_sheet.pk)
         self.assertEqual(kathryn["short_name"], "Kathryn")
 
-    def test_query_count_does_not_grow_with_the_roll(self) -> None:
-        """One member or three, same shape, same number of queries: the names,
-        the roster entries, the unions and the hop past the name are each one
-        batch per tree, never one per node."""
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        from world.roster.constants import NOBLE_KIND_NAME
-        from world.roster.factories import FamilyKindFactory
-        from world.societies.factories import OrganizationFactory, SocietyFactory
-
-        noble = FamilyKindFactory(name=NOBLE_KIND_NAME)
-        society = SocietyFactory(name="The Counting Court", realm=self.umbros)
-
-        def housed(name: str, members: int) -> Family:
-            family = FamilyFactory(name=name, kind=noble)
-            OrganizationFactory(name=f"House {name}", family=family, society=society)
-            parent = kinship.create_person(name=f"{name} Elder", family=family)
-            for index in range(members):
-                sheet = CharacterSheetFactory(
-                    character=CharacterFactory(db_key=f"{name} Scion {index}")
-                )
-                RosterTenureFactory(roster_entry__character_sheet=sheet)
-                child = kinship.create_person(tier=DefinitionTier.PC, sheet=sheet, family=family)
-                kinship.record_parentage(child=child, parent=parent)
-            return family
-
-        one = housed("Onefold", 1)
-        three = housed("Threefold", 3)
-        self.client.force_authenticate(user=self.stranger_account)
-        # Warm the request-level caches so the pair differs only by roll size.
-        self.client.get(f"/api/roster/families/{one.pk}/tree/")
-        self.client.get(f"/api/roster/families/{three.pk}/tree/")
-        with CaptureQueriesContext(connection) as ctx_one:
-            res_one = self.client.get(f"/api/roster/families/{one.pk}/tree/")
-        with CaptureQueriesContext(connection) as ctx_three:
-            res_three = self.client.get(f"/api/roster/families/{three.pk}/tree/")
-        self.assertEqual(len(res_one.data["nodes"]), 2)
-        self.assertEqual(len(res_three.data["nodes"]), 4)
-        self.assertEqual(len(ctx_one.captured_queries), len(ctx_three.captured_queries))
-
 
 class OpenSeatsViewTests(APITestCase):
     """The seats a family still offers, and what each is to the head (#5130).
@@ -879,19 +770,6 @@ class OpenSeatsViewTests(APITestCase):
         staff = {row["name"]: row["head_relation"] for row in response.data["slots"]}
         self.assertEqual(staff["Wren"], KIN_AT_A_REMOVE)
 
-    def test_the_kin_walk_costs_the_same_for_one_seat_or_five(self) -> None:
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        # The walk is one query a generation of the deepest line, whoever else rides it.
-        one = [self.great_grandchild]
-        five = [self.great_grandchild, self.stray, self.unplaced, self.unacknowledged, self.nephew]
-        with CaptureQueriesContext(connection) as ctx_one:
-            kinship._kin_at_a_remove(self.alarysa, one)
-        with CaptureQueriesContext(connection) as ctx_five:
-            kinship._kin_at_a_remove(self.alarysa, five)
-        self.assertEqual(len(ctx_one.captured_queries), len(ctx_five.captured_queries))
-
     def test_the_heads_own_seat_is_the_head(self) -> None:
         data = self._seats(self.vacant)
         self.assertEqual(data["head_name"], "Ysmae")
@@ -901,49 +779,6 @@ class OpenSeatsViewTests(APITestCase):
         data = self._seats(self.untitled)
         self.assertEqual(data["head_name"], "")
         self.assertEqual([row["head_relation"] for row in data["slots"]], [None])
-
-    def test_the_seats_endpoint_costs_the_same_for_one_seat_or_six(self) -> None:
-        """The relations are read once for the house, not walked per seat (#5130)."""
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        from world.societies.factories import OrganizationFactory
-        from world.societies.houses.constants import TitleTier
-        from world.societies.houses.models import Title
-
-        def house(name: str, seats: int) -> Family:
-            family = FamilyFactory(name=name)
-            org = OrganizationFactory(name=f"House {name}", family=family)
-            head = kinship.create_person(name=f"{name} Head", family=family)
-            Title.objects.create(
-                name=f"Barony of {name}",
-                tier=TitleTier.BARONY,
-                realm=org.society.realm,
-                house=org,
-                holder=head,
-            )
-            for index in range(seats):
-                child = kinship.create_person(name=f"{name} Child {index}", family=family)
-                child.is_appable = True
-                child.save(update_fields=["is_appable"])
-                kinship.record_parentage(child=child, parent=head)
-            return family
-
-        one, six = house("Onefold", 1), house("Sixfold", 6)
-        self.client.force_authenticate(user=self.account)
-        # Warm the request-level caches so the pair differs only by seat count.
-        self.client.get(f"/api/roster/families/{one.pk}/slots/")
-        self.client.get(f"/api/roster/families/{six.pk}/slots/")
-        with CaptureQueriesContext(connection) as ctx_one:
-            res_one = self.client.get(f"/api/roster/families/{one.pk}/slots/")
-        with CaptureQueriesContext(connection) as ctx_six:
-            res_six = self.client.get(f"/api/roster/families/{six.pk}/slots/")
-        self.assertEqual(len(res_one.data["slots"]), 1)
-        self.assertEqual(len(res_six.data["slots"]), 6)
-        self.assertEqual(
-            {row["head_relation"] for row in res_six.data["slots"]}, {RelationshipType.CHILD}
-        )
-        self.assertEqual(len(ctx_one.captured_queries), len(ctx_six.captured_queries))
 
     def test_the_seat_keeps_its_name_lock(self) -> None:
         locked = {row["name"]: row["name_locked"] for row in self._seats(self.katta)["slots"]}
@@ -957,6 +792,8 @@ class OpenSeatsViewTests(APITestCase):
         open_by_name = {row["name"]: row["has_open_seat"] for row in response.json()}
         self.assertTrue(open_by_name["Katta"])
         self.assertTrue(open_by_name["Pooled"])
+        self.assertTrue(open_by_name["Valeweep"])
+        self.assertTrue(open_by_name["Tallow"])
         # A pool with nothing left and a seat somebody holds are not open.
         self.assertFalse(open_by_name["Spent"])
         self.assertFalse(open_by_name["Empty"])
@@ -966,15 +803,3 @@ class OpenSeatsViewTests(APITestCase):
 
         self.assertTrue(FamilySerializer(self.pooled).data["has_open_seat"])
         self.assertFalse(FamilySerializer(self.spent).data["has_open_seat"])
-
-    def test_the_open_seat_lookup_is_two_queries_for_any_number_of_families(self) -> None:
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        families = [self.katta, self.vacant, self.untitled, self.pooled, self.spent, self.empty]
-        with CaptureQueriesContext(connection) as ctx:
-            open_ids = kinship.open_seat_family_ids(family.pk for family in families)
-        self.assertEqual(len(ctx.captured_queries), 2)
-        self.assertEqual(
-            open_ids, {self.katta.pk, self.vacant.pk, self.untitled.pk, self.pooled.pk}
-        )

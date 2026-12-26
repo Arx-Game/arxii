@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 from pathlib import Path
 import subprocess
 
@@ -52,13 +51,6 @@ def add_migration(repo: Path, name: str, dep: str | None, body: str = "operation
 def commit(repo: Path, msg: str) -> None:
     sh(repo, "add", "-A")
     sh(repo, "commit", "-q", "-m", msg)
-
-
-@pytest.fixture(autouse=True)
-def _no_outer_git(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A commit hook exports GIT_DIR/GIT_INDEX_FILE; they must not reach the temp repos."""
-    for key in [k for k in os.environ if k.startswith("GIT_")]:
-        monkeypatch.delenv(key)
 
 
 @pytest.fixture

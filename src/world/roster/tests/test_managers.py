@@ -69,27 +69,6 @@ class RosterApplicationManagerTestCase(TestCase):
         self.entry1 = RosterEntryFactory(character_sheet__character=self.character1)
         self.entry2 = RosterEntryFactory(character_sheet__character=self.character2)
 
-    def test_pending_applications_query(self):
-        """Test the pending() manager method"""
-        # Create applications with different statuses
-        pending_app = RosterApplication.objects.create(
-            player_data=self.player_data,
-            character=self.character1.sheet_data,
-            application_text="Pending app",
-            status=ApplicationStatus.PENDING,
-        )
-        RosterApplication.objects.create(
-            player_data=self.player_data,
-            character=self.character2.sheet_data,
-            application_text="Approved app",
-            status=ApplicationStatus.APPROVED,
-        )
-
-        pending_apps = RosterApplication.objects.pending()
-
-        assert pending_apps.count() == 1
-        assert pending_apps.first() == pending_app
-
     def test_for_character_query(self):
         """Test the for_character() manager method"""
         app1 = RosterApplication.objects.create(

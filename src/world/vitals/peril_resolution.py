@@ -66,6 +66,7 @@ def acute_peril_instances(victim_sheet: "CharacterSheet") -> "QuerySet[Condition
     return ConditionInstance.objects.filter(
         target_id=victim_sheet.character_id,
         condition_id__in=acute_peril_condition_ids(),
+        resolved_at__isnull=True,
     )
 
 

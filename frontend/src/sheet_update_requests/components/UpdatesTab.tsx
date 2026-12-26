@@ -11,7 +11,8 @@
  * there is no accept step.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
@@ -70,14 +71,14 @@ function formatStamp(version: {
   era_season_number?: number | null;
   ic_date_display?: string | null;
   created_at?: string;
-}): string {
+}): ReactNode {
   const parts: string[] = [];
   if (version.era_season_number != null) parts.push(`Season ${version.era_season_number}`);
   if (version.ic_date_display) parts.push(version.ic_date_display);
   if (parts.length === 0 && version.created_at) {
     parts.push(new Date(version.created_at).toLocaleDateString());
   }
-  return parts.join(' · ');
+  return <LabelParts>{parts}</LabelParts>;
 }
 
 function VersionTimeline({
@@ -218,11 +219,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
   const currentText = sheetPayload?.story?.background ?? '';
 
   if (myMemberships.length === 0) {
-    return (
-      <p className="py-4 text-sm text-muted-foreground">
-        Sheet updates go through the GM whose table you play at; join a table to submit one.
-      </p>
-    );
+    return <p className="py-4 text-sm text-muted-foreground">Sheet updates need a GM table.</p>;
   }
 
   const submit = () => {
@@ -304,7 +301,6 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
             <Textarea
               rows={8}
               value={proposedText}
-              placeholder={currentText ? 'Rewrite the current text…' : 'Write the new text…'}
               onChange={(e) => setProposedText(e.target.value)}
             />
           </label>
@@ -330,7 +326,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
           </label>
           {action === DISTINCTION_ACTIONS.ADD ? (
             <label className="block text-sm">
-              Distinction (one already held ranks it up a step)
+              Distinction (a held one goes up a rank)
               <select
                 className={selectClass}
                 value={distinctionId}
@@ -366,12 +362,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
 
       <label className="block text-sm">
         Reason
-        <Textarea
-          rows={3}
-          value={reasoning}
-          placeholder="Why does the story support this change?"
-          onChange={(e) => setReasoning(e.target.value)}
-        />
+        <Textarea rows={3} value={reasoning} onChange={(e) => setReasoning(e.target.value)} />
       </label>
 
       <Button
@@ -385,7 +376,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
         }
         onClick={submit}
       >
-        Submit to your GM
+        Submit to the GM
       </Button>
     </div>
   );
@@ -413,7 +404,7 @@ export function UpdatesTab({ characterId, isMyCharacter }: Props) {
 
       {isMyCharacter && requestsForSheet.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-xl font-semibold">My requests</h3>
+          <h3 className="text-xl font-semibold">Requests</h3>
           {requestsForSheet.map((request) => (
             <RequestRow key={request.id} request={request} />
           ))}

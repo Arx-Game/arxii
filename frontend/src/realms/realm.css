@@ -1,13 +1,12 @@
 /**
  * Realm pages (#3725): the Realms hub (six cards) and a realm's page (testament +
- * hub sections). Same grammar as the Gatefold (home.css): Cinzel labels, EB Garamond
- * body, the leaf grid with a sticky aside, the realm's own palette. Scoped under
+ * hub sections). Same grammar as the Gatefold (home.css): the leaf grid with a sticky aside, the realm's own palette. Scoped under
  * `.realms-hub` / `.realm-page` so nothing leaks onto other pages.
  */
 
 .realms-hub,
 .realm-page {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1875rem;
   line-height: 1.62;
   color: hsl(var(--foreground));
@@ -20,11 +19,9 @@
 }
 .realm-eyebrow {
   display: block;
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
   margin-bottom: 0.6rem;
 }
@@ -36,10 +33,9 @@
   padding: clamp(2.5rem, 6vh, 4rem) clamp(1.25rem, 4vw, 3rem) 5rem;
 }
 .realms-hub h1 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(1.8rem, 3.5vw, 2.4rem);
-  letter-spacing: 0.08em;
   margin: 0 0 1.6rem;
   text-wrap: balance;
 }
@@ -62,10 +58,9 @@
   border-color: hsl(var(--primary));
 }
 .realms-hub-card h2 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: 1.35rem;
-  letter-spacing: 0.08em;
   margin: 0;
   color: hsl(var(--foreground));
 }
@@ -76,10 +71,9 @@
   color: hsl(var(--muted-foreground));
 }
 .realm-motto {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.05rem;
-  letter-spacing: 0.06em;
   color: hsl(var(--primary));
   margin: 1.4rem 0;
   text-wrap: balance;
@@ -113,10 +107,9 @@
   object-fit: cover;
 }
 .realm-head h1 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(2rem, 5vw, 2.6rem);
-  letter-spacing: 0.08em;
   line-height: 1.05;
   margin: 0;
 }
@@ -133,10 +126,8 @@
   margin: 1rem 0 1.6rem;
   border-top: 1px solid hsl(var(--border));
   border-bottom: 1px solid hsl(var(--border));
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   position: sticky;
   top: 0;
   background: hsl(var(--background));
@@ -197,7 +188,7 @@
   text-wrap: pretty;
 }
 .realm-dropcap::first-letter {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: 4.2em;
   float: left;
@@ -210,10 +201,9 @@
   scroll-margin-top: 3.5rem;
 }
 .realm-section h2 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.2rem;
-  letter-spacing: 0.06em;
   margin: 0 0 0.3rem;
   display: flex;
   align-items: baseline;
@@ -221,9 +211,8 @@
   flex-wrap: wrap;
 }
 .realm-section h2 small {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 400;
-  letter-spacing: 0;
   font-size: 0.95rem;
   color: hsl(var(--muted-foreground));
 }
@@ -246,10 +235,9 @@
   font-size: 0.98rem;
 }
 .realm-card b {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.9rem;
-  letter-spacing: 0.05em;
   display: block;
   margin-bottom: 0.25rem;
 }
@@ -276,10 +264,9 @@
   align-items: baseline;
 }
 .realm-orgs li a {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.9rem;
-  letter-spacing: 0.05em;
   color: hsl(var(--foreground));
   text-decoration: none;
 }
@@ -291,10 +278,8 @@
   color: hsl(var(--muted-foreground));
 }
 .realm-orgs .realm-kind {
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
 .realm-boards {
@@ -309,12 +294,10 @@
   padding: 0.9rem 1rem 1rem;
 }
 .realm-board h3 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   margin: 0 0 0.5rem;
-  font-size: 0.85rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
 }
 .realm-board ol {
   margin: 0;

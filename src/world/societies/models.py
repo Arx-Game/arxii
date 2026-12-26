@@ -26,7 +26,7 @@ from django.db import connection, models
 from django.utils import timezone
 from django.utils.functional import cached_property
 
-from core.managers import ArxSharedMemoryManager
+from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
@@ -592,11 +592,7 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
         """The memberships of this organization that have not ended, with the face each was
         made under joined in (#5642). Cleared by any ``OrganizationMembership`` write
         (``PopsParentRowsMixin``)."""
-        return list(
-            self.memberships.filter(left_at__isnull=True, exiled_at__isnull=True).select_related(
-                "persona"
-            )
-        )
+        return list(self.memberships.active().select_related("persona"))
 
     @PrunedCachedProperty
     def cached_ownership_rows(self) -> list:
@@ -840,12 +836,21 @@ class OrganizationMembershipOffer(SharedMemoryModel):
         return f"{self.kind} to {self.organization.name} for {target}"
 
 
+class OrganizationMembershipQuerySet(ArxSharedMemoryQuerySet):
+    """Holds the one rule for who belongs to an organization now (#5692)."""
+
+    def active(self) -> "OrganizationMembershipQuerySet":
+        """Memberships of people who belong now: neither left nor expelled."""
+        return self.filter(left_at__isnull=True, exiled_at__isnull=True)
+
+
 class OrganizationMembership(PopsParentRowsMixin, SharedMemoryModel):
     """Links a Persona to an Organization with a rank rung.
 
     Active memberships have ``left_at IS NULL`` and ``exiled_at IS NULL``.
     A voluntary departure sets ``left_at``; a forced removal sets both
-    ``left_at`` and ``exiled_at``.
+    ``left_at`` and ``exiled_at``. The row stays either way, so a reader that asks who
+    belongs now starts from ``active()``.
     """
 
     # The persona's ``cached_organization_memberships`` list (#5557).
@@ -924,6 +929,8 @@ class OrganizationMembership(PopsParentRowsMixin, SharedMemoryModel):
         related_name="memberships",
         help_text="The CG Vacancy this membership was minted from (#3648); null otherwise.",
     )
+
+    objects = ArxSharedMemoryManager.from_queryset(OrganizationMembershipQuerySet)()
 
     class Meta:
         verbose_name = "Organization Membership"

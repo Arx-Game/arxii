@@ -7,7 +7,7 @@ without creating import dependencies on domain-specific modules like typeclasses
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from rest_framework.request import Request
 
@@ -88,3 +88,13 @@ def acting_sheet(view: ActingPersonaMixin) -> CharacterSheet:
     if persona is None:
         raise PermissionDenied(NO_ACTING_CHARACTER)
     return persona.character_sheet
+
+
+def acting_sheet_ids(view: object) -> set[int]:
+    """The sheet pk of the character this request acts as, as a set. Empty for none.
+
+    For a permission or a filter: the account's other characters do not count (#5593), and
+    a lent NPC is the borrower's while the loan runs.
+    """
+    persona = cast(ActingPersonaMixin, view).acting_persona
+    return set() if persona is None else {persona.character_sheet_id}

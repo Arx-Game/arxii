@@ -467,11 +467,7 @@ def _resolve_npc_action(
     # Exactly one relation is populated; use whichever for narration labels.
     label_targets: list = targets or opponent_targets
 
-    # Pre-fetch conditions from the threat entry
-    try:
-        conditions = npc_action.threat_entry.cached_conditions
-    except AttributeError:
-        conditions = list(npc_action.threat_entry.conditions_applied.all())
+    conditions = list(npc_action.threat_entry.conditions_applied.all())
 
     from world.combat.interaction_services import (  # noqa: PLC0415
         create_npc_action_interaction,

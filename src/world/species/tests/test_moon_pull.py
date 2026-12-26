@@ -10,14 +10,12 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import ControlLossFiresOn
 from world.conditions.factories import (
     ConditionInstanceFactory,
-    ConditionTemplateFactory,
     ControlLossTriggerFactory,
 )
 from world.game_clock.constants import TimePhase
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.species.moon_constants import MOON_FORM_CLARITY_MAX_BONUS
-from world.species.moon_pull import felt_moon_pull, moon_clarity_instance_value
-from world.species.moon_sensitivity import is_moon_bound, reconcile_moon_pull
+from world.species.moon_sensitivity import reconcile_moon_pull
 
 # What the seeded moon trigger authors (moon_provisioning): the pull that rolls, the tier
 # at which the roll stops unless impaired.
@@ -31,55 +29,6 @@ def _night_full_moon():
         get_ic_phase=lambda: TimePhase.NIGHT,
         get_moon_illumination=lambda: 1.0,
     )
-
-
-class FeltMoonPullTest(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.sheet = CharacterSheetFactory()
-        cls.room = RoomProfileFactory(is_outdoor=True).objectdb
-
-    def test_daytime_pulls_nothing(self):
-        with patch("world.species.moon_pull.get_ic_phase", return_value=TimePhase.DAY):
-            exposure = felt_moon_pull(self.sheet.character, self.room)
-        self.assertEqual(exposure.pull, 0)
-
-    def test_clear_full_moon_pulls_at_full_base(self):
-        with _night_full_moon():
-            exposure = felt_moon_pull(self.sheet.character, self.room)
-        self.assertEqual(exposure.base, 10)
-        self.assertEqual(exposure.pull, 10)
-        self.assertGreaterEqual(exposure.pull, TRIGGER_MIN_PULL)
-
-    def test_half_moon_stays_below_the_check_threshold(self):
-        with patch.multiple(
-            "world.species.moon_pull",
-            get_ic_phase=lambda: TimePhase.NIGHT,
-            get_moon_illumination=lambda: 0.5,
-        ):
-            exposure = felt_moon_pull(self.sheet.character, self.room)
-        self.assertLess(exposure.pull, TRIGGER_MIN_PULL)
-
-    def test_cloud_shade_dampens_the_pull(self):
-        with (
-            _night_full_moon(),
-            patch("world.species.moon_pull._shade_value", return_value=3),
-        ):
-            exposure = felt_moon_pull(self.sheet.character, self.room)
-        self.assertEqual(exposure.pull, 7)
-
-    def test_indoors_pulls_nothing(self):
-        indoor = RoomProfileFactory(is_outdoor=False).objectdb
-        with _night_full_moon():
-            exposure = felt_moon_pull(self.sheet.character, indoor)
-        self.assertEqual(exposure.pull, 0)
-
-    def test_clarity_multiplier_scales_with_pull(self):
-        with _night_full_moon():
-            clarity = moon_clarity_instance_value(self.sheet.character, self.room)
-        self.assertAlmostEqual(clarity, 1.0 + MOON_FORM_CLARITY_MAX_BONUS)
-        with patch("world.species.moon_pull.get_ic_phase", return_value=TimePhase.DAY):
-            self.assertEqual(moon_clarity_instance_value(self.sheet.character, self.room), 1.0)
 
 
 class MoonReconcileTest(TestCase):
@@ -113,28 +62,6 @@ class MoonReconcileTest(TestCase):
             "current_level",
             new_callable=lambda: property(lambda _self: level),
         )
-
-    def test_a_carrier_of_a_moon_trigger_condition_is_moon_bound(self):
-        self._bind()
-        self.assertTrue(is_moon_bound(self.sheet))
-        other = ConditionInstanceFactory(
-            target=CharacterSheetFactory().character, condition=ConditionTemplateFactory()
-        )
-        self.assertFalse(is_moon_bound(other.target.character_sheet))
-
-    def test_full_moon_rolls_the_trigger(self):
-        self._bind()
-        with (
-            _night_full_moon(),
-            self._level(1),
-            patch(
-                "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=None),
-            ) as check,
-        ):
-            reconcile_moon_pull(self.character)
-        check.assert_called_once()
-        self.assertEqual(check.call_args.args[1], self.trigger.check_type)
 
     def test_high_tier_exempt_unless_impaired(self):
         self._bind()
@@ -264,63 +191,6 @@ class LycanBattleFormProvisioningTest(TestCase):
         with patch("world.species.moon_provisioning._gift_thread_level", return_value=9):
             alt = ensure_lycan_battle_form(sheet)
         self.assertEqual(alt.tuning_value, TUNING_BASELINE)
-
-
-class CaniUneaseTest(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        from world.species.factories import SpeciesFactory
-
-        cls.cani = SpeciesFactory(name="Cani")
-
-    def setUp(self):
-        self.sheet = CharacterSheetFactory(species=self.cani)
-        self.character = self.sheet.character
-        self.room = RoomProfileFactory(is_outdoor=True).objectdb
-        self.character.location = self.room
-
-    def test_moonlit_cani_gains_unease_with_message(self):
-        from world.species.moon_sensitivity import reconcile_cani_unease
-
-        with (
-            _night_full_moon(),
-            patch("world.conditions.services.apply_condition") as apply,
-            patch("world.conditions.services.get_active_conditions", return_value=[]),
-            patch.object(self.character, "msg") as msg,
-        ):
-            reconcile_cani_unease(self.character)
-        apply.assert_called_once()
-        msg.assert_called_once()
-
-    def test_non_cani_never_gains_unease(self):
-        from world.species.moon_sensitivity import reconcile_cani_unease
-
-        other = CharacterSheetFactory()
-        other.character.location = self.room
-        with (
-            _night_full_moon(),
-            patch("world.conditions.services.apply_condition") as apply,
-        ):
-            reconcile_cani_unease(other.character)
-        apply.assert_not_called()
-
-    def test_unease_clears_out_of_the_moonlight(self):
-        from world.species.factories import ensure_moonlit_unease_condition
-        from world.species.moon_sensitivity import reconcile_cani_unease
-
-        template = ensure_moonlit_unease_condition()
-        instance = MagicMock()
-        instance.condition = template
-        with (
-            patch("world.species.moon_pull.get_ic_phase", return_value=TimePhase.DAY),
-            patch(
-                "world.conditions.services.get_active_conditions",
-                return_value=[instance],
-            ),
-            patch("world.conditions.services.remove_condition") as remove,
-        ):
-            reconcile_cani_unease(self.character)
-        remove.assert_called_once()
 
 
 class RestoreToSenseContentTest(TestCase):

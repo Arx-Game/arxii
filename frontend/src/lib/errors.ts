@@ -11,10 +11,7 @@
  */
 
 /** Best-effort human-readable message from an unknown thrown value. */
-export function extractErrorMessage(
-  error: unknown,
-  fallback = 'An unexpected error occurred.'
-): string {
+export function extractErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }
@@ -23,7 +20,7 @@ export function extractErrorMessage(
  * A non-ok API response, preserving what the generic string-throw pattern
  * discarded: the HTTP status, the DRF `{detail}`, and DRF field-validation
  * errors (`{field: ["msg", …]}`). `message` is always human-readable — the
- * detail when present, else flattened field errors, else the caller's
+ * detail when present, else the field errors' sentences, else the caller's
  * fallback — so existing `err.message` render sites keep working unchanged.
  */
 export class ApiError extends Error {
@@ -44,22 +41,32 @@ export class ApiError extends Error {
 }
 
 /**
- * "name: this field is required; tier: must be positive" from a DRF error
- * body. `non_field_errors` is DRF's bucket for a `validate()` error raised
- * with a plain string (no field key) — not a real field named "non field
- * errors" — so it is never prefixed; its messages are joined on their own
- * (#4101 Task 10 fix round 1: a GM saw the raw "non_field_errors: ..." text).
- * A `detail` list (a `ValidationError({"detail": [...]})`, as the Anima ritual request's
- * refusals raise, #5181) reads the same way: the sentence, with no "detail:" in front.
+ * The sentences of a DRF error body, joined as a reader reads them. No field name is put in
+ * front: the server names the thing in words (`web.api.exceptions.plain_errors`), and the
+ * key is a name in the code.
  */
-function flattenFieldErrors(fieldErrors: Record<string, string[]>): string {
-  return Object.entries(fieldErrors)
-    .map(([field, messages]) =>
-      field === 'non_field_errors' || field === 'detail'
-        ? messages.join(' ')
-        : `${field}: ${messages.join(' ')}`
+function joinSentences(fieldErrors: Record<string, string[]>): string {
+  return Object.values(fieldErrors)
+    .flat()
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .map((sentence, i, all) =>
+      i < all.length - 1 && !/[.!?]["']?$/.test(sentence) ? `${sentence}.` : sentence
     )
-    .join('; ');
+    .join(' ');
+}
+
+/**
+ * Every sentence under one key: a string, a list of strings, or the object a nested
+ * serializer field files its refusals in (`{draft_data: {enemy: "..."}}`).
+ */
+function sentencesOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) {
+    return value.every((v) => typeof v === 'string') ? (value as string[]) : [];
+  }
+  if (value && typeof value === 'object') return Object.values(value).flatMap(sentencesOf);
+  return [];
 }
 
 /**
@@ -70,9 +77,10 @@ function flattenFieldErrors(fieldErrors: Record<string, string[]>): string {
 function collectFieldErrors(body: Record<string, unknown>): Record<string, string[]> | null {
   const collected: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(body)) {
-    if (Array.isArray(value) && value.every((v) => typeof v === 'string')) {
-      collected[key] = value as string[];
-    }
+    // One word under a top-level key is a code or a value, and no sentence.
+    if (typeof value === 'string' && !/\S\s+\S/.test(value)) continue;
+    const sentences = sentencesOf(value);
+    if (sentences.length > 0) collected[key] = sentences;
   }
   return Object.keys(collected).length > 0 ? collected : null;
 }
@@ -103,7 +111,7 @@ function parseErrorBody(data: unknown): {
 /**
  * Parse a non-ok DRF Response and throw an `ApiError` carrying status,
  * `{detail}`, and any field-validation errors. The thrown message prefers
- * detail, then flattened field errors, then `fallback`.
+ * detail, then the field errors' sentences, then `fallback`.
  */
 export async function throwApiError(res: Response, fallback: string): Promise<never> {
   let detail: string | null = null;
@@ -114,7 +122,7 @@ export async function throwApiError(res: Response, fallback: string): Promise<ne
   } catch {
     // body wasn't JSON; keep the fallback
   }
-  const message = detail ?? (fieldErrors ? flattenFieldErrors(fieldErrors) : fallback);
+  const message = detail ?? ((fieldErrors && joinSentences(fieldErrors)) || fallback);
   throw new ApiError(message, { status: res.status, detail, fieldErrors });
 }
 

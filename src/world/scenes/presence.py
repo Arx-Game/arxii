@@ -44,6 +44,18 @@ def idle_bucket(idle_seconds: float) -> str:
     return IDLE_AWAY
 
 
+def session_idle_seconds(session: object, now: float) -> float:
+    """How long since ``session`` last got input from its player."""
+    # Suppression justified: Evennia ServerSession internal (third-party duck seam).
+    last = getattr(session, "cmd_last_visible", None)  # noqa: GETATTR_LITERAL
+    return now - last if last else 0.0
+
+
+def idle_state(puppet: object, idle_seconds: float) -> str:
+    """The idle state ``who`` shows for one character: its `afk` marker forces away."""
+    return IDLE_AWAY if puppet.ndb.appear_afk else idle_bucket(idle_seconds)
+
+
 # ---------------------------------------------------------------------------
 # Quiet/hidden mode + transient AFK (#1463)
 # ---------------------------------------------------------------------------
@@ -134,9 +146,7 @@ def who_listing(viewer_account: object | None = None) -> list[WhoEntry]:
         puppet = session.puppet
         if puppet is None:
             continue
-        # Suppression justified: Evennia ServerSession internal (third-party duck seam).
-        last = getattr(session, "cmd_last_visible", None)  # noqa: GETATTR_LITERAL
-        idle = now - last if last else 0.0
+        idle = session_idle_seconds(session, now)
         if puppet.id not in idle_by_puppet or idle < idle_by_puppet[puppet.id]:
             idle_by_puppet[puppet.id] = idle
             puppets_by_id[puppet.id] = puppet
@@ -177,5 +187,4 @@ def _who_entry_for_puppet(
     except (AttributeError, ObjectDoesNotExist):
         return None
     persona = active_persona_for_sheet(sheet)
-    idle_value = IDLE_AWAY if puppet.ndb.appear_afk else idle_bucket(idle)
-    return WhoEntry(name=persona.display_ic(), idle=idle_value, persona_id=persona.pk)
+    return WhoEntry(name=persona.display_ic(), idle=idle_state(puppet, idle), persona_id=persona.pk)

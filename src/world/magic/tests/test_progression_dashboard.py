@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import MagicMilestoneKind, MilestoneDiscoveryTier, MilestoneEligibility
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
@@ -345,7 +346,7 @@ class MagicProgressionViewAuthTests(APITestCase):
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
 
-class MagicProgressionViewTests(APITestCase):
+class MagicProgressionViewTests(ApiClientMixin, APITestCase):
     """Tests for GET /api/magic/progression/ as the acting character."""
 
     @classmethod
@@ -357,11 +358,7 @@ class MagicProgressionViewTests(APITestCase):
 
     def test_returns_six_stages(self):
         """Authenticated GET returns 200 with stages list of length 6."""
-        self.client.force_authenticate(user=self.account)
-        response = self.client.get(
-            _PROGRESSION_URL,
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
-        )
+        response = self.api_as(self.sheet.character).get(_PROGRESSION_URL)
         assert response.status_code == status.HTTP_200_OK, response.data
         stages = response.data["stages"]
         assert len(stages) == 6
@@ -380,11 +377,7 @@ class MagicProgressionViewTests(APITestCase):
             codex_entry=entry,
         )
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.get(
-            _PROGRESSION_URL,
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
-        )
+        response = self.api_as(self.sheet.character).get(_PROGRESSION_URL)
         assert response.status_code == status.HTTP_200_OK, response.data
 
         stages = response.data["stages"]

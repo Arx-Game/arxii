@@ -40,7 +40,7 @@ export function ClassUnlocksCard() {
         {error && <p className="text-sm text-destructive">Failed to load class unlocks.</p>}
         {!isLoading && !error && items.length === 0 && (
           <p className="text-sm text-muted-foreground" data-testid="class-unlocks-empty">
-            No class-level unlocks are available right now.
+            No class-level unlocks.
           </p>
         )}
         {items.map((item) => (
@@ -48,7 +48,7 @@ export function ClassUnlocksCard() {
             key={`class-level-${item.class_level_unlock_id}`}
             item={item}
             extraLine={
-              item.class_name ? `${item.class_name} → level ${item.target_level}` : undefined
+              item.class_name ? `${item.class_name} to level ${item.target_level}` : undefined
             }
             onBuy={() =>
               item.class_level_unlock_id !== null && handleBuy(item.class_level_unlock_id)

@@ -31,8 +31,8 @@ from commands.syntax.forms import Form
 class CmdAfk(ArxCommand):
     """Mark yourself away, or back again.
 
-    While away you show as ``away`` on ``who`` no matter how recently you typed. The marker is
-    transient: it clears when you toggle it off or the server reloads.
+    While away you show as ``away`` on ``who`` no matter how recently you typed. It clears when
+    you turn it off, or when the server reloads.
     """
 
     key = "afk"
@@ -47,12 +47,11 @@ class CmdHide(ArxCommand):
     """Appear offline, or come back online.
 
     While hidden you drop off ``where`` and ``who`` and others can't page you: they get the same
-    response as if you were offline. The exception is your allowlist: friends on it still see you
-    and can page you, and you can page them. Mail, missions, and chat channels all keep working,
-    and people in your own room always see you; this is just for some peace and quiet at a
-    distance. Your choice persists across logins.
+    response as if you were offline. The exception is your allowlist: friends on it still see
+    you and can page you, and you can page them. Mail, missions, and chat channels all keep
+    working, and people in your own room always see you. Your choice persists across logins.
 
-    ``offline`` toggles hidden mode on or off; ``online`` comes back online.
+    ``offline`` toggles hidden mode on or off. ``online`` comes back online.
     """
 
     key = "offline"

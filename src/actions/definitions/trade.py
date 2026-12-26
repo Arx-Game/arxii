@@ -12,18 +12,20 @@ since those are the dramatic beats worth seeing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.duels import presented_name
 from actions.definitions.gm_inputs import as_target
 from actions.definitions.item_helpers import resolve_item_instance
 from actions.inputs.kinds import InputKind, Target
 from actions.inputs.shapes import PersonSeen
-from actions.prerequisites import resolve_actor_sheet
+from actions.prerequisites import Prerequisite, resolve_actor_sheet
+from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
@@ -37,25 +39,39 @@ from world.items.trade.exceptions import (
     NotATradeParty,
     TradeAlreadyResolved,
     TradeCoinOverBalance,
+    TradeCoinShort,
     TradeError,
     TradeItemAlreadyStaked,
     TradeItemUnavailable,
     TradeNotActive,
     TradeNotProposed,
+    TradeNotReceptive,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.services import (
     accept_trade,
     cancel_trade,
     confirm,
+    other_party_sheet,
     propose_trade,
+    require_can_propose,
     set_coin_offer,
     stake_item,
     unstake_item,
 )
+from world.roster.services.activity import is_player_character
+from world.roster.services.presence import session_count
+from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
+from world.scenes.block_services import closed_request_targets
+from world.scenes.name_search import worn_persona_of_sheet
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
 
 _NO_SHEET_MESSAGE = "You have no character sheet."
 _NO_TRADE_MESSAGE = "That trade no longer exists."
+_WITH_WHOM_MESSAGE = "Propose a trade with whom?"
+_CANNOT_TRADE_MESSAGE = "They can't trade."
 
 
 def _amount_kwarg(kwargs: dict[str, Any]) -> int | None:
@@ -87,6 +103,104 @@ def _resolve_target(kwargs: dict[str, Any]) -> ObjectDB | None:
     return ObjectDB.objects.filter(pk=target).first()
 
 
+def _announce(
+    actor_sheet: CharacterSheet,
+    context: ActionContext | None,
+    session: TradeSession,
+    text: str,
+) -> None:
+    """Tell the room a step of ``session``, naming both by the faces they trade as (#5758).
+
+    ``{other}`` is the other side: as each listener sees them while they stand here under that
+    face, and by that face's name once they left or changed it. An actor who no longer wears
+    the face of the trade says nothing: the line would join the two faces.
+    """
+    if not _wears_the_face_of(session, actor_sheet):
+        return
+    other_sheet = other_party_sheet(session, actor_sheet)
+    sdm = context.scene_data if context else SceneDataManager()
+    other_state = None
+    if other_sheet.character.location == actor_sheet.character.location and _wears_the_face_of(
+        session, other_sheet
+    ):
+        other_state = sdm.initialize_state_for_object(other_sheet.character)
+    message_location(
+        sdm.initialize_state_for_object(actor_sheet.character),
+        text,
+        target=other_state,
+        mapping={"other": other_state or session.name_of(other_sheet.pk)},
+    )
+
+
+def _wears_the_face_of(session: TradeSession, sheet: CharacterSheet) -> bool:
+    return worn_persona_of_sheet(sheet) == session.face_of(sheet.pk)
+
+
+def _propose_refusal(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``Action.run`` takes it
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - whoever the client named
+    *,
+    flag: bool,
+) -> str | None:
+    """Why ``actor`` can't propose a trade to ``target``, or None when they can."""
+    if target is None:
+        return _WITH_WHOM_MESSAGE
+    actor_sheet = resolve_actor_sheet(actor)
+    if actor_sheet is None:
+        return _NO_SHEET_MESSAGE
+    target_sheet = resolve_actor_sheet(target)
+    if target_sheet is None:
+        return _CANNOT_TRADE_MESSAGE
+    try:
+        require_can_propose(actor_sheet, target_sheet, flag=flag)
+    except TradeNotReceptive:
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
+    except (TradeError, RecipientNotAdjacent) as exc:
+        return exc.user_message
+    if not _answers_a_trade(target_sheet):
+        return _CANNOT_TRADE_MESSAGE
+    return None
+
+
+def _answers_a_trade(sheet: CharacterSheet) -> bool:
+    """Whether somebody is there to answer: a player's character, or an NPC being played now."""
+    return is_player_character(sheet) or session_count(sheet.character) > 0
+
+
+def trade_is_closed(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the viewer of the menu
+    target_sheet: CharacterSheet,
+) -> bool:
+    """True when the menu on a name has no Trade row at all, as with ``challenge_is_closed``."""
+    if not _answers_a_trade(target_sheet):
+        return True
+    actor_sheet = resolve_actor_sheet(actor)
+    return actor_sheet is not None and bool(
+        closed_request_targets(sender_sheet=actor_sheet, target_sheets=[target_sheet])
+    )
+
+
+@dataclass
+class TradePartnerPrerequisite(Prerequisite):
+    """The two can open a trade: the one check for ``run()`` and the persona menu (ADR-4030)."""
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        del target  # the action's own kwarg names the partner
+        kwargs = (context or {}).get("kwargs", {})
+        partner = _resolve_target(kwargs)
+        offered = partner is not None
+        if not offered:
+            # The persona menu names the face under ``target_persona_id``.
+            partner = resolve_persona_pk_to_character(kwargs.get("target_persona_id"))
+        refusal = _propose_refusal(actor, partner, flag=offered)
+        return refusal is None, refusal or ""
+
+
 @dataclass
 class ProposeTradeAction(Action):
     """Open a negotiated trade with a co-located character."""
@@ -98,8 +212,8 @@ class ProposeTradeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
-    # The character to trade with. The trade panel sends the number of their body as ``target``,
-    # the persona menu sends the face as ``target_persona_id``.
+    # The character to trade with. The web client sends the face as ``target_persona_id``; a
+    # body's own number under ``target`` is read too.
     inputs: ClassVar[dict[str, InputKind]] = {
         "partner": Target(
             PersonSeen(not_self=True),
@@ -110,39 +224,27 @@ class ProposeTradeAction(Action):
         )
     }
 
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [TradePartnerPrerequisite()]
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        # ``run()`` has asked ``TradePartnerPrerequisite``, so both have a sheet.
         target = _resolve_target(kwargs)
         if target is None:
-            return ActionResult(success=False, message="Propose a trade with whom?")
+            return ActionResult(success=False, message=_WITH_WHOM_MESSAGE)
 
-        actor_sheet = resolve_actor_sheet(actor)
-        if actor_sheet is None:
-            return ActionResult(success=False, message=_NO_SHEET_MESSAGE)
-        target_sheet = resolve_actor_sheet(target)
-        if target_sheet is None:
-            return ActionResult(success=False, message="They can't trade.")
-
+        actor_sheet = actor.sheet_data
         try:
-            session = propose_trade(actor_sheet, target_sheet)
-        except TradeError as exc:
-            return ActionResult(success=False, message=exc.user_message)
-        except RecipientNotAdjacent as exc:
+            session = propose_trade(actor_sheet, target.sheet_data)
+        except (TradeError, RecipientNotAdjacent) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        sdm = context.scene_data if context else SceneDataManager()
-        actor_state = sdm.initialize_state_for_object(actor)
-        target_state = sdm.initialize_state_for_object(target)
-        message_location(
-            actor_state,
-            "$You() $conj(offer) to trade with {target}.",
-            target=target_state,
-            mapping={"target": target_state},
-        )
+        _announce(actor_sheet, context, session, "$You() $conj(offer) to trade with {other}.")
         return ActionResult(success=True, data={"session_id": session.pk})
 
 
@@ -176,16 +278,7 @@ class AcceptTradeAction(Action):
         except (NotATradeParty, TradeNotProposed) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        sdm = context.scene_data if context else SceneDataManager()
-        actor_state = sdm.initialize_state_for_object(actor)
-        other = session.initiator_sheet.character
-        other_state = sdm.initialize_state_for_object(other)
-        message_location(
-            actor_state,
-            "$You() $conj(accept) {other}'s trade offer.",
-            target=other_state,
-            mapping={"other": other_state},
-        )
+        _announce(actor_sheet, context, session, "$You() $conj(accept) {other}'s trade offer.")
         return ActionResult(success=True, data={"session_id": session.pk})
 
 
@@ -260,7 +353,7 @@ class UnstageTradeItemAction(Action):
         if actor_sheet is None:
             return ActionResult(success=False, message=_NO_SHEET_MESSAGE)
         if stake.offered_by_sheet_id != actor_sheet.pk:
-            return ActionResult(success=False, message="That's not yours to unstage.")
+            return ActionResult(success=False, message="You can only unstage your own items.")
 
         try:
             unstake_item(stake)
@@ -335,31 +428,22 @@ class ConfirmTradeAction(Action):
 
         try:
             session = confirm(session, actor_sheet)
-        except (TradeNotActive, NotATradeParty, TradeItemUnavailable, RecipientNotAdjacent) as exc:
+        except (
+            TradeNotActive,
+            NotATradeParty,
+            TradeItemUnavailable,
+            TradeCoinShort,
+            RecipientNotAdjacent,
+        ) as exc:
             return ActionResult(success=False, message=exc.user_message)
-        except ValidationError as exc:
-            return ActionResult(success=False, message="; ".join(exc.messages))
 
         if session.status == TradeSession.Status.COMPLETED:
-            sdm = context.scene_data if context else SceneDataManager()
-            actor_state = sdm.initialize_state_for_object(actor)
-            other_obj = (
-                session.counterparty_sheet.character
-                if session.initiator_sheet_id == actor_sheet.pk
-                else session.initiator_sheet.character
-            )
-            other_state = sdm.initialize_state_for_object(other_obj)
-            message_location(
-                actor_state,
-                "$You() and {other} complete a trade.",
-                target=other_state,
-                mapping={"other": other_state},
-            )
+            _announce(actor_sheet, context, session, "$You() and {other} complete a trade.")
             return ActionResult(success=True, data={"session_id": session.pk, "completed": True})
 
         return ActionResult(
             success=True,
-            message="Confirmed. Waiting on the other side.",
+            message="You have confirmed. The other side has not confirmed yet.",
             data={"session_id": session.pk, "completed": False},
         )
 
@@ -394,18 +478,5 @@ class CancelTradeAction(Action):
         except (NotATradeParty, TradeAlreadyResolved) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        sdm = context.scene_data if context else SceneDataManager()
-        actor_state = sdm.initialize_state_for_object(actor)
-        other_obj = (
-            session.counterparty_sheet.character
-            if session.initiator_sheet_id == actor_sheet.pk
-            else session.initiator_sheet.character
-        )
-        other_state = sdm.initialize_state_for_object(other_obj)
-        message_location(
-            actor_state,
-            "$You() $conj(call) off the trade with {other}.",
-            target=other_state,
-            mapping={"other": other_state},
-        )
+        _announce(actor_sheet, context, session, "$You() $conj(call) off the trade with {other}.")
         return ActionResult(success=True)

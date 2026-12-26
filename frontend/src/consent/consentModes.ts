@@ -26,10 +26,10 @@ export const MODE_ORDER: ConsentMode[] = [
 
 export const MODE_LABELS: Record<ConsentMode, string> = {
   everyone: 'Everyone',
-  ask: 'Ask me each time',
+  ask: 'Ask each time',
   all_but_blacklist: 'Everyone except blacklist',
   friends_whitelist: 'Friends + whitelist',
-  rivals: 'My declared rivals',
+  rivals: 'Declared rivals',
   allowlist: 'Allowlist only',
 };
 
@@ -42,7 +42,7 @@ export const MODE_LABELS: Record<ConsentMode, string> = {
 export const ASKING_MODE_ORDER: ConsentMode[] = ['ask', 'everyone', 'allowlist'];
 
 export const ASKING_MODE_LABELS: Partial<Record<ConsentMode, string>> = {
-  ask: 'Ask me',
+  ask: 'Ask first',
   everyone: 'Always allow',
   allowlist: 'Never',
 };
