@@ -72,6 +72,7 @@ import * as itemFacetsHooks from '../../hooks/useItemFacets';
 import * as characterCreationQueries from '@/character-creation/queries';
 import { useUseItem } from '../../hooks/useUseItem';
 import { makeItemInstance } from '@/test/utils/itemFixtures';
+import { makeCheckLine } from '@/test/utils/checkFixtures';
 
 // ---------------------------------------------------------------------------
 // Default mock setup helpers
@@ -463,19 +464,16 @@ describe('ItemDetailPanel', () => {
         soft_deleted: false,
         applied_effect_count: 0,
         wears_kit_disguise: false,
-        check_line: {
+        check_line: makeCheckLine({
           outcome_id: 0,
-          roller_persona_id: 3,
-          roller_name: 'Kell',
           check_name: '<Nerve>',
           difficulty_word: 'Hard',
           rank_gap: -1,
           success_level: -2,
           success_level_name: 'Critical Failure',
           outcome_label: '',
-          can_kill: false,
           is_critical: true,
-        },
+        }),
       })
     );
     vi.mocked(useUseItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<

@@ -3,14 +3,9 @@ import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import { toastAfterWheel } from './toastAfterWheel';
 import type { CheckWheelPayload } from './types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
-const WHEEL: CheckWheelPayload = {
-  title: '<Wheel>',
-  roller_name: '<Roller>',
-  roller_persona_id: 1,
-  check_name: '<Check>',
-  difficulty_word: null,
-  rank_gap: null,
+const WHEEL: CheckWheelPayload = makeCheckWheel({
   levels: [
     {
       success_level: 1,
@@ -21,11 +16,7 @@ const WHEEL: CheckWheelPayload = {
       outcomes: [],
     },
   ],
-  landed_level: 1,
-  landed_outcome_index: null,
-  revealed_label: null,
-  discovery: null,
-};
+});
 
 describe('toastAfterWheel', () => {
   afterEach(() => {
