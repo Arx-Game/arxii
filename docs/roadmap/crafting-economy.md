@@ -193,7 +193,7 @@ activates machinery the earlier #930/#2540 slices built but left half-wired:
   deliberately invisible in the UI beyond the raw feed: the tally-vs-deposits gap
   is the in-world discovery hook for a skim, per `OrgVaultEvent`'s own docstring.
 
-See [INDEX.md](../systems/INDEX.md) (Org vault + currency sections) and
+See [currency.md](../systems/currency.md) (Org vault and ledger money) and
 [tasking.md](../systems/tasking.md) (Domain collection) for the wired detail.
 At the time of this slice the **crafting-draw** off `OrgMaterialStock` and the
 **minister seam** (#2239) remained unbuilt — this slice was distribution, not the
@@ -210,7 +210,7 @@ weekly loss cap (`TavernGamblingConfig`, PLACEHOLDER magnitude) as the
 escape valve. Public POSE/OUTCOME narration to the room. One seeded dice
 game rides the clone-bootstrap seed path. Web Place-bar widget + telnet
 `wager` namespace + `/api/tavern-games/`. See
-[tavern-games.md](tavern-games.md). Deferred: cheating as a Skulduggery
+[tavern-games.md](../systems/tavern-games.md). Deferred: cheating as a Skulduggery
 move, card games with hidden state, NPC house games/rake, side bets, and a
 real idle-session timeout sweep.
 
@@ -298,7 +298,7 @@ The Accents/quality/prestige arc (spec on #2878; ADR-0192):
   service outright. Scoped to persona-bearing NPCs only (class-1
   `Functionary` placements — e.g. the permit clerk — have no `Persona` to
   hold an opinion, ADR-0070); `WareListing`'s PC-stall path is unaffected
-  (ADR-0085). See [market.md](market.md#standing-based-service-gating-2995).
+  (ADR-0085). See [market.md](../systems/market.md#standing-based-service-gating-2995).
 
 
 **Status:** in-progress
