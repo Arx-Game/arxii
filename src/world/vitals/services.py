@@ -207,6 +207,7 @@ def derive_character_status(character_sheet: CharacterSheet | None) -> str:
         and ConditionInstance.objects.filter(
             target=character_sheet.character,
             condition_id=bleed_out_id,
+            resolved_at__isnull=True,
         ).exists()
     )
     if dying:

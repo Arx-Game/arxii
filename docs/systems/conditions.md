@@ -329,6 +329,48 @@ one. A condition a row takes off sets off what any other removal does (`_after_r
 `CONDITION_REMOVED`, the stories hook, and a death that the condition was deferring. That runs
 last, after the arriving condition and any result have landed.
 
+### How a condition ends [BUILT & WIRED]
+
+`end_conditions(instances)` (`world/conditions/services.py`) is the one way a whole condition
+comes off. Removal by name or in bulk, a spent ward, rounds or time running out, the hourly
+cleanup, unpaid upkeep, a used-up barrier and a dissolved Soul Tether all call it. Code never
+calls `delete()` on a `ConditionInstance` or a queryset of them to end one.
+
+It deletes every row first. Only then does it do what follows each one: open treatment offers
+end and their healers are told, stories are told once for each character, `CONDITION_REMOVED`
+is sent, the room is refreshed for a concealing condition, and a death the condition held back
+comes due. A loop that finds conditions one at a time collects them and calls it once after the
+loop. When nothing follows, the queries do not grow with the number of conditions.
+
+A row that takes a condition off as another arrives (above) deletes it there and runs the same
+after-effects (`_after_removal`) once the arrival is finished.
+
+A condition that fades to severity 0 is not deleted. It keeps its row with `resolved_at` set,
+and it is over everywhere. `look`, the conditions lists, the fight panel and rolls leave it out,
+and its flows do not run. A death it held back comes due at the fade, once, when no other
+condition still holds it (ADR-4098).
+
+`world.conditions.services.in_force_q()` is the filter for that, and
+`world.conditions.handlers.is_active_at` is its Python form. `get_active_conditions`, the
+`obj.conditions` handler and the batched readers all use one of them. A new read of
+`ConditionInstance` rows uses them too, or filters `resolved_at__isnull=True`.
+`get_active_conditions(include_faded=True)` is for a caller that reuses or clears a faded row
+(`remove_condition`, pacts, places).
+
+Applying a faded condition again starts it like a new application on the same row: every column
+goes back to what a new row holds, its meter opens again (`meters.start_over`), then the first
+stage, the new stacks and time, and its bearer is told. A concealment that starts again is
+pierced by nobody yet. A grip starts again for any captor. One that somebody still holds stays
+theirs, and another captor's cast leaves it where it stands. An authored stage step
+(`advance_condition_stage`) and a failed aging check apply a faded condition again in the same
+way. `advance_condition_severity` brings it back where it is: its stacks stay and its stage
+follows the new severity.
+
+The hourly cleanup (`conditions.expiration_cleanup`) ends timed conditions one bearer at a time
+and logs a failure, so a broken flow keeps only that bearer's conditions for the next run.
+Each turn reads that bearer's rows again under `select_for_update` and ends only those still
+expired, so a condition applied again meanwhile is kept.
+
 ### Gear conditions (#5074) [BUILT & WIRED]
 
 A condition an item gives its wearer (`ItemWornCondition`, see items.md "Worn conditions") is
@@ -895,7 +937,7 @@ by its field and never by the condition's name:
 | `source_guards_bearer` | `_ensure_interpose_challenges` and `_try_interpose` (`world/combat/services/damage/`), through `guardians_by_target` (#4584, ADR-4584-A) | **Standing guard.** The condition's source tries the mundane interpose on every hit on the bearer, through the shared tail `_attempt_guardian_interpose`. It counts as one of her reactions this round (no cap; a harder roll each time, #4676) and against `ABSORPTION_CAP_PER_MOMENT`, and pays interpose fatigue at very low effort, but she still takes her own turn. A guardian who declared any Interpose that round acts only through her declaration. A guardian who cannot act (`can_act`: knocked unconscious, though still ACTIVE) does not step in. A self-cast guard never interposes. PC wards in combat only. |
 | `prevents_knockout` | `_process_knockout_tier` (`world/vitals/services.py`), through `knockout_preventing_instance` (#4584) | **Grace.** The knockout roll is skipped (looked up only after the difficulty and check-type guards, so it is used only when a roll would happen). An `UNTIL_USED` grace stops one knockout and ends; a `ROUNDS` grace stops every knockout while it lasts. `CHARACTER_INCAPACITATED` still fires on entering the band. PCs only: NPC opponents have no knockout roll. |
 | `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition` | `_answer_with_strike_backs` in `_emit_post_damage_events` (`world/combat/services/damage/damage.py`) calls `strike_back` for each instance `retaliating_instances` finds (#4584) | **Strike-back.** After a hit lands on a PC bearer, each ward answers the NPC that dealt it: `retaliation_damage` (typed by `retaliation_damage_type`) through `apply_damage_to_opponent`, and `retaliation_condition` laid with the ward's source as its source (not on an NPC the damage defeated). It is a hard-coded read at the damage seam, not a flow, trigger or seeded row. It answers hits on PC bearers only and strikes `CombatOpponent` attackers only (never a PC, ADR-0023). It pays `reactive_anima_cost` (a fizzle speaks, and a success tells the room `retaliation_narration`, #4587), counts as the caster's threat, as duel interference and as probing, as rampart retaliation does. |
-| `default_duration_type = UNTIL_USED` | `spend_condition_use`, `spend_contributing_conditions`, `spend_conditions_by_id` (`world/conditions/services.py`) (#4584) | **Once-only.** Spending is a full removal through `_teardown_removed_condition_instance` plus a synchronous trigger-cache refresh, so a ward spent on the first hit of a round is gone for the second. See "Until used" below. |
+| `default_duration_type = UNTIL_USED` | `spend_condition_use`, `spend_contributing_conditions`, `spend_conditions_by_id` (`world/conditions/services.py`) (#4584) | **Once-only.** Spending is a full removal through `end_conditions` plus a synchronous trigger-cache refresh, so a ward spent on the first hit of a round is gone for the second. See "Until used" below. |
 
 The two batched helpers share `_active_template_sum_by_target`: one query for all targets,
 keyed by ObjectDB pk, suppressed and expired rows skipped, zero totals omitted. The

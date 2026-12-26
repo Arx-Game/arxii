@@ -14,6 +14,9 @@ from rest_framework.response import Response
 
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
+from world.scenes.block_services import closed_waiting_ids
+from world.societies.appeal_services import appeals_hidden_from_members, asks_hidden_from_members
+from world.societies.constants import OrgAppealState
 from world.societies.filters import (
     DeedFilter,
     LegendEventFilter,
@@ -355,7 +358,26 @@ class OrganizationMembershipOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyMo
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
-        return (owned | received | org_visible).distinct()
+        visible = (owned | received | org_visible).distinct()
+        if self.action != "list":
+            return visible
+        # Neither an invitation nor an application from across a block or mute is listed for
+        # the player who would answer it (#5846).
+        pending = OrganizationMembershipOffer.Status.PENDING
+        kinds = OrganizationMembershipOffer.Kind
+        hidden = closed_waiting_ids(
+            (offer.pk, offer.from_persona, offer.to_persona)
+            for offer in received.filter(kind=kinds.INVITE, status=pending)
+        ) | asks_hidden_from_members(
+            (
+                (offer.pk, offer.organization_id, offer.from_persona)
+                for offer in org_visible.filter(kind=kinds.APPLICATION, status=pending)
+            ),
+            OrganizationMembership.objects.active()
+            .filter(played_by(user, "persona__character_sheet"))
+            .select_related("persona"),
+        )
+        return visible.exclude(pk__in=hidden)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def respond(self, request, pk=None) -> Response:
@@ -499,7 +521,20 @@ class OrgAppealViewSet(
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
-        return (owned | org_visible).distinct()
+        visible = (owned | org_visible).distinct()
+        if self.action != "list":
+            return visible
+        # An open appeal from across a block or mute is not listed for that member (#5846).
+        memberships = (
+            OrganizationMembership.objects.active()
+            .filter(played_by(user, "persona__character_sheet"))
+            .select_related("persona")
+        )
+        waiting = OrgAppeal.objects.filter(
+            organization_id__in={row.organization_id for row in memberships},
+            state=OrgAppealState.OPEN,
+        ).select_related("petitioner_persona")
+        return visible.exclude(pk__in=appeals_hidden_from_members(waiting, memberships))
 
     def _refetch(self, appeal: OrgAppeal) -> OrgAppeal:
         """Re-fetch *appeal* dropping any stale ``signons`` prefetch cache.

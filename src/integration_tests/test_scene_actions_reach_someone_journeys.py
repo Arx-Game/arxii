@@ -28,7 +28,7 @@ from actions.factories import ActionEnhancementFactory, ActionTemplateFactory
 from actions.models import ActionTemplate
 from commands import pending_actions
 from evennia_extensions.factories import CharacterFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes, JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
@@ -72,8 +72,9 @@ from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
-from world.scenes.factories import SceneFactory
-from world.scenes.models import Mute, Scene
+from world.scenes.constants import InteractionMode
+from world.scenes.factories import PlaceFactory, SceneFactory
+from world.scenes.models import Interaction, Mute, Scene
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
@@ -591,3 +592,35 @@ class AnNpcAnswersAtOnce(_TheLanternHall):
 
         self.assertNotTold(self.maren, "Awaiting their response")
         self.assertTold(self.maren, "You try to flirt with Orrin. Orrin's regard for you warms")
+
+
+class TableTalkFromSomebodyWhoLeft(ComesAndGoes, _TheLanternHall):
+    """A result for a table stays at the table when the person who tried it has logged out."""
+
+    @tag("regression")
+    def test_an_answer_after_the_logout_stays_at_the_table(self) -> None:
+        """Regression for a table-talk action accepted after its initiator logged out: the
+        result was posted to the whole scene. Orrin stands in the hall and sits nowhere."""
+        table = PlaceFactory(room=self.maren.location.room_profile, name="The Long Table")
+        for person in (self.maren, self.tobin):
+            self.telnet(person, "places join The Long Table")
+        orrin = ObjectDB.objects.get(pk=self.pks["orrin"])
+        self.arrive(self.maren)
+        asked = self.post(
+            REQUESTS,
+            action_key="flirt",
+            target_persona=persona_of(self.tobin).pk,
+            delivery="table_talk",
+        )
+        self.assertEqual(asked.status_code, status.HTTP_201_CREATED, asked.data)
+        self.leave(self.maren)
+        self.assertIsNone(self.maren.location)
+        self.watch(self.tobin, orrin)
+
+        with force_every_check_outcome(self.success), self.captureOnCommitCallbacks(execute=True):
+            self.assertIn("You accept", self.telnet(self.tobin, "accept"))
+
+        result = Interaction.objects.get(mode=InteractionMode.ACTION)
+        self.assertEqual(result.place_id, table.pk)
+        self.assertShownRow(self.tobin, result.content)
+        self.assertNotShownRow(orrin, result.content)

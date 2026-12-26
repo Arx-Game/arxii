@@ -190,18 +190,12 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     reintroduce a query-per-row scan — and they reuse the existing bond
     logic rather than re-deriving Thread/soul-tether rules in bulk.
 
-    The "active" predicate mirrors the canonical one in
-    ``world.conditions.services.get_active_conditions`` (kept in sync with
-    ``world.conditions.handlers.is_active_at`` per that module's own comment):
-    a condition counts as active if it is not suppressed, OR its temporary
-    suppression window has already lapsed.
+    Which conditions count is ``world.conditions.services.in_force_q``.
     """
-    from django.db.models import Q  # noqa: PLC0415
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.vitals.constants import (  # noqa: PLC0415
         SLEEPING_CONDITION_NAME,
         CharacterLifeState,
@@ -211,10 +205,7 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
         ConditionInstance.objects.filter(
             condition__name__in=(SLEEPING_CONDITION_NAME, UNCONSCIOUS_CONDITION_NAME),
         )
-        .filter(
-            Q(is_suppressed=False)
-            | Q(suppressed_until__isnull=False, suppressed_until__lt=timezone.now())
-        )
+        .filter(in_force_q())
         .values_list("target_id", flat=True)
     )
     candidates = (

@@ -16,7 +16,7 @@ thread perk and the vow rows all pass through the one rule here.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -231,19 +231,69 @@ def hold_behaviour_changes(
     """Hold each newly landed behaviour-changing condition on another player character.
 
     A row created before ``since`` is one she already carried, which the apply only refreshed
-    or stacked, so it is never held and a decline never removes it.
+    or stacked, so it is never held and a decline never removes it. A block or mute takes the
+    change off again, as if declined, except in a fight both are in, which goes on as it is
+    (``share_a_fight``, #5846).
     """
-    for result in results:
-        if (
-            result.success
-            and result.instance is not None
-            and result.instance.applied_at >= since
-            and result.condition.category.alters_behavior
-            and needs_consent_hold(result.target, source_character=offered_by)
-        ):
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
+    from world.conditions.services import end_conditions  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    held = [
+        result
+        for result in results
+        if result.success
+        and result.instance is not None
+        and result.instance.applied_at >= since
+        and result.condition.category.alters_behavior
+        and needs_consent_hold(result.target, source_character=offered_by)
+    ]
+    if not held:
+        return
+    scene = get_active_scene(offered_by.location)
+    closed = closed_request_targets(
+        sender_sheet=offered_by.sheet_data,
+        target_sheets=[result.target.sheet_data for result in held],
+        flag=True,
+        scene=scene,
+        unless=lambda sheet: share_a_fight(scene, offered_by.sheet_data, sheet),
+    )
+    # A block or mute answers for her: the change is not offered and does not land (#5846).
+    end_conditions([each.instance for each in held if each.target.sheet_data in closed])
+    for result in held:
+        if result.target.sheet_data not in closed:
             hold_for_consent(
                 result.instance, offered_by=offered_by, technique=technique, offer=offer
             )
+
+
+def shown_nudges(
+    bearer: ObjectDB,  # noqa: OBJECTDB_PARAM - any character that can be offered a nudge
+    nudges: Iterable[ConditionInstance],
+) -> list[ConditionInstance]:
+    """The held nudges ``bearer`` is shown: none from across a block or mute (#5846), except
+    from somebody she shares a fight with, since the fight goes on as it is.
+
+    One held before the block stays held, and is still answered by its number.
+    """
+    from world.combat.cast_seed import share_a_fight  # noqa: PLC0415
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    nudges = list(nudges)
+    if not nudges:
+        return []
+    face = active_persona_for_sheet(bearer.sheet_data)
+    hidden = closed_waiting_ids((each.pk, each.source_persona, face) for each in nudges)
+    scene = get_active_scene(bearer.location)
+    return [
+        each
+        for each in nudges
+        if each.pk not in hidden
+        or share_a_fight(scene, each.source_persona.character_sheet, bearer.sheet_data)
+    ]
 
 
 @transaction.atomic
@@ -255,7 +305,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
         _refresh_room_if_concealing,
-        _teardown_removed_condition_instance,
+        end_conditions,
         tell_condition_landed,
     )
 
@@ -264,7 +314,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     name = condition_display_name(instance)
     bearer = instance.target
     if not accept:
-        _teardown_removed_condition_instance(bearer, instance)
+        end_conditions([instance])
         kept = (
             "keep the heal"
             if _is_a_mend(instance.source_technique)

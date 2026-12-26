@@ -3778,13 +3778,15 @@
 - `draws_aggro_target_ids(targets: collections.abc.Iterable['ObjectDB']) -> set[int] - ObjectDB pks among ``targets`` carrying an active draws_aggro condition (#4572).`
 - `ease_by_band(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> world.conditions.types.BreakFreeResult | None - What another character's roll does to a condition that owns a band for the outcome.`
 - `emit_event(event_name: str, payload: Any, location: Any, *, parent_stack: flows.flow_stack.FlowStack | None = None) -> flows.flow_stack.FlowStack - Dispatch ``event_name`` to every handler in ``location`` + contents.`
+- `end_conditions(instances: 'Iterable[ConditionInstance]') -> None - End these conditions for good. Every way a whole condition ends goes through here.`
 - `ensure_conditions_content() -> None - Idempotently seed all core conditions content.`
 - `ensure_poison_content() -> None - Idempotently seed poison content (#1050).`
 - `expire_end_of_combat_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all UNTIL_END_OF_COMBAT conditions from the given targets.`
 - `expire_scene_scoped_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all SCENE-duration conditions from the given targets.`
 - `fill_cold_lists(owners: 'Iterable[Any]', name: 'str', load: 'Callable[[list[int]], Iterable[tuple[int, Any]]]') -> 'None' - Fill the kept list ``name`` of every owner that has none yet, in one query.`
+- `fill_trigger_rows(handlers: list['TriggerHandler']) -> None - Load the triggers of every handler in *handlers* that has none yet, in one query.`
 - `find_bond_thread(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'Thread | None' - The helper's own live thread anchored to the patient, or None.`
-- `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
+- `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False, include_faded: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
 - `get_aggro_priority(character_sheet: 'CharacterSheet') -> int - Get the total aggro priority from all conditions.`
 - `get_all_capability_values(character_sheet: 'CharacterSheet') -> dict[int, int] - Get all capability values for a character from conditions and thread grants, in check points.`
 - `get_breath_hold_config() -> world.conditions.models.BreathHoldConfig - Return the BreathHoldConfig singleton (pk=1), creating it lazily (#4741).`
@@ -3794,7 +3796,7 @@
 - `get_condition_build_rate_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition builds on a character (#5381).`
 - `get_condition_control_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to control loss rate for a condition.`
 - `get_condition_fade_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition fades on a character (#5579).`
-- `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
+- `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False, include_faded: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
 - `get_condition_modifier_breakdown(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> list[tuple[str, int]] - Per-source sibling of get_condition_modifier_total (#639 power ledger).`
 - `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
 - `get_condition_modifier_vow_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list['ConditionModifierVowContribution'] - Vow-keyed sibling of get_condition_modifier_breakdown (#2643).`
@@ -3813,6 +3815,7 @@
 - `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None', *, leaving: 'ObjectDB | None' = None) -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
 - `held_breath_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active conditions that last only while she holds her breath.`
 - `held_step_points(instance: world.conditions.models.ConditionInstance, tenths: int) -> int - A condition's authored difficulty in tenths of a level, as points, on top of the caster.`
+- `in_force_q() -> django.db.models.query_utils.Q - Filter for condition instances that act on their bearer: not suppressed, not faded.`
 - `is_concealed(target: 'ObjectDB') -> bool - True if *target* holds any active perception-concealing condition.`
 - `is_intangible(target: 'ObjectDB') -> bool - True if *target* holds any active intangibility condition.`
 - `is_magical_treatment(treatment: world.conditions.models.TreatmentTemplate, *, technique_driven: bool = False) -> bool - Whether ``treatment`` is magical; otherwise it is mundane first aid (#4450, #4600).`
@@ -3875,6 +3878,7 @@
 - `stamp_rally_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Rally try.`
 - `stamp_resist_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Break Free try.`
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
+- `start_over(owner) - Drop every meter of ``owner``, so that each opens again as it does on a new row.`
 - `struggle_situation(character: 'ObjectDB', *, target: 'ObjectDB | None' = None) -> 'SituationContext | None' - The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
@@ -4266,7 +4270,7 @@
 - `can_request_gm_for_covenant(covenant: 'Covenant', *, character_sheet: 'CharacterSheet') -> 'bool' - Return True if an active member with a can_request_gm rank grants that authority.`
 - `change_role(*, membership: 'CharacterCovenantRole', new_role: 'CovenantRole') -> 'CharacterCovenantRole' - Close the existing membership row; create a new active row in the same covenant.`
 - `clear_engaged_for_type(*, character_sheet: 'CharacterSheet', covenant_type: 'str') -> 'None' - Un-engage every engaged active membership of the given type for the character.`
-- `clear_engaged_membership(*, membership: 'CharacterCovenantRole') -> 'None' - Un-engage this membership. Idempotent.`
+- `clear_engaged_membership(*, membership: 'CharacterCovenantRole', unsaid: 'bool' = False) -> 'None' - Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``.`
 - `complete_rites_for_encounter(*, encounter: 'CombatEncounter') -> 'None' - Sweep covenant rite buffs when a combat encounter ends.`
 - `covenant_members_present(*, covenant: 'Covenant', room: 'ObjectDB') -> 'list[CharacterSheet]' - CharacterSheets of active `covenant` members present in `room`.`
 - `create_covenant(*, name: 'str', covenant_type: 'str', sworn_objective: 'str', founders: 'Sequence[CovenantFounder]', battle_binding: 'str' = '', campaign_story: 'Story | None' = None, leader: 'CharacterSheet | None' = None, flat: 'bool' = False) -> 'Covenant' - Create a covenant with its initial set of founder memberships. Atomic.`
@@ -4276,8 +4280,8 @@
 - `dissolve_covenant(*, covenant: 'Covenant') -> 'None' - End all active memberships of the covenant; mark covenant dissolved.`
 - `end_covenant_role(*, assignment: 'CharacterCovenantRole') -> 'None' - Mark an active assignment as ended. Idempotent. Un-engages first.`
 - `establish_mentor_bond_via_session(*, session: 'RitualSession') -> 'MentorBond' - Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.`
-- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
-- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
+- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
+- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
 - `get_court_grant_config() -> 'CourtGrantConfig' - Get-or-create the Court grant negotiation config singleton (pk=1).`
 - `get_mentor_bond_config() -> 'MentorBondConfig' - Return the seeded MentorBondConfig singleton (#1165).`
 - `induct_member_via_session(*, session: 'RitualSession') -> 'CharacterCovenantRole' - Dispatched on INDUCTION fire. Unpacks the session into add_member args.`
@@ -4290,12 +4294,13 @@
 - `reorder_ranks(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', ordered_rank_ids: 'list[int]') -> 'list[CovenantRank]' - Rewrite tiers for the given ranks atomically and uniquely.`
 - `resolve_effective_role(*, character: 'Character', role: 'CovenantRole') -> 'CovenantRole' - Return the resonance-specialized sub-role for ``role`` (one-line shim over`
 - `resolve_sworn_face(character_sheet: 'CharacterSheet', sworn_as: 'Persona | None') -> 'Persona' - The face a vow is sworn under (#4208): the one given, else the character's`
-- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
+- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', unseen_by: 'frozenset[int]' = frozenset(), company_in: 'ObjectDB | None' = None) -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
 - `rise_battle_covenant_via_session(*, session: 'RitualSession') -> 'Covenant' - Dispatched on a 'call the banners' rise ritual fire.`
 - `secondary_vow_config() -> 'SecondaryVowConfig' - Lazy-create and return the SecondaryVowConfig singleton (pk=1, #2641).`
-- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
+- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False, unsaid: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
 - `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
+- `settle_vows(character: 'Character', source_location: 'ObjectDB | None', *, carried: 'Character | None' = None, unseen_by: 'frozenset[int]' = frozenset()) -> 'None' - Light and dim vows after ``character`` has changed rooms (#2051).`
 - `stand_down_battle_covenant(*, covenant: 'Covenant') -> 'None' - Stand a STANDING battle covenant down to dormant; clear engagement.`
 - `step_back_to_minor(*, membership: 'CharacterCovenantRole') -> 'None' - A core member unilaterally steps back to MINOR standing (#2992).`
 - `swear_core(*, membership: 'CharacterCovenantRole') -> 'None' - Upgrade a MINOR membership to CORE (#2992). Runs the level-band gate`

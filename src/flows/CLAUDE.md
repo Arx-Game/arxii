@@ -38,12 +38,9 @@ Database-driven workflow engine that replaces hardcoded command logic. All game 
   telnet prints the text while the web client drops the note (the Interaction is
   its render). Leave it `None` for everything else, which keeps the ordinary feed
   note. Say, pose, emit, pemit, whisper, mutter and companion poses pass it.
-  **The place-scoped exception:** a pose or emit with a Place set passes `None`.
-  `record_interaction` fills a place-scoped row's receivers from `PlacePresence`,
-  so the Interaction reaches only personas at that Place, while the room line
-  reaches the whole room; tagging it would leave a room occupant outside the
-  Place with no render at all. Personas at the Place see both, which is a
-  mitigation, not the fix. The real fix is place-aware room delivery.
+  **A line at a place:** pass `echo_of` as usual, and also pass `echo_to`, the writer and
+  the people at the place. They alone get the structured row, so they alone get the tagged
+  line. Everybody else in the room keeps the plain line.
 - **`movement.py`**: room traversal, following, arrival/departure messages
 - **`perception.py`**: looking, searching, inventory, object examination
 - **`perception_registry.py`** (#2997): broadcast-exclusion registry —

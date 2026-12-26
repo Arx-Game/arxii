@@ -3,8 +3,8 @@
 ConditionHandler — generic per-object handler for active ConditionInstance rows.
   Installed as a ``cached_property`` on ``ObjectParent`` so every typeclassed
   object (Character, Room, Exit, Object) exposes ``obj.conditions``.
-  Uses the same "active" filter semantics as ``get_active_conditions`` —
-  suppression-aware (suppressed_until expiry is respected), no resolved_at gate.
+  Uses the same "active" filter semantics as ``get_active_conditions``:
+  suppression-aware (suppressed_until expiry is respected), and a faded row is left out.
   Caches the active list on first access; subsequent reads and all filter
   methods are query-free.  Mutation services call ``invalidate()`` after writes.
 
@@ -51,10 +51,12 @@ _VERSIONS = count(1)
 
 
 def is_active_at(row: ConditionInstance, now: datetime) -> bool:
-    """Whether *row* is active at *now*: not suppressed, or its suppression has lapsed.
+    """Whether *row* is active at *now*: not faded to nothing and not suppressed.
 
-    The Python form of ``world.conditions.services._not_suppressed_q``.
+    The Python form of ``world.conditions.services.in_force_q``.
     """
+    if row.resolved_at is not None:
+        return False
     if not row.is_suppressed:
         return True
     return row.suppressed_until is not None and row.suppressed_until < now
@@ -83,7 +85,7 @@ class ConditionHandler:
 
     - Not suppressed (``is_suppressed=False``), OR suppression has expired
       (``suppressed_until`` is non-null and in the past).
-    - No filter on ``resolved_at`` — consistent with get_active_conditions.
+    - Not faded to nothing (``resolved_at`` is null).
 
     ``current()`` also leaves out an in-game-time condition whose ``expires_at`` has
     passed, as ``active_condition_instances_by_sheet`` does, and never tears it down.

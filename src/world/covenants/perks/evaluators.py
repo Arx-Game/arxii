@@ -1249,6 +1249,7 @@ def _ally_sent_flying_mate(
             condition=template,
             target_id__in=mate_character_ids,
             is_suppressed=False,
+            resolved_at__isnull=True,
         )
         .order_by("target_id")
         .values_list("target_id", flat=True)
@@ -1730,6 +1731,7 @@ def target_has_condition_property(ctx: SituationContext, params: SituationParams
     instances = ConditionInstance.objects.filter(
         _carries_property_q(params.condition_property),
         target_id=bearer_id,
+        resolved_at__isnull=True,
     )
     if params.count_threshold is None:
         return instances.exists()
@@ -1774,6 +1776,7 @@ def enemies_with_condition_property_nearby(ctx: SituationContext, params: Situat
         ConditionInstance.objects.filter(
             _carries_property_q(params.condition_property),
             target_id__in=nearby_objectdb_ids,
+            resolved_at__isnull=True,
         )
         .values("target_id")
         .distinct()

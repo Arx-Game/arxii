@@ -18,6 +18,7 @@ from world.magic.services.pose_marks import (
     PoseViewer,
     act_marks_payload,
     pending_picks_payload,
+    picks_hidden_from_poser,
 )
 from world.quirks.constants import EntryKind
 from world.scenes.constants import (
@@ -1146,7 +1147,21 @@ class InteractionListSerializer(serializers.ModelSerializer):
     def get_pending_picks(self, obj: Interaction) -> list[PendingPickPayload]:
         """The picks waiting for the poser, shown only to the endorser, the poser, the scene's
         GM and staff (#5327), from the one builder the live frame shares."""
-        return pending_picks_payload(obj, self._pose_viewer())
+        return pending_picks_payload(obj, self._pose_viewer(), hidden=self._hidden_picks())
+
+    def _hidden_picks(self) -> set[int]:
+        """The picks a block or mute keeps from the poser, worked out once for the page."""
+        cache_key = "_hidden_picks_cache"
+        if cache_key not in self.context:
+            self.context[cache_key] = picks_hidden_from_poser(
+                self._page_rows(), self._pose_viewer()
+            )
+        return self.context[cache_key]
+
+    def _page_rows(self) -> list[Interaction]:
+        """The interactions of the page this row is on, or this row alone."""
+        rows = (self.instance,) if self.parent is None else self.parent.instance or ()
+        return [row for row in rows if row is not None]
 
     def _pending_requests_by_interaction(self) -> "dict[int, list[SceneActionRequest]]":
         """The pending action requests the rows of this page show, resolved once for the page."""
@@ -1156,15 +1171,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
                 pending_requests_by_interaction,
             )
 
-            if self.parent is not None:
-                rows = list(self.parent.instance or [])
-            elif self.instance is not None:
-                rows = [self.instance]
-            else:
-                rows = []
-            self.context[cache_key] = pending_requests_by_interaction(
-                [row for row in rows if row is not None]
-            )
+            self.context[cache_key] = pending_requests_by_interaction(self._page_rows())
         return self.context[cache_key]
 
     def get_pending_actions(self, obj: Interaction) -> list[PendingActionPayload]:

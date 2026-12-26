@@ -216,6 +216,13 @@ class HeldNudge(Shape):
 
         return held_nudges(actor)
 
+    def _shown(self, actor: ObjectDB) -> list[ConditionInstance]:
+        """The held ones that are listed. One that is not is still answered by its name or
+        number (#5846), and never picked or offered for the actor."""
+        from world.conditions.consent import shown_nudges  # noqa: PLC0415
+
+        return shown_nudges(actor, self._held(actor))
+
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
@@ -229,7 +236,7 @@ class HeldNudge(Shape):
         return best_named(text, self._held(actor), lambda each: [condition_display_name(each)])
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return self._held(actor)
+        return self._shown(actor)
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         held_id = id_kwarg(raw_id)
@@ -242,11 +249,11 @@ class OnlyNudge(HeldNudge):
     several held nothing is offered."""
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        held = self._held(actor)
-        return held if len(held) == 1 else []
+        shown = self._shown(actor)
+        return shown if len(shown) == 1 else []
 
     def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
-        return None if self._held(actor) else RefusalReason.NO_PENDING_OFFER
+        return None if self._shown(actor) else RefusalReason.NO_PENDING_OFFER
 
 
 @dataclass
@@ -265,10 +272,10 @@ class ListNudgesAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.conditions.consent import held_nudges  # noqa: PLC0415
+        from world.conditions.consent import held_nudges, shown_nudges  # noqa: PLC0415
         from world.conditions.serializers import condition_display_name  # noqa: PLC0415
 
-        held = held_nudges(actor)
+        held = shown_nudges(actor, held_nudges(actor))
         if not held:
             return cannot_now(RefusalReason.NO_PENDING_OFFER)
         lines = [f"- {condition_display_name(instance)}" for instance in held]

@@ -70,7 +70,7 @@ function resolveTargetCharacter(
 export function ConsentAttentionNotifier() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { connect } = useGameSocket();
+  const { reconnect } = useGameSocket();
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
 
   const { data } = useQuery({
@@ -96,7 +96,7 @@ export function ConsentAttentionNotifier() {
           label: 'View',
           onClick: () => {
             const entry = myRosterEntry((each) => each.id === targetEntry?.id);
-            if (entry) void dispatch(switchTabCharacter(entry, connect));
+            if (entry) void dispatch(switchTabCharacter(entry, reconnect));
             if (window.location.pathname !== '/game') {
               navigate('/game');
             }
@@ -104,7 +104,7 @@ export function ConsentAttentionNotifier() {
         },
       });
     }
-  }, [data, myRosterEntries, dispatch, navigate, connect]);
+  }, [data, myRosterEntries, dispatch, navigate, reconnect]);
 
   return null;
 }

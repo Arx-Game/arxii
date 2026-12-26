@@ -381,8 +381,10 @@ closed_request_faces(*, sender_sheet, faces, flag=False, scene=None, unless=None
 ```
 
 The first reads the faces the characters are **wearing**, for a request to somebody who is
-present. The second reads the faces it is given, for an invitation, which is kept under the
-face it names whether that is worn or not. The invited player's lists read the same face
+present. The second reads the faces it is given, for a request that is kept under a face
+whether that is worn or not: an invitation, a named mentor, an honoree, the face that wrote a
+line and the face that holds a rank. Judged by the worn face, a refusal under the named one
+would say that the two are one person. The invited player's lists read the same face
 (`closed_waiting_ids`). Both return what is closed, in the order given, from one block and mute
 read. `flag=True` writes the staff flag for every player asked who has blocked the sender. It
 is written for a request that goes through as well, since a block on one face does not close a
@@ -397,6 +399,16 @@ shown, before anything is paid, rolled or written.
 | Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`), by the face named. A training site whose trainer it refuses is passed over |
 | Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |
 | Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission`, by the face named |
+| Makeover ask | `offer_makeover`; list `shown_makeover_requests` |
+| Mentoring ask | `create_training_allocation`, `update_training_allocation`, by the face named; list `mentoring_for_account` |
+| Sineating plea, stage advance offer | `request_sineating`, and `pending_sineating_from` before a pose that carries a plea is posted; `soul_tether_stage_advance_prompt`, which passes over a closed Sineater and asks another who is there; list `shown_tether_offers` |
+| Wedding, seance, conversion consent | `open_ceremony`, by the face named; the three `pending_*_offers_for_account` |
+| Scene capture consent | `capture_prescene_interactions`, by the faces that wrote the lines |
+| Proposed resonance on a pose | `create_pose_endorsement` and `change_pose_endorsement`, by the face that posed; list `picks_hidden_from_poser`, asked once for a page of poses |
+| Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges`. Neither asks about somebody in the same unfinished fight |
+| Organization pact proposal | `propose_org_pact`, by the face of everybody leading the other org; list `ListPactsAction` |
+| Invitation to join an organization | `invite_to_organization`; lists `/api/societies/offers/` and what telnet `accept org` finds (`OrgInviteHandler`) |
+| Organization appeal, application to join one | Never refused, because it is made to the organization. Lists `ListAppealsAction`, `/api/societies/appeals/` and `/api/societies/offers/` (`asks_hidden_from_members`; see [societies.md](societies.md)) |
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
@@ -404,12 +416,17 @@ ritual or a cast as before. A cast between two characters already in one unfinis
 cast on oneself are not asked. A training site asks with the student as the sender, so the
 staff flag is written for a student who reaches a trainer who blocked them.
 
+A betrothal waits for no answer, so it asks nobody. A request to borrow an NPC is made between
+accounts and names no face, so there is no face to judge.
+
 **Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
 `/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet
 `ritual sessions`), proposed trades, voyage invitations (`/api/travel/`, telnet `voyage`),
 mission invitations (the journal, web and telnet), and the request a bare telnet `accept` or
 `deny` picks.
 The rows stay, answering one by its number still works, and the sender's lists do not change.
+A scene capture request stores no asker, so one already waiting is still listed. A stage
+advance offer and a held nudge refuse in silence, because the sender asked for neither by name.
 
 ## Categories that ask before acting (#4187)
 

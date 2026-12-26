@@ -407,6 +407,12 @@ def _record_submitted_pose(  # noqa: PLR0913
             target_personas=target_personas,
             reply_to=reply_target,
             on_created=on_created,
+            # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
+            # client drops it because the pushed Interaction is the render.
+            # Untagged, every web viewer in the room got the pose twice.
+            broadcast=lambda: broadcast_pose(
+                character, SceneDataManager().initialize_state_for_object(character), content
+            ),
         )
     except InteractionThreadError as exc:
         return _refusal_response(
@@ -421,12 +427,6 @@ def _record_submitted_pose(  # noqa: PLR0913
             {"detail": "This request id was already used for different content."},
             status=status.HTTP_409_CONFLICT,
         )
-    if not result.replayed:
-        caller_state = SceneDataManager().initialize_state_for_object(character)
-        # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
-        # client drops it because the Interaction pushed above is the render.
-        # Untagged, every web viewer in the room got the pose twice.
-        broadcast_pose(character, caller_state, content)
     response_status = status.HTTP_200_OK if result.replayed else status.HTTP_201_CREATED
     interaction = result.interaction
     extra = _pose_deed_fields(

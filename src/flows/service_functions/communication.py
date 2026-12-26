@@ -71,6 +71,7 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
     mapping: dict[str, object] | None = None,
     location_state: BaseState | None = None,
     echo_of: InteractionMode | None = None,
+    echo_to: frozenset[int] | None = None,
 ) -> None:
     """Broadcast text in the caller's location. Pure real-time delivery.
 
@@ -90,6 +91,9 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
         echo_of: Set when the caller also records this line as an Interaction; the
             frame carries ``type`` and ``interaction_echo`` so a structured client
             can drop the duplicate.
+        echo_to: The pks of the characters who also get that Interaction, when not the
+            whole room does (a line at a place). Everyone else gets the line untagged, so
+            their web page still shows it.
     """
     if caller.obj.location is None:
         return
@@ -110,12 +114,21 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
     if mapping:
         resolved_mapping.update(mapping)
 
-    location.msg_contents(
-        _echo_text(text, echo_of),
-        from_obj=caller.obj,
-        mapping=resolved_mapping,
-        exclude=resolve_broadcast_exclusions(location) or None,
-    )
+    excluded = resolve_broadcast_exclusions(location)
+    if echo_of is None or echo_to is None:
+        lines = [(echo_of, excluded)]
+    else:
+        lines = [
+            (tag, [*excluded, *(obj for obj in location.contents if (obj.pk in echo_to) != tagged)])
+            for tag, tagged in ((echo_of, True), (None, False))
+        ]
+    for tag, left_out in lines:
+        location.msg_contents(
+            _echo_text(text, tag),
+            from_obj=caller.obj,
+            mapping=resolved_mapping,
+            exclude=left_out or None,
+        )
 
 
 def _dreamside_occupants(location: "ObjectDB") -> list["ObjectDB"]:

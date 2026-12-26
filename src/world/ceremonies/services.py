@@ -283,6 +283,7 @@ def open_ceremony(  # noqa: PLR0913
     )
 
     officiant_sheet = officiant_persona.character_sheet
+    _refuse_closed_honorees(ceremony_type, officiant_sheet, honoree_faces, scene)
     true_being, presented = _resolve_beings(officiant_sheet, being)
     _validate_rite_for_type(ceremony_type, worship_rite, true_being)
 
@@ -318,6 +319,55 @@ def open_ceremony(  # noqa: PLR0913
 
         run_twisted_rite_leak(ceremony=ceremony, officiant_sheet=officiant_sheet)
     return ceremony
+
+
+_ASKS_ITS_HONOREES = (
+    CeremonyTypeKey.SEANCE,
+    CeremonyTypeKey.CONVERSION,
+    CeremonyTypeKey.WEDDING,
+)
+
+
+def _refuse_closed_honorees(
+    ceremony_type: "CeremonyType",
+    officiant_sheet: "CharacterSheet",
+    faces: "list[Persona]",
+    scene: object,
+) -> None:
+    """A block or mute with anybody the rite would ask refuses it, before any row (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
+
+    if ceremony_type.key not in _ASKS_ITS_HONOREES:
+        return
+    closed = closed_request_faces(
+        sender_sheet=officiant_sheet,
+        faces=[f for f in faces if f.character_sheet_id != officiant_sheet.pk],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        raise CeremonyError(NOT_RECEPTIVE_REFUSAL.format(target=closed[0].name))
+
+
+def _shown_offers[OfferQS: QuerySet](offers: OfferQS) -> OfferQS:
+    """The waiting offers their honoree is shown: none across a block or mute (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    hidden = closed_waiting_ids(
+        (
+            offer.pk,
+            offer.ceremony_honoree.ceremony.officiant,
+            offer.ceremony_honoree.honoree_persona
+            or offer.ceremony_honoree.honoree_sheet.primary_persona,
+        )
+        for offer in offers.select_related(
+            "ceremony_honoree__ceremony__officiant",
+            "ceremony_honoree__honoree_persona",
+            "ceremony_honoree__honoree_sheet",
+        )
+    )
+    return offers.exclude(pk__in=hidden)
 
 
 def _once_per_character(honorees: "Iterable[CeremonyHonoree]") -> "list[CeremonyHonoree]":
@@ -1019,7 +1069,7 @@ def pending_seance_offers_for_account(account: object) -> "QuerySet[SeanceManife
     """
     from world.ceremonies.models import SeanceManifestationOffer  # noqa: PLC0415
 
-    return (
+    return _shown_offers(
         SeanceManifestationOffer.objects.filter(
             played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,
@@ -1080,11 +1130,13 @@ def pending_conversion_offers_for_account(
         player_data__account=account, end_date__isnull=True
     ).values("roster_entry__character_sheet_id")
 
-    return WorshipConversionOffer.objects.filter(
-        status=ConversionOfferStatus.PENDING,
-        ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
-        ceremony_honoree__honoree_sheet_id__in=active_sheet_ids,
-    ).select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
+    return _shown_offers(
+        WorshipConversionOffer.objects.filter(
+            status=ConversionOfferStatus.PENDING,
+            ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
+            ceremony_honoree__honoree_sheet_id__in=active_sheet_ids,
+        ).select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
+    )
 
 
 def respond_to_wedding_consent_offer(
@@ -1128,7 +1180,7 @@ def pending_wedding_consent_offers_for_account(
     """PENDING wedding consent offers addressed to any character this account holds (#2358)."""
     from world.ceremonies.models import WeddingConsentOffer  # noqa: PLC0415
 
-    return (
+    return _shown_offers(
         WeddingConsentOffer.objects.filter(
             played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,

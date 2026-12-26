@@ -2958,7 +2958,10 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"enemy": "Must be an object."})
         if enemy.get("kind") not in EnemyKind.values:
             raise serializers.ValidationError({"enemy": "kind must be person or group."})
-        if enemy.get("degree") not in EnemyDegree.values:
+        # Empty while it is unanswered: the stage saves as a whole, and a refusal here kept
+        # everything else on it from being saved. ``resolve_enemy`` counts it as nobody.
+        degree = enemy.get("degree", "")
+        if degree and degree not in EnemyDegree.values:
             raise serializers.ValidationError({"enemy": "degree is not one of the four."})
         org_id = enemy.get("organization_id")
         if org_id is not None and not isinstance(org_id, int):

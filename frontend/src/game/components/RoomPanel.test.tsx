@@ -23,7 +23,7 @@ vi.mock('@/combat/queries', () => ({
 
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
-    connect: mockConnect,
+    reconnect: mockConnect,
     requestRoomState: mockRequestRoomState,
     send: mockSend,
   }),

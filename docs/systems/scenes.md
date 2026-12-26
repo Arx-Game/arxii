@@ -1847,7 +1847,7 @@ needs explicit consent first; the starter gets truncate/cutoff controls. All of 
 branch (right after `enroll_present_table_gms` — see above) so telnet and web converge on the
 one call site (post-#3074).
 
-**Capture** — `capture_prescene_interactions(scene, room)`:
+**Capture** — `capture_prescene_interactions(scene, room, starter)`:
 
 - Candidates: `Interaction.objects.filter(scene__isnull=True, timestamp__gte=scene.date_started
   - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`, written in the scene's own room
@@ -1863,6 +1863,10 @@ one call site (post-#3074).
 - A present author's candidates attach immediately (`interaction.scene = scene`). Everyone else
   gets one `PrecaptureConsentRequest` row per (scene, account) — never per interaction; nothing
   attaches until they accept.
+- **Across a block or an IC mute** (#5846): every character whose lines the request would take is
+  judged against the starter. When one of them is closed, the player is not asked and none of
+  their lines are taken. The request row does not store the starter, so accepting could not tell
+  that character's lines from the others.
 - A candidate with no `writer_account` (pre-#1219 rows, or an account-less NPC-only persona) is
   skipped outright — left unattached, never guessed into either bucket.
 
@@ -2193,15 +2197,23 @@ in the character's room (`get_active_scene`). A running scene that resolver leav
 battle's, or one with no location) takes poses only from those already in it: for a battle, the
 characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
-(`place_views.py`) is a `SerializerMethodField` reporting whether one of the
-seats at that place (`PlacePresence`) is held by the face worn now by the character the tab
-plays (`ActingPersonaMixin`, #5774), read from rows cached on the account
-so a places-list response never re-queries per row. Scene poses submitted from
+(`place_views.py`) says whether that place is where the character the tab plays sits
+(`ActingPersonaMixin`, `place_services.current_place_for`, #5774). Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
 
 **Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
-the server's refusal.
+the server's refusal. A seat counts only in the room the character stands in: `tt`, the pose's
+place, the place menu, `places leave`, `viewer_is_present` and the tavern games read it through
+`place_services.current_place_for`. A seat an older move left in another room says and hears
+nothing, and the next move removes it. The seat is the character's under any face: speaking,
+leaving, playing and sitting down elsewhere all find one that was taken before a mask went on.
+Of two such seats in one room, only the one taken last counts
+(`place_services.counted_seats`): the room list, the count at each table, who hears and who can be
+addressed all read it, and leaving a table gives up every seat in the room. The face at a
+table is the one its character wears now (`place_services.faces_seated_at`), so that is the face
+a line can be addressed to. An action's table-talk result reads `kept_place_for`: when the
+person who tried it has logged out, the result still goes to their table and not to the room.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
@@ -2262,7 +2274,9 @@ command too (#4346); `@` with someone in the room addresses them (in a scene the
 composer sends the names as the pose endpoint's `target_names` and keeps them in
 the text; a say and table talk carry `target_names` on their action). The target is the
 longest name of someone here that the line spells out in full, else one word, on the web
-and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). Only people the writer
+and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). One word reaches the one person
+who has it in their name (`@Bram` for Bram Holloway) and nobody when two people have it
+(`name_search.someone_called`). Only people the writer
 perceives, by names the writer may know, are matched (`name_search.people_here` and
 `names_here`), so an unseen person's name answers as a name nobody has. A mask answers to its
 own name and to the words the room list shows for it. A person present
@@ -2629,7 +2643,7 @@ command-layer resolution step, so `PoseAction`/`_resolve_pose_place` mirrors the
 established `_resolve_room()` REST/WS-dispatch pattern: an already-resolved `Place`
 instance passes through unchanged (telnet/legacy call shape), and a raw int pk (the
 WS dispatch shape) is resolved here. Unlike `_resolve_room()`, this also requires
-the actor's active persona to have a genuine `PlacePresence` at the resolved place —
+the actor's active persona to sit at the resolved place, in its room (`current_place_for`):
 a plain pk lookup alone would let a client assert presence at an arbitrary table by
 guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
@@ -2656,7 +2670,9 @@ stored, so its answer goes out with no `reply_to`.
   included. An answer at a table still goes through after somebody leaves, and is refused after
   somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
   answered line keeps its own holder in the child thread, so table talk about a pose to the room
-  can be answered at the table.
+  can be answered at the table. A mutter or a private emit that was answered before this rule
+  sits in a thread of its scene. It stays there with its old public answers, and each new answer
+  opens a child thread for its own party.
 
 A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
 not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
@@ -2669,7 +2685,13 @@ with receivers, or at a place, to the writer and those people alone (`_record_ep
 In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
 the command. A companion's pose goes to the room, so the composer refuses to send one there.
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
-that is so for an answer as for any other table talk.
+that is so for an answer as for any other table talk. For the people at the place that line is
+the echo of the row (`echo_to`), so no page shows table talk twice.
+
+Private words are recorded before anyone hears them: a whisper or a mutter that is refused (a
+block, an IC mute) reaches nobody, on telnet either. `idempotent_record_interaction(broadcast=...)`
+tells the telnet listeners the line after the ledger row and before the row's own push, so
+"This happened to you." always follows the line it is about.
 
 On the scene page, Tabletalk follows `viewer_place_id` in the live room state while the
 character stands in the scene's room, so a seat taken by a typed command or in another client

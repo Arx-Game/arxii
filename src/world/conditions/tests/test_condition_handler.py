@@ -43,12 +43,11 @@ class CharacterConditionHandlerParityTest(EvenniaTestCase):
         self.assertEqual(handler_pks, service_pks)
         self.assertEqual(len(handler_pks), 1)
 
-    def test_resolved_at_condition_included_by_both(self) -> None:
-        """resolved_at-set condition is NOT filtered out — both return it.
+    def test_faded_condition_left_out_by_both(self) -> None:
+        """A condition that faded to nothing (``resolved_at``) is over: neither returns it.
 
-        This is the second previously-divergent case: the old CharacterConditionHandler
-        applied resolved_at__isnull=True which excluded resolved conditions,
-        diverging from get_active_conditions which has no resolved_at gate.
+        This is the second previously-divergent case: the handler and the query once gave
+        different answers for it.
         """
         from django.utils import timezone
 
@@ -65,4 +64,4 @@ class CharacterConditionHandlerParityTest(EvenniaTestCase):
         handler_pks = {i.pk for i in char.conditions.active()}
         service_pks = {i.pk for i in get_active_conditions(char)}
         self.assertEqual(handler_pks, service_pks)
-        self.assertEqual(len(handler_pks), 1)
+        self.assertEqual(len(handler_pks), 0)

@@ -43,7 +43,7 @@ vi.mock('@/roster/queries', async (importOriginal) => ({
 vi.mock('@/hooks/useGameSocket', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useGameSocket')>()),
   useGameSocket: () => ({
-    connect: mockConnect,
+    reconnect: mockConnect,
     send: vi.fn(),
     executeAction: vi.fn(),
     disconnectAll: vi.fn(),

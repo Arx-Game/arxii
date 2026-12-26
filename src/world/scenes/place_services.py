@@ -10,7 +10,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import OuterRef, QuerySet, Subquery
 
 from world.scenes.constants import PlaceStatus, SceneAction, ScenePrivacyMode
 from world.scenes.models import Scene
@@ -167,12 +167,82 @@ def single_room_list(sheet: CharacterSheet) -> Iterator[None]:
         broadcast_room_state_after_commit(held.persona)
 
 
+def counted_seats(room_id: int) -> QuerySet[PlacePresence]:
+    """The seats in a room that count: the one each character took last there.
+
+    Older code could leave a character with two seats in one room, under two faces. Every
+    read of who sits where goes through here, so the older seat is not read anywhere.
+    """
+    last = PlacePresence.objects.filter(
+        persona__character_sheet_id=OuterRef("persona__character_sheet_id"),
+        place__room_id=room_id,
+    ).order_by("-arrived_at", "-pk")
+    return PlacePresence.objects.filter(place__room_id=room_id, pk=Subquery(last.values("pk")[:1]))
+
+
+def current_place_for(persona: Persona) -> Place | None:
+    """The place the persona's character sits at in the room they stand in, or None.
+
+    A seat left behind in another room is not where they are: words said at the table here
+    must never go to the table there (#5774). The seat is the character's under any face:
+    one taken before a change of face carried it still has the old face on it. It is the
+    seat that counts in the room (``counted_seats``).
+    """
+    room_id = persona.character_sheet.character.db_location_id
+    if room_id is None:
+        return None
+    presence = (
+        counted_seats(room_id)
+        .filter(persona__character_sheet_id=persona.character_sheet_id)
+        .select_related("place")
+        .first()
+    )
+    return None if presence is None else presence.place
+
+
+def kept_place_for(persona: Persona) -> Place | None:
+    """``current_place_for``, or the seat a logged-out character keeps.
+
+    For a result that arrives after the person who tried it has left the game: it was tried
+    at the table, so it stays there. A character who is logged out stands in no room.
+    """
+    if persona.character_sheet.character.db_location_id is not None:
+        return current_place_for(persona)
+    presence = (
+        PlacePresence.objects.filter(persona__character_sheet_id=persona.character_sheet_id)
+        .select_related("place")
+        .order_by("-arrived_at", "-pk")
+        .first()
+    )
+    return None if presence is None else presence.place
+
+
+def faces_seated_at(place: Place) -> list[Persona]:
+    """The face that each character at ``place`` wears now.
+
+    A seat may still carry a face its character has taken off. That face is not at the table.
+    A character whose seat here is not the one that counts is not at the table either.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if place.room_id is None:
+        return []
+    seats = place.listeners.filter(pk__in=counted_seats(place.room_id).values("pk"))
+    seated = (
+        CharacterSheet.objects.filter(personas__place_presences__in=seats)
+        .select_related("active_persona")
+        .distinct()
+    )
+    return [active_persona_for_sheet(sheet) for sheet in seated]
+
+
 def join_place(
     *,
     place: Place,
     persona: Persona,
 ) -> PlacePresence:
-    """Add a persona to a place, removing them from any other place in the room.
+    """Add a persona to a place, removing their character from any other seat in the room.
 
     Args:
         place: The place to join.
@@ -182,11 +252,11 @@ def join_place(
         The PlacePresence record.
     """
     if place.room_id is not None:
-        # Remove from any other places in the same room
+        # Remove any other seat in the same room, one under another face included.
         PlacePresence.objects.filter(
-            persona=persona,
+            persona__character_sheet_id=persona.character_sheet_id,
             place__room_id=place.room_id,
-        ).exclude(place=place).delete()
+        ).exclude(place=place, persona=persona).delete()
 
     presence, _created = PlacePresence.objects.get_or_create(
         place=place,
@@ -237,7 +307,9 @@ def leave_place(
     place: Place,
     persona: Persona,
 ) -> bool:
-    """Remove a persona from a place.
+    """Remove a persona's character from a place, whichever face the seat was taken under.
+
+    Every seat the character has in that room goes with it, so no older seat takes its place.
 
     Args:
         place: The place to leave.
@@ -246,9 +318,12 @@ def leave_place(
     Returns:
         True if the persona was present and removed, False otherwise.
     """
-    deleted, _ = PlacePresence.objects.filter(
-        place=place,
-        persona=persona,
-    ).delete()
+    seats = PlacePresence.objects.filter(persona__character_sheet_id=persona.character_sheet_id)
+    was_there = seats.filter(place=place).exists()
+    if was_there:
+        if place.room_id is None:
+            seats.filter(place=place).delete()
+        else:
+            seats.filter(place__room_id=place.room_id).delete()
     broadcast_room_state_for_persona(persona)
-    return deleted > 0
+    return was_there

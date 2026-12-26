@@ -52,6 +52,7 @@ def has_acute_peril(character_sheet: CharacterSheet) -> bool:
     return ConditionInstance.objects.filter(
         target=character_sheet.character,
         condition_id__in=peril_ids,
+        resolved_at__isnull=True,
     ).exists()
 
 

@@ -1,15 +1,12 @@
-"""Tests for CharacterConditionHandler: a resolved condition still counts."""
+"""Tests for CharacterConditionHandler: a faded condition is over."""
 
 from evennia import create_object
 from evennia.utils.test_resources import EvenniaTestCase
 
 
 class CharacterConditionHandlerTests(EvenniaTestCase):
-    def test_resolved_instances_are_still_active(self):
-        # T7a: aligned to get_active_conditions; resolved/suppressed-expired now active.
-        # resolved_at is NOT a gate in the canonical filter — resolved conditions remain
-        # visible to the handler (and contribute resistance modifiers) just like
-        # get_active_conditions. The previous resolved_at__isnull=True clause was wrong.
+    def test_faded_instances_are_not_active(self):
+        # A condition that faded to nothing is over everywhere: it gives no resistance.
         from django.utils import timezone
 
         from world.conditions.factories import (
@@ -29,5 +26,4 @@ class CharacterConditionHandlerTests(EvenniaTestCase):
         instance.resolved_at = timezone.now()
         instance.save(update_fields=["resolved_at"])
         char.conditions.invalidate()
-        # resolved_at does not exclude the condition — parity with get_active_conditions
-        self.assertEqual(char.conditions.resistance_modifier(fire), 10)
+        self.assertEqual(char.conditions.resistance_modifier(fire), 0)

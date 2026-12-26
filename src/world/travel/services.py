@@ -7,7 +7,6 @@ the room-level find_route() in world.areas.positioning.travel.
 
 from __future__ import annotations
 
-from collections import deque
 import math
 from typing import TYPE_CHECKING
 
@@ -32,15 +31,48 @@ def find_overworld_route(
     """BFS over TravelRoute edges filtered by travel_mode.
 
     Returns an ordered list of TravelRoute edges forming the route,
-    or None if no route exists within OVERWORLD_MAX_HOPS. Follows the
-    frontier-batched BFS pattern of find_route().
+    or None if no route of at most OVERWORLD_MAX_HOPS legs exists. Follows the
+    frontier-batched BFS pattern of find_route(). A hub with ``is_transit_stop``
+    off may begin or end the route and is never passed through.
     """
-    from world.travel.models import TravelRoute  # noqa: PLC0415
-
     if origin_hub.pk == destination_hub.pk:
         return []
 
     max_hops = settings.OVERWORLD_MAX_HOPS
+
+    adjacency = _open_roads(travel_mode)
+
+    visited: set[int] = {origin_hub.pk}
+    # predecessor[hub_id] = (route_edge, previous_hub_id)
+    predecessor: dict[int, tuple[TravelRoute, int]] = {}
+
+    frontier: list[int] = [origin_hub.pk]
+
+    # One pass for each leg, so the limit bounds the length of the route.
+    for _hop in range(max_hops):
+        next_frontier: list[int] = []
+        for current in frontier:
+            for next_hub, route in adjacency.get(current, []):
+                if next_hub.pk in visited:
+                    continue
+                visited.add(next_hub.pk)
+                predecessor[next_hub.pk] = (route, current)
+
+                if next_hub.pk == destination_hub.pk:
+                    return _reconstruct_route(predecessor, origin_hub.pk, destination_hub.pk)
+
+                if next_hub.is_transit_stop:
+                    next_frontier.append(next_hub.pk)
+        if not next_frontier:
+            return None
+        frontier = next_frontier
+
+    return None
+
+
+def _open_roads(travel_mode: str) -> dict[int, list[tuple[TravelHub, TravelRoute]]]:
+    """Where each hub's active roads of ``travel_mode`` lead, keyed by the hub they leave."""
+    from world.travel.models import TravelRoute  # noqa: PLC0415
 
     # Build adjacency from active routes matching travel_mode.
     # For bidirectional routes, both directions are usable.
@@ -49,45 +81,23 @@ def find_overworld_route(
         is_active=True,
         origin_hub__is_active=True,
         destination_hub__is_active=True,
-    )
+    ).select_related("origin_hub", "destination_hub")
     inbound = TravelRoute.objects.filter(
         travel_mode=travel_mode,
         is_active=True,
         is_bidirectional=True,
         origin_hub__is_active=True,
         destination_hub__is_active=True,
-    )
+    ).select_related("origin_hub", "destination_hub")
 
-    adjacency: dict[int, list[tuple[int, TravelRoute]]] = {}
+    adjacency: dict[int, list[tuple[TravelHub, TravelRoute]]] = {}
     for route in outbound:
-        adjacency.setdefault(route.origin_hub_id, []).append((route.destination_hub_id, route))
+        adjacency.setdefault(route.origin_hub_id, []).append((route.destination_hub, route))
     for route in inbound:
         # Bidirectional: also allow travel from destination to origin
-        adjacency.setdefault(route.destination_hub_id, []).append((route.origin_hub_id, route))
+        adjacency.setdefault(route.destination_hub_id, []).append((route.origin_hub, route))
 
-    visited: set[int] = {origin_hub.pk}
-    # predecessor[hub_id] = (route_edge, previous_hub_id)
-    predecessor: dict[int, tuple[TravelRoute, int]] = {}
-
-    queue: deque[int] = deque([origin_hub.pk])
-
-    for _hop in range(max_hops):
-        if not queue:
-            return None
-
-        current = queue.popleft()
-        for next_hub_id, route in adjacency.get(current, []):
-            if next_hub_id in visited:
-                continue
-            visited.add(next_hub_id)
-            predecessor[next_hub_id] = (route, current)
-
-            if next_hub_id == destination_hub.pk:
-                return _reconstruct_route(predecessor, origin_hub.pk, destination_hub.pk)
-
-            queue.append(next_hub_id)
-
-    return None
+    return adjacency
 
 
 def _reconstruct_route(
@@ -501,6 +511,7 @@ def complete_voyage(voyage: Voyage, caller) -> None:
         voyage.refresh_from_db()
 
 
+@transaction.atomic
 def abandon_voyage(voyage: Voyage, caller) -> None:
     """End voyage at current hub. Participants stay where they are.
 
@@ -605,6 +616,21 @@ def respond_to_voyage_invite(invite: VoyageInvite, decision: VoyageInvite.Respon
     invite.save(update_fields=["response", "responded_at"])
 
 
+def _stops_along(origin_hub_id: int, route: list[TravelRoute]) -> list[int]:
+    """The hubs of ``route`` in the order they are reached from ``origin_hub_id``.
+
+    A two-way road may be walked from its destination end, so each stop is whichever end
+    of the road the party is not already at.
+    """
+    stops = [origin_hub_id]
+    for edge in route:
+        if edge.origin_hub_id == stops[-1]:
+            stops.append(edge.destination_hub_id)
+        else:
+            stops.append(edge.origin_hub_id)
+    return stops
+
+
 @transaction.atomic
 def depart_voyage(voyage: Voyage, caller) -> Voyage:
     """Transition a DRAFT voyage to IN_TRANSIT.
@@ -651,8 +677,7 @@ def depart_voyage(voyage: Voyage, caller) -> Voyage:
     if route is None:
         raise VoyageError(user_message="There's no route from here to that destination.")
 
-    hub_pks = [voyage.origin_hub.pk, *(edge.destination_hub_id for edge in route)]
-    voyage.route_hubs = hub_pks
+    voyage.route_hubs = _stops_along(voyage.origin_hub.pk, route)
 
     # Enroll accepted invitees who are still co-located
     accepted_invites = VoyageInvite.objects.filter(

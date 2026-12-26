@@ -459,6 +459,7 @@ def _anyone_in_danger(character_ids: list[int]) -> bool:
     return ConditionInstance.objects.filter(
         target_id__in=character_ids,
         condition_id__in=danger_ids,
+        resolved_at__isnull=True,
     ).exists()
 
 
@@ -524,6 +525,7 @@ def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:
         ConditionInstance.objects.filter(
             target_id__in=char_ids,
             condition_id=plummeting_id,
+            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
 
@@ -723,6 +725,7 @@ def resolve_solo_abandoned_victims(
         ConditionInstance.objects.filter(
             target_id__in=char_ids,
             condition_id__in=acute_peril_condition_ids(),
+            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
     if not peril_ids:
