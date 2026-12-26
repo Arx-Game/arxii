@@ -913,19 +913,26 @@ class Character(ObjectParent, DefaultCharacter):
         so the arrival is retyped here. Nothing else reads ``move_type`` on this path.
         """
         from world.conditions.services import is_concealed
-        from world.stealth.constants import SLIP_IN_LINE
-        from world.stealth.services import announce_unseen_arrival, reroll_on_arrival
+        from world.stealth.constants import SEEN_ON_ARRIVAL_LINE, SLIP_IN_LINE
+        from world.stealth.services import (
+            announce_unseen_arrival,
+            is_sneaking,
+            reroll_on_arrival,
+        )
 
         quiet_move = kwargs.pop(QUIET_MOVE_KWARG, False)
         caller_announces = kwargs.pop(ARRIVAL_ANNOUNCED_KWARG, False)
         if source_location is not None and source_location == self.location:
             return  # Put back where she already stood: nobody arrived.
+        was_sneaking = is_sneaking(self)
         still_sneaking = reroll_on_arrival(self)
         if self.location is not None and is_concealed(self):
             announce_unseen_arrival(self.location, arriver=self)
             if still_sneaking:
                 self.msg(SLIP_IN_LINE)
             return
+        if was_sneaking:
+            self.msg(SEEN_ON_ARRIVAL_LINE)
         if caller_announces:
             return
         if quiet_move:

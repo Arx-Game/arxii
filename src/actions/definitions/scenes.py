@@ -16,6 +16,7 @@ from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
+from core.message_text import as_written
 from world.stories.models import Beat
 
 # Repeated failure messages, extracted to satisfy S1192 (duplicate string literals).
@@ -64,6 +65,7 @@ class StartSceneAction(Action):
             add_present_as_co_owners,
             enroll_present_table_gms,
             resolve_actor_account,
+            tell_telnet_of_scene,
         )
 
         room = actor.location
@@ -87,6 +89,11 @@ class StartSceneAction(Action):
                 # #3069 sub-item 4: fold prior unattached RP into the scene right as it
                 # starts — the single seam both telnet and web reach for scene creation.
                 capture = capture_prescene_interactions(scene, room, actor)
+                tell_telnet_of_scene(
+                    room,
+                    f"A scene begins here: {as_written(scene.name)}.",
+                    by_account=resolve_actor_account(actor),
+                )
             message = "A scene begins."
             if capture.pending_consent_count:
                 plural = "s" if capture.pending_consent_count != 1 else ""

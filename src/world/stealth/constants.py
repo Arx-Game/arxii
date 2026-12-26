@@ -10,6 +10,9 @@ UNSEEN_ARRIVAL_LINE = "An unseen presence arrived, stealthily avoiding notice."
 #: The sneaker's own line when they arrive still hidden.
 SLIP_IN_LINE = "You arrive still hidden."
 
+#: The sneaker's own line when the arrival gave them away. Nobody else is told they tried.
+SEEN_ON_ARRIVAL_LINE = "You are no longer hidden. People here can see you."
+
 #: The telnet room text's standing marker while anyone hidden is present: the twin of the
 #: web panel's "Unseen presence" row, worded as that row's report dialog words it.
 UNSEEN_PRESENCE_MARKER = "Someone here is hidden."
