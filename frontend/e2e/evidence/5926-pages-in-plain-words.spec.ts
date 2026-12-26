@@ -220,7 +220,7 @@ test('07a settings', async ({ page }, info) => {
   await expect(page.getByText('Quiet (hidden) mode')).toBeVisible();
   await expect(
     page.getByText(
-      'OOC messages, missions, and channels work as usual. People in the same room still see you.'
+      'People in the same room still see you. This applies only to the character you are playing now.'
     )
   ).toBeVisible();
   await expect(page.getByText('Theme Preferences')).toBeVisible();
@@ -311,7 +311,7 @@ test('08 the Codex before an entry is chosen, signed in and signed out', async (
   await page.setViewportSize(DESKTOP);
   await openSheet(page, '/codex', { '/api/codex/categories/tree/': CODEX_TREE });
   await expect(page.getByRole('heading', { name: 'Welcome to the Codex' })).toBeVisible();
-  await expect(page.getByText('The World')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'The World' })).toBeVisible();
   await expect(page.getByText(HOLDS)).toHaveCount(0);
   await expect(page.getByText('Browse the knowledge base')).toHaveCount(0);
   const signedIn = await frame(page);
@@ -321,7 +321,7 @@ test('08 the Codex before an entry is chosen, signed in and signed out', async (
   await out.goto('/codex');
   await expect(out.getByRole('heading', { name: 'Welcome to the Codex' })).toBeVisible();
   await expect(out.getByText(HOLDS, { exact: true })).toBeVisible();
-  await expect(out.getByText('The World')).toBeVisible();
+  await expect(out.getByRole('button', { name: 'The World' })).toBeVisible();
   await expect(out.getByText('Browse using the tree')).toHaveCount(0);
   await stacked(page, info, '08-codex-in-and-out', [signedIn, await frame(out)]);
 });
