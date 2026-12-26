@@ -24,7 +24,6 @@ const MINE = makeRosterEntry({
   name: 'Isaura',
   character_id: CHARACTER_ID,
   primary_persona_id: PERSONA_ID,
-  active_persona_id: PERSONA_ID,
 });
 
 let leaderId: number;

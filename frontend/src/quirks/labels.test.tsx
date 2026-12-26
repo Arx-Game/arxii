@@ -122,16 +122,10 @@ describe('the names of a like, a struggle and a goal', () => {
     const quirks: MyQuirksResponse = {
       quirks: [
         makeQuirk({
-          ...PRIVATE,
-          created_at: '2026-12-01T00:00:00Z',
-          updated_at: '2026-12-01T00:00:00Z',
           id: 11,
           name: 'Risking herself',
         }),
         makeQuirk({
-          ...PRIVATE,
-          created_at: '2026-12-01T00:00:00Z',
-          updated_at: '2026-12-01T00:00:00Z',
           id: 13,
           kind: 'struggle',
           name: 'Taking the bait',

@@ -54,6 +54,11 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
+/** A roster entry whose id is also its character id. */
+function entry(id: number, name: string) {
+  return makeRosterEntry({ id, name, character_id: id });
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -74,7 +79,7 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('passes the single character id to the form without showing a selector', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [makeRosterEntry({ id: 7, name: 'Solo', character_id: 7 })],
+      data: [entry(7, 'Solo')],
     });
     renderPage();
 
@@ -85,10 +90,7 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('shows a selector for multi-alt accounts and defaults to the first character', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [
-        makeRosterEntry({ name: 'Alice', character_id: 1 }),
-        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
-      ],
+      data: [entry(1, 'Alice'), entry(2, 'Bob')],
     });
     renderPage();
 
@@ -99,15 +101,12 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('defaults to the tab browsing identity over the first roster entry (#3479)', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [
-        makeRosterEntry({ name: 'Alice', character_id: 1 }),
-        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
-      ],
+      data: [entry(1, 'Alice'), entry(2, 'Bob')],
     });
     useBrowsingIdentity.mockReturnValue({
       entryId: 2,
       name: 'Bob',
-      entry: makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
+      entry: entry(2, 'Bob'),
     });
     renderPage();
 
@@ -118,10 +117,7 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
   it('forwards the picked character id to the form when an alt is selected', async () => {
     const user = userEvent.setup();
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [
-        makeRosterEntry({ name: 'Alice', character_id: 1 }),
-        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
-      ],
+      data: [entry(1, 'Alice'), entry(2, 'Bob')],
     });
     renderPage();
 
@@ -136,7 +132,7 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('passes the consequence pool catalog through to the form (#1320)', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [makeRosterEntry({ id: 7, name: 'Solo', character_id: 7 })],
+      data: [entry(7, 'Solo')],
     });
     renderPage();
 

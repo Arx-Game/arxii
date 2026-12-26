@@ -6,6 +6,7 @@ import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 function labelledCard(overrides: Partial<CheckCardData> = {}): CheckCardData {
   return makeCheckCard({
+    check_name: '<Check>',
     difficulty_word: '<Word>',
     results: [
       {
