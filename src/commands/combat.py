@@ -100,46 +100,42 @@ class _CombatCommandMixin:
 
 
 class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
-    """Cast a technique. Works both in and out of combat.
+    """Cast a technique, in combat or out of it.
 
-    Bare ``cast`` lists everything you can cast, with what each one does.
+    To see everything you can cast and what each one does, type 'cast' by itself.
 
-    Outside combat: casts the technique immediately in the active scene.
-    In a DECLARING combat round: declares the technique for this round;
-    the round resolves once all participants have declared.
+    Out of combat, the technique is cast at once. In a combat round where actions are being
+    declared, you declare the technique, and the round resolves once everyone has declared.
 
-    Optionally focus a specific target with ``at <name>`` and set your effort
-    level with ``effort=<level>`` (very_low/low/medium/high/extreme;
-    defaults to medium).
+    To aim at a target, add 'at <name>'. To set how hard you try, add 'effort=<level>'. The
+    levels are very_low, low, medium, high and extreme. The default is medium.
 
-    Use ``wound=<n>`` with a healing technique to mend one wound of the target, by its number
-    in ``wounds <name>``; without it the heal mends the wound with the most left to heal.
+    With a healing technique, 'wound=<n>' mends one wound of the target. 'wounds <name>' shows
+    the numbers. Without a number, the heal mends the wound with the most left to heal.
 
-    Use ``/secondary`` to declare the technique as a passive action in its
-    arena slot (the technique's action_category decides the slot).
+    'cast/secondary' declares the technique as a passive action. The technique's category
+    decides which passive slot it fills.
 
-    Use ``/openly`` to waive your Path style's cast concealment for this one
-    cast, a one-way choice: it can only remove concealment a subtle style
-    already imposes, never add concealment to an overt one.
+    Some Paths cast subtly and hide your casting. 'cast/openly' shows this one cast openly. It
+    cannot hide a cast that would be seen anyway.
 
-    With a thread pull (``pull=<thread>[:<resonance>][,...]``; the threads may be of any
-    resonances, each paid from its own unless you name the one that pays after a colon),
-    ``burn=<resonance>:<n>[,<resonance>:<n>]`` burns that much of each resonance you hold to
-    push harder. ``tier=<1-3>`` is the pull's tier and ``beseech=<n>`` an emergency draw on a
+    To pull threads, add 'pull=<thread>[:<resonance>][,...]'. The threads may have different
+    resonances. Each is paid from its own resonance unless you name another after a colon.
+    'burn=<resonance>:<n>[,<resonance>:<n>]' spends that much of each resonance to push harder.
+    'tier=<1-3>' sets the tier of the pull, and 'beseech=<n>' makes an emergency draw on a
     covenant thread.
 
-    Use ``givein=<resonance>:<tier>`` to give in to a kindled resonance, surrendering
-    control for intensity: the tier (by name or depth, as in ``givein=Wrath:lose yourself``) is
-    how much control you surrender for the rest of the fight, how strongly the resonance is
-    kindled sets the deepest tier you may take, and your control roll decides how much intensity
-    it buys. The deepest tier is Berserk. Bare ``combat`` lists the tiers, and
-    ``resonance kindled`` shows what is kindled.
+    'givein=<resonance>:<tier>' gives in to a kindled resonance. You give up control to gain
+    intensity. The tier says how much control you give up for the rest of the fight, typed by
+    name or depth, as in 'givein=Wrath:lose yourself'. The more strongly the resonance is
+    kindled, the deeper the tier you may take, and Berserk is the deepest. Your control roll
+    decides how much intensity you gain. 'combat' by itself lists the tiers, and 'resonance
+    kindled' shows what is kindled.
 
-    Use ``/soulfray`` to consent up front to holding this cast's protective
-    ward alive past zero anima by drawing on Soulfray, skipping the separate
-    ``accept soulfray`` prompt that would otherwise gate a cast made while you
-    have an active Soulfray stage. ``/base`` casts the base form, and
-    ``variant=<resonance>`` names the resonance of the variant to manifest.
+    If you have an active Soulfray stage, a cast may ask you to type 'accept soulfray' first.
+    'cast/soulfray' agrees in advance, and keeps this cast's protective ward up after your anima
+    runs out. 'cast/base' casts the base form. 'variant=<resonance>' chooses the variant for
+    that resonance.
     """
 
     key = "cast"
@@ -161,21 +157,14 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
 
 
 class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
-    """Commit a technique to an active Clash during a DECLARING combat round.
+    """Add a technique to a Clash during a combat round where actions are being declared.
 
-    ``burn=<resonance>:<n>`` (with a pull) burns resonance to push harder.
-    ``effort=<n>`` puts n steps of effort into the roll, and into its anima cost.
+    Name the opponent you are clashing with. The round resolves once everyone has declared.
+    'effort=<n>' adds n steps of effort to the roll and to the anima cost.
 
-    Identifies the active Clash against the named NPC opponent and declares a
-    ClashContributionDeclaration via the COMBAT backend dispatcher.  The round
-    resolves when all participants have declared; the clash post-pass then drives
-    ``run_clash_round`` and writes ``ClashContribution`` audit rows.
-
-    The optional pull keywords work identically to the cast command: when present,
-    ``_dispatch_clash_contribution`` commits a ``CombatPull`` at declaration time so
-    the clash read-path (``_sum_active_flat_bonuses`` / ``compute_intensity_for_clash``)
-    reflects the pull during round resolution.  The one-pull-per-round cap still
-    applies: a player who pulled on a cast this round cannot also pull on a clash.
+    You can pull threads the same way as with 'cast', and 'burn=<resonance>:<n>' spends
+    resonance on the pull to push harder. You get one pull per round, so if you already pulled
+    on a cast this round, you cannot pull on a clash.
     """
 
     key = "clash"

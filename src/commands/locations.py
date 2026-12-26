@@ -46,7 +46,8 @@ from commands.syntax.forms import Form
 class CmdRoom(ArxCommand):
     """Shape and manage rooms: dig, describe, resize, connect, and call one home.
 
-    Owners restructure; tenants redescribe the room they live in. A room, exit, size, style,
+    An owner can change how rooms are built. A tenant can
+    change the description of the room they live in. A room, exit, size, style,
     fixture, template or character is found by its name (or the start of it).
 
     Switches: dig, name, desc, public, size, drop, addexit, removeexit, renameexit, map,
