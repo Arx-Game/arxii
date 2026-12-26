@@ -10,6 +10,7 @@ save that drops one shows.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -377,6 +378,17 @@ class UpbringingBuilder(ReviewedPageRules, BuilderPageCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response["Location"].startswith(reverse("admin_authoring")))
+
+    def test_the_change_page_says_what_kind_each_question_is(self) -> None:
+        """The kind is shown there and edited only in the builder (#4037)."""
+        change = reverse("admin:arxii_origintemplate_change", args=[self.route_pk])
+
+        html = self.client.get(change).content.decode()
+
+        shown = re.findall(r'<td class="field-kind">\s*<p>([^<]*)</p>', html)
+        kinds = (QuestionKind.GROUP, QuestionKind.TEXT, QuestionKind.PERSON)
+        # The last is the blank row Django adds, which shows no chosen kind.
+        self.assertEqual(shown[:3], [str(kind.label) for kind in kinds])
 
     def test_the_preview_asks_the_questions_as_a_player_meets_them(self) -> None:
         response = self.client.get(
