@@ -103,5 +103,6 @@ test("02 a table's bulletin", async ({ page }, info) => {
   await page.goto('/tables/5');
   await page.getByRole('tab', { name: 'Bulletin' }).click();
   await expect(page.getByText('(edited)')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('·');
   await picture(page, info, '02-bulletin');
 });

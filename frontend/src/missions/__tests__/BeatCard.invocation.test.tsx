@@ -198,7 +198,9 @@ describe('BeatCard Call on favor', () => {
   it('shows an option with its check and risk, and its check card under it', () => {
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
     const option = screen.getAllByTestId('beat-option')[0];
-    expect(within(option).getByText('Investigation')).toBeInTheDocument();
+    expect(within(option).getByText('risk 3').parentElement?.parentElement).toHaveTextContent(
+      'Investigation risk 3'
+    );
     expect(within(option).getByText('risk 3')).toBeInTheDocument();
     expect(within(option).getByTestId('difficulty-word')).toHaveTextContent('Hard');
   });
