@@ -5,7 +5,7 @@
  * behavior layered on top.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 const { toastMock, getStateMock, getQueryDataMock, getQueriesDataMock, invalidateMock } =
   vi.hoisted(() => ({
@@ -378,12 +378,18 @@ describe('handleInteractionPayload', () => {
     const encounterKey = ['combat', 'encounter', 5];
 
     beforeEach(() => {
+      vi.useFakeTimers();
       getQueriesDataMock.mockReturnValue([[encounterKey, { id: 5, scene: 9 }]]);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it('invalidates the open encounter when an outcome for its scene arrives', () => {
       const payload = makeWhisperPayload({ id: 600, mode: 'outcome', scene_id: 9 });
       handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).toHaveBeenCalledWith({ queryKey: encounterKey });
     });
@@ -391,6 +397,7 @@ describe('handleInteractionPayload', () => {
     it('ignores an outcome for a different scene', () => {
       const payload = makeWhisperPayload({ id: 601, mode: 'outcome', scene_id: 10 });
       handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).not.toHaveBeenCalled();
     });
@@ -398,6 +405,7 @@ describe('handleInteractionPayload', () => {
     it('ignores a non-outcome line for the open scene', () => {
       const payload = makeWhisperPayload({ id: 602, mode: 'pose', scene_id: 9 });
       handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).not.toHaveBeenCalled();
     });
