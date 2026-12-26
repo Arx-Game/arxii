@@ -325,7 +325,8 @@ function sheetPayload(owner: boolean) {
 interface Sent {
   method: string;
   path: string;
-  character: string | undefined;
+  /** The character the address names, `?character_sheet=` (#5593). */
+  character: string | null;
   body: unknown;
 }
 
@@ -350,7 +351,7 @@ async function openSheet(
     const url = new URL(route.request().url());
     const p = url.pathname;
     const method = route.request().method();
-    const character = route.request().headers()['x-character-id'];
+    const character = url.searchParams.get('character_sheet');
     const body: unknown = method === 'GET' ? undefined : route.request().postDataJSON();
     if (method !== 'GET') writes.push({ method, path: p, character, body });
 
@@ -594,7 +595,7 @@ test.describe("Likes, struggles and goals on the player's own sheet (#5381)", ()
       });
 
       // The player writes a note on the use that has none, and makes a like a rumor: each
-      // goes to the character's own endpoint, named by the header.
+      // goes to the character's own endpoint, named in the address.
       await uses.nth(2).getByRole('button', { name: 'Add a note' }).click();
       await uses.nth(2).getByRole('textbox', { name: 'Note' }).fill('Kept her temper. Barely.');
       await uses.nth(2).getByRole('button', { name: 'Save' }).click();
