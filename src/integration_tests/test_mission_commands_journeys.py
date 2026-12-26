@@ -11,11 +11,20 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from django.test import tag
+
 from integration_tests.harness import JourneyCase
-from world.missions.constants import MissionStatus
+from world.missions.constants import MissionStatus, MissionVisibility
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.missions.services.run import staff_assign_mission
+from world.npc_services.constants import OfferKind
+from world.npc_services.factories import (
+    MissionOfferDetailsFactory,
+    NPCRoleFactory,
+    NPCServiceOfferFactory,
+)
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
 class ThePlayersMissions(JourneyCase):
@@ -55,6 +64,32 @@ class ThePlayersMissions(JourneyCase):
     def test_the_opportunities_listing_answers_when_nothing_is_on_offer(self) -> None:
         told = self.telnet(self.hobb, "mission opportunities")
         self.assertIn("Opportunities", told)
+
+    @tag("regression")
+    def test_a_member_reads_the_work_her_house_offers_and_no_other(self) -> None:
+        """Regression for the listing that failed for every member of an organization."""
+        house = OrganizationFactory(name="House Tarn")
+        OrganizationMembershipFactory(
+            persona=self.hobb.character_sheet.primary_persona, organization=house
+        )
+        steward = NPCRoleFactory(name="The Steward", faction_affiliation=house)
+        for label, visibility in (
+            ("Count the silver", MissionVisibility.OPEN),
+            ("Bury the ledger", MissionVisibility.RESTRICTED),
+        ):
+            template = MissionTemplateFactory(name=label, visibility=visibility)
+            MissionNodeFactory(template=template, key="entry", is_entry=True)
+            offer = NPCServiceOfferFactory(role=steward, kind=OfferKind.MISSION, label=label)
+            MissionOfferDetailsFactory(offer=offer, mission_template=template)
+
+        told = self.telnet(self.hobb, "mission opportunities")
+        self.assertIn("Count the silver - Seek out The Steward (House Tarn)", told)
+        self.assertNotIn("Bury the ledger", told)
+
+        page = self.api_as(self.hobb).get("/api/missions/journal/opportunities/")
+        self.assertEqual(page.status_code, 200, page.content)
+        work = [row["name"] for row in page.json()["your_organizations"]]
+        self.assertEqual(work, ["Count the silver"])
 
     def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
         for line, expected in (

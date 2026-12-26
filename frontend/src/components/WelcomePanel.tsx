@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useDraft, useDraftApplication } from '@/character-creation/queries';
+import { applicationStatusLine } from '@/character-creation/utils';
 import { useAccount } from '@/store/hooks';
 
 export function WelcomePanel() {
@@ -44,11 +45,14 @@ export function WelcomePanel() {
             </div>
           )}
           {hasApplication && (
-            <p>
-              <Link to="/characters/create/application" className="text-primary underline">
-                Character application
-              </Link>
-            </p>
+            <div className="space-y-1">
+              <p>{applicationStatusLine(application.status, application.draft_name)}</p>
+              <p>
+                <Link to="/characters/create/application" className="text-primary underline">
+                  Character application
+                </Link>
+              </p>
+            </div>
           )}
           {!hasCharacters && pending.length === 0 && !hasApplication && (
             <div className="space-y-3">

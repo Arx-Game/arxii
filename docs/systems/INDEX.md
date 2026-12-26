@@ -6766,7 +6766,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
   giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
   wait can be taken again, at once too),
-  `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
+  `services/opportunities.py` (here/nearby/your-orgs discovery; an organization's mission is
+  listed only while `npc_would_offer` says its NPC would offer it), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
   an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
