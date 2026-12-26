@@ -140,7 +140,7 @@ export async function getCovenants(): Promise<PaginatedCovenantList> {
 
 export async function getCovenant(id: number): Promise<CovenantWithBattleState> {
   const res = await apiFetch(`${COVENANTS_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load covenant ${id}`);
+  if (!res.ok) throw new Error(`Failed to load the covenant`);
   return res.json() as Promise<CovenantWithBattleState>;
 }
 
@@ -156,7 +156,7 @@ export async function getCharacterRolesForCovenant(
   covenantId: number
 ): Promise<PaginatedCharacterCovenantRoleList> {
   const res = await apiFetch(`${CHARACTER_ROLES_URL}/?covenant=${covenantId}`);
-  if (!res.ok) throw new Error(`Failed to load members for covenant ${covenantId}`);
+  if (!res.ok) throw new Error(`Failed to load the members`);
   return res.json() as Promise<PaginatedCharacterCovenantRoleList>;
 }
 
@@ -235,7 +235,7 @@ export async function kickMember(id: number): Promise<CharacterCovenantRole> {
  */
 export async function getCovenantPowers(covenantId: number): Promise<CovenantPowers> {
   const res = await apiFetch(`${COVENANTS_URL}/${covenantId}/powers/`);
-  if (!res.ok) throw new Error(`Failed to load powers for covenant ${covenantId}`);
+  if (!res.ok) throw new Error(`Failed to load the powers`);
   return res.json() as Promise<CovenantPowers>;
 }
 
@@ -269,7 +269,7 @@ export async function getCovenantRanksForCovenant(
   covenantId: number
 ): Promise<PaginatedCovenantRankList> {
   const res = await apiFetch(`${RANKS_URL}/?covenant=${covenantId}`);
-  if (!res.ok) throw new Error(`Failed to load ranks for covenant ${covenantId}`);
+  if (!res.ok) throw new Error(`Failed to load the ranks`);
   return res.json() as Promise<PaginatedCovenantRankList>;
 }
 
@@ -414,7 +414,7 @@ export async function getPendingGroupStoryRequestForCovenant(
   covenantId: number
 ): Promise<GroupStoryRequest | null> {
   const res = await apiFetch(`${GROUP_STORY_REQUESTS_URL}/?covenant=${covenantId}&status=pending`);
-  if (!res.ok) throw new Error(`Failed to load GM requests for covenant ${covenantId}`);
+  if (!res.ok) throw new Error(`Failed to load the GM requests`);
   const data = (await res.json()) as PaginatedGroupStoryRequestList;
   return data.results[0] ?? null;
 }

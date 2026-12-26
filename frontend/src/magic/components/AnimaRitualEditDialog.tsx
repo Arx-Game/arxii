@@ -424,7 +424,7 @@ export function AnimaRitualEditDialog({
                   htmlFor="anima-ritual-narrative-prose"
                   className="mb-1 block text-sm font-medium"
                 >
-                  Narrative Prose
+                  Story
                 </label>
                 <textarea
                   id="anima-ritual-narrative-prose"
@@ -520,7 +520,7 @@ export function AnimaRitualEditDialog({
                     htmlFor="anima-ritual-target-difficulty"
                     className="mb-1 block text-sm font-medium"
                   >
-                    Target Difficulty Level
+                    Difficulty
                   </label>
                   <input
                     id="anima-ritual-target-difficulty"

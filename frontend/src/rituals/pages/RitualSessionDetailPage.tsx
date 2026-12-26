@@ -187,7 +187,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
     });
   }
 
-  const fireError = mutationErrorMessage(fireMutation, 'Failed to fire session');
+  const fireError = mutationErrorMessage(fireMutation, 'Failed to perform the ritual');
   const cancelError = mutationErrorMessage(cancelMutation, 'Failed to cancel session');
 
   return (
@@ -249,7 +249,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
               disabled={!thresholdMet || fireMutation.isPending}
               data-testid="fire-button"
             >
-              {fireMutation.isPending ? 'Firing…' : 'Fire Ritual'}
+              {fireMutation.isPending ? 'Performing…' : 'Perform Ritual'}
             </Button>
 
             {cancelConfirm ? (
@@ -325,7 +325,7 @@ export function RitualSessionDetailPage() {
   if (!sessionId || isNaN(sessionId)) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <p className="text-destructive">Invalid session ID.</p>
+        <p className="text-destructive">Ritual session not found.</p>
       </div>
     );
   }

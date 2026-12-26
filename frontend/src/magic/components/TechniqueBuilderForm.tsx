@@ -137,13 +137,13 @@ function BudgetMeter({ breakdown, mode }: BudgetMeterProps) {
           {breakdown.lines.map((line) => (
             <li key={line.dimension} className="flex justify-between">
               <span>{line.label}</span>
-              <span>{line.power_cost} pts</span>
+              <span>{line.power_cost} points</span>
             </li>
           ))}
           {breakdown.refund > 0 && (
             <li className="flex justify-between text-green-700">
               <span>Restriction refund</span>
-              <span>−{breakdown.refund} pts</span>
+              <span>−{breakdown.refund} points</span>
             </li>
           )}
         </ul>
@@ -488,7 +488,7 @@ export function TechniqueBuilderForm({
       {/* ------------------------------------------------------------------ */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Payloads</CardTitle>
+          <CardTitle className="text-base">Effects</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <CapabilityGrantsEditor
@@ -545,7 +545,7 @@ export function TechniqueBuilderForm({
 
       <div className="flex justify-end gap-3">
         <Button type="submit" disabled={submitDisabled}>
-          {isPending ? 'Authoring…' : 'Author Technique'}
+          {isPending ? 'Creating…' : 'Create Technique'}
         </Button>
       </div>
     </form>
