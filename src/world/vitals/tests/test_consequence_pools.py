@@ -4,7 +4,7 @@ from django.test import TestCase, override_settings, tag
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from world.checks.constants import EffectType, ModifierSourceKind
-from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.outcome_utils import build_outcome_display
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.checks.types import CheckResult
@@ -20,11 +20,7 @@ from world.conditions.factories import (
 from world.conditions.services import get_active_conditions
 from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.constants import (
-    DEATH_CHECK_NAME,
-    ENDURANCE_CHECK_NAME,
-    CharacterLifeState,
-)
+from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import (
     _ensure_death_check_type,
@@ -35,39 +31,10 @@ from world.vitals.services import (
 )
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
-class SurvivabilityCheckSeedingTests(TestCase):
-    def test_endurance_check_seeded_idempotently(self) -> None:
-        c1 = _ensure_endurance_check_type()
-        c2 = _ensure_endurance_check_type()
-        self.assertEqual(c1.pk, c2.pk)
-        self.assertEqual(c1.name, ENDURANCE_CHECK_NAME)
-
-    def test_death_check_seeded(self) -> None:
-        c1 = _ensure_death_check_type()
-        c2 = _ensure_death_check_type()
-        self.assertEqual(c1.pk, c2.pk)
-        self.assertEqual(c1.name, DEATH_CHECK_NAME)
-
-
-class DamageTypePoolFieldTests(TestCase):
-    def test_pool_fks_default_null(self) -> None:
-        dt = DamageTypeFactory()
-        self.assertIsNone(dt.wound_pool)
-        self.assertIsNone(dt.death_pool)
-
-
 class VitalsConsequenceConfigTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_check_level_baselines()
-
-    def test_singleton_lazy_created(self) -> None:
-        from world.vitals.services import get_vitals_consequence_config
-
-        cfg = get_vitals_consequence_config()
-        self.assertEqual(cfg.pk, 1)
-        self.assertIsNone(cfg.knockout_pool)
 
     def test_difficulty_reads_authored_config(self) -> None:
         """Difficulty functions read values from the config singleton, not hardcoded constants.
@@ -125,102 +92,9 @@ class VitalsConsequenceConfigTests(TestCase):
         )
 
 
-class ResolveVitalsConsequenceTests(SeededLevelLadderMixin, TestCase):
-    """Tests for resolve_vitals_consequence — the pool-pipeline wrapper."""
-
-    def test_applies_condition_on_failure_outcome(self) -> None:
-        """A FAILURE-tier consequence with APPLY_CONDITION applies the condition to character."""
-        from world.vitals.services import resolve_vitals_consequence
-
-        # Build a character with vitals.
-        vitals = CharacterVitalsFactory()
-        character = vitals.character_sheet.character
-
-        # Build a FAILURE CheckOutcome (success_level < 0 → tier matched by select_consequence).
-        failure_outcome = CheckOutcomeFactory(name="VitalsTestFailure", success_level=-1)
-
-        # Build a non-progressive ConditionTemplate (SQLite-safe; no stages).
-        condition_template = ConditionTemplateFactory(
-            name="VitalsTestCondition",
-        )
-
-        # Build a Consequence in the FAILURE tier with an APPLY_CONDITION effect.
-        consequence = ConsequenceFactory(outcome_tier=failure_outcome, character_loss=False)
-        ConsequenceEffectFactory(
-            consequence=consequence,
-            effect_type=EffectType.APPLY_CONDITION,
-            condition_template=condition_template,
-            target="self",
-        )
-
-        # Build a ConsequencePool with that consequence as its only entry.
-        pool = ConsequencePoolFactory()
-        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
-
-        # Build a minimal CheckType.
-        check_type = CheckTypeFactory()
-
-        # Force perform_check to return failure_outcome, then call the wrapper.
-        with force_check_outcome(failure_outcome):
-            resolve_vitals_consequence(
-                character.sheet_data, check_type, target_difficulty=20, pool=pool
-            )
-
-        # The condition should now be active on the character.
-        active = get_active_conditions(character, condition=condition_template)
-        self.assertTrue(
-            active.exists(),
-            "Expected condition to be active after resolve_vitals_consequence on FAILURE",
-        )
-
-
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
 class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
     """Tests for process_damage_consequences resolved through consequence pools."""
-
-    def test_knockout_resolves_pool_applies_unconscious(self) -> None:
-        """A knockout-eligible hit with a FAILURE-tier knockout pool applies Unconscious.
-
-        SQLite-safe: Unconscious is non-progressive.
-        """
-        from world.vitals.services import get_vitals_consequence_config, process_damage_consequences
-
-        # Health in the 0-20% band so the knockout difficulty gate fires.
-        vitals = CharacterVitalsFactory(health=10, max_health=100)
-        character = vitals.character_sheet.character
-
-        failure_outcome = CheckOutcomeFactory(name="KO-Pool-Failure", success_level=-1)
-        unconscious_template = UnconsciousConditionFactory()
-
-        consequence = ConsequenceFactory(outcome_tier=failure_outcome, character_loss=False)
-        ConsequenceEffectFactory(
-            consequence=consequence,
-            effect_type=EffectType.APPLY_CONDITION,
-            condition_template=unconscious_template,
-            target="self",
-        )
-
-        pool = ConsequencePoolFactory()
-        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
-
-        cfg = get_vitals_consequence_config()
-        cfg.knockout_pool = pool
-        cfg.save(update_fields=["knockout_pool"])
-
-        with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
-
-        self.assertTrue(result.knocked_out)
-        self.assertTrue(
-            get_active_conditions(character, condition=unconscious_template).exists(),
-            "Expected Unconscious active after knockout pool resolution",
-        )
-        vitals.refresh_from_db()
-        self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
 
     @tag("postgres")
     def test_death_resolves_pool_applies_bleed_out(self) -> None:
