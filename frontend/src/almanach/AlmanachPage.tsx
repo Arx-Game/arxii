@@ -150,7 +150,7 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
   // empire/kingdom/duchy under) or the ladder carries no rows at all.
   const topTier = levelBarTiers(rows)[0] ?? null;
   const allowRootPlant = topTier === null || effectivePressedTier === topTier;
-  // Plate I's tier span reads "Grand Principality, Piropa" — the realm's
+  // Plate I's tier span reads "Grand Principality Piropa" — the realm's
   // own formal name plus whoever holds its crown, read off any row's own
   // " (crown)"-suffixed `sworn_to` (`almanach_reads`'s only place that
   // suffix appears) rather than a field the realm read doesn't carry.

@@ -46,7 +46,7 @@ export function TurfChapter({
           <div className="val">
             {turf && turf.wards.length > 0 ? (
               turf.wards.map((w) => (
-                <div key={w.name}>
+                <div key={w.turf_id}>
                   <LabelParts>
                     {w.name}
                     {`grip ${w.grip}`}

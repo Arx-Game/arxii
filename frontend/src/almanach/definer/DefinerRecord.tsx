@@ -215,7 +215,9 @@ export function DefinerRecord({
       <div className="field">
         <span className="label">the family</span>
         <div className="val">
-          <LabelParts>{familyLine(draft, youName, charter?.particle)}</LabelParts>
+          {familyLine(draft, youName, charter?.particle).map((entry, index) => (
+            <div key={index}>{entry}</div>
+          ))}
         </div>
       </div>
       <div className="field">

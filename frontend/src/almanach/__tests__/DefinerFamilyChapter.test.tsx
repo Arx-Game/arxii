@@ -302,7 +302,7 @@ test('the "family slots" row falls back to the named kin count', () => {
   expect(onRecordField).toHaveTextContent('3');
 });
 
-test('the "family slots" row reads "N M named" once the template carries starting_kin_slots', () => {
+test('the "family slots" row shows the slot count and the named count once the template carries starting_kin_slots', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}

@@ -216,7 +216,9 @@ export function RecordSoFar(props: RecordSoFarProps) {
                     is a player-facing surface) — the name prints without a
                     link, unlike the staff Almanach's own "open" doors. */}
                 <dd>
-                  <LabelParts>{names.map((name) => `${name}, born`)}</LabelParts>
+                  {names.map((name) => (
+                    <div key={name}>{`${name}, born`}</div>
+                  ))}
                 </dd>
               </Fragment>
             ))}

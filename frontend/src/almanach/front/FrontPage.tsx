@@ -60,7 +60,7 @@ function Roll({
             to = `/staff/almanach/realms/${id}`;
             meta =
               (r.titles as number) > 0 ? (
-                <LabelParts>
+                <LabelParts className="flex-nowrap">
                   {`${r.titles} titles`}
                   {`${r.held} held`}
                   {`${r.unclaimed} unclaimed`}
@@ -73,7 +73,7 @@ function Roll({
             meta = (r.sub as string) ?? '';
           } else if (kind === 'city') {
             meta = (
-              <LabelParts>
+              <LabelParts className="flex-nowrap">
                 {plural(r.families as number, 'family', 'families')}
                 {plural(r.gangs as number, 'gang', 'gangs')}
                 {plural(r.crew_slots as number, 'crew slot', 'crew slots')}
@@ -82,7 +82,7 @@ function Roll({
           } else if (kind === 'family' && 'on_record' in r) {
             to = familyUrl(id);
             meta = (
-              <LabelParts>
+              <LabelParts className="flex-nowrap">
                 {r.sub as string}
                 {`${r.on_record} on record`}
                 {(r.appable as number) > 0 && `${r.appable} appable`}

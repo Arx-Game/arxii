@@ -159,14 +159,13 @@ test('the family line quotes every kin, styled and descriptored, a nameless kin 
     />
   );
 
-  for (const part of [
+  const family = screen.getByText('the family').closest('.field')!.querySelector('.val')!;
+  expect(Array.from(family.children, (entry) => entry.textContent)).toEqual([
     'Estuosa za Candela',
     'Dario zas Candela, consort',
     'Given name za Candela, heir',
     'a child, to be defined',
-  ]) {
-    expect(screen.getByText(part)).toBeInTheDocument();
-  }
+  ]);
 });
 
 test('Submit for review posts the nested claim payload and reports success up', async () => {

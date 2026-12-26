@@ -80,7 +80,7 @@ export function VersionList({
             <span className="help-version-what">
               <span className="help-version-text">{version.text}</span>
               <span className="help-version-when">
-                <LabelParts>
+                <LabelParts className="flex-nowrap">
                   {new Date(version.created_at).toLocaleString(undefined, {
                     month: 'short',
                     day: 'numeric',
