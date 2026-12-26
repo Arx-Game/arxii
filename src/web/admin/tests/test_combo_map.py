@@ -17,12 +17,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from web.admin.tests.test_combo_map_live import ComboMapLiveCase
-from web.admin.tests.test_distinction_builder import (
+from web.admin.tests.support import (
     emitted_classes,
     reachable_css,
     stylesheet_hrefs,
 )
+from web.admin.tests.test_combo_map_live import ComboMapLiveCase
 from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
 from world.mechanics.factories import PrerequisiteFactory
 
