@@ -1681,8 +1681,9 @@ from world.scenes.round_services import (
 
 # A character who leaves the game (a lost connection, a page loaded again, quitting) does
 # not end the scene at once: maybe_finish_empty_scene is asked about the room after
-# EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a token on the room, so
-# only the latest departure's timer counts. No table.
+# EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a mark on the room, so
+# only the latest departure's timer counts. The mark stays when the scene goes on, because
+# it holds who left the game during that scene. No table.
 finish_empty_scene_after_wait(room, left) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
 # gets the wait again, and only a character with a session holds it there (a killed server

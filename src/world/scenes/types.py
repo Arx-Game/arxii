@@ -30,7 +30,10 @@ class SceneLog:
 
 @dataclass(frozen=True)
 class EmptySceneWait:
-    """The mark on a room whose scene ends soon if nobody comes back. Kept in memory."""
+    """The mark on a room whose scene ends soon if nobody comes back. Kept in memory.
+
+    It stays when the scene goes on, because ``left`` holds for as long as the scene runs.
+    """
 
     scene_id: int
     # The characters who left the game in the room while this scene ran.

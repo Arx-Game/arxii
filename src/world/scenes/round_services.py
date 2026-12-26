@@ -783,7 +783,7 @@ def _finish_scene_still_empty(
 ) -> None:
     if room.ndb.empty_scene_wait is not wait:
         return
-    del room.ndb.empty_scene_wait
+    # The mark stays: a scene that goes on still has to know who left the game during it.
     from world.player_submissions.services import run_safely  # noqa: PLC0415
 
     run_safely(

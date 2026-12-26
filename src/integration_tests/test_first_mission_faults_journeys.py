@@ -423,6 +423,15 @@ class NewcomerFirstMission(ComesAndGoes):
             self.assertTrue(self.scene_runs(scene_id))
             self.arrive(self.tamsin)
 
+        with self.subTest("the same, when a wait has ended while the scene went on"):
+            self.leave(self.wren)
+            self.clock.advance(120)
+            self.assertTrue(self.scene_runs(scene_id))
+            self.leave(self.tamsin)
+            self.arrive(self.wren)
+            self.assertTrue(self.scene_runs(scene_id))
+            self.arrive(self.tamsin)
+
         with self.subTest("an owner who said nothing, back after a restart"):
             SceneParticipationFactory(
                 scene=Scene.objects.get(pk=scene_id), account=self.account_of(self.wren)
