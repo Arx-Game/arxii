@@ -287,7 +287,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
       await expect(beat).toBeVisible({ timeout: 30000 });
       await expect(beat.getByTestId('beat-option')).toHaveCount(2);
       await expect(beat).toContainText('Let the smugglers go and pay their fine yourself');
-      await expect(beat).toContainText('Persuasion · risk 2');
+      await expect(beat).toContainText('Persuasion risk 2');
       await expect(beat).toContainText('Turn them in to the tollwarden');
       await expect(beat).toContainText('Law');
       await expect(beat.getByTestId('option-feeds')).toHaveCount(1);

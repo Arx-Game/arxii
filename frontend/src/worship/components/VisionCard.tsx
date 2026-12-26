@@ -21,7 +21,7 @@ export function VisionCard({ vision }: VisionCardProps) {
         <span aria-hidden="true" className="text-emerald-600 dark:text-emerald-400">
           {VISION_GLYPH}
         </span>
-        <span className="uppercase tracking-wide">Vision</span>
+        <span>Vision</span>
         {vision.being_name && <span>from {vision.being_name}</span>}
         <span className="ml-auto">{formatRelativeTime(vision.sent_at)}</span>
       </div>

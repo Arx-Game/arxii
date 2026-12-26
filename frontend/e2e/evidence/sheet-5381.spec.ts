@@ -530,10 +530,10 @@ test.describe("Likes, struggles and goals on the player's own sheet (#5381)", ()
         '/scenes/8'
       );
       await expect(uses.nth(0)).toContainText(
-        'Intimidation: Failure · with the goal Win the summer tourney'
+        'Intimidation: Failure with the goal Win the summer tourney'
       );
       await expect(uses.nth(1)).toContainText('Composure: Success');
-      await expect(uses.nth(2)).toContainText('Training yard · no roll');
+      await expect(uses.nth(2)).toContainText('Training yard no roll');
       await expect(uses.nth(2)).toContainText('No note written.');
       // Its journal, and the door that writes in it.
       await expect(bait.getByRole('list', { name: 'Journal' })).toContainText(

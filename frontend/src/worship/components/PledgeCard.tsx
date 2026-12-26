@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import { Entry, Subheading, Tag } from '@/character_sheets/components/sheet/primitives';
 import { useInventory } from '@/inventory/hooks/useInventory';
@@ -98,7 +99,10 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Tag>What earns favor with {being}</Tag>
             <span className="rounded-full border px-2 text-xs font-semibold">
-              {card.terms.rate.total}%{card.terms.rate.chosen_bonus ? ' · Chosen' : ''}
+              <LabelParts>
+                {`${card.terms.rate.total}%`}
+                {card.terms.rate.chosen_bonus ? 'Chosen' : null}
+              </LabelParts>
             </span>
           </div>
           {card.credits.length === 0 ? (

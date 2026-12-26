@@ -47,9 +47,7 @@ export function JournalPage() {
         <OpportunitiesTab />
         <PendingInvitesSection invites={pendingInvites} />
         <section className="space-y-3">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-            Active stories
-          </h2>
+          <h2 className="section-label">Active stories</h2>
           {active.length === 0 ? (
             <p className="text-sm text-muted-foreground">No active stories.</p>
           ) : (
@@ -58,18 +56,14 @@ export function JournalPage() {
         </section>
         {awaitingReport.length > 0 ? (
           <section className="space-y-3">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-              Awaiting report
-            </h2>
+            <h2 className="section-label">Awaiting report</h2>
             {awaitingReport.map((entry) => (
               <JournalEntryCard key={entry.instance_id} entry={entry} />
             ))}
           </section>
         ) : null}
         <section className="space-y-3">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-            Concluded
-          </h2>
+          <h2 className="section-label">Concluded</h2>
           {past.length === 0 ? (
             <p className="text-sm text-muted-foreground">No stories concluded yet.</p>
           ) : (
@@ -127,9 +121,7 @@ function JournalEntryCard({ entry }: { entry: JournalEntry }) {
         ) : null}
         {entry.deeds.length > 0 ? (
           <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Deeds
-            </div>
+            <div className="section-label">Deeds</div>
             <ul className="mt-1 space-y-0.5 text-sm">
               {entry.deeds.map((deed, idx) => (
                 <li key={idx} className="flex items-center justify-between gap-2">
@@ -154,9 +146,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
   if (entry.tale && !editing) {
     return (
       <div data-testid={`tale-${entry.instance_id}`}>
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Tale
-        </div>
+        <div className="section-label">Tale</div>
         <p className="mt-1 whitespace-pre-wrap text-sm italic">{entry.tale}</p>
         <Button
           variant="ghost"
@@ -179,9 +169,7 @@ function TaleSection({ entry }: { entry: JournalEntry }) {
 
   return (
     <div data-testid={`tale-editor-${entry.instance_id}`}>
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {entry.tale ? 'Edit the tale' : 'Tell the tale'}
-      </div>
+      <div className="section-label">{entry.tale ? 'Edit the tale' : 'Tell the tale'}</div>
       <Textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -229,7 +217,7 @@ function Compass({ entry }: { entry: JournalEntry }) {
   }
   return (
     <p className="text-xs text-muted-foreground" data-testid="journal-compass">
-      Where: {entry.compass_rooms.join(' · ')}
+      Where: {entry.compass_rooms.join(', ')}
     </p>
   );
 }

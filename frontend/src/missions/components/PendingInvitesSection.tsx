@@ -24,9 +24,7 @@ export function PendingInvitesSection({ invites }: PendingInvitesSectionProps) {
 
   return (
     <section className="space-y-2" data-testid="pending-invites">
-      <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-        Invitations
-      </h2>
+      <h2 className="section-label">Invitations</h2>
       {invites.map((invite) => (
         <div
           key={invite.invite_id}

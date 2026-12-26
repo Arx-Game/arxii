@@ -4,6 +4,7 @@
  * name and the mission's risk. The check's difficulty word and results are the check card
  * under the button. A way to help a group (#5786) is labelled the same way.
  */
+import { LabelParts } from '@/components/LabelParts';
 import type { BeatOption } from '../types';
 
 type LabelledOption = Pick<
@@ -38,8 +39,10 @@ export function OptionButtonLabel({ option }: { option: LabelledOption }) {
       </span>
       {option.check_type_name ? (
         <span className="ml-2 shrink-0 text-right text-xs text-muted-foreground">
-          {option.check_type_name}
-          {option.base_risk > 0 ? ` · risk ${option.base_risk}` : ''}
+          <LabelParts>
+            {option.check_type_name}
+            {option.base_risk > 0 && `risk ${option.base_risk}`}
+          </LabelParts>
         </span>
       ) : null}
     </>
