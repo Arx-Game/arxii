@@ -158,10 +158,13 @@ function kinTree(houseStyled: boolean) {
       standing: null,
       inherited: { aspects: [], features: [], liege_name: '' },
     },
+    house: null,
+    realm_name: '',
     nodes: [
       {
         id: 101,
-        name: 'Kathryn mar Katta',
+        full_name: 'Kathryn mar Katta',
+        short_name: 'Kathryn',
         tier: 'pc',
         family_id: FAMILY_ID,
         is_deceased: false,
@@ -174,7 +177,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 102,
-        name: 'Maren mar Katta',
+        full_name: 'Maren mar Katta',
+        short_name: 'Maren',
         tier: 'pc',
         family_id: FAMILY_ID,
         is_deceased: false,
@@ -187,7 +191,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 103,
-        name: 'Aldous mar Katta',
+        full_name: 'Aldous mar Katta',
+        short_name: 'Aldous',
         tier: 'described',
         family_id: FAMILY_ID,
         is_deceased: true,
@@ -200,7 +205,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 104,
-        name: 'Ismay mar Katta',
+        full_name: 'Ismay mar Katta',
+        short_name: 'Ismay',
         tier: 'name_only',
         family_id: FAMILY_ID,
         is_deceased: false,
