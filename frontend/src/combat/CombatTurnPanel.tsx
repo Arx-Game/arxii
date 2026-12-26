@@ -254,6 +254,14 @@ export function CombatTurnPanel({
 
   const isOpenEncounter = encounter.encounter_type === 'open_encounter';
   const isBetweenRounds = encounter.status === 'between_rounds';
+  // A hostile cast makes the player it strikes an opponent without a seat, and the round waits
+  // until they join (`opponent_yet_to_join` on the server).
+  const isStruckAndUnseated =
+    !isParticipant &&
+    (isBetweenRounds || encounter.status === 'declaring') &&
+    encounter.opponents.some(
+      (opponent) => opponent.status === 'active' && isOwnRoll(opponent.persona_id, viewerPersonaIds)
+    );
 
   // Duel-specific flags — derived from encounter fields added in Task 13 (#568).
   // Note: the `encounter.status === 'completed'` case is handled by the early return
@@ -361,8 +369,12 @@ export function CombatTurnPanel({
         otherDuelistAway={encounter.other_duelist_away ?? false}
       />
 
-      {/* Open Encounter join/leave — only between rounds */}
-      {isOpenEncounter && isBetweenRounds && !isParticipant && (
+      {isStruckAndUnseated && (
+        <p className="text-sm">You were attacked. The fight waits for you to join.</p>
+      )}
+      {/* Open Encounter join/leave — only between rounds. Whom a cast struck may also join
+          while the round is being declared. */}
+      {((isOpenEncounter && isBetweenRounds && !isParticipant) || isStruckAndUnseated) && (
         <button
           type="button"
           data-testid="open-encounter-join-btn"
