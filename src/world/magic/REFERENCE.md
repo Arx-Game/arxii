@@ -2443,7 +2443,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `impulses` list beside `results`, see "Corruption impulses"), telnet `resonance kindled`,
   `GET /api/magic/reflectables/` (`views_reflection.py`) and telnet `reflect`, `pose/reflect`,
   `journal/reflect`. Reflections and the rite are in "Drift correction and the rite of settling"
-  above. The model map and `docs/systems/INDEX.md` list the signatures.
+  above. The signatures are in the docstrings.
 - **Admin.** Situations are authored inline on the Resonance and Affinity pages; the strength tiers,
   Rally strengths, deed amounts and harm property are one page, "Kindling config".
 

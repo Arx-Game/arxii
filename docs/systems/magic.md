@@ -377,9 +377,8 @@ plumbing were fully removed in #2426 Task 8.
 The Glimpse is the narrative of a character's first magical awakening
 (`CharacterAura.glimpse_story`, prose). #2427 replaced the old always-visible
 freeform textarea with a guided, tag-driven flow: pick authored tags across
-five narrative axes, then write (or keep writing) the prose, with curated
-distinction offers surfaced along the way. #2611 added the TRIGGER axis
-(what *caused* the awakening) and path-gated tag filtering. #3675 retired the
+narrative axes, then write (or keep writing) the prose, with curated
+distinction offers surfaced along the way. A tag can be limited to some Paths. #3675 retired the
 tag's own `GlimpseTagDistinctionSuggestion` pairing table: a tag's distinctions are
 now `world.character_creation.models.DistinctionOffer` rows (`chapter=glimpse`,
 `glimpse_tag=<this tag>`), authored and read the same way every other CG chapter's
@@ -408,15 +407,16 @@ related objects as well.
 
 **Enums + config** (`constants.py`):
 
-- `GlimpseTagAxis` — the five guided steps: `TRIGGER` (single-select, what
-  caused the awakening; #2611), `TONE` (single-select), `CONSEQUENCE`
-  (multi-select), `WITNESS` (Witness & Secrecy, multi-select), `SENSORY`
-  (Sensory & Discovery, multi-select, renders as prose prompts rather than hard
-  tags in the writing step — authored SENSORY tags remain possible).
+- `GlimpseTagAxis` — the guided steps: `TRIGGER` (what caused the awakening),
+  `CHOOSING` (how it claimed you; the Chosen only), `REFLECTION` (what you saw),
+  `TONE` (how it felt), `CONSEQUENCE` (what it left), `WITNESS` (who saw) and
+  `SENSORY` (rendered as prose prompts in the writing step; authored SENSORY tags
+  remain possible). Every axis takes one answer. `GLIMPSE_AXIS_ORDER` is the order
+  they are asked in.
 - `GlimpseState` — `NOT_STARTED` / `TAGS_ONLY` (tags chosen, story unwritten) /
   `COMPLETE`. A cache of prose+tag truth, never written directly.
 - `GLIMPSE_AXIS_CONFIG: dict[GlimpseTagAxis, GlimpseAxisRule]` — per-axis
-  `multi`/`prose_prompt` rendering rule, keyed by `GlimpseTagAxis`.
+  rule: `multi`, `prose_prompt`, `gives_card` and `lost_in_blackout`.
 
 **`CharacterAura.glimpse_state`** (`models/aura.py`) — a `GlimpseState` CharField,
 default `NOT_STARTED`. A service-maintained cache of the prose+tag rows (mirrors
@@ -536,8 +536,8 @@ are retired; a Glimpse-chapter distinction pick syncs immediately through
   this tag, #3675) via `CGGlimpseTagSerializer`.
 - **Aura actions** — four `@action`s on `CharacterAuraViewSet`
   (`world/magic/views.py`): `POST .../set-glimpse-tags/` (body
-  `{axis, tag_ids[]}`, validates tags exist/are active before calling
-  `set_glimpse_tags`), `POST .../set-glimpse-prose/` (body `{text}`),
+  `{answers: [{axis, tag_ids[]}]}`, validates tags exist/are active before calling
+  `write_glimpse`), `POST .../set-glimpse-prose/` (body `{text}`),
   `POST .../link-glimpse-distinction/` and `POST .../unlink-glimpse-distinction/`
   (body `{character_distinction_id}`, scoped to the aura's own character).
   All four return the updated `CharacterAuraSerializer` payload; validation
@@ -556,9 +556,8 @@ mount that no longer shares its markup (#3675 fix round 1; see
 full contract):
 
 - `GlimpseFlow` (`frontend/src/magic/components/glimpse/GlimpseFlow.tsx` +
-  `glimpseTypes.ts`) - accordion of axis steps (TONE single-select,
-  CONSEQUENCE/WITNESS multi-select; axes with zero catalog tags don't render a
-  step), SENSORY as toggle chips inside the always-visible story textarea, and a
+  `glimpseTypes.ts`) - accordion of axis steps (axes with zero catalog tags don't
+  render a step), SENSORY as toggle chips inside the always-visible story textarea, and a
   manual link fallback for a character's *existing* `CharacterDistinction` rows
   (`GlimpseEditorDialog`'s own linking, unrelated to CG offer picks). No
   queries/mutations inside, purely props-in/callbacks-out. This is now the sheet's
@@ -643,7 +642,7 @@ per-technique via the FK. Key surfaces:
 | `get_character_anima_ritual(character)` | `services/anima.py` | Retrieves the character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster entry knows, never her account's (#5280) |
 | `character_scene_action_rituals(character_id)` | `services/anima.py` | The SCENE_ACTION rituals a character knows through `CharacterRitualKnowledge` (#5280); the one query every anima-ritual reader filters |
 | `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual. The `AnimaRitualBudgetAward` row of the tier is a percent of maximum anima, rounded up (#5664; seeded 100, 50 and 25). It eases Soulfray first, at `SoulfrayConfig.ritual_severity_cost_per_point` (seeded 8) for each point of severity, and what is left restores anima. This is for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
-| `provision_player_anima_ritual(...)` | `services/anima.py` | Creates a player's SCENE_ACTION `Ritual`, its `RitualCheckConfig` (pointed at her per-character check type) and her `CharacterRitualKnowledge` row. [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the onboarding step that will (#5210) is not built. Tests and the anima ritual journeys call it to stand a ritual up |
+| `provision_player_anima_ritual(...)` | `services/anima.py` | Creates a player's SCENE_ACTION `Ritual`, its `RitualCheckConfig` (pointed at her per-character check type) and her `CharacterRitualKnowledge` row. Creation and staff Grant magic do not call it (#5394). `define_anima_ritual` does, when the player creates her first ritual (#5210) |
 | `change_anima_check(config, *, stat=None, skill=None)` | `services/anima.py` | The edit of an anima ritual's statistic and skill (#5222). It changes the ritual's own roll and no magic check (#5394). Sets them on the config, then, when the config's check type belongs to a character (`owner_sheet` set), rebuilds it through `ensure_character_magic_check_type` and removes its old STAT and SKILL trait rows, so it keeps exactly one of each (new rows at weight 1.00, a kept row and the Arcana aspect untouched). A config on a shared, authored check type has only its columns updated. Raises `AnimaCheckChangeError` (carries `field`, `user_message`) for a Magic-category skill (`magic_category_skills()`, the lookup creation uses) or a trait that is not a STAT. Reached by `PATCH /api/magic/rituals/<id>/` through `RitualPatchSerializer`, which turns the error into a 400 on `check_config.skill_id` or `stat_id`; the endpoint no longer accepts `check_type_id` |
 | `ensure_technique_catalog_content()` | `seeds_cast.py` | Idempotent seed: curated catalog of consequence-pool flavors (children of the base pool) + matching ActionTemplates |
 | `resolve_cast_action_template()` | `services/technique_builder.py` | Resolves a chosen catalog pool id (or `None`) to the ActionTemplate a Technique's `action_template` should point at |
@@ -692,7 +691,7 @@ her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award 
 optional, held to its affinity by `clean()`. `provision_player_anima_ritual(..., primal_resonance=,
 outward_resonance=)` writes the two picks it is given. `MagicPicks.primal_resonance` and
 `outward_resonance` still name the heaviest Primal and the heaviest Celestial or Abyssal creation
-pick, and nothing writes them to a ritual until #5210.
+pick, and nothing writes them to a ritual: the player picks her own when she creates it or sets it up.
 `anima_ritual_choices(sheet)` lists the resonances she holds for each slot (a `CharacterResonance` row
 is "held") and the picks now carried; `set_up_anima_ritual_resonances` writes both for free, once
 (`services/anima_ritual_picks.py`); after that the picks are locked and a pick stays on the ritual
@@ -1666,6 +1665,11 @@ inventory join later.
 Standalone casts now validate targets, resolve AoE expansion, apply conditions, and route
 consent based on behavioral impact rather than blanket benign/hostile.
 
+Whether a technique is hostile is read from its payload rows only. `EffectType.base_power` is a
+magnitude knob and is not consulted (ADR-0281). A technique can also require a property on
+its target (`Technique.target_prerequisites`); see `src/world/magic/REFERENCE.md`,
+"Property-gated targeting precondition".
+
 **`ConditionCategory.alters_behavior`** (new boolean, default `False`) — marks behavior-altering
 condition categories (compulsion, charm, fear) as distinct from capability/stat conditions.
 Lives on `world/conditions/models.py:ConditionCategory`.
@@ -2492,7 +2496,7 @@ All SharedMemoryModel lookups.
 | `SoulTetherConfig` | Singleton (pk=1) tuning surface for Soul Tether | Sineating (#5177): `sineating_check_type` (nullable; unset means Sineating refuses), `sineating_difficulty_level`, `corruption_per_unit`, `resonance_per_unit`, `per_scene_cap_hard_max`, `per_scene_cap_base` (the per-rung scene cap and the Hollow maximum are the `soul_tether_cap` and `hollow_max` lanes' baseline rows, #5093). Settling the Mire: `purify_reward_percent`, `absolve_affection`, `condemn_conflict`, `succumb_affection`, `succumb_conflict`, `succumb_bonus_percent`, `jackpot_percent`, `fall_payout_percent`, `fall_breaker_bonus_percent`. Resistance: `resistance_full_at`. Rescue thresholds: `rescue_strain_stage3/4/5`. Rescue resonance costs: `rescue_resonance_stage3/4/5`. Rescue budget bases and multipliers (integer-encoded). Lazy-created via `get_soul_tether_config()`. |
 | `ThreadPullEffect` | Authored pull-effect template | `target_kind`, `resonance` FK, `tier` (0..3), `min_thread_level`, `effect_kind`, + mutually-exclusive payload columns: `flat_bonus_amount`, `intensity_bump_amount`, `vital_bonus_amount` (+ `vital_target`), `capability_grant` FK to `CapabilityType`, `narrative_snippet`, `target_form` FK to `forms.CharacterForm` (nullable; set only for `ASSUME_ALTERNATE_SELF`, which names the form whose profiles to assume on cast), `resistance_amount` (+ `resistance_damage_type` FK to `conditions.DamageType`; null = all types — `RESISTANCE` effect kind, #1580). `target_gift` (nullable FK to `magic.Gift`) — when set, this pull-effect applies only to GIFT threads anchored to that specific gift (species-gift-specific tier-0 passives); null rows serve as the generic fallback for that kind. `regard_polarity` (`RegardPolarity`: OFFENSIVE / PROTECTIVE / NEUTRAL, default NEUTRAL, #1831) — how Court-role (COVENANT_ROLE) pull modulation responds to the Court leader's signed regard for the live target; ignored for every other `target_kind`. Tier 0 = passive always-on; tiers 1–3 = paid pulls. Unique per (target_kind, resonance, tier, min_thread_level) — with two partial `UniqueConstraint`s for GIFT kind (one with `target_gift` set, one without). CheckConstraints enforce payload/effect_kind alignment — `ASSUME_ALTERNATE_SELF` requires `target_form` set and all numeric/capability/snippet payload empty; `RESISTANCE` requires `resistance_amount` set and all other payload null; all other kinds require `target_form__isnull=True`. `get_pull_effects_for_thread(thread, payer, **filters)` (`world/magic/services/pull_effects.py`) resolves the correct rows for the PAYING resonance (#5123): for GIFT kind, tries `target_gift`-specific rows first, falls back to `target_gift IS NULL` |
 | `ImbuingProseTemplate` | Fallback narrative prose for Imbuing | `resonance` FK (nullable), `target_kind` (nullable), `prose`. Row with both NULL = universal fallback |
-| `Ritual` | Authored ritual procedure | `name`, `description`, `hedge_accessible`, `glimpse_eligible`, `narrative_prose`, `execution_kind` (SERVICE/FLOW), `service_function_path` (SERVICE), `flow` FK (FLOW), optional `site_property` FK. CheckConstraint: exactly one dispatch payload. Admin (`RitualAdminForm`): staff make a SERVICE ritual by choosing its service from the registry `world.magic.service_rituals.SERVICE_RITUAL_FUNCTIONS` (a select; `clean` refuses an unlisted path, a row already holding one may keep it unchanged); `execution_kind` and `flow` stay read-only, and a ritual made there is SERVICE. A new SERVICE function is added to the registry in the PR that adds it |
+| `Ritual` | Authored ritual procedure | `name`, `description`, `hedge_accessible`, `glimpse_eligible`, `narrative_prose`, `execution_kind` (SERVICE/FLOW/CEREMONY/SCENE_ACTION: CEREMONY creates a `PendingRitualEffect` that a finisher action consumes, SCENE_ACTION rolls the `RitualCheckConfig`), `service_function_path` (SERVICE), `flow` FK (FLOW), `draft_validator_path` (optional: `draft_session` calls it before the session is returned, so the owning domain decides who may start the ritual without magic depending on that domain), optional `site_property` FK. CheckConstraint: SERVICE has a path and no flow, FLOW a flow and no path, the other two neither. Admin (`RitualAdminForm`): staff make a SERVICE ritual by choosing its service from the registry `world.magic.service_rituals.SERVICE_RITUAL_FUNCTIONS` (a select; `clean` refuses an unlisted path, a row already holding one may keep it unchanged); `execution_kind` and `flow` stay read-only, and a ritual made there is SERVICE. A new SERVICE function is added to the registry in the PR that adds it |
 | `RitualComponentRequirement` | Items required to perform a Ritual | `ritual` FK; exactly one of three modes (`CheckConstraint` `ritualcomponentrequirement_exactly_one_mode`): `item_template` FK (template-mode), `min_touchstone_tier` FK to `ResonanceTier` (touchstone-mode), or `matches_target_resonance` (target-resonance mode, #4733: an item tied to the resonance being converted toward, an item with a motif facet tied to it, or an item at or over `min_item_meaning`, which only this mode may set and blank turns off); `quantity`, optional `min_quality_tier` FK, `authored_provenance` |
 | `ResonanceTier` | Ordered potency tier for resonance-tied items/touchstones (independent of `items.QualityTier` — potency and crafting quality are orthogonal axes) | `name` (unique), `tier_level` (unique, ordering/threshold value), `description` |
 
@@ -2507,8 +2511,8 @@ null) is satisfied by any `ItemInstance` attuned to the performer whose template
 ritual's `resonance_context` (when given, e.g. Sanctification's founding Resonance) or any
 Resonance the performer has claimed. The shared validate/consume helper
 `resolve_and_consume_ritual_components(ritual, components, performer_sheet, resonance_context=None)`
-(`services/ritual_components.py`) partitions a ritual's requirements into template-mode and
-touchstone-mode, resolves both against a caller-supplied `components` list of carried
+(`services/ritual_components.py`) partitions a ritual's requirements into template-mode,
+touchstone-mode and target-resonance mode, resolves them against a caller-supplied `components` list of carried
 `ItemInstance` rows, and atomically consumes the matched set — all-or-nothing (raises
 `RitualComponentError` and consumes nothing if any requirement is unsatisfied). Used by both
 `PerformRitualAction` (the generic ritual seam — telnet `CmdRitual`/`_gather_components` auto-
@@ -2812,6 +2816,13 @@ Trusting reads it for social checks, see `checks.md`).
 
 **Inert-effect rule:** effects that don't apply to the current context are applied as far
 as they fit; the declaration is refused without charge only when none apply.
+
+**What a pull refuses before any cost.** Each pulled thread must belong to the puller and
+its anchor must be part of the action (`CovenantRoleNotEngagedError` for a vow that is not
+engaged). A FACET thread also needs a worn item that carries the facet
+(`NoMatchingWornFacetItemsError`). No endpoint commits a pull:
+the preview route only reads. A pull is committed with the cast, the clash, the social action or
+the pull on its own that declares it.
 
 **Pull perks by payer (#5123, ADR-5123-A) [BUILT & WIRED].** The perks a pull gives are the
 paying resonance's. `get_pull_effects_for_thread(thread, payer, ...)` filters `ThreadPullEffect`
@@ -4577,7 +4588,7 @@ to it (`teacher_tenure=offer.teacher`, no gold); `world.npc_services.effects.run
 (the `OfferKind.TRAIN` effect handler) is the second caller — AP + coin (learner purse → the
 Academy's `OrganizationTreasury`) + exactly one unredeemed Golden Hare
 (`currency.FavorTokenDetails`, #2428) redeemed to the Academy as venue, no player `teacher_tenure`.
-See `docs/systems/INDEX.md`'s "NPC Services" entry (and
+See `world/npc_services/` (and
 `world/npc_services/AGENT_GLOSSARY.md`) for the full TRAIN-offer flow (obligation gate,
 tradition-signature members-only availability, `NPCRole.teaches_tradition`).
 
@@ -4758,7 +4769,7 @@ neither model is expected to use every value:
 kwarg (default `CHARACTER_CREATION`), stamped only on a freshly-minted `CharacterGift`
 — an already-owned gift keeps its original provenance on re-grant. See the sibling
 acquisition-provenance record for in-place trait/skill value mutation,
-`traits.CharacterTraitChange`, in `docs/systems/INDEX.md`'s Traits entry.
+`traits.CharacterTraitChange`, in [skills.md](skills.md).
 
 ### Check-Based Training Session Trigger (#2739) [BUILT & WIRED]
 
@@ -5168,7 +5179,8 @@ the same bonus to the caster's level.
 (`world/magic/services/ultimates.py`) raises a failed outcome to the lowest
 `CheckOutcome` with `success_level >= 1`; points are left as rolled, and a result already
 at success or better, or a technique that is not an ultimate, passes through unchanged. It
-is applied in the combat technique path and the standoff display cast. An ultimate also
+is applied in the combat technique path and the standoff display cast, so effects gated on
+success (manifestation among them) always fire. An ultimate also
 skips the control mishap in `_complete_technique_cast`, which covers every cast path. The
 scene-cast path (`world/scenes/cast_services.py`) does not floor the roll, because
 `start_action_resolution` has no roll hook and Audere arises only in combat in practice.
@@ -5176,7 +5188,7 @@ scene-cast path (`world/scenes/cast_services.py`) does not floor the roll, becau
 **Audere entry and a Crossing shake witnesses (#4147).** `shake_witnesses(character, kind,
 display_name=...)` (`world/magic/audere.py`) finds the character's encounter through its
 COMBAT engagement and, on `transaction.on_commit(robust=True)`, applies and delivers a
-spectacle (see `docs/systems/INDEX.md`, Spectacle). It is a no-op with no sheet or no combat
+spectacle (`world/combat/spectacle.py`). It is a no-op with no sheet or no combat
 engagement. `offer_audere` calls it with `AUDERE_ENTRY` after an accepted offer;
 `cross_threshold` calls it with `CROSSING` after the crossing's own broadcast. Deferring to
 commit means a rolled-back acceptance posts nothing, and `robust=True` means a failure in
@@ -5515,7 +5527,8 @@ active DECLARING round (`_combat_participant_or_none() is not None`) - never thr
 `CmdClashCommit`'s shared `_find_technique_id` mixin method, so an ultimate cannot be
 played into a clash contribution or cast outside a combat round through the ordinary
 cast command. An ultimate always resolves through the ordinary `use_technique` cast
-pipeline once declared - no separate resolution path.
+pipeline once declared - no separate resolution path. A standoff's casting approaches also
+offer the readied ultimate (see [standoffs.md](standoffs.md)).
 
 **Audere Majora round block narrowed to the undecided offer (#4098).**
 `any_character_mid_audere_majora_crossing` (`world/magic/audere_majora.py`) used to
@@ -5618,12 +5631,6 @@ That is deliberate, not guarded: the raise rolls back the whole `resolve_round` 
 participant until staff add the row, and the avatar's move into the caster's room may then
 show in memory while the database has it elsewhere. The `manifest-tier-templates`
 dashboard probe flags it.
-
-**An ultimate never fails (#4076).** `CombatTechniqueResolver._roll_check` passes the roll
-through `_floor_ultimate_at_success`: when the technique `is_ultimate` and the roll graded
-below success, the result's outcome becomes the lowest authored `CheckOutcome` with
-`success_level >= 1`. Reaching Audere is the earned moment; the roll only grades how
-spectacular the success is, so effects gated on success (manifestation) always fire.
 
 **Required-content probes (`web/admin/tuning/required_content.py`, all REQUIRED tier):**
 `manifest-being-avatars` (a being option whose being has no `avatar_sheet`: nobody arrives),
@@ -6344,8 +6351,8 @@ don't need per-target consent the way hostile multi-target casts do).
 ### Resonance Gain Surfaces (Resonance Pivot Spec C)
 
 `GainSource` (`world/magic/constants.py`) discriminates which typed source FK is
-populated on a given `ResonanceGrant` row (the universal audit ledger — see "Spec C
-Resonance Gain" in `docs/systems/INDEX.md`). Current values:
+populated on a given `ResonanceGrant` row (the universal audit ledger: one row
+for every grant, with its source). Current values:
 
 - `POSE_ENDORSEMENT` / `SCENE_ENTRY` — peer endorsement of a pose/scene-entry (#1138).
 - `ROOM_RESIDENCE` — room residence trickle. Live end-to-end via a declare→tag→tick loop
@@ -8373,8 +8380,8 @@ to a co-owner, and by the mask and who wears it to the scene's GM and staff.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/character-creation/glimpse-tags/` | GET | Active glimpse tag catalog (`CGGlimpseTagViewSet`, read-only, unpaginated, filterable by `?axis=`); each row embeds `suggested_distinctions`. Serves both the CG guided flow and the post-CG "finish later" surface |
-| `/character-auras/{id}/set-glimpse-tags/` | POST | Body `{axis, tag_ids[]}`; replaces the aura's chosen tags for one axis |
+| `/api/character-creation/glimpse-tags/` | GET | Active glimpse tag catalog (`CGGlimpseTagViewSet`, read-only, unpaginated, filterable by `?axis=` and `?path_id=`); each row embeds its `offers`. Serves both the CG guided flow and the post-CG "finish later" surface |
+| `/character-auras/{id}/set-glimpse-tags/` | POST | Body `{answers: [{axis, tag_ids[]}]}`; replaces the chosen tags of each named axis, all together or not at all |
 | `/character-auras/{id}/set-glimpse-prose/` | POST | Body `{text}`; writes `glimpse_story` |
 | `/character-auras/{id}/link-glimpse-distinction/` | POST | Body `{character_distinction_id}`; marks a distinction as born in the Glimpse |
 | `/character-auras/{id}/unlink-glimpse-distinction/` | POST | Body `{character_distinction_id}`; clears the Glimpse provenance |
