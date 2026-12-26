@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -1584,6 +1584,48 @@ def set_residence(*, character: DefaultObject, room: DefaultObject) -> None:
 
     character.home = room
     recompute_comfort_regen_modifier(character)  # home comfort → AP-regen modifier (#1514)
+
+
+def leave_starting_city(character: DefaultObject) -> None:
+    """Move ``home`` out of a city the character started in and has now left (ADR-5747).
+
+    A Beginning may start its characters in a room of its own
+    (``Beginnings.starting_room_override``), and that room is their ``home`` from approval.
+    Once they stand outside that city, ``home`` becomes the room everybody else starts in, so
+    that neither the command nor a rescue takes them back. The city is the nearest area around
+    the room that is a Barony or larger, and all that lies in it. A room in no area, such as a
+    cell, says nothing about where they are, and neither does a room they only dream of. A home
+    they live in by choice (their ``current_residence``) stays.
+    """
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.areas.constants import AreaLevel  # noqa: PLC0415
+    from world.areas.services import containing_areas  # noqa: PLC0415
+    from world.character_creation.models import Beginnings  # noqa: PLC0415
+    from world.character_creation.services import (  # noqa: PLC0415
+        resolve_fallback_starting_room,
+    )
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    home, room = character.home, character.location
+    if home is None or room is None or home == room:
+        return
+    if all(row.starting_room_override_id != home.pk for row in Beginnings.objects.cached_all()):
+        return
+    try:
+        home_area, area = home.room_profile.area, room.room_profile.area
+        residence = character.sheet_data.current_residence_id
+    except (AttributeError, ObjectDoesNotExist):
+        return
+    if area is None or residence == home.pk:
+        return
+    around_home = containing_areas(home_area)
+    city = next((each for each in around_home if each.level >= AreaLevel.BARONY), home_area)
+    if city in containing_areas(area) or perceives_dreamside(character.sheet_data):
+        return
+    city_center = resolve_fallback_starting_room()
+    if city_center is not None and city_center != home:
+        set_residence(character=character, room=cast("DefaultObject", city_center))
 
 
 def _has_chosen_residence(character: DefaultObject) -> bool:
