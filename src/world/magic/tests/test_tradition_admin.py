@@ -2,12 +2,14 @@
 
 from django.db.models import Model
 from django.forms import ModelMultipleChoiceField
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
+from world.classes.factories import PathFactory
 from world.magic.factories import (
     GiftFactory,
+    PathGiftGrantFactory,
     TechniqueFactory,
     TraditionFactory,
     TraditionGiftGrantFactory,
@@ -155,3 +157,100 @@ class TraditionAddThenEditFlowTests(TestCase):
         self.assertEqual(list(grants.forms[0].non_field_errors()), [])
         self.assertNotContains(response, "Please correct the duplicate data")
         self.assertFalse(TraditionGiftGrant.objects.exists())
+
+
+@tag("regression")
+class SwapGiftOnSavedGrantTests(TestCase):
+    """Changing the Gift on a saved grant is judged by the techniques in the box."""
+
+    REFUSAL = "Every special technique must belong to this gift."
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.root = AccountDB.objects.create_superuser("rootadmin", "root@example.com", "pw-1")
+        cls.tradition = TraditionFactory(name="Tide Readers")
+        cls.old_gift = GiftFactory(name="Tidecalling")
+        cls.new_gift = GiftFactory(name="Stormbinding")
+        cls.ebb = TechniqueFactory(gift=cls.old_gift, name="Ebb")
+        cls.gale = TechniqueFactory(gift=cls.new_gift, name="Gale")
+        cls.grant = TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.old_gift)
+        cls.grant.special_techniques.add(cls.ebb)
+
+    def setUp(self) -> None:
+        self.client.force_login(self.root)
+
+    def _post_tradition(self, gift, techniques):
+        """Set the first favored Gift row on the Tradition page and press Save."""
+        url = reverse("admin:arxii_tradition_change", args=[self.tradition.pk])
+        data = _form_data(self.client.get(url))
+        data["gift_grants-0-gift"] = str(gift.pk)
+        data["gift_grants-0-special_techniques"] = [str(t.pk) for t in techniques]
+        return self.client.post(url, data)
+
+    def _stored(self) -> tuple[int, list[int]]:
+        rows = TraditionGiftGrant.objects.filter(pk=self.grant.pk)
+        return (
+            rows.values_list("gift_id", flat=True).get(),
+            list(
+                rows.filter(special_techniques__isnull=False).values_list(
+                    "special_techniques", flat=True
+                )
+            ),
+        )
+
+    def test_new_gift_with_the_box_emptied_saves(self) -> None:
+        """Regression for #5958. The refusal read the old Gift's saved techniques."""
+        response = self._post_tradition(self.new_gift, [])
+
+        self.assertEqual(response.status_code, 302, _page_errors(response))
+        self.assertEqual(self._stored(), (self.new_gift.pk, []))
+
+    def test_new_gift_with_its_own_technique_saves(self) -> None:
+        """Regression for #5958. Both boxes changed in one save."""
+        response = self._post_tradition(self.new_gift, [self.gale])
+
+        self.assertEqual(response.status_code, 302, _page_errors(response))
+        self.assertEqual(self._stored(), (self.new_gift.pk, [self.gale.pk]))
+
+    def test_technique_of_another_gift_is_refused_when_it_is_submitted(self) -> None:
+        """Regression for #5958. It used to be saved, and the next save was refused."""
+        response = self._post_tradition(self.old_gift, [self.ebb, self.gale])
+
+        self.assertContains(response, self.REFUSAL)
+        self.assertEqual(self._stored(), (self.old_gift.pk, [self.ebb.pk]))
+
+    def test_new_gift_with_the_old_techniques_still_in_the_box_is_refused(self) -> None:
+        response = self._post_tradition(self.new_gift, [self.ebb])
+
+        self.assertContains(response, self.REFUSAL)
+        self.assertEqual(self._stored(), (self.old_gift.pk, [self.ebb.pk]))
+
+    def test_the_grants_own_page_follows_the_same_rule(self) -> None:
+        """Regression for #5958. The standalone page shared the fault."""
+        url = reverse("admin:arxii_traditiongiftgrant_change", args=[self.grant.pk])
+        data = {"tradition": self.tradition.pk, "gift": self.new_gift.pk}
+
+        response = self.client.post(url, {**data, "special_techniques": [self.ebb.pk]})
+        self.assertContains(response, self.REFUSAL)
+
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302, _page_errors(response))
+        self.assertEqual(self._stored(), (self.new_gift.pk, []))
+
+    def test_a_path_grant_follows_the_same_rule(self) -> None:
+        """Regression for #5958. The Path's page shared the fault."""
+        grant = PathGiftGrantFactory(path=PathFactory(name="Path of Tides"), gift=self.old_gift)
+        grant.starter_techniques.add(self.ebb)
+        url = reverse("admin:arxii_pathgiftgrant_change", args=[grant.pk])
+        data = {"path": grant.path_id, "gift": self.new_gift.pk}
+
+        response = self.client.post(url, {**data, "starter_techniques": [self.ebb.pk]})
+        self.assertContains(response, "Every starter technique must belong to this gift.")
+
+        response = self.client.post(url, {**data, "starter_techniques": [self.gale.pk]})
+        self.assertEqual(response.status_code, 302, _page_errors(response))
+        stored = type(grant).objects.filter(pk=grant.pk)
+        self.assertEqual(
+            list(stored.values_list("gift", "starter_techniques")),
+            [(self.new_gift.pk, self.gale.pk)],
+        )
