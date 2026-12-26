@@ -218,7 +218,7 @@ class KeepingSomeoneOut(JourneyCase):
 
         told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         self.assertIn(
-            "You have blocked Hobb (account). "
+            "You have blocked Hobb (all your characters). "
             "After you lift the block, it stays in force for one to two hours.",
             told,
         )

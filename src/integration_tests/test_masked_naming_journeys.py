@@ -821,7 +821,7 @@ class MaskedFuneralJourneyTests(_StagCase):
         vitals.save()
         dead = self.telnet(self.ash, "ceremony/funeral Stag")
 
-        self.assertIn("Stag still lives", living)
+        self.assertIn("Stag is still alive", living)
         self.assertEqual(dead, living)
         self.assertFalse(Ceremony.objects.exists())
 

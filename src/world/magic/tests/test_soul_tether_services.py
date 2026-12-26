@@ -795,7 +795,7 @@ class AcceptSoulTetherIdempotencyTests(TestCase):
                 resonance=self.resonance,
                 ritual_components=[],
             )
-        self.assertIn("already exists", ctx.exception.user_message)
+        self.assertIn("already have a Soul Tether", ctx.exception.user_message)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -1478,7 +1478,7 @@ class PerformSoulTetherRescueGateTests(TestCase):
                 components=[],
                 scene=None,  # Null-scene; participation check patched above
             )
-        self.assertIn("insufficient resonance", ctx.exception.user_message)
+        self.assertIn("does not have enough resonance", ctx.exception.user_message)
 
     @tag("postgres")
     def test_repeat_in_scene_raises(self) -> None:
