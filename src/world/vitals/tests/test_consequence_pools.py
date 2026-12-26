@@ -18,17 +18,126 @@ from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
 from world.conditions.services import get_active_conditions
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory
+from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import (
     _ensure_death_check_type,
     _ensure_endurance_check_type,
+    calculate_death_difficulty,
+    calculate_knockout_difficulty,
+    calculate_wound_difficulty,
 )
+
+
+class VitalsConsequenceConfigTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_check_level_baselines()
+
+    def test_difficulty_reads_authored_config(self) -> None:
+        """Difficulty functions read values from the config singleton, not hardcoded constants.
+
+        Asserts two things:
+        1. Default config yields the same result as the existing constants (defaults preserved).
+        2. Overriding a config field changes the calculated difficulty accordingly.
+        """
+        from world.vitals.services import get_vitals_consequence_config
+
+        cfg = get_vitals_consequence_config()
+
+        # --- Default values are the seeded levels' baselines (level 1 = 18, level 2 = 26) ---
+        self.assertEqual(calculate_knockout_difficulty(health_pct=0.20, level=1), 18)
+        self.assertEqual(calculate_death_difficulty(health_pct=0.0, level=1), 26)
+        wound_diff = calculate_wound_difficulty(damage=50, max_health=100, level=1)
+        self.assertEqual(wound_diff, 18)
+
+        # --- Authored override: bump knockout_base_difficulty and confirm new result ---
+        cfg.knockout_base_difficulty_level = 2  # two levels above the scene's level 1
+        cfg.save(update_fields=["knockout_base_difficulty_level"])
+        # Flush the identity-map cache so get_vitals_consequence_config re-fetches from DB.
+        cfg.flush_from_cache()
+
+        self.assertEqual(
+            calculate_knockout_difficulty(health_pct=0.20, level=1),
+            34,  # level 3's baseline
+            "calculate_knockout_difficulty must read knockout_base_difficulty_level from config",
+        )
+
+        # --- Authored override: bump death_scaling_per_percent ---
+        cfg = get_vitals_consequence_config()
+        cfg.death_scaling_per_percent_tenths = 5
+        cfg.save(update_fields=["death_scaling_per_percent_tenths"])
+        cfg.flush_from_cache()
+
+        # 10 points below 0 x half a level's width (8) per point = 40 on level 2's 26
+        expected = 26 + 40
+        self.assertEqual(
+            calculate_death_difficulty(health_pct=-0.10, level=1),
+            expected,
+            "calculate_death_difficulty must read death_scaling_per_percent_tenths from config",
+        )
+
+        # --- Authored override: bump wound_base_difficulty ---
+        cfg = get_vitals_consequence_config()
+        cfg.wound_base_difficulty_level = 1  # one level above the scene's level 1
+        cfg.save(update_fields=["wound_base_difficulty_level"])
+        cfg.flush_from_cache()
+
+        self.assertEqual(
+            calculate_wound_difficulty(damage=50, max_health=100, level=1),
+            26,  # level 2's baseline
+            "calculate_wound_difficulty must read wound_base_difficulty_level from config",
+        )
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
 class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
     """Tests for process_damage_consequences resolved through consequence pools."""
+
+    @tag("postgres")
+    def test_death_resolves_pool_applies_bleed_out(self) -> None:
+        """A death-eligible hit with a FAILURE-tier death pool applies Bleeding Out.
+
+        @tag("postgres") — applying a progressive condition hits PG DISTINCT ON.
+        """
+        from world.vitals.services import process_damage_consequences
+
+        vitals = CharacterVitalsFactory(health=0, max_health=100)
+        character = vitals.character_sheet.character
+
+        failure_outcome = CheckOutcomeFactory(name="Death-Pool-Failure", success_level=-1)
+        bleed_out_template = BleedingOutConditionFactory()
+        ConditionStageFactory(condition=bleed_out_template, stage_order=1, name="Bleeding")
+
+        consequence = ConsequenceFactory(outcome_tier=failure_outcome, character_loss=False)
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.APPLY_CONDITION,
+            condition_template=bleed_out_template,
+            target="self",
+        )
+
+        pool = ConsequencePoolFactory()
+        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+
+        damage_type = DamageTypeFactory(death_pool=pool)
+
+        with force_check_outcome(failure_outcome):
+            result = process_damage_consequences(
+                character_sheet=character.sheet_data,
+                damage_dealt=10,
+                damage_type=damage_type,
+            )
+
+        self.assertTrue(result.dying)
+        self.assertTrue(
+            get_active_conditions(character, condition=bleed_out_template).exists(),
+            "Expected Bleeding Out active after death pool resolution",
+        )
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
 
     @tag("postgres")
     def test_loss_outcome_respects_rollmod_filter(self) -> None:

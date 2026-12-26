@@ -41,6 +41,20 @@ class PerPoolWeightTests(TestCase):
         self.bleed_out = create_bleed_out_terminal_pool()
         self.pools = create_abandonment_pools()
 
+    def _entry_weight(self, pool, label: str) -> int:
+        """Return the resolved weight for a consequence label within a pool."""
+        entry = pool.entries.select_related("consequence").get(consequence__label=label)
+        # weight_override is the pool-specific weight; it must always be set.
+        if entry.weight_override is not None:
+            return entry.weight_override
+        return entry.consequence.weight
+
+    def test_stay_incapacitated_weight_enemy_is_2(self) -> None:
+        """abandonment_enemy: stay_incapacitated weight=2."""
+        self.assertEqual(
+            self._entry_weight(self.pools["abandonment_enemy"], "stay_incapacitated"), 2
+        )
+
     def test_enemy_and_bleed_out_share_consequence_row_but_differ_in_weight(self) -> None:
         """The die Consequence is the same DB row across pools but pool weights differ."""
         bleed_entry = self.bleed_out.entries.select_related("consequence").get(

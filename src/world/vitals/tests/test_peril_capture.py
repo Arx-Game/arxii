@@ -24,6 +24,22 @@ class CapturedAlivePoolEntryTests(TestCase):
     def setUp(self) -> None:
         self.pools = create_abandonment_pools()
 
+    def test_captured_alive_weight_override_is_2(self) -> None:
+        """The captured_alive entry in abandonment_enemy uses weight_override=2."""
+        enemy_pool = self.pools["abandonment_enemy"]
+        entry = enemy_pool.entries.select_related("consequence").get(
+            consequence__label="captured_alive"
+        )
+        self.assertEqual(entry.weight_override, 2)
+
+    def test_captured_alive_is_not_character_loss(self) -> None:
+        """captured_alive is a survival outcome — character_loss must be False."""
+        enemy_pool = self.pools["abandonment_enemy"]
+        entry = enemy_pool.entries.select_related("consequence").get(
+            consequence__label="captured_alive"
+        )
+        self.assertFalse(entry.consequence.character_loss)
+
     def test_pvp_pool_does_not_contain_captured_alive(self) -> None:
         """abandonment_pvp has no captured_alive entry — no NPC captor."""
         pvp_pool = self.pools["abandonment_pvp"]

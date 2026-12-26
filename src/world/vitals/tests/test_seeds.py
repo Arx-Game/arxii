@@ -2,6 +2,11 @@
 
 from django.test import TestCase, override_settings
 
+from world.conditions.constants import (
+    BLEED_OUT_SEED_TEMPLATE_NAME,
+    UNCONSCIOUS_CONDITION_NAME,
+    FoundationalCapability,
+)
 from world.conditions.models import CapabilityType, ConditionStage, ConditionTemplate
 from world.vitals.constants import (
     DREAM_ROOM_TAG,
@@ -20,6 +25,23 @@ class SurvivabilitySeedTests(TestCase):
     actual ConditionTemplate/CapabilityType rows ``seed_survivability_content``
     invents, which are content-repo-owned and only invented under this flag.
     """
+
+    def test_bleeding_out_has_three_stages(self) -> None:
+        seed_survivability_content()
+        template = ConditionTemplate.objects.get(name=BLEED_OUT_SEED_TEMPLATE_NAME)
+        stages = list(template.stages.order_by("stage_order"))
+        self.assertEqual(len(stages), 3)
+        self.assertIsNone(stages[-1].rounds_to_next)
+        for stage in stages:
+            self.assertIsNotNone(stage.resist_check_type)
+
+    def test_awareness_capability_seeded_with_baseline(self) -> None:
+        seed_survivability_content()
+        awareness = CapabilityType.objects.get(name=FoundationalCapability.AWARENESS)
+        self.assertGreaterEqual(awareness.innate_level_tenths, 1)
+        unconscious = ConditionTemplate.objects.get(name=UNCONSCIOUS_CONDITION_NAME)
+        effect = unconscious.conditioncapabilityeffect_set.get(capability=awareness)
+        self.assertLessEqual(effect.level_tenths, -200)
 
     def test_seed_survivability_idempotent(self) -> None:
         from actions.models import ConsequencePool, ConsequencePoolEntry

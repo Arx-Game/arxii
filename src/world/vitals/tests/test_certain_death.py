@@ -1,4 +1,8 @@
-"""Certain death from Soulfray, deferred by Audere until the encounter ends (#4098 d.9)."""
+"""Certain death from Soulfray, deferred by Audere until the encounter ends (#4098 d.9).
+
+When it lands and whom it spares is in
+``integration_tests.fuzz.test_who_may_die_properties``.
+"""
 
 from unittest.mock import MagicMock, patch
 
@@ -19,7 +23,30 @@ from world.magic.factories import (
 )
 from world.magic.services.soulfray import _fire_stage_consequence_pool
 from world.traits.factories import CheckOutcomeFactory
+from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.models import CharacterVitals
+from world.vitals.services import apply_pending_certain_death
+
+
+class CertainDeathTests(TestCase):
+    def setUp(self) -> None:
+        idmapper_models.flush_cache()
+        self.sheet = CharacterSheetFactory()
+        CharacterVitalsFactory(character_sheet=self.sheet)
+
+    def _state(self) -> CharacterVitals:
+        return CharacterVitals.objects.get(character_sheet=self.sheet)
+
+    def test_apply_pending_certain_death_returns_false_when_already_dead(self) -> None:
+        """#4098 fix round 1: no caller sees True unless this call killed someone."""
+        vitals = self._state()
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.death_certain_pending = True
+        vitals.save(update_fields=["life_state", "death_certain_pending"])
+
+        self.assertFalse(apply_pending_certain_death(self.sheet))
+        self.assertFalse(self._state().death_certain_pending)
 
 
 class SoulfrayCharacterLossTests(TestCase):

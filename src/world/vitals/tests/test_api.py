@@ -52,6 +52,11 @@ class CharacterVitalsViewTests(APITestCase):
         FatiguePool.flush_instance_cache()
         self.client.force_authenticate(user=self.account)
 
+    def test_unknown_character_404(self) -> None:
+        self.client.force_authenticate(user=self.staff_account)
+        response = self.client.get("/api/vitals/999999/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_owner_gets_full_payload(self) -> None:
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
