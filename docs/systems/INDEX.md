@@ -3963,7 +3963,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   roster-specific `tenure` arg). See [character_creation.md](character_creation.md#email-notifications-2162).
 - **Lineage stage: the beginning's route (#3617, #4395):** each beginning carries one
   `OriginTemplate` (its family route, formerly the "Upbringing" pick; since #4395
-  assigned with the beginning by `services.route_for_beginning`/`assign_route`, never
+  assigned with the beginning by `services.route_for_beginning`/`assign_route` (saving one on the
+  Upbringing Builder also gives it to the drafts that chose the beginning while it had none), never
   picked) with a CG point cost and a family path (claim a staff-authored family, name a
   new one, or none); a general write-in question never shows
   (`questionnaire.is_general_write_in`). Authoring recipes (a route, an orphan, a family with influence, a
@@ -10594,7 +10595,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. It waits for a player whom
-    the opening cast struck and who has not joined, except when everybody else flees. Every new
+    the opening cast struck and who has not joined, except when everybody else flees. That player's
+    page finds the new fight through the `combat_encounter_state` ping and offers Join Encounter
+    while the round is declared or between rounds (`CombatTurnPanel`). Every new
     declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
@@ -11010,6 +11013,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `Technique.hit_narration` / `miss_narration` (#3554, ADR-0272): authored OUTCOME
     head for a technique, `{actor}`/`{target}` required, spliced by
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
+    (a successful technique that deals no damage lands; it is not told as a miss)
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
     services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes

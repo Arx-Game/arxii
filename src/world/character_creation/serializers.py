@@ -3500,6 +3500,8 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "first_name": obj.character_name or "Unknown",
                 "description": "",
                 "background": "",
+                "concept": "",
+                "quote": "",
                 "species": None,
                 "area": None,
                 "beginnings": None,
@@ -3520,6 +3522,8 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "first_name": draft.draft_data.get("first_name", ""),
             "description": draft.draft_data.get("description", ""),
             "background": draft.draft_data.get("background", ""),
+            "concept": draft.draft_data.get("concept", ""),
+            "quote": draft.draft_data.get("quote", ""),
             "species": (
                 layered_display_name(draft.selected_species, draft.layered_base_species)
                 if draft.selected_species
