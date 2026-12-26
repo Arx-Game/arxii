@@ -404,7 +404,7 @@ shown, before anything is paid, rolled or written.
 | Sineating plea, stage advance offer | `request_sineating`, and `pending_sineating_from` before a pose that carries a plea is posted; `soul_tether_stage_advance_prompt`, which passes over a closed Sineater and asks another who is there; list `shown_tether_offers` |
 | Wedding, seance, conversion consent | `open_ceremony`, by the face named; the three `pending_*_offers_for_account` |
 | Scene capture consent | `capture_prescene_interactions`, by the faces that wrote the lines |
-| Proposed resonance on a pose | `create_pose_endorsement` and `change_pose_endorsement`, by the face that posed; list `picks_hidden_from_poser`, asked once for a page of poses |
+| Proposed resonance on a pose | `create_pose_endorsement`, by the face that posed; list `picks_hidden_from_poser`, asked once for a page of poses |
 | Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges`. Neither asks about somebody in the same unfinished fight |
 | Organization pact proposal | `propose_org_pact`, by the face of everybody leading the other org; list `ListPactsAction` |
 | Invitation to join an organization | `invite_to_organization`; lists `/api/societies/offers/` and what telnet `accept org` finds (`OrgInviteHandler`) |
