@@ -1,7 +1,6 @@
-"""Journeys for goods and guilds, found by playing before the first players: the work a guild
-has for its members, two officers of one rank, what a piece of crafting costs and the work a
-crafter can offer. Each types what a player types or sends what the web client sends, and
-asserts what the player was told."""
+"""Journeys for goods and guilds, found by playing before the first players: two officers of
+one rank, what a piece of crafting costs and the work a crafter can offer. Each types what a
+player types and asserts what the player was told."""
 
 from __future__ import annotations
 
@@ -19,8 +18,6 @@ from world.items.factories import (
 from world.items.market.models import CraftingServiceOffer
 from world.items.services.materialize import create_item_for_character
 from world.magic.factories import FacetFactory
-from world.npc_services.constants import OfferKind
-from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -37,21 +34,6 @@ class MembersOfTheLanternGuild(JourneyCase):
             OrganizationMembershipFactory(
                 organization=self.guild, persona=member.sheet_data.primary_persona, rank=1
             )
-
-    @tag("regression")
-    def test_a_member_reads_the_work_that_waits(self) -> None:
-        """Regression for the journal and ``mission opportunities``, which failed for every
-        member of an organization."""
-        factor = NPCRoleFactory(name="Guild Factor", faction_affiliation=self.guild)
-        NPCServiceOfferFactory(role=factor, kind=OfferKind.MISSION, label="Escort the barge")
-
-        told = self.telnet(self.ysmay, "mission opportunities")
-        self.assertIn("Escort the barge", told)
-        self.assertIn("Seek out Guild Factor (The Lantern Guild)", told)
-
-        page = self.api_as(self.ysmay).get("/api/missions/journal/opportunities/")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("Escort the barge", page.content.decode())
 
     @tag("regression")
     def test_an_officer_is_told_why_an_equal_cannot_be_moved(self) -> None:

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
 import { ApiError } from '@/lib/errors';
 import {
+  DRAFT_NOT_SAVED,
   loadDefaultLife,
   clearLife,
   getDraftBeats,
@@ -320,18 +321,6 @@ const heldCardsKey = (draftId: number) => distinctionKeys.draftDistinctions(draf
 const draftOffersPrefix = (draftId: number) =>
   [...characterCreationKeys.all, 'draft-offers', draftId] as const;
 
-/** The server's own sentences for a refused save, null when it gave none. */
-function refusalOf(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  return (
-    error.detail ??
-    (Object.values(error.fieldErrors ?? {})
-      .flat()
-      .join(' ') ||
-      null)
-  );
-}
-
 export function useUpdateDraft() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -364,8 +353,9 @@ export function useUpdateDraft() {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
       }
       // The page goes back to what it showed before, so it says why. One line, however many
-      // saves fail together.
-      toast.error(refusalOf(error) ?? 'That did not save. Try again.', { id: 'cg-draft-save' });
+      // saves fail together. A cut connection has no sentence of the server's to show.
+      const said = error instanceof ApiError ? error.message : DRAFT_NOT_SAVED;
+      toast.error(said, { id: 'cg-draft-save' });
       // What it showed before may hold another change that failed too: read the draft again.
       if (queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) <= 1) {
         void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });

@@ -80,12 +80,8 @@ class ServerSessionHandler(BaseServerSessionHandler):
         close, so the client connects again.
         """
         for session in self._account_sessions():
-            if session.puppet or not self._on_web(session):
-                continue
-            try:
-                self.disconnect(session, reason="")
-            except Exception:  # noqa: BLE001 - the game's own sign-out steps can fail in any way
-                logger.log_trace(f"Closing a session after a restart went wrong: {session}")
+            if not session.puppet and self._on_web(session):
+                self._ended(session, "", "")
 
     def enforce_ban(self, ban: Bans, typed_by: AccountDB) -> None:
         """End the open sessions a ban covers, except those of the account that typed it.
@@ -116,11 +112,17 @@ class ServerSessionHandler(BaseServerSessionHandler):
         for session in self._account_sessions():
             if self._is_kept(session) or not is_banned(session.account.username, session.address):
                 continue
-            try:
-                self.end_session(session, REFUSED_LINE, BAN_REASON)
-            except Exception:  # noqa: BLE001 - the game's own sign-out steps can fail in any way
-                logger.log_trace(f"The sign-out of a banned session went wrong: {session}")
+            if not self._ended(session, REFUSED_LINE, BAN_REASON):
                 self._drop_session(session)
+
+    def _ended(self, session: ServerSession, line: str, reason: str) -> bool:
+        """Run ``end_session`` and say whether it went through; one failure stops no other."""
+        try:
+            self.end_session(session, line, reason)
+        except Exception:  # noqa: BLE001 - the game's own sign-out steps can fail in any way
+            logger.log_trace(f"The sign-out of a session went wrong: {session}")
+            return False
+        return True
 
     def _drop_session(self, session: ServerSession) -> None:
         """Take ``session`` out of the game and have the Portal close it, and run no hook."""
