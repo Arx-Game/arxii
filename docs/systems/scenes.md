@@ -1643,7 +1643,9 @@ from world.scenes.scene_admin_services import finish_scene_full
 #        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
 # The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
 # completed event and the last person leaving. A fight or duel does not end its scene.
-# by_account is accepted for call-site symmetry but is not forwarded downstream.
+# Telnet players in the room are told in a line of text (tell_telnet_of_scene), as they are
+# when StartSceneAction begins one. by_account is whoever a command answered already, so they
+# are left out of that line.
 finish_scene_full(scene, by_account=None) -> None
 ```
 
@@ -2687,6 +2689,9 @@ the command. A companion's pose goes to the room, so the composer refuses to sen
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
 that is so for an answer as for any other table talk. For the people at the place that line is
 the echo of the row (`echo_to`), so no page shows table talk twice.
+
+The words that leak from a mutter are drawn once (`mutter_fragment`), so the telnet line, the
+live row and the log hold the same ones.
 
 Private words are recorded before anyone hears them: a whisper or a mutter that is refused (a
 block, an IC mute) reaches nobody, on telnet either. `idempotent_record_interaction(broadcast=...)`

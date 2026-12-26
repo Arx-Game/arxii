@@ -1,11 +1,12 @@
 """Scene administration permission helpers.
 
-Six public surfaces:
+Seven public surfaces:
   - ``actor_can_administer_scene`` — permission gate for admin actions.
   - ``actor_owns_scene`` — the narrower gate, without the scene's GM.
   - ``resolve_actor_account`` — controlling account for a character actor.
   - ``add_present_as_co_owners`` — co-ownership grant for all present PCs.
   - ``enroll_present_table_gms`` — auto is_gm grant for a present table-owning GM (#2113).
+  - ``tell_telnet_of_scene`` — the telnet line for a scene that begins or ends here.
   - ``finish_scene_full`` — full scene-finish orchestration (finish, rewards, fatigue, broadcast).
 """
 
@@ -154,7 +155,29 @@ def enroll_present_table_gms(scene: Scene, room: ObjectDB) -> None:
         )
 
 
-def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None:  # noqa: ARG001
+def tell_telnet_of_scene(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the room the scene is in
+    line: str,
+    *,
+    by_account: AccountDB | None,
+) -> None:
+    """Tell the players in ``room`` ``line`` on telnet, when the transaction commits.
+
+    The page draws a scene that begins or ends from the ``scene`` frame, which telnet never
+    gets. A scene in no room has nobody to tell. ``by_account`` is left out: the answer to
+    their own command tells them.
+    """
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
+
+    def _tell() -> None:
+        for obj in room.contents if room is not None else ():
+            if by_account is None or obj.account != by_account:
+                send_text_to_non_web(obj, line)
+
+    transaction.on_commit(_tell)
+
+
+def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None:
     """Run the full scene-finish orchestration.
 
     Idempotent: returns immediately if the scene is already finished
@@ -194,16 +217,15 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
         ``scene.location`` is set — a still-open charmed-nameless bind window
         closes at scene end (R3).
     11. ``broadcast_scene_message(scene, SceneAction.END)`` - tells the pages, when the
-        transaction commits, as ``create_scene_in_room`` does for the start (#5774).
+        transaction commits, as ``create_scene_in_room`` does for the start (#5774). Then
+        ``tell_telnet_of_scene`` tells the telnet players.
 
     Every way a room's scene ends comes here: the End Scene button, ``scene finish``, an
     event that is completed and the last person leaving. A fight or a duel does not end the
     scene it is in; a battle ends its own backing scene, which is never a room's scene.
 
-    ``by_account`` is accepted for call-site symmetry (so both the web viewset
-    and the upcoming ``FinishSceneAction`` can pass their actor without branching)
-    but the existing orchestration did not use the requesting account, so it is
-    not forwarded to any of the above.
+    ``by_account`` is whoever ended it with a command that answers them, so they are not
+    told a second time on telnet. Leave it out when nobody was answered.
     """
     if scene.is_finished:
         return
@@ -308,3 +330,4 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
         release_won_over_npcs_in_room(scene.room)
 
     transaction.on_commit(lambda: broadcast_scene_message(scene, SceneAction.END))
+    tell_telnet_of_scene(scene.room, "The scene here has ended.", by_account=by_account)

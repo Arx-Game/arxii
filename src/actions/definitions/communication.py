@@ -1476,18 +1476,15 @@ class MutterAction(Action):
         if error is not None:
             return error
         sdm = context.scene_data if context else SceneDataManager()
+        # Drawn once: the words that leak are the same in the room line and in the stored row.
+        fragment = mutter_fragment(text)
         _record_and_broadcast(
-            lambda: _deliver_mutter(
-                actor,
-                receivers,
-                text=text,
-                fragment=mutter_fragment(text),
-                sdm=sdm,
-            ),
+            lambda: _deliver_mutter(actor, receivers, text=text, fragment=fragment, sdm=sdm),
             record_fn=record_mutter_interaction,
             character=actor,
             receivers=receivers,
             content=text,
+            fragment=fragment,
             language=language,
             reply_to=reply_to,
         )
