@@ -8,16 +8,19 @@ vi.mock('@/scenes/queries', () => ({ fetchInteraction: fetchInteractionMock }));
 import { refreshSceneFeedRow, sceneFeedQueryKey, sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { ApiError } from '@/lib/errors';
 import type { Interaction } from '@/scenes/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 type Pages = InfiniteData<{ results: Interaction[]; next?: string }>;
 
 // Ids rise with time, so the timestamp follows the id.
-const row = (id: number, endorsers: unknown[] = []) =>
-  ({
+const row = (id: number, endorsers: Interaction['pose_endorsers'] = []) =>
+  makeInteraction({
     id,
     pose_endorsers: endorsers,
     timestamp: new Date(Date.UTC(2026, 0, 1, 0, id)).toISOString(),
-  }) as unknown as Interaction;
+  });
+
+const ENDORSER = { persona_id: 1, persona_name: 'Ben', thumbnail_url: '', resonance_id: 1 };
 
 describe('sceneFeedCache keys', () => {
   it('puts the scene second so a scene prefix matches the feed', () => {
@@ -62,7 +65,7 @@ describe('refreshSceneFeedRow', () => {
 
   it('replaces a row in place', async () => {
     seed();
-    fetchInteractionMock.mockResolvedValue(row(5, [{ sheet_id: 1 }]));
+    fetchInteractionMock.mockResolvedValue(row(5, [ENDORSER]));
     await refreshSceneFeedRow(client, { interactionId: 5, sceneId: 7 });
     const data = client.getQueryData<Pages>(key)!;
     expect(data.pages[0].results.map((r) => r.id)).toEqual([6, 5]);
@@ -104,7 +107,7 @@ describe('refreshSceneFeedRow', () => {
   it('coalesces frames that arrive during a fetch into one follow-up fetch', async () => {
     seed();
     const first = deferred();
-    fetchInteractionMock.mockReturnValueOnce(first.promise).mockResolvedValue(row(5, [{}]));
+    fetchInteractionMock.mockReturnValueOnce(first.promise).mockResolvedValue(row(5, [ENDORSER]));
     const calls = [1, 2, 3].map(() =>
       refreshSceneFeedRow(client, { interactionId: 5, sceneId: 7 })
     );
@@ -118,7 +121,7 @@ describe('refreshSceneFeedRow', () => {
   it('still runs the follow-up fetch when the in-flight one fails', async () => {
     seed();
     const first = deferred();
-    fetchInteractionMock.mockReturnValueOnce(first.promise).mockResolvedValue(row(5, [{}]));
+    fetchInteractionMock.mockReturnValueOnce(first.promise).mockResolvedValue(row(5, [ENDORSER]));
     const calls = [1, 2].map(() => refreshSceneFeedRow(client, { interactionId: 5, sceneId: 7 }));
     first.reject(new ApiError('boom', { status: 500 }));
     await Promise.all(calls);
