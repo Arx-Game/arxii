@@ -300,6 +300,45 @@ class AnsweringALine(TheLanternEvening):
         self.assert_no_row_for_bram("The wine tastes of almonds.", "Who poured it.")
 
     @tag("regression")
+    def test_a_refused_answer_is_heard_by_nobody(self) -> None:
+        """Regression for a GM's private emit and a companion's pose that were heard first and
+        refused as answers afterwards. Corin's private words cannot answer a pose the room
+        heard, and the pose of Hobb's hound cannot answer a whisper."""
+        hobb = self.person("Hobb")
+        GMProfileFactory(account=self.person("Corin").db_account, level=GMLevel.STARTING)
+        hound = CompanionFactory(
+            owner=hobb.sheet_data,
+            name="Bracken",
+            objectdb=ObjectDBFactory(db_key="Bracken", location=self.room()),
+        )
+        self.telnet(self.person("Ysmay"), "pose drops a bone.")
+        self.telnet(self.person("Ysmay"), "whisper Hobb=Call him off.")
+        self.watch(hobb)
+
+        refusals = {
+            "The bone is poisoned.": self.web(
+                self.person("Corin"),
+                "pemit",
+                text="The bone is poisoned.",
+                receivers=["Hobb"],
+                **self.answering(self.line("drops a bone.")),
+            ),
+            "Bracken growls.": self.web(
+                hobb,
+                "companion_emote",
+                text="Bracken growls.",
+                companion_id=hound.pk,
+                **self.answering(self.line("Call him off.")),
+            ),
+        }
+        for words, told in refusals.items():
+            with self.subTest(words=words):
+                self.assertEqual(told.detail.message, CANNOT_REPLY)
+                for name in ("Hobb", "Bram", "Corin"):
+                    self.assertNotTold(self.person(name), words)
+                self.assertFalse(Interaction.objects.filter(content=words).exists())
+
+    @tag("regression")
     def test_no_way_of_speaking_to_the_room_answers_private_words(self) -> None:
         """Regression for #5778. Whatever way of speaking an answer to a whisper or to table
         talk is sent by, one that the room would hear is refused before the room hears it."""

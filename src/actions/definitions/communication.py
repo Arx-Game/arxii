@@ -562,8 +562,10 @@ def _record_say_submission(  # noqa: PLR0913
     return None
 
 
-def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interaction | None:
-    """Record a line, telling the room only once the row is accepted (#5703).
+def _record_and_broadcast[T](
+    broadcast: Callable[[], None], *, record_fn: Callable[..., T], **row: Any
+) -> T:
+    """Record a line with ``record_fn``, telling the room only once the row is accepted (#5703).
 
     A line addressed to someone it cannot reach is refused while it is recorded, so the room
     must not have heard it by then. The room line still goes out before the row's own push,
@@ -576,10 +578,10 @@ def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interact
         heard.append(True)
         broadcast()
 
-    interaction = record_interaction(**row, on_before_push=_tell_room)
+    recorded = record_fn(**row, on_before_push=_tell_room)
     if not heard:
         broadcast()
-    return interaction
+    return recorded
 
 
 def broadcast_pose(
@@ -764,6 +766,7 @@ class SayAction(Action):
         else:
             _record_and_broadcast(
                 _broadcast,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.SAY,
@@ -985,6 +988,7 @@ class PoseAction(Action):
         else:
             interaction = _record_and_broadcast(
                 lambda: broadcast_pose(actor, caller_state, text, place),
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
@@ -1406,6 +1410,7 @@ class EmitAction(Action):
         else:
             _record_and_broadcast(
                 tell_the_room,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.EMIT,
@@ -1465,14 +1470,15 @@ class MutterAction(Action):
         if error is not None:
             return error
         sdm = context.scene_data if context else SceneDataManager()
-        _deliver_mutter(
-            actor,
-            receivers,
-            text=text,
-            fragment=mutter_fragment(text),
-            sdm=sdm,
-        )
-        record_mutter_interaction(
+        _record_and_broadcast(
+            lambda: _deliver_mutter(
+                actor,
+                receivers,
+                text=text,
+                fragment=mutter_fragment(text),
+                sdm=sdm,
+            ),
+            record_fn=record_mutter_interaction,
             character=actor,
             receivers=receivers,
             content=text,
@@ -1541,20 +1547,24 @@ class PemitAction(Action):
         sdm = context.scene_data if context else SceneDataManager()
 
         linker = _prompt_linker(prompt)
-        # Direct delivery to each receiver only — never the whole room.
-        for receiver in receivers:
-            receiver_state = sdm.initialize_state_for_object(receiver)
-            send_message(receiver_state, as_written(text), echo_of=InteractionMode.EMIT)
-        # The narrator's own echo (#3657: telnet showed the GM nothing; the web
-        # drops it as an echo of the receiver-scoped row it already has).
-        names = ", ".join(persona.name for persona in receiver_personas)
-        send_message(
-            sdm.initialize_state_for_object(actor),
-            as_written(f"You narrate to {names}: {text}"),
-            echo_of=InteractionMode.EMIT,
-        )
 
-        record_interaction(
+        def _tell_receivers() -> None:
+            # Direct delivery to each receiver only — never the whole room.
+            for receiver in receivers:
+                receiver_state = sdm.initialize_state_for_object(receiver)
+                send_message(receiver_state, as_written(text), echo_of=InteractionMode.EMIT)
+            # The narrator's own echo (#3657: telnet showed the GM nothing; the web
+            # drops it as an echo of the receiver-scoped row it already has).
+            names = ", ".join(persona.name for persona in receiver_personas)
+            send_message(
+                sdm.initialize_state_for_object(actor),
+                as_written(f"You narrate to {names}: {text}"),
+                echo_of=InteractionMode.EMIT,
+            )
+
+        _record_and_broadcast(
+            _tell_receivers,
+            record_fn=record_interaction,
             character=actor,
             content=text,
             mode=InteractionMode.EMIT,
@@ -1694,8 +1704,9 @@ class WhisperAction(Action):
         else:
             # Record + push: creates DB record and sends structured WebSocket payload.
             # Web clients use this for the scene feed display.
-            _deliver_whisper(caller_state, target_state, text, language)
-            record_whisper_interaction(
+            _record_and_broadcast(
+                lambda: _deliver_whisper(caller_state, target_state, text, language),
+                record_fn=record_whisper_interaction,
                 character=actor,
                 target=target,
                 content=text,

@@ -112,11 +112,12 @@ def reconcile_sunlight_exposure(character, room) -> None:
     exposure = felt_sun_exposure(character, room)
     target_severity = sun_severity(tier, exposure)
     instance = _active_sunlight_instance(character, template)
+    burned_already = instance is not None and _in_damaging_stage(instance)
     if instance is not None and target_severity > 0:
         target_severity += _sun_escalation_bonus(instance)
     instance = _sync_condition_severity(character, template, instance, target_severity)
     if instance is not None and _in_damaging_stage(instance):
-        ensure_round_for_acute_condition(sheet)
+        ensure_round_for_acute_condition(sheet, danger_is_new=not burned_already)
         from world.conditions.hazard_prompt import ensure_hazard_prompt  # noqa: PLC0415
 
         ensure_hazard_prompt(instance)

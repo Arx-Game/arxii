@@ -2527,13 +2527,14 @@ def mutter_fragment(text: str) -> str:
     return garble_text(text, 1 / 3)
 
 
-def record_mutter_interaction(
+def record_mutter_interaction(  # noqa: PLR0913 - on_before_push is the #3783 ledger seam
     *,
     character: ObjectDB,
     receivers: list[ObjectDB],
     content: str,
     language: Language | None = None,
     reply_to: ReplyTarget | None = None,
+    on_before_push: Callable[[Interaction | None], None] | None = None,
 ) -> tuple[Interaction | None, Interaction | None]:
     """Record a mutter as TWO interactions (#905): full + fragment.
 
@@ -2545,7 +2546,7 @@ def record_mutter_interaction(
 
     ``language`` (#2993) stamps only the full-text interaction -- the
     fragment is already garbled by the mutter mechanic itself, so it stays
-    untagged.
+    untagged. ``on_before_push`` is ``record_interaction``'s, called for the full text.
     """
     receiver_personas = personas_for_characters(receivers) or []
 
@@ -2557,6 +2558,7 @@ def record_mutter_interaction(
         target_personas=receiver_personas or None,
         language=language,
         reply_to=reply_to,
+        on_before_push=on_before_push,
     )
     fragment = record_interaction(
         character=character,
