@@ -50,7 +50,7 @@ a deploy pipeline must invoke them explicitly or lookups like the
 ## Content Pipeline
 
 Loads/exports the private lore-repo content checkout (`CONTENT_REPO_PATH` in
-`src/.env`). See `docs/systems/INDEX.md`'s "Content-repo load" entry and
+`src/.env`). See `docs/systems/content-authoring.md` and
 `docs/evennia-quirks.md` (#946) for the upsert-not-`loaddata` rationale.
 
 - `just load-content` — build fixtures from the content checkout, then load them

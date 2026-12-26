@@ -2239,7 +2239,7 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
 **Purpose:** staff write lore, names and descriptions and adjust numbers. They no longer type the
 rows the code finds by a name, a key or a tier, the settings the authoring guide gives in full, or
 the values a new row was left with by the code that made it. The list is the package
-`world.seeds.default_rows`; `docs/systems/INDEX.md` says what each of its files holds.
+`world.seeds.default_rows`; each file's docstring says what it holds.
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,

@@ -638,7 +638,7 @@ lore-repo content, not synthetic in-repo seed data — closing the gap left when
 - Rationale + rejected alternative (a synthetic sample-content fallback baked
   into arxii seeds): ADR-0142. Full detail: `docs/systems/magic.md`'s "CG
   Starter Gift/Technique Catalog" + "Content-vs-config boundary" sections,
-  `docs/systems/INDEX.md`'s "Content-repo load" entry.
+  `docs/systems/content-authoring.md`.
 
 ---
 

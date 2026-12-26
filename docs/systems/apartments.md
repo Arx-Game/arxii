@@ -79,6 +79,11 @@ grid export) see no text for an untouched apartment room.
   except by the resident, anyone holding a tenancy or key to the room, and story runners.
   One query for a hall.
 
+A lock or bars on any other door guard one room of the two, picked by
+`room_the_lock_guards`. The lock stops those with no standing in that room from going in, from
+either side, and never from coming out. Where the two exits guard different rooms of the same
+person, `lock` and new bars go on both, unless that would shut whoever is inside one room in.
+
 ## Knocking
 
 `knock <exit>` and the exit menu's Knock (`KnockAction`, key `knock`) work at any exit in the
