@@ -199,7 +199,7 @@ test.describe('Login flow', () => {
     await page.goto(`${BASE_URL}/login`);
     await page.waitForLoadState('networkidle');
 
-    await expect(page.locator('main h1')).toContainText('Login to Arx');
+    await expect(page.locator('main h1')).toContainText('Log in to Arx');
     await expect(page.locator('input[type="password"]')).toBeVisible();
     await expect(
       page.locator('#main-content').getByRole('link', { name: /register/i })

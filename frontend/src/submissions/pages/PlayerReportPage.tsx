@@ -131,9 +131,6 @@ export function PlayerReportPage() {
           <CardTitle>Report a Player</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Report problematic behavior from another player.
-          </p>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="reported-persona">Reported character</Label>

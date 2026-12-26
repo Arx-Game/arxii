@@ -1,5 +1,5 @@
 import { useRealmTheme } from '@/components/realm-theme-provider';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useSetAppearOffline, useVisibilitySettings } from '@/roster/visibility';
@@ -13,7 +13,6 @@ function VisibilityPreferences() {
     <Card>
       <CardHeader>
         <CardTitle>Visibility</CardTitle>
-        <CardDescription>Control how your active character appears to others.</CardDescription>
       </CardHeader>
       <CardContent>
         {isError ? (
@@ -26,8 +25,8 @@ function VisibilityPreferences() {
               <Label htmlFor="appear-offline">Quiet (hidden) mode</Label>
               <p className="text-sm text-muted-foreground">
                 When on, you don&apos;t appear in <code>where</code>/<code>who</code> and can&apos;t
-                be paged except by your allowlist. OOC messages, missions, channels, and same-room
-                presence are unaffected.
+                be paged except by your allowlist. OOC messages, missions, and channels work as
+                usual. People in the same room still see you.
               </p>
             </div>
             <Switch
@@ -50,7 +49,6 @@ function ThemePreferences() {
     <Card>
       <CardHeader>
         <CardTitle>Theme Preferences</CardTitle>
-        <CardDescription>Control visual theming across the site.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="flex items-center justify-between">

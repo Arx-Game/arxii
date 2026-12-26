@@ -5,6 +5,6 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 describe('NotFoundPage', () => {
   it('renders not found message', () => {
     renderWithProviders(<NotFoundPage />);
-    expect(screen.getByRole('heading', { name: /404 - Page Not Found/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Page not found/i })).toBeInTheDocument();
   });
 });
