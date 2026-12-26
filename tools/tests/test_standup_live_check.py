@@ -57,7 +57,8 @@ exit "${SSH_EXIT:-$code}\"""",
     # $CALLS counts the front page requests, so a site can come up late.
     "curl": """for url in "$@"; do :; done
 case "$url" in
-  */client/v4/*) exit 1 ;;
+  # Cloudflare's rules of a bucket that has none.
+  */client/v4/*) printf '{"success":true,"result":{"rules":[]}}\\n200' ;;
   */ws/) printf 101 ;;
   */static/*) printf 200 ;;
   */admin/login/) printf '302 https://play.standin.example/login?next=%%2Fadmin%%2F' ;;
