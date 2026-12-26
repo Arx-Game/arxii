@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 
 from integration_tests.harness import JourneyCase
 from world.missions.constants import MissionStatus, MissionVisibility
@@ -24,6 +26,7 @@ from world.npc_services.factories import (
     NPCRoleFactory,
     NPCServiceOfferFactory,
 )
+from world.npc_services.models import NPCRole
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -36,6 +39,13 @@ class ThePlayersMissions(JourneyCase):
         template = MissionTemplateFactory(name="Carry a letter")
         MissionNodeFactory(template=template, key="entry", is_entry=True)
         self.run = staff_assign_mission(template, self.ysmay)
+
+    @staticmethod
+    def offer_work(role: NPCRole, label: str, visibility: str = MissionVisibility.OPEN) -> None:
+        template = MissionTemplateFactory(name=label, visibility=visibility)
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        offer = NPCServiceOfferFactory(role=role, kind=OfferKind.MISSION, label=label)
+        MissionOfferDetailsFactory(offer=offer, mission_template=template)
 
     def test_the_journal_lists_the_run_bare_and_as_list(self) -> None:
         for line in ("mission", "mission list"):
@@ -73,14 +83,8 @@ class ThePlayersMissions(JourneyCase):
             persona=self.hobb.character_sheet.primary_persona, organization=house
         )
         steward = NPCRoleFactory(name="The Steward", faction_affiliation=house)
-        for label, visibility in (
-            ("Count the silver", MissionVisibility.OPEN),
-            ("Bury the ledger", MissionVisibility.RESTRICTED),
-        ):
-            template = MissionTemplateFactory(name=label, visibility=visibility)
-            MissionNodeFactory(template=template, key="entry", is_entry=True)
-            offer = NPCServiceOfferFactory(role=steward, kind=OfferKind.MISSION, label=label)
-            MissionOfferDetailsFactory(offer=offer, mission_template=template)
+        self.offer_work(steward, "Count the silver")
+        self.offer_work(steward, "Bury the ledger", MissionVisibility.RESTRICTED)
 
         told = self.telnet(self.hobb, "mission opportunities")
         self.assertIn("Count the silver - Seek out The Steward (House Tarn)", told)
@@ -90,6 +94,28 @@ class ThePlayersMissions(JourneyCase):
         self.assertEqual(page.status_code, 200, page.content)
         work = [row["name"] for row in page.json()["your_organizations"]]
         self.assertEqual(work, ["Count the silver"])
+
+    @tag("regression")
+    def test_more_stewards_cost_the_listing_no_more_reads(self) -> None:
+        """Regression for the listing asking the database again for every NPC of the house."""
+        house = OrganizationFactory(name="House Tarn")
+        OrganizationMembershipFactory(
+            persona=self.hobb.character_sheet.primary_persona, organization=house
+        )
+        client = self.api_as(self.hobb)
+
+        def reads(names: tuple[str, ...]) -> int:
+            for name in names:
+                role = NPCRoleFactory(name=name, faction_affiliation=house)
+                self.offer_work(role, f"Work for {name}")
+            client.get("/api/missions/journal/opportunities/")
+            with CaptureQueriesContext(connection) as asked:
+                page = client.get("/api/missions/journal/opportunities/")
+            self.assertIn(f"Work for {names[-1]}", str(page.json()["your_organizations"]))
+            return len(asked)
+
+        one = reads(("Ada",))
+        self.assertEqual(reads(("Bram", "Cole", "Dane")), one)
 
     def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
         for line, expected in (

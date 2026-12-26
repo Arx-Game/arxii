@@ -17,6 +17,7 @@ from evennia.utils.idmapper.models import flush_cache
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.events.factories import EventFactory, EventHostFactory
 from world.seeds.stealth_checks import seed_stealth_check_content
 from world.stealth.services import CONCEALED_TEMPLATE_NAME, is_sneaking, start_sneaking
 from world.traits.factories import CheckOutcomeFactory
@@ -102,3 +103,14 @@ class OneEveningThreeScreens(JourneyCase):
         self.assertIn("The scene comes to a close.", answer)
         self.assertNotIn(ended, answer)
         self.assertNotTold(self.orrin, ended)
+
+    def test_telnet_is_told_when_an_event_begins_a_scene(self) -> None:
+        """Regression for a telnet guest who read that a scene ended, and never that it began."""
+        event = EventFactory(name="The Lamp Feast", location=self.tamsin.location.room_profile)
+        EventHostFactory(event=event, persona=self.isolde.sheet_data.primary_persona)
+        self.connect_telnet(self.tamsin)
+        with self.captureOnCommitCallbacks(execute=True):
+            answer = self.api_as(self.isolde).post(f"/api/events/{event.pk}/start/")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertTold(self.tamsin, "A scene begins here: The Lamp Feast.")
+        self.assertNotTold(self.orrin, "A scene begins here")

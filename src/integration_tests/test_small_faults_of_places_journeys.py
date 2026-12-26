@@ -8,9 +8,15 @@ from __future__ import annotations
 
 from django.test import tag
 
+from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import set_locked
 from integration_tests.test_keeping_a_house_journeys import exit_between
 from integration_tests.test_one_door_journeys import OneDoorCase
-from integration_tests.test_shaping_the_house_journeys import exits_named, room_in_building
+from integration_tests.test_shaping_the_house_journeys import (
+    exit_named,
+    exits_named,
+    room_in_building,
+)
 from integration_tests.test_voyage_party_journeys import OnTheRoadTogether
 from world.locations.constants import LocationRole
 from world.travel.models import Voyage
@@ -59,6 +65,28 @@ class AnOldLock(OneDoorCase):
         self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.hall)
         self.assertEqual(self.walk(self.stranger, nook, "south"), self.hall)
         self.assertEqual(self.walk(self.stranger, self.hall, "hatch"), nook)
+
+    @tag("regression")
+    def test_the_stronger_of_two_locks_stays_on_the_door(self) -> None:
+        """Regression for a weak lock taking the place of a strong one on the same door."""
+        nook, _ = room_in_building(self, "Nook", self.area, size=None, grid=(1, 0, 0))
+        levels = {"north": 5, "south": 1}
+        for name, (start, end) in {"north": (self.hall, nook), "south": (nook, self.hall)}.items():
+            exit_obj = exit_between(name, start, end)
+            profile = ExitProfile.get_or_create_for_exit(exit_obj)
+            profile.lock_level = levels[name]
+            profile.save(update_fields=["lock_level"])
+            set_locked(exit_obj, True)
+
+        self.stand(self.owner, self.hall)
+        self.assertIn(
+            "Linked to Nook.",
+            self.telnet(self.owner, "room/addexit Nook there=hatch back=ladder"),
+        )
+
+        north = ExitProfile.objects.get(objectdb=exit_named(self.hall, "north"))
+        self.assertEqual((north.is_locked, north.lock_level), (True, 5))
+        self.assertEqual(self.walk(self.stranger, self.hall, "north"), self.hall)
 
 
 class BarsAndALetHall(OneDoorCase):

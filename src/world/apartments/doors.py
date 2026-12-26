@@ -188,14 +188,18 @@ def guards_turned_by_a_new_way(
 
 
 def move_guard(held: ObjectDB, way_in: ObjectDB) -> None:
-    """Move the lock and bars on ``held`` to ``way_in``, the other exit of its door."""
+    """Move the lock and bars on ``held`` to ``way_in``, the other exit of its door.
+
+    The stronger lock and the stronger bars stay where both exits hold one.
+    """
     from evennia_extensions.models import ExitProfile  # noqa: PLC0415
     from evennia_extensions.services.exits import is_locked, set_locked  # noqa: PLC0415
     from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
 
     target = ExitProfile.get_or_create_for_exit(way_in)
     if is_locked(held):
-        target.lock_level = profile_of(held).lock_level
+        level = profile_of(held).lock_level
+        target.lock_level = max(level, target.lock_level) if is_locked(way_in) else level
         target.save(update_fields=["lock_level"])
         set_locked(way_in, True)
         set_locked(held, False)

@@ -186,9 +186,8 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
         return []
-    from world.npc_services.constants import OfferKind  # noqa: PLC0415
     from world.npc_services.models import NPCRole  # noqa: PLC0415
-    from world.npc_services.services import available_offers, start_interaction  # noqa: PLC0415
+    from world.npc_services.services import missions_offered_by  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     org_ids = set(
@@ -198,26 +197,18 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     )
     if not org_ids:
         return []
-    roles = (
-        NPCRole.objects.filter(
-            faction_affiliation_id__in=org_ids, is_active=True, offers__kind=OfferKind.MISSION
-        )
-        .distinct()
-        .select_related("faction_affiliation")
-        .order_by("pk")
-    )
     return [
         OpportunityRow(
             name=offer.label,
             summary="",
-            pointer=f"Seek out {role.name} ({role.faction_affiliation.name})",
+            pointer=f"Seek out {offer.role.name} ({offer.role.faction_affiliation.name})",
             source_flavor="Your organization has work",
         )
-        for role in roles
-        for offer in available_offers(
-            start_interaction(role=role, persona=persona, character=cast("Character", character))
+        for offer in missions_offered_by(
+            NPCRole.objects.filter(faction_affiliation_id__in=org_ids, is_active=True),
+            persona=persona,
+            character=cast("Character", character),
         )
-        if offer.kind == OfferKind.MISSION
     ]
 
 

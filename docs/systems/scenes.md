@@ -1650,8 +1650,8 @@ from world.scenes.scene_admin_services import finish_scene_full
 # The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
 # completed event and the last person leaving. A fight or duel does not end its scene.
 # Telnet players in the room are told in a line of text (tell_telnet_of_scene), as they are
-# when StartSceneAction begins one. by_account is whoever a command answered already, so they
-# are left out of that line.
+# when any scene begins (create_scene_in_room). by_account is whoever a command answered
+# already, so they are left out of that line.
 finish_scene_full(scene, by_account=None) -> None
 ```
 

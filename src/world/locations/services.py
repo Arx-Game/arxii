@@ -8,6 +8,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from core.table_cache import cached_table_rows
+from evennia_extensions.cached_property import fill_cold_lists
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from evennia_extensions.services.exits import effective_enclosure_for_room
@@ -1326,6 +1327,21 @@ def ownership_for(persona: Persona, room: DefaultObject) -> LocationOwnership | 
 def is_owner(persona: Persona, room: DefaultObject) -> bool:
     """True when ``ownership_for(persona, room)`` returns a row."""
     return ownership_for(persona, room) is not None
+
+
+def rooms_owned_by(persona: Persona, profiles: list[RoomProfile]) -> set[int]:
+    """The pks of the rooms among ``profiles`` that ``is_owner`` gives ``persona``.
+
+    The rooms that keep no owner list yet are read together, so a page that lists a whole
+    building asks once, and nothing the next time.
+    """
+
+    def load(cold: list[int]) -> list[tuple[int, LocationOwnership]]:
+        rows = LocationOwnership.objects.filter(ended_at__isnull=True, room_profile_id__in=cold)
+        return [(row.room_profile_id, row) for row in rows]
+
+    fill_cold_lists(profiles, "cached_location_ownerships", load)
+    return {profile.pk for profile in profiles if is_owner(persona, profile.objectdb)}
 
 
 def tenancies_for(persona: Persona, room: DefaultObject) -> list[LocationTenancy]:
