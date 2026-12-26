@@ -14,7 +14,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionTargetType, TargetKind as ActionTargetKind
 from actions.factories import ActionTemplateFactory
@@ -66,7 +69,7 @@ from world.roster.factories import KinspersonFactory
 from world.scenes.block_services import create_block
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneParticipationFactory
-from world.scenes.models import BlockContactFlag, Interaction, PrecaptureConsentRequest
+from world.scenes.models import Block, BlockContactFlag, Interaction, PrecaptureConsentRequest
 from world.scenes.mute_services import set_mute
 from world.scenes.services import set_active_persona
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -75,11 +78,12 @@ from world.skills.models import TrainingAllocation
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import OrgPact, PactKind
 from world.societies.houses.pact_services import propose_betrothal
-from world.societies.models import OrgAppeal
+from world.societies.models import OrganizationMembershipOffer, OrgAppeal
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.worship.factories import WorshipDeclarationFactory, WorshippedBeingFactory
 
+HALL_OFFERS = "/api/societies/offers/"
 PACT_LINE = "pact propose The Lantern Guild to The Moth Club kind=Alliance"
 
 
@@ -405,6 +409,23 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             refusal="The Moth Club",
         )
 
+    def organization_invitation(self) -> Row:
+        lantern = OrganizationFactory(name="The Lantern Guild")
+        OrganizationMembershipFactory(organization=lantern, persona=face(self.ysmay), rank=1)
+
+        def shown() -> bool:
+            on_the_web = self.web_of(self.corvin).get(HALL_OFFERS).json()["results"]
+            typed = "invitation to join" in self.telnet(self.corvin, "accept")
+            self.assertEqual(bool(on_the_web), typed)
+            return typed
+
+        return Row(
+            ask=lambda: self.telnet(self.ysmay, "org invite Corvin in The Lantern Guild"),
+            written=OrganizationMembershipOffer.objects.exists,
+            shown=shown,
+            asked=self.corvin,
+        )
+
     # -- what must hold, for each row ---------------------------------------------------
 
     def block(self, row: Row) -> None:
@@ -436,6 +457,31 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
 
+    def test_a_page_of_poses_reads_the_blocks_once(self) -> None:
+        """Regression for #5846: the feed read the blocks again for each pose with a pick."""
+        self.proposed_resonance()
+        for number in (2, 3):
+            self.telnet(self.corvin, f"pose waits, {number}.")
+        poses = list(Interaction.objects.filter(persona=face(self.corvin)))
+        corvin = self.web_of(self.corvin)
+
+        def blocks_read() -> int:
+            flush_cache()
+            with CaptureQueriesContext(connection) as ran:
+                rows = corvin.get(f"/api/interactions/?scene={self.scene.pk}").json()["results"]
+            self.assertTrue(any(row["pending_picks"] for row in rows))
+            return sum(Block._meta.db_table in each["sql"] for each in ran.captured_queries)
+
+        counts = []
+        for pose in poses:
+            self.web_of(self.ysmay).post(
+                "/api/magic/pose-endorsements/",
+                {"interaction": pose.pk, "resonance": self.primal.pk},
+                format="json",
+            )
+            counts.append(blocks_read())
+        self.assertEqual(len(set(counts)), 1, counts)
+
     def test_a_refused_plea_posts_no_pose(self) -> None:
         """Regression for #5846: the room read the pose, and then she was refused."""
         row = self.sineating_plea()
@@ -451,6 +497,16 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         for told in (row.ask(), str(on_the_web.json())):
             self.assertIn("Corvin is not receptive.", told)
         self.assertFalse(Interaction.objects.filter(content=ENTREAT).exists())
+
+    def test_a_bare_answer_never_picks_a_nudge_that_is_not_listed(self) -> None:
+        """Regression for #5846: ``nudge accept`` let the charm of a blocked player take hold."""
+        row = self.held_nudge()
+        row.ask()
+        self.block(row)
+        told = self.telnet(self.corvin, "nudge accept")
+        self.assertNotIn("Charmed", told)
+        charmed = ConditionInstance.objects.get(target=self.corvin, condition__name="Charmed")
+        self.assertTrue(charmed.awaiting_consent)
 
     def test_a_nudge_from_before_the_block_can_still_be_accepted_by_name(self) -> None:
         row = self.held_nudge()
@@ -582,6 +638,25 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             )
         )
 
+    def test_an_application_across_a_block_waits_for_the_other_leaders(self) -> None:
+        """Regression for #5846. The leader who set the block was shown the application."""
+        guild = OrganizationFactory(name="The Lantern Guild")
+        for leader in (self.corvin, self.hobb):
+            OrganizationMembershipFactory(organization=guild, persona=face(leader), rank=1)
+        create_block(
+            blocker_account=self.account_of(self.corvin),
+            blocker_persona=face(self.corvin),
+            blocked_persona=face(self.ysmay),
+            reason="journey",
+            account_level=True,
+        )
+        self.telnet(self.ysmay, "org apply The Lantern Guild")
+        listed = {
+            who.key: len(self.web_of(who).get(HALL_OFFERS).json()["results"])
+            for who in (self.corvin, self.hobb, self.ysmay)
+        }
+        self.assertEqual(listed, {"Corvin": 0, "Hobb": 1, "Ysmay": 1})
+
     def test_a_refused_mentor_change_leaves_the_training_as_it_was(self) -> None:
         """Regression for #5846."""
         row = self.mentoring()
@@ -640,6 +715,7 @@ ROWS = (
     "proposed_resonance",
     "held_nudge",
     "pact_proposal",
+    "organization_invitation",
 )
 # A capture request stores no asker, so there is nothing to judge a waiting one against.
 ROWS_WITH_A_FILTERED_LIST = tuple(name for name in ROWS if name != "scene_capture_consent")

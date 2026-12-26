@@ -74,29 +74,45 @@ def appeals_hidden_from_members(
 ) -> set[int]:
     """The open appeals a block or IC mute keeps out of their reader's list (#5846).
 
-    ``memberships`` are the reader's own active ones, one per character for a player with
-    several. An appeal is hidden only when every one of them in its organization is closed
-    to the petitioner. An answered appeal stays, and so does the reader's own. The row
-    stands, so another leader is shown it and may answer it. Pass appeals with
-    ``petitioner_persona`` and memberships with ``persona`` selected.
+    An answered appeal stays. Pass appeals with ``petitioner_persona`` selected.
+    """
+    return asks_hidden_from_members(
+        (
+            (appeal.pk, appeal.organization_id, appeal.petitioner_persona)
+            for appeal in appeals
+            if appeal.state == OrgAppealState.OPEN
+        ),
+        memberships,
+    )
+
+
+def asks_hidden_from_members(
+    asks: Iterable[tuple[int, int, Persona]], memberships: Iterable[OrganizationMembership]
+) -> set[int]:
+    """What asks an organization for an answer and is kept from a reader by a block or mute.
+
+    Each ask is ``(id, the organization's id, the asker's face)``: an appeal, or an application
+    to join. ``memberships`` are the reader's own active ones, one per character for a player
+    with several, with ``persona`` selected. An ask is hidden only when every one of them in its
+    organization is closed to the asker. The reader's own stays. The row stands, so another
+    leader is shown it and may answer it.
     """
     from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
 
     held = list(memberships)
     own_sheets = {row.persona.character_sheet_id for row in held}
     readings = [
-        (appeal, row.persona)
-        for appeal in appeals
-        if appeal.state == OrgAppealState.OPEN
-        and appeal.petitioner_persona.character_sheet_id not in own_sheets
+        (pk, asker, row.persona)
+        for pk, organization_id, asker in asks
+        if asker.character_sheet_id not in own_sheets
         for row in held
-        if row.organization_id == appeal.organization_id
+        if row.organization_id == organization_id
     ]
     closed = closed_waiting_ids(
-        (index, appeal.petitioner_persona, face) for index, (appeal, face) in enumerate(readings)
+        (index, asker, face) for index, (_, asker, face) in enumerate(readings)
     )
-    shown = {appeal.pk for index, (appeal, _) in enumerate(readings) if index not in closed}
-    return {appeal.pk for appeal, _ in readings} - shown
+    shown = {pk for index, (pk, _, _) in enumerate(readings) if index not in closed}
+    return {pk for pk, _, _ in readings} - shown
 
 
 def lodge_appeal(

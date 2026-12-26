@@ -27,6 +27,7 @@ from world.societies.exceptions import (
     CannotDemoteError,
     CannotPromoteError,
     InvalidOrganizationPersonaError,
+    InviteeNotReceptiveError,
     NotAGenericOrganizationError,
     NotAuthorizedToInviteError,
     NotAuthorizedToKickError,
@@ -150,6 +151,7 @@ class OrgInviteAction(Action):
             NotAuthorizedToInviteError,
             AlreadyOrganizationMemberError,
             InvalidOrganizationPersonaError,
+            InviteeNotReceptiveError,
             OrganizationOfferPendingError,
             NotAGenericOrganizationError,
         ) as exc:
