@@ -483,7 +483,7 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   `RoomDecoration.source_item_instance`, `crafted_decoration_amenity`) lets a crafted
   `ItemInstance`'s `quality_tier` scale the placed amenity per ADR-0192, riding the shipped
   crafting substrate rather than a parallel path — furniture recipe *content* stays lore-repo
-  authored. See `docs/systems/INDEX.md`'s "Buildings" section.
+  authored. See `docs/systems/buildings.md`.
 - Estate-level aggregation — "ownership of all rooms in this area"
 - ~~Servant entity~~ — **built** (#2276 fetch, #2989 assignment + pampering
   ambience). No distinct entity was needed: the existing SERVANT
@@ -501,7 +501,7 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   cascade: staff/content-curated sale inventory only (mirrors `PropertyGrantProfile`'s
   shape), sink coin into a ward/crown `OrganizationTreasury`. **Deferred:** player-to-player
   resale (an owner listing their own building, `WareListing`-style) — a real follow-up once
-  the from-inventory loop is proven. See `docs/systems/INDEX.md`'s "Buildings" section.
+  the from-inventory loop is proven. See `docs/systems/buildings.md`.
 - Per-room stat application during scenes (events use room stats for
   bonuses) — partially covered: room-state now surfaces `decorations`/`comfort_level`
   (#2991) so decor is legible in scenes; the RP/prestige *consequence* of high comfort
