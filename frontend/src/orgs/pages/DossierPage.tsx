@@ -82,7 +82,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                   Rank {data.realm_rank} of {data.realm_cohort_size} polities of the realm
                 </>
               )}
-              {data.prestige_rank != null && <>prestige rank {data.prestige_rank}</>}
+              {data.prestige_rank != null && <>Prestige rank {data.prestige_rank}</>}
             </LabelParts>
           </p>
         </CardContent>
