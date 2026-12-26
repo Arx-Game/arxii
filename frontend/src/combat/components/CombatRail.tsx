@@ -114,7 +114,9 @@ export function CombatRail({
           </TabsList>
         )}
         <TabsContent value="turn" className="mt-2 min-h-0 flex-1 overflow-y-auto">
+          {/* Choices, the ready lock and duel answers belong to one character of the player. */}
           <CombatTurnPanel
+            key={characterId}
             encounterId={encounterId}
             characterId={characterId}
             characterSheetId={characterSheetId}

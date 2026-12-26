@@ -14,8 +14,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CastPosition, PositionTargetShape } from '@/actions/types';
 import { CombatPickContext } from '@/combat/combatPick';
+import { useAppSelector } from '@/store/hooks';
 
-/** Picks belong to one encounter: they clear when `encounterId` changes (fight end, new fight). */
+/**
+ * Picks belong to one encounter and one character: they clear when `encounterId` changes
+ * (fight end, new fight) and when the tab plays another character.
+ */
 export function CombatPickProvider({
   encounterId,
   children,
@@ -25,11 +29,12 @@ export function CombatPickProvider({
 }) {
   const [castPosition, setCastPosition] = useState<CastPosition>({});
   const [positionShape, setPositionShape] = useState<PositionTargetShape>('none');
+  const activeCharacter = useAppSelector((state) => state.game.active);
 
   useEffect(() => {
     setCastPosition({});
     setPositionShape('none');
-  }, [encounterId]);
+  }, [encounterId, activeCharacter]);
 
   const pickPosition = useCallback(
     (positionId: number): boolean => {

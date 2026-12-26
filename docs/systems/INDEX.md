@@ -10862,7 +10862,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     participants and opponents; encounter `held_positions` (`enemy_held_places`, the same for
     every viewer); scene `persona_positions[].square_x/square_y`.
   - Frontend: `BattleMap` (SVG) via `CombatTacticalMap`, mounted by `CombatMainMap` as the main
-    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. Detail in
+    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. A pick, and all that
+    `CombatTurnPanel` and the battle page's declaration form hold, belongs to one character and
+    starts afresh when the tab changes to another. Detail in
     `docs/systems/areas.md`, "The battle map drawing".
 - **The waiting strike (#4608, slice 3 of #4576) [BUILT & WIRED]:**
   - Declaration: `declare_await_opening(participant, technique, *, confirm_soulfray_risk)`
