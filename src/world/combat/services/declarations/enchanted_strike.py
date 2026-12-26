@@ -552,7 +552,7 @@ def resolve_enchanted_strike(
     display_name = technique_display_name(character, technique)
     cast_check = resolve_cast_check(character, technique)
     if cast_check is None or technique.action_template_id is None:
-        message = f"Your {display_name} cannot be cast into a Strike. You strike without it."
+        message = f"Your {display_name} cannot be cast into a Strike; you strike without it."
         transaction.on_commit(lambda: character.msg(message))
         landing = land_strike(participant, action, target, weapon, check_type)
         finish_strike(participant, action, outcome, weapon, target, landing)
@@ -591,7 +591,7 @@ def resolve_enchanted_strike(
     )
     if not use.confirmed or cast.landing is None or cast.enchantment is None:
         # Stopped before it went off: nothing paid, and the blow lands plain.
-        message = f"Your {display_name} falters before it can be cast. You strike without it."
+        message = f"Your {display_name} falters before it can be cast; you strike without it."
         transaction.on_commit(lambda: character.msg(message))
         landing = land_strike(participant, action, target, weapon, check_type)
         finish_strike(participant, action, outcome, weapon, target, landing)

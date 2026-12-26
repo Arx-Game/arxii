@@ -2188,7 +2188,7 @@ def _wake_roll_blocked(
         return None
     last = instance.last_resist_attempt_at
     if last is not None and (now - last).total_seconds() < FREEFORM_RESIST_COOLDOWN_SECONDS:
-        return "It is too soon to try to wake again."
+        return "You are still sunk too deep to try again."
     instance.last_resist_attempt_at = now
     instance.save(update_fields=["last_resist_attempt_at"])
     return None
@@ -2291,7 +2291,7 @@ def attempt_wake(
         return WakeResult(
             attempted=False,
             woke=False,
-            message="You are dying. You cannot wake yet.",
+            message="You are dying; your body cannot find its way back yet.",
         )
     now = timezone.now()
     character = character_sheet.character
@@ -2318,11 +2318,15 @@ def attempt_wake(
     # perform_check when the Endurance CheckType isn't authored.
     check_type = _ensure_endurance_check_type()
     if check_type is None:
-        return WakeResult(attempted=False, woke=False, message="You try to wake. Nothing happens.")
+        return WakeResult(
+            attempted=False, woke=False, message="You strain, but nothing answers the effort."
+        )
     result = perform_check_with_modifiers(character, check_type, target_difficulty=difficulty)
     if int(result.success_level) >= 0:
         return _wake_up(instance, character_sheet, destination_room)
-    return WakeResult(attempted=True, woke=False, message="You try to wake and fail.")
+    return WakeResult(
+        attempted=True, woke=False, message="Consciousness slips away from your grasp."
+    )
 
 
 def advance_surrounded(character_sheet: CharacterSheet | None, *, battle: Battle) -> bool:

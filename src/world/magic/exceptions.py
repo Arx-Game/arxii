@@ -17,7 +17,7 @@ class MagicError(Exception):
     exception types (#2386 tranche 4).
     """
 
-    user_message = "That did not work."
+    user_message = "An error occurred."
 
     def __init__(self, *args: object) -> None:
         super().__init__(*args)
@@ -55,7 +55,7 @@ class ResonanceInsufficient(MagicError):
 
 
 class AnchorCapExceeded(MagicError):
-    user_message = "This thread cannot grow any stronger than what it is tied to."
+    user_message = "This thread cannot grow beyond its anchor's strength."
 
 
 class LevelCapExceeded(AnchorCapExceeded):
@@ -67,13 +67,13 @@ class LevelCapExceeded(AnchorCapExceeded):
     Path stage).
     """
 
-    user_message = "This thread cannot grow any further at your character level."
+    user_message = "Your character level limits this thread's growth."
 
 
 class CreationThreadLevelTooHigh(MagicError):
     """A creation pick tried to start a thread at or past the first crossing (#4099)."""
 
-    user_message = "A thread cannot start at that high a level in character creation."
+    user_message = "Character creation cannot start a thread that deep."
 
 
 class XPInsufficient(MagicError):
@@ -241,11 +241,11 @@ class HedgeInaccessibleError(MagicError):
 
 
 class NoRitualConfigured(MagicError):
-    user_message = "You have not created an anima ritual yet."
+    user_message = "You don't have an anima ritual configured."
 
 
 class RitualCheckConfigMissing(MagicError):
-    user_message = "This ritual has no check set up yet."
+    user_message = "This ritual's check has not been configured."
 
 
 class RitualAlreadyPerformedThisScene(MagicError):
@@ -328,9 +328,9 @@ class CorruptionError(Exception):
 class ProtagonismLockedError(CorruptionError):
     """Raised when a service is invoked on a sheet that is mechanically locked from protagonism."""
 
-    user_message = "Corruption has locked this character, so they cannot do that."
+    user_message = "Character is currently locked from protagonism and cannot perform this action."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"Corruption has locked this character, so they cannot do that."},
+        {"Character is currently locked from protagonism and cannot perform this action."},
     )
 
 
@@ -372,11 +372,11 @@ class SoulTetherError(Exception):
 class AffinityGateError(SoulTetherError):
     """Raised when the proposed pairing fails the §3 affinity gates."""
 
-    user_message: str = "These two characters' affinities do not allow a Soul Tether."
+    user_message: str = "Affinity gate failed for Soul Tether formation."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "These two characters' affinities do not allow a Soul Tether.",
-            "The Sineater's strongest affinity must be Celestial or Primal.",
+            "Affinity gate failed for Soul Tether formation.",
+            "Sineater must be Celestial- or Primal-affinity primary.",
             "A Sinner needs some Abyss in her aura or corruption on a resonance.",
         },
     )
@@ -385,9 +385,9 @@ class AffinityGateError(SoulTetherError):
 class NoSoulTetherUnlockError(SoulTetherError):
     """Raised when the Sinner has not purchased the RELATIONSHIP_CAPSTONE ThreadWeavingUnlock."""
 
-    user_message: str = "The Sinner has not learned to weave relationship threads yet."
+    user_message: str = "Sinner has not unlocked Relationship Capstone thread weaving yet."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"The Sinner has not learned to weave relationship threads yet."},
+        {"Sinner has not unlocked Relationship Capstone thread weaving yet."},
     )
 
 
@@ -399,7 +399,7 @@ class SoulTetherFormationError(SoulTetherError):
         {
             "Soul Tether formation failed.",
             "Both characters must consent to forming a Soul Tether.",
-            "A Soul Tether already exists between these two characters.",
+            "An active Soul Tether already exists between these characters.",
             "You cannot form a Soul Tether between two characters you play.",
             "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
             "Cancel this ritual and begin again with one that is.",
@@ -410,14 +410,14 @@ class SoulTetherFormationError(SoulTetherError):
 class SineatingValidationError(SoulTetherError):
     """Raised when a Sineating request fails validation."""
 
-    user_message: str = "That Sineating cannot happen."
+    user_message: str = "Sineating request failed validation."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "That Sineating cannot happen.",
-            "These two characters have no Soul Tether.",
+            "Sineating request failed validation.",
+            "No active Soul Tether exists between these characters.",
             "Both characters must be in the same scene to perform Sineating.",
-            "The Sinner does not gain corruption from that resonance.",
-            "You cannot take on any more from this Sinner in this scene.",
+            "Resonance specified is not one the Sinner accrues.",
+            "Per-scene Sineating cap reached for this bond.",
             "No pending Sineating offer found.",
             "This offer expired because you are no longer in the same scene.",
             "Sineating has not been set up yet.",
@@ -434,15 +434,15 @@ class SineatingValidationError(SoulTetherError):
 class RescueValidationError(SoulTetherError):
     """Raised when rescue ritual gates fail."""
 
-    user_message: str = "That rescue ritual cannot be performed."
+    user_message: str = "Soul Tether rescue ritual failed validation."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "That rescue ritual cannot be performed.",
-            "Only a Sinner at corruption stage 3 or higher can be rescued.",
-            "This Soul Tether is not complete yet.",
-            "The Soul Tether is missing its resonance thread.",
+            "Soul Tether rescue ritual failed validation.",
+            "Sinner must be at corruption stage 3 or higher to be rescued.",
+            "Soul Tether bond is not fully formed.",
+            "Soul Tether bond is missing its resonance thread.",
             "Both characters must be in the same scene for the rescue ritual.",
-            "A rescue ritual was already performed for this Sinner in this scene.",
+            "Rescue ritual already performed for this Sinner this scene.",
             "Sineater has insufficient resonance for the ritual cost.",
         },
     )
@@ -467,15 +467,15 @@ class SineaterFallenError(SineatingValidationError, RescueValidationError):
 class StageAdvanceBonusError(SoulTetherError):
     """Raised when a stage-advance bonus offer resolution fails (Spec B §8.1)."""
 
-    user_message: str = "Your help was not added."
+    user_message: str = "Stage-advance bonus resolution failed."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Your help was not added.",
-            "There is no request for help with that ID.",
-            "You cannot commit more Hollow units than you have available.",
+            "Stage-advance bonus resolution failed.",
+            "No pending stage-advance offer found with that ID.",
+            "Units committed exceeds the maximum available Hollow.",
             "No pending stage-advance offer found.",
-            "That request for help expired before you answered.",
-            "That request for help expired because you are no longer in the same scene.",
+            "This stage-advance prompt expired before you could respond.",
+            "This stage-advance prompt expired; you are no longer in the same scene.",
         },
     )
 
@@ -488,7 +488,7 @@ class StageAdvanceBonusError(SoulTetherError):
 class RitualSessionError(Exception):
     """Base for ritual session lifecycle errors."""
 
-    user_message: str = "That did not work for this ritual."
+    user_message: str = "Ritual session operation failed."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(self, user_message: str | None = None) -> None:
@@ -522,12 +522,12 @@ class RitualFizzledError(RitualSessionError):
     The session and its pool are consumed — the rite happened, and it died.
     """
 
-    user_message = "The rite fails because its pool never held enough anima."
+    user_message = "The rite gutters and dies - the pool never held enough anima."
     SAFE_MESSAGES = frozenset({user_message})
 
 
 class RequiredReferenceMissingError(RitualSessionError):
-    user_message = "You have not made a choice that this ritual requires."
+    user_message = "A required choice was not provided."
     SAFE_MESSAGES = frozenset({user_message})
 
 
@@ -542,17 +542,17 @@ class NotInvitedError(RitualSessionError):
 
 
 class NotInitiatorError(RitualSessionError):
-    user_message = "Only the character who began this ritual can do that."
+    user_message = "Only the ritual's initiator can perform this action."
     SAFE_MESSAGES = frozenset({user_message})
 
 
 class BilateralRoleConflictError(RitualSessionError):
-    user_message = "Both of you chose the same role. Each participant must take a different role."
+    user_message = "Both participants chose the same role; the ritual requires distinct roles."
     SAFE_MESSAGES = frozenset({user_message})
 
 
 class ParticipantCountError(RitualSessionError):
-    user_message = "This ritual needs a different number of participants."
+    user_message = "The number of participants does not satisfy this ritual's requirements."
     SAFE_MESSAGES = frozenset({user_message})
 
 
@@ -622,12 +622,12 @@ class AudereMajoraPathError(AudereMajoraOfferError):
 class EntryFlourishOfferError(Exception):
     """Base for entry-flourish offer resolution failures."""
 
-    user_message: str = "Your entry flourish did not happen."
+    user_message: str = "Could not resolve the entry flourish."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset()
 
 
 class EntryFlourishOfferNotFoundError(EntryFlourishOfferError):
-    user_message = "You have no entry flourish waiting."
+    user_message = "No pending entry flourish offer found."
     SAFE_MESSAGES = frozenset({user_message})
 
 
@@ -710,7 +710,7 @@ class NoActiveTechniqueDraft(MagicError):
 class TechniqueDraftIncomplete(MagicError):
     """Raised when a required draft field is unset at draft_to_design time."""
 
-    user_message = "Some required fields in the draft are still empty."
+    user_message = "Draft is incomplete; some required fields are unset."
 
     def __init__(self, missing_fields: list[str]) -> None:
         self.missing_fields = list(missing_fields)
@@ -735,7 +735,7 @@ class TechniqueDraftMoraleRemovesNothing(TechniqueDraftIncomplete):
 
 
 class UnknownTechniqueVocab(MagicError):
-    user_message = "That gift, style, effect type, or restriction does not exist."
+    user_message = "Unknown technique vocabulary term (gift, style, effect type, or restriction)."
 
 
 class UnknownGift(UnknownTechniqueVocab):
@@ -778,7 +778,7 @@ class RelationshipBondNotOwned(MagicError):
     (``ThreadSerializer``) weave paths — the two relationship-kind anchors are the
     only ones whose owning row can belong to someone else's relationship."""
 
-    user_message = "You can only weave a thread on your own side of a relationship."
+    user_message = "That isn't your own relationship bond to weave a thread on."
 
 
 class RelationshipTierTooLow(MagicError):
@@ -837,7 +837,7 @@ class FacetNeededByFlourish(MagicError):
 class PortalAnchorStandingRequired(MagicError):
     """Raised when installing an anchor without owner or tenant standing."""
 
-    user_message = "Only the owner or a tenant can install a portal anchor here."
+    user_message = "You don't have standing to install a portal anchor here."
 
 
 class PortalAnchorKindAlreadyInstalled(MagicError):
@@ -855,7 +855,7 @@ class PortalAnchorFundsInsufficient(MagicError):
 class PortalAnchorDissolveNotAllowed(MagicError):
     """Raised when dissolving an anchor without owner standing (owner-gated, #2222)."""
 
-    user_message = "Only the owner can dissolve this anchor."
+    user_message = "You don't have standing to dissolve this anchor."
 
 
 # ---------------------------------------------------------------------------
@@ -1136,7 +1136,7 @@ class ThreadAnchorTakenError(ThreadResonanceChangeError):
     with the default message. Nothing moved either way.
     """
 
-    user_message = "Another thread has just taken that place. Look at your threads again."
+    user_message = "Another thread has just taken that place; look at your threads again."
 
     def __init__(self, user_message: str | None = None) -> None:
         super().__init__(user_message or ThreadAnchorTakenError.user_message)

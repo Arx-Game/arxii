@@ -42,9 +42,9 @@ def _narrate_upkeep_lapse(inst: ConditionInstance, encounter: CombatEncounter) -
     names = presented_names([payer, bearer])
     audience = audience_of_standing_effect(inst)
     if payer.pk == bearer.pk:
-        narrate_privately(payer, f"You cannot sustain {ward}. It lapses.")
+        narrate_privately(payer, f"You cannot sustain {ward}; it lapses.")
     else:
-        narrate_privately(payer, f"You cannot sustain {ward} on {names[bearer.pk]}. It lapses.")
+        narrate_privately(payer, f"You cannot sustain {ward} on {names[bearer.pk]}; it lapses.")
         whose = f"{names[payer.pk]}'s" if may_read_caster(audience, bearer) else "The"
         narrate_privately(bearer, f"{whose} {ward} over you lapses.")
     _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)

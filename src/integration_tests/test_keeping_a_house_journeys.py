@@ -578,7 +578,7 @@ class OpeningAPortal(JourneyCase):
             self.telnet(self.ysmay, "portal/install Looking-glass=a glass"),
         )
         self.assertIn(
-            "Only the owner or a tenant can install a portal anchor here.",
+            "You don't have standing to install a portal anchor here.",
             self.telnet(self.hobb, "portal/install Mirror=a tall silvered mirror"),
         )
         self.assertEqual(self.anchors(), [])
@@ -610,7 +610,7 @@ class OpeningAPortal(JourneyCase):
 
         # Clearing an anchor is the owner's; a tenant furnished it and may not.
         self.assertIn(
-            "Only the owner can dissolve this anchor.",
+            "You don't have standing to dissolve this anchor.",
             self.telnet(self.ysmay, "portal/dissolve Mirror"),
         )
         LocationOwnershipFactory(
@@ -643,7 +643,7 @@ class OpeningAPortal(JourneyCase):
         )
         self.assertEqual(
             install(self.hobb, kind_id=self.mirror.pk, name="a mirror"),
-            "Only the owner or a tenant can install a portal anchor here.",
+            "You don't have standing to install a portal anchor here.",
         )
         self.assertEqual(
             install(self.ysmay, kind_id=self.mirror.pk, name="a tall silvered mirror"),
@@ -665,7 +665,7 @@ class OpeningAPortal(JourneyCase):
         self.assertEqual(self.anchors(), [well])
         self.assertEqual(
             dissolve(self.hobb, anchor_id=well.pk),
-            "Only the owner can dissolve this anchor.",
+            "You don't have standing to dissolve this anchor.",
         )
         self.assertEqual(dissolve(self.ysmay), "a stone well dissolves.")
         self.assertEqual(self.anchors(), [])

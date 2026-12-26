@@ -31,7 +31,7 @@ class SanctumProgressionError(ValueError):
 
 
 class SanctumUpgradeMissingInstanceError(SanctumProgressionError):
-    user_message = "This room has no Sanctum to upgrade."
+    user_message = "Cannot upgrade — no Sanctum is installed in this room."
 
 
 class SanctumUpgradeKindMismatchError(SanctumProgressionError):

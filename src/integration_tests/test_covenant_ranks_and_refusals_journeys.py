@@ -81,7 +81,7 @@ from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping
 ROLES_URL = "/api/covenants/character-roles/"
 RANKS_URL = "/api/covenants/ranks/"
 # The sentences are the game's own, as the issue quotes them.
-SECONDARY_ONLY = "A minor member can engage a vow only as a secondary vow."
+SECONDARY_ONLY = "A minor member's vow only ever burns in the secondary lane."
 KEEP_A_MANAGER = "The covenant must keep at least one member who can manage ranks."
 ONE_CHAMPION = "Only one Champion can be engaged at a time. Ask the other one to disengage first."
 ONE_COMMANDER = (

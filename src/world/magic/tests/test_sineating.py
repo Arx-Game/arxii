@@ -228,7 +228,9 @@ class SineatingPleaTests(SineatingCase):
         # Both directional rows carry the tether flag; only the Sinner's own side may plead.
         with self.assertRaises(SineatingValidationError) as ctx:
             request_sineating(self.sineater, self.sinner, 2)
-        self.assertEqual(ctx.exception.user_message, "These two characters have no Soul Tether.")
+        self.assertEqual(
+            ctx.exception.user_message, "No active Soul Tether exists between these characters."
+        )
         self.assertFalse(SineatingPendingOffer.objects.exists())
 
     def test_one_account_playing_both_sides_can_neither_plead_nor_perform(self) -> None:

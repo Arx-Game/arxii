@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import PullActionContext
 
 PULLED_LINE = "You pull {count} thread{s} for defense."
-NOTHING_LINE = "You have no other thread to pull for defense."
+NOTHING_LINE = "Your defensive pull finds no thread that is not already working for you."
 
 
 def auto_pull_for_defense(

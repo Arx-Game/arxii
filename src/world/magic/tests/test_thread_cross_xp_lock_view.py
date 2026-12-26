@@ -184,9 +184,7 @@ class CrossXPLockViewTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         # DRF raises ValidationError with a string → response.data is a list of ErrorDetails
-        self.assertIn(
-            "This thread cannot grow any stronger than what it is tied to.", response.data
-        )
+        self.assertIn("This thread cannot grow beyond its anchor's strength.", response.data)
 
     def test_invalid_imbue_amount_returns_400_when_boundary_at_or_below_level(self) -> None:
         """Boundary at or below thread.level → 400."""

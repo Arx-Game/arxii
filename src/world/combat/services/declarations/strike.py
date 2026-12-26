@@ -1064,7 +1064,7 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
     weapon = _weapon_of(action)
     check_type = strike_check_type(weapon)
     if check_type is None:
-        message = f"You cannot strike yet. The {weapon.check_type_name} check is not set up."
+        message = f"Your strike falters: {weapon.check_type_name} is not set up yet."
         transaction.on_commit(lambda: character.msg(message))
         return outcome
     if not strike_reaches(character, weapon, target):

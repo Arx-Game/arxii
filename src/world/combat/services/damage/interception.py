@@ -1146,7 +1146,7 @@ def _redirect_to_opponent(  # noqa: PLR0913 - the blow, where it goes and who sa
     )
     broadcast_action_outcome(
         encounter=encounter,
-        narration=f"{interposer_label} hurls the blow back. It slams into {opponent.name}!",
+        narration=f"{interposer_label} hurls the blow back — it slams into {opponent.name}!",
         audience=audience,
         unattributed_narration=f"The blow turns back and slams into {opponent.name}.",
     )

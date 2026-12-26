@@ -79,7 +79,7 @@ class PerformRitualActionPoolGateTests(TestCase):
         action = PerformRitualAction()
         result = action.run(self.character, ritual=self.ritual)
         self.assertFalse(result.success)
-        self.assertIn("pool never held enough anima", result.message)
+        self.assertIn("gutters", result.message)
         # The pool was still consumed — the rite happened, and it died.
         self.anima.refresh_from_db()
         self.assertEqual(self.anima.current, 0)

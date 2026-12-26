@@ -120,7 +120,7 @@ NOT_IN_HER_AURA = (
     "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
     "Cancel this ritual and begin again with one that is."
 )
-NO_CHOICE = "You have not made a choice that this ritual requires."
+NO_CHOICE = "A required choice was not provided."
 #: The field types the web client can draw (``frontend/src/rituals/components/fields/index.ts``).
 DRAWN_TYPES = {
     "text",
@@ -768,7 +768,7 @@ class SwearingACovenant(_SeededRituals):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(
             response.json()["detail"],
-            "This ritual needs a different number of participants.",
+            "The number of participants does not satisfy this ritual's requirements.",
         )
         self.assertFalse(RitualSession.objects.exists())
 
@@ -1030,7 +1030,7 @@ class BindingASoulTether(_SeededRituals):
             refused = self._ask_the_rescue_route(self.wren, scene)
             self.assertEqual(refused.status_code, 400, refused.content)
             told.append(refused.json())
-        self.assertEqual(told, [["These two characters have no Soul Tether."]] * 2)
+        self.assertEqual(told, [["No active Soul Tether exists between these characters."]] * 2)
 
 
 @tag("regression")

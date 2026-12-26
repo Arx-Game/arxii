@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 MSG_UNKNOWN_TECHNIQUE = "You know no technique by that name that brings anything into a fight."
 MSG_UNKNOWN_OPTION = "That technique cannot bring that."
-MSG_BEING_TAKES_NO_COMPANION = "A being comes on its own. Do not choose a companion for it."
+MSG_BEING_TAKES_NO_COMPANION = "A being comes on its own; it takes no companion."
 MSG_NOT_YOUR_COMPANION = "That is not one of your companions of that kind."
 
 

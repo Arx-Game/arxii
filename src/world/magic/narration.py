@@ -68,10 +68,8 @@ def render_vague_cast_narration(effect_line: str = "") -> str:
     Naming either party here would collapse this tier into the full one.
     """
     if effect_line:
-        return (
-            f"{effect_line.rstrip('.')}. Someone is working magic, though you cannot tell by whom."
-        )
-    return "Someone is working magic here, though you cannot tell by whom."
+        return f"{effect_line.rstrip('.')} — a working, though you cannot tell by whom."
+    return "Something is being worked here — you cannot tell by whom."
 
 
 def signature_clause(snippet: str | None) -> str:
