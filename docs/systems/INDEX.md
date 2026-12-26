@@ -5123,8 +5123,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.
-  - `create_scene_in_room(room, *, name, privacy_mode, event=None)` (`place_services.py`, #5753) —
-    the one creator of a scene held in a room; announces it to the room when it commits.
+  - `create_scene_in_room(room, *, name, privacy_mode, event=None, by_account=None)`
+    (`place_services.py`, #5753) — the one creator of a scene held in a room; announces it to the
+    room when it commits, on the web and on telnet.
   - `ensure_scene_for_location(room, privacy_mode=None)` (`place_services.py`) — find-or-create the
     active scene for a room. Returns the existing active scene unchanged (caller's `privacy_mode`
     ignored on reuse); when creating, derives `privacy_mode` from the room when omitted —

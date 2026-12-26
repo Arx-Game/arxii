@@ -18,6 +18,7 @@ from world.combat.constants import ClashResolution, EncounterOutcome
 from world.magic.narration import (
     fill_narration_placeholders,
     power_outcome_clause,
+    render_unattributed_cast_narration,
     signature_clause,
 )
 from world.scenes.constants import InteractionMode, InteractionVisibility
@@ -589,6 +590,7 @@ def render_unattributed_action_narration(
     outcome: ActionOutcome,
     target_opponent_id: int | None = None,
     opponent_labels: dict[int, str] | None = None,
+    landed_without_damage: bool = False,
 ) -> str:
     """Render what a concealed action *did*, with nothing that names who did it (#2734).
 
@@ -613,6 +615,7 @@ def render_unattributed_action_narration(
         "Corvin is struck for 6 damage and Wyrm for 11 damage."
         "Corvin is struck for 40 damage, defeating them."
         "Something lashes at Corvin and misses."
+        "Something takes hold of Corvin." (``landed_without_damage``, as in a scene)
     """
     from world.combat.types import OpponentDamageResult  # noqa: PLC0415
 
@@ -628,6 +631,8 @@ def render_unattributed_action_narration(
     wounds = [ct.name for c in outcome.damage_consequences for ct in c.wounds_applied]
 
     if total_damage <= 0 and not wounds:
+        if landed_without_damage:
+            return render_unattributed_cast_narration(target_label)
         return f"Something lashes at {target_label} and misses."
 
     split = _damage_by_opponent(
