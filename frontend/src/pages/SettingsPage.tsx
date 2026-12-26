@@ -26,7 +26,8 @@ function VisibilityPreferences() {
               <p className="text-sm text-muted-foreground">
                 When on, you don&apos;t appear in <code>where</code>/<code>who</code> and can&apos;t
                 be paged except by your allowlist. OOC messages, missions, and channels work as
-                usual. People in the same room still see you.
+                usual. People in the same room still see you. This applies only to the character you
+                are playing now.
               </p>
             </div>
             <Switch

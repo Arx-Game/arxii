@@ -7,6 +7,7 @@ import { useThreads, useThreadHubSummary, useCharacterResonances } from '../quer
 import { ResonanceBalanceCard } from '../components/threads/ResonanceBalanceCard';
 import { ThreadCard } from '../components/threads/ThreadCard';
 import { WeaveThreadWizard } from '../components/threads/WeaveThreadWizard';
+import { TARGET_KIND_LABELS } from '../targetKinds';
 import type { Thread, TargetKind } from '../types';
 
 /**
@@ -75,7 +76,9 @@ export function ThreadHubPage() {
       <div className="space-y-6">
         {nonEmptyKinds.map((kind) => (
           <div key={kind}>
-            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{kind}</h2>
+            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">
+              {TARGET_KIND_LABELS[kind]}
+            </h2>
             <div className="space-y-2">
               {threadsByKind[kind].map((thread) =>
                 summary ? (

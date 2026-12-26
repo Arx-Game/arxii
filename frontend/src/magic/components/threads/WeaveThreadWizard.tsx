@@ -38,6 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCharacterResonances, useWeaveThread } from '../../queries';
 import type { CharacterResonance, TargetKind, ThreadHubSummary } from '../../types';
+import { TARGET_KIND_LABELS } from '../../targetKinds';
 import { apiFetch } from '@/evennia_replacements/api';
 import { listMyTies } from '@/relationships/api';
 
@@ -76,14 +77,14 @@ interface KindMeta {
 }
 
 const KIND_META: Record<string, KindMeta> = {
-  TRAIT: { label: 'Trait', supported: true },
-  TECHNIQUE: { label: 'Technique', supported: true },
-  FACET: { label: 'Facet', supported: true },
-  SANCTUM: { label: 'Sanctum', supported: true },
-  COVENANT_ROLE: { label: 'Covenant Role', supported: true },
-  RELATIONSHIP_TRACK: { label: 'Relationship Track', supported: true },
+  TRAIT: { label: TARGET_KIND_LABELS.TRAIT, supported: true },
+  TECHNIQUE: { label: TARGET_KIND_LABELS.TECHNIQUE, supported: true },
+  FACET: { label: TARGET_KIND_LABELS.FACET, supported: true },
+  SANCTUM: { label: TARGET_KIND_LABELS.SANCTUM, supported: true },
+  COVENANT_ROLE: { label: TARGET_KIND_LABELS.COVENANT_ROLE, supported: true },
+  RELATIONSHIP_TRACK: { label: TARGET_KIND_LABELS.RELATIONSHIP_TRACK, supported: true },
   RELATIONSHIP_CAPSTONE: {
-    label: 'Relationship Capstone',
+    label: TARGET_KIND_LABELS.RELATIONSHIP_CAPSTONE,
     supported: false,
     unsupportedNote: 'Not yet available.',
   },
