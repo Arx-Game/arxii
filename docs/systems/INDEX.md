@@ -10802,7 +10802,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     (`notify_encounter_changed`, `notify_encounter_changed_on_commit`,
     `notify_room_encounters_on_commit`) sends the slim `combat_encounter_state` WS ping
     (`CombatEncounterStatePayload`) after `resolve_round` and after any move commits; the
-    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter.
+    client (`hooks/handleCombatEncounterStatePayload.ts`) refetches that encounter. A round's
+    result lines ask for the same read, and `combat/encounterRefresh.ts` turns the burst into
+    one: a new frame that reads the encounter goes through it, never `invalidateQueries`.
   - PC hop budget: `world/combat/services/movement_budget.py` (`active_combat_participant`,
     `hops_for`, `hops_left`, `spend_combat_hop`), `CombatParticipant.hops_used` reset in
     `begin_declaration_phase`, gated by `CombatMovementPrerequisite` on
