@@ -3390,7 +3390,7 @@ captor org, freed by escape, rescue, ransom, or release. #1500 reframes ransom a
 Getting a building, laying out and furnishing its rooms, and keeping it in condition. Code in
 `src/world/buildings/`.
 
-- Main entry points: `hand_over_building` (every way a character is given a building) and the
+- Main entry points: `hand_over_building` (a building built, granted or bought) and the
   `room` telnet command.
 - See [buildings.md](buildings.md).
 

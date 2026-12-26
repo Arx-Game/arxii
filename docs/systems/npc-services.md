@@ -24,7 +24,7 @@ member with the builder permission places or removes one (`functionary place/rem
 list them.
 
 A building kind can keep a baseline crew: `ensure_staffing_for_building` (`staffing.py`) fills the
-entry room from the kind's `StaffingProfile` when the building activates, and a weekly sweep
+entry room from the kind's `StaffingProfile` when a granted property is activated, and a weekly sweep
 refills vacated slots with a new nameless worker. To stop a slot refilling, delete the profile
 line, not the placement. `instantiation.py` mints a real identity (name, character, persona) when
 a player engages a nameless functionary.
@@ -42,7 +42,8 @@ the stub in `effects.py`), and the asset promotion and asset task kinds (assets)
 ### One interaction
 
 The state lives in the Django session (web) and is not stored in a table. A character has one
-conversation at a time, and `start` replaces the one that character left. `start_interaction`,
+conversation at a time: on the web `start` replaces the one that character left, and on telnet
+`hire` refuses until `hire end`. `start_interaction`,
 `available_offers`, `resolve_offer`, `end_interaction` (`services.py`) are the steps.
 
 - Starting rapport is `NPCRole.default_rapport_starting_value` plus the stored `NPCStanding`
@@ -53,11 +54,12 @@ conversation at a time, and `start` replaces the one that character left. `start
   stays open.
 - A final offer does **not** roll the offer's check. A handler that needs a roll makes it itself
   (clue reveal and court grant do).
-- A handler that refuses returns a message, not an exception. The AP charge and the cooldown have
-  then already happened. So TRAIN and skill course offers must keep `ap_cost` at 0 and charge
-  inside the handler, after every refusal.
+- Most handlers refuse by returning a message, and the AP charge, cooldown or rapport change
+  still applies. A handler that raises (mission, permit) rolls everything back. So TRAIN and
+  skill course offers must keep `ap_cost` at 0 and charge inside the handler, after every
+  refusal.
 - A non-final choice adds its rapport to the lasting `NPCStanding.affection` after its effect
-  succeeds; a refused offer moves nothing. `end_interaction` writes no affection, it only makes
+  succeeds. `end_interaction` writes no affection, it only makes
   sure the row exists. A nameless functionary has no standing row.
 - `missions_offered_by` asks the eligibility rule for many roles at once, for a list that sends
   a character to them (`mission opportunities`).
@@ -151,7 +153,8 @@ creates a new one, and joining a Tradition that still has teachers removes the
 `traditionless-drawback` distinctions. `leave_tradition` re-applies the self-taught drawback; no
 player action calls it yet. Techniques already learned are never taken away.
 
-**Seeds** (`npc_services/seeds.py`): the librarian, registrar and generalist trainer roles. NPC
+**Seeds** (`npc_services/seeds.py`): the builders guild clerk, librarian, registrar and generalist
+trainer roles. NPC
 roles are content, so these look the role up and invent sample rows only when sample content is on.
 
 ## Standing, disposition and allegiance
@@ -159,8 +162,8 @@ roles are content, so these look the role up and invent sample rows only when sa
 - `NPCStanding` is durable affection per (PC persona, NPC persona). `adjust_npc_affection` is the
   atomic accumulate. A social action against an NPC with a persona adds to it by success level
   (`apply_social_disposition_delta`); this path only warms.
-- A mook with no persona has a session or scene value (`ephemeral_disposition.py`), lost at the
-  end (ADR-0058). The social path does not write it.
+- `ephemeral_disposition.py` holds a session store for the disposition of a mook with no persona
+  (ADR-0058). It is built, and nothing reads or writes it yet.
 - `NPCStanding` also carries petition debt and a failed-petition streak (`incur_npc_debt`,
   `outstanding_debt`, `record_petition_outcome`).
 - `PersonalityTrait` and `NpcPreference` are an NPC's likes and dislikes; `preference_modifier`
@@ -188,14 +191,16 @@ most one record; the two combat reasons cite their combat action or the scene; t
 cites the scene; a stake cites its resolution. A reason never rests on free text.
 
 `author_npc_regard` is the GM authoring door. It sets the value directly, records one event for
-the net change with no cap, and does not mirror onto the PC or re-check beats.
+the net change for a persona target (an organization or society target records none), with no
+cap, and does not mirror onto the PC or re-check beats.
 `is_bond_story_vital` derives "story vital" from the size of the value and
 `story_vital_threshold`; there is no stored flag.
 
 ## Summonses
 
-`OfferSummons` is an offer directed at a persona (`summons.py`). A refused or expired summons
-drops affection and can fire an escalation; accepting resets the streak.
+`OfferSummons` is an offer directed at a persona (`summons.py`). For a Court's role, a refused or expired
+summons drops affection and can fire an escalation, and accepting resets the streak. Other roles
+record only the status.
 
 ## Endpoints
 
@@ -204,7 +209,7 @@ Under `/api/npc-services/`:
 | Path | Who |
 |---|---|
 | `standings/`, `roles/`, `offers/`, `cooldowns/`, `permit-details/`, `clue-details/`, `mission-details/`, `staffing-profiles/`, `staffing-lines/`, `lifecycle/` | staff |
-| `reaction-lines/` | GMs and staff |
+| `reaction-lines/` | staff |
 | `personality-traits/` | GMs, Guides and staff, read only |
 | `interactions/{start,resolve,end}/` | any signed-in player, as their acting character; one interaction per character |
 | `summons/` | GMs and staff create and see all; a player lists and answers their own |
@@ -250,7 +255,7 @@ standing test and no concealment test. Each listener reads the name of the face 
 
 `expel <character>` is an out-of-character safety valve. It cannot be resisted: no check, whatever
 the target's power. Only the room owner may use it. A servant on duty is named as the escort, and
-does nothing more. The target is moved through the first exit by key order and an `ExpulsionBar`
+does nothing more. The target is moved through the first exit by key order (in a building, an exit that leaves it comes first) and an `ExpulsionBar`
 is written for that room and **character**, keeping the face seen. `expel/lift` finds the bar by
 that face's name, whatever is worn now.
 

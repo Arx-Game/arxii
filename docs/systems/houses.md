@@ -210,8 +210,8 @@ MOST_POWERFUL_GIFTED plug. `HousesServiceError.user_message` on refusals.
 `can_administer_domain(persona, domain)` decides who may run a domain: a leader
 (`is_org_leader`, a rank with `can_manage_ranks`) of the owning organization, or
 the holder of its `domain-steward` office. The actions are in
-`actions/definitions/domains.py`, and telnet reaches them with `domain <verb>`
-(`CmdDomain`). `holding`, `improve`, `transfer`, `offices` and `stature` use the
+`actions/definitions/domains.py`, and telnet (`CmdDomain`, `domain <verb>`)
+reaches all but the garrison actions. `holding`, `improve`, `transfer`, `offices` and `stature` use the
 rule above. `appoint` and `vacate` require a leader, so a steward cannot hand the
 office on. The garrison actions use the rule above.
 
@@ -234,9 +234,9 @@ A `DomainCrisis` hangs on a domain or on an organization, never both, and
   through `POST /api/societies/organizations/{id}/crisis-option/`. A MISSION
   option mints the mission for the chooser's character.
 - An opportunity expires after `OPPORTUNITY_LIFETIME_DAYS`, chosen or not.
-- Seizing an opportunity pays through `apply_crisis_boon`. The owning house gains
-  prosperity from its own domain's opportunity. Any other seizure pays coppers
-  into the acting organization's treasury.
+- Only a spy's exploit pays through `apply_crisis_boon`; choosing an option pays no boon. The
+  owning house gains prosperity when it exploits its own domain's opportunity, and any other
+  exploit pays coppers into the acting organization's treasury.
 - An open threat on an organization cuts its stream income
   (`org_crisis_income_factor`). A threat on a domain cuts `income_multiplier`.
 

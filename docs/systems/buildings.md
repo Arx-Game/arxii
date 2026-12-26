@@ -14,7 +14,7 @@ mothballed, listing and so on) are in the
 There are three routes: a permit and a construction project (`activate_permit`, then
 `complete_building_construction`), a property grant (`grant_property_house`) and the purchase
 of a listing (`purchase_building`). All three end in `hand_over_building`
-(`handover_services.py`), the one place a character is given a building.
+(`handover_services.py`). An estate transfer and ship construction set the owner their own way.
 
 It moves the deed (`LocationOwnership` of the area, which every building command checks) and
 `Building.owner_persona` (which upkeep and dwelling prestige read) together, ending any earlier
@@ -46,8 +46,8 @@ staff publish or move a room there (`open_waiting_ways_in`).
   materials to `BuildingMaterial` rows, destroys those items through
   `destroy_consumed_item_instance` (preserved, because the contribution protects them), and
   creates one entry room. A second call for the same project returns the existing building.
-- `MaterialLoreEffect` is a staff-authored table that gives a material a special property. No
-  code reads it yet. `contribution_value_for_construction` values a material by its price and
+- `MaterialLoreEffect` is a staff-authored table that gives a material a special property.
+  `Building.computed_stats()` sums it, and nothing calls that yet. `contribution_value_for_construction` values a material by its price and
   `lore_value`, but the project framework does not call it yet (`add_contribution` counts one
   progress per item).
 
@@ -118,7 +118,7 @@ Each kind is registered in `buildings/apps.py` and applies once, guarded by `app
 | `INTERIOR_DESIGN` | applies a staff-authored polish `ProjectTemplate` to the building or a room | `room/decorate` |
 | `BUILDING_RENOVATION` | points the building at another `BuildingKind` | `room/renovate` (bare lists the kinds) |
 | `BUILDING_ACTIVATION` | brings a granted house to life | `start_building_activation` action |
-| `BUILDING_PREPARATION` | raises condition one tier above normal | `room/prepare` |
+| `BUILDING_PREPARATION` | raises condition one tier, above Excellent | `room/prepare` |
 | `FORTIFICATION_UPGRADE` | raises `fortification_level` | ship hull upgrades only |
 | `BUILDING_UPGRADE` | raises `target_size` and re-copies the space budget | no action yet |
 
@@ -147,7 +147,8 @@ weekly task `buildings.weekly_upkeep` walks every building:
 Missed upkeep never touches polish or feature rows. `set_condition_tier` is the path for moving
 an existing building's tier, because it also stamps the time and recomputes prestige.
 
-Recovery is in `condition_services.py`, and each refusal is a `ConditionServiceError`:
+Recovery is in `condition_services.py`, and each refusal is a `ConditionServiceError`, except too little coin,
+which raises `ValidationError`:
 
 - `settle_upkeep_arrears` pays what is owed.
 - `refurbish_building` buys the building back to Excellent. Arrears must be settled.
@@ -205,7 +206,7 @@ Every write goes through action dispatch. `/api/buildings/` is read-only:
 | Endpoint | Who | Returns |
 |---|---|---|
 | `manager/<building_id>/` | the owner or a trustee | rooms, exits, budget, floors, tenancies |
-| `manager/for-room/<room_id>/` | any signed-in character | building id and permission flags only |
+| `manager/for-room/<room_id>/` | any signed-in character | building id, permission flags, the room's Visitor's Entries and the resident's own room controls |
 | `manager/room/<room_id>/comfort/` | the owner or a trustee | exposure per axis, comfort level, placed and placeable fixtures |
 | `room-size-tiers/`, `decoration-templates/`, `building-kinds/` | signed in | catalogs |
 | `architectural-styles/` | signed in | only the styles the acting character can build |
