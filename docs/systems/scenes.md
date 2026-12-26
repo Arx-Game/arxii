@@ -2641,8 +2641,8 @@ stored, so its answer goes out with no `reply_to`.
   somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
   answered line keeps its own holder in the child thread, so table talk about a pose to the room
   can be answered at the table. A mutter or a private emit that was answered before this rule
-  sits in a thread of its scene; its next answer moves it to a thread of its own party, and the
-  old public answers stay where they are.
+  sits in a thread of its scene. It stays there with its old public answers, and each new answer
+  opens a child thread for its own party.
 
 A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
 not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
