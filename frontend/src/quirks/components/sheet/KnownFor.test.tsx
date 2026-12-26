@@ -73,7 +73,7 @@ const PRIVATE = {
 } as const;
 
 const QUIRKS: CharacterSheetQuirk[] = [
-  { id: 11, kind: 'like', name: 'Risking herself', description: '', status: 'active', ...PRIVATE },
+  makeQuirk({ id: 11, name: 'Risking herself' }),
   makeQuirk({
     id: 13,
     kind: 'struggle',
@@ -83,15 +83,13 @@ const QUIRKS: CharacterSheetQuirk[] = [
     public_reach: 'rumor',
     secret_level: 2,
   }),
-  {
+  makeQuirk({
     id: 14,
     kind: 'struggle',
     name: 'Being told to wait',
-    description: '',
     status: 'hidden',
-    ...PRIVATE,
     is_shareable: true,
-  },
+  }),
 ];
 
 const GOALS: CharacterSheetGoal[] = [

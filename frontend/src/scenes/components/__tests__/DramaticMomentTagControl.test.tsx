@@ -74,7 +74,13 @@ vi.mock('../PoseUnitDetailPanel', () => ({
 // ---------------------------------------------------------------------------
 
 function scenePose(overrides: Partial<Interaction> = {}): Interaction {
-  return makeInteraction({ id: 42, scene: 5, ...overrides });
+  return makeInteraction({
+    id: 42,
+    scene: 5,
+    content: 'She steps forward boldly.',
+    dramatic_moment_tags: [],
+    ...overrides,
+  });
 }
 
 function Wrapper({ children }: { children: React.ReactNode }) {

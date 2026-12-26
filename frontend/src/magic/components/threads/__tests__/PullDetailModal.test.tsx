@@ -47,7 +47,6 @@ function facetThread(overrides: Partial<Thread> = {}): Thread {
   return makeThread({
     target_kind: 'FACET',
     name: 'Tidal Surge',
-    display_name: overrides.name ?? 'Tidal Surge',
     ...overrides,
   });
 }

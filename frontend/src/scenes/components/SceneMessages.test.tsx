@@ -6,6 +6,7 @@ import { store } from '@/store/store';
 import * as api from '@/evennia_replacements/api';
 import { SceneMessages } from './SceneMessages';
 import { makeInteraction } from '@/test/utils/interactionFixtures';
+import type { Interaction } from '../types';
 
 // Stub PoseUnitDetailPanel to avoid combat query mocks in this test file.
 vi.mock('./PoseUnitDetailPanel', () => ({
@@ -23,6 +24,11 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** A spoken row of the feed. */
+function said(overrides: Partial<Interaction> = {}): Interaction {
+  return makeInteraction({ mode: 'say', ...overrides });
+}
+
 describe('SceneMessages', () => {
   // Regression for #5403. Expanding hidden poses asked a URL that does not exist and,
   // had it answered, showed nothing.
@@ -31,7 +37,7 @@ describe('SceneMessages', () => {
       url === '/api/interactions/5/'
         ? new Response(
             JSON.stringify(
-              makeInteraction({
+              said({
                 id: 5,
                 content: 'The muted words',
                 line: 'Alice says, "The muted words"',
@@ -45,7 +51,7 @@ describe('SceneMessages', () => {
         <SceneMessages
           sceneId="1"
           filteredInteractions={[
-            makeInteraction({ id: 5, content: '', line: 'Alice says, ""', is_muted: true }),
+            said({ id: 5, content: '', line: 'Alice says, ""', is_muted: true }),
           ]}
         />
       </Wrapper>
@@ -62,8 +68,8 @@ describe('SceneMessages', () => {
 
   it('renders filtered interactions when provided', () => {
     const interactions = [
-      makeInteraction({ content: 'First message' }),
-      makeInteraction({ id: 2, content: 'Second message', persona: { id: 20, name: 'Bob' } }),
+      said({ content: 'First message' }),
+      said({ id: 2, content: 'Second message', persona: { id: 20, name: 'Bob' } }),
     ];
 
     render(
@@ -78,7 +84,7 @@ describe('SceneMessages', () => {
 
   it('collapses ACTION rows that are linked to a POSE via action_links', () => {
     // Pose references action ID 99 via action_links.
-    const pose = makeInteraction({
+    const pose = said({
       content: 'A narrative pose.',
       action_links: [
         {
@@ -95,14 +101,14 @@ describe('SceneMessages', () => {
     });
 
     // Standalone action with ID 99 — should be collapsed (rendered inside pose chip).
-    const action = makeInteraction({
+    const action = said({
       id: 99,
       mode: 'action',
       content: '[Strike] using Tidal Fury -- Success',
     });
 
     // Unrelated action not linked to any pose — should render standalone.
-    const standaloneAction = makeInteraction({
+    const standaloneAction = said({
       id: 77,
       mode: 'action',
       content: '[Defend] using Shield -- Partial',

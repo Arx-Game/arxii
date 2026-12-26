@@ -31,6 +31,18 @@ vi.mock('./PoseUnitDetailPanel', () => ({
   PoseUnitDetailPanel: () => <div data-testid="mock-detail-panel" />,
 }));
 
+/** The check line of one roller's successful roll. */
+function line(rollerPersonaId: number) {
+  return makeCheckLine({
+    outcome_id: rollerPersonaId,
+    roller_persona_id: rollerPersonaId,
+    roller_name: `<Roller ${rollerPersonaId}>`,
+    difficulty_word: 'Hard',
+    rank_gap: 0,
+    success_level_name: 'Success',
+  });
+}
+
 function renderPanel(onComposerModeChange?: (mode: ComposerMode) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -65,28 +77,13 @@ describe('SceneInteractionPanel', () => {
     mockInteractions.mockReturnValue([
       makeInteraction({
         content: '<Her own roll>',
-        check_lines: [
-          makeCheckLine({
-            roller_persona_id: 7,
-            roller_name: '<Roller 7>',
-            difficulty_word: 'Hard',
-            rank_gap: 0,
-          }),
-        ],
+        check_lines: [line(7)],
         timestamp: '2026-01-01T00:00:01Z',
       }),
       makeInteraction({
         id: 2,
         content: '<Somebody else rolled>',
-        check_lines: [
-          makeCheckLine({
-            outcome_id: 8,
-            roller_persona_id: 8,
-            roller_name: '<Roller 8>',
-            difficulty_word: 'Hard',
-            rank_gap: 0,
-          }),
-        ],
+        check_lines: [line(8)],
         timestamp: '2026-01-01T00:00:02Z',
       }),
       makeInteraction({ id: 3, content: '<A plain pose>', timestamp: '2026-01-01T00:00:03Z' }),

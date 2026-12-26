@@ -31,7 +31,6 @@ function createWrapper() {
 
 const imbuableThread = (overrides: Partial<Thread> = {}): Thread =>
   makeThread({
-    display_name: overrides.name ?? 'Test Thread',
     level_cap: 20,
     anchor_cap: 20,
     effective_cap: 20,
