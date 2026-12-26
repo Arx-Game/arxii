@@ -1377,7 +1377,10 @@ describe('YourTurn — #1001a focused target', () => {
     return makeEncounter({
       // Self (id=5, sheet=100) + one ally (id=7).
       participants: [makeSelfParticipant(5), combatant(7, 'Shield Bearer')],
-      opponents: [makeOpponent({ id: 11, objectdb_id: 42, name: 'Bandit Captain' })],
+      // No persona id at all, as before the shared builder: the target list expected below has none.
+      opponents: [
+        makeOpponent({ id: 11, objectdb_id: 42, name: 'Bandit Captain', persona_id: undefined }),
+      ],
     });
   }
 
@@ -1399,7 +1402,6 @@ describe('YourTurn — #1001a focused target', () => {
         kind: 'opponent',
         name: 'Bandit Captain',
         objectId: 42,
-        personaId: null,
         positionId: null,
       },
       { id: 7, kind: 'ally', name: 'Shield Bearer', positionId: null },
