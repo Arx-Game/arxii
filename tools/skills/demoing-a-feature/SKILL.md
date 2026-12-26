@@ -136,9 +136,15 @@ recommendation first, and in the spec's Decisions section as pending.
    defined; nineteen tests passed and a human found it on production (#3667).
 
    Where a finding is a class hook with no rule, fold in the mechanical guard as
-   well as the fix - a test that collects every class the surface's templates
-   emit and asserts each has a rule on the rendered page
-   (`BuilderStylingTest` in `web.admin.tests.test_upbringing_builder`).
+   well as the fix: a test that collects every class the surface's templates
+   emit and asserts each has a rule on the rendered page.
+
+   The admin's builder pages are the exception. The maintainer has ruled that admin
+   work needs no tests for prefill, links or panel markup
+   ([#5675](https://github.com/Arx-Game/arxii/issues/5675)), so a class hook with no
+   rule there is fixed by adding the rule, with no test. A missing stylesheet is still
+   guarded: `BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) fails for
+   a builder page that does not link `forms.css`.
 
 ## When the human is not in the room
 
