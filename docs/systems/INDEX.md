@@ -6740,7 +6740,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
   (help that was already on its way too) and
   an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
-  the window runs out leaves the beat open. The party is told a roll and a call on favor under
+  the window runs out leaves the beat open: a read says nothing, and a pick, vote or help saved
+  after that is answered with the reason. The party is told a roll and a call on favor under
   the name on the group's card (`play._party_name`).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
   call sites — `resolution.py`'s `_resolve_challenge_check` + `resolve_option`'s AUTHORED CHECK

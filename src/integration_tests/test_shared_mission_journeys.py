@@ -1769,6 +1769,11 @@ class LeavingABeatBeforeItIsAnswered(_TheBrokenWeir):
                 (400, ["A fight is in progress; the scenario continues when it ends."]),
             )
 
+    def run_out_the_window(self, run: MissionInstance) -> None:
+        for ballot in run.group_ballots.all():
+            ballot.created_at = timezone.now() - timedelta(minutes=5)
+            ballot.save()
+
     @tag("regression")
     def test_a_fight_that_cannot_begin_leaves_the_card_open(self) -> None:
         """Regression for a group whose card was refused for good once its window ran out.
@@ -1777,21 +1782,36 @@ class LeavingABeatBeforeItIsAnswered(_TheBrokenWeir):
         self.make_wading_a_fight()
         run = self.start("hobb")
         self.pick("ysmay", run, "wade")
-        for ballot in run.group_ballots.all():
-            ballot.created_at = timezone.now() - timedelta(minutes=5)
-            ballot.save()
+        self.run_out_the_window(run)
         self.assertEqual(self.card("hobb", run)["node_key"], "weir")
         self.assertIn("[Wade across]", self.telnet(self.who("hobb"), f"mission beat {run.pk}"))
-        self.pick("hobb", run, "wade")
-        self.vote("ysmay", run, "wade")
-        refused = self.post("hobb", run, "group-vote", option_id=self.pks["wade"])
+        for name, act in (("hobb", "group-pick"), ("ysmay", "group-vote"), ("hobb", "group-vote")):
+            refused = self.post(name, run, act, option_id=self.pks["wade"])
+            self.assertEqual(
+                (refused.status_code, refused.json()),
+                (400, ["There is no active scene for this fight."]),
+            )
+        # Hobb's vote for the fight still stands, so Ysmay's new pick alone does not move them.
+        self.post("ysmay", run, "group-pick", option_id=self.pks["ferry"])
+        resolved = self.pick("hobb", run, "ferry")["resolved"]
+        self.assertEqual(resolved["story_text"], FERRIED)
+
+    @tag("regression")
+    def test_an_answer_after_the_window_reads_why_while_a_member_is_silent(self) -> None:
+        """Regression for an answer that was not told why the group's fight could not begin,
+        because another member had not answered."""
+        self.make_wading_a_fight()
+        run = self.start("hobb", "wren")
+        self.pick("ysmay", run, "wade")
+        self.run_out_the_window(run)
+        self.assertEqual(self.card("wren", run)["node_key"], "weir")
+        refused = self.post("hobb", run, "group-pick", option_id=self.pks["wade"])
         self.assertEqual(
             (refused.status_code, refused.json()),
             (400, ["There is no active scene for this fight."]),
         )
-        self.pick("ysmay", run, "ferry")
-        resolved = self.pick("hobb", run, "ferry")["resolved"]
-        self.assertEqual(resolved["story_text"], FERRIED)
+        answers = {m["character_name"]: m["answer"] for m in self.card("hobb", run)["members"]}
+        self.assertEqual(answers, {"Ysmay": "picked", "Hobb": "picked", "Wren": "none"})
 
 
 class ReadingWhoRolled(_TheBrokenWeir):

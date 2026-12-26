@@ -793,6 +793,9 @@ def _resolve_group_if_ready(
     ``GroupAnswers.is_done`` says who it waits for. The timeout backstops it. Returns the text
     each participant was told, by character id (``resolve_group_node``'s ``stories``).
 
+    Called after an answer is written. When what the group chose cannot begin, the
+    ``BeatActionError`` reaches the player, and the answer stays saved.
+
     Paused instances short-circuit to None BEFORE ever calling
     ``resolve_group_node`` (#1899 whole-branch review). ``resolve_group_node``
     itself also returns ``[]`` when paused (for the cron sweep, which calls it
@@ -804,9 +807,15 @@ def _resolve_group_if_ready(
     """
     if instance.is_paused:
         return None
-    if group_answers(instance, node).is_done:
+    if group_answers(instance, node).is_done or _window_ran_out(instance, node):
         return _resolve_group(instance, node, reader)
-    return _resolve_if_expired(instance, node, reader)
+    return None
+
+
+def _window_ran_out(instance: MissionInstance, node: MissionNode) -> bool:
+    """Whether the vote window has started and has now elapsed."""
+    deadline = _group_window_deadline(instance, node)
+    return deadline is not None and timezone.now() >= deadline
 
 
 def _resolve_if_expired(
@@ -823,12 +832,10 @@ def _resolve_if_expired(
     docstring for why this must happen before ``resolve_group_node`` is ever reached.
 
     When what the group chose cannot begin now (a fight with no scene), the beat stays open:
-    everybody still reads it and may pick something else. Whoever answers last reads why.
+    everybody still reads it and may pick something else. This check is silent about why.
+    ``_resolve_group_if_ready`` tells whoever writes an answer.
     """
-    if instance.is_paused:
-        return None
-    deadline = _group_window_deadline(instance, node)
-    if deadline is None or timezone.now() < deadline:
+    if instance.is_paused or not _window_ran_out(instance, node):
         return None
     try:
         return _resolve_group(instance, node, reader)
