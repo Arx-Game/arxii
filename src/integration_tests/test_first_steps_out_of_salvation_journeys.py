@@ -66,6 +66,8 @@ class FirstStepsOutOfSalvation(FinalizationTestMixin, ComesAndGoes):
         rows = SimpleNamespace()
         cls._setup_finalization_base(rows, prefix="Salvation", height_min=700, height_max=800)
         rows.area.name = WAY_OUT.CITY
+        # It names no room, so a Beginning with none of its own leads to the City Center.
+        rows.area.default_starting_room = None
         rows.area.save()
         blessed = Beginnings.objects.create(
             name=WAY_OUT.STARTS_ELSEWHERE,
