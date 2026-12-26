@@ -60,6 +60,7 @@ from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.seeds.game_content.magic import seed_thread_pull_catalog
 from world.traits.factories import CharacterTraitValueFactory, CheckSystemSetupFactory, TraitFactory
+from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 
@@ -203,7 +204,10 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         # Patch perform_check, accrue, anti-spam for determinism.
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = make_check_result(2)
+        # The seeded row, so the draw reads the cast pool that
+        # ensure_technique_cast_content() seeds.
+        success = CheckOutcome.objects.get(name="Success")
+        self._mock_check.return_value = make_check_result(success.success_level, outcome=success)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(
@@ -342,7 +346,7 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         real telnet cast surface raises extra_modifiers to perform_check compared to
         the same cast without a pull.
 
-        Determinism: perform_check is patched to return SL=2 (from setUp); we inspect
+        Determinism: perform_check is patched to return a Success (from setUp); we inspect
         the extra_modifiers kwarg passed to the mocked call.  FLAT_BONUS=3 at level=0
         → scaled_value=3 → extra_modifiers raised by 3.
 

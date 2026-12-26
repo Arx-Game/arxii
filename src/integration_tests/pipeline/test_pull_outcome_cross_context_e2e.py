@@ -69,6 +69,7 @@ from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.traits.factories import CheckSystemSetupFactory
+from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 # ---------------------------------------------------------------------------
@@ -182,7 +183,10 @@ class NoncombatCastPullChangesCheckModifierE2ETests(TestCase):
         # Patch perform_check, accrue, anti-spam (same pattern as noncombat_cast_telnet_e2e).
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = make_check_result(2)
+        # The seeded row, so the draw reads the cast pool that
+        # ensure_technique_cast_content() seeds.
+        success = CheckOutcome.objects.get(name="Success")
+        self._mock_check.return_value = make_check_result(success.success_level, outcome=success)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(
