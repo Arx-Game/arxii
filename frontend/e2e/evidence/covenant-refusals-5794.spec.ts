@@ -9,7 +9,7 @@ import { CHARACTER, mockRestRoutes } from '../support/gameHarness';
  */
 
 const KEEP_A_MANAGER = 'The covenant must keep at least one member who can manage ranks.';
-const SECONDARY_ONLY = "A minor member can engage a vow only as a secondary vow.";
+const SECONDARY_ONLY = 'A minor member can engage a vow only as a secondary vow.';
 
 /** The membership ids of the two rows. */
 const OWN = 100;
@@ -268,7 +268,7 @@ const REFUSED: RefusedRequest[] = [
     sends: 'POST /api/covenants/ranks/',
     // covenants/serializers.py:175; `test_a_rank_name_that_is_taken_is_refused_in_words`.
     answer: { status: 400, json: { name: [NAME_TAKEN] } },
-    reads: `name: ${NAME_TAKEN}`,
+    reads: NAME_TAKEN,
     where: (page) => page.getByTestId('rank-management-panel'),
     press: async (_page, where) => {
       await where.getByPlaceholder('New rank name').fill('Member');

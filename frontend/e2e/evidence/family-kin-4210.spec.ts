@@ -83,7 +83,7 @@ function sheetPayload() {
       path: null,
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {
@@ -93,6 +93,7 @@ function sheetPayload() {
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: {},
     skills: [],
@@ -101,9 +102,6 @@ function sheetPayload() {
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
-      never_do: 'Strike first at a table.',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
@@ -262,7 +260,6 @@ test.describe('The family on the sheet (#4210) on the production bundle', () => 
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByText('Katta', { exact: true })).toBeVisible();
     await expect(page.locator('a[href^="/orgs/"]')).toHaveCount(0);
     await page.screenshot({ path: shot('01-sheet-front-house-row-1280.png'), fullPage: true });
