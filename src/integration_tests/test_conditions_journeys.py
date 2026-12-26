@@ -332,7 +332,9 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         self.assertTold(self.ysmay, "Hobb wants to treat you. Type")
 
     def test_a_number_that_is_not_on_the_list_is_refused(self) -> None:
-        self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay=4"))
+        self.assertIn(
+            ("There is no treatment with that number."), self.telnet(self.hobb, "treat Ysmay=4")
+        )
         self.assertEqual(severity_of(self.fever), 5)
 
     def test_nothing_to_treat_says_so(self) -> None:
@@ -713,7 +715,7 @@ class TakingABreath(JourneyCase):
 
     def test_she_breathes_and_the_smoke_form_ends(self) -> None:
         told = self.telnet(self.ysmay, "breathe")
-        self.assertIn("You take a breath; Smoke Form ends.", told)
+        self.assertIn("You take a breath. Smoke Form ends.", told)
         self.assertFalse(ConditionInstance.objects.filter(pk=self.smoke.pk).exists())
 
     def test_the_web_button_does_the_same(self) -> None:

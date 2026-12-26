@@ -1070,7 +1070,7 @@ class EngageAction(Action):
 
         opponent_id = kwargs.get("opponent_id")
         if opponent_id is None:
-            return ActionResult(success=False, message="You must specify an opponent to engage.")
+            return ActionResult(success=False, message="Name an opponent to engage.")
 
         try:
             create_engagement_lock_for_challenge(participant, opponent_id)

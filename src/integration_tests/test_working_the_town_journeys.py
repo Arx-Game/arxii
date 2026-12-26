@@ -520,7 +520,7 @@ class CraftingAtTheBench(JourneyCase):
 
         with force_check_outcome(self.botch):
             self.assertIn(
-                "The work fails; Glow does not take.",
+                "The work fails and Glow does not take.",
                 self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
             )
         self.assertFalse(ItemFacet.objects.filter(item_instance=self.sword).exists())
@@ -631,7 +631,7 @@ class CraftingAtTheBench(JourneyCase):
         GemInstanceDetailsFactory(item_instance=stone, cut_grade=rough)
         with force_check_outcome(self.ok):
             told = self.telnet(self.ysmay, "craft cut garnet")
-        self.assertIn("The cut improves to Brilliant, now worth", told)
+        self.assertIn("The cut improves to Brilliant. The stone is now worth", told)
         self.assertEqual(stone.gem_or_none.cut_grade.label, "Brilliant")
         with force_check_outcome(self.botch):
             self.assertIn(

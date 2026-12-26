@@ -89,7 +89,7 @@ def _resolved_message(cast: CastResult) -> str:
     if worth:
         message = f"{message} {worth}"
     if cast.combat_seated:
-        message = f"{message}\nYour cast reaches an embattled ally — you are drawn into the fight."
+        message = f"{message}\nYour cast reaches an ally who is fighting, so you join the fight."
     return message
 
 
@@ -104,7 +104,7 @@ def _soulfray_prompt(warning: SoulfrayWarning) -> ActionResult:
         success=False,
         message=(
             f"{warning.summary_text} "
-            "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
+            "Type |waccept soulfray|n to cast anyway or |wdecline soulfray|n to stop."
         ).lstrip(),
         data={"soulfray_warning": dict(SoulfrayWarningSerializer(warning).data)},
     )

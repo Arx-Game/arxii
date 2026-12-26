@@ -79,7 +79,7 @@ class CollectFoodAction(Action):
         if result.cancelled:
             return ActionResult(
                 success=False,
-                message="Your collection attempt was thwarted; the food remains in the field.",
+                message="Something stopped you from collecting. The food stays in the field.",
                 data={
                     "gathered": result.gathered,
                     "landed": result.landed,
@@ -92,8 +92,7 @@ class CollectFoodAction(Action):
             return ActionResult(
                 success=True,
                 message=(
-                    f"You gathered {result.gathered} food, but lost it all "
-                    f"on the way back — catastrophe."
+                    f"You gathered {result.gathered} food, but you lost all of it on the way back."
                 ),
                 data={
                     "gathered": result.gathered,
@@ -105,7 +104,7 @@ class CollectFoodAction(Action):
 
         msg = f"You collected {result.landed} food"
         if result.overflow > 0:
-            msg += f" ({result.overflow} lost to overflow — granary full)"
+            msg += f" ({result.overflow} lost because the granary is full)"
         msg += "."
 
         return ActionResult(

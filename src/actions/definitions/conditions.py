@@ -42,9 +42,9 @@ if TYPE_CHECKING:
     from world.conditions.types import BreakFreeResult
 
 _NO_SCENE_MSG = "You are not in an active scene."
-_NO_IDENTITY_MSG = "You have no character identity."
-_TARGET_NO_IDENTITY_MSG = "{} has no character identity."
-_INVALID_CANDIDATE_MSG = "Invalid candidate number."
+_NO_IDENTITY_MSG = "You need a character to do that."
+_TARGET_NO_IDENTITY_MSG = "{} has no character."
+_INVALID_CANDIDATE_MSG = "There is no treatment with that number."
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
 _NO_WOUNDS_MSG = "None."
 
@@ -310,7 +310,7 @@ class TreatConditionAction(Action):
         """
         return ActionResult(
             success=False,
-            message="Use the scene treatment request flow to treat another character.",
+            message="To treat another character, send a treatment request in the scene.",
         )
 
 
@@ -497,7 +497,7 @@ class TakeBreathAction(Action):
             return ActionResult(success=False, message="You aren't holding your breath.")
         names = ", ".join(template.name for template in ended)
         verb = "ends" if len(ended) == 1 else "end"
-        return ActionResult(success=True, message=f"You take a breath; {names} {verb}.")
+        return ActionResult(success=True, message=f"You take a breath. {names} {verb}.")
 
 
 take_breath = TakeBreathAction()
@@ -613,7 +613,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
         persona_id, target = target, None
     if target is None:
         if persona_id is None:
-            return None, "You must specify a target."
+            return None, "Name a target."
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
             return None, not_found(str(persona_id)).user_message
