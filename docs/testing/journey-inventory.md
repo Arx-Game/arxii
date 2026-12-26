@@ -1361,6 +1361,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `_export/` | `export_data` | `web.admin.urls` | `src/actions/tests/test_world_builder_actions.py`, `src/core/tests/test_app_domains.py`, `src/core_management/tests/test_content_export.py`, `src/core_management/tests/test_content_fixtures.py` (+23) |
 | `_export_preview/` | `export_preview` | `web.admin.urls` | none |
 | `_import/` | `import_hub` | `web.admin.urls` | `src/actions/tests/test_staged_use.py`, `src/core_management/tests/test_grid_import.py`, `src/core_management/tests/test_grid_phase_b_sections.py`, `src/core_management/tests/test_grid_roundtrip.py` (+27) |
+| `_import/grid/` | `grid_paste` | `web.admin.urls` | `src/integration_tests/test_grid_paste_journeys.py` |
 | `_import/place_names/` | `place_name_paste` | `web.admin.urls` | `src/web/admin/tests/test_import_hub.py`, `src/web/admin/tests/test_place_name_paste.py` |
 | `_import_upload/` | `import_upload` | `web.admin.urls` | `src/web/admin/tests/test_import_hub.py` |
 | `_import_execute/` | `import_execute` | `web.admin.urls` | none |
