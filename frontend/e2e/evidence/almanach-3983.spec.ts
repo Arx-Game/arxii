@@ -656,30 +656,3 @@ test.describe('Almanach de Catenys — definer', () => {
 // ---------------------------------------------------------------------------
 // Plates (the approved design) — screenshot each `.mock` reference image
 // ---------------------------------------------------------------------------
-
-/**
- * The plate source files (`staff.html`/`founder.html`, evidence-harness
- * brief) live in this session's scratchpad, not the repo — overridable via
- * `ALMANACH_PLATES_DIR` for a later run whose scratchpad path differs.
- */
-const PLATES_DIR =
-  process.env.ALMANACH_PLATES_DIR ??
-  '/tmp/claude-1000/-workspaces-arxii/b0d08125-bc5b-4f2e-85c0-44faba4d866b/scratchpad/almanac';
-
-test.describe('Almanach de Catenys — plates (reference)', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-
-  test('staff plates s1-s8', async ({ page }) => {
-    await page.goto(`file://${path.join(PLATES_DIR, 'staff.html')}`);
-    for (const id of ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8']) {
-      await page.locator(`#${id} .mock`).screenshot({ path: evidencePath(`${id}-plate.png`) });
-    }
-  });
-
-  test('definer plates f1-f6', async ({ page }) => {
-    await page.goto(`file://${path.join(PLATES_DIR, 'founder.html')}`);
-    for (const id of ['f1', 'f1b', 'f2', 'f3', 'f4', 'f5', 'f6']) {
-      await page.locator(`#${id} .mock`).screenshot({ path: evidencePath(`${id}-plate.png`) });
-    }
-  });
-});
