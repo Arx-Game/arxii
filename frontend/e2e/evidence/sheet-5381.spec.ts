@@ -272,7 +272,7 @@ function sheetPayload(owner: boolean) {
       path: null,
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {
@@ -282,6 +282,7 @@ function sheetPayload(owner: boolean) {
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: {},
     buffed_stats: {},
