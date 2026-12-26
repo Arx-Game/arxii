@@ -713,6 +713,7 @@ def _credit_completion_gm_reward(
         owner=owner,
         character_sheet=reward_character_sheet,
         gm_table=reward_gm_table,
+        story=progress.story,
         per_player_xp=config.beat_xp_per_player,
         event_cap=config.beat_xp_cap,
         label=f"beat #{beat.pk} resolved",
@@ -1418,13 +1419,13 @@ def _members_for_beat(
 ) -> Iterator[CharacterSheet]:
     """Yield active member CharacterSheets for the beat's story owner.
 
-    GROUP owner: walk progress.gm_table.memberships filtering on
-        left_at__isnull=True (active) → persona → character_sheet.
+    GROUP owner: ``characters_seated_for`` the story at the run's table.
     GLOBAL owner: walk the story's participants (StoryParticipation with
         is_active=True) → character (ObjectDB) → sheet_data.
     CHARACTER owner: yield the single owning sheet (progress.character_sheet).
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
 
     story = beat.episode.chapter.story
     match story.owner:
@@ -1432,14 +1433,7 @@ def _members_for_beat(
             if progress.character_sheet_id:
                 yield progress.character_sheet
         case StoryOwner.GROUP:
-            table = progress.gm_table
-            memberships = table.memberships.filter(left_at__isnull=True).select_related(
-                "persona__character_sheet",
-            )
-            for membership in memberships:
-                persona = membership.persona
-                if persona.character_sheet_id:
-                    yield persona.character_sheet
+            yield from characters_seated_for(story, progress.gm_table)
         case StoryOwner.GLOBAL:
             participations = story.participants.filter(is_active=True).select_related(
                 "character",
@@ -1789,11 +1783,11 @@ def _group_owner_participants(
 
 
 def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona]:
-    """Who an expiry credits: the character, or the table's present members.
+    """Who an expiry counts: the character, or those at the table the story is about.
 
-    GROUP owner has no completing character to derive from, so the table's
-    members whose membership is still open stand in (#3558 Decision 7). A character with
-    two faces seated is listed once, under the face seated first (#5849).
+    GROUP owner has no completing character to derive from, so those of
+    ``characters_seated_for`` the story at the run's table stand in (#3558 Decision 7). A
+    character with two faces seated is listed once, under the face seated first (#5849).
     GLOBAL owner credits nobody. CHARACTER owner returns [] deliberately:
     _character_owner_participants already prepends the face
     progress.character_sheet wears, so returning it here too would double it in the
@@ -1804,9 +1798,12 @@ def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona
         return []
     if owner == StoryOwner.GROUP:
         from world.gm.models import GMTableMembership  # noqa: PLC0415
+        from world.stories.services.participation import characters_seated_for  # noqa: PLC0415
 
         memberships = GMTableMembership.objects.filter(
-            table=progress.gm_table, left_at__isnull=True
+            table=progress.gm_table,
+            left_at__isnull=True,
+            persona__character_sheet__in=characters_seated_for(progress.story, progress.gm_table),
         ).select_related("persona")
         faces: dict[int, Persona] = {}
         for membership in memberships.order_by("pk"):

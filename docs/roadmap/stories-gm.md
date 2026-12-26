@@ -256,7 +256,7 @@ Real-time reactivity: six mutation-time hooks flip beats when gameplay state cha
 - New `stories.services.narrative` module composes and fans out `NarrativeMessage` deliveries after BeatCompletion and EpisodeResolution rows are committed
 - All three BeatCompletion creation sites (auto-eval, GM-mark, aggregate-threshold crossing) and `resolve_episode` call the notifier
 - Beat bodies default to `player_resolution_text`; episode resolution bodies use `transition.connection_summary` with fallback to `episode.summary`
-- Recipients resolve per scope: CHARACTER → owning sheet; GROUP → active GMTableMembership personas' sheets; GLOBAL → active StoryParticipation members' sheets
+- Recipients resolve per scope: CHARACTER → owning sheet; GROUP → `characters_seated_for` the story at its table; GLOBAL → active StoryParticipation members' sheets
 
 **Wave 7 — Login catch-up:**
 - `stories.services.login.catch_up_character_stories(character)` re-evaluates active stories and delivers queued narrative messages

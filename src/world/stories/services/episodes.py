@@ -126,6 +126,7 @@ def resolve_episode(
             owner=owner,
             character_sheet=reward_character_sheet,
             gm_table=reward_gm_table,
+            story=progress.story,
             per_player_xp=config.episode_xp_per_player,
             event_cap=config.episode_xp_cap,
             label=f"episode '{episode.title}' resolved",

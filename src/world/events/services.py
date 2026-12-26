@@ -198,12 +198,13 @@ def _session_gm_may_hold_it(event: Event) -> bool:
     character, who has none. The GM's right is asked for now, because it can end too.
     """
     from world.stories.constants import SessionRequestStatus  # noqa: PLC0415
+    from world.stories.permissions import accounts_running  # noqa: PLC0415
 
     sessions = event.session_requests.filter(status=SessionRequestStatus.SCHEDULED)
     return any(
         may_hold_event_in(event.location, None, account=gm)
         for session in sessions.select_related("episode__chapter__story")
-        for gm in session.story.owners.all()
+        for gm in accounts_running(session.story)
     )
 
 

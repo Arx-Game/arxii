@@ -10019,16 +10019,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     get: operations['episode_scenes_list'];
     put?: never;
-    /**
-     * @description ViewSet for EpisodeScene model.
-     *     Manages the connection between episodes and scenes.
-     */
-    post: operations['episode_scenes_create'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -10043,25 +10039,25 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     get: operations['episode_scenes_retrieve'];
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     put: operations['episode_scenes_update'];
     post?: never;
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     delete: operations['episode_scenes_destroy'];
     options?: never;
     head?: never;
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     patch: operations['episode_scenes_partial_update'];
@@ -27370,7 +27366,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27378,14 +27375,7 @@ export interface paths {
      */
     get: operations['story_participations_list'];
     put?: never;
-    /**
-     * @description ViewSet for StoryParticipation model.
-     *     Manages character participation in stories.
-     *
-     *     Lists the caller's own characters' rows and those of the stories the caller runs
-     *     (#5693); staff see every row.
-     */
-    post: operations['story_participations_create'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -27400,7 +27390,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27408,7 +27399,8 @@ export interface paths {
      */
     get: operations['story_participations_retrieve'];
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27417,7 +27409,8 @@ export interface paths {
     put: operations['story_participations_update'];
     post?: never;
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27427,7 +27420,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -72593,29 +72587,6 @@ export interface operations {
       };
     };
   };
-  episode_scenes_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['EpisodeSceneRequest'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EpisodeScene'];
-        };
-      };
-    };
-  };
   episode_scenes_retrieve: {
     parameters: {
       query?: never;
@@ -97125,29 +97096,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PaginatedStoryParticipationList'];
-        };
-      };
-    };
-  };
-  story_participations_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['StoryParticipationRequest'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['StoryParticipation'];
         };
       };
     };

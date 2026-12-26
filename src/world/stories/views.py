@@ -602,18 +602,15 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         "seeking GM" state; notifies the affected player via a narrative
         SYSTEM message. Returns 200 with the updated Story.
         """
-        from world.gm.models import GMProfile  # noqa: PLC0415
         from world.gm.services import surrender_character_story  # noqa: PLC0415
+        from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return Response(
-                {"detail": "You must have a GM profile to surrender a story."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        surrender_character_story(gm_profile, story)
+        if user_leads_story(request.user, story):
+            surrender_character_story(story.primary_table.gm, story)
+        else:
+            # Staff take the story from another GM, who gave nothing up.
+            detach_story_from_table(story=story)
         return Response(StoryDetailSerializer(story, context={"request": request}).data)
 
     @action(
@@ -794,9 +791,16 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class StoryParticipationViewSet(viewsets.ModelViewSet):
+class StoryParticipationViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for StoryParticipation model.
+    ViewSet for StoryParticipation model. A row is made by applying to the story
+    (``StoryViewSet.apply_to_participate``), never here.
     Manages character participation in stories.
 
     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -1046,9 +1050,16 @@ class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         )
 
 
-class EpisodeSceneViewSet(StoryScopedMixin, viewsets.ModelViewSet):
+class EpisodeSceneViewSet(
+    StoryScopedMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for EpisodeScene model.
+    ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
     Manages the connection between episodes and scenes.
     """
 
