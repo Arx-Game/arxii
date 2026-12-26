@@ -401,19 +401,23 @@ shown, before anything is paid, rolled or written.
 | Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission`, by the face named |
 | Makeover ask | `offer_makeover`; list `shown_makeover_requests` |
 | Mentoring ask | `create_training_allocation`, `update_training_allocation`, by the face named; list `mentoring_for_account` |
-| Sineating plea, stage advance offer | `request_sineating`; `soul_tether_stage_advance_prompt`, which passes over a closed Sineater and asks another who is there; list `shown_tether_offers` |
+| Sineating plea, stage advance offer | `request_sineating`, and `pending_sineating_from` before a pose that carries a plea is posted; `soul_tether_stage_advance_prompt`, which passes over a closed Sineater and asks another who is there; list `shown_tether_offers` |
 | Wedding, seance, conversion consent | `open_ceremony`, by the face named; the three `pending_*_offers_for_account` |
 | Scene capture consent | `capture_prescene_interactions`, by the faces that wrote the lines |
-| Proposed resonance on a pose | `create_pose_endorsement`, by the face that posed; list `pending_picks_payload` |
+| Proposed resonance on a pose | `create_pose_endorsement`, by the face that posed; list `picks_hidden_from_poser`, asked once for a page of poses |
 | Held nudge | `hold_behaviour_changes`, which removes the change; list `shown_nudges`. Neither asks about somebody in the same unfinished fight |
 | Organization pact proposal | `propose_org_pact`, by the face of everybody leading the other org; list `ListPactsAction` |
-| Organization appeal | Never refused, because it is made to the organization. Lists `ListAppealsAction` and `/api/societies/appeals/` (`appeals_hidden_from_members`; see [societies.md](societies.md)) |
+| Invitation to join an organization | `invite_to_organization`; lists `/api/societies/offers/` and what telnet `accept org` finds (`OrgInviteHandler`) |
+| Organization appeal, application to join one | Never refused, because it is made to the organization. Lists `ListAppealsAction`, `/api/societies/appeals/` and `/api/societies/offers/` (`asks_hidden_from_members`; see [societies.md](societies.md)) |
 
 A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
 ritual or a cast as before. A cast between two characters already in one unfinished fight
 (`combat.cast_seed.share_a_fight`), a cast that names nobody (an area cast among them) and a
 cast on oneself are not asked. A training site asks with the student as the sender, so the
 staff flag is written for a student who reaches a trainer who blocked them.
+
+A betrothal waits for no answer, so it asks nobody. A request to borrow an NPC is made between
+accounts and names no face, so there is no face to judge.
 
 **Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
 `/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet

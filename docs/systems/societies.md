@@ -317,8 +317,10 @@ reads the same line as anybody else. A leader whose block or mute covers the pet
 not shown the open appeal, on the web list or in `appeal list`, and gets no notice of it
 (lodging sends no notice to anybody). Every other leader is shown it and can answer it. The
 same rule holds for a member who only signs on. It is the rule for waiting invitations:
-`appeals_hidden_from_members` asks `closed_waiting_ids`, the row stays, answering by its
-number still works, and an answered appeal is listed again. A player with several characters
+`asks_hidden_from_members` asks `closed_waiting_ids`, the row stays, answering by its
+number still works, and an answered appeal is listed again. An application to join is held
+to the same rule in `/api/societies/offers/`. An invitation is made to one person, so
+`invite_to_organization` refuses it across a block or mute. A player with several characters
 in the organization still sees it when one of them is not covered. Staff see every appeal.
 
 **No mechanical rewards** — the written answer is RP; an org acts on a

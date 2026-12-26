@@ -20,6 +20,7 @@ from world.societies.exceptions import (
     CrossOrganizationRankError,
     InvalidOrganizationPersonaError,
     InvalidOrganizationRankError,
+    InviteeNotReceptiveError,
     NotAGenericOrganizationError,
     NotAuthorizedToInviteError,
     NotAuthorizedToKickError,
@@ -238,13 +239,16 @@ def leave_organization(membership: OrganizationMembership) -> None:
     membership.save(update_fields=["left_at"])
 
 
-@transaction.atomic
 def invite_to_organization(
     organization: Organization,
     from_persona: Persona,
     to_persona: Persona,
 ) -> OrganizationMembershipOffer:
-    """Create an INVITE offer from one member to another persona."""
+    """Create an INVITE offer from one member to another persona.
+
+    Not atomic: the staff flag of a refusal across a block has to stay (#5846).
+    """
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
     from world.societies.models import OrganizationMembershipOffer  # noqa: PLC0415
 
     _assert_generic_organization(organization)
@@ -266,6 +270,11 @@ def invite_to_organization(
         status=OrganizationMembershipOffer.Status.PENDING,
     ).exists():
         raise OrganizationOfferPendingError
+
+    if closed_request_faces(
+        sender_sheet=from_persona.character_sheet, faces=[to_persona], flag=True
+    ):
+        raise InviteeNotReceptiveError(to_persona.name)
 
     return OrganizationMembershipOffer.objects.create(
         organization=organization,
