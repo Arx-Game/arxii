@@ -98,7 +98,7 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    expect(screen.getByText(/no tables found/i)).toBeInTheDocument();
+    expect(screen.getByText(/you're not a member of any tables/i)).toBeInTheDocument();
   });
 
   it('shows "Tables as GM" section for GM role tables', () => {
@@ -201,8 +201,8 @@ describe('TablesListPage', () => {
 
     render(<TablesListPage />, { wrapper: createWrapper() });
 
-    // Empty state shows the general message
-    expect(screen.getByText(/no tables found/i)).toBeInTheDocument();
+    // Each section says it is empty
+    expect(screen.getByText(/you're not a member of any tables/i)).toBeInTheDocument();
   });
 
   it('displays TableCard for each table in results', () => {

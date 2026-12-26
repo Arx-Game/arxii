@@ -187,11 +187,6 @@ function TablesListInner() {
           emptyMessage="No other tables."
         />
       )}
-
-      {/* Total empty state */}
-      {allTables.length === 0 && (
-        <p className="py-8 text-center text-muted-foreground">No tables found.</p>
-      )}
     </div>
   );
 }
