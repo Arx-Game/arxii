@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
-from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.magic.factories import (
@@ -20,17 +20,7 @@ from world.traits.factories import CheckOutcomeFactory
 
 
 def _result(outcome) -> CheckResult:
-    return CheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=7,
-        aspect_bonus=0,
-        total_points=7,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, total_points=7)
 
 
 class FloorUltimateCheckTests(TestCase):

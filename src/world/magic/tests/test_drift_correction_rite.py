@@ -6,7 +6,7 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.items.factories import (
     EquippedItemFactory,
     ItemFacetFactory,
@@ -171,7 +171,7 @@ class PerformRiteTests(DriftRiteTestBase):
 
     def test_a_roll_with_no_outcome_spends_nothing_and_leaves_the_reflection_waiting(self) -> None:
         reflection = self.reflect_disown_dread()
-        roll = MagicMock(return_value=MagicMock(outcome=None))
+        roll = MagicMock(return_value=make_check_result(0).with_outcome(None))
         with patch(ROLL_PATH, roll), self.assertRaises(DriftCorrectionNotConfiguredError):
             perform_settling_rite(self.sheet, components=[self.component])
         roll.assert_called_once()
@@ -353,7 +353,11 @@ class FocusTests(DriftRiteTestBase):
         bonus = focus_bonus(self.sheet, self.dawnlight)
         self.assertGreater(bonus, 0)
         self.reflect_disown_dread()
-        roll = MagicMock(return_value=MagicMock(outcome=self.outcomes["Success"]))
+        roll = MagicMock(
+            return_value=make_check_result(
+                self.outcomes["Success"].success_level, outcome=self.outcomes["Success"]
+            )
+        )
         with patch(ROLL_PATH, roll):
             result = perform_settling_rite(self.sheet, components=[self.component])
         roll.assert_called_once()
@@ -401,7 +405,11 @@ class FocusTests(DriftRiteTestBase):
         self.assertEqual(walk, 60)  # 5 flat x item 2 x attachment 3 x level 2
         self.assertEqual(focus_bonus(self.sheet, self.dawnlight), walk)
         self.reflect_disown_dread()
-        roll = MagicMock(return_value=MagicMock(outcome=self.outcomes["Success"]))
+        roll = MagicMock(
+            return_value=make_check_result(
+                self.outcomes["Success"].success_level, outcome=self.outcomes["Success"]
+            )
+        )
         with patch(ROLL_PATH, roll):
             result = perform_settling_rite(self.sheet, components=[self.component])
         self.assertEqual(roll.call_args.kwargs["extra_modifiers"], walk)

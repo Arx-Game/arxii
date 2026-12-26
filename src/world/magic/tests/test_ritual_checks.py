@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.test import TestCase, override_settings
 
+from world.checks.test_helpers import make_check_result
 from world.magic.exceptions import RitualCheckConfigMissing
 from world.magic.factories import map_ritual_working_skill
 from world.magic.services.ritual_checks import (
@@ -42,10 +43,6 @@ class PerformRitualCheckMissingConfigTests(TestCase):
 class PerformRitualCheckReturnShapeTests(TestCase):
     """perform_ritual_check returns RitualCheckRoll with the expected success_level."""
 
-    def _mock_check_result(self, success_level: int):
-        outcome = type("O", (), {"success_level": success_level})()
-        return type("CR", (), {"outcome": outcome})()
-
     def test_returns_ritual_check_roll_with_success_level(self):
         from unittest.mock import patch
 
@@ -63,7 +60,7 @@ class PerformRitualCheckReturnShapeTests(TestCase):
         character = persona.character_sheet.character
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = self._mock_check_result(success_level=3)
+            mock_check.return_value = make_check_result(3)
             roll = perform_ritual_check(DISSOLUTION_RITUAL_NAME, character)
 
         self.assertIsInstance(roll, RitualCheckRoll)
@@ -89,7 +86,7 @@ class PerformRitualCheckReturnShapeTests(TestCase):
         character = persona.character_sheet.character
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = self._mock_check_result(success_level=1)
+            mock_check.return_value = make_check_result(1)
             # Homecoming has non_founder_target_difficulty_level=None — should fall back
             perform_ritual_check(HOMECOMING_RITUAL_NAME, character, founder_standing=False)
             _args, kwargs = mock_check.call_args

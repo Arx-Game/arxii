@@ -27,6 +27,7 @@ from django.test import TestCase, override_settings, tag
 
 from flows.models.triggers import Trigger
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.models import ConditionInstance
 from world.magic.constants import SoulTetherRole, TargetKind
 from world.magic.exceptions import (
@@ -1082,27 +1083,6 @@ class PerSceneCapTests(TestCase):
 _PERFORM_CHECK_PATH = "world.checks.services.perform_check"
 
 
-def _make_mock_check_result(success_level: int = 1) -> object:
-    """Return a MagicMock that quacks like a CheckResult with a real CheckOutcome FK row.
-
-    Uses CheckOutcomeFactory to create a real DB row so it can be stored as a FK
-    on SoulTetherRescue.check_outcome. The mock's ``outcome`` attribute points to
-    this real CheckOutcome, and ``success_level`` returns the configured integer.
-    """
-    from unittest.mock import MagicMock
-
-    from world.traits.factories import CheckOutcomeFactory
-
-    outcome = CheckOutcomeFactory(
-        name=f"RescueOutcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
-
-
 def _make_tethered_pair_with_corruption(
     stage: int,
     track: object | None = None,
@@ -1173,7 +1153,7 @@ class PerformSoulTetherRescueStage3Tests(TestCase):
     def _run_rescue(self) -> object:
         from world.magic.services.soul_tether import perform_soul_tether_rescue
 
-        mock_check = _make_mock_check_result(success_level=1)
+        mock_check = make_check_result(1)
         place_in_active_scene(self.sinner, self.sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             return perform_soul_tether_rescue(
@@ -1271,7 +1251,7 @@ class PerformSoulTetherRescueStage5Tests(TestCase):
     def _run_rescue(self, success_level: int = 2) -> object:
         from world.magic.services.soul_tether import perform_soul_tether_rescue
 
-        mock_check = _make_mock_check_result(success_level=success_level)
+        mock_check = make_check_result(success_level)
         place_in_active_scene(self.sinner, self.sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             return perform_soul_tether_rescue(
@@ -1511,7 +1491,7 @@ class PerformSoulTetherRescueGateTests(TestCase):
 
         # Both rescues happen in the scene the two characters share.
         # success_level=0: budget = int(250 * 1.0) = 250; sinner drops to stage 4.
-        mock_check = _make_mock_check_result(success_level=0)
+        mock_check = make_check_result(0)
         place_in_active_scene(sinner, sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             # First rescue — should succeed.

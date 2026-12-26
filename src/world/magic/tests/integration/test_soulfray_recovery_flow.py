@@ -19,7 +19,7 @@ from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.conditions.factories import (
     ArcaneTremorTemplateFactory,
     AuraBleedTemplateFactory,
@@ -55,17 +55,6 @@ from world.traits.factories import CheckOutcomeFactory
 _CONDITIONS_SCENE_PARTICIPANT_PATH = "world.conditions.services._scene_participant"
 # perform_check is lazy-imported inside both services; patch the source module.
 _PERFORM_CHECK_PATH = "world.checks.services.perform_check"
-
-
-def _make_check_result(success_level: int) -> MagicMock:
-    outcome = CheckOutcomeFactory(
-        name=f"IntegrationOutcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # SoulfrayContentFactory gates on #2698
@@ -157,7 +146,7 @@ class SoulfrayRecoveryFlowIntegrationTests(TestCase):
         # --- 2) Helper performs stabilization on the aftermath ---
         helper_sheet = CharacterSheetFactory()
         with patch(_PERFORM_CHECK_PATH) as mock_check:
-            mock_check.return_value = _make_check_result(success_level=1)
+            mock_check.return_value = make_check_result(1)
             treatment_outcome = perform_treatment(
                 helper_sheet=helper_sheet,
                 target_sheet=target_sheet,

@@ -45,6 +45,7 @@ from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
@@ -89,17 +90,7 @@ def _set_room_resonance_value(room_profile, resonance, value: int) -> None:
 def _make_check_result(outcome) -> CheckResult:
     """Build a minimal CheckResult for mocking perform_check."""
     mock_check_type = MagicMock()
-    return CheckResult(
-        check_type=mock_check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, check_type=mock_check_type)
 
 
 class MagicalProfileTest(ResonanceCacheIsolationMixin, TestCase):

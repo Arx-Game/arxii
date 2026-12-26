@@ -14,7 +14,7 @@ from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from world.checks.factories import CheckTypeFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import SoulfrayTemplateFactory
 from world.magic.constants import RitualExecutionKind
 from world.magic.factories import (
@@ -42,16 +42,8 @@ _ACCRUE_PATCH = "world.scenes.action_services.accrue"
 def _make_pending_resolution(outcome_row: object) -> PendingActionResolution:
     """Build a PendingActionResolution wrapping a real CheckOutcome row."""
     check_type = CheckTypeFactory()
-    check_result = CheckResult(
-        check_type=check_type,
-        outcome=outcome_row,  # type: ignore[arg-type]
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
+    check_result = make_check_result(
+        outcome_row.success_level, outcome=outcome_row, check_type=check_type
     )
     main_result = StepResult(
         step_label="main",

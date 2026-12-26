@@ -27,7 +27,7 @@ Prerequisites per test:
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 from evennia.objects.models import ObjectDB
@@ -35,6 +35,7 @@ from evennia.objects.models import ObjectDB
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -580,13 +581,6 @@ def _make_corruption_condition_with_resist(
     return template, stage2, check_type
 
 
-def _make_check_result(success_level: int) -> object:
-    """Return a mock CheckResult whose success_level returns the given integer."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
-
-
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
     """7.1 — PROMPT fires when Sineater is in same room as Sinner (Spec B §8.1)."""
@@ -632,7 +626,7 @@ class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_prompt_offer_recorded_when_sineater_in_scene(self, mock_check: object) -> None:
         """Advancing severity over stage2 threshold records a StageAdvanceBonusOffer."""
-        mock_check.return_value = _make_check_result(success_level=-1)  # Fail = advances
+        mock_check.return_value = make_check_result(-1)  # Fail = advances
 
         self.assertEqual(len(_pending_stage_advance_offers), 0)
 
@@ -644,7 +638,7 @@ class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_offer_has_correct_sinner_and_sineater(self, mock_check: object) -> None:
         """The recorded offer references the correct Sinner and Sineater sheets."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -655,7 +649,7 @@ class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_offer_max_hollow_reflects_thread_capacity(self, mock_check: object) -> None:
         """max_hollow_to_spend equals the Sinner's Thread's current hollow_current."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -665,7 +659,7 @@ class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_sineater_receives_notification(self, mock_check: object) -> None:
         """The Sineater's ObjectDB.msg() is called with the offer details."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         with patch.object(self.sineater.character, "msg") as mock_msg:
             advance_condition_severity(self.condition_instance, 5)
@@ -714,7 +708,7 @@ class StageAdvancePromptNoSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_no_offer_when_sineater_in_different_room(self, mock_check: object) -> None:
         """Sineater in a different room → no offer recorded."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -723,7 +717,7 @@ class StageAdvancePromptNoSineaterInSceneTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_resist_check_proceeds_without_offer(self, mock_check: object) -> None:
         """Check still fires (mock called) even with no Sineater in scene."""
-        mock_check.return_value = _make_check_result(success_level=1)  # Pass = HELD
+        mock_check.return_value = make_check_result(1)  # Pass = HELD
 
         from world.conditions.types import AdvancementOutcome
 
@@ -790,7 +784,7 @@ class StageAdvancePromptNonCorruptionConditionTests(TestCase):
     @patch("world.conditions.services.perform_check_with_modifiers")
     def test_non_corruption_condition_skipped(self, mock_check: object) -> None:
         """Handler returns immediately for non-Corruption conditions — no offer recorded."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -837,7 +831,7 @@ class StageAdvanceBonusAcceptTests(TestCase):
     def _fire_prompt_and_get_offer_id(self) -> str:
         """Trigger the stage-advance check (mocked to fail) and return the offer_id."""
         with patch("world.conditions.services.perform_check_with_modifiers") as mock_check:
-            mock_check.return_value = _make_check_result(success_level=-1)
+            mock_check.return_value = make_check_result(-1)
             advance_condition_severity(self.condition_instance, 5)
 
         self.assertEqual(len(_pending_stage_advance_offers), 1)
@@ -933,7 +927,7 @@ class StageAdvanceBonusDeclineTests(TestCase):
 
     def _fire_and_get_offer_id(self) -> str:
         with patch("world.conditions.services.perform_check_with_modifiers") as mock_check:
-            mock_check.return_value = _make_check_result(success_level=-1)
+            mock_check.return_value = make_check_result(-1)
             advance_condition_severity(self.condition_instance, 5)
         return next(iter(_pending_stage_advance_offers.keys()))
 

@@ -11,6 +11,7 @@ from actions.constants import ActionCategory
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.magic.constants import AnimaRitualEndorsement, GainSource, RitualExecutionKind
@@ -270,16 +271,10 @@ class AcceptingARitualRequestTests(TestCase):
         )
 
     def _roll(self, request) -> CheckResult:
-        return CheckResult(
-            check_type=request.snapshot_check_type or self.ritual.check_config.check_type,
+        return make_check_result(
+            self.success.success_level,
             outcome=self.success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=request.snapshot_check_type or self.ritual.check_config.check_type,
         )
 
     def _accept(self, request) -> None:

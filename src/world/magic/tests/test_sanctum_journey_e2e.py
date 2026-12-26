@@ -22,6 +22,7 @@ from django.test import TestCase, override_settings
 from commands.sanctum import CmdSanctum
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.locations.constants import HolderType, LocationParentType
 from world.locations.factories import LocationOwnershipFactory
@@ -46,7 +47,6 @@ from world.magic.seeds_touchstone_content import ensure_touchstone_content
 from world.magic.services.sanctum_lvm import sum_homecoming_value
 from world.room_features.models import RoomFeatureInstance
 from world.room_features.seeds import ensure_sanctum_kind
-from world.traits.factories import CheckOutcomeFactory
 
 # ---------------------------------------------------------------------------
 # Test helpers
@@ -65,19 +65,6 @@ def _build_cmd(cmd_cls: type, caller: object, args: str = "") -> object:
     cmd.raw_string = f"{cmd_cls.key} {args}".strip()
     caller.msg = MagicMock()
     return cmd
-
-
-def _mock_check_success() -> object:
-    """Return a fake CheckResult wrapping a real SUCCESS-tier CheckOutcome row.
-
-    The outcome must be a real DB row (not a duck-typed stand-in) because
-    ``perform_homecoming_ritual``/``perform_purging_ritual``/``perform_dissolution``
-    resolve their tier-scalar via ``SanctumHomecomingGainAward``/
-    ``SanctumPurgingRetentionAward``/``SanctumDissolutionRecoveryAward``
-    ``.objects.get(outcome_tier=roll.check_result.outcome)`` — a real FK lookup.
-    """
-    outcome = CheckOutcomeFactory(name="JourneyE2E_Success", success_level=1)
-    return type("CheckResult", (), {"outcome": outcome})()
 
 
 # ---------------------------------------------------------------------------
@@ -107,7 +94,7 @@ class SanctumTelnetJourneyTests(TestCase):
         # Patch perform_check for the duration of this test; SUCCESS tier throughout.
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_success()
+        mock_check.return_value = make_check_result(1)
         SanctumHomecomingGainAward.objects.create(
             outcome_tier=mock_check.return_value.outcome, gain_multiplier=Decimal("1.00")
         )
