@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from django.test import tag
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
@@ -185,6 +186,28 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
             held.save(update_fields=["applied_at"])
             self.sweep(TimePhase.DAY)
             self.assertEqual(self.sun_on(self.sabine)[0], severity, f"after {hours} hours")
+
+    @tag("regression")
+    def test_a_round_she_leaves_while_she_burns_stays_left(self) -> None:
+        """Regression for a character who left a round in the sun and was put back in it at the
+        next sweep, without being told."""
+        self.telnet(self.hobb, "scene start")
+        for who, key in ((self.hobb, "start_round"), (self.sabine, "join_round")):
+            self.assertTrue(self.web(who, key).detail.success)
+        self.sweep(TimePhase.DAY)
+        self.assertEqual(self.sun_on(self.sabine), (11, SUNLIGHT_STAGE_SEARING))
+        self.assertEqual(
+            self.web(self.sabine, "leave_round").detail.message, "You leave the round."
+        )
+
+        self.sweep(TimePhase.DAY)
+        self.assertFalse(self.web(self.sabine, "pass_round").detail.success)
+
+        # Out of the sun and burned anew, she is in the round that is still going.
+        self.sweep(TimePhase.NIGHT)
+        self.assertIsNone(self.sun_on(self.sabine))
+        self.sweep(TimePhase.DAY)
+        self.assertEqual(self.web(self.sabine, "pass_round").detail.message, "You pass.")
 
     def test_a_character_cured_of_the_bane_is_let_go(self) -> None:
         self.cover(self.sabine)

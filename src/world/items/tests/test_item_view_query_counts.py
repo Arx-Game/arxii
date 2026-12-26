@@ -104,9 +104,9 @@ class EquippedItemListQueryCountTests(_OwnedCharacterMixin, TestCase):
         """After warm-up the endpoint should not re-query the equipment handler."""
         url = f"/api/items/equipped-items/?character={self.character.pk}"
         self.client.get(url)  # warm-up
-        # 1 session lookup + 1 roster permission check; handler is warm,
-        # ObjectDB is identity-mapped.
-        with self.assertNumQueries(2):
+        # 1 session lookup. The permission check reads the account's cached roster
+        # entries, the handler is warm and ObjectDB is identity-mapped.
+        with self.assertNumQueries(1):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
@@ -129,7 +129,7 @@ class ItemInstanceListQueryCountTests(_OwnedCharacterMixin, TestCase):
     def test_warm_list_query_count(self) -> None:
         url = f"/api/items/inventory/?character={self.character.pk}"
         self.client.get(url)  # warm-up
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(1):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
@@ -164,9 +164,9 @@ class ItemFacetListQueryCountTests(_OwnedCharacterMixin, TestCase):
         url = f"/api/items/item-facets/?item_instance={self.instance.pk}"
         self.client.get(url)  # warm-up
         # #684: 1 session + 1 ItemInstance fetch (prefetch served from cache
-        # after warm-up via the identity map) + 1 RosterEntry permission
-        # check via _user_holds_item (replaces the old account-equality check).
-        with self.assertNumQueries(3):
+        # after warm-up via the identity map). The permission check reads the
+        # account's cached roster entries.
+        with self.assertNumQueries(2):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
@@ -200,9 +200,9 @@ class OutfitListQueryCountTests(_OwnedCharacterMixin, TestCase):
     def test_warm_list_query_count(self) -> None:
         url = f"/api/items/outfits/?character_sheet={self.sheet.pk}"
         self.client.get(url)  # warm-up
-        # 1 session + 1 roster permission check. Sheet is identity-mapped;
-        # saved_outfits handler is warm.
-        with self.assertNumQueries(2):
+        # 1 session. Sheet is identity-mapped, saved_outfits handler is warm and the
+        # permission check reads the account's cached roster entries.
+        with self.assertNumQueries(1):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
@@ -256,8 +256,7 @@ class OutfitSlotListQueryCountTests(_OwnedCharacterMixin, TestCase):
     def test_warm_list_query_count(self) -> None:
         url = f"/api/items/outfit-slots/?outfit={self.outfit.pk}"
         self.client.get(url)  # warm-up
-        # 1 session + 1 Outfit fetch + 1 roster permission check.
-        # Slots prefetch served from cache after warm-up.
-        with self.assertNumQueries(3):
+        # 1 session + 1 Outfit fetch. Slots prefetch served from cache after warm-up.
+        with self.assertNumQueries(2):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

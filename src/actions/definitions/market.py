@@ -467,6 +467,7 @@ class FinishWareAction(_MarketAction):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
+        from world.items.exceptions import ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             dual_provenance_line,
@@ -483,7 +484,7 @@ class FinishWareAction(_MarketAction):
                 name=(kwargs.get("name") or "").strip(),
                 description=(kwargs.get("description") or "").strip(),
             )
-        except MarketServiceError as exc:
+        except (MarketServiceError, ItemError) as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,

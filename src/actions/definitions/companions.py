@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.communication import _record_and_broadcast
 from actions.definitions.companion_inputs import (
     ARCHETYPE,
     OWNED_GIFT,
@@ -743,8 +744,9 @@ class CompanionEmoteAction(Action):
             # Record + push: the interaction's `persona` stays the owner's worn
             # face (authorship, block/mute, consent); `attributed_companion` is
             # cosmetic.
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
+                record_fn=record_interaction,
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,

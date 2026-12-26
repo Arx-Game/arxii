@@ -99,6 +99,17 @@ is the paths around it.
    and could then change no rank until the server restarted. A test shows it by asking for
    something else after the refusal, without flushing the identity map.
 
+9. **A create-or-approve step that fails after it has written.** Its transaction rolls back, and
+   everything it made or changed stays in memory. Three things need a way back: a new object with
+   a location (it stays in that room's contents, so people see it), a row that was there before
+   and was claimed or counted down (the retry reads it as taken), and a row that was deleted
+   (the copy a caller holds still says so). `discarding_rooms_on_failure` with `on_failure`/`forget_objects`
+   (`world.apartments.services`) and `CacheGuard` are the seams. For each write on the path, name
+   which covers it. Creating a character, an exit or a room is a write. The incident (#5874): a
+   failed approval left the new character in the arrival room, the granted house's door in the
+   street, and a family place claimed, so the next approval dropped the player's choice. A test
+   fails the step at its LAST line, not its first, or nothing is claimed yet.
+
 ## How to report
 
 For each finding: the write (file:line), the model and the rows it changes, why

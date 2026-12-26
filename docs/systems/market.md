@@ -42,7 +42,11 @@ RP hubs over one crowded square; the description belongs to the player
 
 `purchase_stock` (sink + mint), `list_ware` (seller must hold + have
 crafted it, and it must be unfinished), `purchase_ware` (transfer + pass
-mint + host cut), `finish_ware` (consumes pass; player prose supersedes;
+mint + host cut), `finish_ware` (consumes pass; player prose supersedes the template's, and
+never words that somebody else wrote on the piece since the sale. A piece whose designer is somebody
+else is refused whole, so their words and their credit stay together, and
+`GET /api/items/finishing-passes/` lists only what the buyer may still name
+(`market.services.still_nameable`);
 designer credit; a new name also reaches the game object's key, which `look`
 reads, #4338), `set_service_offer`, `run_service_craft` (wraps the real
 attachment pipeline `run_crafting_recipe` with the **offering crafter as
@@ -67,7 +71,7 @@ with their uses (`create_item_for_character`), and `purchase_ware` hands the pie
 in `docs/systems/items.md`. A ware is sold only while its seller owns and carries it
 ("The seller no longer has that piece."): `holding.can_hand_over` is asked with the item's
 row locked, as a trade locks it. Only the piece is sold. What the seller keeps in a bag stays
-with the seller (`holding.leave_contents`).
+with the seller (`holding.leave_contents`). What in it already belongs to the buyer goes along.
 
 **A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls

@@ -24,6 +24,7 @@ e2e/evidence/grid-paste-5866.spec.ts
 e2e/evidence/help-entries-5346.spec.ts
 e2e/evidence/legend-scope-4599.spec.ts
 e2e/evidence/new-player-road-5746.spec.ts
+e2e/evidence/placeholder-marks.spec.ts
 e2e/evidence/presence-5535.spec.ts
 e2e/evidence/review-whole-character-5203.spec.ts
 e2e/evidence/soulfray-shortfall-5397.spec.ts

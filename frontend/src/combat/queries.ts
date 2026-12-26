@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import * as api from './api';
+import { shownLabel } from './types';
 import type {
   DispatchActionRequest,
   DispatchResult,
@@ -472,8 +473,10 @@ export function useOpenStandoff(encounterId: number) {
  * Invalidates encounter key on success.
  */
 export function useCoverMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, (allyParticipantId: number) =>
-    api.postCover(encounterId, allyParticipantId)
+  return useEncounterMutation(
+    encounterId,
+    ({ allyParticipantId, allyName }: { allyParticipantId: number; allyName?: string }) =>
+      api.postCover(encounterId, allyParticipantId, allyName)
   );
 }
 
@@ -487,6 +490,8 @@ export function useCoverMutation(encounterId: number) {
  */
 export interface GuardMutationArgs {
   allyParticipantId: number | null;
+  /** The ward's name as the page showed it, quoted back if they have left. */
+  allyName?: string;
   techniqueId: number | null;
   redirectOpponentTargetId?: number | null;
   redirectObjectTargetId?: number | null;
@@ -515,6 +520,7 @@ export function useGuardMutation(encounterId: number, characterId: number) {
     encounterId,
     ({
       allyParticipantId,
+      allyName,
       techniqueId,
       redirectOpponentTargetId,
       redirectObjectTargetId,
@@ -524,6 +530,7 @@ export function useGuardMutation(encounterId: number, characterId: number) {
         ref: { backend: 'registry', registry_key: 'combat_interpose' },
         kwargs: {
           ally_participant_id: allyParticipantId,
+          ...shownLabel('ally_participant_id', allyName),
           technique_id: techniqueId,
           redirect_opponent_target_id: redirectOpponentTargetId ?? null,
           ...(redirectObjectTargetId != null

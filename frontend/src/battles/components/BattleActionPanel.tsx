@@ -124,6 +124,7 @@ export function BattleActionPanel({ sceneId, battle, detail }: Props) {
       )}
       {showDeclaration && battle && detail && myParticipant && characterId !== null && (
         <BattleDeclarationSection
+          key={characterId}
           sceneId={sceneId}
           battleId={battle.id}
           characterId={characterId}

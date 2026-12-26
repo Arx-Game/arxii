@@ -108,6 +108,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
 
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
+        story = StoryFactory(owner=StoryOwner.GROUP, primary_table=table)
         player = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
         GMTableMembershipFactory(table=table, persona=player)
         gm_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
@@ -115,7 +116,10 @@ class BeatMarkRewardTests(EvenniaTestCase):
         GMTableMembershipFactory(table=table, persona=gm_persona)
 
         self.assertEqual(
-            players_served_for_owner(owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table), 1
+            players_served_for_owner(
+                owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table, story=story
+            ),
+            1,
         )
 
     def test_group_scope_scales_by_active_members_excluding_gms_own_persona(self) -> None:
@@ -154,12 +158,13 @@ class BeatMarkRewardTests(EvenniaTestCase):
 
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
+        story = StoryFactory(owner=StoryOwner.GROUP, primary_table=table)
         for _ in range(10):
             persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
             GMTableMembershipFactory(table=table, persona=persona)
 
         players_served = players_served_for_owner(
-            owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table
+            owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table, story=story
         )
         self.assertEqual(players_served, 8)
 

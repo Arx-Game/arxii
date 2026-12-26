@@ -510,6 +510,7 @@
 - `apply_template(template: 'ApartmentTemplate') -> 'None' - Carry a written template to every room still using it.`
 - `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
 - `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
+- `forget_objects(*objects: 'ObjectDB') -> 'None' - Take these new objects out of the room they are in, and out of memory, on a failure.`
 - `grant_apartment(sheet: 'CharacterSheet', site: 'ApartmentSite') -> 'ApartmentRoom' - Give the character a bedroom at ``site``; the one they hold there if any.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
 - `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a run that succeeded the room its mission grants, if it grants one.`
@@ -517,6 +518,7 @@
 - `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
 - `homes_of(persona: 'Persona') -> 'list[Home]' - The house buildings ``persona`` owns and the bedrooms they hold, in two queries.`
 - `note_resident_text(profile: 'RoomProfile') -> 'None' - After an edit of a room: whether an apartment bedroom now has words of its own.`
+- `on_failure(step: 'Callable[[], None]') -> 'None' - Run ``step`` if the ``discarding_rooms_on_failure`` around the caller fails.`
 - `reapply_piece(site: 'ApartmentSite', piece: 'str') -> 'None' - Carry a piece's template to its rooms again, the placeholder where it has none.`
 - `rename_resident_doors(sheet: 'CharacterSheet', name: 'str') -> 'None' - Carry a character's new name to the doors of their bedrooms.`
 - `restore_template_text(room: 'ApartmentRoom') -> 'None' - Put a bedroom back to its template's name and description.`
@@ -1528,7 +1530,7 @@
 - `provision_missing_org_channels() -> 'int' - Provision the ORG channel of every org that should have one and lacks it (seed and`
 - `provision_org_channel(organization: 'Organization') -> 'Channel | None' - Get or create the ORG channel for ``organization``.`
 - `prune_channel_history(*, cap: 'int' = 500) -> 'int' - Delete every message beyond the newest ``cap`` in each channel; return the count.`
-- `subscribe(account: 'AccountDB', channel: 'Channel') -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
+- `subscribe(account: 'AccountDB', channel: 'Channel', *, speaker_sheet_id: 'int | None' = None) -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
 - `subscriptions_by_channel(account: 'AccountDB') -> 'dict[int, ChannelSubscription]' - The account's own subscriptions keyed by channel pk, with what a listing shows.`
 - `unread_count(subscription: 'ChannelSubscription') -> 'int' - Unread messages since ``last_read_at``; 0 for a muted channel or level NONE.`
 - `unread_counts(account: 'AccountDB', subscriptions: 'list[ChannelSubscription]') -> 'dict[int, int]' - Unread messages per subscription pk (one query for the lot): messages after`
@@ -1818,8 +1820,10 @@
 - `finalize_gm_character(draft: 'CharacterDraft', *, claim_as_npc: 'bool' = False) -> 'tuple[RosterEntry, Story]' - Finalize a GM-initiated draft into a roster character + story.`
 - `finalize_magic_data(draft: 'CharacterDraft', sheet: 'CharacterSheet') -> 'None' - Give the new character its magic from the draft's picks (``provision_magic``, #4224).`
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
+- `forget_objects(*objects: 'ObjectDB') -> 'None' - Take these new objects out of the room they are in, and out of memory, on a failure.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
+- `keep_claimed_rows(draft: 'CharacterDraft') -> 'None' - Call before the first write, inside ``discarding_rooms_on_failure``.`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -1834,7 +1838,7 @@
 - `route_for_beginning(beginning: 'Beginnings | None') -> 'OriginTemplate | None' - The beginning's family route (#4395): its one active ``OriginTemplate``, or None.`
 - `select_origin_template(draft: 'CharacterDraft', template: 'OriginTemplate') -> 'None' - Choose the draft's Upbringing; a change resets everything downstream of it (#3617).`
 - `set_family_path(draft: 'CharacterDraft', path: 'str') -> 'None' - Pick the family path when the Upbringing allows more than one (#3617).`
-- `set_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot', value: 'str', choice: 'OriginTemplateSlotChoice | None' = None, *, organization: 'Organization | None | _Keep' = <world.character_creation.services._Keep object>, figure_name: 'str | _Keep' = <world.character_creation.services._Keep object>) -> 'None' - Upsert a character's answer (text, picked choice, anchor, person), then refresh state.`
+- `set_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot', value: 'str', choice: 'OriginTemplateSlotChoice | None' = None, *, organization: 'Organization | _Keep | None' = <world.character_creation.services._Keep object>, figure_name: 'str | _Keep' = <world.character_creation.services._Keep object>) -> 'None' - Upsert a character's answer (text, picked choice, anchor, person), then refresh state.`
 - `starting_locked_xp(draft: 'CharacterDraft') -> 'int' - The locked XP a draft's unspent creation points become at approval, 0 with none`
 - `submit_draft_for_review(draft: 'CharacterDraft', *, submission_notes: 'str' = '') -> 'DraftApplication' - Submit a character draft for staff review.`
 - `unsubmit_draft(application: 'DraftApplication') -> 'None' - Un-submit a draft application, returning it to editable state.`
@@ -6557,6 +6561,7 @@
 - `hazard_is_covered(room: 'DefaultObject', damage_type: 'DamageType', *, threshold: 'int' = 1) -> 'bool' - Whether *room* grants shelter against *damage_type* (#1744).`
 - `hazard_is_covered_for(character: 'DefaultObject', room: 'DefaultObject | None', damage_type: 'DamageType', *, threshold: 'int' = 1) -> 'bool' - Whether *character* in *room* is sheltered against *damage_type*.`
 - `is_owner(persona: 'Persona', room: 'DefaultObject') -> 'bool' - True when ``ownership_for(persona, room)`` returns a row.`
+- `leave_starting_city(character: 'DefaultObject') -> 'None' - Move ``home`` out of a city the character started in and has now left (ADR-5747).`
 - `maybe_default_residence(persona: 'Persona | None', room_profile: 'RoomProfile | None') -> 'None' - Default a persona's character home to this room when it has none yet (#1514, #2036).`
 - `ownership_for(persona: 'Persona', room: 'DefaultObject') -> 'LocationOwnership | None' - Return the LocationOwnership row that gives this persona standing`
 - `ownership_history_for(*, area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None) -> 'QuerySet[LocationOwnership]' - Return ALL LocationOwnership rows (active and ended) for a`
@@ -9302,7 +9307,7 @@
 - `complete_recorded_profile(profile: 'RecordedProfile', text: 'str') -> 'RecordedProfile' - Finalize a COMMISSIONED sitting: the write-up arrives (#2632).`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `dispatch_offer_effect(offer: 'NPCServiceOffer', persona: 'Persona') -> 'EffectResult' - Look up the registered handler for ``offer.kind`` and invoke it.`
-- `end_interaction(session: 'InteractionSession') -> 'None' - Close the session and persist final affection for class 2-4 NPCs.`
+- `end_interaction(session: 'InteractionSession') -> 'None' - Close the session and make sure class 2-4 NPCs have a standing row.`
 - `evaluate(rule: 'dict', ctx: 'PredicateContext') -> 'bool' - Evaluate a predicate rule tree against an acting-character context.`
 - `format_offer_price(price: 'OfferPrice') -> 'str' - The trainer-menu line for ``price``, the same words on the web and in telnet (#4457).`
 - `incur_npc_debt(standing: 'NPCStanding', amount: 'int', *, current_affection: 'int', current_missions_completed: 'int') -> 'NPCStanding' - Add ``amount`` to ``standing.debt`` and re-stamp the repayment baseline.`
@@ -12343,7 +12348,7 @@
 - `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None, laid_by_place: bool = False, fired_rows: set[int] | None = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
-- `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet') -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
+- `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet', *, danger_is_new: 'bool' = True) -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
 - `provision_species_gifts(sheet: 'CharacterSheet', *, resonances: 'Sequence[Resonance]' = ()) -> 'list[CharacterGift]' - Mint the species' Minor Gift(s) + latent GIFT thread + any drawback. Idempotent.`
 - `provision_starting_languages(sheet: 'CharacterSheet', *, beginnings: 'Beginnings | None') -> 'list[Language]' - Grant CG starting languages as fluent CharacterTraitValue rows. Idempotent.`
 - `reconcile_sun_exposure_safely(character) -> 'None' - Best-effort sun reconcile for hook/cron call sites (#2846).`

@@ -403,12 +403,13 @@ list row carries a derived, read-only `not_yet_implemented`:
   on `/paths/` tests that Beginning's Traditions; with none, every active Tradition.
 - `TraditionSerializer`: the Tradition offers no gift on the Path named by `?path_id=` on
   `/traditions/`; with none, on any Path.
-- `BeginningsSerializer`: the Beginnings has no active `OriginTemplate`.
+- `BeginningsSerializer`: the Beginnings has no active `OriginTemplate`, or allows no species.
 The first two read `world.magic.services.cg_catalog.cg_gift_offerings()`, the whole-catalog
 form of `get_gift_options`; the view puts the ids in the serializer context, one read per
 list. Neither query param narrows a list. Nothing stores the mark, so it goes when the
 content exists. The Required content dashboard lists the same gaps
-(`cg-gift-pools-takeable`, `beginnings-have-a-route`).
+(`cg-gift-pools-takeable`, `beginnings-have-a-route`,
+`character_creation.beginnings_allow_species`).
 
 ### `get_accessible_starting_areas(account)`
 Returns StartingArea queryset filtered by account access level.

@@ -9409,7 +9409,8 @@ export interface paths {
     /**
      * @description Read-only personal purse for the status surfaces (#1446).
      *
-     *     Visibility: staff, or an account with an active tenure on the character.
+     *     Visibility: staff, or an account that may play the character now (a lent NPC is its
+     *     borrower's, #4418).
      *     Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
      *     at zero so a coinless character still reads cleanly.
      */
@@ -10018,16 +10019,12 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     get: operations['episode_scenes_list'];
     put?: never;
-    /**
-     * @description ViewSet for EpisodeScene model.
-     *     Manages the connection between episodes and scenes.
-     */
-    post: operations['episode_scenes_create'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -10042,25 +10039,25 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     get: operations['episode_scenes_retrieve'];
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     put: operations['episode_scenes_update'];
     post?: never;
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     delete: operations['episode_scenes_destroy'];
     options?: never;
     head?: never;
     /**
-     * @description ViewSet for EpisodeScene model.
+     * @description ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
      *     Manages the connection between episodes and scenes.
      */
     patch: operations['episode_scenes_partial_update'];
@@ -12969,7 +12966,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     get: operations['interaction_favorites_list'];
     put?: never;
     /** @description Toggle a favorite on or off for the authenticated user. */
@@ -12987,11 +12984,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     get: operations['interaction_favorites_retrieve'];
     put?: never;
     post?: never;
-    /** @description ViewSet for toggling interaction favorites. */
+    /** @description ViewSet for toggling the favorites of the character the tab plays (#5593). */
     delete: operations['interaction_favorites_destroy'];
     options?: never;
     head?: never;
@@ -19988,9 +19985,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -20016,9 +20013,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -20044,9 +20041,9 @@ export interface paths {
     /**
      * @description Player-facing endpoints driving the NPC-service interaction state machine.
      *
-     *     One active interaction per Django session — calling ``start`` while a
-     *     session is in-flight returns 409. ``resolve`` and ``end`` operate on
-     *     the current in-flight session; both return 404 if none exists.
+     *     One active interaction per character — ``start`` replaces the one the acting
+     *     character left in flight. ``resolve`` and ``end`` operate on the acting
+     *     character's interaction; both return 404 if she has none.
      *
      *     The viewset is a thin wrapper over the registry Actions in
      *     ``actions.definitions.npc_services``; each endpoint delegates to
@@ -25720,7 +25717,7 @@ export interface paths {
      *     `accept org`/`decline org`, `offer_handlers.py`), which resolves the
      *     responding persona from the caller's own identity, not a dispatch-time
      *     argument. APPLICATION offers have no invitee (the applicant is
-     *     ``from_persona``); the responder must own a persona holding an active,
+     *     ``from_persona``); the face the tab's character presents must hold an active,
      *     invite-authorized membership in the offer's organization — this mirrors
      *     ``accept_application``/``decline_application``'s own authority check
      *     (``actor_membership.rank.can_invite``), performed here up front so an
@@ -25795,8 +25792,8 @@ export interface paths {
      * @description POST /api/societies/organizations/{id}/crisis-option/ (#2238).
      *
      *     The administrator's judgment call on an open DomainCrisis. Body:
-     *     ``{"crisis": <id>, "option": <id>}``. Acts as whichever of the
-     *     requester's personas holds domain authority (leader rank or the
+     *     ``{"crisis": <id>, "option": <id>}``. Acts as the face the tab's character
+     *     presents, which must hold domain authority (leader rank or the
      *     domain-steward office) — a 400 with a safe message otherwise.
      */
     post: operations['societies_organizations_crisis_option_create'];
@@ -27369,7 +27366,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27377,14 +27375,7 @@ export interface paths {
      */
     get: operations['story_participations_list'];
     put?: never;
-    /**
-     * @description ViewSet for StoryParticipation model.
-     *     Manages character participation in stories.
-     *
-     *     Lists the caller's own characters' rows and those of the stories the caller runs
-     *     (#5693); staff see every row.
-     */
-    post: operations['story_participations_create'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -27399,7 +27390,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27407,7 +27399,8 @@ export interface paths {
      */
     get: operations['story_participations_retrieve'];
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27416,7 +27409,8 @@ export interface paths {
     put: operations['story_participations_update'];
     post?: never;
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -27426,7 +27420,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * @description ViewSet for StoryParticipation model.
+     * @description ViewSet for StoryParticipation model. A row is made by applying to the story
+     *     (``StoryViewSet.apply_to_participate``), never here.
      *     Manages character participation in stories.
      *
      *     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -31619,7 +31614,7 @@ export interface components {
       /** @description Ids of the granted codex entries the reader may open. */
       readonly codex_entry_ids: number[];
       readonly heritage: components['schemas']['HeritageAnchor'] | null;
-      /** @description Whether this Beginnings has no active route yet, so Lineage cannot be finished. */
+      /** @description Whether no character can be finished here yet: it has no active route or no species. */
       readonly not_yet_implemented: boolean;
     };
     /** @description Serializer for Beginnings options. */
@@ -72592,29 +72587,6 @@ export interface operations {
       };
     };
   };
-  episode_scenes_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['EpisodeSceneRequest'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EpisodeScene'];
-        };
-      };
-    };
-  };
   episode_scenes_retrieve: {
     parameters: {
       query?: never;
@@ -86554,13 +86526,6 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description An interaction is already in flight. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
       /** @description Character sheet invariant breach (missing primary persona). */
       500: {
         headers: {
@@ -97131,29 +97096,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PaginatedStoryParticipationList'];
-        };
-      };
-    };
-  };
-  story_participations_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['StoryParticipationRequest'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['StoryParticipation'];
         };
       };
     };

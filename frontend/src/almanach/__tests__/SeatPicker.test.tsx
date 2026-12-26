@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { mockUpbringingClaim } from '@/character-creation/__tests__/fixtures';
+import type { ClaimableTitle } from '@/character-creation/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SeatPicker } from '../definer/SeatPicker';
 import { canClaim } from '../definer/steps';
@@ -156,9 +157,12 @@ vi.mock('../queries', () => ({
   useLadder: () => ({ data: { rows: ladderRows, unclaimed_by_tier: { duchy: 2, county: 1 } } }),
 }));
 
-/** What a definer whose upbringing reaches `ceiling`, of any kind of family, may claim. */
+/** What a definer whose upbringing reaches `ceiling`, of any kind of family, may claim. Every
+ * title here has a charter. */
 const openTo = (ceiling: string) => (row: LadderRow) =>
-  canClaim(row, { ...mockUpbringingClaim, max_claim_tier: ceiling, claimable_kind_ids: [] }, []);
+  canClaim(row, { ...mockUpbringingClaim, max_claim_tier: ceiling, claimable_kind_ids: [] }, [
+    { id: row.title_id, templates: [{ id: 99, kind: 1 }] } as ClaimableTitle,
+  ]);
 
 test('gates the Claim column by the permitted tier and marks held/comes-with rows', () => {
   renderWithProviders(

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.test import tag
 from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -114,6 +115,17 @@ class CommissioningACoat(JourneyCase):
 
     def _coat(self) -> ItemInstance:
         return ItemInstance.objects.get(template__name="Craftable Dagger")
+
+    @tag("regression")
+    def test_a_name_too_long_to_keep_is_refused_before_the_work(self) -> None:
+        """Regression for a crafted piece with a name its game object cannot keep: the
+        database refused it after the roll, and the crafter was told nothing."""
+        with force_check_outcome(self.ok):
+            told = self.telnet(self.corwen, f"craft create Craftable Dagger name={'x' * 256}")
+            self.assertIn("A name can be at most 255 characters long.", told)
+            self.assertFalse(ItemInstance.objects.filter(template__name="Craftable Dagger"))
+            self.telnet(self.corwen, f"craft create Craftable Dagger name={'x' * 255}")
+        self.assertEqual(self._coat().game_object.key, "x" * 255)
 
     def test_a_coat_made_for_her_commissioned_shown_and_given_up(self) -> None:
         # Corwen makes it, marked as made for Linnet, and leaves the design to her.

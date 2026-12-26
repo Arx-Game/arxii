@@ -1173,18 +1173,16 @@ def _story_log_user_has_access(
     ):
         return True
 
-    # GROUP owner: user is an active member of the GMTable with progress.
+    # GROUP owner: a character of theirs has a seat for this story at the run's table.
     if story.owner == StoryOwner.GROUP and progress is not None:
         gm_table = progress.gm_table if isinstance(progress, GroupStoryProgress) else None
         if gm_table is not None:
-            return (
-                cast(Any, gm_table)
-                .memberships.filter(
-                    persona__character_sheet_id__in=played_sheet_ids(user),
-                    left_at__isnull=True,
-                )
-                .exists()
+            from world.stories.services.participation import (  # noqa: PLC0415
+                characters_seated_for,
             )
+
+            seated = {sheet.pk for sheet in characters_seated_for(story, gm_table)}
+            return played_sheet_ids(user).filter(character_sheet_id__in=seated).exists()
 
     # GLOBAL owner: any authenticated user has player-tier access.
     if story.owner == StoryOwner.GLOBAL:

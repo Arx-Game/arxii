@@ -43,7 +43,9 @@ and no primary home. Two callers:
 
 A transaction that grants and may still fail wraps itself in
 `discarding_rooms_on_failure()`, which takes the new rooms and doors back out of the
-identity map and the rooms' kept contents.
+identity map and the rooms' kept contents. `on_failure(step)` adds the caller's own way
+back to it: character creation takes out the new character (`forget_objects`) and the family
+it gave the draft.
 
 ## Templates
 

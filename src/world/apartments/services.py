@@ -73,7 +73,8 @@ _undo: ContextVar[list[Callable[[], None]] | None] = ContextVar("apartment_undo"
 def discarding_rooms_on_failure() -> Iterator[None]:
     """Take everything granted inside out of memory if the block raises.
 
-    Wrap any transaction that grants a room and may still fail afterwards. Nests.
+    Wrap any transaction that grants a room and may still fail afterwards. Nests. A caller
+    that makes something of its own inside it names its own way back with ``on_failure``.
     """
     outer = _undo.get()
     steps: list[Callable[[], None]] = []
@@ -91,14 +92,15 @@ def discarding_rooms_on_failure() -> Iterator[None]:
             outer.extend(steps)
 
 
-def _on_failure(step: Callable[[], None]) -> None:
+def on_failure(step: Callable[[], None]) -> None:
+    """Run ``step`` if the ``discarding_rooms_on_failure`` around the caller fails."""
     steps = _undo.get()
     if steps is not None:
         steps.append(step)
 
 
 def _forget(row: object) -> None:
-    _on_failure(lambda: row.flush_from_cache(force=True))
+    on_failure(lambda: row.flush_from_cache(force=True))
 
 
 def _forget_room(profile: RoomProfile) -> None:
@@ -106,16 +108,17 @@ def _forget_room(profile: RoomProfile) -> None:
     _forget(profile)
 
 
-def _forget_exits(*exits: ObjectDB) -> None:
-    for exit_obj in exits:
+def forget_objects(*objects: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - an exit or a character
+    """Take these new objects out of the room they are in, and out of memory, on a failure."""
+    for each in objects:
 
-        def step(exit_obj: ObjectDB = exit_obj) -> None:
-            source = exit_obj.location
+        def step(each: ObjectDB = each) -> None:
+            source = each.location
             if source is not None:
-                source.contents_cache.remove(exit_obj)
-            exit_obj.flush_from_cache(force=True)
+                source.contents_cache.remove(each)
+            each.flush_from_cache(force=True)
 
-        _on_failure(step)
+        on_failure(step)
 
 
 # ------------------------------------------------------------ templates
@@ -289,7 +292,7 @@ def _link(
         room_a=room_a,
         room_b=room_b,
     )
-    _forget_exits(*pair)
+    forget_objects(*pair)
     return pair
 
 
@@ -394,7 +397,7 @@ def _move_in(sheet: CharacterSheet, profile: RoomProfile) -> None:
         sheet.current_residence = previous
         sheet.character.db_home = previous_home
 
-    _on_failure(restore)
+    on_failure(restore)
     tenancy = grant_tenancy(
         kind=LocationRole.TENANT,
         room_profile=profile,
@@ -440,7 +443,7 @@ def grant_apartment(sheet: CharacterSheet, site: ApartmentSite) -> ApartmentRoom
             return held
         hall = _hall_with_a_free_slot(site)
         previous_count = hall.bedroom_count
-        _on_failure(lambda: setattr(hall, "bedroom_count", previous_count))
+        on_failure(lambda: setattr(hall, "bedroom_count", previous_count))
         profile = _new_room(site, ApartmentPiece.BEDROOM, hall.area, floor=hall.floor)
         profile.is_public = False
         profile.save(update_fields=["is_public"])

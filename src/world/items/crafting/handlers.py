@@ -188,6 +188,9 @@ class ItemCreateHandler(CraftingHandler):
             raise ItemError("That template is no longer available.")  # noqa: TRY003, EM101
         if not template.is_craftable:
             raise ItemError("That item cannot be crafted.")  # noqa: TRY003, EM101
+        from world.items.services.materialize import require_name_fits  # noqa: PLC0415
+
+        require_name_fits(str(output_overrides.get("custom_name") or ""))
 
     def apply(
         self,

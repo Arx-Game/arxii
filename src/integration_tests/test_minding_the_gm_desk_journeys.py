@@ -41,10 +41,11 @@ from world.scenes.factories import (
     PersonaFactory,
     SceneFactory,
     SceneGMParticipationFactory,
+    SceneOwnerParticipationFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Interaction
-from world.scenes.services import set_active_persona
+from world.scenes.models import Interaction, SceneParticipation
+from world.scenes.services import create_mask, set_active_persona
 from world.societies.constants import RenownRisk
 from world.societies.factories import (
     OrganizationFactory,
@@ -590,6 +591,29 @@ class SuggestingADramaticMoment(JourneyCase):
             "No pending dramatic-moment suggestions in this scene.",
             self.telnet(self.hobb, "moment suggestions"),
         )
+
+    @tag("regression")
+    def test_a_masked_subject_is_named_by_the_mask_to_a_co_owner(self) -> None:
+        """Regression for a list that named the person behind a mask to a scene's co-owner.
+
+        Everybody present when a scene starts is a co-owner of it. The web queue names the
+        mask to a co-owner, and the mask with who wears it to the scene's GM (ruling RF-2).
+        """
+        mask = create_mask(self.ysmay.sheet_data, name="Grey Mask")
+        self.suggestion.subject_persona = mask
+        self.suggestion.save(update_fields=["subject_persona"])
+        SceneParticipation.objects.filter(
+            scene=self.scene, account=self.account_of(self.caddoc)
+        ).delete()
+        SceneOwnerParticipationFactory(scene=self.scene, account=self.account_of(self.caddoc))
+
+        listed = strip_ansi(self.telnet(self.caddoc, "moment suggestions"))
+        self.assertIn(f"#{self.suggestion.pk}: A Flourish of Steel", listed)
+        self.assertNotIn("Ysmay", listed)
+        self.assertIn("Grey Mask", listed)
+        for_the_gm = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
+        self.assertIn("Grey Mask", for_the_gm)
+        self.assertIn("Ysmay", for_the_gm)
 
     def test_a_suggestion_is_dismissed_and_a_narration_prompt_is_not_a_suggestion(self) -> None:
         self.assertIn(

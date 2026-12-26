@@ -13799,7 +13799,8 @@ paths:
       description: |-
         Read-only personal purse for the status surfaces (#1446).
 
-        Visibility: staff, or an account with an active tenure on the character.
+        Visibility: staff, or an account that may play the character now (a lent NPC is its
+        borrower's, #4418).
         Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
         at zero so a coinless character still reads cleanly.
       parameters:
@@ -14761,7 +14762,7 @@ paths:
     get:
       operationId: episode_scenes_list
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: query
@@ -14809,33 +14810,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEpisodeSceneList'
           description: ''
-    post:
-      operationId: episode_scenes_create
-      description: |-
-        ViewSet for EpisodeScene model.
-        Manages the connection between episodes and scenes.
-      tags:
-      - episode-scenes
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EpisodeSceneRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EpisodeScene'
-          description: ''
   /api/episode-scenes/{id}/:
     get:
       operationId: episode_scenes_retrieve
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14858,7 +14837,7 @@ paths:
     put:
       operationId: episode_scenes_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14887,7 +14866,7 @@ paths:
     patch:
       operationId: episode_scenes_partial_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14915,7 +14894,7 @@ paths:
     delete:
       operationId: episode_scenes_destroy
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -20369,7 +20348,8 @@ paths:
   /api/interaction-favorites/:
     get:
       operationId: interaction_favorites_list
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: query
         name: interaction
@@ -20415,7 +20395,8 @@ paths:
   /api/interaction-favorites/{id}/:
     get:
       operationId: interaction_favorites_retrieve
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: path
         name: id
@@ -20436,7 +20417,8 @@ paths:
           description: ''
     delete:
       operationId: interaction_favorites_destroy
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: path
         name: id
@@ -31299,9 +31281,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31328,9 +31310,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31364,9 +31346,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31393,8 +31375,6 @@ paths:
           description: No selected character or no role was provided.
         '404':
           description: NPC role or persona was not found.
-        '409':
-          description: An interaction is already in flight.
         '500':
           description: Character sheet invariant breach (missing primary persona).
   /api/npc-services/lifecycle/candidates/:
@@ -40981,7 +40961,7 @@ paths:
         `accept org`/`decline org`, `offer_handlers.py`), which resolves the
         responding persona from the caller's own identity, not a dispatch-time
         argument. APPLICATION offers have no invitee (the applicant is
-        ``from_persona``); the responder must own a persona holding an active,
+        ``from_persona``); the face the tab's character presents must hold an active,
         invite-authorized membership in the offer's organization — this mirrors
         ``accept_application``/``decline_application``'s own authority check
         (``actor_membership.rank.can_invite``), performed here up front so an
@@ -41087,8 +41067,8 @@ paths:
         POST /api/societies/organizations/{id}/crisis-option/ (#2238).
 
         The administrator's judgment call on an open DomainCrisis. Body:
-        ``{"crisis": <id>, "option": <id>}``. Acts as whichever of the
-        requester's personas holds domain authority (leader rank or the
+        ``{"crisis": <id>, "option": <id>}``. Acts as the face the tab's character
+        presents, which must hold domain authority (leader rank or the
         domain-steward office) — a 400 with a safe message otherwise.
       parameters:
       - in: path
@@ -43856,7 +43836,8 @@ paths:
     get:
       operationId: story_participations_list
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43917,35 +43898,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedStoryParticipationList'
           description: ''
-    post:
-      operationId: story_participations_create
-      description: |-
-        ViewSet for StoryParticipation model.
-        Manages character participation in stories.
-
-        Lists the caller's own characters' rows and those of the stories the caller runs
-        (#5693); staff see every row.
-      tags:
-      - story-participations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StoryParticipationRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoryParticipation'
-          description: ''
   /api/story-participations/{id}/:
     get:
       operationId: story_participations_retrieve
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43971,7 +43929,8 @@ paths:
     put:
       operationId: story_participations_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44002,7 +43961,8 @@ paths:
     patch:
       operationId: story_participations_partial_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44033,7 +43993,8 @@ paths:
     delete:
       operationId: story_participations_destroy
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -52091,8 +52052,8 @@ components:
           nullable: true
         not_yet_implemented:
           type: boolean
-          description: Whether this Beginnings has no active route yet, so Lineage
-            cannot be finished.
+          description: 'Whether no character can be finished here yet: it has no active
+            route or no species.'
           readOnly: true
       required:
       - allowed_base_species_ids

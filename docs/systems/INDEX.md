@@ -848,8 +848,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
   - **What the fight's requests answer when refused (#5838):** every `CombatEncounterViewSet` request that
     dispatches an action returns the action's own sentence as `detail` (`_answer`); the view's fixed line is
-    used only for an action with no sentence, or one that only quotes a number (`'12' not found.`, the input
-    layer's line to a view that sends ids with no labels). Begin Round and Resolve Round answer with
+    used only for an action with no sentence. A request may send `labels` beside its ids, the names the
+    page showed, and a not-found line quotes them (`'Tomas' not found.`, never a name the server looked
+    up). The fight panel sends them for the ally or foe it names. Begin Round and Resolve Round answer with
     `RoundStepRefusedError.user_message`. The fight panel shows the sentence: beside the button, or as a
     toast for Join, Leave, the combo upgrade and the specialist choice. A passive-slot declaration keeps the
     focused cast's Fury step and accepted Soulfray risk (`CombatRoundContext`).
@@ -3560,7 +3561,13 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `TARGET_INVALID_MESSAGE`, `TARGET_UNAVAILABLE_MESSAGE` plus a `RefusalReason`,
   `NOT_ABLE_MESSAGE`, `NOT_IN_ROOM_MESSAGE`; `cannot_now` in
   `actions/definitions/state_refusals.py`). Web keys: `kwarg_for_web`, `sent_as`, `text_keys`,
-  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. The `command-forms`
+  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. A shape that cannot be
+  read at this moment says why (`Shape.closed_to`), and `bind_inputs` refuses with that line before
+  looking anything up. The fight's ally and foe shapes use it: with no round taking declarations
+  the line is the maneuvers' own (`not_in_round_message`), never that the name was not found. An
+  optional input with no default that was left out is not asked, so `rally` outside a fight still
+  works, and `AnyFighter` (`taunt`, `use ... on`) says it only to somebody in a fight. The
+  `command-forms`
   hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
   [command-syntax.md](command-syntax.md).
 
@@ -3902,6 +3909,16 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   Academy room with exits to the starting room, and places the teacher. The home is one room
   everybody shares, with no tenants, until housing is designed. The Required content line
   `first-steps-placeholders` lists every row that still holds the mark.
+- **Starting in Salvation (placeholders, ADR-5747):** migration 0233 gives each Beginning of the
+  starting area "Salvation", except "The Blessed", a `starting_room_override` and a
+  `prelude_mission` of its own: three rooms, one step in each, and an exit from the third into the
+  placeholder Academy with no way back. Each step can also be taken at the Academy, for a
+  character who walked out first. The teacher then offers the lesson mission.
+- **Home after a starting city:** a `starting_room_override` is the character's `home` from
+  approval. On the first arrival outside that city (the nearest area around the room that is a
+  Barony or larger, and all that lies in it), `world.locations.services.leave_starting_city`, called by
+  `Character.settle_into_room`, moves `home` to the fallback starting room, unless the character
+  lives there by choice (`current_residence`). A room in no area does not count as outside.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
@@ -6332,7 +6349,9 @@ register as additional kinds.
 - **Interaction state machine:** ephemeral `InteractionSession` (lives in caller's
   session for one interaction). `start_interaction(role, persona, character, npc_persona=None)`
   → `available_offers(session)` (single-predicate filtered) → `resolve_offer(session, offer)`
-  → `end_interaction(session)` (persists new affection for class-2+ NPCs).
+  → `end_interaction(session)`. For class-2+ NPCs `resolve_offer` adds each non-final
+  choice's rapport to `NPCStanding.affection` after its effect succeeds (a refused offer
+  moves nothing), and `end_interaction` writes no affection, only makes sure the row exists.
 - **Predicate engine reuse:** `world.predicates` (shared utility — see entry below).
   `min_npc_standing` and persona-scoped `has_item` leaves live there.
 - **Seeding:** `ensure_builders_guild_clerk_role()`, `ensure_great_archive_librarian_role()`
@@ -6344,7 +6363,9 @@ register as additional kinds.
 - **API:** `/api/npc-services/standings/`, `/api/npc-services/roles/`, `/api/npc-services/offers/`,
   `/api/npc-services/cooldowns/`, `/api/npc-services/permit-details/` — staff CRUD.
   `/api/npc-services/interactions/{start,resolve,end}/` — player-facing interaction state machine
-  (session-backed; one active interaction per Django session).
+  (session-backed; one conversation per character, and `start` replaces the one that character
+  left. `resolve` adds what a choice moved to `NPCStanding.affection` at once, and `end`
+  writes no affection).
   `/api/npc-services/summons/` — directed-offer summonses (#2050): GM/staff create + list; players
   list their own + respond via `/api/npc-services/summons/{id}/respond/`.
 - **Cross-app dependencies:** `world.predicates` (engine), `world.scenes.Persona`,
@@ -10851,7 +10872,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     participants and opponents; encounter `held_positions` (`enemy_held_places`, the same for
     every viewer); scene `persona_positions[].square_x/square_y`.
   - Frontend: `BattleMap` (SVG) via `CombatTacticalMap`, mounted by `CombatMainMap` as the main
-    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. Detail in
+    view of a fight; pick state in `CombatPickProvider` / `useCombatPick`. A pick, and all that
+    `CombatTurnPanel` and the battle page's declaration form hold, belongs to one character and
+    starts afresh when the tab changes to another. Detail in
     `docs/systems/areas.md`, "The battle map drawing".
 - **The waiting strike (#4608, slice 3 of #4576) [BUILT & WIRED]:**
   - Declaration: `declare_await_opening(participant, technique, *, confirm_soulfray_risk)`
@@ -12826,7 +12849,11 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   statuses also list rows of uncredited first-party tables whose prose still
   holds the PLACEHOLDER mark (`backlog.uncredited_placeholder_rows`, one
   database-filtered query per table), after the credited rows, linked to
-  their admin forms; no marker field, the text is the signal. See the
+  their admin forms; no marker field, the text is the signal. The queue also marks
+  unwritten rows: `authoring_placeholder_marks` (POST, `admin_authoring_placeholder_marks`)
+  puts PLACEHOLDER in front of a row's `name` or takes it off, through `plan_marks` and
+  `apply_marks` in `web/admin/authoring/placeholder_marks.py`, and leaves out rows found by
+  name ([content-authoring.md](content-authoring.md)). See the
   "Authoring Workbench" section in `src/web/admin/CLAUDE.md`.
 - **Credit on the stock admin is automatic (#5596):** no stock admin form, inline
   row or list page holds the four credit fields. `web/admin/automatic_credit.py`'s

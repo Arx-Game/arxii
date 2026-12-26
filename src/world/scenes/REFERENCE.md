@@ -386,9 +386,11 @@ Key service functions for scene round lifecycle:
   emptiness, and such scenes lack the account/participant data
   `finish_scene_full`'s broadcast step needs (a real CI-caught crash, not a
   theoretical concern). Follow-up: #1899 (combat/mission disconnect policy).
-- `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None`: ensures an active scene round
-  for the character's room (enrolling everyone present). When none is active, creates a STRICT
-  `SceneRound(start_reason=DANGER)`; when one already exists (any mode), the peril rides it. Caller
+- `ensure_round_for_acute_condition(character_sheet, *, danger_is_new=True) -> SceneRound | None`:
+  ensures an active scene round for the character's room (enrolling everyone present). When none is
+  active, creates a STRICT `SceneRound(start_reason=DANGER)`; when one already exists (any mode), the
+  peril rides it. A new danger also puts somebody who had left that round back in it; a caller that
+  asks again during the same danger (the sun sweep) passes `danger_is_new=False`. Caller
   guarantees the character is not in active combat. (Renamed from `auto_start_or_extend_danger_round`.)
 - `maybe_resolve_scene_round(scene_round)`: Resolves only when quorum-gated completion is met.
 - `declare_succor_scene(participant, ally) -> SceneActionDeclaration` (#1744): the scene-round

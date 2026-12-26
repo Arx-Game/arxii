@@ -71,11 +71,11 @@ class StartInteractionTests(TestCase):
         labels = {o["label"] for o in response.data["available_offers"]}
         self.assertIn("apply-permit", labels)
 
-    def test_start_with_in_flight_session_returns_409(self) -> None:
+    def test_start_with_in_flight_session_replaces_it(self) -> None:
         with _patch_puppet(self.character):
             self.client.post(START, {"role_id": self.role.pk}, format="json")
             response = self.client.post(START, {"role_id": self.role.pk}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT, response.data)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
     def test_start_unknown_role_404s(self) -> None:
         with _patch_puppet(self.character):

@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict
 from http import HTTPMethod
 import logging
-import re
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Prefetch, Q, QuerySet
@@ -26,8 +25,9 @@ from rest_framework.serializers import BaseSerializer, Serializer
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from actions.constants import ActionBackend
-from actions.errors import NOT_FOUND_TEMPLATE, ActionDispatchError
+from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
+from actions.target_resolution import LABELS_KWARG
 from actions.types import ActionRef, ActionResult, DispatchResult
 from web.api.mixins import ActingPersonaMixin
 from world.areas.positioning.models import Position
@@ -152,9 +152,6 @@ _ERR_INVALID_STATUS = "Encounter is not in a valid status for this action."
 _ERR_ALREADY_COMPLETED = "Encounter is already completed."
 _ERR_COMBO_UPGRADE = "Cannot upgrade to the requested combo."
 _ERR_REMOVE_OPPONENT = "Opponent is not active in this encounter."
-# These views send ids and no labels, so the input layer's not-found line can only quote a
-# database number back. That line stays behind the view's own.
-_NUMBER_NOT_FOUND = re.compile(re.escape(NOT_FOUND_TEMPLATE).replace(re.escape("{typed}"), r"\d+"))
 
 
 def _blank_opponent_level(
@@ -1683,7 +1680,12 @@ class CombatEncounterViewSet(
         request-scoped ownership/participant checks and serialized-encounter contract.
         """
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=registry_key)
-        return dispatch_player_action(actor, ref, action_kwargs or {})
+        kwargs = dict(action_kwargs or {})
+        # The names the page showed for its ids, which a not-found line quotes (#5350).
+        body = self.request.data
+        if isinstance(body, dict) and LABELS_KWARG in body:
+            kwargs[LABELS_KWARG] = body[LABELS_KWARG]
+        return dispatch_player_action(actor, ref, kwargs)
 
     def _answer(
         self,
@@ -1700,6 +1702,6 @@ class CombatEncounterViewSet(
         if detail is not None and detail.success:
             return self._serialize_encounter(request, encounter)
         sentence = detail.message if detail is not None else None
-        if not sentence or _NUMBER_NOT_FOUND.fullmatch(sentence):
+        if not sentence:
             sentence = fallback
         return Response({"detail": sentence}, status=status.HTTP_400_BAD_REQUEST)

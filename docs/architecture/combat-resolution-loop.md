@@ -2027,6 +2027,10 @@ refuses), and asks again when it resumes. `paused_for_absence` says whose pause 
 | A fighter is removed | stays as it is | resumes once nobody is waited for |
 | A GM presses the button | resumes | resumes |
 
+Before #5770 a pause kept no reason. The first start of the server after that deploy reads every
+open pause as one for a lost connection (`wait_for_the_players_of_old_pauses`, called from
+`at_server_start`), so those fights go on once their players are back.
+
 `players_away` (`world/roster/services/presence.py`) decides who is waited for, for fights and
 battles alike: a player character who is still seated, can act, and whose player has no session on
 any character seated in this fight. An NPC, or a character nobody plays, is never waited for. Only

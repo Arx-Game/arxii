@@ -92,7 +92,19 @@ fix, so flag it.
 a dropped or narrowed column breaks the still-running old code. Flag anything the
 previous release still reads.
 
-**7. A CHECK constraint that pairs a column added in this migration with one that
+**8. New code against the rows the old release wrote.** A new column's default is filled on
+every existing row, and on each row the outgoing release still writes between `migrate` and
+the swap, its shutdown hooks included. The new code then reads that default as a fact nobody
+recorded. #5770 added `CombatEncounter.paused_for_absence` with the default `False`, which
+the new code read as "a GM paused this fight". Every fight the old release had paused because
+its players were gone would have stayed paused for good after the deploy (#5892). Report it
+whenever a new column, or a new meaning given to an old one, decides what happens to a row.
+Ask what the new release does with a row that holds the default, and what a row looks like
+that the old release writes as it stops. The repair is a first step on start that settles
+such rows, or a default that is read as "not known". A backfill does not reach the rows
+written after `migrate`.
+
+**9. A CHECK constraint that pairs a column added in this migration with one that
 already existed.** This broke the production deploy on 2026-09-24
 (`0149_partitioned_metadata_integrity`). `AddField(null=True)` leaves every
 existing row NULL; a check on that column alone can never fail, because SQL

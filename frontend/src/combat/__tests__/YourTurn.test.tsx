@@ -1409,7 +1409,7 @@ describe('YourTurn — cover declaration', () => {
     await userEvent.click(confirmBtn);
 
     expect(mockCoverMutate).toHaveBeenCalledWith(
-      3,
+      { allyParticipantId: 3, allyName: 'Ally Three' },
       expect.objectContaining({ onError: expect.any(Function) })
     );
   });
@@ -2861,7 +2861,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4 },
+      kwargs: { ally_participant_id: 4, labels: { ally_participant_id: 'Ally Four' } },
     });
   });
 
@@ -2897,7 +2897,11 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4, resonance_id: 32 },
+      kwargs: {
+        ally_participant_id: 4,
+        labels: { ally_participant_id: 'Ally Four' },
+        resonance_id: 32,
+      },
     });
   });
 
@@ -2919,7 +2923,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_succor',
-      kwargs: { ally_participant_id: 5 },
+      kwargs: { ally_participant_id: 5, labels: { ally_participant_id: 'Ally Five' } },
     });
   });
 });
@@ -3125,7 +3129,7 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_charge',
-      kwargs: { opponent_id: 20, technique_id: 77 },
+      kwargs: { opponent_id: 20, technique_id: 77, labels: { opponent_id: 'Bandit' } },
     });
   });
 
@@ -3361,7 +3365,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_strike',
-      kwargs: { opponent_id: 20, weapon_id: 9 },
+      kwargs: { opponent_id: 20, weapon_id: 9, labels: { opponent_id: 'Bandit' } },
     });
   });
 

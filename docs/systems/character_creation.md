@@ -1049,7 +1049,7 @@ new character a gift on the Path; `?beginning_id=` tests that Beginning's Tradit
 never narrows the list), `GET /api/character-creation/traditions/` (true when the Tradition
 offers no gift on the Path named by `?path_id=`, or on any Path when none is named), and
 `GET /api/character-creation/beginnings/` (true when the Beginnings has no active
-`OriginTemplate`). A marked row is still served and still selectable. The first two read
+`OriginTemplate` or allows no species). A marked row is still served and still selectable. The first two read
 `cg_catalog.cg_gift_offerings()` once per list; see `docs/systems/magic.md`.
 
 ### Lookup Data
@@ -1556,6 +1556,14 @@ extended to a second consumer).
 named, then `_bind_vacancy` (takes the Vacancy, claims/mints its kin link, joins the
 org) before `_bind_kinship_node`, so a kin Vacancy's node exists when the self-serve
 kinship fallback looks. `finalize_gm_character` mirrors both calls for GM drafts.
+
+**A creation or approval that fails leaves nothing behind.** A rollback restores the tables,
+not the copies in memory or a room's contents. The new character and each new door are taken
+out with `forget_objects` (`world.apartments.services`). The rows that were there before are
+put back by `claimed_rows.keep_claimed_rows`: the draft, the opening, the chosen place or
+pool of places with its parents, the crew corner, and the titles, areas and domains of a house
+of the player's own. A new write to such a row is added there. A game master's character is
+made in no room, so there only the rows matter.
 
 ### Question kinds and connections (#3660)
 

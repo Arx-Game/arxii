@@ -23,7 +23,12 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
-from world.apartments.services import discarding_rooms_on_failure, grant_for_beginnings
+from world.apartments.services import (
+    discarding_rooms_on_failure,
+    forget_objects,
+    grant_for_beginnings,
+)
+from world.character_creation.claimed_rows import keep_claimed_rows
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -252,7 +257,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
-@discarding_rooms_on_failure()  # a failed creation keeps no bedroom in memory (#5819)
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,
@@ -295,6 +300,8 @@ def finalize_character(
 
     require_draft_complete(draft)
     _require_house_ready(draft)
+    # ``approve_application`` inherits this step for the writes it makes afterwards.
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -1795,6 +1802,8 @@ def _create_playable_character(full_name: str) -> tuple[ObjectDB, CharacterSheet
         character_key=full_name,
         primary_persona_name=full_name,
     )
+    # A rollback does not reach the room's kept contents: everybody there would see them.
+    forget_objects(character)
     ensure_playable_lock(character)
     return character, sheet, persona
 
@@ -3332,7 +3341,7 @@ def claim_application(
     )
 
 
-@discarding_rooms_on_failure()  # a failed approval keeps no bedroom in memory (#5819)
+@discarding_rooms_on_failure()  # a failed approval leaves nothing in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""
@@ -3576,6 +3585,7 @@ def add_application_comment(
     )
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory
 @transaction.atomic
 def finalize_gm_character(
     draft: CharacterDraft, *, claim_as_npc: bool = False
@@ -3639,6 +3649,7 @@ def finalize_gm_character(
             raise ValidationError(exc.user_message) from exc
 
     _prepare_draft_entries(draft)
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -3792,7 +3803,7 @@ def set_origin_slot(  # noqa: PLR0913 - one write path for every question kind (
     value: str,
     choice: OriginTemplateSlotChoice | None = None,
     *,
-    organization: Organization | None | _Keep = _KEEP,
+    organization: Organization | _Keep | None = _KEEP,
     figure_name: str | _Keep = _KEEP,
 ) -> None:
     """Upsert a character's answer (text, picked choice, anchor, person), then refresh state.
