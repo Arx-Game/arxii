@@ -201,10 +201,11 @@ A plain `pick_up` or `take_out` refuses an item that is someone else's to lose. 
   the container's owner needs `steal` even when the policy passes, because it is not the owner's
   to lend. The container owner's own items can be borrowed under a passing policy.
 - A vault room refuses a taker without vault access, and an actively placed decoration is fixed
-  in place. Neither plain take nor `steal` moves a placed decoration; removing the fixture is the
-  only way.
-- An actor with no character sheet (GM and staff tooling) always takes freely, because theft
-  consequences are tied to a sheet.
+  in place. Neither plain take nor `steal` moves a placed decoration; remove the fixture, or
+  recover it through a theft claim.
+- An actor with no character sheet (GM and staff tooling) skips the ownership and container
+  checks, because theft consequences are tied to a sheet. A vault room and a placed decoration
+  still refuse it.
 
 Only the owner of a container may change its policy (`set_container_policy`,
 `SetContainerPolicyAction`, telnet `secure <container>=<open|friends|owner_only>`).
@@ -233,14 +234,15 @@ The inventory payload carries `access_policy`, `is_currency_instrument` and `can
 The ownership ledger already records who took what, so a `ReclamationClaim` lets the wronged
 follow it hop by hop (`world/items/services/reclamation.py`).
 
-- Only the provenance victim may file (`file_theft_claim`), one open claim per item.
+- Only the provenance victim may file (`file_theft_claim`), one open claim per item
+  for each claimant.
 - `advance_trace` rolls the tracing check and reveals one hop on a success. A botch chills the
   trail for `TRACE_CHILL_HOURS`. With no tracing check seeded it succeeds, so the mystery never
   hard-blocks.
 - Once the trace reaches the holder there are two routes. `file_reclamation_accusation` reports
-  them, which can put receiving-stolen-goods heat on the holder under local law.
-  `record_steal_back` takes the item back quietly, which only the original claimant may do.
-  Either return writes a `RECOVERED` event, which clears the stolen flag for later holders.
+  them, which only puts receiving-stolen-goods heat on the holder, under local law.
+  `record_steal_back` takes the item back quietly, which only the original claimant may do. It
+  writes a `RECOVERED` event, which clears the stolen flag for later holders.
 - A destroyed (fenced) item cannot be returned yet. The report reads `last_holder` for it.
 - The holder is never told a claim exists.
 
@@ -1066,9 +1068,9 @@ flagged template's mechanics are live for a given holder:
 
 ### Narrative acquisition (#707)
 
-A story-earned item (a touchstone, a reagent) is acquired through the story, not bought. Two
-channels create it directly; the market ([market.md](market.md)) sells authored stock. A won
-stake's ITEM line grants one too.
+A story-earned item (a touchstone, a reagent) is acquired through the story, not bought. Three
+channels create it directly: a GM grant, a mission reward and a won stake's ITEM line. The
+market ([market.md](market.md)) sells authored stock.
 
 - **GM grant** — `grant_touchstone_item_to_character(*, character_sheet, template,
   granted_by=None)` (`world.items.services.narrative_grants`) creates one `ItemInstance`
@@ -1105,7 +1107,7 @@ a size, purity and cut `GemGrade`. Worth is template value times the three grade
   piece whatever the roll, and a botch shatters it. `adorned_materials` is the read for magic.
   Nothing calls setting or prying yet.
 
-Common material is never made into items. It is a value per `MaterialCategory`: a character's
+Bulk material from holdings is never made into items. It is a value per `MaterialCategory`: a character's
 `MaterialBucket` or an org's `OrgMaterialStock`.
 
 - `credit_materials` and `spend_materials` (`gems/buckets.py`) are the bucket's writers, both

@@ -1839,8 +1839,8 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 
 ## Permissions and frontend
 
-Permission classes (`world.covenants.permissions`), all judged on the character the request acts
-as, with a staff bypass:
+Permission classes (`world.covenants.permissions`), each with a staff bypass. Authority to kick,
+invite or manage ranks belongs to the character the request acts as:
 
 - `IsOwnMembership` - leave, engage, disengage: any character the account currently plays.
 - `CanKickFromCovenant` - the acting character's rank has `can_kick` and the target is not itself.
@@ -1884,8 +1884,9 @@ perks in a fight there. There is no new player verb.
 - The stamp is made by `seed_or_feed_encounter_from_cast`, `create_lethal_duel` and
   `open_place_encounter`. `create_pvp_duel` never stamps it.
 
-`CombatEncounter.initiated_by_pc_side` is stamped True by the PC-cast encounter paths. Situations
-with an `origin_side` parameter read it.
+`CombatEncounter.initiated_by_pc_side` is True when a PC's hostile cast creates the fight, and
+True or False when a standoff breaks; blank means unknown. Situations with an `origin_side`
+parameter read it.
 
 ## Integrates With
 
