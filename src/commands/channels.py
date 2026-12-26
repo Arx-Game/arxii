@@ -50,8 +50,8 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         channel as <name>=<number>
         channel <name>=<message>
 
-    Bare ``channel`` lists the channels you can use. ``channel as <name>`` lists
-    who you can speak as there; pick one by its number. Channel names are not
+    Type 'channel' by itself to see the channels you can use. 'channel as <name>'
+    lists who you can speak as there. Pick one by its number. Channel names are not
     case-sensitive.
     """
 

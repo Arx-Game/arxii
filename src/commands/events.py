@@ -45,20 +45,28 @@ from commands.syntax.forms import Form
 
 
 class CmdEvent(ArxCommand):
-    """Schedule and manage RP gatherings, and RSVP to invitations.
+    """Schedule and run roleplay gatherings, and answer invitations.
 
-    `event` on its own lists the events to come and running now, and your drafts. `show` details
-    one event with its hosts and invitations. `create` makes a draft with you as host;
-    `visibility=` is public or private (public when left off) and `phase=` is dawn, day, dusk or
-    night (day when left off). `when=` accepts ISO 8601 or `YYYY-MM-DD HH:MM`. `room=` is a room's
-    name or number. Persona and society targets resolve by name or number, an organization too.
-    `schedule` moves a draft to scheduled, `start` makes it active and spawns the scene,
-    `complete` ends an active event (host, scene GM or staff), and `cancel` ends a draft or
-    scheduled one (host or staff). Staff and scene GMs can do these without a character. `rsvp`
-    takes `answer=accept` or `answer=decline`, and works on an invitation sent to your character
-    under any face. `grandeur` spends on the event's grandeur budget: `category=` is venue,
-    entertainment, favors or decor, and `org=` pays from an organization's treasury where you may
-    spend. `cater` flags a vessel for the event in your room.
+    'event' by itself lists the events that are coming or running now, and your drafts. 'show'
+    gives the details of one event, with its hosts and invitations.
+
+    'create' makes a draft with you as host. 'visibility=' is public or private, and public if
+    you leave it out. 'phase=' is dawn, day, dusk or night, and day if you leave it out. 'when='
+    takes a date and time as YYYY-MM-DD HH:MM, and ISO 8601 also works. 'room=' is a room's name
+    or number. You can name a persona, society or organization by name or number.
+
+    'schedule' puts a draft on the calendar. 'start' begins the event and opens its scene.
+    'complete' ends a running event, and only the host, the scene's GM or staff can do it.
+    'cancel' ends a draft or scheduled event, and only the host or staff can do it. Staff and
+    scene GMs can use these without a character.
+
+    'rsvp' takes 'answer=accept' or 'answer=decline'. You can answer an invitation sent to any
+    of your character's faces.
+
+    'grandeur' spends on the event's grandeur budget. 'category=' is venue, entertainment,
+    favors or decor. With 'org=' you pay from an organization's treasury, if you may spend from
+    it. 'cater' sets out a container for the event in your room. Food and drink you put into it
+    count for the event.
     """
 
     key = "event"

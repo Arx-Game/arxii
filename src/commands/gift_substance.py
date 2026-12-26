@@ -16,8 +16,9 @@ from commands.syntax.forms import Form
 class CmdConjure(DispatchCommand):
     """Conjure your gift's substance around you, with no technique.
 
-    Bare conjure lists your gifts and what each costs here. Name the substance to conjure it
-    (for example: conjure fire). The switch /confirm goes ahead past the soulfray warning.
+    To see your gifts and what each costs here, type 'conjure' by itself. To conjure a
+    substance, name it, as in 'conjure fire'. 'conjure/confirm' goes ahead despite the
+    soulfray warning.
 
     Each conjuring raises the Primum here by one step, for everyone while you stay. In a
     fight it is an immediate act, once a round, and not your action for the round.
