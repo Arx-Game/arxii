@@ -1532,7 +1532,7 @@ class PerformSoulTetherRescueGateTests(TestCase):
                     components=[],
                     scene=None,
                 )
-        self.assertIn("already performed", ctx.exception.user_message)
+        self.assertIn("already been performed", ctx.exception.user_message)
 
 
 # =============================================================================
