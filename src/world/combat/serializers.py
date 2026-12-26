@@ -57,6 +57,7 @@ from world.combat.models import (
     ThreatPool,
 )
 from world.combat.services.detonation import volatile_target_of
+from world.combat.services.encounter.participant import may_join_after_attack
 from world.combat.services.encounter.pause import waiting_for
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
@@ -204,14 +205,19 @@ def _acting_seat(encounter: CombatEncounter, context: dict[str, Any]) -> CombatP
     The one the fight's own actions act for. A tab naming a character the account can
     no longer act as still reads the fight, as an onlooker.
     """
+    persona = _acting_persona(context)
+    return None if persona is None else encounter.seat_of(persona.character_sheet_id)
+
+
+def _acting_persona(context: dict[str, Any]) -> Persona | None:
+    """The face the request acts under, or None, as for a character it may no longer act as."""
     view = context.get("view")
     if view is None:
         return None
     try:
-        persona = view.acting_persona
+        return view.acting_persona
     except PermissionDenied:
         return None
-    return None if persona is None else encounter.seat_of(persona.character_sheet_id)
 
 
 def _audere_state(
@@ -2096,6 +2102,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     current_round_actions = serializers.SerializerMethodField()
     surge_beats = serializers.SerializerMethodField()
     is_participant = serializers.SerializerMethodField()
+    may_join_after_attack = serializers.SerializerMethodField()
     is_gm = serializers.SerializerMethodField()
     clashes = serializers.SerializerMethodField()
     engagement_locks = serializers.SerializerMethodField()
@@ -2169,6 +2176,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "current_round_actions",
             "surge_beats",
             "is_participant",
+            "may_join_after_attack",
             "is_gm",
             "clashes",
             "engagement_locks",
@@ -2234,6 +2242,11 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     def get_is_participant(self, obj: CombatEncounter) -> bool:
         """Whether the character the request acts as has a seat in this encounter."""
         return _acting_seat(obj, self.context) is not None
+
+    def get_may_join_after_attack(self, obj: CombatEncounter) -> bool:
+        """Whether a cast struck the acting character, who has no seat and may still take one."""
+        persona = _acting_persona(self.context)
+        return persona is not None and may_join_after_attack(obj, persona.character_sheet)
 
     @extend_schema_field(StandoffViewSerializer(allow_null=True))
     def get_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:

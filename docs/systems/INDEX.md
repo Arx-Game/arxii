@@ -10596,8 +10596,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. It waits for a player whom
     the opening cast struck and who has not joined, except when everybody else flees. That player's
-    page finds the new fight through the `combat_encounter_state` ping and offers Join Encounter
-    while the round is declared or between rounds (`CombatTurnPanel`). Every new
+    page finds the new fight through the `combat_encounter_state` ping. Whoever a cast struck,
+    also in a fight that already runs, reads "You were attacked." and gets Join Encounter while the
+    server would seat them (`may_join_after_attack` on the encounter, shown by `CombatTurnPanel`). Every new
     declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
