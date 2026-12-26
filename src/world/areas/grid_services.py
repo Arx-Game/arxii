@@ -288,7 +288,7 @@ def place_room_on_grid(*, profile: RoomProfile, grid_x: int, grid_y: int, floor:
     profile.save(update_fields=["grid_x", "grid_y", "floor"])
 
 
-def _is_slug_segment(value: str) -> bool:
+def is_slug_segment(value: str) -> bool:
     """Whether ``value`` is exactly one non-empty slug segment (no ``/``)."""
     return bool(value) and slugify(value) == value
 
@@ -305,7 +305,7 @@ def _promote_room_to_authored(room_profile: RoomProfile, key: str) -> None:
     area must be promoted first — there is no slug yet to compare against.
     """
     area_slug, _, room_slug = key.partition("/")
-    if not room_slug or not _is_slug_segment(area_slug) or not _is_slug_segment(room_slug):
+    if not room_slug or not is_slug_segment(area_slug) or not is_slug_segment(room_slug):
         msg = f"{key!r} is not a valid '<area-slug>/<room-slug>' fixture key."
         raise GridServiceError(msg)
     if room_profile.area is None or room_profile.area.origin != GridOrigin.AUTHORED:
@@ -378,7 +378,7 @@ def ensure_slug_change_allowed(area: Area, new_slug: str | None) -> str | None:
 
 
 def _promote_area_to_authored(area: Area, key: str) -> None:
-    if not _is_slug_segment(key):
+    if not is_slug_segment(key):
         msg = f"{key!r} is not a valid area slug."
         raise GridServiceError(msg)
     refusal = ensure_slug_change_allowed(area, key)
