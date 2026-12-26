@@ -106,6 +106,27 @@ def _require_building_trustee(persona: Persona, room: DefaultObject) -> Building
     return building
 
 
+def _refuse_taken_exit_name(
+    room: DefaultObject,
+    name: str,
+    aliases: tuple[str, ...] = (),
+    *,
+    renaming: DefaultObject | None = None,
+) -> None:
+    """Refuse a name or alias that another exit of ``room`` already answers to.
+
+    A typed name has to pick one exit. ``renaming`` is the exit taking the name.
+    """
+    wanted = {word.lower() for word in (name, *aliases)}
+    for other in room.contents:
+        if other.destination is None or other == renaming:
+            continue
+        for word in (other.db_key, *other.aliases.all()):
+            if word.lower() in wanted:
+                msg = f"There is already an exit called {word} in {room.db_key}."
+                raise RoomBuildError(msg)
+
+
 def _cell_occupied(building: Building, x: int, y: int, floor: int) -> bool:
     return _grid_cell_occupied(building.area, x, y, floor)
 
@@ -180,6 +201,7 @@ def dig_room(  # noqa: PLR0913 — dig's optional knobs are the ratified UX surf
     if new_size is None:
         new_size = RoomSizeTier.objects.filter(name=DEFAULT_ROOM_SIZE_NAME).first()
     _charge_budget(building, name, new_size)
+    _refuse_taken_exit_name(from_room, direction, spec.aliases)
 
     if not description:
         description = _room_description(like) if like is not None else ""
@@ -306,7 +328,21 @@ def link_rooms(
         raise RoomBuildError(msg)
     spec_ab = DIRECTIONS.get(name_ab.strip().lower())
     spec_ba = DIRECTIONS.get(name_ba.strip().lower())
+    _refuse_taken_exit_name(room_a, name_ab.strip(), spec_ab.aliases if spec_ab else ())
+    _refuse_taken_exit_name(room_b, name_ba.strip(), spec_ba.aliases if spec_ba else ())
+    from world.apartments.doors import guards_turned_by_a_new_way, move_guard  # noqa: PLC0415
+
+    turned = guards_turned_by_a_new_way(room_a, room_b)
+    for held, way_in in turned:
+        if way_in is None:
+            msg = (
+                f"A second way would make the lock or bars on {held.db_key} in "
+                f"{held.location.db_key} guard the other room. Unlock it first."
+            )
+            raise RoomBuildError(msg)
     with transaction.atomic():
+        for held, way_in in turned:
+            move_guard(held, way_in)
         _grid_create_exit_pair(
             name=name_ab.strip(),
             aliases=spec_ab.aliases if spec_ab else (),
@@ -358,6 +394,7 @@ def rename_exit(*, persona: Persona, exit_obj: DefaultObject, name: str) -> None
     if not name.strip():
         msg = "The exit needs a name."
         raise RoomBuildError(msg)
+    _refuse_taken_exit_name(exit_obj.db_location, name.strip(), renaming=exit_obj)
     exit_obj.db_key = name.strip()
     exit_obj.save(update_fields=["db_key"])
 
