@@ -69,11 +69,12 @@ interface StoryFormDialogProps {
 
 export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryFormDialogProps) {
   const isEdit = story !== undefined;
+  const hasOwner = story?.owner !== undefined && story.owner !== 'unassigned';
 
   const [title, setTitle] = useState(story?.title ?? '');
   const [description, setDescription] = useState(story?.description ?? '');
   const [summary, setSummary] = useState(story?.summary ?? '');
-  const [owner, setOwner] = useState<StoryOwner>(story?.owner ?? 'character');
+  const [owner, setOwner] = useState<StoryOwner>(story?.owner ?? 'unassigned');
   const [privacy, setPrivacy] = useState<StoryPrivacy>(story?.privacy ?? 'public');
   const [fieldErrors, setFieldErrors] = useState<DRFFieldErrors>({});
 
@@ -86,7 +87,7 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
     setTitle(story?.title ?? '');
     setDescription(story?.description ?? '');
     setSummary(story?.summary ?? '');
-    setOwner(story?.owner ?? 'character');
+    setOwner(story?.owner ?? 'unassigned');
     setPrivacy(story?.privacy ?? 'public');
     setFieldErrors({});
   }
@@ -123,7 +124,7 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
       title: title.trim(),
       description: description.trim(),
       summary: summary.trim(),
-      owner,
+      ...(hasOwner && { owner }),
       privacy,
     };
 
@@ -230,34 +231,37 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
               )}
             </div>
 
-            {/* Owner */}
-            <div className="space-y-2">
-              <Label>Owner</Label>
-              <RadioGroup
-                value={owner}
-                onValueChange={(val) => setOwner(val as StoryOwner)}
-                className="flex flex-col gap-2"
-              >
-                {(
-                  [
-                    ['character', "Character: one character's personal story"],
-                    ['group', "Group: a covenant or table's story"],
-                    ['global', 'Global: affects the whole metaplot'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <label
-                    key={value}
-                    className="flex cursor-pointer items-center gap-3 rounded-md border p-3 hover:bg-accent"
-                  >
-                    <RadioGroupItem value={value} id={`owner-${value}`} />
-                    <span className="text-sm">{label}</span>
-                  </label>
-                ))}
-              </RadioGroup>
-              {fieldErrors.owner && (
-                <p className="text-xs text-destructive">{fieldErrors.owner.join(' ')}</p>
-              )}
-            </div>
+            {/* Owner. A story with none gets it on its page, with the character or the
+                table it needs (OwnerAssignDialog). */}
+            {hasOwner && (
+              <div className="space-y-2">
+                <Label>Owner</Label>
+                <RadioGroup
+                  value={owner}
+                  onValueChange={(val) => setOwner(val as StoryOwner)}
+                  className="flex flex-col gap-2"
+                >
+                  {(
+                    [
+                      ['character', "Character: one character's personal story"],
+                      ['group', "Group: a covenant or table's story"],
+                      ['global', 'Global: affects the whole metaplot'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="flex cursor-pointer items-center gap-3 rounded-md border p-3 hover:bg-accent"
+                    >
+                      <RadioGroupItem value={value} id={`owner-${value}`} />
+                      <span className="text-sm">{label}</span>
+                    </label>
+                  ))}
+                </RadioGroup>
+                {fieldErrors.owner && (
+                  <p className="text-xs text-destructive">{fieldErrors.owner.join(' ')}</p>
+                )}
+              </div>
+            )}
 
             {/* Privacy */}
             <div className="space-y-1.5">

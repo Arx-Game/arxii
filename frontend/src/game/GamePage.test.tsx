@@ -1,3 +1,4 @@
+import * as checksApi from '@/checks/api';
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
@@ -1660,6 +1661,34 @@ describe('GamePage', () => {
       expect(screen.getByTestId('place-bar')).toBeInTheDocument();
       expect(screen.getByTestId('action-panel')).toBeInTheDocument();
       expect(screen.getByTestId('pending-action-attachments')).toBeInTheDocument();
+    });
+
+    it('Regression for the GM night: a player answers a check the GM called without leaving the game page', async () => {
+      const call = {
+        id: 1,
+        call_id: 9,
+        check_type_name: '<Search>',
+        check_card: {
+          check_name: '<Search>',
+          difficulty_word: '<Easy>',
+          rank_gap: 4,
+          can_kill: false,
+          modifiers: [],
+          results: [],
+        },
+        caller_display_name: '<The GM>',
+        scene_id: 100,
+        created_at: '2026-01-01T00:00:00Z',
+      };
+      const callsSpy = vi.spyOn(checksApi, 'fetchMyCheckCalls').mockResolvedValue([call]);
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+
+      renderWithProviders(<GamePage />);
+
+      expect(await screen.findByTestId('check-call-answer')).toBeInTheDocument();
+      expect(screen.getByTestId('check-call-decline')).toBeInTheDocument();
+      callsSpy.mockRestore();
     });
 
     it("shows the server's sentence when an attached action is refused (#5412)", async () => {
