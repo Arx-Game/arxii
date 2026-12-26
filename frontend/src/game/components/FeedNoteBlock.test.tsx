@@ -178,18 +178,7 @@ describe('FeedNoteBlock (#3856)', () => {
 });
 
 describe('FeedNoteBlock line that names a roll result (#5373)', () => {
-  const WHEEL: CheckWheelPayload = makeCheckWheel({
-    levels: [
-      {
-        success_level: 1,
-        name: 'Success',
-        weight: 1000,
-        percent: 100,
-        can_kill: false,
-        outcomes: [],
-      },
-    ],
-  });
+  const WHEEL: CheckWheelPayload = makeCheckWheel();
   const fresh = (rollResult: boolean): FeedNote => ({
     ...note('ambience', 'The outcome: Success.'),
     timestamp: new Date().toISOString(),

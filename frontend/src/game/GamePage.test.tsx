@@ -1838,7 +1838,7 @@ describe('GamePage', () => {
       });
       const scenesQueries = await import('@/scenes/queries');
       vi.mocked(scenesQueries.fetchScene).mockResolvedValue(
-        makeSceneDetail({ id: 42, location: null, viewer_can_gm: true, art_url: null })
+        makeSceneDetail({ id: 42, location: null, viewer_can_gm: true })
       );
 
       renderWithProviders(<GamePage />);
