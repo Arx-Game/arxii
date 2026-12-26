@@ -47,7 +47,8 @@ def _narrate_reaction_declined(
 
     narrate_privately(
         interposer,
-        f"Others have already stepped in against that blow. You do not guard {_shown(protected)}.",
+        "Enough hands have already answered that blow; your guard over "
+        f"{_shown(protected)} stays down.",
     )
 
 
@@ -115,7 +116,7 @@ def _narrate_technique_interpose_fizzle(
     display_name = technique_display_name(interposer, technique)
     narrate_privately(
         interposer,
-        f"You do not have enough anima for {display_name}. "
+        f"Your {display_name} gutters for want of anima; "
         f"{_shown(protected)} takes the blow unguarded.",
     )
     _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
