@@ -395,7 +395,22 @@ def _pose_endorsement_target(
     return chosen, True
 
 
-@transaction.atomic
+def _refuse_closed_pick(
+    endorser_sheet: CharacterSheet, endorsee: Persona, interaction: Interaction, *, waits: bool
+) -> None:
+    """A pick that waits asks the poser to answer, so a block or mute refuses it (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    if waits and closed_request_targets(
+        sender_sheet=endorser_sheet,
+        target_sheets=[endorsee.character_sheet],
+        flag=True,
+        scene=interaction.scene,
+    ):
+        raise EndorsementValidationError(NOT_RECEPTIVE_REFUSAL.format(target=endorsee.name))
+
+
 def create_pose_endorsement(  # noqa: C901
     endorser_sheet: CharacterSheet,
     interaction: Interaction,
@@ -466,6 +481,7 @@ def create_pose_endorsement(  # noqa: C901
         raise EndorsementValidationError(msg)
 
     resonance, awaiting = _pose_endorsement_target(interaction, resonance)
+    _refuse_closed_pick(endorser_sheet, endorsee_persona, interaction, waits=awaiting)
 
     if RecordedAct.objects.filter(
         marked_interaction=interaction, marked_grant__isnull=False

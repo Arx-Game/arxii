@@ -265,10 +265,10 @@ class ListNudgesAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.conditions.consent import held_nudges  # noqa: PLC0415
+        from world.conditions.consent import held_nudges, shown_nudges  # noqa: PLC0415
         from world.conditions.serializers import condition_display_name  # noqa: PLC0415
 
-        held = held_nudges(actor)
+        held = shown_nudges(actor, held_nudges(actor))
         if not held:
             return cannot_now(RefusalReason.NO_PENDING_OFFER)
         lines = [f"- {condition_display_name(instance)}" for instance in held]

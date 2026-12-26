@@ -197,6 +197,14 @@ class MakeoverAlreadyAsked(ItemError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"You've already asked."})
 
 
+class MakeoverNotReceptive(ItemError):
+    """A block or mute closes the ask (#5846). The line is the closed social action's."""
+
+    def __init__(self, user_message: str) -> None:
+        self.user_message = user_message
+        super().__init__(user_message)
+
+
 class MakeoverRequestLapsed(ItemError):
     """The ask can no longer be granted: stylist gone, kit gone or spent (#4187)."""
 

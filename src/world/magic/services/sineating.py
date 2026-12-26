@@ -72,7 +72,10 @@ from world.roster.services.npc_lending import played_by_one_account
 from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from world.magic.models import ResonanceGrant, Thread
+    from world.magic.models.soul_tether import PendingStageAdvanceOffer
     from world.magic.models.threads import ThreadResonance
     from world.magic.types.resonance_checks import GainBonus
     from world.scenes.models import Scene
@@ -277,6 +280,25 @@ def _checked_plea(
     return CheckedPlea(relationship, thread, scene, max(1, min(units, cap)), resonance)
 
 
+def shown_tether_offers[OfferT: SineatingPendingOffer | PendingStageAdvanceOffer](
+    offers: Iterable[OfferT],
+) -> list[OfferT]:
+    """The waiting tether offers a Sineater is shown: none across a block or mute (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    offers = list(offers)
+    hidden = closed_waiting_ids(
+        (
+            offer.pk,
+            active_persona_for_sheet(offer.sinner_sheet),
+            active_persona_for_sheet(offer.sineater_sheet),
+        )
+        for offer in offers
+    )
+    return [offer for offer in offers if offer.pk not in hidden]
+
+
 def request_sineating(
     sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet, units: int
 ) -> SineatingOffer:
@@ -289,7 +311,14 @@ def request_sineating(
         SineatingValidationError: no tether, a fallen Sineater, not in one active scene, the
             pair already performed Sineating in this scene, no thread, or no capacity.
     """
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
     plea = _checked_plea(sinner_sheet, sineater_sheet, units)
+    if closed_request_targets(
+        sender_sheet=sinner_sheet, target_sheets=[sineater_sheet], flag=True, scene=plea.scene
+    ):
+        raise SineatingValidationError(NOT_RECEPTIVE_REFUSAL.format(target=_name(sineater_sheet)))
     relationship, thread, offered, resonance = (
         plea.relationship,
         plea.thread,
@@ -776,9 +805,9 @@ def sineating_options_for(sheet: CharacterSheet) -> list[SineatingOption]:
             )
         )
     pleas = SineatingPendingOffer.objects.filter(sineater_sheet=sheet).select_related(
-        "sinner_sheet", "resonance", "scene"
+        "sinner_sheet", "sineater_sheet", "resonance", "scene"
     )
-    for plea in pleas:
+    for plea in shown_tether_offers(pleas):
         # A plea gone stale is skipped here, not cleaned up: a read writes nothing.
         if not _same_location(plea.sinner_sheet, location):
             continue

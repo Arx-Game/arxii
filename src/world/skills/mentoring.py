@@ -327,6 +327,9 @@ def mentoring_for_account(account: AccountDB) -> MentoringRows:
     who holds an NPC sees that NPC's requests here. Each row names which of the account's
     characters was asked, as the student named her. Ordered by allocation id.
     """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     named = list(
         TrainingAllocation.objects.filter(mentor__isnull=False)
         .select_related(
@@ -339,6 +342,13 @@ def mentoring_for_account(account: AccountDB) -> MentoringRows:
     )
     allowed = answerable_allocation_ids(account, named)
     rows = [a for a in named if a.pk in allowed]
+    # A request a block or mute closes leaves the mentor's list; an agreed student stays (#5846).
+    hidden = closed_waiting_ids(
+        (a.pk, active_persona_for_sheet(a.character), a.mentor)
+        for a in rows
+        if a.mentor_accepted_at is None
+    )
+    rows = [a for a in rows if a.pk not in hidden]
     names = _student_names({a.character_id for a in rows})
     requests: list[MentoringRow] = []
     students: list[MentoringRow] = []

@@ -63,6 +63,27 @@ def _reprice(orgs, *, cause: str) -> None:
         record_shift(org, cause=cause, delta_true=delta, delta_perceived=delta)
 
 
+def _refuse_closed_leaders(proposer: Persona, org: Organization) -> None:
+    """A block or mute with anybody who leads ``org`` refuses the proposal (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+    from world.societies.models import OrganizationMembership  # noqa: PLC0415
+
+    leaders = OrganizationMembership.objects.filter(
+        organization=org,
+        left_at__isnull=True,
+        exiled_at__isnull=True,
+        rank__can_manage_ranks=True,
+    ).exclude(persona__character_sheet=proposer.character_sheet)
+    if closed_request_targets(
+        sender_sheet=proposer.character_sheet,
+        target_sheets=[row.persona.character_sheet for row in leaders.select_related("persona")],
+        flag=True,
+    ):
+        msg = f"a block or mute closes a pact proposal to org {org.pk}"
+        raise HousesServiceError(msg, user_message=NOT_RECEPTIVE_REFUSAL.format(target=org.name))
+
+
 def propose_org_pact(
     *, kind: PactKind, proposer: Persona, party_a: Organization, party_b: Organization
 ) -> OrgPact:
@@ -80,6 +101,7 @@ def propose_org_pact(
         raise HousesServiceError(
             msg, user_message="Such a pact already stands (or awaits an answer)."
         )
+    _refuse_closed_leaders(proposer, party_b)
     return OrgPact.objects.create(kind=kind, party_a=party_a, party_b=party_b, proposed_by=proposer)
 
 

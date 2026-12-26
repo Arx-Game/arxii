@@ -36,6 +36,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from world.scenes.action_constants import ActionRequestStatus
+from world.scenes.block_services import closed_request_targets
 from world.scenes.managers import room_heard_q
 from world.scenes.models import Interaction, PrecaptureConsentRequest, Scene
 
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.managers import InteractionQuerySet
 
 # How far back a candidate pre-scene interaction may date from scene start. An
@@ -93,7 +95,11 @@ def _present_account_ids(room: ObjectDB) -> set[int]:
     return ids
 
 
-def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureResult:
+def capture_prescene_interactions(
+    scene: Scene,
+    room: ObjectDB,
+    starter: ObjectDB,  # noqa: OBJECTDB_PARAM - the character starting the scene
+) -> PrecaptureResult:
     """Fold prior unattached RP into a just-started scene (#3069 sub-item 4).
 
     Called once, immediately after ``Scene`` creation, from the new-scene branch of
@@ -113,13 +119,16 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
     account-less NPC-only persona) can't be attributed to any player for a consent ask,
     so it is skipped outright — left unattached forever rather than guessed into either
     bucket.
+
+    An author across a block or mute from ``starter`` is not asked, and their lines stay
+    unattached (#5846).
     """
     present_account_ids = _present_account_ids(room)
 
-    candidates = _lines_before(scene).select_related("writer_account")
+    candidates = _lines_before(scene).select_related("writer_account", "persona")
 
     attached_count = 0
-    pending_account_ids: set[int] = set()
+    pending: dict[int, set[CharacterSheet]] = {}
     for interaction in candidates:
         account_id = interaction.writer_account_id
         if account_id is None:
@@ -129,8 +138,24 @@ def capture_prescene_interactions(scene: Scene, room: ObjectDB) -> PrecaptureRes
             interaction.save(update_fields=["scene"])
             attached_count += 1
         else:
-            pending_account_ids.add(account_id)
+            pending.setdefault(account_id, set()).add(interaction.persona.character_sheet)
 
+    closed: list[CharacterSheet] = []
+    try:
+        starter_sheet = starter.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        pass  # A starter with no sheet wears no face a block or mute could name.
+    else:
+        closed = closed_request_targets(
+            sender_sheet=starter_sheet,
+            target_sheets=[sheet for sheets in pending.values() for sheet in sheets],
+            flag=True,
+            scene=scene,
+        )
+    # Accepting attaches every line of the player's, so one closed character of theirs is enough.
+    pending_account_ids = [
+        account for account, sheets in pending.items() if sheets.isdisjoint(closed)
+    ]
     for account_id in pending_account_ids:
         PrecaptureConsentRequest.objects.get_or_create(scene=scene, account_id=account_id)
 

@@ -19,6 +19,10 @@ Lodging deliberately does NOT gate on ``persona.is_established_or_primary``
 (unlike ``apply_to_organization``) — an appeal is not membership, and the user
 stories are explicit that any character may ask a house for aid without prior
 standing.
+
+An appeal is made to the organization and not to one person, so a block or an IC mute
+never refuses one. A member it covers is not shown the open appeal
+(``appeals_hidden_from_members``), and everybody else who may answer it still can (#5846).
 """
 
 from __future__ import annotations
@@ -39,8 +43,10 @@ from world.societies.exceptions import (
 from world.societies.models import OrgAppeal, OrgAppealSignon
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from world.scenes.models import Persona
-    from world.societies.models import Organization
+    from world.societies.models import Organization, OrganizationMembership
 
 _RESOLVED_VERDICTS = frozenset({OrgAppealState.GRANTED, OrgAppealState.DECLINED})
 
@@ -61,6 +67,36 @@ def can_resolve_org_appeals(persona: Persona, organization: Organization) -> boo
         exiled_at__isnull=True,
         rank__can_resolve_appeals=True,
     ).exists()
+
+
+def appeals_hidden_from_members(
+    appeals: Iterable[OrgAppeal], memberships: Iterable[OrganizationMembership]
+) -> set[int]:
+    """The open appeals a block or IC mute keeps out of their reader's list (#5846).
+
+    ``memberships`` are the reader's own active ones, one per character for a player with
+    several. An appeal is hidden only when every one of them in its organization is closed
+    to the petitioner. An answered appeal stays, and so does the reader's own. The row
+    stands, so another leader is shown it and may answer it. Pass appeals with
+    ``petitioner_persona`` and memberships with ``persona`` selected.
+    """
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    held = list(memberships)
+    own_sheets = {row.persona.character_sheet_id for row in held}
+    readings = [
+        (appeal, row.persona)
+        for appeal in appeals
+        if appeal.state == OrgAppealState.OPEN
+        and appeal.petitioner_persona.character_sheet_id not in own_sheets
+        for row in held
+        if row.organization_id == appeal.organization_id
+    ]
+    closed = closed_waiting_ids(
+        (index, appeal.petitioner_persona, face) for index, (appeal, face) in enumerate(readings)
+    )
+    shown = {appeal.pk for index, (appeal, _) in enumerate(readings) if index not in closed}
+    return {appeal.pk for appeal, _ in readings} - shown
 
 
 def lodge_appeal(

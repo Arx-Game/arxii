@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import ActingPersonaMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
+from world.conditions.consent import shown_nudges
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
@@ -399,6 +400,8 @@ class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
             "condition__category__display_order",
             "condition__name",
         )
+        if filterset.form.cleaned_data.get("awaiting_consent") is True:
+            conditions = shown_nudges(character, conditions)
 
         return Response(
             ConditionInstanceSerializer(

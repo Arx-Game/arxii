@@ -86,7 +86,7 @@ class StartSceneAction(Action):
                 enroll_present_table_gms(scene, room)
                 # #3069 sub-item 4: fold prior unattached RP into the scene right as it
                 # starts — the single seam both telnet and web reach for scene creation.
-                capture = capture_prescene_interactions(scene, room)
+                capture = capture_prescene_interactions(scene, room, actor)
             message = "A scene begins."
             if capture.pending_consent_count:
                 plural = "s" if capture.pending_consent_count != 1 else ""

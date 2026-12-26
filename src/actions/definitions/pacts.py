@@ -28,6 +28,7 @@ from world.worship.models import WorshippedBeing
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.pacts.types import PactCard
     from world.scenes.models import Persona
 
@@ -75,6 +76,33 @@ def _standing_org_pacts(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the 
     return OrgPact.objects.filter(dissolved_at__isnull=True).select_related(
         "kind", "party_a", "party_b"
     )
+
+
+def _shown_org_pacts(sheet: CharacterSheet | None, pacts: Any) -> list[OrgPact]:
+    """The pacts a character is shown: one waiting on an org they lead is left out when a
+    block or mute closes its proposer to them (#5846)."""
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    from world.societies.models import OrganizationMembership  # noqa: PLC0415
+
+    pacts = list(pacts)
+    if sheet is None:
+        return pacts
+    led = set(
+        OrganizationMembership.objects.filter(
+            persona__character_sheet=sheet,
+            left_at__isnull=True,
+            exiled_at__isnull=True,
+            rank__can_manage_ranks=True,
+        ).values_list("organization_id", flat=True)
+    )
+    face = active_persona_for_sheet(sheet)
+    hidden = closed_waiting_ids(
+        (pact.pk, pact.proposed_by, face)
+        for pact in pacts
+        if pact.ratified_at is None and pact.party_b_id in led
+    )
+    return [pact for pact in pacts if pact.pk not in hidden]
 
 
 def _unratified_org_pacts(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
@@ -157,7 +185,7 @@ class ListPactsAction(_PactAction):
                 being_lines.extend(_card_lines(card))
         blocks = ["\n".join(being_lines)] if being_lines else []
         lines = []
-        for pact in _standing_org_pacts(actor)[:20]:
+        for pact in _shown_org_pacts(sheet, _standing_org_pacts(actor)[:20]):
             state = "standing" if pact.ratified_at else "awaiting ratification"
             lines.append(
                 f"  #{pact.pk} {pact.kind.name}: {pact.party_a.name} & "

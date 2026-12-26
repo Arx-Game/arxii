@@ -388,6 +388,8 @@ def create_training_allocation(
         )
         raise ValueError(msg)
 
+    _refuse_closed_mentor(character.sheet_data, mentor)
+
     allocation = TrainingAllocation.objects.create(
         character=character.sheet_data,
         skill=skill,
@@ -398,6 +400,17 @@ def create_training_allocation(
     if mentor_is_waiting(allocation):
         ask_mentor(allocation)
     return allocation
+
+
+def _refuse_closed_mentor(student: CharacterSheet, mentor: Persona | None) -> None:
+    """A block or mute refuses naming a mentor, before anything is saved or said (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    if mentor is not None and closed_request_targets(
+        sender_sheet=student, target_sheets=[mentor.character_sheet], flag=True
+    ):
+        raise ValueError(NOT_RECEPTIVE_REFUSAL.format(target=mentor.name))
 
 
 def update_training_allocation(
@@ -433,6 +446,11 @@ def update_training_allocation(
     if refusal is not None:
         raise ValueError(refusal)
 
+    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
+    if mentor_changed:
+        # Before anything is changed: the allocation is a shared instance (#5846).
+        _refuse_closed_mentor(allocation.character, mentor)
+
     if ap_amount is not None:
         if ap_amount <= 0:
             msg = "AP amount must be greater than 0."
@@ -450,7 +468,6 @@ def update_training_allocation(
             raise ValueError(msg)
         allocation.ap_amount = ap_amount
 
-    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
     if mentor_changed:
         tell_mentor_student_left(allocation)
         allocation.mentor = mentor
