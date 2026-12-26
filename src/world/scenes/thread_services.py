@@ -326,6 +326,7 @@ def thread_root_id(thread_id: object) -> object | None:
 def _thread_for_target(
     target: Interaction,
     signature: HolderSignature,
+    answer_signature: HolderSignature,
 ) -> InteractionThread:
     """Return the thread *target* should be answered in, moving it when it must.
 
@@ -341,9 +342,10 @@ def _thread_for_target(
       came from, and MOVE the target into it. Its old membership is replaced by
       the parent link, so provenance survives.
 
-    The holder kwargs always derive from the target's own signature, so a moved
+    The holder kwargs derive from the target's own signature, so a moved
     row keeps the venue it was written in; a pre-existing thread still has to
-    match that signature before anything is written to it.
+    match that signature before anything is written to it. The one exception is a
+    private line whose old thread its scene holds: see the comment there.
 
     No lock of its own is needed: the caller already holds ``select_for_update``
     on ``target``, and every reply to that row contends on it.
@@ -380,16 +382,19 @@ def _thread_for_target(
         if not _is_private_party(target):
             raise _unavailable()
         # Until #5778 an answered mutter or private emit was held by its scene, and rows from
-        # then still are. It gets a thread of its own party. The answers the room heard keep
-        # the old one, so this thread has no parent.
-        existing = None
+        # then still are, together with the answers the room heard. What a row answers is read
+        # from its thread's first line, so none of them moves: the new answer opens a child
+        # thread of its own party, and answers the first line of the old one.
+        return InteractionThread.objects.create(
+            parent=existing, **answer_signature.as_thread_kwargs()
+        )
 
     # The target may be held by fewer people than the thread it answers in: a line said at a
     # table about the room's pose, or a whisper back to one of the people who heard a mutter
     # (#5778). The child thread takes the target's own holder, so it never widens.
 
     thread = InteractionThread.objects.create(
-        parent_id=None if existing is None else existing.pk,
+        parent_id=existing.pk,
         **signature.as_thread_kwargs(),
     )
     target.thread = thread
@@ -455,7 +460,7 @@ def assign_interaction_thread(
     if private and not set(_account_party(interaction)) <= set(_account_party(target)):
         raise _unavailable()
 
-    thread = _thread_for_target(target, target_signature)
+    thread = _thread_for_target(target, target_signature, interaction_signature)
     interaction.thread = thread
     interaction.save(update_fields=["thread"])
     return thread
