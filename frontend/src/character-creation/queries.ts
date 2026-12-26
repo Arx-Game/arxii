@@ -3,9 +3,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
-import { ApiError } from '@/lib/errors';
 import {
   loadDefaultLife,
   clearLife,
@@ -320,18 +318,6 @@ const heldCardsKey = (draftId: number) => distinctionKeys.draftDistinctions(draf
 const draftOffersPrefix = (draftId: number) =>
   [...characterCreationKeys.all, 'draft-offers', draftId] as const;
 
-/** The server's own sentences for a refused save, null when it gave none. */
-function refusalOf(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  return (
-    error.detail ??
-    (Object.values(error.fieldErrors ?? {})
-      .flat()
-      .join(' ') ||
-      null)
-  );
-}
-
 export function useUpdateDraft() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -359,16 +345,9 @@ export function useUpdateDraft() {
       }
       return { previous };
     },
-    onError: (error, _vars, context) => {
+    onError: (_err, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
-      }
-      // The page goes back to what it showed before, so it says why. One line, however many
-      // saves fail together.
-      toast.error(refusalOf(error) ?? 'That did not save. Try again.', { id: 'cg-draft-save' });
-      // What it showed before may hold another change that failed too: read the draft again.
-      if (queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) <= 1) {
-        void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       }
     },
     onSuccess: (data) => {
@@ -414,9 +393,7 @@ export function useSubmitDraft() {
   return useMutation({
     mutationFn: ({ draftId, submissionNotes }: { draftId: number; submissionNotes: string }) =>
       submitDraftForReview(draftId, submissionNotes),
-    // Refused or not: the answer can be lost after the server took the character in, and only
-    // reading again shows that it is with staff.
-    onSettled: (_data, _error, { draftId }) => {
+    onSuccess: (_data, { draftId }) => {
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.application(draftId) });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.canCreate() });

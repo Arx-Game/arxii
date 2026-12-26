@@ -59,13 +59,8 @@ const READ_ONLY_REASON = {
 
 export function CharacterCreationPage() {
   const account = useAccount();
-  // Pending and not only loading: without a network the reads wait, and nothing is known yet.
-  const {
-    data: canCreate,
-    isPending: canCreateLoading,
-    error: canCreateError,
-  } = useCanCreateCharacter();
-  const { data: draft, isPending: draftLoading, error: draftError } = useDraft();
+  const { data: canCreate, isLoading: canCreateLoading } = useCanCreateCharacter();
+  const { data: draft, isLoading: draftLoading } = useDraft();
   // A submitted character is read-only until staff answer or its player takes it back
   // (#5773). Asked before a stage is drawn, because some stages save on opening.
   const { data: application, isLoading: applicationLoading } = useDraftApplication(draft?.id);
@@ -182,11 +177,6 @@ export function CharacterCreationPage() {
       </div>
     );
   }
-
-  // A read that failed is not an answer: without this the page offered to begin a new
-  // character, or refused one, to a player whose draft it could not read.
-  const unread = draft ? null : (draftError ?? canCreateError);
-  if (unread) throw unread;
 
   // Check if user can create characters
   if (!canCreate?.can_create && !draft) {

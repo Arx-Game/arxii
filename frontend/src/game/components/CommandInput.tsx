@@ -428,9 +428,6 @@ export function CommandInput({
   onCancelReply,
   ready = true,
 }: CommandInputProps) {
-  // The box grows with what is written. Five empty lines on a phone are lines of the story
-  // the writer is answering, so it starts at two there.
-  const emptyRows = window.matchMedia?.('(max-width: 767px)')?.matches ? 2 : 5;
   // Sent-command recall (ArrowUp). Session-only and deliberately NOT part of
   // the draft: it is a log of what already went out, not composer state.
   const [history, setHistory] = useState<string[]>([]);
@@ -1909,7 +1906,7 @@ export function CommandInput({
         onChange={handleChange}
         onSubmit={handleSubmit}
         onKeyDown={handleKeyDown}
-        rows={emptyRows}
+        rows={5}
         submitOnEnter={submitOnEnter}
         formatting={!isCommandsMode}
         textareaClassName={isCommandsMode ? 'font-mono text-sm' : undefined}

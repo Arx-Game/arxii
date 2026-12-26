@@ -14,12 +14,9 @@
  *   the same (the points overspent, on Final Touches) and has been opened, the error
  *   shows in place of "optional".
  * The stage the draft stands on always counts as opened.
- *
- * On a narrow window the list stands above the stage, so it starts folded to its one line
- * and folds again when a stage is chosen. Beside the stage it is always open.
  */
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Stage, STAGE_LABELS } from '../types';
 
 export const CHAPTERS: ReadonlyArray<{ stage: Stage }> = [
@@ -50,9 +47,6 @@ export function stageEyebrow(stage: Stage): string {
     ) + 1;
   return `Stage ${index} of ${CHAPTERS.length}`;
 }
-
-/** The width at which cg.css puts the list above the stage. */
-const isNarrow = () => window.matchMedia?.('(max-width: 58rem)')?.matches ?? false;
 
 interface ContentsRailProps {
   currentStage: Stage;
@@ -123,10 +117,8 @@ export function ContentsRail({
   onStageSelect,
   restartSlot,
 }: ContentsRailProps) {
-  // Read once: after that the fold is the player's to open.
-  const [startsOpen] = useState(() => !isNarrow());
   return (
-    <details className="toc-fold" id="toc-fold" open={startsOpen}>
+    <details className="toc-fold" id="toc-fold" open>
       <summary aria-label={`All stages. Now on ${STAGE_LABELS[currentStage]}`}>
         {STAGE_LABELS[currentStage]} <span aria-hidden="true">▾</span>
       </summary>
@@ -152,7 +144,6 @@ export function ContentsRail({
                   aria-current={state === 'current' ? 'step' : undefined}
                   onClick={(e) => {
                     e.preventDefault();
-                    if (isNarrow()) e.currentTarget.closest('details')!.open = false;
                     onStageSelect(stage);
                   }}
                 >
