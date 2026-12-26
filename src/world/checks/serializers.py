@@ -579,15 +579,10 @@ class ConsequenceOutcomeSerializer(CheckLineSerializer):
         return data
 
     def sees_roll_detail(self, obj: ConsequenceOutcome) -> bool:
-        """Staff, or the account playing the roll's own character."""
+        """Staff, or whoever reads as the roll's own character (``readable_sheet_ids``)."""
+        from web.api.permissions import readable_sheet_ids  # noqa: PLC0415
+
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return False
-        user = request.user
-        if user.is_staff:
-            return True
-        try:
-            own = user.played_character_sheet_ids
-        except AttributeError:
-            return False
-        return obj.character_id in own
+        return request.user.is_staff or obj.character_id in readable_sheet_ids(request.user)

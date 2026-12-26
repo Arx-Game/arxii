@@ -28,6 +28,8 @@ from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.combat.constants import CombatManeuver
 from world.combat.factories import (
     CombatRoundActionFactory,
@@ -37,7 +39,7 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant, CombatRoundAction
 from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-from world.magic.constants import ParticipantState
+from world.magic.constants import LedgerOp, ParticipantState, PowerStage
 from world.magic.factories import (
     CovenantFormationRitualFactory,
     CovenantInductionRitualFactory,
@@ -50,6 +52,7 @@ from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import SelectionError
 from world.scenes.factories import InteractionFactory, SceneFactory
+from world.scenes.models import InteractionPowerLedgerEntry, InteractionPowerPart
 from world.ships.factories import ShipDetailsFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
@@ -327,6 +330,21 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
             interaction=line,
             interaction_timestamp=line.timestamp,
         )
+        InteractionPowerLedgerEntry.objects.create(
+            interaction=line,
+            stage=PowerStage.BASE,
+            source_label="channeled intensity",
+            op=LedgerOp.SET,
+            amount=18,
+            running_total=18,
+        )
+        InteractionPowerPart.objects.create(interaction=line, label="Technique", value=18)
+        roll = ConsequenceOutcome.objects.create(
+            character_id=self.marlow_pk,
+            check_type=CheckTypeFactory(),
+            combat_interaction=line,
+            combat_interaction_timestamp=line.timestamp,
+        )
         borrower = self.lend_marlow()
 
         details = self.read(
@@ -335,8 +353,14 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
             "/api/combat/action-outcome-details/",
             action_interaction_ids=str(line.pk),
         )
+        rolls = self.read(borrower, self.marlow_pk, "/api/checks/consequence-outcomes/")
 
         self.assertEqual([row["label"] for row in details.data[0]["effects"]], ["Combo: Pincer"])
+        self.assertEqual(details.data[0]["power_total"], 18)
+        self.assertEqual(
+            [(row["id"], row["character"]) for row in rolls.data["results"]],
+            [(roll.pk, self.marlow_pk)],
+        )
 
     @tag("regression")
     def test_a_specialist_choice_is_listed_in_its_fighters_tab_only(self) -> None:
