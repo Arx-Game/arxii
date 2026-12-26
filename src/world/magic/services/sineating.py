@@ -253,13 +253,18 @@ def _earning_parts(
 
 
 def _checked_plea(
-    sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet, units: int
+    sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet, units: int, *, flag: bool = True
 ) -> CheckedPlea:
     """Validate a plea and return it: relationship, tether thread, scene, clamped units, resonance.
 
-    The resonance is the one the plea moves corruption in (``_plea_resonance``).
+    The resonance is the one the plea moves corruption in (``_plea_resonance``). A block or an
+    IC mute refuses the plea (#5846). A pose that carries one asks here before it is posted, so
+    a refused plea posts no pose. The composer's picker asks with ``flag`` off, because listing
+    an option writes nothing.
     """
     from world.magic.models.aura import CharacterResonance  # noqa: PLC0415
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
 
     relationship = _tether_relationship(sinner_sheet, sineater_sheet)
     _refuse_one_player_on_both_sides(sinner_sheet, sineater_sheet)
@@ -277,25 +282,11 @@ def _checked_plea(
     cap = _compute_per_scene_sineating_cap(thread, relationship)
     if cap == 0:
         raise SineatingValidationError(_MSG_PER_SCENE_CAP_REACHED)
-    return CheckedPlea(relationship, thread, scene, max(1, min(units, cap)), resonance)
-
-
-def _checked_plea_to(
-    sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet, units: int
-) -> CheckedPlea:
-    """A plea being made, and not only listed: checked, and refused across a block or mute (#5846).
-
-    A pose that carries one asks here before it is posted, so a refused plea posts no pose.
-    """
-    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
-
-    plea = _checked_plea(sinner_sheet, sineater_sheet, units)
     if closed_request_targets(
-        sender_sheet=sinner_sheet, target_sheets=[sineater_sheet], flag=True, scene=plea.scene
+        sender_sheet=sinner_sheet, target_sheets=[sineater_sheet], flag=flag, scene=scene
     ):
         raise SineatingValidationError(NOT_RECEPTIVE_REFUSAL.format(target=_name(sineater_sheet)))
-    return plea
+    return CheckedPlea(relationship, thread, scene, max(1, min(units, cap)), resonance)
 
 
 def shown_tether_offers[OfferT: SineatingPendingOffer | PendingStageAdvanceOffer](
@@ -329,7 +320,7 @@ def request_sineating(
         SineatingValidationError: no tether, a fallen Sineater, not in one active scene, the
             pair already performed Sineating in this scene, no thread, or no capacity.
     """
-    plea = _checked_plea_to(sinner_sheet, sineater_sheet, units)
+    plea = _checked_plea(sinner_sheet, sineater_sheet, units)
     relationship, thread, offered, resonance = (
         plea.relationship,
         plea.thread,
@@ -735,7 +726,7 @@ def pending_sineating_from(sheet: CharacterSheet, params: Any) -> PendingSineati
     if partner is None:
         raise SineatingValidationError(_MSG_PARTNER_NOT_FOUND)
     if role == SineatingPoseRole.ENTREAT:
-        plea = _checked_plea_to(sheet, partner, int(units))
+        plea = _checked_plea(sheet, partner, int(units))
         return PendingSineating(role, sheet, partner, plea.units)
     _, chosen, _ = _checked_performance(partner, sheet, int(units))
     return PendingSineating(role, partner, sheet, chosen)
@@ -803,7 +794,7 @@ def sineating_options_for(sheet: CharacterSheet) -> list[SineatingOption]:
         if not _same_location(relationship.target, location):
             continue
         try:
-            plea = _checked_plea(sheet, relationship.target, 1_000_000)
+            plea = _checked_plea(sheet, relationship.target, 1_000_000, flag=False)
         except SoulTetherError:
             continue
         options.append(
