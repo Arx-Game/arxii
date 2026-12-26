@@ -389,6 +389,22 @@ class NewcomerFirstMission(ComesAndGoes):
             self.clock.advance(120)
             self.assertTrue(self.scene_runs(begun))
 
+    @tag("regression")
+    def test_a_room_that_staff_remove_ends_its_scene(self) -> None:
+        """Regression for the scene of a removed room that ran on for ever, because its last
+        player had left the game a moment before."""
+        self.arrive(self.tamsin)
+        scene_id = self.a_scene_in_the_yard()
+        self.leave(self.tamsin)
+        staff = self.account_of(self.wren)
+        staff.is_staff = True
+        staff.save()
+
+        removed = self.web(self.wren, "staff_remove_room", room_id=self.yard_id)
+
+        self.assertEqual(removed.detail.message, "Room removed.")
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
     def lines_read_by(self, character, scene_id: int) -> str:
         response = self.api_as(character).get(f"/api/interactions/?scene={scene_id}")
         self.assertEqual(response.status_code, 200, response.content)

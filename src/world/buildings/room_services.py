@@ -482,7 +482,6 @@ def remove_room(*, persona: Persona, room: DefaultObject) -> None:
     from world.locations.models import LocationTenancy  # noqa: PLC0415
     from world.locations.services import end_tenancy  # noqa: PLC0415
     from world.magic.services.gain import set_residence  # noqa: PLC0415
-    from world.scenes.round_services import maybe_finish_empty_scene  # noqa: PLC0415
 
     building = _require_building_trustee(persona, room)
     _room_removal_guards(building, room)
@@ -512,8 +511,6 @@ def remove_room(*, persona: Persona, room: DefaultObject) -> None:
         if entry_obj is not None:
             for obj in list(room.contents):
                 obj.move_to(entry_obj, quiet=True)
-        # Nobody comes back to this room, so its scene waits for nobody.
-        maybe_finish_empty_scene(room)
         room.delete()
 
 

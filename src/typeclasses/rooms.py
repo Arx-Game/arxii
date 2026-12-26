@@ -132,6 +132,15 @@ class Room(ObjectParent, DefaultRoom):
             if hasattr(obj, "send_room_state"):
                 obj.send_room_state(leaving=leaving)
 
+    def at_object_delete(self) -> bool:
+        """Nobody comes back to a room that is gone, so its scene waits for nobody."""
+        if not super().at_object_delete():
+            return False
+        from world.scenes.round_services import maybe_finish_empty_scene
+
+        maybe_finish_empty_scene(self)
+        return True
+
     def at_object_receive(self, obj, source_location, **kwargs):
         """Notify occupants when an object enters.
 
