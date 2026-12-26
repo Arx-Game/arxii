@@ -1278,15 +1278,14 @@ def _refuse_closed_cast_targets(
     asked = [
         persona
         for persona in targets
-        if persona.character_sheet_id != caster.pk
-        and answers_for_itself(persona.character_sheet)
-        and not share_a_fight(scene, caster, persona.character_sheet)
+        if persona.character_sheet_id != caster.pk and answers_for_itself(persona.character_sheet)
     ]
     closed = closed_request_targets(
         sender_sheet=caster,
         target_sheets=[persona.character_sheet for persona in asked],
         flag=True,
         scene=scene,
+        unless=lambda sheet: share_a_fight(scene, caster, sheet),
     )
     if closed:
         persona = next(persona for persona in asked if persona.character_sheet == closed[0])

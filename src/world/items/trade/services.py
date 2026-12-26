@@ -83,11 +83,13 @@ def _reset_confirms(session: TradeSession) -> None:
 
 
 def require_can_propose(
-    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet
+    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet, *, flag: bool = True
 ) -> None:
     """Raise when ``propose_trade`` would refuse these two.
 
     The one rule for the service, the action's prerequisite and the menu on a name (#5758).
+    ``flag`` tells staff of an offer to a player who blocked the sender, refused or not. The
+    menu turns it off: to open it is not to offer.
 
     Raises:
         SelfTradeNotAllowed: The two are the same character.
@@ -102,7 +104,7 @@ def require_can_propose(
     if closed_request_targets(
         sender_sheet=initiator_sheet,
         target_sheets=[counterparty_sheet],
-        flag=True,
+        flag=flag,
         scene=get_active_scene(initiator_sheet.character.location),
     ):
         raise TradeNotReceptive

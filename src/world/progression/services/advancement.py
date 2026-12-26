@@ -473,6 +473,7 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
                 initiator_participant_kwargs={},
                 initiator_references=[],
                 expires_at=timezone.now() + timedelta(hours=24),
+                initiator_asked=False,
             )
         except SessionInviteClosedError:
             # A block or mute with this officiant: as if they did not train here (#5846).
@@ -524,6 +525,7 @@ def convene_durance_registration_at_site(
                 initiator_participant_kwargs={},
                 initiator_references=[],
                 expires_at=timezone.now() + timedelta(hours=24),
+                initiator_asked=False,
             )
         except SessionInviteClosedError:
             continue
