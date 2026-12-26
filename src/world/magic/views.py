@@ -128,6 +128,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.perks import ThreadPerk
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -3315,11 +3316,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Scope to sessions where user is initiator or invited participant."""
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import (  # noqa: PLC0415
-            RitualSession,
-            RitualSessionParticipant,
-            RitualSessionReference,
-        )
+        from world.magic.models.sessions import RitualSessionReference  # noqa: PLC0415
 
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
@@ -3513,8 +3510,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except RitualSessionError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         # If session was deleted by the decline, return 204.
-        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
-
         if not RitualSession.objects.filter(pk=session_pk).exists():
             return Response(status=status.HTTP_204_NO_CONTENT)
         session.refresh_from_db()
@@ -3526,7 +3521,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Pay anima into the session's pool (#3001): channel, prick, gash, or sacrifice."""
         from world.magic.constants import AnimaContributionKind, ParticipantState  # noqa: PLC0415
         from world.magic.exceptions import RitualPoolError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionContributeSerializer,
             RitualSessionDetailSerializer,

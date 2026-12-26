@@ -2635,10 +2635,11 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `PerformRitualAction` refuses a missing pick. The rescue is performed by
   `RescueSinnerAction`, and `bond_resonance` finds the resonance it draws down.
   `begun_on_covenant_page` marks the rites that have a button on the covenant's page.
-- **Contribute endpoint:** `POST /api/magic/ritual-sessions/{id}/contribute/`
-  (`{kind, amount?, victim_sheet_id?, lethal?}`; initiator or ACCEPTED participant;
-  NPC-only PLACEHOLDER consent rail on sacrifice victims). Session detail carries
-  `anima_requirement` + `anima_pool_total`.
+- **Contribute view:** `RitualSessionViewSet.contribute` (`{kind, amount?, victim_sheet_id?,
+  lethal?}`; initiator or ACCEPTED participant; NPC-only PLACEHOLDER consent rail on sacrifice
+  victims). It has no route in `world/magic/urls.py` and no telnet command, so no player reaches
+  it. It picks the payer from the acting character only (`acting_sheet_ids`, ADR-5593).
+  Session detail carries `anima_requirement` + `anima_pool_total`.
 
 ### Sustained rituals — conducting a ritual under fire (#2705, ADR-0190)
 
@@ -2689,7 +2690,7 @@ seam.
   performer_sheet=sustained.participant.character_sheet)`, catching only the same
   ritual-surface exceptions `PerformRitualAction` itself catches
   (`RitualComponentError`/`ResonanceInsufficient`/`AnchorCapExceeded`/
-  `InvalidImbueAmount`/`XPInsufficient`/`GhostTutorError`) — a content-authoring gap in
+  `InvalidImbueAmount`/`XPInsufficient`/`GhostTutorError`/`TechniqueGrantRefused`) — a content-authoring gap in
   one participant's ritual must not abort round resolution for every other combatant.
   A caught failure still deletes the `SustainedAction` with no refund (components were
   already spent at declaration).
@@ -4660,7 +4661,7 @@ meter-creation (`ap_cost > 0`) branches. `learn_technique` skips the check in tw
 cases: `origin=AcquisitionOrigin.GM_GRANT` (a GM award is deliberate fiat) and
 `completing_progress=True` (the meter-fill call `contribute_to_technique_progress`
 makes — the check already ran when that meter was created, whichever route created
-it). The item-scroll route additionally runs `check_requirements_for_technique`
+it). The item-scroll route additionally runs `enforce_grant_teaches` (below)
 as a pre-flight check *before* `use_item()` consumes the item's charge, since
 `use_item()` is its own committed transaction a post-use refusal can't roll back —
 a gated scroll is refused without being spent.
@@ -4669,6 +4670,14 @@ a gated scroll is refused without being spent.
 check_prerequisites)` (`technique_acquisition.py`) holds every refusal `learn_technique` makes.
 `contribute_to_technique_progress` calls it before it spends action points when the session would
 fill the meter, because a rollback does not put a cached pool back (ADR-0008).
+A book or a rite that carries a `TechniqueGrant` asks through `enforce_grant_teaches(learner,
+grant)`: the book before its use is spent, the rite before its components and anima are. Whatever
+stands in the way (a gift not held, a full gift, a technique known or in training, a missing
+prerequisite) comes back as one `TechniqueGrantRefused` with the words the player reads.
+`learn_technique_from_ritual` asks again when it teaches, since a rite held across combat rounds
+is dispatched later than it was checked. The web Use button and the `use` command both run
+`UseItemAction`, so both ask. Opening a
+second meter for a technique in training is refused by `enforce_can_learn` itself.
 
 **CG pick list exclusion:** a character-creation draft has no `CharacterSheet` yet,
 so `check_requirements_for_technique` cannot be evaluated against it. Instead,
@@ -4964,6 +4973,7 @@ removed): the one invited, and for the initiator the one worn at drafting. Every
 one included, shows that name whatever is worn since (ADR-5403-E). `initiator_id` and a
 participant's `character_sheet_id` are null for a viewer who may not link that face to the
 character.
+On the web a tab answers only the invitation of the character it plays (`acting_persona`, #5593).
 
 **Origin scene (#2159).** `RitualSession.scene` (nullable FK → `scenes.Scene`, `SET_NULL`)
 captures the initiator's active scene at draft time via the canonical `get_active_scene`

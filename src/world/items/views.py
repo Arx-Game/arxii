@@ -24,15 +24,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from actions.constants import TargetKind
 from core_management.permissions import PlayerOrStaffPermission
 from web.api.mixins import ActingPersonaMixin, acting_sheet
 from web.api.permissions import account_may_play, readable_sheet_ids
 from world.character_sheets.models import CharacterSheet
-from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
 from world.items.exceptions import (
     CraftingNotConfigured,
-    ItemError,
     ItemNotInPlay,
     NotAGem,
 )
@@ -94,7 +93,6 @@ from world.items.serializers import (
     VisibleWornItemSerializer,
 )
 from world.items.services.appearance import LAYER_RANK, visible_worn_items_for
-from world.items.services.usage import use_item
 
 # Shared validation message for missing required query parameters across the
 # item-first viewsets (these are computed/permission-context params, not
@@ -674,12 +672,11 @@ class ItemInstanceViewSet(viewsets.ViewSet):
     def use(self, request: Request, pk: str | None = None) -> Response:
         """Use an item with an on-use pool: apply its effects (to self); consumables spend a charge.
 
-        Owner-or-staff gated. Business logic lives entirely in ``use_item``;
-        this view resolves the actor, enforces ownership, and maps
-        ``ItemError`` to HTTP 400 (mirroring the facet write path). The REST
-        surface does NOT accept a target — on-use effects apply to the holder
-        only by design. Targeted use is handled by ``UseItemAction``, which
-        carries proximity/prerequisite checks.
+        Owner-or-staff gated. The use is ``UseItemAction``, the one the ``use`` command runs,
+        so the holder is refused here in the same words; a refusal is HTTP 400. The REST
+        surface does NOT accept a target: an item for a character is used on the holder, and one
+        for a place on the room they stand in. One for another item is refused, as there is no
+        way to name it here.
         """
         user = cast(AccountDB, request.user)
         item_pk = _parse_int_param(pk)
@@ -704,40 +701,29 @@ class ItemInstanceViewSet(viewsets.ViewSet):
             # A held consumable always has a game_object; guard against the
             # AttributeError→500 if that invariant is ever violated.
             raise NotFound
-        actor = item.game_object.db_location  # the holder character (its game object)
+        # The holder acts. The action refuses one who does not have the item on them.
+        actor = _live_holder_sheet(item).character
         input_serializer = UseItemSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
         descriptor = input_serializer.validated_data.get("descriptor", "").strip() or None
         option_id = input_serializer.validated_data.get("option_id")
         blend = input_serializer.validated_data.get("blend", False)
-        try:
-            result = use_item(
-                item_instance=item,
-                user=actor,
-                descriptor=descriptor,
-                option_id=option_id,
-                blend=blend,
-            )
-        except ItemError as exc:
-            raise serializers.ValidationError({"non_field_errors": [exc.user_message]}) from exc
-        return Response(
-            UseItemResultSerializer(
-                {
-                    "charges_remaining": result.charges_remaining,
-                    "destroyed": result.destroyed,
-                    "soft_deleted": result.soft_deleted,
-                    "applied_effect_count": len(result.applied_effects),
-                    "wears_kit_disguise": result.wears_kit_disguise,
-                    "check_line": (
-                        rolled_check_line(result.check_result, actor.character_sheet)
-                        if result.check_result is not None
-                        and result.check_line
-                        and actor.character_sheet is not None
-                        else None
-                    ),
-                }
-            ).data
-        )
+        kwargs: dict[str, Any] = {"item": item.game_object, "blend": blend}
+        # What the button means where the item could also be used on somebody or something else.
+        own_target = {TargetKind.CHARACTER: actor, TargetKind.ROOM: actor.location}
+        target = own_target.get(item.template.on_use_target_kind)
+        if target is not None:
+            kwargs["target"] = target
+        if descriptor is not None:
+            kwargs["descriptor"] = descriptor
+        if option_id is not None:
+            kwargs["option_id"] = option_id
+        from actions.definitions.items import UseItemAction  # noqa: PLC0415
+
+        result = UseItemAction().run(actor=actor, **kwargs)
+        if not result.success:
+            raise serializers.ValidationError({"non_field_errors": [result.message]})
+        return Response(UseItemResultSerializer(result.data).data)
 
     def _owned_item_or_404(self, request: Request, pk: str | None) -> ItemInstance:
         """Resolve an in-play item the requester holds, or 404 (#2886)."""

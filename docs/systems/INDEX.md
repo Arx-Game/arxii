@@ -9061,8 +9061,8 @@ holder is never notified a claim exists.
     inputfunc (`{action: "equip" | "unequip", kwargs: {target_id: N, ...}}`)
     or the telnet `wear` / `remove` / `get` / `drop` commands
   - `GET /api/items/inventory/` — read-only inventory list (`.in_play()` filtered)
-  - `POST /api/items/inventory/<pk>/use/` — use item; owner-or-staff gated; returns
-    `UseItemResult` (`charges_remaining`, `consumed`, `result_text`); `ItemError` → HTTP 400
+  - `POST /api/items/inventory/<pk>/use/` — use item on its holder; owner-or-staff gated; runs
+    `UseItemAction` and returns `UseItemResultSerializer`'s fields; a refusal → HTTP 400
 - **Telnet (#1866, gem cut #3006 Task 3):** `CmdCraft` (`craft`, `commands/crafting.py`) drives
   facet/style attach-detach + gem cut (`craft cut item=<id>`) through
   `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`
