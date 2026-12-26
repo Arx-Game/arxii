@@ -68,6 +68,35 @@ class PathCodexKnowledgeRequirementInline(admin.TabularInline):
     autocomplete_fields = ["codex_entry"]
 
 
+class PathGiftGrantInlineForm(forms.ModelForm):
+    """Refuses a new gift while the saved row holds another gift's techniques (#5958).
+
+    The inline does not show the techniques, so the saved ones are what the row would
+    keep. ``PathGiftGrantAdmin`` changes the gift and the techniques in one save.
+    """
+
+    class Meta:
+        model = PathGiftGrant
+        fields = ["gift"]
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        gift = cleaned.get("gift")
+        grant = self.instance  # still the saved row: the posted gift is assigned after clean()
+        if gift is None or grant.pk is None or gift.pk == grant.gift_id:
+            return cleaned
+        if (
+            grant.starter_techniques.exclude(gift=gift).exists()
+            or grant.ultimate_techniques.exclude(gift=gift).exists()
+        ):
+            self.add_error(
+                "gift",
+                "This row lists techniques of another gift. Use its Change link to change "
+                "the gift and the techniques together.",
+            )
+        return cleaned
+
+
 class PathGiftGrantInline(admin.TabularInline):
     """The path's curated starter technique pool per gift (#3712).
 
@@ -80,6 +109,7 @@ class PathGiftGrantInline(admin.TabularInline):
     """
 
     model = PathGiftGrant
+    form = PathGiftGrantInlineForm
     formset = OneRowPerFormSet
     extra = 0
     fields = ["gift"]

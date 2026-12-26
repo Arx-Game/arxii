@@ -37,6 +37,9 @@ the technique first and called `full_clean()` after.
    `cleaned_data`, on every form that edits the relation, the inline included. The worked
    example is `refuse_other_gifts_techniques` in `src/world/magic/admin.py`. A form check
    added beside the model check does not fix the first edit, since the model still refuses.
+   Before the model check goes, list every form on the model (`model = X` in every
+   `admin.py` and `forms.py`). An inline that edits the other field but not the picks loses
+   its only check: the first draft of #5958 missed `PathGiftGrantInline` on the Path page.
 5. **The test.** It posts the page with both boxes changed and reads the stored row back. A
    test that adds the rows and calls `full_clean()` proves nothing here.
 

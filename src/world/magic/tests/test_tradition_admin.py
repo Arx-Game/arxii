@@ -254,3 +254,22 @@ class SwapGiftOnSavedGrantTests(TestCase):
             list(stored.values_list("gift", "starter_techniques")),
             [(self.new_gift.pk, self.gale.pk)],
         )
+
+    def test_the_path_page_refuses_a_gift_its_saved_techniques_do_not_fit(self) -> None:
+        """Regression for #5958. The Path page's rows do not show the techniques."""
+        path = PathFactory(name="Path of Tides")
+        grant = PathGiftGrantFactory(path=path, gift=self.old_gift)
+        grant.starter_techniques.add(self.ebb)
+        stored = type(grant).objects.filter(pk=grant.pk).values_list("gift", flat=True)
+        url = reverse("admin:arxii_path_change", args=[path.pk])
+        data = _form_data(self.client.get(url))
+        data["gift_grants-0-gift"] = str(self.new_gift.pk)
+
+        response = self.client.post(url, data)
+        self.assertContains(response, "This row lists techniques of another gift.")
+        self.assertEqual(stored.get(), self.old_gift.pk)
+
+        grant.starter_techniques.clear()
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302, _page_errors(response))
+        self.assertEqual(stored.get(), self.new_gift.pk)

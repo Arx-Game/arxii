@@ -244,6 +244,8 @@ lists that no Path's list holds, since it is offered nowhere.
 The admin forms refuse a starter, special or ultimate technique whose gift is not the grant's
 (`PathGiftGrantAdminForm`, `TraditionGiftGrantAdminForm`, `world/magic/admin.py`). They check
 the submitted picks, so a grant's gift and its techniques can change in one save (#5958).
+The Path page's rows show no techniques, so `PathGiftGrantInlineForm` refuses a new gift there
+while the row still lists another gift's techniques.
 
 **An empty path pool is missing content, not a design case** (ruled on #3682, ADR-0283).
 Since #4555 a tradition special no longer carries a gift onto a path that offers nothing
