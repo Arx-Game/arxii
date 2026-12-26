@@ -78,7 +78,7 @@ REASON_PROVOKED_TERMS = "Critical failure on terms (counts as a provocation)."
 REASON_HUNGER = "The party does not outweigh them by their margin, widened by hunger to {margin}%."
 REASON_RULE_PROVOKES = "{name} matches a faction rule that provokes them."
 REASON_TERRITORY = "They waited {count} actions for the party to settle or leave."
-REASON_TERRITORY_HELD = "The party is still in their ground."
+REASON_TERRITORY_HELD = "The party is still on their ground."
 REASON_RELEASED = "A hold on them ended and their cause still holds: {reason}"
 
 # The five check tiers, by ``success_level``, as one plain word each.
@@ -114,7 +114,7 @@ class ProfileChange(models.TextChoices):
 # System strings: the player-character gate and the profile lock (#4441).
 REFUSAL_NOT_OPTED_IN = "{name} has not agreed to be read or pressed."
 REFUSAL_SELF_TARGET = "You cannot do that to yourself."
-PROFILE_LOCKED_MESSAGE = "Your profile cannot change while you stand in a standoff."
+PROFILE_LOCKED_MESSAGE = "Your profile cannot change while you are in a standoff."
 PROFILE_NOT_YOURS_MESSAGE = "Only a player's own character has a standoff profile."
 PROFILE_NO_SUCH_DRIVE_MESSAGE = "That is not a drive anyone can have."
 PROFILE_NO_SUCH_CAUSE_MESSAGE = "That is not a cause."

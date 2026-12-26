@@ -747,7 +747,7 @@ class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
         self.empty_brennas_anima()
         self.play_the_round()
 
-        self.assertReads(self.brenna, "You cannot sustain Venom on Cassian; it lapses.")
+        self.assertReads(self.brenna, "You cannot sustain Venom on Cassian. It lapses.")
         self.assertReads(self.cassian, "The Venom over you lapses.")
         for reader in (self.cassian, self.dara):
             self.assertNeverReads(reader, "Brenna")

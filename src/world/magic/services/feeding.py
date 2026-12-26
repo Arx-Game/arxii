@@ -350,9 +350,9 @@ def _result_message(mode: str, take: int, lost_control: bool, was_lethal: bool) 
     if take <= 0:
         return "There is nothing left to take."
     if was_lethal:
-        return "You drain them utterly — and what you leave behind is a corpse."
+        return "You drain them completely. Only a corpse is left."
     if lost_control:
-        return "The hunger slips its leash — you take far more than you meant to."
+        return "You lose control of your hunger and take far more than you meant to."
     if mode == FeedMode.SIP:
         return "You take the barest taste."
     if mode == FeedMode.DRINK:

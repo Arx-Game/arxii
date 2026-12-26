@@ -530,7 +530,7 @@ def _embrace_unsettling(sheet: CharacterSheet, share: Decimal) -> str:
     try:
         result = accept_aura_change(sheet, fraction=share)
     except NotUnsettledError:
-        return "You are already settled; there is nothing left to accept."
+        return "You are already settled. There is nothing left to accept."
     grown = result.grown_affinity
     more = f"more {grown.name.lower()}" if grown is not None else "who you have become"
     if share >= 1:

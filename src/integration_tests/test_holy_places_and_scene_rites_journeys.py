@@ -35,7 +35,7 @@ from world.worship.factories import (
 from world.worship.models import DevotionStanding, TempleDedication, WorshipRitePerformance
 
 NOT_HELD = "You do not hold this place."
-TAKEN = "This place already carries a feature or dedication."
+TAKEN = "This place already has a feature or a dedication."
 
 
 class TendingAHolyPlace(JourneyCase):
@@ -214,10 +214,14 @@ class PerformingARiteInAScene(JourneyCase):
             (
                 self.ysmay,
                 "The Walk of Ash",
-                "That rite is a ceremony: open one in the being's name.",
+                "That rite is a ceremony. Open a ceremony in the being's name.",
             ),
             # Hobb is in the room and has never entered its scene.
-            (self.hobb, "The Long Watch", "A rite is performed in a live scene you have entered."),
+            (
+                self.hobb,
+                "The Long Watch",
+                "You can perform a rite only in a live scene that you have joined.",
+            ),
         ):
             with self.subTest(rite=name):
                 refused = self._performs(character, name)
