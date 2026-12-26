@@ -499,12 +499,7 @@ class NewcomerFirstMission(ComesAndGoes):
 
         with self.subTest("a story character a GM puts there, whom nobody plays"):
             self.leave(self.wren)
-            npc = self.make_player("Old Maud", room=self.make_room("The Loft"))
-            npc.sheet_data.roster_entry.roster = RosterFactory(
-                name="NPCs", roster_type=RosterType.NPC
-            )
-            npc.sheet_data.roster_entry.save()
-            npc.move_to(self.yard, quiet=True)
+            self.a_story_character().move_to(self.yard, quiet=True)
             self.assertTrue(self.scene_runs(scene_id))
             self.arrive(self.wren)
 
@@ -515,6 +510,13 @@ class NewcomerFirstMission(ComesAndGoes):
             self.leave(self.tamsin)
             self.walk(self.wren, "yard")
             self.assertTrue(Scene.objects.get(pk=quiet).is_active)
+
+    def a_story_character(self):
+        """Old Maud, whom nobody plays, in a room of her own."""
+        npc = self.make_player("Old Maud", room=self.make_room("The Loft"))
+        npc.sheet_data.roster_entry.roster = RosterFactory(name="NPCs", roster_type=RosterType.NPC)
+        npc.sheet_data.roster_entry.save()
+        return npc
 
     def a_running_event(self) -> tuple[Event, int]:
         """A private event in the yard that has begun, with Wren as a guest, and its scene."""
@@ -532,8 +534,9 @@ class NewcomerFirstMission(ComesAndGoes):
     @tag("regression")
     def test_a_restart_leaves_a_running_event_its_scene(self) -> None:
         """Regression for the scene of a running event ended by a server start, or by the
-        first guest who came back and stepped out while the others were on their way. The
-        event cannot be started again, so it had no scene from then on."""
+        first guest who came back and stepped out while the others were on their way, or by a
+        story character taken out of the empty room. The event cannot be started again, so it
+        had no scene from then on."""
         event, scene_id = self.a_running_event()
 
         self.arrive(self.tamsin)
@@ -553,6 +556,12 @@ class NewcomerFirstMission(ComesAndGoes):
         self.leave(self.wren)
         self.leave(self.tamsin)
         self.clock.advance(120)
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
+
+        # A GM takes away a story character whom nobody plays.
+        maud = self.a_story_character()
+        maud.move_to(self.yard, quiet=True)
+        maud.move_to(self.alley, quiet=True)
         self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
 
         # A guest who comes late, when all the others have just lost their connection.

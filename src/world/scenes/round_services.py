@@ -792,11 +792,21 @@ def _start_wait(
     delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, wait)
 
 
+def _event_goes_on(scene: Scene) -> bool:
+    """Whether ``scene`` is the scene of a running event, which cannot be started again.
+
+    A lost connection, a server start or a character nobody plays never ends such a scene. A
+    player who walks out last does, as in any other scene.
+    """
+    from world.events.constants import EventStatus  # noqa: PLC0415
+
+    return scene.event is not None and scene.event.status == EventStatus.ACTIVE
+
+
 def _finish_scene_still_empty(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the wait was started for
     wait: EmptySceneWait,
 ) -> None:
-    from world.events.constants import EventStatus  # noqa: PLC0415
     from world.player_submissions.services import run_safely  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
@@ -804,10 +814,7 @@ def _finish_scene_still_empty(
     if scene is None or _wait_of(room, scene) is not wait:
         return
     wait.running = False
-    # A running event cannot be started a second time, so a lost connection or a server start
-    # never ends its scene. Somebody who walked out does, as in any other scene.
-    event = scene.event
-    if event is not None and event.status == EventStatus.ACTIVE and not wait.walked_out:
+    if not wait.walked_out and _event_goes_on(scene):
         return
     run_safely(
         "finish_empty_scene",
@@ -829,9 +836,11 @@ def finish_scene_walked_out_of(
     if scene is None:
         return
     wait = _wait_of(room, scene)
+    played = bool(leaving.sessions.all())
     if wait is not None and wait.running:
-        if leaving.sessions.all():
-            wait.walked_out = True
+        wait.walked_out = wait.walked_out or played
+        return
+    if not played and _event_goes_on(scene):
         return
     maybe_finish_empty_scene(
         room, leaving=leaving, played_only=wait is not None and wait.after_server_start

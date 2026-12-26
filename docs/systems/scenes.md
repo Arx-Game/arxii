@@ -1690,7 +1690,8 @@ from world.scenes.round_services import (
 # Otherwise complete_event finishes it. Deleting a room ends
 # its scene (Room.at_object_delete), because nobody can come back there.
 finish_empty_scene_after_wait(room, left) -> None
-# Walking out ends an empty scene at once. While a wait runs, the wait decides instead:
+# Walking out ends an empty scene at once, but a character nobody plays never ends the scene
+# of an ACTIVE event by leaving. While a wait runs, the wait decides instead:
 # somebody whose page is loading may be back in a moment.
 finish_scene_walked_out_of(room, leaving) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
