@@ -63,7 +63,7 @@ function CommissionedCard({ profile }: { profile: RecordedProfile }) {
   const complete = useMutation({
     mutationFn: () => completeRecordedProfile(profile.id, text),
     onSuccess: () => {
-      toast.success('Profile recorded. It is now your description.');
+      toast.success('Profile recorded: it is now your description.');
       void queryClient.invalidateQueries({ queryKey: ['recorded-profiles'] });
     },
     onError: (error: Error) => toast.error(error.message),

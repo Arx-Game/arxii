@@ -322,7 +322,7 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
   }
 
   if (skillsError || budgetError) {
-    return <p className="ledger-line">The skills could not be read. Try again.</p>;
+    return <p className="ledger-line">Failed to load skills data. Please try again.</p>;
   }
 
   if (!skills || !budget) {

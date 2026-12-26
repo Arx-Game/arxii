@@ -143,7 +143,7 @@ export function TotpEnrolDialog({ open, onOpenChange, onEnrolled }: TotpEnrolDia
             <DialogHeader>
               <DialogTitle>Save these recovery codes</DialogTitle>
               <DialogDescription>
-                Each code works once. Keep them somewhere safe. You need them to sign in if you lose
+                Each code works once. Keep them somewhere safe; they are the way back in if you lose
                 your device.
               </DialogDescription>
             </DialogHeader>

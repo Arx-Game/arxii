@@ -105,7 +105,7 @@ test.describe('home page while connected (#5137), live server', () => {
   test('/hall is no longer an address', async ({ page }) => {
     await logIn(page);
     await page.goto('/hall');
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: '404 - Page Not Found' })).toBeVisible({
       timeout: 15000,
     });
     await expect(page.getByRole('link', { name: 'Return home' })).toHaveAttribute('href', '/');

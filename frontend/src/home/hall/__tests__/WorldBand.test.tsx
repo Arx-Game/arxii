@@ -129,12 +129,12 @@ describe('WorldBand', () => {
     expect(screen.getByTestId('time-plate-weather')).toHaveTextContent('Storm where you stand.');
   });
 
-  it('empty occasions read "No events scheduled."', async () => {
+  it('empty occasions read "No events scheduled. How indolent."', async () => {
     setDefaultMocks();
     renderWithProviders(<WorldBand />);
 
     await waitFor(() => {
-      expect(screen.getByText('No events scheduled.')).toBeInTheDocument();
+      expect(screen.getByText('No events scheduled. How indolent.')).toBeInTheDocument();
     });
   });
 

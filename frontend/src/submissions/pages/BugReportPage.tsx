@@ -6,7 +6,8 @@ export function BugReportPage() {
     <SubmissionForm
       title="Report a Bug"
       intro="Describe what you were doing, what you expected to happen, and what actually happened. Include any error messages."
-      successMessage="Thanks. Staff will look into it."
+      placeholder="Steps to reproduce, expected behavior, actual behavior..."
+      successMessage="Thanks: staff will investigate."
       submitFn={submitBugReport}
     />
   );

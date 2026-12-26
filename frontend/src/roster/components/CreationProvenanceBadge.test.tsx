@@ -11,7 +11,7 @@ describe('CreationProvenanceBadge', () => {
         tableName="The Iron Circle"
       />
     );
-    expect(screen.getByText('GM-made for The Iron Circle')).toBeInTheDocument();
+    expect(screen.getByText('GM-made · The Iron Circle')).toBeInTheDocument();
   });
 
   it('marks staff-created characters', () => {

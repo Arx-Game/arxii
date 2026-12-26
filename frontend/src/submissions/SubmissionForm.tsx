@@ -15,7 +15,7 @@ type SubmissionFn = (data: {
 interface SubmissionFormProps {
   title: string;
   intro: string;
-  placeholder?: string;
+  placeholder: string;
   successMessage: string;
   submitFn: SubmissionFn;
 }
@@ -114,7 +114,7 @@ export function SubmissionForm({
               disabled={mutation.isPending}
             />
             {mutation.isError ? (
-              <p className="text-sm text-destructive">That did not send. Try again later.</p>
+              <p className="text-sm text-destructive">Submission failed. Please try again later.</p>
             ) : null}
             <div className="flex justify-end">
               <Button type="submit" disabled={mutation.isPending || !description.trim()}>

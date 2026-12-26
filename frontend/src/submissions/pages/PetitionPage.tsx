@@ -37,19 +37,19 @@ const CATEGORIES: CategoryOption[] = [
   {
     value: 'scene_conduct',
     label: 'Scene Turning OOC-Hostile',
-    hint: 'A scene in progress is turning hostile out of character. Staff need to look now.',
+    hint: 'A scene in progress is turning hostile out-of-character and needs staff eyes now.',
     requires: 'scene',
   },
   {
     value: 'stuck_unplayable',
     label: 'Character Stuck / Unplayable',
-    hint: 'Your character is stuck and no game action can free them.',
+    hint: 'Your character is wedged somewhere no game action can recover them from.',
     requires: 'character',
   },
   {
     value: 'other_emergency',
     label: 'Other Emergency',
-    hint: 'Something urgent that fits none of the above.',
+    hint: 'Something urgent that fits none of the above. Non-emergencies belong in feedback.',
     requires: null,
   },
 ];
@@ -101,16 +101,16 @@ export function PetitionPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Use this for emergencies. Something is wrong right now and needs a staff decision. For
+            This is the emergency line: something is wrong right now and needs a staff decision. For
             everything else, use{' '}
             <Link className="underline" to="/feedback">
               feedback
             </Link>
-            . To report another player&apos;s conduct, use the{' '}
+            ; to report another player&apos;s conduct, use the{' '}
             <Link className="underline" to="/report-player">
               conduct report
             </Link>
-            . You can have one open petition at a time.
+            . You can hold one open petition at a time.
           </p>
           {openPetition ? (
             <p className="text-sm" data-testid="open-petition-notice">

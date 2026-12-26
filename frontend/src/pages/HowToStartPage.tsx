@@ -8,6 +8,9 @@ export function HowToStartPage() {
     <div className="container mx-auto max-w-3xl space-y-8 px-4 py-12">
       <header className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight">How to Start Playing</h1>
+        <p className="text-muted-foreground">
+          From first click to standing in a scene, in three steps.
+        </p>
       </header>
 
       <ol className="space-y-6">
@@ -18,8 +21,8 @@ export function HowToStartPage() {
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <p>
-                Create an account and verify your email. There is no other setup. The game runs
-                entirely in your browser.
+                Create an account and verify your email. That's the only setup there is; the game
+                runs entirely in your browser.
               </p>
               <Button asChild size="sm">
                 <Link to="/register">Register</Link>
@@ -30,7 +33,7 @@ export function HowToStartPage() {
         <li>
           <Card>
             <CardHeader>
-              <CardTitle>2. Get a character</CardTitle>
+              <CardTitle>2. Get a character: two ways</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div>
@@ -67,7 +70,7 @@ export function HowToStartPage() {
             <CardContent className="space-y-2 text-sm">
               <p>
                 Once approved, log in and press Play. You'll arrive in the world with a guided first
-                arc that teaches the game as you play it.
+                arc that teaches the game as you play it, no manual required.
               </p>
               <Button asChild size="sm">
                 <Link to="/game">Play</Link>

@@ -326,7 +326,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
           </label>
           {action === DISTINCTION_ACTIONS.ADD ? (
             <label className="block text-sm">
-              Distinction (a held one goes up a rank)
+              Distinction (one already held ranks it up a step)
               <select
                 className={selectClass}
                 value={distinctionId}
