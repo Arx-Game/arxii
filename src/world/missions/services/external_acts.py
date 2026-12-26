@@ -23,8 +23,6 @@ import logging
 from django.db import transaction
 
 from world.character_sheets.models import CharacterSheet
-from world.magic.constants import TargetKind
-from world.magic.models import ThreadPerkHolding
 from world.missions.constants import (
     DURABLE_EXTERNAL_ACTS,
     ExternalAct,
@@ -54,12 +52,9 @@ logger = logging.getLogger(__name__)
 
 def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
     if act == ExternalAct.THREAD_WOVEN:
-        # Two kinds of thread come with a new character, who did not weave them: the one to
-        # their Gift, and one for each perk picked in creation, which costs no perk points.
-        from_creation = ThreadPerkHolding.objects.held().filter(points_spent=0)
-        woven = character_sheet.threads.filter(retired_at__isnull=True)
-        woven = woven.exclude(target_kind=TargetKind.GIFT)
-        return woven.exclude(pk__in=from_creation.values("thread_id")).exists()
+        from world.magic.services.threads import has_woven_a_thread  # noqa: PLC0415
+
+        return has_woven_a_thread(character_sheet)
     if act == ExternalAct.COVENANT_SWORN:
         return character_sheet.covenant_role_assignments.filter(left_at__isnull=True).exists()
     if act == ExternalAct.ANIMA_RITUAL_LEARNED:

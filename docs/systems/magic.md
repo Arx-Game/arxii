@@ -8191,12 +8191,14 @@ preview = preview_resonance_pull(
 from world.magic.services import (
     imbue_ready_threads,
     near_xp_lock_threads,
+    has_woven_a_thread,
     threads_blocked_by_cap,
 )
 
 ready = imbue_ready_threads(sheet)      # threads some held resonance with a balance can imbue
 near = near_xp_lock_threads(sheet)      # threads approaching an XP-locked boundary
 capped = threads_blocked_by_cap(sheet)  # threads blocked by path or anchor cap
+woven = has_woven_a_thread(sheet)  # leaves out the threads that character creation made
 ```
 
 ### Get intensity tier for a value

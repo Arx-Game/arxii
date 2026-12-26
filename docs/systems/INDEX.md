@@ -6617,7 +6617,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   called directly (log-and-continue) from `weave_thread`, `create_covenant`/
   `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
-  does. The `THREAD_WOVEN` check at `enter_node` does not count the threads that character
+  does. The `THREAD_WOVEN` check at `enter_node` (`has_woven_a_thread`, `world.magic.services.threads`) does not count the threads that character
   creation makes: the one to a Gift, and one for each perk picked there. A beat's payload says `waits_for_act` when the step has such an
   option where the reader stands (`services/play.py`); the web beat cards and
   `mission beat` read it when there is nothing to pick. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`

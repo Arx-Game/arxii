@@ -35,6 +35,14 @@ class SceneQuerySet(ArxSharedMemoryQuerySet):
         location_id = location.pk if location is not None else None
         return self.filter(location_id=location_id, is_active=True, battle__isnull=True)
 
+    def active_in_rooms(self) -> SceneQuerySet:
+        """What ``active_for_room`` finds for every room in the game, with the rooms loaded.
+
+        Oldest first, so where a room has two, the one it answers with comes last.
+        """
+        scenes = self.filter(location__isnull=False, is_active=True, battle__isnull=True)
+        return scenes.select_related("location__objectdb").order_by("date_started")
+
     def viewable_by(self, account: AccountDB | None) -> SceneQuerySet:
         """Scenes ``account`` may view.
 

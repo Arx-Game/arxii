@@ -772,8 +772,15 @@ def finish_empty_scene_after_wait(
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     scene = get_active_scene(room)
-    if scene is None:
-        return
+    if scene is not None:
+        _start_wait(room, scene, left)
+
+
+def _start_wait(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room of the scene; its ndb is written
+    scene: Scene,
+    left: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+) -> None:
     before = _wait_of(room, scene)
     wait = EmptySceneWait(
         scene_id=scene.pk,
@@ -869,8 +876,8 @@ def wait_on_scenes_left_running() -> None:
     A server that stops takes its timers with it, so without this a scene nobody comes back
     to would run for ever. Players who do come back are in the room when the wait ends.
     """
-    for scene in Scene.objects.filter(is_active=True, location__isnull=False):
-        finish_empty_scene_after_wait(scene.room, None)
+    for scene in Scene.objects.active_in_rooms():
+        _start_wait(scene.room, scene, None)
 
 
 def maybe_finish_empty_scene(
