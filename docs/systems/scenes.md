@@ -2156,7 +2156,9 @@ untyped text is gone. Above the column sit the player's filter chips (#3856 PR 2
 `frontend/src/game/feedChips.ts`, `FeedChipStrip.tsx`): each chip owns a set of
 kinds, a press shows or hides them, All is the master switch, a right-click edits
 the chip (name, kinds, wake, delete), up to three custom chips; a kind no chip owns
-still shows unless All is off. Showing and waking are separate: only kinds under a
+still shows unless All is off. Below 768px the chips are one row that scrolls sideways, with
+All always in sight, and the empty writing box is two lines and not five, so that the story
+keeps the height; the box still grows with what is written. Showing and waking are separate: only kinds under a
 chip set to wake badge the top bar and puppet tabs. Any block minimizes to a stub or
 leaves the viewer's own view (`FeedBlockFrame`); nothing is deleted for others. In the
 live column, `Show hidden` below the chips clears the active character's dismissed
